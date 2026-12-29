@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Runtime;
 
@@ -6,6 +8,45 @@ namespace OpenCAD2D.DatabaseServices
 {
     public sealed partial class Database
     {
+        // Which dimensions draw with which picture, counted once in an outermost transaction: a count for each dimension
+        // drawn walks the drawing, and 5,000 of them took 43 s.
+        private CadPictureShares _shares;
+        private Transaction _sharesOf;
+
+        // The blocks of a dimension's own picture another dimension draws with, for the maker to give it one of its own.
+        // AutoCAD 2021 never draws into the picture of another.
+        internal HashSet<string> SharedPicture(DxfDimension dimension, out CadPictureShares shares)
+        {
+            var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Transaction outermost = TransactionManager.Below(null).FirstOrDefault();
+
+            if (outermost == null || !ReferenceEquals(outermost, _sharesOf))
+            {
+                _shares = null;
+                _sharesOf = outermost;
+            }
+
+            shares = _shares ??= new CadPictureShares(Drawing);
+
+            if (dimension.DimBlock is DxfBlockTableRecord picture && shares.Shares(dimension, picture))
+            {
+                shared.Add(picture.Name);
+            }
+
+            return shared;
+        }
+
+        // The count no longer holds: a dimension was given a block by its id, or a transaction that drew is taken back.
+        internal void ForgetPictures() => _shares = null;
+
+        internal void ForgetPicturesOnAbort()
+        {
+            if (TransactionManager.NumberOfActiveTransactions > 0)
+            {
+                TransactionManager.TopTransaction.OnAbort(ForgetPictures);
+            }
+        }
+
         /// <summary>Gets the current dimension style with the drawing's variables over it, as a style in no drawing.</summary>
         /// <returns>The data, its name empty.</returns>
         public DimStyleTableRecord GetDimstyleData() => DataOf(Drawing.GetDimstyleData());

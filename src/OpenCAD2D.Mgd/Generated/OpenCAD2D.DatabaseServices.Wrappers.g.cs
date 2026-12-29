@@ -4108,13 +4108,6 @@ namespace OpenCAD2D.DatabaseServices
             get => Wrapping.From(((DxfRadialDimensionLarge)Dxf).JogPoint);
             set => Change<DxfRadialDimensionLarge>(o => o.JogPoint = Wrapping.To(value));
         }
-
-        /// <summary>Gets or sets the angle of the jog, in radians.</summary>
-        public double JogAngle
-        {
-            get => ((DxfRadialDimensionLarge)Dxf).JogAngle;
-            set => Change<DxfRadialDimensionLarge>(o => o.JogAngle = value);
-        }
     }
 
     /// <summary>A diameter, as AutoCAD's <c>DiametricDimension</c>.</summary>

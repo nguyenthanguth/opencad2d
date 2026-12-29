@@ -12,14 +12,24 @@ namespace OpenCAD2D.DatabaseServices
     /// </summary>
     public abstract partial class Dimension
     {
+        // In the dimension's own plane, as AutoCAD 2021 places them for one tilted or seen from below too.
         private static void SetPoints(DxfDimension dimension)
         {
-            // Those of a dimension seen from below or standing out of the plane are left as given.
-            if (dimension.Normal.Z < 1.0 - Tolerance.Default.EqualVector)
+            if (
+                dimension
+                is DxfAlignedDimension
+                    or DxfRotatedDimension
+                    or DxfLineAngularDimension2
+                    or DxfPoint3AngularDimension
+                    or DxfArcDimension
+            )
             {
-                return;
+                CadCommands.InItsPlane(dimension, SetInPlane);
             }
+        }
 
+        private static void SetInPlane(DxfDimension dimension)
+        {
             switch (dimension)
             {
                 case DxfAlignedDimension aligned:
@@ -143,7 +153,8 @@ namespace OpenCAD2D.DatabaseServices
                     across.LeaderLength = 0.0;
                     break;
                 case DxfRadialDimensionLarge jogged:
-                    // Between the jog and the point measured, on the radius: the maker lays the words out from there.
+                    // Half way from the point measured to the far end of the jog, on the radius, as AutoCAD 2021: the maker
+                    // lays the words out from there.
                     GeoVector3 out1 = jogged.ChordPoint - jogged.Center;
 
                     if (out1.Length > Tolerance.Default.EqualPoint)
@@ -151,7 +162,9 @@ namespace OpenCAD2D.DatabaseServices
                         GeoVector3 unit = out1 / out1.Length;
                         GeoVector3 to = jogged.JogPoint - jogged.Center;
                         double jog = (to.X * unit.X) + (to.Y * unit.Y);
-                        jogged.TextPosition = jogged.Center + (unit * ((jog + out1.Length) / 2.0));
+                        double across = (to.Y * unit.X) - (to.X * unit.Y);
+                        double far = jog - CadCommands.JogReach(2.0 * across, jogged.Dimjogang);
+                        jogged.TextPosition = jogged.Center + (unit * ((far + out1.Length) / 2.0));
                         jogged.UsingDefaultTextPosition = true;
                     }
 

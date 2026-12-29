@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Colors;
@@ -18,8 +20,12 @@ namespace OpenCAD2D.DatabaseServices
         // The drawing of the ids given while the dimension is in no drawing.
         private Database _named;
 
-        // A dimension made with the null id takes the current style, and the drawing's variables over it, when appended.
+        // A dimension made with the null id and no working drawing takes the drawing's style and variables when appended.
         private bool _takesCurrent;
+
+        // Given its style's values while in no drawing, to be read there: what the style says itself is no override once
+        // the dimension is drawn.
+        private bool _seeded;
 
         // Appended and not drawn yet.
         private bool _undrawn;
@@ -35,17 +41,23 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected static ObjectId Current => HostApplicationServices.WorkingDatabase?.Dimstyle ?? ObjectId.Null;
 
+        // With the null id the dimension takes the current style and the drawing's variables over it, as AutoCAD 2021 does
+        // as it is made: what is written after is kept. With no working drawing it takes them when it is appended.
         private protected void Style(ObjectId style)
         {
-            if (style.IsNull)
-            {
-                _takesCurrent = true;
-                style = HostApplicationServices.WorkingDatabase?.Dimstyle ?? ObjectId.Null;
-            }
-
             if (!style.IsNull)
             {
                 Name(style);
+            }
+            else if (HostApplicationServices.WorkingDatabase is Database current && !current.Dimstyle.IsNull)
+            {
+                Name(current.Dimstyle);
+                DxfDimStyleTableRecord variables = current.Drawing.GetDimstyleData();
+                Change<DxfDimension>(d => d.SetDimstyleData(variables));
+            }
+            else
+            {
+                _takesCurrent = true;
             }
         }
 
@@ -57,7 +69,46 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             _named = style.Database;
-            Change<DxfDimension>(d => d.DimensionStyleName = record.Name);
+            Change<DxfDimension>(d =>
+            {
+                d.DimensionStyleName = record.Name;
+
+                // The library reads a style only for a dimension in a drawing.
+                if (Home == null)
+                {
+                    d.SetDimstyleData(record);
+                    _seeded = true;
+                }
+            });
+        }
+
+        // The copy of a dimension that reads a style reads it too.
+        private protected override void ClonedFrom(DBObject source)
+        {
+            var original = (Dimension)source;
+            _named = original.Naming;
+
+            if (original.Home != null || original._seeded)
+            {
+                DxfDimStyleTableRecord read = original.Dim.GetDimstyleData();
+                Dim.SetDimstyleData(read);
+                _seeded = true;
+            }
+        }
+
+        private void DropSeeded(DxfDimension dimension)
+        {
+            if (_seeded)
+            {
+                DxfDimStyleTableRecord read = dimension.GetDimstyleData();
+
+                if (dimension.SetFromStyle())
+                {
+                    dimension.SetDimstyleData(read);
+                }
+
+                _seeded = false;
+            }
         }
 
         private protected override void TakeOwnDefaults(DxfDatabase drawing)
@@ -67,6 +118,7 @@ namespace OpenCAD2D.DatabaseServices
                 _takesCurrent = false;
                 Dim.DimensionStyleName = drawing.Dimstyle;
                 Dim.SetDimstyleData(drawing.GetDimstyleData());
+                _seeded = true;
             }
         }
 
@@ -175,6 +227,74 @@ namespace OpenCAD2D.DatabaseServices
         {
             get => Dim.TextLineSpacingFactor;
             set => Change<DxfDimension>(d => d.TextLineSpacingFactor = value);
+        }
+
+        /// <summary>Gives the dimension's words the field of a multiline text, and what the field shows.</summary>
+        /// <param name="dimMText">The text, of the dimension's drawing.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eKeyNotFound for a text with no field, eNoDatabase for a dimension in no drawing, eWrongDatabase for one of
+        /// another.
+        /// </exception>
+        public void FieldFromMText(MText dimMText)
+        {
+            ArgumentNullException.ThrowIfNull(dimMText);
+
+            if (!dimMText.HasFields)
+            {
+                throw new Exception(ErrorStatus.KeyNotFound);
+            }
+
+            SharesDrawing(dimMText);
+            var words = (DxfMText)dimMText.Dxf;
+            Change<DxfDimension>(d =>
+            {
+                d.DimensionText = words.Contents;
+                d.FieldFromMText(words);
+            });
+        }
+
+        /// <summary>Gives a multiline text the field of the dimension's words, and what the field shows.</summary>
+        /// <param name="dimMText">The text, of the dimension's drawing and open for write.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eKeyNotFound for a dimension with no field, eNoDatabase for a text in no drawing, which cannot hold one.
+        /// </exception>
+        public void FieldToMText(MText dimMText)
+        {
+            ArgumentNullException.ThrowIfNull(dimMText);
+
+            if (!HasFields)
+            {
+                throw new Exception(ErrorStatus.KeyNotFound);
+            }
+
+            SharesDrawing(dimMText);
+            var own = (DxfDimension)Dxf;
+            dimMText.TakeFieldOf(own);
+        }
+
+        /// <summary>Takes the field of the dimension's words away, what it showed kept.</summary>
+        /// <exception cref="Runtime.Exception">eNotApplicable for a dimension with no field.</exception>
+        public void RemoveTextField()
+        {
+            if (!HasFields)
+            {
+                throw new Exception(ErrorStatus.NotApplicable);
+            }
+
+            Change<DxfDimension>(d => d.RemoveTextField());
+        }
+
+        private void SharesDrawing(MText text)
+        {
+            if (Home == null || text.Home == null)
+            {
+                throw new Exception(ErrorStatus.NoDatabase);
+            }
+
+            if (!ReferenceEquals(text.Home, Home))
+            {
+                throw new Exception(ErrorStatus.WrongDatabase);
+            }
         }
 
         /// <summary>Gets the words a measurement is shown as, with the dimension's variables.</summary>
@@ -395,6 +515,8 @@ namespace OpenCAD2D.DatabaseServices
 
                 DxfBlockTableRecord block = Wrapping.Record<DxfBlockTableRecord>(value, Home);
                 Change<DxfDimension>(d => d.DimBlock = block);
+                Home?.ForgetPictures();
+                Home?.ForgetPicturesOnAbort();
             }
         }
 
@@ -412,6 +534,10 @@ namespace OpenCAD2D.DatabaseServices
         public void RecomputeDimensionBlock(bool forceUpdate) => GenerateLayout();
 
         /// <summary>Draws the dimension's picture anew, open for write; one in no drawing has none to draw.</summary>
+        /// <exception cref="Runtime.Exception">
+        /// eInvalidInput where no picture can be drawn with the values, a decimal separator of a line break say; a commit
+        /// is not refused by it, the picture is left as it was.
+        /// </exception>
         public void GenerateLayout()
         {
             RequireWrite();
@@ -427,7 +553,16 @@ namespace OpenCAD2D.DatabaseServices
         {
             if (Home != null && !IsErased && IsChanged)
             {
-                Draw();
+                // AutoCAD 2021 refuses no commit for a dimension it cannot draw, and neither is the tool's other work to be
+                // lost for one.
+                try
+                {
+                    Draw();
+                }
+                catch (System.Exception e) when (!(e is OperationCanceledException or OutOfMemoryException))
+                {
+                    GeometryHelperLog.Warn("Dimension: a picture could not be drawn.", e);
+                }
             }
         }
 
@@ -438,6 +573,13 @@ namespace OpenCAD2D.DatabaseServices
             drawing.OnOwner(() =>
             {
                 drawing.Changing(dimension);
+                DxfBlockTableRecord before = dimension.DimBlock;
+                CadPictureShares shares = null;
+
+                // A picture just given to the dimension is its own.
+                HashSet<string> shared = _undrawn
+                    ? new HashSet<string>()
+                    : drawing.SharedPicture(dimension, out shares);
 
                 // A picture drawn for the first time is shown with the dimension appended; redrawing the users of a block is
                 // a walk of the drawing each time.
@@ -450,12 +592,19 @@ namespace OpenCAD2D.DatabaseServices
                 {
                     if (_undrawn)
                     {
+                        DropSeeded(dimension);
                         PlaceWords(dimension);
                     }
 
                     SetPoints(dimension);
-                    CadCommands.Redraw(dimension, drawing.Drawing);
+                    CadCommands.Redraw(dimension, drawing.Drawing, shared);
                 });
+
+                if (shares != null && !ReferenceEquals(before, dimension.DimBlock))
+                {
+                    shares.Moved(dimension);
+                    drawing.ForgetPicturesOnAbort();
+                }
                 _undrawn = false;
             });
         }

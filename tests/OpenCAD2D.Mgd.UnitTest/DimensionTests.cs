@@ -206,6 +206,18 @@ namespace OpenCAD2D.Mgd.UnitTest
         public void TheWords_AreAutoCadsForEachKind()
         {
             ObjectId style = Db.Dimstyle;
+
+            // As AutoCAD's own Standard, measured: this drawing's Standard is metric, with a comma and no zeros.
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                var standard = (DimStyleTableRecord)tr.GetObject(style, OpenMode.ForWrite);
+                standard.Dimzin = 0;
+                standard.Dimdec = 4;
+                standard.Dimdsep = '.';
+                standard.Dimadec = 0;
+                tr.Commit();
+            }
+
             Func<Dimension>[] make = Kinds(style).ToArray();
             Assert.Equal(@"\A1;R50.0000", make[3]().FormatMeasurement(50, ""));
             Assert.Equal(@"\A1;∅100.0000", make[5]().FormatMeasurement(100, ""));

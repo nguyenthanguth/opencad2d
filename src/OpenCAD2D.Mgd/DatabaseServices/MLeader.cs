@@ -254,6 +254,81 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>Gets or sets the words of the content: a copy, in no drawing, so that a change is set back.</summary>
+        /// <exception cref="InvalidOperationException">The content is not words.</exception>
+        public MText MText
+        {
+            get =>
+                Leading.ContentType == DxfContentType.MTextContent && Leading.MText is DxfMText words
+                    ? (MText)Detached(words)
+                    : throw new InvalidOperationException("The multileader's content is not words.");
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                var words = (DxfMText)value.Dxf;
+                Change<DxfMLeader>(l => l.MText = words);
+            }
+        }
+
+        /// <summary>Gets the value the multileader gives an attribute of its block, placed as the block places it.</summary>
+        /// <param name="attDefId">The definition, an ATTDEF of the block.</param>
+        /// <returns>An attribute in no drawing.</returns>
+        /// <exception cref="Runtime.Exception">
+        /// eNullObjectId where the content is no block, eInvalidInput for the null id, eKeyNotFound for an id of no
+        /// attribute of the block.
+        /// </exception>
+        public AttributeReference GetBlockAttribute(ObjectId attDefId)
+        {
+            DxfBlockTableRecord block = Content ?? throw new Exception(ErrorStatus.NullObjectId);
+            DxfAttributeDefinition definition = Definition(attDefId, block);
+            var placed = new DxfBlockReference(Leading.BlockPosition, block)
+            {
+                ScaleFactors = Leading.BlockScale,
+                Rotation = Leading.BlockRotation,
+                Normal = Leading.Normal,
+            };
+            var attribute = new DxfAttributeReference();
+            Refusals.Run(() =>
+            {
+                attribute.SetAttributeFromBlock(definition, placed.BlockTransform);
+                attribute.TextString = Leading.GetBlockAttribute(definition).TextString;
+            });
+            return (AttributeReference)Detached(attribute);
+        }
+
+        /// <summary>Gives an attribute of the block a value: the words of the attribute given.</summary>
+        /// <param name="attDefId">The definition, an ATTDEF of the block.</param>
+        /// <param name="attributeValue">The attribute whose words are taken.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eInvalidInput where the content is no block or for the null id, eKeyNotFound for an id of no attribute of the
+        /// block.
+        /// </exception>
+        public void SetBlockAttribute(ObjectId attDefId, AttributeReference attributeValue)
+        {
+            DxfBlockTableRecord block = Content ?? throw new Exception(ErrorStatus.InvalidInput);
+            DxfAttributeDefinition definition = Definition(attDefId, block);
+            ArgumentNullException.ThrowIfNull(attributeValue);
+            var value = (DxfAttributeReference)attributeValue.Dxf;
+            Change<DxfMLeader>(l => l.SetBlockAttribute(definition, value));
+        }
+
+        private DxfBlockTableRecord Content =>
+            Leading.ContentType == DxfContentType.BlockContent ? Leading.BlockContent : null;
+
+        private DxfAttributeDefinition Definition(ObjectId id, DxfBlockTableRecord block)
+        {
+            if (id.IsNull)
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+
+            return
+                Home.Find(id.Number) is DxfAttributeDefinition definition
+                && block.Any(e => ReferenceEquals(e, definition))
+                ? definition
+                : throw new Exception(ErrorStatus.KeyNotFound);
+        }
+
         /// <summary>Gets the normal of the multileader's plane.</summary>
         public virtual Vector3d Normal => Wrapping.From(Leading.Normal);
 

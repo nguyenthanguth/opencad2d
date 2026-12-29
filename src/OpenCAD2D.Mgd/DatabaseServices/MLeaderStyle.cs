@@ -62,6 +62,32 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>
+        /// Gets or sets the words a new multileader of the style is offered: a copy of them, of the style's text height,
+        /// empty where the style has none.
+        /// </summary>
+        public MText DefaultMText
+        {
+            get
+            {
+                var style = (DxfMLeaderStyle)Dxf;
+                var words = (MText)Detached(style.DefaultMText ?? new DxfMText());
+
+                if (style.TextHeight > 0.0)
+                {
+                    words.TextHeight = style.TextHeight;
+                }
+
+                return words;
+            }
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                var words = (DxfMText)value.Dxf;
+                Change<DxfMLeaderStyle>(o => o.DefaultMText = words);
+            }
+        }
+
         /// <summary>Gets or sets the size of the arrowheads.</summary>
         public double ArrowSize
         {

@@ -1201,6 +1201,8 @@ public abstract class OpenCAD2D.DatabaseServices.Dimension : OpenCAD2D.DatabaseS
     public virtual bool Dimupt { get; set; }
     public virtual int Dimzin { get; set; }
     public double Elevation { get; set; }
+    public void FieldFromMText(OpenCAD2D.DatabaseServices.MText dimMText)
+    public void FieldToMText(OpenCAD2D.DatabaseServices.MText dimMText)
     public string FormatMeasurement(double measurement, string dimensionText)
     public void GenerateLayout()
     public virtual OpenCAD2D.DatabaseServices.Extents3d GeometricExtents { get; }
@@ -1210,6 +1212,7 @@ public abstract class OpenCAD2D.DatabaseServices.Dimension : OpenCAD2D.DatabaseS
     public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
     public virtual string Prefix { get; set; }
     public void RecomputeDimensionBlock(bool forceUpdate)
+    public void RemoveTextField()
     public void SetDimstyleData(OpenCAD2D.DatabaseServices.DimStyleTableRecord style)
     public virtual string Suffix { get; set; }
     public virtual bool SuppressAngularLeadingZeros { get; set; }
@@ -2272,6 +2275,7 @@ public class OpenCAD2D.DatabaseServices.MLeader : OpenCAD2D.DatabaseServices.Ent
     public bool EnableLanding { get; set; }
     public bool ExtendLeaderToText { get; set; }
     public double GetArrowSize(int leaderLineIndex)
+    public OpenCAD2D.DatabaseServices.AttributeReference GetBlockAttribute(OpenCAD2D.DatabaseServices.ObjectId attDefId)
     public OpenCAD2D.Geometry.Vector3d GetDogleg(int leaderIndex)
     public double GetDoglegLength(int leaderIndex)
     public OpenCAD2D.Geometry.Point3d GetFirstVertex(int leaderLineIndex)
@@ -2293,6 +2297,7 @@ public class OpenCAD2D.DatabaseServices.MLeader : OpenCAD2D.DatabaseServices.Ent
     public OpenCAD2D.DatabaseServices.LineWeight LeaderLineWeight { get; set; }
     public MLeader()
     public OpenCAD2D.DatabaseServices.ObjectId MLeaderStyle { get; set; }
+    public OpenCAD2D.DatabaseServices.MText MText { get; set; }
     public void MoveMLeader(OpenCAD2D.Geometry.Vector3d vec, OpenCAD2D.DatabaseServices.MoveType type)
     public virtual OpenCAD2D.Geometry.Vector3d Normal { get; }
     public void RemoveFirstVertex(int leaderLineIndex)
@@ -2301,6 +2306,7 @@ public class OpenCAD2D.DatabaseServices.MLeader : OpenCAD2D.DatabaseServices.Ent
     public void RemoveLeaderLine(int leaderLineIndex)
     public double Scale { get; set; }
     public void SetArrowSize(int leaderLineIndex, double arrowSize)
+    public void SetBlockAttribute(OpenCAD2D.DatabaseServices.ObjectId attDefId, OpenCAD2D.DatabaseServices.AttributeReference attributeValue)
     public void SetDogleg(int leaderIndex, OpenCAD2D.Geometry.Vector3d vector)
     public void SetDoglegLength(int leaderIndex, double doglegLength)
     public void SetFirstVertex(int leaderLineIndex, OpenCAD2D.Geometry.Point3d point)
@@ -2330,6 +2336,7 @@ public class OpenCAD2D.DatabaseServices.MLeaderStyle : OpenCAD2D.DatabaseService
     public OpenCAD2D.Geometry.Scale3d BlockScale { get; set; }
     public double BreakSize { get; set; }
     public OpenCAD2D.DatabaseServices.ContentType ContentType { get; set; }
+    public OpenCAD2D.DatabaseServices.MText DefaultMText { get; set; }
     public double DoglegLength { get; set; }
     public bool EnableBlockRotation { get; }
     public bool EnableDogleg { get; set; }

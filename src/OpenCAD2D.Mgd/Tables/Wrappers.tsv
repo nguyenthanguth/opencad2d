@@ -425,7 +425,6 @@ property	Center	Point3d	-	Center	-	-	Gets or sets the centre of the arc.	-
 property	ChordPoint	Point3d	-	ChordPoint	-	-	Gets or sets the point of the arc measured.	-
 property	OverrideCenter	Point3d	-	OverrideCenter	-	-	Gets or sets where the line starts in place of the centre.	-
 property	JogPoint	Point3d	-	JogPoint	-	-	Gets or sets the middle of the jog.	-
-property	JogAngle	double	-	JogAngle	-	-	Gets or sets the angle of the jog, in radians.	-
 class	DatabaseServices.DiametricDimension	Dimension	-	DxfDiametricDimension	-	-	A diameter, as AutoCAD's <c>DiametricDimension</c>.	-
 property	ChordPoint	Point3d	-	ChordPoint	-	-	Gets or sets one end of the diameter.	-
 property	FarChordPoint	Point3d	-	FarChordPoint	-	-	Gets or sets the other end of the diameter.	-

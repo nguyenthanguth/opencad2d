@@ -1,3 +1,4 @@
+using System;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Runtime;
 using Point3d = OpenCAD2D.Geometry.Point3d;
@@ -148,9 +149,29 @@ namespace OpenCAD2D.DatabaseServices
 
     public partial class RadialDimensionLarge
     {
+        /// <summary>
+        /// Gets or sets the angle of the jog in radians, which is the dimension's DIMJOGANG. An angle that is not above 0
+        /// and at most a quarter turn is passed over, as AutoCAD 2021 passes it over.
+        /// </summary>
+        public double JogAngle
+        {
+            get => Dimjogang;
+            set
+            {
+                if (value > 0.0 && value <= (Math.PI / 2.0) + GeometryHelper.Tolerance.Default.EqualVector)
+                {
+                    Dimjogang = value;
+                }
+                else
+                {
+                    RequireWrite();
+                }
+            }
+        }
+
         /// <summary>Makes a jogged radius of no size, in no drawing, of the current style.</summary>
         public RadialDimensionLarge()
-            : base(new DxfRadialDimensionLarge())
+            : base(new DxfRadialDimensionLarge { JogAngle = 0.0 })
         {
             Style(Current);
             AsMade();
@@ -173,8 +194,9 @@ namespace OpenCAD2D.DatabaseServices
             string dimensionText,
             ObjectId dimensionStyle
         )
-            : base(new DxfRadialDimensionLarge())
+            : base(new DxfRadialDimensionLarge { JogAngle = 0.0 })
         {
+            // AutoCAD 2021 writes 0 in the record's own angle (group 40): the jog is drawn at DIMJOGANG.
             Style(dimensionStyle);
             Center = center;
             ChordPoint = chordPoint;
