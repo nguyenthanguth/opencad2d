@@ -1,3 +1,9 @@
+public class OpenCAD2D.Ribbon.RibbonPaletteSet
+    public OpenCAD2D.UI.RibbonControl RibbonControl { get; }
+public static class OpenCAD2D.Ribbon.RibbonServices
+    public static OpenCAD2D.Ribbon.RibbonPaletteSet CreateRibbonPaletteSet()
+    public static OpenCAD2D.Ribbon.RibbonPaletteSet RibbonPaletteSet { get; }
+    public static event System.EventHandler RibbonPaletteSetCreated
 public class OpenCAD2D.Ribbon.Rule
 [Flags]
 public enum OpenCAD2D.Ribbon.Rule.TriggerCondition : int

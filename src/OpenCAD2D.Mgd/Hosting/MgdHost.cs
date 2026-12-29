@@ -22,9 +22,11 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.DocumentClosed = DatabaseServices.Database.LetGo;
             CadCodeHost.DocumentClosing = ApplicationServices.Core.Application.DocumentManager.MayClose;
             CadCodeHost.Quitting = ApplicationServices.Core.Application.Quitting;
+            CadCodeHost.ToolRibbon = ToolRibbon.Instance;
             CadCodeHost.PluginEnded = assemblies =>
             {
                 ApplicationServices.EventList.Forget(assemblies);
+                ToolRibbon.Instance.Forget(assemblies);
                 Windows.ToolMenus.Forget(assemblies);
                 Windows.ToolStatus.Bar.Forget(assemblies);
             };

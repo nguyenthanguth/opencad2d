@@ -56,7 +56,7 @@ namespace OpenCAD2D.ApplicationServices
                 {
                     try
                     {
-                        call(handler);
+                        ToolOwner.Run(handler.Method.Module.Assembly, () => call(handler));
                     }
                     catch (Exception exception)
                     {

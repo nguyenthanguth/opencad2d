@@ -91,6 +91,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets what is told of a double click in a drawing, with the point of model or paper space.</summary>
         internal static Action<CadDocument, GeoPoint2> DoubleClicked { get; set; }
 
+        /// <summary>
+        /// Gets or sets the ribbon the tools of the tools' library make, which the window draws; one for the process, set by
+        /// that library; null without it.
+        /// </summary>
+        internal static Plugins.ICadToolRibbon ToolRibbon { get; set; }
+
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
     }
