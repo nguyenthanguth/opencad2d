@@ -91,6 +91,7 @@ namespace OpenCAD2D.EditorInput
             {
                 _editor = editor;
                 _options = options ?? throw new ArgumentNullException(nameof(options));
+                editor._lastMessage = options.Message;
                 string message = (options.Message ?? string.Empty).Replace("\r\n", "\n");
                 int end = message.LastIndexOf('\n');
                 _before = end > 0 ? message.Substring(0, end).Split('\n') : Array.Empty<string>();

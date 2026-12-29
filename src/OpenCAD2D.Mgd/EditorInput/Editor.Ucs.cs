@@ -170,8 +170,8 @@ namespace OpenCAD2D.EditorInput
         /// <summary>Gets whether no command runs that a transparent command could not run inside.</summary>
         public bool IsQuiescentForTransparentCommand => !Session.IsRunning;
 
-        /// <summary>Gets whether objects are being dragged: false, as a tool's questions drag none.</summary>
-        public bool IsDragging => false;
+        /// <summary>Gets whether a <see cref="Drag(Jig)"/> is under way.</summary>
+        public bool IsDragging => _dragging > 0;
 
         /// <summary>
         /// Gets the version of the command lines a command reads: 1, whatever <see cref="InitCommandVersion"/> was told

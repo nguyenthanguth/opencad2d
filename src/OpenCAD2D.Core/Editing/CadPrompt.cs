@@ -696,6 +696,19 @@ namespace OpenCAD2D
         /// </summary>
         internal bool RefusesEmpty { get; private set; }
 
+        /// <summary>
+        /// Gets whether Enter is refused though a default is written, as AutoCAD 2021 refuses it at a jig's prompt without
+        /// <c>NullResponseAccepted</c>: "Point &lt;(3,4,0)&gt;:" says "Invalid 2D point." to Enter.
+        /// </summary>
+        internal bool RefusesEnter { get; private set; }
+
+        /// <summary>Has Enter refused whatever default the prompt writes (<see cref="RefusesEnter"/>).</summary>
+        internal CadPrompt RefusingEnter()
+        {
+            RefusesEnter = true;
+            return RefusingEmpty();
+        }
+
         /// <summary>Makes Enter at the prompt a refusal where it has no default to take (<see cref="RefusesEmpty"/>).</summary>
         internal CadPrompt RefusingEmpty()
         {

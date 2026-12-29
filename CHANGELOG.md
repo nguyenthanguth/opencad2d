@@ -11,6 +11,12 @@ launcher and slide-out. A change of a property is drawn at once; a click gives t
 and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
 when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
 rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+**NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
+`JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a
+distance with no base point measured from the last point, Enter refused unless `NullResponseAccepted`). In a window the
+entity follows the cursor and is drawn as a preview: nothing is put into the drawing until the tool does it. With no
+window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
+texts and entities, under transformations.
 
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
