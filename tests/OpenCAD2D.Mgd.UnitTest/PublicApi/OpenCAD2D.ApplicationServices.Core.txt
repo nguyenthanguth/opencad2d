@@ -7,6 +7,7 @@ public abstract class OpenCAD2D.ApplicationServices.Core.Application
     public static object GetSystemVariable(string name)
     public static bool HasPickFirst { get; }
     public static event System.EventHandler Idle
+    public static OpenCAD2D.DatabaseServices.ResultBuffer Invoke(OpenCAD2D.DatabaseServices.ResultBuffer args)
     public static bool IsFileLocked(string pathname)
     public static bool IsInBackgroundMode { get; }
     public static bool IsInPlaceServer { get; }

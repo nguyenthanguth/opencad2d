@@ -11,6 +11,8 @@
 | `ApplicationServices.Application.DocumentWindowCollection`, `ApplicationServices.Application.DoDragDrop` | palettes: tabs of a tool's own and dragging onto the drawing | M25 |
 | `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
 | `ApplicationServices.Core.Application.Publisher` | publishing | M31 |
+| `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager`, `ShowAlertDialog` and `Invoke` (system variables, windows, events, `Version`) | M18 |
+| `ApplicationServices.Document` | every member but `Name`, `Editor`, `LockDocument()` and `SendStringToExecute`; its base `DisposableWrapper` | M18 |
 
 ## Differs
 
@@ -56,3 +58,5 @@
 | `ApplicationServices.RecentDocument.Path`, `ApplicationServices.RecentDocument.IsClosed` | not virtual, which no code of a tool can tell in a sealed class | M18 |
 | `ApplicationServices.TransactionManager` | without `ICloneable` and `IDisposable` of its own, as the manager of the database | M18 |
 | `ApplicationServices.Core.Application.SystemVariableChanging` | `GetSystemVariable` in a handler reads the value the variable had, as AutoCAD 2021; where OpenCAD2D has written it already (SETVAR, a name typed, a text, a command as `-LAYER`), the drawing's own properties (`Database.Clayer`) and `getvar` read the new one. SETVAR, a typed name or a command that sets the value the variable has raises neither event, where AutoCAD 2021 raises both | M18 |
+| `ApplicationServices.Core.Application.Invoke` | calls the `c:` commands of `defun`; `vl-acad-defun` is not supported by this AutoLISP, and `[LispFunction]` comes with M19. A function that asks is cancelled | M16 |
+| `ApplicationServices.Document.SendStringToExecute` | a text that does not end with a space or an end of line is entered by its end (AutoCAD 2021 leaves it waiting at the command line) | M16 |

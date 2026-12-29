@@ -369,7 +369,7 @@ namespace OpenCAD2D.EditorInput
             return LispSelectionFilter.TryParse(LispInterpreter.ListOf(items), Session.Tolerance, out parsed);
         }
 
-        private static object LispValue(object value) =>
+        internal static object LispValue(object value) =>
             value switch
             {
                 short number => (int)number,

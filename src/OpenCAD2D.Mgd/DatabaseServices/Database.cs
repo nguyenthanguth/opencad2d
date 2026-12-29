@@ -331,6 +331,8 @@ namespace OpenCAD2D.DatabaseServices
             {
                 OnOwner(() =>
                 {
+                    // The drawing shown keeps its UCS and tiles beside it until it is saved: they are saved with it.
+                    using IDisposable readied = InDocument ? _document.ReadiedForCopy() : null;
                     byte[] bytes = CadDrawingFile.EncodeDwg(Drawing, named, null, null, out _);
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });

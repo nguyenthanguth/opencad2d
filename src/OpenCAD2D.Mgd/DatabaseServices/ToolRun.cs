@@ -23,17 +23,29 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the command of the run was ended under the code that runs.</summary>
         internal bool IsOver { get; private set; }
 
+        /// <summary>Gets whether the command runs in the application, not in a drawing (<c>CommandFlags.Session</c>).</summary>
+        internal bool IsSession { get; private set; }
+
+        /// <summary>Gets or sets the commands the code asked to be run and has not waited for.</summary>
+        internal List<Action> Pending { get; } = new List<Action>();
+
         /// <summary>Runs the code of the command this thread runs.</summary>
-        internal static void Run(Action code)
+        internal static void Run(Action code, bool session = false)
         {
             CadCodeRun command = CadCodeRun.Current;
-            var run = new ToolRun();
+            var run = new ToolRun { IsSession = session };
             command.Kept = run;
             command.Ended = run.End;
 
             try
             {
                 code();
+
+                // A command run with CommandAsync and not awaited runs once the code has returned.
+                for (int i = 0; i < run.Pending.Count && !run.IsOver; i++)
+                {
+                    run.Pending[i]();
+                }
             }
             catch
             {
