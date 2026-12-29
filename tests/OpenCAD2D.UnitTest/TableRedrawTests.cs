@@ -61,6 +61,31 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(drawn + 1, document.KeptLayoutCount);
         }
 
+        // The same words measured once for each height and width they stand at, not once for all: the row of the words met
+        // second, low and in a wide column, is as high as in a table that holds them alone. Met the other way round, a row
+        // measured too low would be grown by the library, and nothing would show.
+        [Theory]
+        [InlineData(8.0, 40.0)]
+        [InlineData(4.5, 18.0)]
+        public void TheSameWordsAtAnotherHeightOrWidth_AreMeasuredForThemselves(double height, double width)
+        {
+            const string Long = "HEA300 S355 with end plates both sides";
+            CadDocument both = Words(10, out DxfTable table);
+            table.SetColumnWidth(1, width);
+            table.SetTextString(3, 1, Long);
+            table.SetTextHeight(3, 1, height);
+            table.SetTextString(7, 2, Long);
+            CadTableEditor.Redraw(table, both);
+
+            CadDocument alone = Words(10, out DxfTable single);
+            single.SetColumnWidth(1, width);
+            single.SetTextString(7, 2, Long);
+            CadTableEditor.Redraw(single, alone);
+
+            Assert.True(table.RowHeight(3) > table.RowHeight(7));
+            Assert.Equal(single.RowHeight(7), table.RowHeight(7), 9);
+        }
+
         // The kept layouts are taken again only for the fonts and the style they were laid out in.
         [Fact]
         public void ATextStyleMadeWider_IsMeasuredAgain()

@@ -141,6 +141,19 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(shown);
         }
 
+        // AUTOCONSTRAIN's Settings has no prompts of its own: a routine is told, as by CONSTRAINTSETTINGS, not left to guess.
+        [Fact]
+        public void SettingsOfAutoConstrain_RunByARoutine_SaysWhyNoDialogShows()
+        {
+            var shown = new List<string>();
+            CadCommandSession session = Window(shown);
+
+            Run(session, "(command \"_.AUTOCONSTRAIN\" \"_Settings\")");
+
+            Assert.DoesNotContain("CONSTRAINTSETTINGS", shown);
+            Assert.Contains("The Constraint Settings dialog needs the window.", session.History);
+        }
+
         // MVIEW NAmed gives the viewport the view's target and twist, as -VIEW Restore in a viewport and AutoCAD 2021 do.
         [Fact]
         public void MViewNamed_TakesTheViewsTargetAndTwist()

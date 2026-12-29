@@ -209,10 +209,11 @@ namespace OpenCAD2D
                 {
                     var request = new CadConstraintSettingsRequest(c.Session.Constraints.Clone(), 2);
 
-                    if (
-                        c.Session.Request("CONSTRAINTSETTINGS", c.Document, request)
-                        && request.Action == CadDialogAction.Ok
-                    )
+                    if (!c.Session.Request("CONSTRAINTSETTINGS", c.Document, request))
+                    {
+                        c.Write("The Constraint Settings dialog needs the window.");
+                    }
+                    else if (request.Action == CadDialogAction.Ok)
                     {
                         ApplyConstraintSettings(c, request.Settings);
                     }
