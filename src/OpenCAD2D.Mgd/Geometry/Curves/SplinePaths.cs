@@ -263,14 +263,52 @@ namespace OpenCAD2D.Geometry
             return whole;
         }
 
-        // A knot and a control point put in where the knot falls, the curve changed by them.
+        // A knot and a control point put in where the knot falls, the curve changed by them. AutoCAD 2021 puts the point
+        // before the first whose Greville place, the mean of the degree's knots after it, is at or past the new knot: of a
+        // periodic spline round the loop.
         internal void Add(double knot, Point3d point, double weight)
         {
             int at = Knots.FindIndex(k => k >= knot);
-            int place = IsPeriodic ? Around(at + Degree - 1, Control.Count + 1) : at - Degree + 1;
+            int place = Control.Count;
+            if (IsPeriodic)
+            {
+                double period = End - Start;
+                double least = double.PositiveInfinity;
+                for (int i = 0; i < Control.Count; i++)
+                {
+                    double after = Greville(i) - knot;
+                    after -= period * Math.Floor(after / period);
+                    if (after < least)
+                    {
+                        (least, place) = (after, i);
+                    }
+                }
+            }
+            else
+            {
+                for (int i = Control.Count - 1; i >= 0 && Greville(i) >= knot; i--)
+                {
+                    place = i;
+                }
+            }
+
             Knots.Insert(at, knot);
             Control.Insert(place, point);
             Weights?.Insert(place, weight);
+        }
+
+        private double Greville(int point)
+        {
+            double sum = 0.0;
+            for (int k = 1; k <= Degree; k++)
+            {
+                int i = point + k;
+                sum += IsPeriodic
+                    ? Knots[Around(i, Control.Count)] + (Math.Floor(i / (double)Control.Count) * (End - Start))
+                    : Knots[i];
+            }
+
+            return sum / Degree;
         }
 
         // A control point and a knot taken out: of a spline that is not periodic, clamped first, the first knot inside for

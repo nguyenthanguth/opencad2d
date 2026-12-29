@@ -169,10 +169,14 @@ namespace OpenCAD2D.Geometry
         /// <param name="plusDegree">How much higher.</param>
         public void ElevateDegree(int plusDegree) => Solid.ElevateDegree(plusDegree);
 
-        /// <summary>Closes a spline that keeps its fit points.</summary>
+        /// <summary>Closes a spline that keeps its fit points; a closed or periodic spline stays as it is.</summary>
+        /// <exception cref="Runtime.Exception">
+        /// eNotImplementedYet for an open spline of control points alone, see <see cref="NurbCurve3d.MakeClosed"/>.
+        /// </exception>
         public void MakeClosed() => Solid.MakeClosed();
 
-        /// <summary>As <see cref="MakeClosed"/>.</summary>
+        /// <summary>As <see cref="MakeClosed"/>: the spline is closed, not periodic.</summary>
+        /// <exception cref="Runtime.Exception">eNotImplementedYet for an open spline of control points alone.</exception>
         public void MakePeriodic() => Solid.MakePeriodic();
 
         /// <summary>Opens a closed or periodic spline.</summary>

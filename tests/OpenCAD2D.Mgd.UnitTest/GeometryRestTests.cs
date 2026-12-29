@@ -221,9 +221,11 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(1, span.LowerBound);
             Assert.Equal(6, knots.GetInterval(3, 3, out _));
             Assert.Equal(5, knots.GetInterval(4, 3, out _));
+            Assert.Equal(1, knots.GetInterval(2, -1, out _));
             KnotCollection[] halves = knots.Split(0.5, 3, 1);
             Assert.Equal(new[] { 0.0, 0, 0, 0.5, 0.5, 0.5 }, Numbers(halves[0]));
             Assert.Equal(new[] { 0.5, 1, 2, 2, 3, 3, 3 }, Numbers(halves[1]));
+            Assert.Equal(new[] { 1.0, 2, 2, 3, 3, 3 }, Numbers(knots.Split(1, 3, 1)[1]));
         }
 
         [Fact]
@@ -354,6 +356,11 @@ namespace OpenCAD2D.Mgd.UnitTest
                 Assert.Equal(5, along.EvaluatePoint(t).DistanceTo(P(0, 0)), 2);
             }
 
+            // A segment is followed by its length.
+            var straight = new CubicSplineCurve3d(Segment(0, 0, 10, 0), 0.01);
+            Bounds(0, 10, straight);
+            Same(P(1, 0), straight.EvaluatePoint(1));
+
             var plane = new CubicSplineCurve2d(Flat(0, 0, 2, 3, 5, 4, 9, 1));
             Assert.Equal(Q(2, 3), plane.GetFitPointAt(1));
         }
@@ -370,6 +377,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             var augmented = new AugmentedPolylineCurve3d(arc, 0, 2, 0.1);
             Assert.Equal(12, augmented.Points.Count);
             Assert.Equal(12, augmented.D2Vectors.Count);
+            Assert.Equal(-0.9040904162, augmented.GetVectorAt(1).X, 8);
             Assert.Equal(-4.917582792, augmented.GetD2VectorAt(1).X, 8);
         }
 
@@ -422,6 +430,91 @@ namespace OpenCAD2D.Mgd.UnitTest
             Same(P(0, 0), ((Curve3d)boundary.Contour.GetCurve3ds()[0]).StartPoint);
             Assert.Null(boundary.Contour.GetCurve2ds());
             Assert.Throws<InvalidOperationException>(() => boundary.DegeneratePosition);
+        }
+
+        [Fact]
+        public void APointAddedToASpline_GoesWhereItsKnotFallsAmongTheGrevillePlaces()
+        {
+            // Knots 0 0 0 0 1 2 3 3 3 3: the places are 0, 1/3, 1, 2, 8/3 and 3.
+            NurbCurve3d Six() =>
+                new(3, Knots(0, 0, 0, 0, 1, 2, 3, 3, 3, 3), Points(0, 0, 1, 2, 3, 3, 5, 0, 7, 2, 8, 0), false);
+            foreach ((double knot, int place) in new[] { (0.3333, 1), (0.3334, 2), (1.0, 2), (1.5, 3), (2.0, 3) })
+            {
+                NurbCurve3d spline = Six();
+                spline.AddControlPointAt(knot, P(2, 2), 1);
+                Same(P(2, 2), spline.ControlPointAt(place));
+            }
+
+            Assert.Throws<InvalidOperationException>(() => Six().AddControlPointAt(3, P(2, 2), 1));
+        }
+
+        [Fact]
+        public void APointAddedToAPeriodicSpline_GoesWhereItsKnotFallsAmongTheGrevillePlaces()
+        {
+            NurbCurve3d Round() =>
+                new(3, Knots(0, 1, 2, 3, 4, 5, 6), Points(0, 0, 4, 0, 5, 3, 3, 5, 0, 5, -1, 2), true);
+            foreach ((double knot, int place) in new[] { (0.2, 5), (1.5, 0), (3.7, 2), (5.9, 4) })
+            {
+                NurbCurve3d spline = Round();
+                spline.AddControlPointAt(knot, P(2, 2), 1);
+                Same(P(2, 2), spline.ControlPointAt(place));
+            }
+        }
+
+        [Fact]
+        public void TheClipBoundary_SaysAllInsideOfAChainThatStartsInsideAndNeverComesIn()
+        {
+            var box = new ClipBoundary2d(Q(0, 0), Q(10, 10));
+
+            Assert.Equal(ClipCondition.AllSegmentsInside, box.ClipPolyline(Flat(5, 5, 5, 20)).ClipCondition);
+            Assert.Equal(ClipCondition.SegmentsIntersect, box.ClipPolyline(Flat(5, 20, 5, 5)).ClipCondition);
+            Assert.Equal(ClipCondition.SegmentsIntersect, box.ClipPolyline(Flat(5, 5, 20, 5, 5, 7)).ClipCondition);
+        }
+
+        [Fact]
+        public void TheClipBoundary_LabelsTheFirstCornerOfAPolygonByTheClosingPoint()
+        {
+            var box = new ClipBoundary2d(Flat(0, 0, 10, 0, 10, 10, 0, 10, 0, 0));
+
+            ClipBoundary2dData cut = box.ClipPolygon(Flat(5, 5, 8, 5, 15, 8, 5, 5));
+
+            Assert.Equal(new Point2d(5, 5), cut.ClippedVertices[cut.ClippedVertices.Count - 1]);
+            Assert.Equal(3, cut.ClippedSegmentSourceLabel[cut.ClippedVertices.Count - 1]);
+
+            // The same corner in the middle of the result.
+            cut = box.ClipPolygon(Flat(11, 1, -1, -1, 3, 10, 11, 1));
+            var labels = new int[cut.ClippedSegmentSourceLabel.Count];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                labels[i] = cut.ClippedSegmentSourceLabel[i];
+            }
+
+            Assert.Equal(new[] { 0, 1, -1, -4, 2, 3, -2 }, labels);
+        }
+
+        [Fact]
+        public void TheClipBoundary_OfAnInvalidOne_ClipsNothing()
+        {
+            var box = new ClipBoundary2d(Q(0, 0), Q(10, 10));
+
+            Assert.Equal(ClipError.InvalidClipBoundary, box.Set(Flat(1, 1, 1, 1, 1, 1)));
+            Assert.Throws<InvalidOperationException>(() => box.ClipPolyline(Flat(-5, 5, 15, 5)));
+            Assert.Equal(ClipError.InvalidClipBoundary, box.Set(Q(0, 0), Q(0, 10)));
+            Assert.Throws<InvalidOperationException>(() => box.ClipPolygon(Flat(-5, 5, 15, 5, 5, 9)));
+            Assert.Equal(ClipError.OK, box.Set(Q(0, 0), Q(10, 10)));
+            Assert.Equal(2, box.ClipPolyline(Flat(-5, 5, 15, 5)).ClippedVertices.Count);
+        }
+
+        [Fact]
+        public void ACurveBoundary_IsADisposableWrapper()
+        {
+            var boundary = new CurveBoundary();
+
+            var wrapper = Assert.IsAssignableFrom<Runtime.DisposableWrapper>(boundary);
+            boundary.Dispose();
+
+            Assert.True(wrapper.IsDisposed);
+            Assert.Throws<ObjectDisposedException>(() => boundary.NumElements);
         }
     }
 }

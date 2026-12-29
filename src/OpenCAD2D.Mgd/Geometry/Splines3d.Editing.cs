@@ -289,7 +289,11 @@ namespace OpenCAD2D.Geometry
             Refit(fit);
         }
 
-        /// <summary>As <see cref="MakeClosed"/>: AutoCAD 2021 makes no periodic spline of an open one either.</summary>
+        /// <summary>
+        /// As <see cref="MakeClosed"/>: an open spline that keeps its fit points is closed, not made periodic, as AutoCAD 2021
+        /// makes no periodic spline of an open one either.
+        /// </summary>
+        /// <exception cref="Runtime.Exception">eNotImplementedYet for an open spline of control points alone.</exception>
         public void MakePeriodic() => MakeClosed();
 
         /// <summary>
@@ -352,14 +356,15 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts a knot and a control point in where the knot falls, which changes the curve.</summary>
-        /// <param name="newKnot">The knot, after the start and not after the end.</param>
+        /// <param name="newKnot">The knot, after the start and before the end; a periodic spline takes its end too.</param>
         /// <param name="point">The control point.</param>
         /// <param name="weight">Its weight, for a rational spline.</param>
         /// <exception cref="InvalidOperationException">A knot not inside the bounds.</exception>
         public void AddControlPointAt(double newKnot, Point3d point, double weight)
         {
             SplinePath spline = Spline;
-            if (!(newKnot > spline.Start && newKnot <= spline.End) || (spline.Weights != null && !(weight > 0.0)))
+            bool inside = newKnot > spline.Start && (spline.IsPeriodic ? newKnot <= spline.End : newKnot < spline.End);
+            if (!inside || (spline.Weights != null && !(weight > 0.0)))
             {
                 throw new InvalidOperationException();
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenCAD2D.Geometry
 {
@@ -11,6 +12,9 @@ namespace OpenCAD2D.Geometry
     public sealed class ClipBoundary2d : Entity2d
     {
         private List<Point2d> _corners;
+
+        // A boundary that was refused: nothing is clipped to it, not even to the one before.
+        private bool _refused;
 
         /// <summary>Makes one with no boundary yet.</summary>
         public ClipBoundary2d() { }
@@ -27,7 +31,10 @@ namespace OpenCAD2D.Geometry
         /// <summary>Takes the rectangle between two corners.</summary>
         /// <param name="firstCorner">A corner.</param>
         /// <param name="secondCorner">The corner opposite.</param>
-        /// <returns><see cref="ClipError.InvalidClipBoundary"/> where it has no area.</returns>
+        /// <returns>
+        /// <see cref="ClipError.InvalidClipBoundary"/> where it has no area; to clip after that throws
+        /// <see cref="InvalidOperationException"/>, as in AutoCAD 2021.
+        /// </returns>
         public ClipError Set(Point2d firstCorner, Point2d secondCorner)
         {
             Live();
@@ -38,9 +45,10 @@ namespace OpenCAD2D.Geometry
             double near = Tolerance.Global.EqualPoint;
             if (!(right - left > near && high - low > near))
             {
-                return ClipError.InvalidClipBoundary;
+                return Refuse();
             }
 
+            _refused = false;
             _corners = new List<Point2d>
             {
                 new(left, low),
@@ -54,16 +62,21 @@ namespace OpenCAD2D.Geometry
 
         /// <summary>Takes the edges between points that follow one another.</summary>
         /// <param name="clipBoundary">The corners.</param>
-        /// <returns><see cref="ClipError.InvalidClipBoundary"/> for fewer than two.</returns>
+        /// <returns>
+        /// <see cref="ClipError.InvalidClipBoundary"/> where there are not two places apart; to clip after that throws
+        /// <see cref="InvalidOperationException"/>, as in AutoCAD 2021.
+        /// </returns>
         public ClipError Set(Point2dCollection clipBoundary)
         {
             Live();
-            if (clipBoundary.Count < 2)
+            List<Point2d> corners = List(clipBoundary);
+            if (!corners.Exists(corner => !corner.IsEqualTo(corners[0])))
             {
-                return ClipError.InvalidClipBoundary;
+                return Refuse();
             }
 
-            _corners = List(clipBoundary);
+            _refused = false;
+            _corners = corners;
             return ClipError.OK;
         }
 
@@ -71,10 +84,12 @@ namespace OpenCAD2D.Geometry
         /// The part of a chain of segments inside the boundary. Where the chain leaves and comes back the two places follow
         /// each other in the list. A label says what each point of the result is: the place of the given point, or of the
         /// point outside that it stands for where the chain leaves; where it comes in, less than nought, minus the edge's
-        /// number and one; nought for the first.
+        /// number and one; nought for the first. A chain that starts inside and never comes in from outside is said to
+        /// be <see cref="ClipCondition.AllSegmentsInside"/>, also where it leaves, as AutoCAD 2021 says.
         /// </summary>
         /// <param name="rawVertices">The points of the chain.</param>
         /// <returns>The result.</returns>
+        /// <exception cref="InvalidOperationException">The boundary given last was refused.</exception>
         public ClipBoundary2dData ClipPolyline(Point2dCollection rawVertices) => Clipped(List(rawVertices), false);
 
         /// <summary>
@@ -83,6 +98,7 @@ namespace OpenCAD2D.Geometry
         /// </summary>
         /// <param name="rawVertices">The corners of the polygon.</param>
         /// <returns>The result.</returns>
+        /// <exception cref="InvalidOperationException">The boundary given last was refused.</exception>
         public ClipBoundary2dData ClipPolygon(Point2dCollection rawVertices) => Clipped(List(rawVertices), true);
 
         private protected override Entity2d Copy()
@@ -124,6 +140,13 @@ namespace OpenCAD2D.Geometry
             return false;
         }
 
+        private ClipError Refuse()
+        {
+            _corners = null;
+            _refused = true;
+            return ClipError.InvalidClipBoundary;
+        }
+
         private static List<Point2d> List(Point2dCollection points)
         {
             var list = new List<Point2d>(points.Count);
@@ -161,6 +184,11 @@ namespace OpenCAD2D.Geometry
         private ClipBoundary2dData Clipped(List<Point2d> given, bool polygon)
         {
             Live();
+            if (_refused)
+            {
+                throw new InvalidOperationException();
+            }
+
             double near = Tolerance.Global.EqualPoint;
             if (_corners == null)
             {
@@ -179,7 +207,8 @@ namespace OpenCAD2D.Geometry
             var list = new List<(Point2d Point, int Label)>(given.Count);
             for (int i = 0; i < given.Count; i++)
             {
-                list.Add((given[i], i));
+                // The first corner of a closed polygon is the closing point too, which AutoCAD 2021 labels it by.
+                list.Add((given[i], i == 0 ? closing : i));
             }
 
             for (int e = 0; e + 1 < _corners.Count && list.Count > 0; e++)
@@ -236,7 +265,7 @@ namespace OpenCAD2D.Geometry
                     list.RemoveAt(list.Count - 1);
                 }
 
-                list.Add((list[0].Point, list[0].Label == 0 ? closing : list[0].Label));
+                list.Add(list[0]);
             }
 
             var vertices = new Point2dCollection();
@@ -247,7 +276,20 @@ namespace OpenCAD2D.Geometry
                 labels.Add(i == 0 ? 0 : list[i].Label);
             }
 
-            return new ClipBoundary2dData(Condition(given, polygon, turn, near), vertices, labels);
+            ClipCondition condition = Condition(given, polygon, turn, near);
+
+            // A chain that starts inside and nowhere comes in from outside: AutoCAD 2021 calls it all inside.
+            if (
+                !polygon
+                && condition == ClipCondition.SegmentsIntersect
+                && Enumerable.Range(0, _corners.Count - 1).All(e => Inner(e, given[0], turn) >= -near)
+                && list.TrueForAll(point => point.Label >= 0)
+            )
+            {
+                condition = ClipCondition.AllSegmentsInside;
+            }
+
+            return new ClipBoundary2dData(condition, vertices, labels);
         }
 
         private ClipCondition Condition(List<Point2d> given, bool polygon, double turn, double near)

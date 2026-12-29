@@ -244,5 +244,169 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(0, end.OverlapCount());
             Assert.Equal(1, end.NumberOfIntersectionPoints);
         }
+
+        [Fact]
+        public void ACornerBesideTheCuspOfAnEllipse_KeepsThePieceOfTheEllipse()
+        {
+            // The offset is nearly stationary at the end of the ellipse: 0.976 for a radius of curvature of 0.978.
+            var ellipse = new EllipticalArc3d(
+                P(10, 2.436131336),
+                Vector3d.XAxis,
+                Vector3d.YAxis,
+                6.06785167,
+                2.436131336,
+                1.5 * Math.PI,
+                2 * Math.PI
+            );
+            var chain = new CompositeCurve3d(
+                new Curve3d[]
+                {
+                    Segment(1.594215326, -1.668797833, 10, 0),
+                    ellipse,
+                    Segment(16.06785167, 2.436131336, 13.59016942, 5.970761418),
+                }
+            );
+
+            Curve3d[] parts = Parts(Offset(chain, 0.9763375369));
+
+            Assert.Equal(4, parts.Length);
+            Same(P(10, 0.9763375369), parts[2].StartPoint);
+            Same(P(14.99051904, 2.272095823), parts[2].EndPoint, 1e-7);
+            Same(P(12.79068838, 5.410346345), parts[3].EndPoint);
+        }
+
+        [Fact]
+        public void AShallowSwallowtail_IsCutWhereTheOffsetCrossesItself()
+        {
+            // 1.024 inside an ellipse whose smallest radius of curvature is 0.984: the folds are 1e-3 wide.
+            var ellipse = new EllipticalArc3d(
+                P(0, 0),
+                Vector3d.XAxis,
+                Vector3d.YAxis,
+                9.595964349,
+                3.072899172,
+                4.555832605,
+                10.83901791
+            );
+
+            Curve3d[] parts = Parts(Offset(ellipse, 1.024323398));
+
+            Assert.Equal(3, parts.Length);
+            Same(P(-1.444469112, -2.012300496), parts[1].StartPoint, 1e-7);
+            Same(P(8.570717328, 0), parts[1].EndPoint, 1e-7);
+            Same(P(-8.570717328, 0), parts[2].EndPoint, 1e-7);
+        }
+
+        [Fact]
+        public void ALoopCutFromAnOpenPolyline_BeginsOnItsLastSegment()
+        {
+            Curve3d[] results = Poly(5, 18, 17, 14, 15, 1, 17, 20, 8, 10)
+                .GetTrimmedOffset(1.035090131, Vector3d.ZAxis, OffsetCurveExtensionType.Extend);
+
+            Assert.Equal(4, results.Length);
+            Assert.Contains(results, loop => loop.StartPoint.DistanceTo(P(15.63689, 16.93813)) < 1e-4);
+        }
+
+        [Theory]
+        [InlineData(3.149678879, 7, -9.907605806, -0.5346091116, 11.08270997, 15.5042488)]
+        [InlineData(0, 6, -10.32561859, 0.2276468553, 8.070205719, 14.23768943)]
+        public void PiecesSwallowedWhole_LeaveTheOffsetInOnePiece(
+            double filled,
+            int count,
+            double x1,
+            double y1,
+            double x2,
+            double y2
+        )
+        {
+            // Short pieces offset further than they are long: the ellipse and the segments beside it leave nothing, or little.
+            // The first chain has its corners filled, the second extended.
+            bool round = filled > 0;
+            var ellipse = new EllipticalArc3d(
+                P(0, round ? 0.5519319401 : 1.928604455),
+                Vector3d.XAxis,
+                Vector3d.YAxis,
+                round ? 0.6361386986 : 3.192994608,
+                round ? 0.5519319401 : 1.928604455,
+                1.5 * Math.PI,
+                2 * Math.PI
+            );
+            double[] points = round
+                ? new[]
+                {
+                    1.489907913,
+                    1.097040012,
+                    2.989838507,
+                    1.604400522,
+                    3.567732974,
+                    3.426248924,
+                    13.32218361,
+                    13.28947232,
+                }
+                : new[]
+                {
+                    4.646123229,
+                    3.686000808,
+                    5.117334393,
+                    4.159814821,
+                    5.228206373,
+                    4.926121359,
+                    11.13183825,
+                    11.47968663,
+                };
+            var curves = new System.Collections.Generic.List<Curve3d>
+            {
+                round ? Segment(-8.74828329, -3.463166494, 0, 0) : Segment(-8.765231213, -3.586191691, 0, 0),
+                ellipse,
+            };
+            Point3d from = ellipse.EndPoint;
+            for (int i = 0; i < points.Length; i += 2)
+            {
+                Point3d to = P(points[i], points[i + 1]);
+                curves.Add(new LineSegment3d(from, to));
+                from = to;
+            }
+
+            Curve3d[] parts = Parts(
+                Offset(
+                    new CompositeCurve3d(curves.ToArray()),
+                    round ? filled : 4.120700573,
+                    round ? OffsetCurveExtensionType.Fillet : OffsetCurveExtensionType.Extend
+                )
+            );
+
+            Assert.Equal(count, parts.Length);
+            Same(P(x1, y1), parts[0].StartPoint, 1e-7);
+            Same(P(x2, y2), parts[^1].EndPoint, 1e-7);
+            for (int i = 1; i < parts.Length; i++)
+            {
+                Same(parts[i - 1].EndPoint, parts[i].StartPoint, 1e-6);
+            }
+        }
+
+        [Theory]
+        [InlineData(0.5, 6, 5.5, -3.306287057)]
+        [InlineData(-0.5, 7, 0, -2.527046277)]
+        public void AClosedChain_BeginsAfterTheLastCornerTrimmed(double distance, int count, double x, double y)
+        {
+            // Half an ellipse 6 by 3 over a floor that bends up in the middle: inside, the offset begins with the last
+            // segment; outside, with the piece after the bend, the only corner trimmed there.
+            var chain = new CompositeCurve3d(
+                new Curve3d[]
+                {
+                    Ellipse(0, Math.PI),
+                    Segment(-6, 0, -6, -4),
+                    Segment(-6, -4, 0, -2),
+                    Segment(0, -2, 6, -4),
+                    Segment(6, -4, 6, 0),
+                }
+            );
+
+            Curve3d[] parts = Parts(Offset(chain, distance));
+
+            Assert.Equal(count, parts.Length);
+            Same(P(x, y), parts[0].StartPoint, 1e-7);
+            Same(P(x, y), parts[^1].EndPoint, 1e-7);
+        }
     }
 }

@@ -359,14 +359,13 @@ public sealed class OpenCAD2D.Geometry.Curve3dCollection : OpenCAD2D.Runtime.Dis
     public OpenCAD2D.Geometry.Curve3d this[int index] { get; set; }
     public void Remove(OpenCAD2D.Geometry.Curve3d value)
     public void RemoveAt(int index)
-public sealed class OpenCAD2D.Geometry.CurveBoundary : System.ICloneable, System.IDisposable
+public sealed class OpenCAD2D.Geometry.CurveBoundary : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
     public object Clone()
     public OpenCAD2D.Geometry.CurveBoundaryData Contour { get; set; }
     public CurveBoundary()
     public CurveBoundary(int numberOfCurves, OpenCAD2D.Geometry.Curve3d[] curve3d, OpenCAD2D.Geometry.Curve2d[] curve2d, bool orientation3d, bool orientation2d)
     public OpenCAD2D.Geometry.Curve2d DegenerateCurve { get; }
     public OpenCAD2D.Geometry.Position3d DegeneratePosition { get; }
-    public void Dispose()
     public bool IsDegenerate { get; }
     public bool IsOwnerOfCurves { get; }
     public int NumElements { get; }

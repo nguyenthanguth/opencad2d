@@ -12,6 +12,17 @@ namespace OpenCAD2D.Geometry
         // given back as it is.
         internal static List<List<OffsetPath>> Of(OffsetPath raw)
         {
+            // Nearer than its sharpest bend, the offset of an ellipse has no loop: 6 by 3 is nowhere sharper than a radius of
+            // 1.5. A spline has no such bound, as two stretches of it may come near each other.
+            if (
+                raw.Base is ConicPath conic
+                && Math.Abs(raw.Distance)
+                    < Math.Min(conic.A, conic.B) * Math.Min(conic.A, conic.B) / Math.Max(conic.A, conic.B)
+            )
+            {
+                return new List<List<OffsetPath>> { new() { raw } };
+            }
+
             var near = new Distance(raw.Base);
             double far = Math.Abs(raw.Distance);
             bool Clear(double t)
@@ -106,6 +117,13 @@ namespace OpenCAD2D.Geometry
                 }
             }
 
+            // The bisection finds where the offset comes too near only as well as that can be told: in a shallow fold 1e-3
+            // off. Where two pieces end almost together, the place where the offset crosses itself is solved for.
+            for (int i = 0; i < pieces.Count && pieces.Count > 1; i++)
+            {
+                Meet(pieces[i], pieces[(i + 1) % pieces.Count], far);
+            }
+
             // Where what is left runs round, AutoCAD 2021 gives the last piece first.
             if (pieces.Count > 1 && pieces[^1].Raw(pieces[^1].End).DistanceTo(pieces[0].Raw(pieces[0].Start)) <= 1e-6)
             {
@@ -132,9 +150,33 @@ namespace OpenCAD2D.Geometry
             return runs;
         }
 
+        private static void Meet(OffsetPath before, OffsetPath after, double far)
+        {
+            Point3d end = before.Point(before.End);
+            double gap = end.DistanceTo(after.Point(after.Start));
+            if (!(gap <= 1e-2 * far))
+            {
+                return;
+            }
+
+            double s = before.End;
+            double t = after.Start;
+            if (
+                ChainJoin.Cross(before, after, ref s, ref t)
+                && Math.Abs(s - t) > 1e-9
+                && before.Point(s).DistanceTo(end) <= (4.0 * gap) + 1e-6
+                && s > before.Start
+                && t < after.End
+            )
+            {
+                before.End = s;
+                after.Start = t;
+            }
+        }
+
         // Whether a point is nearer to a curve than a distance: the curve is walked once, and each point is then told from
         // the places of that walk, closing in only where one comes near.
-        private sealed class Distance
+        internal sealed class Distance
         {
             private readonly Path _path;
             private readonly List<double> _at = new();

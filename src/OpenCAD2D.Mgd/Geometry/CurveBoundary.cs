@@ -7,11 +7,10 @@ namespace OpenCAD2D.Geometry
     /// The curves round a region of a surface, held as copies, as AutoCAD's <c>CurveBoundary</c>. A boundary of one point
     /// is degenerate.
     /// </summary>
-    public sealed class CurveBoundary : ICloneable, IDisposable
+    public sealed class CurveBoundary : Runtime.DisposableWrapper, ICloneable
     {
         private Entity3d[] _curves;
         private bool _owns;
-        private bool _disposed;
 
         /// <summary>Makes an empty one.</summary>
         public CurveBoundary() { }
@@ -126,13 +125,6 @@ namespace OpenCAD2D.Geometry
             };
         }
 
-        /// <summary>Lets go of it.</summary>
-        public void Dispose()
-        {
-            _disposed = true;
-            GC.SuppressFinalize(this);
-        }
-
         private static Entity3d[] Copies(Entity3d[] curves, int count)
         {
             var copies = new Entity3d[count];
@@ -146,7 +138,7 @@ namespace OpenCAD2D.Geometry
 
         private void Live()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 throw new ObjectDisposedException(GetType().Name);
             }

@@ -130,22 +130,24 @@ namespace OpenCAD2D.Geometry
             }
             else
             {
+                var runs = new List<List<GeoEdge2>>();
                 foreach (GeoPolylineArc2 found in Offset2.Offset(new GeoPolylineArc2(edges), distance, options, within))
                 {
                     var run = new List<GeoEdge2>(found.GetEdges());
                     Join(run, near);
+                    runs.Add(run);
+                }
 
-                    // A loop cut out of a chain that is open starts with its last piece, as AutoCAD 2021's.
-                    if (run.Count > 1 && run[^1].EndPoint.DistanceTo(run[0].StartPoint) <= near)
+                Meeting(runs, near);
+                foreach (List<GeoEdge2> run in runs)
+                {
+                    if (Closes(run, near))
                     {
-                        run.Insert(0, run[^1]);
-                        run.RemoveAt(run.Count - 1);
+                        BeginCut(run, edges, distance, near);
                     }
 
                     results.Add(Curve(run));
                 }
-
-                Meeting(results, near);
             }
 
             return results.ToArray();
@@ -238,39 +240,32 @@ namespace OpenCAD2D.Geometry
             }
         }
 
+        private static bool Closes(List<GeoEdge2> run, double near) =>
+            run.Count > 1 && run[^1].EndPoint.DistanceTo(run[0].StartPoint) <= near;
+
         // Pieces of which one ends where another starts are one curve, as AutoCAD 2021 gives the two halves of a chain that
-        // crosses itself.
-        private static void Meeting(List<Curve3d> results, double near)
+        // crosses itself. A loop is whole already, also where another starts on it.
+        private static void Meeting(List<List<GeoEdge2>> runs, double near)
         {
-            for (int i = 0; i < results.Count; i++)
+            for (int i = 0; i < runs.Count; i++)
             {
-                for (int j = 0; j < results.Count; j++)
+                for (int j = 0; j < runs.Count; j++)
                 {
-                    if (j == i || results[i].EndPoint.DistanceTo(results[j].StartPoint) > near)
+                    if (
+                        j == i
+                        || Closes(runs[i], near)
+                        || Closes(runs[j], near)
+                        || runs[i][^1].EndPoint.DistanceTo(runs[j][0].StartPoint) > near
+                    )
                     {
                         continue;
                     }
 
-                    var parts = new List<Path>();
-                    Unchain(results[i].Path, parts);
-                    Unchain(results[j].Path, parts);
-                    results[i] = Curve3d.Wrap(new ChainPath(parts));
-                    results.RemoveAt(j);
+                    runs[i].AddRange(runs[j]);
+                    runs.RemoveAt(j);
                     i -= j < i ? 1 : 0;
                     j = -1;
                 }
-            }
-        }
-
-        private static void Unchain(Path path, List<Path> parts)
-        {
-            if (path is ChainPath chain)
-            {
-                parts.AddRange(chain.Parts);
-            }
-            else
-            {
-                parts.Add(path);
             }
         }
 
@@ -334,6 +329,43 @@ namespace OpenCAD2D.Geometry
             // The corner was trimmed where it turns to the side the offset goes to.
             bool inside = Cross(Way(given[^1], true), Way(given[0], false)) * distance > 0.0;
             int start = inside && Beside(run[before], given[^1], distance, near) ? before : first;
+            List<GeoEdge2> head = run.GetRange(0, start);
+            run.RemoveRange(0, start);
+            run.AddRange(head);
+        }
+
+        // A loop cut out of a chain that is open begins, as AutoCAD 2021's, with the piece of the last segment it has; where
+        // it comes to that piece over a filled corner from the segment before, with the piece of that one. Of a chain with
+        // arcs, which was not measured, the loop begins with its last piece.
+        private static void BeginCut(List<GeoEdge2> run, List<GeoEdge2> given, double distance, double near)
+        {
+            int count = run.Count;
+            int start = count - 1;
+            if (!given.Exists(edge => edge.IsArc))
+            {
+                List<int> on = run.ConvertAll(piece =>
+                    given.FindLastIndex(edge => Beside(piece, edge, distance, near))
+                );
+                int last = -1;
+                for (int i = 0; i < count; i++)
+                {
+                    if (on[i] >= 0 && (last < 0 || on[i] >= on[last]))
+                    {
+                        last = i;
+                    }
+                }
+
+                if (last >= 0)
+                {
+                    int before = (last + count - 1) % count;
+                    int further = (last + count - 2) % count;
+                    start =
+                        on[before] >= 0 ? last
+                        : on[further] == on[last] - 1 ? further
+                        : before;
+                }
+            }
+
             List<GeoEdge2> head = run.GetRange(0, start);
             run.RemoveRange(0, start);
             run.AddRange(head);
