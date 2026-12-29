@@ -197,6 +197,7 @@ namespace OpenCAD2D.DatabaseServices
                 string linetype = own.Linetype;
                 double scale = own.LinetypeScale;
                 DxfLineWeight weight = own.LineWeight;
+                DxfTransparency transparency = own.Transparency;
                 undo.Add(() =>
                 {
                     own.Layer = layer;
@@ -204,6 +205,7 @@ namespace OpenCAD2D.DatabaseServices
                     own.Linetype = linetype;
                     own.LinetypeScale = scale;
                     own.LineWeight = weight;
+                    own.Transparency = transparency;
                 });
                 CadCommands.CurrentIn(drawing, own);
                 own.Layer = (Set & Given.Layer) != 0 ? layer : own.Layer;
