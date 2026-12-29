@@ -437,6 +437,18 @@ namespace OpenCAD2D
         private void RaiseChanged(CadDocumentChangedEventArgs arguments)
         {
             ChangeCount++;
+
+            // Another layout shown changes nothing that is drawn.
+            if (
+                arguments.StepName != "LAYOUT"
+                || arguments.Handles.Count > 0
+                || arguments.Spaces.Count > 0
+                || arguments.TablesChanged
+            )
+            {
+                DrawnChangeCount++;
+            }
+
             ForgetPreviewDisplay();
             EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
 
@@ -460,6 +472,9 @@ namespace OpenCAD2D
 
         /// <summary>How many times the drawing has been told as changed, by which a preview kept knows it is still of the drawing as it stands.</summary>
         internal long ChangeCount { get; private set; }
+
+        /// <summary>As <see cref="ChangeCount"/>, but for a layout shown in place of another, which changes nothing drawn: the list of model space a PDF keeps from page to page is of the drawing until this goes on.</summary>
+        internal long DrawnChangeCount { get; private set; }
 
         /// <summary>Calls each handler of an object event, or of <see cref="Changed"/>, in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
         private void RunObjectHandlers<T>(Delegate[] handlers, string name, T arguments)

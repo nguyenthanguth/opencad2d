@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf
                 return 1;
             }
 
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
             DisplayBox seen = view.VisibleBox;
             int cap = (int)Math.Ceiling(Math.Max(most * ItemsPerBand, LeastBandedItems));
             double items = CountVisibleItems(document, space, list, seen, cap);
@@ -215,7 +215,7 @@ namespace OpenCAD2D.Wpf
                     return list.Items.Count;
                 }
 
-                return document.GetPickIndex(space).CountIn(seen, cap);
+                return document.GetShownIndex(space).CountIn(seen, cap);
             }
 
             int items = 0;
@@ -247,7 +247,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                PickIndex paperIndex = document.GetPickIndex(space);
+                PickIndex paperIndex = document.GetShownIndex(space);
                 items = paperIndex.CountIn(seen, cap);
 
                 if (items >= cap)
@@ -271,7 +271,7 @@ namespace OpenCAD2D.Wpf
                 return items;
             }
 
-            DisplayList2 modelDisplay = document.GetDisplay(document.ModelSpace);
+            DisplayList2 modelDisplay = document.GetShownDisplay(document.ModelSpace);
             PickIndex modelIndex = null;
 
             for (int v = 0; v < viewports.Count && items < cap; v++)
@@ -290,7 +290,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (modelIndex == null)
                     {
-                        modelIndex = document.GetPickIndex(document.ModelSpace);
+                        modelIndex = document.GetShownIndex(document.ModelSpace);
                     }
 
                     items += modelIndex.CountIn(vpBox, cap - items);
@@ -421,14 +421,14 @@ namespace OpenCAD2D.Wpf
             // What is made on first use and kept (the display lists, the pick indexes, the paper of a layout) is made here, on this
             // thread: a band only reads it, the indexes from this snapshot.
             _ = space.PaperBounds;
-            var indexes = new Dictionary<CadSpace, PickIndex> { [space] = document.GetPickIndex(space) };
+            var indexes = new Dictionary<CadSpace, PickIndex> { [space] = document.GetShownIndex(space) };
             TextsFor(indexes[space].List, options.FontName);
             BoxesOf.GetValue(indexes[space].List, MakeBoxes);
 
             if (!space.IsModel)
             {
                 // The viewports of a layout draw model space (the Block Editor's space, like model space's, has none).
-                indexes[document.ModelSpace] = document.GetPickIndex(document.ModelSpace);
+                indexes[document.ModelSpace] = document.GetShownIndex(document.ModelSpace);
                 TextsFor(indexes[document.ModelSpace].List, options.FontName);
                 BoxesOf.GetValue(indexes[document.ModelSpace].List, MakeBoxes);
 

@@ -146,6 +146,9 @@ namespace OpenCAD2D.Wpf
         public MainViewModel()
         {
             ConnectHelpSite();
+
+            // Esc while a tool's overrule draws, on the window's thread.
+            CadDrawOverrules.EscapeAsked = new CadEscapePoll().Pressed;
             Snap = new ObjectSnap(Tolerance.Default)
             {
                 Modes = GlobalSettings.NewProfileSnaps,
@@ -3630,6 +3633,10 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "PLOTPRINTERS":
                     OnPlotPrintersRequested(e);
+                    break;
+                case "PLOTOUTPUT":
+                case "PLOTPREVIEW":
+                    OnPlotPagesRequested(e);
                     break;
                 case "PNGOUT":
                 case "JPGOUT":

@@ -1397,6 +1397,7 @@ namespace OpenCAD2D
                 {
                     // Only model space's own list is the one viewports draw; the Block Editor's block is drawn as model space is, but is not it.
                     list = builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+                    DropShown(space);
                 }
 
                 // The canvas may have made the list while the plot's host was asked: that one stays.
@@ -1448,6 +1449,7 @@ namespace OpenCAD2D
             {
                 Stop = stop,
                 Cancellation = stop?.Token ?? default,
+                Overrules = CadDrawOverrules.Current,
             };
 
             if (!space.IsModel)

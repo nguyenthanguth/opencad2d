@@ -340,6 +340,7 @@ namespace __NAME__
                     model.Session.Feed("S");
                     model.Session.Feed("Layout1");
                     workspace = new CadWorkspace { DataContext = model };
+                    WindowHooks.Silence(model);
                     model.UsePlugins(_built.Manager(), false);
                 },
             };
@@ -379,6 +380,7 @@ namespace __NAME__
                     model = Model();
                     model.Open(Drawing());
                     workspace = new CadWorkspace { DataContext = model };
+                    WindowHooks.Silence(model);
                     model.UsePlugins(_built.Manager(), false);
 
                     RibbonPanel Made(string title)
@@ -507,6 +509,7 @@ namespace __NAME__
                     model = Model();
                     model.Open(Drawing());
                     workspace = new CadWorkspace { DataContext = model };
+                    WindowHooks.Silence(model);
                     model.UsePlugins(_built.Manager(), false);
                     box = new RibbonTextBox { TextValue = "old", Width = 80 };
                     var source = new RibbonPanelSource { Title = "P" };
@@ -671,6 +674,7 @@ namespace Last
                     model = Model();
                     model.Open(Drawing());
                     workspace = new CadWorkspace { DataContext = model };
+                    WindowHooks.Silence(model);
                     model.UsePlugins(_built.Manager(), false);
 
                     var source = new RibbonPanelSource { Title = "Draw" };

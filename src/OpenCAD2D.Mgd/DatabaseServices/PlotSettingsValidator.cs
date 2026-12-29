@@ -4,21 +4,20 @@ using System.Collections.Specialized;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.PlottingServices;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
+using PlotType = OpenCAD2D.DatabaseServices.PlotType;
 using Point2d = OpenCAD2D.Geometry.Point2d;
 
 namespace OpenCAD2D.DatabaseServices
 {
     /// <summary>
-    /// Sets page setups, as AutoCAD's <c>PlotSettingsValidator</c>, from what OpenCAD2D plots with: no device or its PDF
-    /// plotter and the sheets of that. The lists are read at each call and need no printer.
+    /// Sets page setups, as AutoCAD's <c>PlotSettingsValidator</c>, from what OpenCAD2D plots with: no device, the printers
+    /// of Windows, and its PDF, PNG and JPG writers under AutoCAD's names of them. The lists are read at each call.
     /// </summary>
     public sealed class PlotSettingsValidator : DisposableWrapper
     {
-        private const string None = "None";
-        private const string Pdf = "DWG To PDF.pc3";
-
         // The sheet AutoCAD 2021 gives the PDF plotter where none is named.
         private const string Usual = "ANSI_A_(11.00_x_8.50_Inches)";
 
@@ -29,17 +28,20 @@ namespace OpenCAD2D.DatabaseServices
         public static PlotSettingsValidator Current { get; } = new PlotSettingsValidator();
 
         private static IEnumerable<CadPaper> Sheets(PlotSettings plotSet) =>
-            string.Equals(Of(plotSet).PlotConfigurationName, Pdf, StringComparison.OrdinalIgnoreCase)
-                ? CadPaper.Standard
-                : Enumerable.Empty<CadPaper>();
+            PlotDevices.Of(Of(plotSet).PlotConfigurationName)?.Sheets ?? Enumerable.Empty<CadPaper>();
 
         private static PlotSettings Of(PlotSettings plotSet) => plotSet ?? throw new NullReferenceException();
 
         private static Exception Refused() => new Exception(ErrorStatus.InvalidInput);
 
-        /// <summary>Gets the names of the plot devices.</summary>
+        /// <summary>Gets the names of the plot devices: None, the printers of Windows, then the PDF, PNG and JPG writers.</summary>
         /// <returns>The names.</returns>
-        public StringCollection GetPlotDeviceList() => new StringCollection { None, Pdf };
+        public StringCollection GetPlotDeviceList()
+        {
+            var names = new StringCollection();
+            names.AddRange(PlotDevices.All().Select(d => d.Name).ToArray());
+            return names;
+        }
 
         /// <summary>Reads the lists again. They are read at each call, so there is nothing kept to read again.</summary>
         /// <param name="plotSet">The page setup.</param>
@@ -80,11 +82,11 @@ namespace OpenCAD2D.DatabaseServices
             ?? throw Refused();
 
         // The sheet and its margins together, so that the margins of the one before never stand on a smaller sheet.
-        private static void Put(PlotSettings plotSet, CadPaper sheet) =>
+        internal static void Put(PlotSettings plotSet, CadPaper sheet) =>
             plotSet.Write(s =>
             {
-                // The library turns the units to those of the sheet's name; AutoCAD 2021 leaves them.
-                DxfPlotPaperUnit units = s.PlotPaperUnits;
+                // The library turns the units to those of the sheet's name; AutoCAD 2021 leaves them. An image's size is in pixels.
+                DxfPlotPaperUnit units = sheet.IsPixels ? DxfPlotPaperUnit.Pixels : s.PlotPaperUnits;
                 s.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
                 s.CanonicalMediaName = sheet.MmCanonicalName;
 
@@ -103,23 +105,29 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Sets the device and the sheet.</summary>
         /// <param name="plotSet">The page setup.</param>
-        /// <param name="plotDeviceName">A name of <see cref="GetPlotDeviceList"/>.</param>
+        /// <param name="plotDeviceName">A name of <see cref="GetPlotDeviceList"/>, or one of AutoCAD's other PDF plotters.</param>
         /// <param name="mediaName">A sheet of the device; null for the device's usual one.</param>
         public void SetPlotConfigurationName(PlotSettings plotSet, string plotDeviceName, string mediaName)
         {
-            string device = GetPlotDeviceList()
-                .Cast<string>()
-                .FirstOrDefault(d => string.Equals(d, plotDeviceName, StringComparison.OrdinalIgnoreCase))
-                ?? throw Refused();
-            Of(plotSet).Write(s => s.PlotConfigurationName = device);
+            PlotDevice device = PlotDevices.Named(plotDeviceName) ?? throw Refused();
 
-            if (device == Pdf)
-            {
-                Put(plotSet, Sheet(plotSet, mediaName ?? Usual));
-            }
-            else if (mediaName != null)
+            if (device.Kind == PlotDeviceKind.None && mediaName != null)
             {
                 throw Refused();
+            }
+
+            // The sheet is looked up before anything is written: a sheet the device has not changes nothing.
+            CadPaper sheet =
+                device.Kind == PlotDeviceKind.None ? null
+                : mediaName != null ? device.SheetNamed(mediaName) ?? throw Refused()
+                : device.Kind == PlotDeviceKind.Pdf ? device.SheetNamed(Usual)
+                : device.IsRaster ? CadPaper.DefaultPixels
+                : device.Sheets.FirstOrDefault();
+            Of(plotSet).Write(s => s.PlotConfigurationName = device.Name);
+
+            if (sheet != null)
+            {
+                Put(plotSet, sheet);
             }
         }
 
@@ -158,7 +166,8 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Sets the PDF plotter and its usual sheet.</summary>
         /// <param name="plotSet">The page setup.</param>
-        public void SetDefaultPlotConfig(PlotSettings plotSet) => SetPlotConfigurationName(plotSet, Pdf, null);
+        public void SetDefaultPlotConfig(PlotSettings plotSet) =>
+            SetPlotConfigurationName(plotSet, PlotDevices.Pdf, null);
 
         /// <summary>Gets the names of the plot style tables.</summary>
         /// <returns>The names.</returns>
@@ -234,7 +243,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="viewName">The view.</param>
         public void SetPlotViewName(PlotSettings plotSet, string viewName)
         {
-            if (Of(plotSet).Home?.Drawing.ViewTable.Has(viewName ?? string.Empty) != true)
+            // A page setup in no drawing names a view of the working one, as in AutoCAD 2021.
+            Database home = Of(plotSet).Home ?? HostApplicationServices.WorkingDatabase;
+
+            if (home?.Drawing.ViewTable.Has(viewName ?? string.Empty) != true)
             {
                 throw Refused();
             }

@@ -7,6 +7,28 @@ public enum OpenCAD2D.PlottingServices.AppPlotStatus : int
     PlotSuccessful = 2
     PlotHadErrors = 3
     PlotHadSystemError = 4
+public class OpenCAD2D.PlottingServices.BeginDocumentEventArgs : System.EventArgs
+    public BeginDocumentEventArgs(OpenCAD2D.PlottingServices.PlotInfo plotInfo, string documentName, int copies, bool plotToFile, string fileName)
+    public int Copies { get; }
+    public string DocumentName { get; }
+    public string FileName { get; }
+    public OpenCAD2D.PlottingServices.PlotInfo PlotInfo { get; }
+    public bool PlotToFile { get; }
+public delegate OpenCAD2D.PlottingServices.BeginDocumentEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.BeginDocumentEventArgs e)
+public class OpenCAD2D.PlottingServices.BeginPageEventArgs : System.EventArgs
+    public BeginPageEventArgs(OpenCAD2D.PlottingServices.PlotPageInfo plotPageInfo, OpenCAD2D.PlottingServices.PlotInfo plotInfo, bool lastPage)
+    public bool LastPage { get; }
+    public OpenCAD2D.PlottingServices.PlotInfo PlotInfo { get; }
+    public OpenCAD2D.PlottingServices.PlotPageInfo PlotPageInfo { get; }
+public delegate OpenCAD2D.PlottingServices.BeginPageEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.BeginPageEventArgs e)
+public class OpenCAD2D.PlottingServices.BeginPlotEventArgs : System.EventArgs
+    public BeginPlotEventArgs(OpenCAD2D.PlottingServices.PlotProgress progress, OpenCAD2D.PlottingServices.PlotType plotType)
+    public OpenCAD2D.PlottingServices.PlotProgress PlotProgress { get; }
+    public OpenCAD2D.PlottingServices.PlotType PlotType { get; }
+public delegate OpenCAD2D.PlottingServices.BeginPlotEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.BeginPlotEventArgs e)
 [Flags]
 public enum OpenCAD2D.PlottingServices.CustomSizeResults : int
     Possible = 0
@@ -29,11 +51,39 @@ public enum OpenCAD2D.PlottingServices.DeviceType : int
     PC3File = 1
     OneOffConfig = 2
     Uninitialized = -1
+public class OpenCAD2D.PlottingServices.EndDocumentEventArgs : System.EventArgs
+    public EndDocumentEventArgs(OpenCAD2D.PlottingServices.PlotCancelStatus status)
+    public OpenCAD2D.PlottingServices.PlotCancelStatus Status { get; }
+public delegate OpenCAD2D.PlottingServices.EndDocumentEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.EndDocumentEventArgs e)
+public class OpenCAD2D.PlottingServices.EndPageEventArgs : System.EventArgs
+    public EndPageEventArgs(OpenCAD2D.PlottingServices.SheetCancelStatus status)
+    public OpenCAD2D.PlottingServices.SheetCancelStatus Status { get; }
+public delegate OpenCAD2D.PlottingServices.EndPageEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.EndPageEventArgs e)
+public class OpenCAD2D.PlottingServices.EndPlotEventArgs : System.EventArgs
+    public EndPlotEventArgs(OpenCAD2D.PlottingServices.PlotCancelStatus status)
+    public OpenCAD2D.PlottingServices.PlotCancelStatus Status { get; }
+public delegate OpenCAD2D.PlottingServices.EndPlotEventHandler
+    void Invoke(object sender, OpenCAD2D.PlottingServices.EndPlotEventArgs e)
 public enum OpenCAD2D.PlottingServices.MatchingPolicy : int
     MatchDisabled = 1
     MatchEnabled = 2
     MatchEnabledCustom = 3
     MatchEnabledTemporaryCustom = 4
+public struct OpenCAD2D.PlottingServices.MediaBounds
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.PlottingServices.MediaBounds a)
+    public bool IsEqualTo(OpenCAD2D.PlottingServices.MediaBounds a, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Point2d LowerLeftPrintableArea { get; set; }
+    public MediaBounds(OpenCAD2D.Geometry.Point2d pageSize, OpenCAD2D.Geometry.Point2d lowerLeftPrintableArea, OpenCAD2D.Geometry.Point2d upperRightPrintableArea)
+    public OpenCAD2D.Geometry.Point2d PageSize { get; set; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public OpenCAD2D.Geometry.Point2d UpperRightPrintableArea { get; set; }
+    public static bool op_Equality(OpenCAD2D.PlottingServices.MediaBounds a, OpenCAD2D.PlottingServices.MediaBounds b)
+    public static bool op_Inequality(OpenCAD2D.PlottingServices.MediaBounds a, OpenCAD2D.PlottingServices.MediaBounds b)
 [Flags]
 public enum OpenCAD2D.PlottingServices.MergeStatus : int
     NoChanges = 0
@@ -61,10 +111,91 @@ public enum OpenCAD2D.PlottingServices.MergeStatus : int
     PrintLineWeights = 2097152
     DrawViewportsFirst = 4194304
     PlotTransparency = 8388608
+public delegate OpenCAD2D.PlottingServices.PageCancelledEventHandler
+    void Invoke(object sender, System.EventArgs e)
 public enum OpenCAD2D.PlottingServices.PlotCancelStatus : int
     Continue = 0
     CanceledByCaller = 1
     CanceledByCancelAllButton = 2
+public delegate OpenCAD2D.PlottingServices.PlotCancelledEventHandler
+    void Invoke(object sender, System.EventArgs e)
+public sealed class OpenCAD2D.PlottingServices.PlotConfig : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public System.Collections.Specialized.StringCollection CanonicalMediaNames { get; }
+    public virtual object Clone()
+    public string Comment { get; }
+    public string DefaultFileExtension { get; }
+    public string DeviceName { get; }
+    public int DeviceType { get; }
+    public string DriverName { get; }
+    public string FullPath { get; }
+    public string GetLocalMediaName(string canonicalMediaName)
+    public OpenCAD2D.PlottingServices.MediaBounds GetMediaBounds(string canonicalMediaName)
+    public bool IsPlotToFile { get; set; }
+    public string LocationName { get; }
+    public int MaximumDeviceDotsPerInch { get; }
+    public OpenCAD2D.PlottingServices.PlotToFileCapability PlotToFileCapability { get; }
+    public string PortName { get; }
+    public void RefreshMediaNameList()
+    public string ServerName { get; }
+    public string TagLine { get; }
+public sealed class OpenCAD2D.PlottingServices.PlotConfigInfo : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public virtual object Clone()
+    public string DeviceName { get; set; }
+    public OpenCAD2D.PlottingServices.DeviceType DeviceType { get; set; }
+    public string FullPath { get; set; }
+    public PlotConfigInfo()
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.PlottingServices.PlotConfigInfoCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.IDisposable
+    public void CopyTo(OpenCAD2D.PlottingServices.PlotConfigInfo[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public OpenCAD2D.PlottingServices.PlotConfigInfo this[int index] { get; }
+public sealed class OpenCAD2D.PlottingServices.PlotConfigManager
+    public static System.Collections.Specialized.StringCollection ColorDependentPlotStyles { get; }
+    public static OpenCAD2D.PlottingServices.PlotConfig CurrentConfig { get; }
+    public static OpenCAD2D.PlottingServices.PlotConfigInfoCollection Devices { get; }
+    public static System.Collections.Specialized.StringCollection NamedPlotStyles { get; }
+    public static void RefreshList(OpenCAD2D.PlottingServices.RefreshCode refreshCode)
+    public static OpenCAD2D.PlottingServices.PlotConfig SetCurrentConfig(string deviceName)
+    public static string get_StdConfigNames(OpenCAD2D.PlottingServices.StdConfiguration config)
+public sealed class OpenCAD2D.PlottingServices.PlotEngine : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public void BeginDocument(OpenCAD2D.PlottingServices.PlotInfo plotInfo, string documentName, object parameters, int copies, bool plotToFile, string fileName)
+    public void BeginGenerateGraphics(object parameters)
+    public void BeginPage(OpenCAD2D.PlottingServices.PlotPageInfo pageInfo, OpenCAD2D.PlottingServices.PlotInfo plotInfo, bool lastPage, object parameters)
+    public void BeginPlot(OpenCAD2D.PlottingServices.PlotProgress plotProgress, object parameters)
+    public void Destroy()
+    protected virtual void Dispose(bool A_0)
+    public void EndDocument(object parameters)
+    public void EndGenerateGraphics(object parameters)
+    public void EndPage(object parameters)
+    public void EndPlot(object parameters)
+    public bool IsBackgroundPackaging { get; }
+public sealed class OpenCAD2D.PlottingServices.PlotFactory
+    public static OpenCAD2D.PlottingServices.PlotEngine CreatePreviewEngine(int previewFlags)
+    public static OpenCAD2D.PlottingServices.PlotEngine CreatePublishEngine()
+    public static OpenCAD2D.PlottingServices.ProcessPlotState ProcessPlotState { get; }
+public sealed class OpenCAD2D.PlottingServices.PlotInfo : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public virtual object Clone()
+    public OpenCAD2D.PlottingServices.PlotConfig DeviceOverride { get; set; }
+    public bool IsCompatibleDocument(OpenCAD2D.PlottingServices.PlotInfo info)
+    public bool IsValidated { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId Layout { get; set; }
+    public int MergeStatus { get; }
+    public OpenCAD2D.DatabaseServices.PlotSettings OverrideSettings { get; set; }
+    public PlotInfo()
+    public OpenCAD2D.PlottingServices.PlotConfig ValidatedConfig { get; set; }
+    public OpenCAD2D.DatabaseServices.PlotSettings ValidatedSettings { get; set; }
+public sealed class OpenCAD2D.PlottingServices.PlotInfoValidator : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public int DimensionalWeight { get; set; }
+    public int MediaBoundsWeight { get; set; }
+    public int MediaGroupWeight { get; set; }
+    public OpenCAD2D.PlottingServices.MatchingPolicy MediaMatchingPolicy { get; set; }
+    public int MediaMatchingThreshold { get; set; }
+    public PlotInfoValidator()
+    public int PrintableBoundsWeight { get; set; }
+    public int SheetDimensionalWeight { get; set; }
+    public int SheetMediaGroupWeight { get; set; }
+    public void Validate(OpenCAD2D.PlottingServices.PlotInfo info)
 public enum OpenCAD2D.PlottingServices.PlotMessageIndex : int
     DialogTitle = 0
     SheetName = 1
@@ -77,6 +208,48 @@ public enum OpenCAD2D.PlottingServices.PlotMessageIndex : int
     CancelSheetButtonMessage = 8
     CancelJobButtonMessage = 9
     MessageCount = 10
+public sealed class OpenCAD2D.PlottingServices.PlotPageInfo : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public int EntityCount { get; }
+    public int GradientCount { get; }
+    public int OleObjectCount { get; }
+    public PlotPageInfo()
+    public int RasterCount { get; }
+    public int ShadedViewportType { get; }
+public class OpenCAD2D.PlottingServices.PlotProgress : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    protected virtual void Dispose(bool A_0)
+    public void Heartbeat()
+    public bool IsPlotCancelled { get; }
+    public bool IsSheetCancelled { get; }
+    public bool IsVisible { get; set; }
+    public int LowerPlotProgressRange { get; set; }
+    public int LowerSheetProgressRange { get; set; }
+    public OpenCAD2D.PlottingServices.PlotCancelStatus PlotCancelStatus { get; set; }
+    public int PlotProgressPos { get; set; }
+    public OpenCAD2D.PlottingServices.SheetCancelStatus SheetCancelStatus { get; set; }
+    public int SheetProgressPos { get; set; }
+    public string StatusMsgString { get; set; }
+    public int UpperPlotProgressRange { get; set; }
+    public int UpperSheetProgressRange { get; set; }
+public sealed class OpenCAD2D.PlottingServices.PlotProgressDialog : OpenCAD2D.PlottingServices.PlotProgress, System.IDisposable
+    public void Destroy()
+    public bool IsSingleSheetPlot { get; }
+    public void OnBeginPlot()
+    public void OnBeginSheet()
+    public void OnEndPlot()
+    public void OnEndSheet()
+    public PlotProgressDialog(bool isPreview, int sheetCount, bool showCancelSheetButton)
+    public string get_PlotMsgString(OpenCAD2D.PlottingServices.PlotMessageIndex index)
+    public void set_PlotMsgString(OpenCAD2D.PlottingServices.PlotMessageIndex index, string value)
+public sealed class OpenCAD2D.PlottingServices.PlotReactorManager
+    public event OpenCAD2D.PlottingServices.BeginDocumentEventHandler BeginDocument
+    public event OpenCAD2D.PlottingServices.BeginPageEventHandler BeginPage
+    public event OpenCAD2D.PlottingServices.BeginPlotEventHandler BeginPlot
+    public event OpenCAD2D.PlottingServices.EndDocumentEventHandler EndDocument
+    public event OpenCAD2D.PlottingServices.EndPageEventHandler EndPage
+    public event OpenCAD2D.PlottingServices.EndPlotEventHandler EndPlot
+    public event OpenCAD2D.PlottingServices.PageCancelledEventHandler PageCancelled
+    public event OpenCAD2D.PlottingServices.PlotCancelledEventHandler PlotCancelled
+    public PlotReactorManager()
 public enum OpenCAD2D.PlottingServices.PlotToFileCapability : int
     NoPlotToFile = 0
     PlotToFileAllowed = 1
@@ -86,6 +259,9 @@ public enum OpenCAD2D.PlottingServices.PlotType : int
     Preview = 1
     BackgroundPackaging = 2
     BackgroundPlot = 3
+public sealed class OpenCAD2D.PlottingServices.PreviewEndPlotInfo : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public PreviewEndPlotInfo()
+    public OpenCAD2D.PlottingServices.PreviewEndPlotStatus Status { get; }
 public enum OpenCAD2D.PlottingServices.PreviewEndPlotStatus : int
     Normal = 0
     Plot = 1

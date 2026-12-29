@@ -789,11 +789,8 @@ namespace OpenCAD2D.GraphicsInterface
         AxialSymmetry = 3,
     }
 
-    /// <summary>AutoCAD's <c>DrawableTraits</c>: only the enums nested in it are made yet.</summary>
-    public abstract partial class DrawableTraits
+    public partial class DrawableTraits
     {
-        private protected DrawableTraits() { }
-
         /// <summary>A property of highlighting.</summary>
         [Flags]
         public enum HighlightProperty

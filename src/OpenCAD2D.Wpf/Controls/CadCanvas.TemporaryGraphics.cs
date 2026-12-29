@@ -20,9 +20,36 @@ namespace OpenCAD2D.Wpf
 
         private void OnTemporaryGraphicsChanged(object sender, EventArgs e) => InvalidateVisual();
 
+        // What a tool highlighted (Entity.Highlight), in the colour of the selection, as it is drawn now.
+        private void DrawHighlighted(DrawingContext dc, CadView view, double scale)
+        {
+            IReadOnlyCollection<string> handles = Session?.Highlighted;
+
+            if (handles == null || handles.Count == 0 || Document == null || WorkSpace == null)
+            {
+                return;
+            }
+
+            DisplayList2 list = Document.GetShownDisplay(WorkSpace);
+            var items = new List<DisplayItem2>();
+
+            foreach (int place in Document.GetShownIndex(WorkSpace).IndicesOfHandles(handles))
+            {
+                items.Add(list.Items[place]);
+            }
+
+            if (items.Count > 0)
+            {
+                DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
+                DrawLoose(dc, view, scale, items, grown, false, Options.SelectionColor);
+            }
+        }
+
         /// <summary>Draws the vectors the session keeps, over the picture and under what follows the cursor.</summary>
         private void DrawTemporaryGraphics(DrawingContext dc, CadView view, double scale)
         {
+            DrawHighlighted(dc, view, scale);
+
             IReadOnlyList<CadTemporaryVector> vectors = Session?.TemporaryVectors;
 
             if (vectors == null || vectors.Count == 0)

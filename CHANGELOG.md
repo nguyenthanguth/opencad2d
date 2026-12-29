@@ -4,6 +4,42 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
+`PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
+app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the
+PDF -PLOT writes of the same page setup. `PlotSettingsValidator` lists the printers of Windows and the PNG and JPG writers;
+`PlotSettings` has `PlotTransparency`, `SetShadePlot`, `PlotAsRaster`, `PlotWireframe` and `ShadePlotId`,
+`BlockTableRecord.LayoutId` and `Database.ThumbnailBitmap` are read. A model space page setup a tool adds to the drawing
+stays one of model space, and a page setup in no drawing takes a view of the working one.
+
+**FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
+of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
+its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in
+2,000 rows takes 1.5 s in place of 2.2 s. The block drawn is the same.
+
+**FIXED.** A script, a Remote client, a Python tool, MCP and a command nested in a tool's are shown no dialog by PURGE,
+LAYER, INSERT, VPORTS and the other commands that have a way on the command line: they ask there, as AutoCAD 2021's scripts
+do and as `(command ...)` did. A tool's nested command showed a file dialog at its first prompt (PNGOUT, SAVEAS).
+
+**FIXED.** MVIEW NAmed gives its viewport the view's target and twist.
+
+**NEW.** The launcher of Layout Viewports, in the Layout tab of the ribbon, opens the Viewports dialog (VPORTS).
+
+**FIXED.** The words of the sample in the dimension style previews ran into one another with two tolerances one over the
+other (Deviation, Limits) and with alternate units beside a tolerance.
+
+**NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
+`Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
+objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,
+plots and pictures, at once when it is added or removed and again when an object of it changes. Picking, snaps and extents
+stay the object's own, and with no overrule nothing is slower. `TransientManager` shows entities and drawables of a tool over
+the drawing, never saved, picked or plotted; `WorldDraw` and `ViewportDraw` draw arcs, ellipses, polygons filled,
+polylines with widths, rays, dots, text in a text style, pictures of plain pixels, under transformations and clip rings.
+`Editor.DrawVector` and `DrawVectors`, `Entity.Highlight` and `Unhighlight`, `Group.SetHighlight` and
+`DrawJig.ViewportDraw` are there too; vectors and highlights stay on the screen until REDRAW or REGEN. Unlike AutoCAD, a
+tool cannot write to the drawing or regenerate it while it draws (eWasNotifying), and Esc stops one that draws without
+end. [What a tool draws](docs/presenter/plugins.md#what-a-tool-written-for-autocad-draws).
+
 **NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
 rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
 makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
