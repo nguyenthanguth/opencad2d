@@ -40,7 +40,9 @@ dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll genera
 A curve is a `Path` (`Geometry/Curves`): a point and its derivatives for each parameter between two bounds. `Curve3d` holds
 one and writes each behaviour once; `Curve2d` holds the `Curve3d` of the same curve at z = 0 and converts what goes in and
 out. Meetings are `Curves/Meet.cs`, nearest pairs `Curves/Nearest.cs`, offsets of polylines and composite curves
-`Curves/ChainOffset.cs` (GeometryHelper's offset of chains).
+`Curves/ChainOffset.cs` (GeometryHelper's offset of chains), or `Curves/ChainJoin.cs` where an ellipse or a spline is in
+the chain; `Curves/OffsetLoops.cs` cuts the loops off an offset that folds, and `Curves/Touching.cs` finds the tangent
+segments, fillets and circles of the `Set` methods.
 
 ### Enums
 
@@ -59,6 +61,8 @@ conversion of a point, a vector or an enum and one check of what is given (a met
 | `get` | read only (`Hatch.PatternName`) |
 | `method` of type `void` | a write, through `Change` |
 | `method` with a type | a read; one that writes and answers is written by hand |
+| `variable` | a variable of `Database`: read, and written as a step U takes back. The check cell is the expression of what is stored (`Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)`), measured in AutoCAD 2021 |
+| `reading` | a variable of `Database` that is only read |
 
 A type written `HatchStyle=DxfHatchStyle` is cast both ways: the numbers of the two enums have to agree, which the
 compiler does not say. A wrong line is refused with its number; a member the `Dxf*` class does not have is an error of

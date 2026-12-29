@@ -151,7 +151,8 @@ namespace OpenCAD2D.Geometry
 
         internal override Point3d Point(double t) => Raw(Under(t)).TransformBy(Moved);
 
-        private Point3d Raw(double t) =>
+        // The point beside the curve, before it is turned round or moved.
+        internal Point3d Raw(double t) =>
             Base.Point(t) + (Normal.CrossProduct(Base.Derivative(t, 1).GetNormal()) * Distance);
 
         internal override Vector3d Derivative(double t, int order)
@@ -176,26 +177,6 @@ namespace OpenCAD2D.Geometry
         }
 
         internal override double Beyond(double datum, bool forward) => datum;
-
-        // Whether somewhere the distance is more than the curve bends to the inside, where the offset runs backwards: there
-        // AutoCAD 2021 cuts the loops off.
-        internal bool Folds()
-        {
-            List<double> at = Base.Breaks();
-            for (int i = 0; i + 1 < at.Count; i++)
-            {
-                for (int k = 0; k <= 4; k++)
-                {
-                    double t = at[i] + ((at[i + 1] - at[i]) * k / 4.0);
-                    if (Raw(t, 1).DotProduct(Base.Derivative(t, 1)) <= 0.0)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
 
         internal override void Reverse() => Reversed = !Reversed;
 

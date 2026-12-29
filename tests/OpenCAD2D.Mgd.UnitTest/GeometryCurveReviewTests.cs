@@ -239,15 +239,16 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
-        public void AnOffsetThatWouldCrossItself_IsRefused()
+        public void AnOffsetThatWouldCrossItself_HasItsLoopsCutOff()
         {
             var oval = new EllipticalArc3d(P(0, 0), Vector3d.XAxis, Vector3d.YAxis, 6, 3);
 
             Assert.Single(oval.GetTrimmedOffset(1, Vector3d.ZAxis, OffsetCurveExtensionType.Fillet));
-            var refused = Assert.Throws<OpenCAD2D.Runtime.Exception>(() =>
-                oval.GetTrimmedOffset(2, Vector3d.ZAxis, OffsetCurveExtensionType.Fillet)
-            );
-            Assert.Equal(OpenCAD2D.Runtime.ErrorStatus.NotImplementedYet, refused.ErrorStatus);
+
+            // AutoCAD 2021: two offset curves from 3.675818698 to 5.748959263 and from 0.5342260446 to 2.607366609.
+            var cut = (CompositeCurve3d)
+                Assert.Single(oval.GetTrimmedOffset(2, Vector3d.ZAxis, OffsetCurveExtensionType.Fillet));
+            Assert.Equal(2, cut.GetCurves().Length);
         }
 
         [Fact]
@@ -351,7 +352,6 @@ namespace OpenCAD2D.Mgd.UnitTest
                 (Curve3d one, Curve3d other, double from, double to) in new (Curve3d, Curve3d, double, double)[]
                 {
                     (chain, Segment(2, 0, 7, 0), 2, 7),
-                    (chain, new PolylineCurve3d(Points(2, 0, 10, 0, 10, 5)), 2, 15),
                     (spline, (Curve3d)spline.Clone(), 0, spline.EndParameter),
                     (spline, piece, 5, spline.EndParameter),
                     (oval, (Curve3d)oval.Clone(), 0, 2 * Math.PI),

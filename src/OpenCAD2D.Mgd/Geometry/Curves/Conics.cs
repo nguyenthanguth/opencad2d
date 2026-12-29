@@ -139,5 +139,62 @@ namespace OpenCAD2D.Geometry
             flat.Transform(onto);
             return LinearEntity3d.Points(Meet.Of(flat, arc, tolerance));
         }
+
+        // An arc of a circle or an ellipse carried along onto a plane, at the parameters it had: an arc of an ellipse, of a
+        // circle where the two radii come out alike, a segment where the arc is seen edge on. The axes are named as
+        // AutoCAD 2021 names them.
+        internal static Entity3d Seen(ConicPath arc, Matrix3d map, Tolerance tolerance)
+        {
+            Point3d center = arc.Center.TransformBy(map);
+            Vector3d u = (arc.Center + (arc.X * arc.A)).TransformBy(map) - center;
+            Vector3d v = (arc.Center + (arc.Y * arc.B)).TransformBy(map) - center;
+            double size = Math.Max(u.Length, v.Length);
+            if (size <= tolerance.EqualPoint)
+            {
+                return new Position3d(center);
+            }
+
+            if (u.CrossProduct(v).Length <= tolerance.EqualPoint * size)
+            {
+                // Edge on: from the furthest the arc reaches one way to the furthest the other.
+                Vector3d way = (u.Length >= v.Length ? u : v).GetNormal();
+                double a = u.DotProduct(way);
+                double b = v.DotProduct(way);
+                double far = Math.Sqrt((a * a) + (b * b));
+                double peak = Math.Atan2(b, a) - arc.Phase;
+                double At(double t) => (a * Math.Cos(t + arc.Phase)) + (b * Math.Sin(t + arc.Phase));
+                bool Holds(double t) => t + (Path.TwoPi * Math.Ceiling((arc.Start - t) / Path.TwoPi)) <= arc.End;
+                double high = Holds(peak) ? far : Math.Max(At(arc.Start), At(arc.End));
+                double low = Holds(peak + Math.PI) ? -far : Math.Min(At(arc.Start), At(arc.End));
+                return new LineSegment3d(center + (way * high), center + (way * low));
+            }
+
+            // The turn that makes the two radii square to each other; the first is the longer, and of two alike the second
+            // tried.
+            double twice = 2.0 * u.DotProduct(v);
+            double apart = u.LengthSqrd - v.LengthSqrd;
+            double turn =
+                Math.Abs(twice) <= 1e-12 * size * size ? 0.0
+                : Math.Abs(apart) <= 1e-12 * size * size ? Math.PI / 4.0
+                : 0.5 * Math.Atan(twice / apart);
+            Vector3d major = (u * Math.Cos(turn)) + (v * Math.Sin(turn));
+            Vector3d minor = (v * Math.Cos(turn)) - (u * Math.Sin(turn));
+            if (major.Length <= minor.Length * (1.0 + 1e-10))
+            {
+                turn += 0.5 * Math.PI;
+                (major, minor) = (minor, -major);
+            }
+
+            double one = major.Length;
+            double two = minor.Length;
+            bool circle = Math.Abs(one - two) <= 1e-10 * one;
+            return Curve3d.Wrap(
+                new ConicPath(center, major / one, minor / two, one, circle ? one : two, arc.Start, arc.End)
+                {
+                    Circular = circle,
+                    Phase = arc.Phase - turn,
+                }
+            );
+        }
     }
 }

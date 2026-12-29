@@ -108,6 +108,62 @@ namespace OpenCAD2D.Geometry
             return distinct;
         }
 
+        /// <summary>
+        /// The span a parameter lies in, for a spline of an order: the place of the last knot not after it, held between
+        /// the order less one and as far from the end. Of the knots 0, 0, 0, 1, 2, 2, 3, 3, 3 and order 3, the parameter 1.5
+        /// lies in span 3, from 1 to 2.
+        /// </summary>
+        /// <param name="order">The degree of the spline and one.</param>
+        /// <param name="parameter">The parameter. Before the first knot, AutoCAD 2021's answers follow no rule; ours are the
+        /// first span's.</param>
+        /// <param name="interval">The two knots the span runs between.</param>
+        /// <returns>The place of the knot the span starts at.</returns>
+        public int GetInterval(int order, double parameter, out Interval interval)
+        {
+            if (_knots.Count < 2 || order < 1)
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            int last = _knots.FindLastIndex(k => k <= parameter + Tolerance);
+            int high = Math.Max(0, Math.Min(_knots.Count - order, _knots.Count - 2));
+            int span = Math.Min(Math.Max(last, order - 1), high);
+            interval = new Interval(_knots[span], _knots[span + 1], 0.0);
+            return span;
+        }
+
+        /// <summary>
+        /// The knots of the two parts a spline cut at a parameter has: those before it and the parameter so many times, then
+        /// the parameter so many times and those after it. AutoCAD 2021 throws for a parameter past the first knot inside;
+        /// this cuts there too.
+        /// </summary>
+        /// <param name="parameter">Where to cut, between the first knot and the last.</param>
+        /// <param name="multiplicityLast">How many times it ends the first part.</param>
+        /// <param name="multiplicityFirst">How many times it begins the second.</param>
+        /// <returns>Two new collections.</returns>
+        public KnotCollection[] Split(double parameter, int multiplicityLast, int multiplicityFirst)
+        {
+            if (_knots.Count < 2 || !(parameter >= _knots[0] - Tolerance && parameter <= _knots[^1] + Tolerance))
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            var first = _knots.FindAll(k => k < parameter - Tolerance);
+            for (int i = 0; i < multiplicityLast; i++)
+            {
+                first.Add(parameter);
+            }
+
+            var second = new List<double>();
+            for (int i = 0; i < multiplicityFirst; i++)
+            {
+                second.Add(parameter);
+            }
+
+            second.AddRange(_knots.FindAll(k => k > parameter + Tolerance));
+            return new[] { new KnotCollection(first), new KnotCollection(second) };
+        }
+
         /// <summary>Turns the knots round between the same two ends.</summary>
         public void Reverse()
         {
@@ -237,7 +293,8 @@ namespace OpenCAD2D.Geometry
             Tolerance fitTolerance,
             bool tangentsExist,
             Vector3d startTangent,
-            Vector3d endTangent
+            Vector3d endTangent,
+            KnotParameterizationEnum knotParam
         )
         {
             FitPoints = fitPoints;
@@ -245,6 +302,7 @@ namespace OpenCAD2D.Geometry
             TangentsExist = tangentsExist;
             StartTangent = startTangent;
             EndTangent = endTangent;
+            KnotParam = knotParam;
         }
 
         /// <summary>Gets 0, as AutoCAD's reads.</summary>
@@ -266,7 +324,7 @@ namespace OpenCAD2D.Geometry
         public Vector3d EndTangent { get; }
 
         /// <summary>Gets how the knots were chosen: by the lengths of the chords.</summary>
-        public KnotParameterizationEnum KnotParam => KnotParameterizationEnum.Chord;
+        public KnotParameterizationEnum KnotParam { get; }
 
         /// <summary>Whether two hold the same list.</summary>
         /// <param name="a">One.</param>

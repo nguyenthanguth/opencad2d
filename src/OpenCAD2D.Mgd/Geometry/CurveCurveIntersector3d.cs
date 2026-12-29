@@ -115,7 +115,10 @@ namespace OpenCAD2D.Geometry
                 Live();
                 if (_found == null)
                 {
-                    _found = _one == null ? new Meet.Result() : Meet.Of(_one.Path, _two.Path, _tolerance);
+                    _found =
+                        _one == null
+                            ? new Meet.Result()
+                            : Meet.Of(Ranged(_one.Path, _range1), Ranged(_two.Path, _range2), _tolerance);
                     _found.Hits.RemoveAll(h => !Counts(_range1, h.A) || !Counts(_range2, h.B));
                 }
 
@@ -138,7 +141,10 @@ namespace OpenCAD2D.Geometry
         public void Set(Curve3d curve1, Curve3d curve2, Vector3d planeNormal, Tolerance tolerance) =>
             Set(curve1, curve2, null, null, planeNormal, tolerance);
 
-        /// <summary>Takes parts of two curves.</summary>
+        /// <summary>
+        /// Takes parts of two curves. A range stands for the curve's own bounds, so that an arc is asked about over the
+        /// range on its circle; a polyline or composite curve keeps its bounds, and only its meetings are held to the range.
+        /// </summary>
         /// <param name="curve1">The first.</param>
         /// <param name="curve2">The second.</param>
         /// <param name="range1">The parameters of the first.</param>
@@ -256,6 +262,22 @@ namespace OpenCAD2D.Geometry
             Found.Hits.Exists(h => h.Point.IsEqualTo(point, tolerance));
 
         private protected override bool Same(Entity3d other, Tolerance tolerance) => ReferenceEquals(this, other);
+
+        // A range given stands for the curve's own bounds, as AutoCAD 2021 takes it: an arc from 1.5 to 2.9 asked about from
+        // 3 to 4 is that stretch of its circle. A polyline or composite curve stays as it is, and only its meetings are held
+        // to the range.
+        private static Path Ranged(Path path, Interval range)
+        {
+            if (range == null || path is ChainPath || path is SplinePath { Degree: 1 })
+            {
+                return path;
+            }
+
+            Path stretch = path.Clone();
+            stretch.Start = range.IsBoundedBelow ? range.LowerBound : path.Start;
+            stretch.End = range.IsBoundedAbove ? range.UpperBound : path.End;
+            return stretch;
+        }
 
         private static bool Counts(Interval range, double t) => range == null || range.Contains(t);
 

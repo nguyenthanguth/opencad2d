@@ -144,6 +144,35 @@ namespace OpenCAD2D.Geometry
         public void Set(Point2d startPoint, Point2d point, Point2d endPoint) =>
             Put(Conics.Through(Up(startPoint), Up(point), Up(endPoint)));
 
+        /// <summary>
+        /// Makes it the arc of a radius that touches two curves, a fillet, from the first to the second the short way.
+        /// </summary>
+        /// <param name="curve1">A curve with a start or an end.</param>
+        /// <param name="curve2">Another.</param>
+        /// <param name="radius">The radius; its sign does not count.</param>
+        /// <param name="parameter1">Near which parameter of the first it shall touch.</param>
+        /// <param name="parameter2">Near which parameter of the second.</param>
+        /// <exception cref="InvalidOperationException">No arc of that radius touches both on the curves.</exception>
+        public void Set(Curve2d curve1, Curve2d curve2, double radius, double parameter1, double parameter2) =>
+            Put(Touching.Fillet(curve1.Space, curve2.Space, radius, parameter1, parameter2));
+
+        /// <summary>Makes it the whole circle that touches three curves.</summary>
+        /// <param name="curve1">A curve with a start or an end.</param>
+        /// <param name="curve2">A second.</param>
+        /// <param name="curve3">A third.</param>
+        /// <param name="parameter1">Near which parameter of the first it shall touch.</param>
+        /// <param name="parameter2">Near which parameter of the second.</param>
+        /// <param name="parameter3">Near which parameter of the third.</param>
+        /// <exception cref="InvalidOperationException">No circle touches all three on the curves.</exception>
+        public void Set(
+            Curve2d curve1,
+            Curve2d curve2,
+            Curve2d curve3,
+            double parameter1,
+            double parameter2,
+            double parameter3
+        ) => Put(Touching.Circle(curve1.Space, curve2.Space, curve3.Space, parameter1, parameter2, parameter3));
+
         /// <summary>The line through a point square to the radius to it.</summary>
         /// <param name="point">A point of the circle.</param>
         /// <returns>A new line.</returns>

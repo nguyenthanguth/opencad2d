@@ -8,7 +8,7 @@
 # objects are of the enablers, which the console does not load, and that of the sun is not measured.
 DxfAlignedDimension	-	AcDbAlignedDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfAnnotationScale	-	AcDbScale	SCALE	AcDbObject	27.1	ObjectDBX Classes	1153
-DxfArc	-	AcDbArc	ARC	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfArc	Arc	AcDbArc	ARC	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfArcDimension	-	AcDbArcDimension	ARC_DIMENSION	AcDbDimension	25.20	ObjectDBX Classes	1025
 DxfAttributeDefinition	-	AcDbAttributeDefinition	ATTDEF	AcDbText	19.0	ObjectDBX Classes	0
 DxfAttributeReference	-	AcDbAttribute	ATTRIB	AcDbText	19.0	ObjectDBX Classes	0
@@ -17,7 +17,7 @@ DxfBlockTable	BlockTable	AcDbBlockTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Cla
 DxfBlockTableRecord	BlockTableRecord	AcDbBlockTableRecord	BLOCK_RECORD	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfCircle	Circle	AcDbCircle	CIRCLE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfCurve	(Curve)	AcDbCurve	-	AcDbEntity	-	-	0
-DxfDBDictionary	-	AcDbDictionary	DICTIONARY	AcDbObject	19.0	ObjectDBX Classes	0
+DxfDBDictionary	DBDictionary	AcDbDictionary	DICTIONARY	AcDbObject	19.0	ObjectDBX Classes	0
 DxfDBObject	(DBObject)	AcDbObject	-	AcGiDrawable	-	-	0
 DxfDBPoint	DBPoint	AcDbPoint	POINT	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfDBText	DBText	AcDbText	TEXT	AcDbEntity	19.0	ObjectDBX Classes	0
@@ -28,15 +28,15 @@ DxfDimStyleTable	-	AcDbDimStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classe
 DxfDimStyleTableRecord	-	AcDbDimStyleTableRecord	DIMSTYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfDimension	-	AcDbDimension	-	AcDbEntity	-	-	0
 DxfDrawOrderTable	-	AcDbSortentsTable	SORTENTSTABLE	AcDbObject	20.0	ObjectDBX Classes	0
-DxfEllipse	-	AcDbEllipse	ELLIPSE	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfEllipse	Ellipse	AcDbEllipse	ELLIPSE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfEntity	(Entity)	AcDbEntity	-	AcDbObject	-	-	0
-DxfFace	-	AcDbFace	3DFACE	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfFaceRecord	-	AcDbFaceRecord	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
+DxfFace	Face	AcDbFace	3DFACE	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfFaceRecord	FaceRecord	AcDbFaceRecord	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
 DxfField	-	AcDbField	FIELD	AcDbObject	25.20	ObjectDBX Classes	1152
 DxfGeoData	-	AcDbGeoData	GEODATA	AcDbObject	27.45	ObjectDBX Classes	4095
 DxfGroup	-	AcDbGroup	GROUP	AcDbObject	19.0	ObjectDBX Classes	0
 DxfHatch	-	AcDbHatch	HATCH	AcDbEntity	20.0	ObjectDBX Classes	0
-DxfHelix	-	AcDbHelix	HELIX	AcDbSpline	26.0	ObjectDBX Classes	4095
+DxfHelix	Helix	AcDbHelix	HELIX	AcDbSpline	26.0	ObjectDBX Classes	4095
 DxfLayerTable	LayerTable	AcDbLayerTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfLayerTableRecord	LayerTableRecord	AcDbLayerTableRecord	LAYER	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfLayout	-	AcDbLayout	LAYOUT	AcDbPlotSettings	22.42	ObjectDBX Classes	0
@@ -56,14 +56,14 @@ DxfPdfDefinition	-	AcDbPdfDefinition	PDFDEFINITION	AcDbUnderlayDefinition	26.0	O
 DxfPdfUnderlay	-	AcDbPdfReference	PDFUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	4095
 DxfPlotSettings	-	AcDbPlotSettings	PLOTSETTINGS	AcDbObject	22.42	ObjectDBX Classes	0
 DxfPoint3AngularDimension	-	AcDb3PointAngularDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
-DxfPolyFaceMesh	-	AcDbPolyFaceMesh	POLYLINE	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfPolyFaceMeshVertex	-	AcDbPolyFaceMeshVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
-DxfPolygonMesh	-	AcDbPolygonMesh	POLYLINE	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfPolygonMeshVertex	-	AcDbPolygonMeshVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
-DxfPolyline	-	AcDbPolyline	LWPOLYLINE	AcDbCurve	20.0	ObjectDBX Classes	0
-DxfPolyline2d	-	AcDb2dPolyline	POLYLINE	AcDbCurve	19.0	ObjectDBX Classes	0
-DxfPolyline3d	-	AcDb3dPolyline	POLYLINE	AcDbCurve	19.0	ObjectDBX Classes	0
-DxfPolylineVertex3d	-	AcDb3dPolylineVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
+DxfPolyFaceMesh	PolyFaceMesh	AcDbPolyFaceMesh	POLYLINE	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfPolyFaceMeshVertex	PolyFaceMeshVertex	AcDbPolyFaceMeshVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
+DxfPolygonMesh	PolygonMesh	AcDbPolygonMesh	POLYLINE	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfPolygonMeshVertex	PolygonMeshVertex	AcDbPolygonMeshVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
+DxfPolyline	Polyline	AcDbPolyline	LWPOLYLINE	AcDbCurve	20.0	ObjectDBX Classes	0
+DxfPolyline2d	Polyline2d	AcDb2dPolyline	POLYLINE	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfPolyline3d	Polyline3d	AcDb3dPolyline	POLYLINE	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfPolylineVertex3d	PolylineVertex3d	AcDb3dPolylineVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
 DxfRadialDimension	-	AcDbRadialDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfRadialDimensionLarge	-	AcDbRadialDimensionLarge	LARGE_RADIAL_DIMENSION	AcDbDimension	25.20	ObjectDBX Classes	1025
 DxfRasterImage	-	AcDbRasterImage	IMAGE	AcDbImage	20.0	ISM	2175
@@ -73,7 +73,7 @@ DxfRay	Ray	AcDbRay	RAY	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfRotatedDimension	-	AcDbRotatedDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfSolid	Solid	AcDbSolid	SOLID	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfSpatialFilter	-	AcDbSpatialFilter	SPATIAL_FILTER	AcDbFilter	20.0	ObjectDBX Classes	0
-DxfSpline	-	AcDbSpline	SPLINE	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfSpline	Spline	AcDbSpline	SPLINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfSun	-	AcDbSun	SUN	AcDbObject	-	-	0
 DxfSymbolTable	(SymbolTable)	AcDbSymbolTable	-	AcDbObject	-	-	0
 DxfSymbolTableRecord	(SymbolTableRecord)	AcDbSymbolTableRecord	-	AcDbObject	-	-	0
@@ -84,8 +84,8 @@ DxfTextStyleTableRecord	-	AcDbTextStyleTableRecord	STYLE	AcDbSymbolTableRecord	1
 DxfTolerance	-	AcDbFcf	TOLERANCE	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfUcsTable	-	AcDbUCSTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfUcsTableRecord	-	AcDbUCSTableRecord	UCS	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
-DxfVertex	-	AcDbVertex	-	AcDbEntity	-	-	0
-DxfVertex2d	-	AcDb2dVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
+DxfVertex	(Vertex)	AcDbVertex	-	AcDbEntity	-	-	0
+DxfVertex2d	Vertex2d	AcDb2dVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
 DxfViewTable	-	AcDbViewTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfViewTableRecord	-	AcDbViewTableRecord	VIEW	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
 DxfViewport	-	AcDbViewport	VIEWPORT	AcDbEntity	19.0	ObjectDBX Classes	0
@@ -93,8 +93,8 @@ DxfViewportTable	-	AcDbViewportTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classe
 DxfViewportTableRecord	-	AcDbViewportTableRecord	VPORT	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
 DxfWipeout	-	AcDbWipeout	WIPEOUT	AcDbRasterImage	33.174	WipeOut	2175
 DxfWipeoutVariables	-	AcDbWipeoutVariables	WIPEOUTVARIABLES	AcDbObject	25.0	WipeOut	0
-DxfXline	-	AcDbXline	XLINE	AcDbCurve	19.0	ObjectDBX Classes	0
-DxfXrecord	-	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
+DxfXline	Xline	AcDbXline	XLINE	AcDbCurve	19.0	ObjectDBX Classes	0
+DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDb3dSolid	3DSOLID	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbAbstractViewTableRecord	-	AcDbSymbolTableRecord	-	-	0
 -	-	AcDbBody	BODY	AcDbEntity	19.0	ObjectDBX Classes	0
@@ -105,6 +105,9 @@ DxfXrecord	-	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDbMPolygon	MPOLYGON	AcDbEntity	23.12	AcMPolygonObj15	3071
 -	-	AcDbMline	MLINE	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbProxyEntity	-	AcDbEntity	-	-	0
+-	(RegAppTable)	AcDbRegAppTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+-	(RegAppTableRecord)	AcDbRegAppTableRecord	APPID	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
+-	(DictionaryWithDefaultDictionary)	AcDbDictionaryWithDefault	ACDBDICTIONARYWDFLT	AcDbDictionary	19.0	ObjectDBX Classes	0
 -	-	AcDbRegion	REGION	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbSequenceEnd	SEQEND	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbShape	SHAPE	AcDbEntity	19.0	ObjectDBX Classes	0
