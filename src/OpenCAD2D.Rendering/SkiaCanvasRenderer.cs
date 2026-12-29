@@ -194,10 +194,10 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyCollection<string> Selected { get; set; }
 
         /// <summary>
-        /// Gets or sets whether the dot of a POINT is drawn as a disc 3 pixels across and not as the screen's one pixel: a
-        /// picture of <see cref="CadRender"/> is.
+        /// Gets or sets whether dots are drawn wider than the screen's one pixel, the dot of a POINT as a disc 3 pixels across
+        /// and a dot of a hatch pattern as a square stroked: an SVG of <see cref="CadRender"/> is.
         /// </summary>
-        internal bool PointDiscs { get; set; }
+        internal bool WideDots { get; set; }
 
         /// <summary>Gets or sets the least width of a line in device pixels, whatever its lineweight: 1 by default. The style previews set it to 1.5 device-independent pixels at the display's scale.</summary>
         internal float MinimumLineWidth { get; set; } = 1f;
@@ -3653,14 +3653,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Whether an item is the dot of a POINT as the screen draws it, one pixel whatever the zoom, as AutoCAD 2021 draws
-        /// it; selected or hovered it is drawn whole, as a disc. A picture of <see cref="CadRender"/>, a plot and a preview of
-        /// one keep the disc or the pen's dot.
+        /// it; selected or hovered it is drawn whole, as a disc. An SVG of <see cref="CadRender"/>, a plot and a preview of one
+        /// keep the disc or the pen's dot.
         /// </summary>
         private bool IsPointPixel(DisplayItem2 item, CanvasOptions options) =>
             _plot == null
             && options.PlotPreview == null
             && options.IdOf == null
-            && !options.PointDiscs
+            && !options.WideDots
             && item is DisplayPolyline2 { IsPointDot: true };
 
         /// <summary>
@@ -3985,6 +3985,17 @@ namespace OpenCAD2D.Wpf
 
                         break;
                     case DisplaySegments2 segments:
+                        // A dot of the pattern is one pixel on the screen, as AutoCAD 2021 draws it, under a line one pixel
+                        // wide: highlighted, being blanked or shown with a wider lineweight it is as wide as the lines.
+                        bool pixelDots =
+                            _plot == null
+                            && options.PlotPreview == null
+                            && options.IdOf == null
+                            && !options.WideDots
+                            && !isSelected
+                            && !isHover
+                            && _blankFilter == null
+                            && stroke.StrokeWidth <= 1f;
                         DrawSegments(
                             canvas,
                             segments,
@@ -3995,7 +4006,8 @@ namespace OpenCAD2D.Wpf
                             color,
                             _plot != null,
                             _blankFilter != null,
-                            _banded
+                            _banded,
+                            pixelDots
                         );
                         break;
                     case DisplayRay2 ray:
@@ -5288,12 +5300,12 @@ namespace OpenCAD2D.Wpf
         /// The lines of a hatch's pattern; where in every direction they run they come closer than 2 pixels (or, for a
         /// dots-only pattern, where the mean dot spacing comes closer than 2 pixels), the hatch's loops are filled with its
         /// colour as thin as the pattern would cover them: lines 1 pixel wide 1.6 apart one way fill 62 per cent, a grid of
-        /// them both ways 86. Each dot is drawn as a 1 by 1 rectangle stroked with <paramref name="stroke"/>; measured in
+        /// them both ways 86. With <paramref name="pixelDots"/> each dot is the pixel it lies in, so DOTS at 1.6 pixels apart
+        /// fills at 39 per cent. Else a dot is a 1 by 1 rectangle stroked with <paramref name="stroke"/>; measured in
         /// SkiaSharp over a 5 by 5 subpixel grid, one stroked dot covers 3.01 square pixels at width 1 (Skia's thin-stroke
         /// path, scaled as <c>3 * w</c> up to 1) and <c>(1 + w)^2</c> above 1 (6.21 against 6.25 at 1.5, 8.96 against 9.00
-        /// at 2, 15.98 against 16.00 at 3), so DOTS at 1.9 pixels apart fills at about 83 per cent (76 per cent at 1.99
-        /// pixels against the 69 per cent its drawn dots cover at 2.01). A plot draws every line, and each dot as a disc as wide as the
-        /// pen.
+        /// at 2, 15.98 against 16.00 at 3), so such DOTS at 1.9 pixels apart fills at about 83 per cent. A plot draws every
+        /// line, and each dot as a disc as wide as the pen.
         /// </summary>
         private static void DrawSegments(
             SKCanvas canvas,
@@ -5305,10 +5317,11 @@ namespace OpenCAD2D.Wpf
             SKColor color,
             bool plot,
             bool blanking,
-            bool banded
+            bool banded,
+            bool pixelDots
         )
         {
-            if (!plot && DisplayRules.IsDenseHatch(segments, zoom, stroke.StrokeWidth, out double bare))
+            if (!plot && DisplayRules.IsDenseHatch(segments, zoom, stroke.StrokeWidth, pixelDots, out double bare))
             {
                 // A tint is a share of the colour: in id mode (no antialiasing) or blanking the area is whole.
                 fill.Color =
@@ -5321,6 +5334,9 @@ namespace OpenCAD2D.Wpf
 
             // Under a pen that ends lines Butt the dots are drawn after the path, each a disc.
             List<SKPoint> buttDots = plot && stroke.StrokeCap == SKStrokeCap.Butt ? new List<SKPoint>() : null;
+
+            // The screen's dots of one pixel are drawn after the path, all at once.
+            List<SKPoint> pixels = pixelDots ? new List<SKPoint>() : null;
 
             // Walked, not asked for as numbers: those of a large hatch are worked out as they go to the path and not kept.
             if (!banded)
@@ -5348,6 +5364,10 @@ namespace OpenCAD2D.Wpf
                                     builder.MoveTo(x0, y0);
                                     builder.LineTo(x0 + PlottedDotLength, y0);
                                 }
+                                else if (pixels != null)
+                                {
+                                    pixels.Add(new SKPoint(x0, y0));
+                                }
                                 else
                                 {
                                     builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
@@ -5367,6 +5387,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 DrawButtDots(canvas, buttDots, stroke);
+                DrawPixelDots(canvas, pixels, fill, stroke.Color);
                 return;
             }
 
@@ -5396,9 +5417,12 @@ namespace OpenCAD2D.Wpf
                             path.MoveTo(x0, y0);
                             path.LineTo(x0 + PlottedDotLength, y0);
                         }
+                        else if (pixels != null)
+                        {
+                            pixels.Add(new SKPoint(x0, y0));
+                        }
                         else
                         {
-                            // On the screen it is drawn as a pixel.
                             path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
                         }
 
@@ -5414,6 +5438,20 @@ namespace OpenCAD2D.Wpf
 
             canvas.DrawPath(path, stroke);
             DrawButtDots(canvas, buttDots, stroke);
+            DrawPixelDots(canvas, pixels, fill, stroke.Color);
+        }
+
+        /// <summary>The dots of a pattern as the pixels they lie in, with no smoothing; nothing where there are none.</summary>
+        private static void DrawPixelDots(SKCanvas canvas, List<SKPoint> dots, SKPaint fill, SKColor color)
+        {
+            if (dots != null && dots.Count > 0)
+            {
+                bool smooth = fill.IsAntialias;
+                fill.IsAntialias = false;
+                fill.Color = color;
+                canvas.DrawPoints(SKPointMode.Points, dots.ToArray(), fill);
+                fill.IsAntialias = smooth;
+            }
         }
 
         /// <summary>The dots of a pattern a pen that ends lines Butt leaves out of its path; nothing where there are none.</summary>

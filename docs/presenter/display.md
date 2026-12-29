@@ -923,8 +923,15 @@ not plot.
 The dot of a POINT at PDMODE 0, of a point on Defpoints and in the middle of the marks of PDMODE 32, 64 and 96 is one
 pixel on the screen, in the colour of the point or its layer, at any zoom and any display scale (at 150 % one pixel of the
 screen), as AutoCAD 2021 draws it; its lineweight does not widen it. Selected or under the cursor it is a disc 3 pixels
-across, with the halo round it where rollover highlighting is on. A picture of [`CadRender`](xref:OpenCAD2D.CadRender),
-the Viewer package and a preview of a plot show a disc 3 pixels across, and a plot a dot as wide as the pen.
+across, with the halo round it where rollover highlighting is on. The Viewer package draws it as one pixel too, and so
+does a picture of [`CadRender`](xref:OpenCAD2D.CadRender) in pixels, which is what the canvas shows. Its SVG and a preview
+of a plot show a disc 3 pixels across, and a plot a dot as wide as the pen.
+
+A dot of a hatch pattern (DOTS, AR-SAND) is one pixel on the screen in the same way: DOTS in a view that shows 112 of its
+dots lights 112 pixels, as AutoCAD 2021 does. With its lineweight shown wider than a pixel, or selected or under the
+cursor, it is as wide as the lines. Where the dots come closer than 2 pixels the loops are filled with the share their
+pixels would cover, 39 per cent at 1.6 pixels apart. The Viewer package does the same; an SVG and plots keep their wider
+dots.
 
 ## Where things are drawn
 

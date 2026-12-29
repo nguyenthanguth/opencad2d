@@ -459,14 +459,15 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ADotsHatchZoomedOutBelowTwoPixels_IsFilledWithAnEvenTintMatchingItsDots()
         {
-            // Built-in DOTS scaled to 1.90 px spacing at 1 px/unit (< 2 px): each stroked 1 x 1 dot covers ~3.0 px^2
-            // at width 1, so the tint fills at 3.0 / 1.90^2 ~= 0.831 (red ~212), evenly inside and nothing outside.
+            // Built-in DOTS scaled to 1.90 px spacing at 1 px/unit (< 2 px): a dot is one pixel on the screen, as AutoCAD
+            // 2021 draws it (WMFOUT, 2026-12-29: 112 dots of DOTS in view are 112 pixels), so the tint fills at
+            // 1 / 1.90^2 ~= 0.277 (red ~71), evenly inside and nothing outside.
             CadDocument document = DotsHatchDocument(1.90 / 1.5873836);
 
             using (SKBitmap bitmap = Render("hatch-dots-tint", document, document.ModelSpace, PixelView()))
             {
                 SKColor tint = bitmap.GetPixel(100, 75);
-                Assert.InRange(tint.Red, 200, 224);
+                Assert.InRange(tint.Red, 66, 76);
                 Assert.Equal(0, tint.Green);
                 Assert.Equal(0, tint.Blue);
                 Assert.Equal(0, Count(bitmap, 25, 25, 175, 125, c => c != tint));
