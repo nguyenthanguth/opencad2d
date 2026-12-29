@@ -210,7 +210,11 @@ namespace OpenCAD2D.DatabaseServices
                 throw Refused();
             }
 
-            plotSet.Write(s => s.PlotType = (DxfPlotType)plotAreaType);
+            plotSet.Write(s =>
+            {
+                s.PlotType = (DxfPlotType)plotAreaType;
+                s.PlotCentered &= plotAreaType != PlotType.Layout;
+            });
         }
 
         /// <summary>Sets the window plotted.</summary>
@@ -238,11 +242,18 @@ namespace OpenCAD2D.DatabaseServices
             plotSet.Write(s => s.PlotViewName = viewName);
         }
 
-        /// <summary>Sets whether the plot is centred on the sheet.</summary>
+        /// <summary>Sets whether the plot is centred on the sheet; a plot of the layout is not (eInvalidInput).</summary>
         /// <param name="plotSet">The page setup.</param>
         /// <param name="isCentered">Whether it is.</param>
-        public void SetPlotCentered(PlotSettings plotSet, bool isCentered) =>
-            Of(plotSet).Write(s => s.PlotCentered = isCentered);
+        public void SetPlotCentered(PlotSettings plotSet, bool isCentered)
+        {
+            if (Of(plotSet).PlotType == PlotType.Layout)
+            {
+                throw Refused();
+            }
+
+            plotSet.Write(s => s.PlotCentered = isCentered);
+        }
 
         /// <summary>Sets how far the plot is moved on the sheet, mm; it is then not centred.</summary>
         /// <param name="plotSet">The page setup.</param>

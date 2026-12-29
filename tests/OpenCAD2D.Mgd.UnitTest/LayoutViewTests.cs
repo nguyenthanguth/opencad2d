@@ -77,7 +77,19 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
-        public void TheEditor_GivesAndTakesTheViewOfTheCanvas() => Command(Views);
+        public void TheEditor_GivesAndTakesTheViewOfTheCanvas()
+        {
+            CadCodeHost.ActiveSession = () => Session;
+
+            try
+            {
+                Command(Views);
+            }
+            finally
+            {
+                CadCodeHost.ActiveSession = null;
+            }
+        }
 
         private void Views()
         {

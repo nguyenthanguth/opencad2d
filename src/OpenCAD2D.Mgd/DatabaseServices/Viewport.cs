@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -199,12 +200,12 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Gets or sets the entity of the layout that clips the viewport; null takes the clip away. Read while the clip is
-        /// off it is null.
+        /// Gets or sets the entity of the layout that clips the viewport; null takes the clip away. It is told while the
+        /// clip is off too.
         /// </summary>
         public ObjectId NonRectClipEntityId
         {
-            get => Home != null && View.NonRectClipEntity is DxfEntity clip ? Home.IdOf(clip) : ObjectId.Null;
+            get => Home != null && ClipOf(Home, View) is DxfEntity clip ? Home.IdOf(clip) : ObjectId.Null;
             set
             {
                 if (value.IsNull)
@@ -233,7 +234,19 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        // The layers the ids of a walker name; what is no layer is passed over.
+        // The entity group 340 names, the clip on or off: the library's property tells it only while the clip is on.
+        internal static DxfEntity ClipOf(Database database, DxfViewport viewport) =>
+            ulong.TryParse(
+                CadViewRecordGroups.Get(viewport, 340),
+                NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture,
+                out ulong handle
+            ) && database.Find(handle) is DxfEntity { IsErased: false } clip
+                ? clip
+                : null;
+
+        // The layers the ids of a walker name; no id at all is eNullObjectId, and what is no layer, or an erased one, is
+        // passed over (AutoCAD 2021 keeps such an id in its list, which the library cannot).
         private static List<DxfLayerTableRecord> Layers(IEnumerator ids)
         {
             ArgumentNullException.ThrowIfNull(ids);
@@ -241,7 +254,17 @@ namespace OpenCAD2D.DatabaseServices
 
             while (ids.MoveNext())
             {
-                if (ids.Current is ObjectId id && id.Database?.Find(id.Number) is DxfLayerTableRecord layer)
+                if (ids.Current is not ObjectId id)
+                {
+                    continue;
+                }
+
+                if (id.IsNull)
+                {
+                    throw new Exception(ErrorStatus.NullObjectId);
+                }
+
+                if (id.Database.Find(id.Number) is DxfLayerTableRecord { IsErased: false } layer)
                 {
                     layers.Add(layer);
                 }
@@ -269,7 +292,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Thaws every layer in the viewport.</summary>
         public void ThawAllLayersInViewport() => Write(v => v.ThawAllLayersInViewport());
 
-        /// <summary>Gets the layers frozen in the viewport.</summary>
+        /// <summary>Gets the layers frozen in the viewport, in the order they were made, as AutoCAD 2021 tells them.</summary>
         /// <returns>Their ids.</returns>
         public ObjectIdCollection GetFrozenLayers()
         {
@@ -277,9 +300,9 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Home != null)
             {
-                foreach (DxfLayerTableRecord layer in View.GetFrozenLayers())
+                foreach (ObjectId id in View.GetFrozenLayers().Select(Home.IdOf).OrderBy(id => id.Number))
                 {
-                    ids.Add(Home.IdOf(layer));
+                    ids.Add(id);
                 }
             }
 

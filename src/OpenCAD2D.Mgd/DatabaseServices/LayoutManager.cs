@@ -156,6 +156,19 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             DxfLayout layout = Named(deleteName) ?? throw new Exception(ErrorStatus.DelDoesNotExist);
+
+            // In a transaction the document lists its spaces at the commit, and AutoCAD 2021 shows another at once: shown
+            // before the delete, so that an abort shows this one again.
+            if (
+                _database.Edit != null
+                && _database.Document != null
+                && string.Equals(CurrentLayout, layout.LayoutName, StringComparison.OrdinalIgnoreCase)
+                && Sheets().Find(sheet => !ReferenceEquals(sheet, layout)) is DxfLayout other
+            )
+            {
+                _database.ShowLayout(other.LayoutName);
+            }
+
             Write(() =>
             {
                 CadCommands.RemoveLayout(Drawing, layout);
@@ -170,7 +183,9 @@ namespace OpenCAD2D.DatabaseServices
             {
                 if (_database.Document?.CurrentSpace is CadSpace shown)
                 {
-                    return shown.Name;
+                    // The layout's own name: a transaction may have renamed it since the document listed its spaces.
+                    return Layouts.FirstOrDefault(l => ReferenceEquals(l.BlockTableRecord, shown.Block))?.LayoutName
+                        ?? shown.Name;
                 }
 
                 if (Drawing.TileMode)
@@ -214,7 +229,7 @@ namespace OpenCAD2D.DatabaseServices
                 {
                     foreach (DxfViewport viewport in layout.GetViewports())
                     {
-                        if (ReferenceEquals(viewport.NonRectClipEntity, clip))
+                        if (ReferenceEquals(Viewport.ClipOf(_database, viewport), clip))
                         {
                             return _database.IdOf(viewport);
                         }

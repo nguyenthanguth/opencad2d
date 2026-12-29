@@ -88,6 +88,9 @@ namespace OpenCAD2D.DatabaseServices
                 CadDocument document = _document ?? CadDocument.From(Drawing);
                 document.ListSpacesAgain();
                 CadSpace space = CadLayouts.Find(document, name);
+
+                // Told to the open edit, so that an abort shows what was shown before, as AutoCAD 2021's does.
+                Edit?.Table(new CadEditRecord(CadEditRecordKind.TableChanged, null) { DrawsNothing = true });
                 Refusals.Run(() =>
                 {
                     CadEditResult shown = document.ShowSpace(space);

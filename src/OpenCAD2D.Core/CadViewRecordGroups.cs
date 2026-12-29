@@ -36,6 +36,9 @@ namespace OpenCAD2D
             78,
         };
 
+        /// <summary>The record of a name, or null: one look-up, where the library's <c>Has</c> and indexer are two.</summary>
+        internal static DxfSymbolTableRecord Record(DxfSymbolTable table, string name) => table.Named(name);
+
         /// <summary>The value of a group of a record that is in a drawing; null where it has no such group.</summary>
         internal static string Get(DxfDBObject record, int code) => record.Item.File.ValueOf(record.Item, code)?.Trim();
 

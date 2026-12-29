@@ -57,10 +57,10 @@ namespace OpenCAD2D.DatabaseServices
                 }
 
                 // A table that includes the erased gives the erased record of the name where no other has it.
-                DxfSymbolTableRecord erased = _withErased
-                    ? Home.ErasedRecords(Records).FirstOrDefault(r => Same(r.Name, key))
-                    : null;
-                return erased != null ? Home.IdOf(erased) : throw new Exception(ErrorStatus.KeyNotFound);
+                ObjectId erased = _withErased
+                    ? Home.ErasedRecords(Records).FirstOrDefault(r => Same(r.Record.Name, key)).Id
+                    : ObjectId.Null;
+                return !erased.IsNull ? erased : throw new Exception(ErrorStatus.KeyNotFound);
             }
         }
 
@@ -121,29 +121,33 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected virtual ObjectId IdNamed(string name)
         {
-            DxfSymbolTable records = Records;
-            return records.Has(name) ? Home.IdOf(records[name]) : ObjectId.Null;
+            DxfSymbolTableRecord record = CadViewRecordGroups.Record(Records, name);
+            return record != null ? Home.IdOfFound(record, _drawing) : ObjectId.Null;
         }
 
         private protected virtual bool HoldsRecord(ulong handle) =>
-            Home.Find(handle) is DxfSymbolTableRecord record
-            && (
-                Home.ErasedRecords(Records).Contains(record)
-                || (Records.Has(record.Name) && ReferenceEquals(Records[record.Name], record))
+            Home.ErasedRecords(Records).Any(r => r.Id.Number == handle)
+            || (
+                Home.Find(handle) is DxfSymbolTableRecord record
+                && Records.Has(record.Name)
+                && ReferenceEquals(Records[record.Name], record)
             );
 
         private protected virtual void Put(SymbolTableRecord record) => Home.Add(Records, record);
 
         private protected virtual ObjectId[] Ids()
         {
-            IEnumerable<DxfSymbolTableRecord> records = Records.Cast<DxfSymbolTableRecord>().Where(r => !r.IsErased);
+            IEnumerable<ObjectId> ids = Records
+                .Cast<DxfSymbolTableRecord>()
+                .Where(r => !r.IsErased && Walks(r))
+                .Select(Home.IdOf);
 
             if (_withErased)
             {
-                records = records.Concat(Home.ErasedRecords(Records));
+                ids = ids.Concat(Home.ErasedRecords(Records).Where(r => Walks(r.Record)).Select(r => r.Id));
             }
 
-            return records.Where(Walks).Select(Home.IdOf).ToArray();
+            return ids.ToArray();
         }
 
         // Whether the walk gives a record of the table.
@@ -224,21 +228,22 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>
         /// Gets or sets the name: none of &lt; &gt; / \ " : ; ? * | = , ` in it, a | between other letters excepted, no
-        /// space at either end; eInvalidInput for another, eDuplicateRecordName for one the table has.
+        /// space at either end; eInvalidInput for another, none at all included, and eDuplicateRecordName for one the table
+        /// has. A record in a drawing takes no | either: AutoCAD 2021 takes it, and its AUDIT then faults the name.
         /// </summary>
         public string Name
         {
             get => Named;
             set
             {
-                // AutoCAD 2021 says the name is taken where a record of a drawing is given none at all.
-                if (string.IsNullOrEmpty(value) && Home != null)
+                CheckName(value);
+
+                if (Home != null && value?.Contains('|') == true && !IsDependent)
                 {
-                    throw new Exception(ErrorStatus.DuplicateRecordName);
+                    throw new Exception(ErrorStatus.InvalidInput);
                 }
 
-                CheckName(value);
-                Named = value;
+                Named = value ?? string.Empty;
             }
         }
 
@@ -299,6 +304,12 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected override void CheckName(string name)
         {
+            // A block in no drawing takes no name at all, as AutoCAD 2021's.
+            if (Home == null && string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
             if (name == null || name.IndexOfAny("<>/\\\":;?|,=`".ToCharArray()) >= 0)
             {
                 throw new Exception(ErrorStatus.InvalidInput);

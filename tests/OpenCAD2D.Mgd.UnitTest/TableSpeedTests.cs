@@ -10,14 +10,14 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>
-    /// 5 000 layers walked and one property changed on each, and a layer found by name 100 000 times, against the same
+    /// 5 000 layers walked and one property changed on each, and a layer found by name 300 000 times, against the same
     /// through the library's own types in one edit, run in turns.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class TableSpeedTests
     {
         private const int Layers = 5_000;
-        private const int Finds = 100_000;
+        private const int Finds = 300_000;
 
         [Fact]
         [Trait("Category", "Timing")]
@@ -48,8 +48,9 @@ namespace OpenCAD2D.Mgd.UnitTest
                 + " against "
                 + SpeedGuard.Describe(found.Library);
             Console.WriteLine(report);
+            // Measured: walked and changed 1.5 to 2.5 times the library's time, found 2 to 3 times with other work beside it.
             Assert.True(Median(walked.Tool) <= Median(walked.Library) * 3.0, report);
-            Assert.True(Median(found.Tool) <= Median(found.Library) * 6.0, report);
+            Assert.True(Median(found.Tool) <= Median(found.Library) * 4.0, report);
         }
 
         private static double Median(List<double> runs) => runs.Skip(1).OrderBy(x => x).ElementAt(runs.Count / 2 - 1);

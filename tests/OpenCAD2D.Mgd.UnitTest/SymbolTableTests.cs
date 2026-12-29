@@ -93,7 +93,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.False(defpoints.IsPlottable);
             Refused(ErrorStatus.InvalidInput, () => defpoints.IsPlottable = true);
             Refused(ErrorStatus.DuplicateRecordName, () => defpoints.Name = "cur");
-            Refused(ErrorStatus.DuplicateRecordName, () => defpoints.Name = "");
+            // AutoCAD 2021, each kind of record with no other of no name in the table (m10/review1 q1).
+            Refused(ErrorStatus.InvalidInput, () => defpoints.Name = "");
             Refused(ErrorStatus.InvalidInput, () => defpoints.LineWeight = LineWeight.ByDIPs);
             Refused(ErrorStatus.PlotStyleInColorDependentMode, () => defpoints.PlotStyleName = "x");
         }

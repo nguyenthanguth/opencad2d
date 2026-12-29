@@ -239,7 +239,7 @@ namespace OpenCAD2D.DatabaseServices
 
         // The open edit of a document's drawing, told that a write is coming: the running command's undo step is opened
         // first, so that the edit is part of it.
-        private CadDocument.CadOpenEdit Edit
+        internal CadDocument.CadOpenEdit Edit
         {
             get
             {
@@ -489,10 +489,10 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // Where the drawing was read back since it was last met, the objects met are looked up in it again.
-        private void Meet()
-        {
-            DxfDatabase drawing = Drawing;
+        private void Meet() => Meet(Drawing);
 
+        private void Meet(DxfDatabase drawing)
+        {
             if (!ReferenceEquals(drawing, _met))
             {
                 _met = drawing;
@@ -558,7 +558,11 @@ namespace OpenCAD2D.DatabaseServices
             return found == null || gone || found.IsErased;
         }
 
-        internal ObjectId IdOf(DxfDBObject found)
+        internal ObjectId IdOf(DxfDBObject found) => IdOfFound(found, null);
+
+        // With the drawing where the caller has just asked for it, so that the thread is not checked a second time: a name is
+        // looked up many times over.
+        internal ObjectId IdOfFound(DxfDBObject found, DxfDatabase drawing)
         {
             if (found?.Handle == null)
             {
@@ -568,7 +572,7 @@ namespace OpenCAD2D.DatabaseServices
             ulong handle = ulong.Parse(found.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
             // Met first, so that the objects of a drawing read back are not taken for this one's.
-            Meet();
+            Meet(drawing ?? Drawing);
 
             if (!_entries.TryGetValue(handle, out Entry met) || !ReferenceEquals(met.Object, found) || met.Gone)
             {
@@ -753,7 +757,12 @@ namespace OpenCAD2D.DatabaseServices
                         if (target is DxfSymbolTableRecord record)
                         {
                             // Met before, so that its id stays what it was.
-                            (_erasedRecords ??= new List<DxfSymbolTableRecord>()).Add(record);
+                            _erasedRecords ??= new List<ulong>();
+
+                            if (!_erasedRecords.Contains(handle))
+                            {
+                                _erasedRecords.Add(handle);
+                            }
                         }
                     }
                     catch (System.Exception refused)
@@ -879,13 +888,24 @@ namespace OpenCAD2D.DatabaseServices
                 _ => Drawing.BlockTable,
             };
 
-        // The records of a table erased since the drawing was read, which the library no longer keeps in it.
-        internal IEnumerable<DxfSymbolTableRecord> ErasedRecords(DxfSymbolTable table) =>
-            _erasedRecords == null
-                ? Enumerable.Empty<DxfSymbolTableRecord>()
-                : _erasedRecords.Where(r => r.IsErased && ReferenceEquals(TableOf(r), table));
+        // The records of a table erased since the drawing was read, which the library no longer keeps in it. One that U or
+        // an abort brought back is not among them; one that REDO took away again is.
+        internal IEnumerable<(ObjectId Id, DxfSymbolTableRecord Record)> ErasedRecords(DxfSymbolTable table)
+        {
+            foreach (ulong handle in _erasedRecords ?? Enumerable.Empty<ulong>())
+            {
+                if (
+                    Find(handle, out bool gone) is DxfSymbolTableRecord record
+                    && (gone || record.IsErased)
+                    && ReferenceEquals(TableOf(record), table)
+                )
+                {
+                    yield return (new ObjectId(this, handle), record);
+                }
+            }
+        }
 
-        private List<DxfSymbolTableRecord> _erasedRecords;
+        private List<ulong> _erasedRecords;
 
         internal void Adopt(DBObject wrapper, DxfDBObject made)
         {
