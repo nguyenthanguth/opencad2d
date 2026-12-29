@@ -271,6 +271,33 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// A tool's plot (OpenCAD2D.Mgd): PLOTOUTPUT is given the PDF writer it adds its pages to; PLOTPREVIEW is shown the
+        /// preview of its page and answers whether its Plot button was pressed.
+        /// </summary>
+        private void OnPlotPagesRequested(CadUiRequestEventArgs e)
+        {
+            if (e.Payload is CadPlotOutputRequest output)
+            {
+                output.Pages = CadPdfWriter.Open();
+                e.Handled = true;
+            }
+            else if (e.Payload is CadPlotPreviewRequest preview && e.Document != null && ShowPlotPreview != null)
+            {
+                var shown = new PlotPreviewViewModel(
+                    e.Document,
+                    preview.Page.Space,
+                    preview.Page.Settings,
+                    preview.Page.Display
+                )
+                {
+                    GroundRgb = PlotPreviewGround(),
+                };
+                preview.Plot = !shown.Page.IsEmpty && ShowPlotPreview(shown);
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>
         /// -PLOT's question of the printers of Windows: each is added, by name and with the sheets it lists, to the list the
         /// command gave. None are added where the window has no printers.
         /// </summary>
@@ -365,8 +392,15 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                using CadPlotListening.Told told = dialog.Listened();
+                told?.Page(0);
                 dialog.Print();
                 session.Write("Plot sent to " + printer + ".");
+
+                if (told != null)
+                {
+                    told.Written = true;
+                }
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException

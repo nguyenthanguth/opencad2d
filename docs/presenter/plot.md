@@ -1082,6 +1082,21 @@ the words of a plot can be found; it gives the `CadPlotPage` as it was laid on t
 `CadRemoteDocument.GetLayoutSetups`, `AddLayout`, `SetPageSetup` and `AddViewport` (the request `sheets`). Python's `drawing.layouts` is the
 [guide](../python.md#sheets-from-code-layouts-viewports-a-title-block-and-a-pdf).
 
+## Plotting from a tool
+
+A tool written for AutoCAD plots unchanged, its namespaces changed (`OpenCAD2D.Mgd`, `OpenCAD2D.PlottingServices`): the
+page setup set with `PlotSettingsValidator`, a `PlotInfo` validated with `PlotInfoValidator` while its layout is the
+current one, then `PlotEngine`'s `BeginPlot`, `BeginDocument`, a `BeginPage`, `BeginGenerateGraphics`,
+`EndGenerateGraphics` and `EndPage` for each page, `EndDocument` and `EndPlot`. The pages are drawn as PLOT draws them,
+each as the drawing is at its `EndGenerateGraphics`: what a transaction still open has written is on the page, as in
+AutoCAD 2021.
+
+The devices are None, the printers of Windows, and the app's writers under AutoCAD's names: `DWG To PDF.pc3` (the other
+`AutoCAD PDF (...).pc3` names give it too), `PublishToWeb PNG.pc3` and `PublishToWeb JPG.pc3`. A PDF holds any number of
+pages of one sheet size, a PNG or JPG one. Plotting is in the foreground, whatever `BACKGROUNDPLOT` says, and needs the
+app's window: with none, `BeginDocument` is refused in words. `PlotReactorManager` hears the plots of tools and those of
+PLOT and PUBLISH, a sheet PUBLISH sends to a printer among them.
+
 ## See also
 
 - [Editing as AutoCAD does](editing.md): the command line and the undo steps.

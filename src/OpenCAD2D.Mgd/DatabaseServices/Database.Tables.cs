@@ -74,6 +74,8 @@ namespace OpenCAD2D.DatabaseServices
 
                     Drawing.PlotSettingsDictionary.SetAt(name, made);
                     made.CopyFrom(settings.Settings);
+                    // The copy keeps the kind of the settings copied into, which here is new: model space's stays so.
+                    made.ModelType = settings.ModelType;
                     made.PlotSettingsName = name;
                 }));
             Adopt(settings, made);

@@ -35,6 +35,7 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.CanvasMenu = Windows.ToolMenus.Items;
             CadCodeHost.StatusItems = Windows.ToolStatus.Bar.Shown;
             CadCodeHost.DoubleClicked = ApplicationServices.Core.Application.DoubleClicked;
+            CadPlotListening.Listener = PlottingServices.AppPlots.Instance;
 
             if (!_hearing)
             {

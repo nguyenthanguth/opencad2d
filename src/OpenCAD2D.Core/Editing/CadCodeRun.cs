@@ -87,6 +87,9 @@ namespace OpenCAD2D
         /// <summary>Gets the run whose code this thread is running now; null where it runs none, or is waiting in the loop.</summary>
         internal static CadCodeRun Current => _current;
 
+        /// <summary>Gets whether the code has returned, or thrown: what it held for the length of its run is left behind.</summary>
+        internal bool IsDone => _done;
+
         /// <summary>
         /// Runs a handler of a tool that is called while the command line works, as that of a keyword typed at "Select
         /// objects:", as the code of the run that asks: what it does is the run's.
