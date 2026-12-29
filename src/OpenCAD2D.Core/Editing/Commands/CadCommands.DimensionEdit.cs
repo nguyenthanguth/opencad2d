@@ -864,6 +864,11 @@ namespace OpenCAD2D
             {
                 copied = AppendCopy(s, entity, space, block, transform, redraws);
 
+                if (copied == null)
+                {
+                    return null;
+                }
+
                 if (redraws)
                 {
                     turned = ((DxfDimension)copied).Normal;
@@ -929,6 +934,33 @@ namespace OpenCAD2D
         }
 
         private static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform,
+            bool redraws
+        )
+        {
+            if (CadObjectOverrules.Current is not { } overrules)
+            {
+                return AppendedCopy(s, entity, space, block, transform, redraws);
+            }
+
+            // A tool's overrules: the object is cloned as it is, and the clone moved, as AutoCAD 2021 does it.
+            DxfEntity clone = overrules.Copy(s, entity, space?.Block ?? block, () =>
+                AppendedCopy(s, entity, space, block, GeoTransform3.Identity, redraws)
+            );
+
+            if (clone != null && !transform.IsIdentity(Tolerance.Default))
+            {
+                overrules.Transform(s, clone, transform, by => clone.TransformBy(by));
+            }
+
+            return clone;
+        }
+
+        private static DxfEntity AppendedCopy(
             CadEditScope s,
             DxfEntity entity,
             CadSpace space,

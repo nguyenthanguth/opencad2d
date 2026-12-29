@@ -518,9 +518,14 @@ namespace OpenCAD2D
                 && set.CapturedEntities.All(e => e != null && (!e.IsErased || c.Database.UneraseRefusal(e) == null))
             )
             {
-                IReadOnlyList<DxfEntity> erased = set.CapturedEntities.Where(e => e.IsErased).ToList();
+                List<DxfEntity> erased = set.CapturedEntities.Where(e => e.IsErased).ToList();
                 CadEditResult unerased = c.Apply(null, s =>
                 {
+                    if (CadObjectOverrules.Current is { } overrules)
+                    {
+                        erased.RemoveAll(e => !overrules.Erase(s, e, false, () => { }));
+                    }
+
                     s.Database.UneraseObjects(erased);
 
                     foreach (DxfEntity entity in erased)

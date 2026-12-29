@@ -76,6 +76,8 @@ namespace OpenCAD2D
                 )
             );
 
+            var overruled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             // What a window holds of an object, null for the whole of it. A clipped viewport takes its frame from its boundary and is
             // fitted to it after the edit, as AutoCAD 2021 leaves it: it goes whole where its boundary does, never by points of its
             // own, and stays where it is without its boundary (probed on a pentagon clip).
@@ -93,6 +95,19 @@ namespace OpenCAD2D
                 if (single.Contains(handle))
                 {
                     return null;
+                }
+
+                // A tool's GripOverrule gives the stretch points of its objects, and is told even where all of them are taken.
+                IReadOnlyList<GeoPoint3> toolPoints = CadObjectOverrules.Current?.StretchPoints(
+                    c.Document,
+                    entity,
+                    () => OwnStretchPoints(entity)
+                );
+
+                if (toolPoints != null)
+                {
+                    overruled.Add(handle);
+                    return toolPoints.Select(p => inside(p)).ToArray();
                 }
 
                 if (
@@ -130,7 +145,11 @@ namespace OpenCAD2D
                 {
                     whole.Add(handle);
                 }
-                else if (Array.Exists(held, h => h) && c.Document.Owners.GetEditRule(entity) == CadEditRule.Free)
+                else if (
+                    !overruled.Contains(handle)
+                    && Array.Exists(held, h => h)
+                    && c.Document.Owners.GetEditRule(entity) == CadEditRule.Free
+                )
                 {
                     partial.Add(new KeyValuePair<string, bool[]>(handle, held));
                 }
@@ -194,7 +213,10 @@ namespace OpenCAD2D
 
                 // A helix whose two ends are both in the window is stretched by them, not moved: its centre stays, as in
                 // AutoCAD 2021.
-                if (held == null || (Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
+                if (
+                    !overruled.Contains(handle)
+                    && (held == null || (Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
+                )
                 {
                     if (!CadBodies.Goes(entity, moved))
                     {
@@ -255,6 +277,13 @@ namespace OpenCAD2D
                     }
 
                     DxfEntity entity = s.Document.FindEntity(one.Key);
+
+                    if (overruled.Contains(one.Key) && CadObjectOverrules.Current is { } overrules)
+                    {
+                        List<int> indices = Enumerable.Range(0, one.Value.Length).Where(i => one.Value[i]).ToList();
+                        overrules.Stretch(s, entity, indices, by, (indices2, way) => StretchOwn(entity, indices2, way));
+                        continue;
+                    }
 
                     if (one.Value == null)
                     {
@@ -556,6 +585,41 @@ namespace OpenCAD2D
         /// moved whole by it (a circle's or an ellipse's centre, the point a text, a block or a point is placed by); for any
         /// other entity one point, true where all of its box lies inside.
         /// </summary>
+        // The points STRETCH moves of an entity, in the order Held asks about them.
+        internal static IReadOnlyList<GeoPoint3> OwnStretchPoints(DxfEntity entity)
+        {
+            var points = new List<GeoPoint3>();
+            Held(entity, p =>
+            {
+                points.Add(p);
+                return false;
+            });
+            return points;
+        }
+
+        // STRETCH of the points named by their places in OwnStretchPoints: all of them move the entity whole.
+        internal static void StretchOwn(DxfEntity entity, IReadOnlyList<int> taken, GeoVector3 by)
+        {
+            var held = new bool[OwnStretchPoints(entity).Count];
+
+            foreach (int index in taken)
+            {
+                if (index >= 0 && index < held.Length)
+                {
+                    held[index] = true;
+                }
+            }
+
+            if (held.Length > 0 && Array.TrueForAll(held, h => h) && !(entity is DxfHelix))
+            {
+                CadSolids.Transform(entity, GeoTransform3.Translation(by));
+            }
+            else
+            {
+                StretchPoints(entity, held, by);
+            }
+        }
+
         private static bool[] Held(DxfEntity entity, Func<GeoPoint3, bool> inside)
         {
             switch (entity)

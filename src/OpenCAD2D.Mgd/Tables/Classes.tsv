@@ -130,3 +130,12 @@ DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	(Overrule)	AcRxOverrule	-	AcRxOverruleBase	-	-	0
 -	-	AcRxOverruleBase	-	AcRxObject	-	-	0
 -	-	AcGiDrawableOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbObjectOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbTransformOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbGeometryOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbPropertiesOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbOsnapOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbGripOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbHighlightOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbVisibilityOverrule	-	AcRxOverrule	-	-	0
+-	-	AcDbMultiModesGripPE	-	AcRxObject	-	-	0

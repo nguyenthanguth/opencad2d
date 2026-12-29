@@ -565,24 +565,23 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Gets the box of the loops.</summary>
         /// <exception cref="Runtime.Exception">eInvalidExtents for a polygon of no loops.</exception>
-        public override Extents3d GeometricExtents
+        public override Extents3d GeometricExtents => Asked(FilledBox);
+
+        private Extents3d FilledBox()
         {
-            get
+            if (_rings.Count == 0)
             {
-                if (_rings.Count == 0)
-                {
-                    throw new Exception(ErrorStatus.InvalidExtents);
-                }
-
-                var box = new Extents3d();
-
-                foreach (Polyline line in Outlines())
-                {
-                    box.AddExtents(line.GeometricExtents);
-                }
-
-                return box;
+                throw new Exception(ErrorStatus.InvalidExtents);
             }
+
+            var box = new Extents3d();
+
+            foreach (Polyline line in Outlines())
+            {
+                box.AddExtents(line.GeometricExtents);
+            }
+
+            return box;
         }
 
         /// <summary>Gets the plane of the polygon.</summary>

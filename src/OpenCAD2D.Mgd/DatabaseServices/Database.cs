@@ -820,6 +820,12 @@ namespace OpenCAD2D.DatabaseServices
 
             if (changed is DxfEntity entity)
             {
+                // What a tool's overrule writes while a command writes is part of the command's edit.
+                if (edit == null && CadObjectOverrules.Writing is { } writing && writing.Document == _document)
+                {
+                    writing.Record(new CadEditRecord(CadEditRecordKind.Reshaped, Holder(entity).Handle));
+                }
+
                 // An attribute is drawn and taken back with its block reference.
                 edit?.Changing(Holder(entity));
             }

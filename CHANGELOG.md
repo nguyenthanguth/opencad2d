@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
+`PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
+so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and
+`GripOverrule` with `GripData` and `MultiModesGripPE` give an entity snaps and grips of the tool's own, `GeometryOverrule`,
+`HighlightOverrule` and `VisibilityOverrule` what AutoCAD asks them. `Editor.PointMonitor`, `PointFilter` and `Rollover`
+follow the cursor: words beside it, temporary graphics, another point in place of the one picked or typed. With no such
+overrule and no handler the commands run as before.
+
 **NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
 `Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
 objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,

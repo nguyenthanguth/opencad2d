@@ -808,6 +808,16 @@ namespace OpenCAD2D
             DxfEntity entity,
             IDictionary<string, string> styles,
             bool leavingSolids = false
+        ) =>
+            CadObjectOverrules.Current is { } overrules
+                ? overrules.Explode(c.Document, entity, () => OwnPieces(c, entity, styles, leavingSolids))
+                : OwnPieces(c, entity, styles, leavingSolids);
+
+        private static IReadOnlyList<DxfEntity> OwnPieces(
+            CadCommandContext c,
+            DxfEntity entity,
+            IDictionary<string, string> styles,
+            bool leavingSolids
         )
         {
             if (!leavingSolids && LosesByExploding(c, entity))

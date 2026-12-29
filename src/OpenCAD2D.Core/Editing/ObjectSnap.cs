@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -997,6 +998,11 @@ namespace OpenCAD2D
             Gather(index, cursor, aperture, basePoint ?? drawnFrom, found);
             List<Candidate> near = found.Near;
 
+            if (CadObjectOverrules.Current is { } overrules && Document != null && EntityOf != null)
+            {
+                SnapAsToolsSay(overrules, index, cursor, aperture, basePoint ?? drawnFrom, found);
+            }
+
             if (IgnoreExtensionLines && EntityOf != null)
             {
                 DropExtensionLineOrigins(index, near);
@@ -1022,6 +1028,155 @@ namespace OpenCAD2D
                 ?? Best(offered)
                 ?? Best(found.Nearest);
             return best == null ? null : ResultOf(best);
+        }
+
+        // The snaps a tool's OsnapOverrule may answer, each with the kind of point it gives. Intersections, extensions and
+        // the geometric centre stay the app's: AutoCAD 2021 asks no overrule for them.
+        private static readonly (CadSnapModes Mode, CadSnapKind Kind)[] AskedOfTools =
+        {
+            (CadSnapModes.Endpoint, CadSnapKind.Endpoint),
+            (CadSnapModes.Midpoint, CadSnapKind.Midpoint),
+            (CadSnapModes.Center, CadSnapKind.Center),
+            (CadSnapModes.Node, CadSnapKind.Node),
+            (CadSnapModes.Quadrant, CadSnapKind.Quadrant),
+            (CadSnapModes.Insertion, CadSnapKind.Insertion),
+            (CadSnapModes.Perpendicular, CadSnapKind.Perpendicular),
+            (CadSnapModes.Tangent, CadSnapKind.Tangent),
+            (CadSnapModes.Nearest, CadSnapKind.Nearest),
+        };
+
+        // For each object under the aperture that an OsnapOverrule takes, the app's points of it are replaced by the
+        // overrule's: every point it gives of each snap on, however far from the cursor, as AutoCAD 2021 takes them.
+        private void SnapAsToolsSay(
+            CadObjectOverrules overrules,
+            PickIndex index,
+            GeoPoint2 cursor,
+            double aperture,
+            GeoPoint2? basePoint,
+            Found found
+        )
+        {
+            var box = new DisplayBox(
+                cursor.X - aperture,
+                cursor.Y - aperture,
+                cursor.X + aperture,
+                cursor.Y + aperture
+            );
+            var handles = new SortedSet<string>(StringComparer.Ordinal);
+
+            void Under(PickIndex list)
+            {
+                foreach (DisplayItem2 item in list.ItemsNear(box))
+                {
+                    if (
+                        item.Handle != null
+                        && !item.IsClipFrame
+                        && !item.IsHiddenBy(HiddenLayers)
+                        && !handles.Contains(item.Handle)
+                        && (
+                            item is DisplaySegments2 lines
+                                ? lines.DistanceWithin(cursor.X, cursor.Y, aperture)
+                                : item.DistanceTo(cursor.X, cursor.Y)
+                        ) <= aperture
+                    )
+                    {
+                        handles.Add(item.Handle);
+                    }
+                }
+            }
+
+            Under(index);
+
+            // What a DrawableOverrule draws of an object can be snapped on where the object has snaps of a tool's.
+            if (CadDrawOverrules.Current != null)
+            {
+                foreach (CadSpace space in Document.Spaces)
+                {
+                    if (ReferenceEquals(Document.GetPickIndex(space), index))
+                    {
+                        Under(Document.GetShownIndex(space));
+                        break;
+                    }
+                }
+            }
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = EntityOf(handle);
+
+                if (entity == null || !overrules.TakesSnaps(Document, entity))
+                {
+                    continue;
+                }
+
+                bool Replaced(Candidate c) => c.Handle == handle && AskedOfTools.Any(a => a.Kind == c.Kind);
+                found.Near.RemoveAll(Replaced);
+                found.OnObject.RemoveAll(Replaced);
+                found.Nearest.RemoveAll(Replaced);
+
+                foreach ((CadSnapModes mode, CadSnapKind kind) in AskedOfTools)
+                {
+                    if (!Has(mode))
+                    {
+                        continue;
+                    }
+
+                    IReadOnlyList<GeoPoint3> points = overrules.SnapPoints(
+                        Document,
+                        entity,
+                        mode,
+                        cursor,
+                        basePoint,
+                        () => OwnSnaps(index, handle, mode, kind, cursor, basePoint)
+                    );
+
+                    foreach (GeoPoint3 point in points)
+                    {
+                        var at = new GeoPoint2(point.X, point.Y);
+                        (kind == CadSnapKind.Nearest ? found.Nearest : found.Near).Add(
+                            new Candidate(kind, at, handle, (at - cursor).Length)
+                        );
+                    }
+                }
+            }
+        }
+
+        // The app's own points of one snap of an entity, wherever on it they are.
+        private IReadOnlyList<GeoPoint3> OwnSnaps(
+            PickIndex index,
+            string handle,
+            CadSnapModes mode,
+            CadSnapKind kind,
+            GeoPoint2 cursor,
+            GeoPoint2? basePoint
+        )
+        {
+            var items = new List<DisplayItem2>();
+
+            foreach (int i in index.IndicesOf(handle))
+            {
+                items.Add(index.List.Items[i]);
+            }
+
+            CadSnapModes before = _active;
+            _active = mode;
+
+            try
+            {
+                var own = new Found();
+                Gather(index, cursor, 1E15, basePoint, own, items);
+                return own
+                    .Near.Concat(own.OnObject)
+                    .Concat(own.Nearest)
+                    .Where(c => c.Kind == kind)
+                    .Select(c => new GeoPoint3(c.Point.X, c.Point.Y, 0.0))
+                    .Distinct()
+                    .ToList();
+            }
+            finally
+            {
+                _active = before;
+            }
         }
 
         // Takes out the END candidates at extension line origins; where the nearest end of a dimension is one, all of its ends go,
@@ -1567,7 +1722,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The snaps of the items under the aperture: the points near the cursor, those the objects under it give, the nearest points, and the curves under it.</summary>
-        private void Gather(PickIndex index, GeoPoint2 cursor, double aperture, GeoPoint2? basePoint, Found found)
+        private void Gather(
+            PickIndex index,
+            GeoPoint2 cursor,
+            double aperture,
+            GeoPoint2? basePoint,
+            Found found,
+            IReadOnlyList<DisplayItem2> only = null
+        )
         {
             _gatherList = index.List;
             _tiltedArcs = index.TiltedArcs;
@@ -1578,7 +1740,7 @@ namespace OpenCAD2D
                 cursor.X + aperture,
                 cursor.Y + aperture
             );
-            IReadOnlyList<DisplayItem2> items = index.ItemsNear(box);
+            IReadOnlyList<DisplayItem2> items = only ?? index.ItemsNear(box);
             List<Candidate> near = found.Near;
             List<Candidate> onObject = found.OnObject;
             List<Candidate> nearest = found.Nearest;
@@ -1701,7 +1863,7 @@ namespace OpenCAD2D
 
             // With XCLIPFRAME 0 the clip frame is kept off Items in _hiddenClipFrames for picking; AutoCAD 2021 still
             // answers INS (and no other snap mode) from that hidden frame.
-            if (Has(CadSnapModes.Insertion))
+            if (Has(CadSnapModes.Insertion) && only == null)
             {
                 DisplayList2 list = index.List;
                 int hiddenFrames = list.HiddenClipFrameCount;
@@ -1724,7 +1886,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (Has(CadSnapModes.Intersection))
+            if (Has(CadSnapModes.Intersection) && only == null)
             {
                 AddIntersections(curves, cursor, aperture, near);
             }

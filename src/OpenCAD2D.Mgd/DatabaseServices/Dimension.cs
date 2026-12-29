@@ -154,9 +154,11 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the box round the dimension's picture.</summary>
         /// <exception cref="Runtime.Exception">eInvalidExtents before the picture is drawn.</exception>
         public override Extents3d GeometricExtents =>
-            Home != null && Dim.DimBlock is DxfBlockTableRecord block && block.Count > 0
-                ? base.GeometricExtents
-                : throw new Exception(ErrorStatus.InvalidExtents);
+            Asked(() =>
+                Home != null && Dim.DimBlock is DxfBlockTableRecord block && block.Count > 0
+                    ? base.GeometricExtents
+                    : throw new Exception(ErrorStatus.InvalidExtents)
+            );
 
         // ---- The measurement and the words ----
 

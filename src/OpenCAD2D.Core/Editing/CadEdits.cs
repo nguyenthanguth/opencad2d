@@ -135,6 +135,12 @@ namespace OpenCAD2D
                                 if (copy)
                                 {
                                     turned = (DxfViewport)CadCommands.AppendCopy(s, handle, GeoTransform3.Identity);
+
+                                    if (turned == null)
+                                    {
+                                        continue;
+                                    }
+
                                     copies[handle] = turned;
                                 }
 
@@ -159,6 +165,12 @@ namespace OpenCAD2D
                                     kept,
                                     redrawDimensions
                                 );
+
+                                if (copied == null)
+                                {
+                                    continue;
+                                }
+
                                 KeepMeasuringWay(entity, copied);
                                 CadSolids.Carry(wires, copied, applied);
                                 copies[handle] = copied;
@@ -185,22 +197,35 @@ namespace OpenCAD2D
                                 else
                                 {
                                     double? way = (entity as DxfOrdinateDimension)?.HorizontalRotation;
-                                    // Before the move: a picture that is drawn anew whatever is not turned first.
-                                    anew =
-                                        kept == null
-                                        && CadCommands.EmptyToDrawAnew(entity, applied, Tolerance.Default, shared);
 
-                                    using (Mirroring(kept))
+                                    void Own(GeoTransform3 by)
                                     {
-                                        CadSolids.Transform(entity, applied);
+                                        // Before the move: a picture that is drawn anew whatever is not turned first.
+                                        anew =
+                                            kept == null
+                                            && CadCommands.EmptyToDrawAnew(entity, by, Tolerance.Default, shared);
+
+                                        using (Mirroring(kept))
+                                        {
+                                            CadSolids.Transform(entity, by);
+                                        }
+
+                                        if (way.HasValue)
+                                        {
+                                            ((DxfOrdinateDimension)entity).HorizontalRotation = way.Value;
+                                        }
+
+                                        CadCommands.CarryManualBreaks(s.Document, entity, by);
                                     }
 
-                                    if (way.HasValue)
+                                    if (CadObjectOverrules.Current is not { } overrules)
                                     {
-                                        ((DxfOrdinateDimension)entity).HorizontalRotation = way.Value;
+                                        Own(applied);
                                     }
-
-                                    CadCommands.CarryManualBreaks(s.Document, entity, applied);
+                                    else if (!overrules.Transform(s, entity, applied, Own))
+                                    {
+                                        continue;
+                                    }
                                 }
 
                                 transformed.Add(entity);
@@ -368,12 +393,28 @@ namespace OpenCAD2D
                     if (!s.IsHandled(handle))
                     {
                         DxfEntity entity = s.Document.FindEntity(handle);
-                        CadDimAssociation.ReleaseBeforeErase(entity);
-                        entity.Erase();
+
+                        if (CadObjectOverrules.Current is { } overrules)
+                        {
+                            EraseAsToolsSay(overrules, s, entity);
+                        }
+                        else
+                        {
+                            EraseOwn(entity);
+                        }
                     }
                 }
             });
         }
+
+        private static void EraseOwn(DxfEntity entity)
+        {
+            CadDimAssociation.ReleaseBeforeErase(entity);
+            entity.Erase();
+        }
+
+        private static void EraseAsToolsSay(CadObjectOverrules overrules, CadEditScope s, DxfEntity entity) =>
+            overrules.Erase(s, entity, true, () => EraseOwn(entity));
 
         /// <summary>
         /// Plans one pick of OFFSET: the curve offset to the side of a point (or through it where the distance is below
