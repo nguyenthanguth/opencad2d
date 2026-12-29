@@ -957,6 +957,15 @@ namespace OpenCAD2D
 
                         GeoPoint2 at = c.Input.Point;
                         var targetSpline = (DxfSpline)c.Document.FindEntity(handle);
+
+                        if (CadGrips.TryPeriod(targetSpline, out _, out _, out _))
+                        {
+                            PeditEach(c, new[] { handle }, "Add control vertex", marks, (s, curve) =>
+                                SplineAddToPeriod((DxfSpline)curve, at)
+                            );
+                            continue;
+                        }
+
                         GeoPoint3 nearCheck = targetSpline.GetClosestPointTo(
                             new GeoPoint3(at.X, at.Y, targetSpline.GetControlPointAt(0).Z),
                             false
@@ -990,8 +999,10 @@ namespace OpenCAD2D
                     while (true)
                     {
                         spline = (DxfSpline)c.Document.FindEntity(handle);
+                        bool periodic = CadGrips.TryPeriod(spline, out _, out List<GeoPoint3> around, out _);
 
-                        if (spline.NumControlPoints <= 2)
+                        // A periodic spline keeps the degree and one points of its period.
+                        if (periodic ? around.Count <= spline.Degree + 1 : spline.NumControlPoints <= 2)
                         {
                             c.Write("Cannot delete beyond this.");
                             break;
@@ -1010,6 +1021,20 @@ namespace OpenCAD2D
                         if (index < 0)
                         {
                             c.Write("Not a control vertex.");
+                        }
+                        else if (periodic)
+                        {
+                            PeditEach(c, new[] { handle }, "Delete control vertex", marks, (s, curve) =>
+                            {
+                                var refined = (DxfSpline)curve;
+                                CadGrips.TryPeriod(
+                                    refined,
+                                    out List<double> period,
+                                    out List<GeoPoint3> points,
+                                    out List<double> weights
+                                );
+                                CadGrips.RemoveFromPeriod(refined, period, points, weights, index);
+                            });
                         }
                         else if (spline.NumControlPoints > spline.Degree + 1)
                         {
@@ -1116,9 +1141,12 @@ namespace OpenCAD2D
             int found = -1;
             double best = c.Session.PickAperture;
 
-            for (int i = 0; i < spline.NumControlPoints; i++)
+            // Of a periodic spline the vertices are those of one period.
+            IReadOnlyList<GeoPoint3> vertices = SplineControlVertices(spline);
+
+            for (int i = 0; i < vertices.Count; i++)
             {
-                GeoPoint3 p = spline.GetControlPointAt(i);
+                GeoPoint3 p = vertices[i];
                 double d = new GeoPoint2(p.X, p.Y).DistanceTo(at);
 
                 if (d <= best)
@@ -1129,6 +1157,21 @@ namespace OpenCAD2D
             }
 
             return found;
+        }
+
+        /// <summary>
+        /// The control vertices SPLINEDIT walks: those of one period of a periodic spline, as AutoCAD 2021's, else its control
+        /// points.
+        /// </summary>
+        private static IReadOnlyList<GeoPoint3> SplineControlVertices(DxfSpline spline) =>
+            CadGrips.TryPeriod(spline, out _, out List<GeoPoint3> around, out _) ? around : spline.ControlPoints;
+
+        private static void SplineAddToPeriod(DxfSpline spline, GeoPoint2 at)
+        {
+            CadGrips.TryPeriod(spline, out List<double> period, out List<GeoPoint3> points, out List<double> weights);
+            var picked = new GeoPoint3(at.X, at.Y, points[0].Z);
+            double parameter = spline.GetParameterAtPoint(spline.GetClosestPointTo(picked, false));
+            CadGrips.AddToPeriodAt(spline, period, points, weights, parameter, picked);
         }
 
         /// <summary>What <see cref="SplineVertices"/> works on: the control vertices to move, the fit points to move, or the weights of the control vertices.</summary>
@@ -1166,7 +1209,7 @@ namespace OpenCAD2D
                 }
 
                 bool fit = kind == SplineVertexKind.MoveFit;
-                int count = fit ? spline.NumFitPoints : spline.NumControlPoints;
+                int count = fit ? spline.NumFitPoints : SplineControlVertices(spline).Count;
 
                 if (count == 0)
                 {
@@ -1178,11 +1221,15 @@ namespace OpenCAD2D
                     index = 0;
                 }
 
-                GeoPoint3 at = fit ? spline.GetFitPointAt(index) : spline.GetControlPointAt(index);
+                GeoPoint3 at = fit ? spline.GetFitPointAt(index) : SplineControlVertices(spline)[index];
                 GeoPoint2 mark = new GeoPoint2(at.X, at.Y);
 
                 if (kind == SplineVertexKind.Weight)
                 {
+                    double held = CadGrips.TryPeriod(spline, out _, out _, out List<double> heavy)
+                        ? heavy?[index] ?? 1.0
+                        : spline.WeightAt(index);
+
                     if (!told && !spline.IsRational)
                     {
                         c.Write("Spline is not rational. Will make it so.");
@@ -1191,7 +1238,7 @@ namespace OpenCAD2D
 
                     yield return CadPrompt
                         .ForDistance(
-                            "Enter new weight (current = " + SplineNumber(c, spline.WeightAt(index)) + ")",
+                            "Enter new weight (current = " + SplineNumber(c, held) + ")",
                             null,
                             new[] { "Next", "Previous", "Select point", "eXit" },
                             "N"
@@ -1288,9 +1335,13 @@ namespace OpenCAD2D
                                 moved.FitData = RebuildFitData(data, pts);
                             }
                         }
+                        else if (CadGrips.TryPeriod(moved, out _, out _, out _))
+                        {
+                            moved.MoveGripPointsAt(new[] { moving }, target - at);
+                        }
                         else
                         {
-                            moved.SetControlPointAt(moving, target);
+                            CadGrips.MoveControlVertex(moved, moving, target, moveTolerance);
                         }
                     });
                 }
@@ -1305,7 +1356,24 @@ namespace OpenCAD2D
                         {
                             var weighed = (DxfSpline)curve;
                             weighed.PurgeFitData();
-                            weighed.SetWeightAt(weighing, weight);
+
+                            if (
+                                CadGrips.TryPeriod(
+                                    weighed,
+                                    out List<double> period,
+                                    out List<GeoPoint3> points,
+                                    out List<double> weights
+                                )
+                            )
+                            {
+                                weights = weights ?? Enumerable.Repeat(1.0, points.Count).ToList();
+                                weights[weighing] = weight;
+                                CadGrips.SetPeriod(weighed, period, points, weights);
+                            }
+                            else
+                            {
+                                weighed.SetWeightAt(weighing, weight);
+                            }
                         });
                     }
                     else

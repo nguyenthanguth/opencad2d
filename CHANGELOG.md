@@ -17,8 +17,33 @@ is as before.
 
 **FIXED.** Esc is heard during CHPROP, CHANGE, MATCHPROP and the other property edits of many objects, FIND's Find and
 Replace All, COPYCLIP, CUTCLIP and WBLOCK, which leave the drawing as it was and write nothing; of 100,000 objects they
-ran up to 3.7 s without looking. The library's copy of the objects (1.5 to 2.5 s of WBLOCK and COPYCLIP) is still not
-stopped.
+ran up to 3.7 s without looking.
+
+**NEW.** COPYCLIP, CUTCLIP, COPYBASE, WBLOCK, INSERT of a drawing file, -XREF Bind and REFEDIT of an external reference
+show their progress and are stopped by Esc while the objects are checked, before anything is written. A copy of objects
+under 2D constraints, and one reference's bind, are answered once they have ended.
+
+**FIXED.** A closed spline with no corner at its seam got one, or came open, where a grip, STRETCH or SPLINEDIT moved the
+seam or a point beside it: it stays smooth, as AutoCAD 2021. A periodic spline has the grips of one period and stays
+periodic.
+
+**CHANGED.** JOIN of objects picked at once fills the gaps between lines, arcs or elliptical arcs only where all of
+them are of one line, circle or ellipse, as AutoCAD 2021; with anything else picked beside them, a line elsewhere, a
+circle or a text, only what meets end to end is joined, into a polyline or a spline. It joined the collinear ones
+before. An arc of no radius picked as the source takes the others of no radius about its centre.
+
+**FIXED.** SPLINEDIT's Move vertex, Add, Delete and Weight of a periodic spline took its periodicity away: they work on
+the points of one period, as AutoCAD 2021, and Add puts the point picked in as a control point; Remove Vertex takes the
+knot AutoCAD's Delete takes. A closed spline with a corner at its seam stayed flagged closed with its ends apart, and
+STRETCH of one end of a closed spline of fit points made it periodic: both are open, as AutoCAD 2021 has them.
+
+**FIXED.** JOIN ended with `*Error*` where a line of no length or an arc of no radius was among the objects: it joins the
+rest, and a line of no length picked as the source is refused with `Source line has zero length.`
+
+**FIXED.** A step of undo in a drawing of 200,000 objects cost a walk of every record: twenty edits of one object each
+take 6 ms, 27 before (.NET Framework 4.8; 7 and 33 on .NET 8).
+
+**FIXED.** Python type checkers reported three unknown types in `opencad2d` with numpy 2.6.
 
 **FIXED.** A layout tab being dragged is let go by Esc, as a drawing's tab is; a tab let go just off its own place, the
 order unchanged, shows its layout as a click does.

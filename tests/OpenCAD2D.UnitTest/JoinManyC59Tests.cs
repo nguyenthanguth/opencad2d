@@ -45,7 +45,7 @@ namespace OpenCAD2D.UnitTest
                 .ToList();
 
         [Fact]
-        public void Join_TakesCollinearLinesFarApart_AndArcsOfOneCircle_AndWhatTheGrownLineMeets()
+        public void Join_AmongOtherObjects_FillsNoGap_AndJoinsWhatMeets()
         {
             var database = new DxfDatabase("AC1027");
             database.ModelSpace.AppendEntity(Line(0, 0, 1, 0));
@@ -59,10 +59,14 @@ namespace OpenCAD2D.UnitTest
             Feed(document, "JOIN", All(document), Enter);
 
             List<string> curves = Curves(document);
-            Assert.Equal(3, curves.Count);
+            // AutoCAD 2021, on this set drawn nearer together: "2 objects converted to 1 polyline, 4 objects discarded from
+            // the operation". Gaps are filled only where every object picked is of one line or one circle.
+            Assert.Equal(5, curves.Count);
             Assert.StartsWith("DxfArc", curves[0]);
-            Assert.Equal("DxfLine 200,7 201,7.5", curves[1]);
-            Assert.Equal("DxfPolyline 0,0 50001,5", curves[2]);
+            Assert.StartsWith("DxfArc", curves[1]);
+            Assert.Equal("DxfLine 0,0 1,0", curves[2]);
+            Assert.Equal("DxfLine 200,7 201,7.5", curves[3]);
+            Assert.Equal("DxfPolyline 50000,0 50001,5", curves[4]);
         }
 
         [Fact]

@@ -73,6 +73,9 @@ namespace OpenCAD2D
             }
         }
 
+        // How far the meter of COPYCLIP gets as the objects are copied: the rest writes them for the Clipboard.
+        private const double CopyShare = 0.7;
+
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
         /// what they need, its base point the point given or the lower left corner of their extents, at the height given, and the
@@ -144,9 +147,10 @@ namespace OpenCAD2D
                 }
             }
 
+            // The copy is most of the work of a copy of many objects; the text of the Clipboard's drawing is written after it.
             CadDimAssociation.TieVertexCopies(
                 entities,
-                document.Database.CloneWithConstraints(entities, into, null, out _)
+                CadBodies.Clone(document.Database, entities, into, null, false, CopyShare, out _)
             );
             CadProgressMeter.Current?.ThrowIfCancelled();
             // COPYCLIP's base point is on the construction plane, which a paste takes to that of its own.

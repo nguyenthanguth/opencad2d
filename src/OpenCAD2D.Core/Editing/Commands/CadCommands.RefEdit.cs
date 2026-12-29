@@ -255,7 +255,18 @@ namespace OpenCAD2D
             }
 
             c.Session.CloseGroup();
-            CadEditResult result = document.OpenRefEdit(levels[level].Chain, objects);
+            CadEditResult result;
+
+            // A reference in another file is copied in: Esc stops that, and nothing is opened.
+            using (CadProgressMeter meter = c.LongWork("Opening reference"))
+            {
+                result = document.OpenRefEdit(levels[level].Chain, objects);
+
+                if (!result.Succeeded)
+                {
+                    meter.Token.ThrowIfCancellationRequested();
+                }
+            }
 
             if (!result.Succeeded)
             {

@@ -34,7 +34,7 @@ _geometry: Any = importlib.import_module("GeometryHelper.Geometry")
 
 # The element types the functions handle, by their .NET full name: the Python class, the numbers per element and the dtype
 # they are copied as (a Byte is the one element that is not a double: the pixels of a render).
-_KINDS: dict[str, tuple[Any, int, Any]] = {
+_KINDS: dict[str, tuple[Any, int, type[np.float64] | type[np.uint8]]] = {
     "System.Double": (_system.Double, 1, np.float64),
     "System.Byte": (_system.Byte, 1, np.uint8),
     "GeometryHelper.Geometry.GeoPoint2": (_geometry.GeoPoint2, 2, np.float64),

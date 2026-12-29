@@ -780,7 +780,11 @@ namespace OpenCAD2D.UnitTest
                 new[] { ml1.Handle, ml2.Handle, mc.Handle, mp.Handle },
                 Enter
             );
-            Assert.Contains("2 lines joined into 1 line, 2 objects discarded from the operation", session.History);
+            // AutoCAD 2021, a circle and a point made before two lines that touch: a polyline, not one line.
+            Assert.Contains(
+                "2 objects converted to 1 polyline, 2 objects discarded from the operation",
+                session.History
+            );
             Assert.DoesNotContain("2 objects discarded from the operation", session.History);
         }
 

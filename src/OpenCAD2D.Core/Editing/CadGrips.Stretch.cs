@@ -829,36 +829,31 @@ namespace OpenCAD2D
                 return false;
             }
 
-            int count = SplineGripCount(spline);
-            var targets = new List<KeyValuePair<int, GeoPoint3>>(unique.Count);
+            IReadOnlyList<GeoPoint3> points = spline.GetGripPoints();
 
-            for (int i = 0; i < unique.Count; i++)
+            if (unique.Any(i => i < 0 || i >= points.Count))
             {
-                int idx = unique[i];
-
-                if (idx < 0 || idx >= count)
-                {
-                    return false;
-                }
-
-                GeoPoint3 was = SplinePoint(spline, idx);
-                targets.Add(
-                    new KeyValuePair<int, GeoPoint3>(idx, new GeoPoint3(was.X + offset.X, was.Y + offset.Y, was.Z))
-                );
+                return false;
             }
+
+            var step = new GeoVector3(offset.X, offset.Y, 0.0);
 
             try
             {
-                foreach (KeyValuePair<int, GeoPoint3> pair in targets)
+                if (MovesByTheLibrary(spline, points))
                 {
-                    if (spline.HasFitData)
+                    spline.MoveGripPointsAt(unique, step);
+                }
+                else if (spline.HasFitData)
+                {
+                    foreach (int index in unique)
                     {
-                        spline.SetFitPointAt(pair.Key, pair.Value);
+                        spline.SetFitPointAt(index, points[index] + step);
                     }
-                    else
-                    {
-                        spline.SetControlPointAt(pair.Key, pair.Value);
-                    }
+                }
+                else
+                {
+                    MoveControlVertices(spline, unique, step);
                 }
 
                 return true;
