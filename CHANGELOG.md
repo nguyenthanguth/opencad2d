@@ -16,6 +16,18 @@ before) and the search box answers in 0.2 s (4 s before).
 Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the buttons Appearance, Canvas, Text and fonts, Folders
 and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last, kept in the
 settings file as AutoCAD 2021 keeps its own (`options.lastTab`); it opened Files.
+**CHANGED.** With Window selection method on Both (PICKDRAG 2), a press on empty space begins as click and click and becomes a
+press and drag only after the button has been held, as in AutoCAD 2021: let go within half a second, the box waits for its
+second click however far the pointer went; held for half a second it drags past 30 pixels, for a second past 5. It drew a lasso
+as soon as the pointer moved 4 pixels, so a click by a hand still moving selected with a lasso.
+
+**NEW.** The preview of the dimension and multileader style windows is moved with a drag of the left or the wheel button, and
+with the focus by the arrows, + and - and Home; some of the sample always stays in sight. A change of a value now keeps the view
+you moved or zoomed to, also when the sample grows by more than a fifth.
+
+**CHANGED.** The preview of the dimension and multileader style windows writes nothing on the drawing: the field and its value,
+as `Text height  DIMTXT = 2.5`, stand in one line under the frame. The magnifier covers no lit part (it stands under the line in
+the Modify Multileader Style window) and goes once the preview is zoomed to twice Fit.
 
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.

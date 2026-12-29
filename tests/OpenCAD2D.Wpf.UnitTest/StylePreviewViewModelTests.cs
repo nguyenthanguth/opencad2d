@@ -190,7 +190,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(editor.PreviewModel.LitParts);
             Assert.Empty(editor.PreviewModel.LitHandles);
             Assert.Equal("Every part · DIMSCALE = 1", editor.PreviewModel.Chip);
-            Assert.False(editor.PreviewModel.ChipBesideLit);
+            Assert.Equal(
+                Field(editor, "Fit", "DIMSCALE").Label.TrimEnd(':') + "  Every part · DIMSCALE = 1",
+                editor.PreviewModel.FieldLine
+            );
         }
 
         [Fact]
@@ -221,7 +224,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(new[] { CadStylePart.Text }, editor.PreviewModel.LitParts.ToArray());
             Assert.Equal("DIMDEC = 0.00 · 28,38", editor.PreviewModel.Chip);
-            Assert.True(editor.PreviewModel.ChipBesideLit);
+            Assert.EndsWith("  DIMDEC = 0.00 · 28,38", editor.PreviewModel.FieldLine);
         }
 
         [Fact]
@@ -611,7 +614,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheUnitsChip_StandsAboveTheWordsItSets_AndTheCornerChipsStayInTheCorner()
+        public void TheUnitsWords_StandUnderTheFrame_AndNoChipIsLaidOnTheDrawing()
         {
             OnSta(() =>
             {
@@ -628,9 +631,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var target = new RenderTargetBitmap(432, 340, 96, 96, PixelFormats.Pbgra32);
                 target.Render(view);
 
-                Assert.True(editor.PreviewModel.ChipBesideLit);
+                Assert.EndsWith("  DIMDEC = 0.00 · 28,38", editor.PreviewModel.FieldLine);
 
-                // The corner chip (lower left) is not drawn for it: the lower left of the frame is the ground.
+                // No chip in the lower left corner, nor above the words lit: the lower left of the frame is the ground.
                 var corner = new byte[4];
                 target.CopyPixels(new Int32Rect(12, 340 - 20, 1, 1), corner, 4, 0);
                 Assert.Equal((0, 0, 0), (corner[0], corner[1], corner[2]));
@@ -669,8 +672,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                             double previewHeight
                         ) in new (Window, FrameworkElement, double, double, double, double)[]
                         {
-                            (edit, edit.Body, 860, 660, 300, 185),
-                            (change, change.Body, 960, 660, 432, 300),
+                            (edit, edit.Body, 860, 660, 300, 163),
+                            (change, change.Body, 960, 660, 432, 170),
                             (dimensions, dimensions.Body, 780, 540, 0, 250),
                             (leaders, leaders.Body, 780, 540, 0, 250),
                         }

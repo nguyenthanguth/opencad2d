@@ -82,10 +82,26 @@ namespace OpenCAD2D.Wpf
                     {
                         T field = FieldOf<T>(e.OldFocus as DependencyObject, list);
 
-                        if (field != null && isField(field))
+                        if (field == null || !isField(field))
                         {
-                            focused(field, false);
+                            return;
                         }
+
+                        // A click on the preview's ground takes the focus for its keys: the field stays the one shown until
+                        // the focus leaves the preview.
+                        if (e.NewFocus is StylePreviewView preview)
+                        {
+                            KeyboardFocusChangedEventHandler left = null;
+                            left = (from, args) =>
+                            {
+                                preview.LostKeyboardFocus -= left;
+                                focused(field, false);
+                            };
+                            preview.LostKeyboardFocus += left;
+                            return;
+                        }
+
+                        focused(field, false);
                     }
                 ),
                 true

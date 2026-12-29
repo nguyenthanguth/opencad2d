@@ -83,11 +83,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 .ModelSpace.Block.OfType<DxfLine>()
                 .Count(l => Math.Abs(l.StartPoint.X - x) < 1E-6 && Math.Abs(l.EndPoint.X - x) < 1E-6);
 
-        [Fact]
-        public void APressAndDragOnNothingAtTrimInQuickMode_TrimsEveryObjectThePathCrosses()
+        // PICKDRAG 2's wait for the button to be held is not the freehand path's: it is drawn at once.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void APressAndDragOnNothingAtTrimInQuickMode_TrimsEveryObjectThePathCrosses(bool pickDragTwo)
         {
             OnCanvas(WallPair(), (model, canvas) =>
             {
+                canvas.DragEndsBox = pickDragTwo;
                 CadCommandSession session = model.Session;
                 session.Feed("TRIM");
                 Assert.Equal(1, PiecesAt(model.Document, 20));
