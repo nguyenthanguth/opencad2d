@@ -85,8 +85,10 @@ nothing after an object snap override is refused at a distance or an angle promp
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
 built. What is missing is listed by file and line, told apart from what is outside the plan, gone in .NET 8 or an error
-of the source. The original is never written to. It is built from the repository; the installed app does not carry it
-yet. See [the page](docs/presenter/converter.md).
+of the source. The original is never written to: a project that would write outside the copy is not built, and what led
+out is taken out of the copy, as are a tool's own build programs and tasks. A `using` of what `OpenCAD2D.Mgd` does not have, with nothing of it used, is taken out
+with a note. A converted tool whose start or event handler throws says the class, the file and the line. It is built from
+the repository; the installed app does not carry it yet. See [the page](docs/presenter/converter.md).
 
 **FIXED.** JOIN and PEDIT Multiple Join of many objects grew with the square of their count: 20,000 lines in zigzags took
 133 s to JOIN, now 1.1 s; PEDIT Multiple of 20,000 lines turned into polylines and joined 15 s, now 1.3 s. What they make

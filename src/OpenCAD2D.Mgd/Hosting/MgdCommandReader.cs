@@ -138,11 +138,15 @@ namespace OpenCAD2D.Hosting
             }
             catch (System.Exception exception)
             {
+                System.Exception thrown = (exception as TargetInvocationException)?.InnerException ?? exception;
+                string place = ToolFault.Place(thrown, type.Assembly);
                 problems.Add(
                     "The class "
                         + type.FullName
-                        + " could not be made: "
-                        + ((exception as TargetInvocationException)?.InnerException ?? exception).Message
+                        + " could not be made"
+                        + (place == null ? string.Empty : " (" + place + ")")
+                        + ": "
+                        + thrown.Message
                 );
                 return null;
             }
@@ -313,7 +317,24 @@ namespace OpenCAD2D.Hosting
 
             internal Application(IExtensionApplication application) => _application = application;
 
-            public void Initialize(CadPluginHost host) => _application.Initialize();
+            // What a tool's start throws is said with the class and, where the tool has its symbols, the line.
+            public void Initialize(CadPluginHost host)
+            {
+                try
+                {
+                    _application.Initialize();
+                }
+                catch (System.Exception exception)
+                {
+                    Type type = _application.GetType();
+                    throw new InvalidOperationException(
+                        (ToolFault.Place(exception, type.Assembly) ?? type.FullName + ".Initialize")
+                            + ": "
+                            + exception.Message,
+                        exception
+                    );
+                }
+            }
 
             public void Terminate() => _application.Terminate();
         }
