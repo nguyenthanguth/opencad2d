@@ -164,10 +164,10 @@ namespace OpenCAD2D.UI
             }
         }
 
-        // An item of the list clicked.
+        // An item of the list clicked. One the tool took out while the menu was down runs, and leaves the current one.
         internal void Pick(RibbonCommandItem item)
         {
-            if (IsSynchronizedWithCurrentItem)
+            if (IsSynchronizedWithCurrentItem && Items.Contains(item))
             {
                 Current = item;
             }
@@ -339,9 +339,14 @@ namespace OpenCAD2D.UI
             }
         }
 
-        // The one that is current is on, the others off.
+        // The one that is current is on, the others off. No current one leaves them as they are, as AutoCAD 2021 does.
         internal override void Followed()
         {
+            if (Current == null)
+            {
+                return;
+            }
+
             foreach (RibbonItem item in Items)
             {
                 if (item is RibbonToggleButton toggle)

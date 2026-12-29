@@ -135,13 +135,7 @@ namespace OpenCAD2D.UI
         {
             yield return item;
 
-            IEnumerable<object> under =
-                item is RibbonListButton button ? button.Items
-                : item is RibbonMenuItem menu ? menu.Items
-                : item is RibbonList list ? (IEnumerable<object>)list.Items
-                : Enumerable.Empty<object>();
-
-            foreach (RibbonItem inner in under.OfType<RibbonItem>().SelectMany(WithSubItems))
+            foreach (RibbonItem inner in RibbonItemTree.Under(item).OfType<RibbonItem>().SelectMany(WithSubItems))
             {
                 yield return inner;
             }

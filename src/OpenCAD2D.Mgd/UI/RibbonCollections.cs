@@ -320,7 +320,7 @@ namespace OpenCAD2D.UI
             ToolRibbon.Changed();
         }
 
-        // A list button and a menu take their own kinds of item only, and no null.
+        // A list button and a menu take their own kinds of item only, and no null; no list takes what it is under.
         private void Take(RibbonItem item)
         {
             if (Holder is RibbonListButton list && !list.Takes(item))
@@ -334,6 +334,8 @@ namespace OpenCAD2D.UI
                     "Attempting to add invalid object in RibbonMenuItem.Items collection. Valid objects are RibbonMenuItem and RibbonSeparator."
                 );
             }
+
+            RibbonItemTree.Refuse(Holder as RibbonItem, item);
         }
 
         private void Join(RibbonItem item)

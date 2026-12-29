@@ -143,6 +143,8 @@ namespace OpenCAD2D.Hosting
                 if (tab.Panels.Count == 0)
                 {
                     _control.Tabs.RemoveAt(i);
+                    // The window's binding holds a tab it has drawn for a while yet, which is not to hold the tool.
+                    tab.Owner = null;
                 }
                 else
                 {
@@ -569,14 +571,16 @@ namespace OpenCAD2D.Hosting
                     : new CadToolChoice
                     {
                         Source = entry,
-                        Text = entry.ToString(),
+                        Text = RibbonList.Words(entry),
                         IsEnabled = true,
                     };
+                // Another item brings its words with it; the current one picked again takes the place of typed words.
                 choice.Pick = () =>
                 {
+                    bool again = Equals(combo.Current, picked);
                     combo.Current = picked;
 
-                    if (combo.IsEditable)
+                    if (again && combo.IsEditable)
                     {
                         combo.EditableText = choice.Text;
                     }
@@ -586,9 +590,13 @@ namespace OpenCAD2D.Hosting
 
             read.Choices = choices;
             read.IsEditable = combo.IsEditable;
-            read.Value = combo.EditableText ?? (read.Selected < 0 ? string.Empty : choices[read.Selected].Text);
+            // A box that takes no typing shows what is current, whatever its EditableText says.
+            string picks = read.Selected < 0 ? string.Empty : choices[read.Selected].Text;
+            read.Value = combo.IsEditable ? combo.EditableText ?? picks : picks;
             read.Enter = combo.IsEditable ? combo.Take : (Action<string>)null;
             read.Width = combo.Width;
+            read.DropHeight = combo.MaxDropDownHeight;
+            read.DropWidth = combo.DropDownWidth;
             read.DropDown = combo.Dropped;
         }
 
@@ -638,6 +646,8 @@ namespace OpenCAD2D.Hosting
             read.GalleryRows = Math.Min(3, Math.Max(1, gallery.RowsInWindowMode));
             read.ChoiceWidth = gallery.ItemWidth;
             read.ChoiceHeight = gallery.ItemHeight;
+            read.DropHeight = gallery.MaxDropDownHeight;
+            read.DropWidth = gallery.DropDownWidth;
             read.DropDown = gallery.Dropped;
 
             if (!window)

@@ -14,7 +14,7 @@ namespace OpenCAD2D.Wpf
     // slide-out held open stays as it is.
 
     /// <summary>A tooltip of a tool's item.</summary>
-    internal sealed class ToolRibbonTipViewModel
+    internal sealed class ToolRibbonTipViewModel : ObservableObject
     {
         public ToolRibbonTipViewModel(CadToolToolTip source, string plugin)
         {
@@ -231,6 +231,11 @@ namespace OpenCAD2D.Wpf
 
         public IReadOnlyList<ToolRibbonChoiceViewModel> Choices => _choices;
 
+        // How high and wide the tool wants its list; 0 and NaN where it does not say.
+        public double DropHeight => _read.DropHeight;
+
+        public double DropWidth => _read.DropWidth;
+
         // The rows of a gallery share the height of the panel; more than one, the pictures are small and without words.
         public double CellHeight =>
             !double.IsNaN(_read.ChoiceHeight) ? _read.ChoiceHeight : 72.0 / Math.Max(1, _read.GalleryRows);
@@ -409,7 +414,9 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>One row of a panel or a row panel.</summary>
-    internal sealed class ToolRibbonRowViewModel
+    // Observable, though nothing of it changes, as the tip: WPF holds what is bound to and cannot tell of a change in a
+    // static table, and with it the items and the tool that made them.
+    internal sealed class ToolRibbonRowViewModel : ObservableObject
     {
         public ToolRibbonRowViewModel(IReadOnlyList<ToolRibbonItemViewModel> items) => Items = items;
 
@@ -564,6 +571,12 @@ namespace OpenCAD2D.Wpf
             IsContextual = read.IsContextual;
             Panels = panels;
         }
+
+        /// <summary>
+        /// Drops the panels of a tab that is shown no longer: WPF holds a tab it has listed for a while yet, and through its
+        /// panels would hold the tool that made them.
+        /// </summary>
+        public void LetGo() => Panels = Array.Empty<ToolRibbonPanelViewModel>();
 
         public override string ToString() => Title;
     }

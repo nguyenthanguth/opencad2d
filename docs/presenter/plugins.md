@@ -807,7 +807,9 @@ private void MakeTab()
 - A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
   AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
   item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
-  window draws the list, and the events start from then.
+  window draws the list, and the events start from then. `Clear()` on a drawn list leaves no current item, and filling it
+  again picks none. An editable combo box takes the words of what is made current. An item cannot be put into its own
+  list, nor into the list of an item under it.
 - A tab with `IsContextualTab` is drawn in green after the others, from when it is added until
   `HideContextualTab`; `ShowContextualTab(tab, false, true)` shows it and switches to it. Show it from the drawing's
   `ImpliedSelectionChanged` for a selection.

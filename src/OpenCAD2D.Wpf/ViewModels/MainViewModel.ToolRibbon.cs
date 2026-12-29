@@ -142,6 +142,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     _builtInTabs.Remove(gone);
+                    gone.View.LetGo();
                 }
 
                 _builtInTabs.AddRange(tabs.Except(_toolTabs));

@@ -1640,6 +1640,7 @@
 
             <DataTemplate x:Key="ToolButton">
                 <Button
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     x:Name="Item"
                     Content="{Binding}"
                     ContentTemplate="{StaticResource ToolItemContent}"
@@ -1681,14 +1682,12 @@
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <Button.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </Button.ToolTip>
                 </Button>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolToggle">
                 <ToggleButton
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     Content="{Binding}"
                     ContentTemplate="{StaticResource ToolItemContent}"
                     IsChecked="{Binding IsChecked, Mode=OneWay}"
@@ -1730,14 +1729,12 @@
                             </Style.Triggers>
                         </Style>
                     </ToggleButton.Style>
-                    <ToggleButton.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </ToggleButton.ToolTip>
                 </ToggleButton>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolCheckBox">
                 <CheckBox
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     Style="{StaticResource GhCheckBox}"
                     Content="{Binding Text}"
                     IsChecked="{Binding IsChecked, Mode=OneWay}"
@@ -1752,11 +1749,7 @@
                     ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
                     ToolTipService.IsEnabled="{Binding HasToolTip}"
                     AutomationProperties.Name="{Binding Text}"
-                >
-                    <CheckBox.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </CheckBox.ToolTip>
-                </CheckBox>
+                ></CheckBox>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolLabel">
@@ -1777,6 +1770,7 @@
             <DataTemplate x:Key="ToolTextBox">
                 <Grid Margin="0,0,4,2" HorizontalAlignment="Left" IsEnabled="{Binding IsEnabled}">
                     <TextBox
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
                         x:Name="Box"
                         local:CommitOnEnter.Enabled="True"
                         Height="22"
@@ -1797,9 +1791,6 @@
                                 </Style.Triggers>
                             </Style>
                         </TextBox.Style>
-                        <TextBox.ToolTip>
-                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                        </TextBox.ToolTip>
                     </TextBox>
                     <TextBlock
                         x:Name="Prompt"
@@ -1878,6 +1869,7 @@
                     IsEnabled="{Binding IsEnabled}"
                 >
                     <Button
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
                         x:Name="Top"
                         Style="{StaticResource ToolDropTop}"
                         Content="{Binding}"
@@ -1886,12 +1878,9 @@
                         ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
                         ToolTipService.IsEnabled="{Binding HasToolTip}"
                         AutomationProperties.Name="{Binding Text}"
-                    >
-                        <Button.ToolTip>
-                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                        </Button.ToolTip>
-                    </Button>
+                    ></Button>
                     <Button
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
                         x:Name="Arrow"
                         Style="{StaticResource GhFlatButton}"
                         Click="OnToolMenu"
@@ -1919,9 +1908,6 @@
                                 HorizontalAlignment="Center"
                             />
                         </StackPanel>
-                        <Button.ToolTip>
-                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                        </Button.ToolTip>
                     </Button>
                 </StackPanel>
                 <DataTemplate.Triggers>
@@ -1965,6 +1951,7 @@
                 >
                     <TextBlock x:Name="Words" Text="{Binding Text}" Margin="4,0,4,0" VerticalAlignment="Center" />
                     <ComboBox
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
                         Style="{StaticResource GhComboBox}"
                         Height="22"
                         Width="{Binding Width}"
@@ -1977,13 +1964,10 @@
                         Text="{Binding Typed, UpdateSourceTrigger=LostFocus}"
                         IsDropDownOpen="{Binding IsOpen, Mode=OneWayToSource}"
                         PreviewKeyDown="OnToolComboKey"
+                        DropDownOpened="OnToolComboOpened"
                         ToolTipService.IsEnabled="{Binding HasToolTip}"
                         AutomationProperties.Name="{Binding Text}"
-                    >
-                        <ComboBox.ToolTip>
-                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                        </ComboBox.ToolTip>
-                    </ComboBox>
+                    ></ComboBox>
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding ShowText}" Value="False">
@@ -6936,6 +6920,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:ToolRibbonItemViewModel}">
                                 <Button
+                                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                                     x:Name="Quick"
                                     Focusable="False"
                                     Style="{StaticResource GhFlatButton}"
@@ -6952,12 +6937,6 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         <TextBlock x:Name="Words" Text="{Binding Text}" Visibility="Collapsed" />
                                         <TextBlock x:Name="More" Text="&#x25BE;" FontSize="10" Visibility="Collapsed" />
                                     </StackPanel>
-                                    <Button.ToolTip>
-                                        <ToolTip
-                                            Style="{StaticResource ToolItemToolTip}"
-                                            Content="{Binding ToolTipInfo}"
-                                        />
-                                    </Button.ToolTip>
                                 </Button>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding HasImage}" Value="False">

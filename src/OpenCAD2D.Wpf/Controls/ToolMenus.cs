@@ -24,6 +24,7 @@ namespace OpenCAD2D.Wpf
             }
 
             ContextMenu menu = Make(item.Choices);
+            Size(menu, item.DropHeight, item.DropWidth);
             menu.PlacementTarget = button;
             menu.Placement = PlacementMode.Bottom;
             menu.Opened += (s, e) => item.IsOpen = true;
@@ -36,10 +37,24 @@ namespace OpenCAD2D.Wpf
             menu.IsOpen = true;
         }
 
+        /// <summary>Holds a dropped list to the height and width the tool set for it.</summary>
+        public static void Size(FrameworkElement list, double height, double width)
+        {
+            if (height > 0)
+            {
+                list.MaxHeight = height;
+            }
+
+            if (width > 0)
+            {
+                list.Width = width;
+            }
+        }
+
         /// <summary>The menu of the choices, not yet open.</summary>
         public static ContextMenu Make(IReadOnlyList<ToolRibbonChoiceViewModel> choices)
         {
-            ResourceDictionary theme = CadMenus.LoadResourceDictionary("Themes/Dark.xaml");
+            ResourceDictionary theme = CadMenus.Theme;
             var menu = new ContextMenu { Style = (Style)theme["GhContextMenu"] };
             Fill(menu, choices, theme);
             return menu;

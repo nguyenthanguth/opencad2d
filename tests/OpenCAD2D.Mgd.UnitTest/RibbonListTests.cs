@@ -624,5 +624,219 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             public bool IsRibbonTabShown(string id) => true;
         }
+
+        [Fact]
+        public void Clear_takes_the_current_item_of_a_drawn_list_and_a_refill_picks_none()
+        {
+            var combo = new RibbonCombo();
+            RibbonButton a = Button("a");
+            combo.Items.Add(a);
+            combo.Items.Add(Button("b"));
+            var other = new RibbonCombo();
+            other.Items.Add(Button("x"));
+            var gallery = new RibbonGallery();
+            gallery.Items.Add(Button("g"));
+            var split = new RibbonSplitButton();
+            split.Items.Add(Button("s"));
+            Drawn(combo, other, gallery, split);
+            other.Current = "not in it";
+            List<string> seen = Changes(h => combo.CurrentChanged += h);
+
+            combo.Items.Clear();
+            combo.Items.Add(a);
+
+            Assert.Null(combo.Current);
+            Assert.Equal(new[] { "a>null" }, seen);
+
+            other.Items.Clear();
+            gallery.Items.Clear();
+            split.Items.Clear();
+
+            Assert.Null(other.Current);
+            Assert.Null(gallery.Current);
+            Assert.Equal("s", split.Current.Text);
+        }
+
+        [Fact]
+        public void No_current_button_of_a_radio_group_leaves_the_buttons_as_they_are()
+        {
+            var radio = new RibbonRadioButtonGroup();
+            var left = new RibbonToggleButton { Text = "left" };
+            var right = new RibbonToggleButton { Text = "right" };
+            radio.Items.Add(left);
+            radio.Items.Add(right);
+            Drawn(radio);
+
+            radio.Current = null;
+
+            Assert.Null(radio.Current);
+            Assert.True(left.IsChecked);
+            Assert.False(right.IsChecked);
+        }
+
+        [Fact]
+        public void A_drawn_editable_box_takes_the_words_of_what_is_made_current_before_it_tells_of_it()
+        {
+            var combo = new RibbonCombo { IsEditable = true };
+            RibbonButton a = Button("a");
+            RibbonButton b = Button("b");
+            combo.Items.Add(a);
+            combo.Items.Add(b);
+            var plain = new RibbonCombo();
+            plain.Items.Add(Button("p"));
+            plain.Items.Add(Button("q"));
+            Drawn(combo, plain);
+            Assert.Null(combo.EditableText);
+            var seen = new List<string>();
+            combo.EditableTextChanged += (s, e) => seen.Add("text " + e.NewValue);
+            combo.CurrentChanged += (s, e) => seen.Add("current " + Text(e.NewValue));
+
+            combo.Current = b;
+
+            Assert.Equal("b", combo.EditableText);
+            Assert.Equal(new[] { "text b", "current b" }, seen);
+
+            combo.Current = null;
+            Assert.Equal("b", combo.EditableText);
+            combo.Current = a;
+            combo.EditableText = "typed";
+            combo.Items.Remove(a);
+            Assert.Equal("typed", combo.EditableText);
+            combo.Current = b;
+            combo.Items.Remove(b);
+            Assert.Equal(string.Empty, combo.EditableText);
+
+            plain.Current = plain.Items[1];
+            Assert.Null(plain.EditableText);
+        }
+
+        [Fact]
+        public void An_item_is_put_neither_into_its_own_list_nor_into_a_list_under_it()
+        {
+            var menu = new RibbonMenuItem { Text = "one" };
+            var two = new RibbonMenuItem { Text = "two" };
+            var three = new RibbonMenuItem { Text = "three" };
+            menu.Items.Add(two);
+            two.Items.Add(three);
+            var split = new RibbonSplitButton();
+            var inner = new RibbonSplitButton();
+            split.Items.Add(inner);
+            var combo = new RibbonCombo();
+            var rows = new RibbonRowPanel();
+            var button = new RibbonSplitButton();
+            rows.Items.Add(button);
+            combo.Items.Add(rows);
+
+            foreach (
+                Action add in new Action[]
+                {
+                    () => menu.Items.Add(menu),
+                    () => three.Items.Add(menu),
+                    () => three.Items.Insert(0, two),
+                    () => split.Items.Add(split),
+                    () => inner.Items.Add(split),
+                    () => split.Items[0] = split,
+                    () => combo.Items.Add(combo),
+                    () => rows.Items.Add(rows),
+                    () => button.Items.Add(button),
+                }
+            )
+            {
+                InvalidOperationException refused = Assert.Throws<InvalidOperationException>(add);
+                Assert.Contains("its own list", refused.Message);
+            }
+
+            Assert.Empty(three.Items);
+            Assert.Same(inner, split.Items.Single());
+            Assert.Same(rows, combo.Items.Single());
+
+            // One item in two lists is no ring.
+            var both = new RibbonMenuItem();
+            menu.Items.Add(both);
+            two.Items.Add(both);
+        }
+
+        [Fact]
+        public void Every_kind_of_list_is_made_and_changed_with_no_window_and_no_drawing()
+        {
+            var split = new RibbonSplitButton();
+            split.Items.Add(Button("a"));
+            split.Current = (RibbonItem)split.Items[0];
+            var menu = new RibbonMenuButton();
+            menu.Items.Add(new RibbonMenuItem { Text = "m" });
+            var radio = new RibbonRadioButtonGroup();
+            radio.Items.Add(new RibbonToggleButton { Text = "t", IsChecked = true });
+            var combo = new RibbonCombo { IsEditable = true };
+            combo.Items.Add("x");
+            combo.Current = "x";
+            var gallery = new RibbonGallery();
+            gallery.Items.Add(Button("g"));
+            var tab = new RibbonTab { Title = "None", Id = "NONE" };
+            var source = new RibbonPanelSource { Title = "P" };
+
+            foreach (RibbonItem item in new RibbonItem[] { split, menu, radio, combo, gallery })
+            {
+                source.Items.Add(item);
+            }
+
+            tab.Panels.Add(new RibbonPanel { Source = source });
+            var ribbon = new RibbonControl();
+
+            ribbon.ShowContextualTab(tab, false, true);
+            ribbon.HideContextualTab(tab);
+            ComponentManager.QuickAccessToolBar.AddStandardItem(new RibbonButton { Id = "Q" });
+            split.Items.Clear();
+            combo.Items.Clear();
+            radio.Items.Clear();
+
+            Assert.Null(ComponentManager.Ribbon);
+        }
+
+        [Fact]
+        public void A_click_on_the_lit_button_of_three_turns_the_first_other_on_and_ends()
+        {
+            var ran = new Handler();
+            var radio = new RibbonRadioButtonGroup { CommandHandler = ran };
+            var first = new RibbonToggleButton { Text = "1", ShowText = true };
+            var second = new RibbonToggleButton { Text = "2", ShowText = true };
+            var third = new RibbonToggleButton { Text = "3", ShowText = true };
+            radio.Items.Add(first);
+            radio.Items.Add(second);
+            radio.Items.Add(third);
+            IReadOnlyList<CadToolItem> row = Drawn(radio)[0].Rows[0];
+            List<string> seen = Changes(h => radio.CurrentChanged += h);
+
+            row[0].Click();
+            row[2].Click();
+            row[2].Click();
+
+            Assert.Same(first, radio.Current);
+            Assert.Equal(new[] { "1>2", "2>3", "3>1" }, seen);
+            Assert.Equal(new[] { true, false, false }, new[] { first.IsChecked, second.IsChecked, third.IsChecked });
+            Assert.Equal(new object[] { first, third, third }, ran.Given);
+        }
+
+        [Fact]
+        public void A_pick_of_an_item_that_left_the_list_while_it_was_dropped_runs_it_and_keeps_the_current_one()
+        {
+            var ran = new Handler();
+            var split = new RibbonSplitButton { CommandHandler = ran };
+            RibbonButton first = Button("first");
+            RibbonButton second = Button("second");
+            split.Items.Add(first);
+            split.Items.Add(second);
+            var other = new RibbonSplitButton();
+            CadToolItem read = Drawn(split)[0];
+            List<string> seen = Changes(h => split.CurrentChanged += h);
+
+            // The menu is down; the tool moves the item to another button before it is clicked.
+            split.Items.Remove(second);
+            other.Items.Add(second);
+            read.Choices[1].Pick();
+
+            Assert.Same(first, split.Current);
+            Assert.Empty(seen);
+            Assert.Equal(new object[] { second }, ran.Given);
+        }
     }
 }

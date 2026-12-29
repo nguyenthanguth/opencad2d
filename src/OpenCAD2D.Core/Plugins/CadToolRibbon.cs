@@ -279,6 +279,12 @@ namespace OpenCAD2D.Plugins
         /// <summary>The width of a choice of a gallery; NaN for its own.</summary>
         public double ChoiceWidth { get; set; }
 
+        /// <summary>How high the dropped list may be.</summary>
+        public double DropHeight { get; set; }
+
+        /// <summary>How wide the dropped list is; NaN for its own width.</summary>
+        public double DropWidth { get; set; }
+
         /// <summary>What the list does as it drops (true) and shuts (false); null for nothing. It may throw.</summary>
         public Action<bool> DropDown { get; set; }
 

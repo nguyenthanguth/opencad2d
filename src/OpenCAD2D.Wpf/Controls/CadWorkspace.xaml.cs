@@ -2264,6 +2264,20 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>A tool's combo box drops its list as high and wide as the tool set.</summary>
+        private void OnToolComboOpened(object sender, EventArgs e)
+        {
+            var box = (ComboBox)sender;
+
+            if (
+                box.DataContext is ToolRibbonItemViewModel view
+                && box.Template.FindName("PART_Popup", box) is Popup { Child: FrameworkElement list }
+            )
+            {
+                ToolMenus.Size(list, view.DropHeight, view.DropWidth);
+            }
+        }
+
         /// <summary>Enter takes the words typed into a tool's combo box, Esc puts the old ones back.</summary>
         private void OnToolComboKey(object sender, KeyEventArgs e)
         {

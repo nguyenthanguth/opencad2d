@@ -104,7 +104,7 @@ namespace OpenCAD2D.UI
 
         /// <summary>
         /// Gets or sets the item picked, which may be one that is not in <see cref="Items"/>. An item taken out of a list
-        /// that is drawn stops being current.
+        /// that is drawn stops being current, and <c>Clear()</c> of its items leaves none whatever it was.
         /// </summary>
         public object Current
         {
@@ -179,6 +179,16 @@ namespace OpenCAD2D.UI
             }
         }
 
+        // What a drawn list does when another is current, before it tells of it.
+        internal virtual void Followed() { }
+
+        // The words an entry is drawn with.
+        internal static string Words(object entry) =>
+            entry is RibbonItem item ? item.Text ?? string.Empty : entry.ToString();
+
+        // The current item went from the list.
+        internal virtual void Lost() => SetCurrent(null);
+
         private void SetCurrent(object value)
         {
             if (Equals(_current, value))
@@ -204,6 +214,7 @@ namespace OpenCAD2D.UI
 
             if (IsInitialized)
             {
+                Followed();
                 OnCurrentChanged(new RibbonPropertyChangedEventArgs(old, value));
             }
         }
@@ -217,12 +228,14 @@ namespace OpenCAD2D.UI
 
             protected override void InsertItem(int index, object item)
             {
+                RibbonItemTree.Refuse(_list, item);
                 Own(item);
                 base.InsertItem(index, item);
             }
 
             protected override void SetItem(int index, object item)
             {
+                RibbonItemTree.Refuse(_list, item);
                 Own(item);
                 base.SetItem(index, item);
             }
@@ -231,16 +244,17 @@ namespace OpenCAD2D.UI
             {
                 base.OnCollectionChanged(e);
 
-                if (
-                    _list.IsInitialized
-                    && _list._current != null
-                    && e.Action != NotifyCollectionChangedAction.Move
+                // Clear() takes the current item of a drawn list even where it was not in it, as in AutoCAD 2021.
+                bool cleared = e.Action == NotifyCollectionChangedAction.Reset;
+                bool removed =
+                    e.Action != NotifyCollectionChangedAction.Move
                     && e.OldItems != null
                     && e.OldItems.Contains(_list._current)
-                    && !Contains(_list._current)
-                )
+                    && !Contains(_list._current);
+
+                if (_list.IsInitialized && _list._current != null && (cleared || removed))
                 {
-                    _list.SetCurrent(null);
+                    _list.Lost();
                 }
 
                 ToolRibbon.Changed();
@@ -359,6 +373,26 @@ namespace OpenCAD2D.UI
         /// <param name="args">What there was and what there is.</param>
         protected virtual void OnEditableTextChanged(RibbonPropertyChangedEventArgs args) =>
             _textChanged?.Invoke(h => ((EventHandler<RibbonPropertyChangedEventArgs>)h)(this, args));
+
+        // A drawn editable box shows the words of what code or a pick makes current, as AutoCAD 2021's.
+        internal override void Followed()
+        {
+            if (IsEditable && Current != null)
+            {
+                EditableText = Words(Current);
+            }
+        }
+
+        // The words of the item that went go with it; words typed over them stay.
+        internal override void Lost()
+        {
+            if (IsEditable && EditableText == Words(Current))
+            {
+                EditableText = string.Empty;
+            }
+
+            base.Lost();
+        }
 
         // Enter in an editable box.
         internal void Take(string typed)
