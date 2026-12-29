@@ -98,6 +98,22 @@ object is named in its row's second cell, and `RuntimeTests` is red for a `DBObj
 library has no type for (`3DSOLID`, a proxy) is a row with `-` as its type, told by its DXF name. A type AutoCAD derives from `DisposableWrapper` derives from
 ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
 
+## The object behind a wrapper
+
+A wrapper keeps the drawing's cell of its handle (`Database.Met`, `DBObject.Keep`), with how often the cell had changed,
+the class the object had and the thread that asked. It reads the object in the cell while all of this holds
+(`Database.Still`), and looks the handle up where it does not:
+
+- the cells are of the drawing as it is: U, REDO, an abort, a savepoint and a read give another `DxfDatabase`;
+- the object still stands for its record there (`CadDocument.Stands`): not handed over (`HandOverTo`, `SwapIdWith`, a
+  command such as FILLET), not written anew (AUDIT);
+- the cell holds the object the wrapper saw, and the thread is the one that asked, or runs a command.
+
+Nothing has to be told of a change, so there is nothing to forget: keep no `Dxf*` object in a field of a wrapper
+beside this, read it through `Dxf`. A wrapper a tool holds keeps no `DxfDatabase` of its own alive: after `Dispose`, and
+after U as soon as the drawing is next asked anything, the drawing before is let go. Where the kind under the handle is
+another, the wrapper is eNotThatKindOfClass.
+
 ## Errors
 
 - A call AutoCAD refuses throws `Runtime.Exception` with AutoCAD's `ErrorStatus`, measured. Where AutoCAD throws a .NET

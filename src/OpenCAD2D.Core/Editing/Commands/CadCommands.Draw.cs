@@ -3694,6 +3694,59 @@ namespace OpenCAD2D
             return fallback > 0.0 ? fallback : 1.0;
         }
 
+        // The view of a new viewport of a frame that shows all of what model space holds.
+        private static void FitModel(DisplayBox model, DisplayBox frame, out GeoPoint2 center, out double height)
+        {
+            center = new GeoPoint2(0.0, 0.0);
+            height = 1.0;
+
+            if (!model.IsEmpty)
+            {
+                center = new GeoPoint2((model.MinX + model.MaxX) / 2.0, (model.MinY + model.MaxY) / 2.0);
+                double fits = Math.Max(model.Height, model.Width * frame.Height / frame.Width);
+                height = fits > 0.0 ? fits : 1.0;
+            }
+        }
+
+        /// <summary>
+        /// Gives a layout made by a program the viewport of model space AutoCAD 2021 gives a new one (LAYOUTCREATEVIEWPORT):
+        /// over its printable area, showing all of model space, as MVIEW Fit makes one.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="layout">The layout, its viewport of the sheet made already.</param>
+        internal static void AddModelViewport(CadDocument document, DxfLayout layout)
+        {
+            DisplayBox frame = CadSpace.PrintableBox(layout);
+
+            if (frame.IsEmpty)
+            {
+                frame = CadSpace.SheetBox(layout);
+            }
+
+            if (frame.IsEmpty || !(frame.Width > 0.0) || !(frame.Height > 0.0))
+            {
+                return;
+            }
+
+            DisplayBox model = document.GetDisplay(document.ModelSpace).ExtentsBounds;
+            FitModel(
+                model.IsEmpty ? CadLimits.ModelBox(document) : model,
+                frame,
+                out GeoPoint2 center,
+                out double height
+            );
+            var viewport = new DxfViewport();
+            CurrentIn(document.Database, viewport);
+            layout.BlockTableRecord.AppendEntity(viewport);
+            viewport.CenterPoint = new GeoPoint3((frame.MinX + frame.MaxX) / 2.0, (frame.MinY + frame.MaxY) / 2.0, 0.0);
+            viewport.Width = frame.Width;
+            viewport.Height = frame.Height;
+            viewport.ViewCenter = center;
+            viewport.ViewHeight = height;
+            viewport.On = true;
+            document.Ucs.CopyModelIconTo(viewport);
+        }
+
         private static void CreateMViewViewports(
             CadCommandContext c,
             IReadOnlyList<MViewSpec> specs,
@@ -3747,22 +3800,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        viewHeight = 1.0;
-                        viewCenter = new GeoPoint2(0.0, 0.0);
-
-                        if (!model.IsEmpty)
-                        {
-                            viewCenter = new GeoPoint2(
-                                (model.MinX + model.MaxX) / 2.0,
-                                (model.MinY + model.MaxY) / 2.0
-                            );
-                            viewHeight = Math.Max(model.Height, model.Width * frame.Height / frame.Width);
-
-                            if (viewHeight <= 0.0)
-                            {
-                                viewHeight = 1.0;
-                            }
-                        }
+                        FitModel(model, frame, out viewCenter, out viewHeight);
                     }
 
                     var viewport = new DxfViewport();
