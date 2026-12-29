@@ -85,7 +85,15 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.NotThatKindOfClass);
             }
 
-            return block.IsLayout ? Wblock() : Written(block.ToList(), block.Origin);
+            if (!block.IsLayout)
+            {
+                return Written(block.ToList(), block.Origin, false);
+            }
+
+            // As AutoCAD 2021, a layout's block other than model space gives its entities on paper, model space empty.
+            return ReferenceEquals(block, Drawing.ModelSpace)
+                ? Wblock()
+                : Written(block.ToList(), Drawing.Insbase, true);
         }
 
         /// <summary>
@@ -105,7 +113,7 @@ namespace OpenCAD2D.DatabaseServices
                 entities.Add(Named<DxfEntity>(one));
             }
 
-            return Written(entities, new GeoPoint3(basePoint.X, basePoint.Y, basePoint.Z));
+            return Written(entities, new GeoPoint3(basePoint.X, basePoint.Y, basePoint.Z), false);
         }
 
         /// <summary>
@@ -125,12 +133,17 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(outputDataBase);
             ObjectId space = outputDataBase.IdOf(outputDataBase.Drawing.ModelSpace);
-            WblockCloneObjects(outObjIds, space, new IdMapping(), cloning, false);
             var insbase = new GeoPoint3(basePoint.X, basePoint.Y, basePoint.Z);
-            outputDataBase.Setting(() => outputDataBase.Drawing.Insbase = insbase);
+
+            // One undo step for the copies and the base point.
+            outputDataBase.Bulk(() =>
+            {
+                WblockCloneObjects(outObjIds, space, new IdMapping(), cloning, false);
+                outputDataBase.Setting(() => outputDataBase.Drawing.Insbase = insbase);
+            });
         }
 
-        private Database Written(List<DxfEntity> entities, GeoPoint3 basePoint)
+        private Database Written(List<DxfEntity> entities, GeoPoint3 basePoint, bool onPaper)
         {
             DxfDatabase made = null;
             OnOwner(() =>
@@ -139,7 +152,7 @@ namespace OpenCAD2D.DatabaseServices
                     // From the template WBLOCK starts from: it has the records a copy expects.
                     made = CadTemplate.CreateMetric();
                     made.Insunits = Drawing.Insunits;
-                    CadCommands.CopyAsWblock(made, Drawing, entities);
+                    CadCommands.CopyAsWblock(made, Drawing, entities, onPaper ? made.PaperSpace : made.ModelSpace);
                     made.Insbase = basePoint;
                 })
             );

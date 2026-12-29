@@ -17,8 +17,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <remarks>
         /// As AutoCAD 2021. With <see cref="DuplicateRecordCloning.Ignore"/> (and UnmangleName) a name the other drawing has
         /// keeps its own record; with Replace that record keeps its id and takes this drawing's content; with MangleName every
-        /// record brought is named <c>$0$name</c>. An owner of a wrong kind copies nothing. Dimension styles that are there
-        /// already are not replaced.
+        /// record brought is named <c>$0$name</c>. Layer 0, the linetypes ByLayer, ByBlock and Continuous and the styles
+        /// Standard are never replaced or renamed. An owner of a wrong kind copies nothing. An xrecord or a dictionary is
+        /// entered as <c>*A1</c> unless Replace is asked, and a dictionary brings its entries only where it treats them as hard
+        /// (<see cref="DBDictionary.TreatElementsAsHard"/>).
         /// </remarks>
         /// <param name="identifiers">The objects, of this drawing.</param>
         /// <param name="id">The owner, of another drawing.</param>
@@ -191,6 +193,25 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
+            public void DimStyle(string name)
+            {
+                if (name == null || !_source.DimStyleTable.Has(name))
+                {
+                    return;
+                }
+
+                DxfDimStyleTableRecord style = _source.DimStyleTable[name];
+                TextStyle(style.Dimtxsty?.Name);
+                Linetype(style.Dimltype?.Name);
+                Linetype(style.Dimltex1?.Name);
+                Linetype(style.Dimltex2?.Name);
+                Block(style.Dimblk);
+                Block(style.Dimblk1);
+                Block(style.Dimblk2);
+                Block(style.Dimldrblk);
+                Add(DimStyles, "d|", style.Name);
+            }
+
             public void Block(DxfBlockTableRecord block)
             {
                 if (block == null || block.IsLayout || !_seen.Add("b|" + block.Name))
@@ -198,7 +219,8 @@ namespace OpenCAD2D.DatabaseServices
                     return;
                 }
 
-                if (_enters(block.Name))
+                // An anonymous block is its own copy's, whatever the drawing has of the name.
+                if (block.Name.StartsWith('*') || _enters(block.Name))
                 {
                     foreach (DxfEntity entity in block)
                     {
@@ -223,10 +245,25 @@ namespace OpenCAD2D.DatabaseServices
                         TextStyle(words.TextStyleName);
                         break;
                     case DxfDimension dimension:
-                        Add(DimStyles, "d|", dimension.DimensionStyleName);
+                        DimStyle(dimension.DimensionStyleName);
                         TextStyle(dimension.TextStyle?.Name);
+
+                        // What draws it, its points on Defpoints among them.
+                        foreach (DxfEntity drawn in dimension.DimBlock?.ToList() ?? new List<DxfEntity>())
+                        {
+                            Entity(drawn);
+                        }
+
+                        break;
+                    case DxfLeader leader:
+                        DimStyle(leader.DimensionStyleName);
+                        break;
+                    case DxfTolerance tolerance:
+                        DimStyle(tolerance.DimensionStyleName);
                         break;
                     case DxfBlockReference reference:
+                        // An anonymous copy of a dynamic block brings the block it is of.
+                        Block(reference.DynamicBlockTableRecord);
                         Block(reference.BlockTableRecord);
 
                         foreach (DxfAttributeReference attribute in reference.AttributeCollection)
@@ -242,7 +279,12 @@ namespace OpenCAD2D.DatabaseServices
         // One WblockCloneObjects.
         private sealed class Cloning
         {
-            private static readonly string[] Standard = { "0", "Defpoints", "ByLayer", "ByBlock", "Continuous" };
+            // The records every drawing has, by table: never replaced or renamed, as in AutoCAD 2021, which does both to
+            // the dimension style Standard.
+            private static readonly string[] FixedLayers = { "0", "Defpoints" };
+            private static readonly string[] FixedLinetypes = { "ByLayer", "ByBlock", "Continuous" };
+            private static readonly string[] FixedStyles = { "Standard" };
+            private static readonly string[] None = Array.Empty<string>();
             private readonly Database _from;
             private readonly Database _to;
             private readonly DuplicateRecordCloning _how;
@@ -297,6 +339,9 @@ namespace OpenCAD2D.DatabaseServices
                         case DxfTextStyleTableRecord style when Is(owner, Target.TextStyleTable):
                             needed.TextStyle(style.Name);
                             break;
+                        case DxfDimStyleTableRecord dimensions when Is(owner, Target.DimStyleTable):
+                            needed.DimStyle(dimensions.Name);
+                            break;
                         case DxfXrecord when owner is DxfDBDictionary dictionary:
                         case DxfDBDictionary when owner is DxfDBDictionary:
                             records.Add((id, original, (DxfDBDictionary)owner));
@@ -308,83 +353,91 @@ namespace OpenCAD2D.DatabaseServices
                         default:
                             throw new Exception(
                                 ErrorStatus.NotImplementedYet,
-                                "Entities, blocks, layers, linetypes, text styles, dictionaries and xrecords are copied; not this object."
+                                "Entities, blocks, layers, linetypes, text and dimension styles, dictionaries and xrecords are copied; not this object."
                             );
                     }
                 }
 
                 Standards();
 
-                var layers = Plan(needed.Layers, Target.LayerTable.Has);
-                var linetypes = Plan(needed.Linetypes, Target.LinetypeTable.Has);
-                var styles = Plan(needed.TextStyles, Target.TextStyleTable.Has);
-                var dimensionStyles = Plan(needed.DimStyles, Target.DimStyleTable.Has);
-                var blocks = Plan(needed.Blocks, Target.BlockTable.Has);
+                var layers = Plan(needed.Layers, Target.LayerTable.Has, FixedLayers);
+                var linetypes = Plan(needed.Linetypes, Target.LinetypeTable.Has, FixedLinetypes);
+                var styles = Plan(needed.TextStyles, Target.TextStyleTable.Has, FixedStyles);
+                var dimensionStyles = Plan(needed.DimStyles, Target.DimStyleTable.Has, None);
+                var blocks = Plan(needed.Blocks, Target.BlockTable.Has, None);
 
                 // With MangleName what the drawing has of a name steps aside while the copies come, and takes its name back.
-                var aside = new List<Action>();
-
-                if (Mangles)
-                {
-                    Aside(layers, n => Target.LayerTable[n], aside);
-                    Aside(linetypes, n => Target.LinetypeTable[n], aside);
-                    Aside(styles, n => Target.TextStyleTable[n], aside);
-                    Aside(dimensionStyles, n => Target.DimStyleTable[n], aside);
-                    Aside(blocks, n => Target.BlockTable[n], aside);
-                }
-
+                var aside =
+                    new List<(Func<string, DxfSymbolTableRecord> Table, string Name, DxfSymbolTableRecord Own)>();
                 var copies = new List<DxfEntity>();
 
                 try
                 {
+                    if (Mangles)
+                    {
+                        Aside(layers, Layer, aside);
+                        Aside(linetypes, Linetype, aside);
+                        Aside(styles, TextStyle, aside);
+                        Aside(dimensionStyles, DimStyle, aside);
+                        Aside(blocks, Block, aside);
+                    }
+
                     // As they are: the library brings what the entities draw by in one walk, and only the rest is left.
                     if (!Replaces && !Mangles)
                     {
                         Cloned(entities, space, copies);
                     }
 
-                    foreach ((string name, bool there) in linetypes)
+                    foreach ((string name, bool there, bool kept) in linetypes)
                     {
-                        if (!there || Mangles)
+                        if (!there || (Mangles && !kept))
                         {
                             CadSymbolCopy.Linetype(Target, Source, name);
                         }
                     }
 
-                    foreach ((string name, bool there) in layers)
+                    foreach ((string name, bool there, bool kept) in layers)
                     {
                         if (!Target.LayerTable.Has(name))
                         {
                             CadDesignCenter.CopyLayer(Target, Source, name);
                         }
-                        else if (Replaces)
+                        else if (Replaces && !kept)
                         {
                             Relayer(Source.LayerTable[name], Target.LayerTable[name], Target);
                         }
                     }
 
-                    foreach ((string name, bool there) in styles)
+                    foreach ((string name, bool there, bool kept) in styles)
                     {
-                        if (!there || Mangles)
+                        if (!Target.TextStyleTable.Has(name))
                         {
                             CadSymbolCopy.TextStyle(Target, Source, name);
                         }
-                        else if (Replaces)
+                        else if (Replaces && !kept)
                         {
                             Restyle(Source.TextStyleTable[name], Target.TextStyleTable[name]);
                         }
                     }
 
-                    foreach ((string name, bool there) in blocks)
+                    foreach ((string name, bool there, bool kept) in dimensionStyles)
                     {
-                        if (there && Replaces)
+                        if (!Target.DimStyleTable.Has(name) || (Replaces && !kept))
+                        {
+                            CadSymbolCopy.DimensionStyle(Target, Source, name);
+                        }
+                    }
+
+                    foreach ((string name, bool there, bool kept) in blocks)
+                    {
+                        if (!Target.BlockTable.Has(name))
+                        {
+                            Define(name);
+                        }
+                        else if (there && Replaces && Redefines(Source.BlockTable[name], Target.BlockTable[name]))
                         {
                             CadCommands.Redefine(Target.BlockTable[name], Source, Source.BlockTable[name]);
                             CadCommands.CopyBlockProperties(Source.BlockTable[name], Target.BlockTable[name]);
-                        }
-                        else if (!Target.BlockTable.Has(name))
-                        {
-                            CadSymbolCopy.BlockDefinition(Target, Source, name);
                         }
                     }
 
@@ -392,33 +445,36 @@ namespace OpenCAD2D.DatabaseServices
                     {
                         Cloned(entities, space, copies);
                     }
-
-                    if (Mangles)
-                    {
-                        Mangle(layers, n => Target.LayerTable[n]);
-                        Mangle(linetypes, n => Target.LinetypeTable[n]);
-                        Mangle(styles, n => Target.TextStyleTable[n]);
-                        Mangle(dimensionStyles, n => Target.DimStyleTable[n]);
-                        Mangle(blocks, n => Target.BlockTable[n]);
-                    }
                 }
                 finally
                 {
+                    // Also where a copy failed halfway: what came under a name steps on, and the drawing's own is given back.
                     for (int i = aside.Count - 1; i >= 0; i--)
                     {
-                        aside[i]();
+                        TakeBack(aside[i].Table, aside[i].Name, aside[i].Own);
                     }
                 }
 
-                Pairs(layers, n => Source.LayerTable[n], n => Target.LayerTable[n]);
-                Pairs(linetypes, n => Source.LinetypeTable[n], n => Target.LinetypeTable[n]);
-                Pairs(styles, n => Source.TextStyleTable[n], n => Target.TextStyleTable[n]);
-                Pairs(dimensionStyles, n => Source.DimStyleTable[n], n => Target.DimStyleTable[n]);
-
-                foreach ((string name, bool there) in blocks)
+                if (Mangles)
                 {
-                    string made = Final(name, there);
-                    bool filled = !there || Replaces || Mangles;
+                    // What the drawing had not comes under the new name too.
+                    Mangle(layers, Layer);
+                    Mangle(linetypes, Linetype);
+                    Mangle(styles, TextStyle);
+                    Mangle(dimensionStyles, DimStyle);
+                    Mangle(blocks, Block);
+                }
+
+                Pairs(layers, n => Source.LayerTable[n], Layer);
+                Pairs(linetypes, n => Source.LinetypeTable[n], Linetype);
+                Pairs(styles, n => Source.TextStyleTable[n], TextStyle);
+                Pairs(dimensionStyles, n => Source.DimStyleTable[n], DimStyle);
+
+                foreach ((string name, bool there, bool kept) in blocks)
+                {
+                    string made = Final(name);
+                    bool filled =
+                        !there || Mangles || (Replaces && Redefines(Source.BlockTable[name], Target.BlockTable[made]));
                     Pair(Source.BlockTable[name], Target.BlockTable[made], !there || Mangles, false);
 
                     if (filled)
@@ -430,7 +486,7 @@ namespace OpenCAD2D.DatabaseServices
                 for (int i = 0; i < copies.Count; i++)
                 {
                     _map.Add(new IdPair(entities[i].Id, _to.IdOf(copies[i]), true, true, true));
-                    Attributes(entities[i].Entity, copies[i]);
+                    Owned(entities[i].Entity, copies[i]);
                 }
 
                 foreach ((ObjectId id, DxfDBObject record, DxfDBDictionary into) in records)
@@ -438,6 +494,27 @@ namespace OpenCAD2D.DatabaseServices
                     DxfDictionaryEntry(id, record, into);
                 }
             }
+
+            // The source once more, for a carrier INSERT to be put into: the source itself is not touched.
+            private DxfDatabase _working;
+
+            // A block the drawing has not. A dynamic one comes with an INSERT of it, so that it stays dynamic.
+            private void Define(string name)
+            {
+                if (Source.BlockTable[name].IsDynamicBlock)
+                {
+                    CadSymbolCopy.Block(Target, _working ??= CadDrawingFile.StateOf(Source), name);
+                }
+                else
+                {
+                    CadSymbolCopy.BlockDefinition(Target, Source, name);
+                }
+            }
+
+            // Whether Replace writes a block over the drawing's own. A dynamic block over a dynamic one is left as it is:
+            // what makes it dynamic cannot be written into a record that is there, and a plain copy would take it away.
+            private static bool Redefines(DxfBlockTableRecord from, DxfBlockTableRecord to) =>
+                !to.IsFromExternalReference && !(from.IsDynamicBlock && to.IsDynamicBlock);
 
             private void Cloned(
                 List<(ObjectId Id, DxfEntity Entity)> entities,
@@ -460,84 +537,130 @@ namespace OpenCAD2D.DatabaseServices
 
             private static bool Is(DxfDBObject owner, DxfDBObject table) => owner.Handle == table.Handle;
 
-            // Each name with whether the drawing copied into had it before.
-            private static List<(string Name, bool There)> Plan(List<string> names, Func<string, bool> has) =>
+            private DxfSymbolTableRecord Layer(string name) =>
+                Target.LayerTable.Has(name) ? Target.LayerTable[name] : null;
+
+            private DxfSymbolTableRecord Linetype(string name) =>
+                Target.LinetypeTable.Has(name) ? Target.LinetypeTable[name] : null;
+
+            private DxfSymbolTableRecord TextStyle(string name) =>
+                Target.TextStyleTable.Has(name) ? Target.TextStyleTable[name] : null;
+
+            private DxfSymbolTableRecord DimStyle(string name) =>
+                Target.DimStyleTable.Has(name) ? Target.DimStyleTable[name] : null;
+
+            private DxfSymbolTableRecord Block(string name) =>
+                Target.BlockTable.Has(name) ? Target.BlockTable[name] : null;
+
+            // Each name with whether the drawing copied into had it before and whether it is one every drawing has. A name
+            // AutoCAD gives itself (*U, *D, *T, *ADSK_CONSTRAINTS) goes with what draws by it.
+            private static List<(string Name, bool There, bool Kept)> Plan(
+                List<string> names,
+                Func<string, bool> has,
+                string[] built
+            ) =>
                 names
-                    .Where(n =>
-                        !Standard.Contains(n, StringComparer.OrdinalIgnoreCase)
-                        && !string.Equals(n, "Standard", StringComparison.OrdinalIgnoreCase)
-                        && !n.StartsWith('*')
-                    )
-                    .Select(n => (n, has(n)))
+                    .Where(n => !n.StartsWith('*'))
+                    .Select(n => (n, has(n), built.Contains(n, StringComparer.OrdinalIgnoreCase)))
                     .ToList();
 
             private static void Aside(
-                List<(string Name, bool There)> plan,
+                List<(string Name, bool There, bool Kept)> plan,
                 Func<string, DxfSymbolTableRecord> record,
-                List<Action> back
+                List<(Func<string, DxfSymbolTableRecord>, string, DxfSymbolTableRecord)> aside
             )
             {
-                foreach ((string name, bool there) in plan)
+                foreach ((string name, bool there, bool kept) in plan)
                 {
-                    if (there)
+                    if (there && !kept)
                     {
                         DxfSymbolTableRecord own = record(name);
-                        string kept = own.Name;
-                        own.Name = "M14$ASIDE$" + kept;
-                        back.Add(() => own.Name = kept);
+                        string was = own.Name;
+                        // Short, whatever the length of the name.
+                        own.Name = "M14$ASIDE$" + aside.Count;
+                        aside.Add((record, was, own));
                     }
                 }
+            }
+
+            private void TakeBack(Func<string, DxfSymbolTableRecord> record, string name, DxfSymbolTableRecord own)
+            {
+                if (record(name) is DxfSymbolTableRecord came && !ReferenceEquals(came, own))
+                {
+                    Rename(came, name);
+                }
+
+                own.Name = name;
+            }
+
+            private void Rename(DxfSymbolTableRecord record, string name)
+            {
+                string free = null;
+
+                for (int i = 0; free == null; i++)
+                {
+                    string next = "$" + i + "$" + name;
+
+                    // A name of 255 characters at most.
+                    next = next.Length > 255 ? next.Substring(0, 255) : next;
+
+                    try
+                    {
+                        record.Name = next;
+                        free = next;
+                    }
+                    catch (ArgumentException) when (i < 1000)
+                    {
+                        // The name is taken.
+                    }
+                }
+
+                _mangled[record.GetType().Name + "|" + name] = free;
             }
 
             private readonly Dictionary<string, string> _mangled = new Dictionary<string, string>(
                 StringComparer.OrdinalIgnoreCase
             );
 
-            private void Mangle(List<(string Name, bool There)> plan, Func<string, DxfSymbolTableRecord> record)
+            private void Mangle(
+                List<(string Name, bool There, bool Kept)> plan,
+                Func<string, DxfSymbolTableRecord> record
+            )
             {
-                foreach ((string name, bool _) in plan)
+                foreach ((string name, bool there, bool kept) in plan)
                 {
-                    DxfSymbolTableRecord made = record(name);
-                    string free = null;
-
-                    for (int i = 0; free == null; i++)
+                    // One the drawing had is renamed already, when it gave the name back.
+                    if (!there && !kept && record(name) is DxfSymbolTableRecord made)
                     {
-                        string next = "$" + i + "$" + name;
-
-                        try
-                        {
-                            made.Name = next;
-                            free = next;
-                        }
-                        catch (ArgumentException) when (i < 1000)
-                        {
-                            // The name is taken.
-                        }
+                        Rename(made, name);
                     }
-
-                    _mangled[made.GetType().Name + "|" + name] = free;
                 }
             }
 
-            private string Final(string name, bool there) =>
+            // The name a block is copied under.
+            private string Final(string name) =>
                 Mangles && _mangled.TryGetValue(nameof(DxfBlockTableRecord) + "|" + name, out string made)
                     ? made
                     : name;
 
             private void Pairs(
-                List<(string Name, bool There)> plan,
+                List<(string Name, bool There, bool Kept)> plan,
                 Func<string, DxfSymbolTableRecord> source,
                 Func<string, DxfSymbolTableRecord> target
             )
             {
-                foreach ((string name, bool there) in plan)
+                foreach ((string name, bool there, bool kept) in plan)
                 {
                     DxfSymbolTableRecord original = source(name);
                     string made =
                         Mangles && _mangled.TryGetValue(original.GetType().Name + "|" + name, out string mangled)
                             ? mangled
                             : name;
-                    Pair(original, target(made), !there || Mangles, false);
+
+                    if (target(made) is DxfSymbolTableRecord copy)
+                    {
+                        Pair(original, copy, !there || (Mangles && !kept), false);
+                    }
                 }
             }
 
@@ -556,11 +679,12 @@ namespace OpenCAD2D.DatabaseServices
                 for (int i = 0; i < originals.Count && i < copies.Count; i++)
                 {
                     Pair(originals[i], copies[i], true, false);
-                    Attributes(originals[i], copies[i]);
+                    Owned(originals[i], copies[i]);
                 }
             }
 
-            private void Attributes(DxfEntity original, DxfEntity copy)
+            // What an entity's copy came with: its attributes, and the anonymous block that draws it.
+            private void Owned(DxfEntity original, DxfEntity copy)
             {
                 if (original is DxfBlockReference one && copy is DxfBlockReference other)
                 {
@@ -572,7 +696,33 @@ namespace OpenCAD2D.DatabaseServices
                         Pair(from[i], to[i], true, false);
                     }
                 }
+
+                DxfBlockTableRecord drawn = Drawn(original);
+                DxfBlockTableRecord made = Drawn(copy);
+
+                if (
+                    drawn != null
+                    && made != null
+                    && drawn.Name.StartsWith('*')
+                    && !drawn.IsLayout
+                    && _paired.Add(drawn)
+                )
+                {
+                    Pair(drawn, made, true, false);
+                    Held(drawn.ToList(), made.ToList());
+                }
             }
+
+            private static DxfBlockTableRecord Drawn(DxfEntity entity) =>
+                entity switch
+                {
+                    DxfTable table => table.BlockTableRecord,
+                    DxfBlockReference reference => reference.BlockTableRecord,
+                    DxfDimension dimension => dimension.DimBlock,
+                    _ => null,
+                };
+
+            private readonly HashSet<DxfBlockTableRecord> _paired = new HashSet<DxfBlockTableRecord>();
 
             // The tables and the records every drawing has, paired as AutoCAD pairs them, cloned none.
             private void Standards()
@@ -587,9 +737,12 @@ namespace OpenCAD2D.DatabaseServices
                 Both(from.ModelSpace, to.ModelSpace);
                 Both(from.PaperSpace, to.PaperSpace);
 
-                if (from.LayerTable.Has("0") && to.LayerTable.Has("0"))
+                foreach (string name in FixedLayers)
                 {
-                    Both(from.LayerTable["0"], to.LayerTable["0"]);
+                    if (from.LayerTable.Has(name) && to.LayerTable.Has(name))
+                    {
+                        Both(from.LayerTable[name], to.LayerTable[name]);
+                    }
                 }
 
                 foreach (string name in new[] { "ByBlock", "ByLayer", "Continuous" })
@@ -645,18 +798,23 @@ namespace OpenCAD2D.DatabaseServices
                 to.Font = from.Font;
             }
 
-            // An xrecord or a dictionary of a dictionary, under its name, with what it holds.
+            // An xrecord or a dictionary put into a dictionary. As AutoCAD 2021 it is entered as *A1, *A2 and so on, whether
+            // its name is taken or not; with Replace it takes its own name, in place of what is there.
             private void DxfDictionaryEntry(ObjectId id, DxfDBObject record, DxfDBDictionary into)
             {
                 string name =
-                    Source.TryGetObject(record.OwnerHandle, out DxfDBObject home) && home is DxfDBDictionary dictionary
+                    Replaces
+                    && Source.TryGetObject(record.OwnerHandle, out DxfDBObject home)
+                    && home is DxfDBDictionary dictionary
                         ? dictionary.FirstOrDefault(e => ReferenceEquals(e.Value, record)).Key
                         : null;
 
-                if (name != null && (Replaces || !into.Contains(name)))
+                for (int i = 1; name == null; i++)
                 {
-                    Enter(id, record, into, name, true);
+                    name = into.Contains("*A" + i) ? null : "*A" + i;
                 }
+
+                Enter(id, record, into, name, true);
             }
 
             private void Enter(ObjectId id, DxfDBObject record, DxfDBDictionary into, string name, bool primary)
@@ -672,9 +830,15 @@ namespace OpenCAD2D.DatabaseServices
                     case DxfDBDictionary held:
                         var within = new DxfDBDictionary();
                         into.SetAt(name, within);
+                        within.TreatElementsAsHard = held.TreatElementsAsHard;
                         _map.Add(new IdPair(id, _to.IdOf(within), true, primary, true));
 
-                        foreach (DxfDBDictionaryEntry entry in held.ToList())
+                        // As AutoCAD 2021, a dictionary brings only what it owns hard.
+                        foreach (
+                            DxfDBDictionaryEntry entry in held.TreatElementsAsHard
+                                ? held.ToList()
+                                : new List<DxfDBDictionaryEntry>()
+                        )
                         {
                             if (entry.Value != null)
                             {

@@ -15,6 +15,9 @@ namespace OpenCAD2D.DatabaseServices
 
         // The wrappers the transactions hold open, one an object, and those ObjectId.Open opened.
         private readonly Dictionary<ulong, DBObject> _held = new Dictionary<ulong, DBObject>();
+
+        // Those of other drawings in the background, by their ids: two drawings number their objects alike.
+        private Dictionary<ObjectId, DBObject> _others;
         private readonly List<DBObject> _byThemselves = new List<DBObject>();
 
         internal TransactionManager(Database database) => _database = database;
@@ -28,7 +31,7 @@ namespace OpenCAD2D.DatabaseServices
         public virtual int NumberOfActiveTransactions => _stack.Count(t => !(t is OpenCloseTransaction));
 
         /// <summary>Gets how many objects the transactions hold open.</summary>
-        public virtual int NumberOfOpenedObjects => _held.Count;
+        public virtual int NumberOfOpenedObjects => _held.Count + (_others?.Count ?? 0);
 
         /// <summary>Starts a transaction, inside the one open where there is one.</summary>
         /// <returns>The transaction, to <see cref="Transaction.Commit"/> and dispose.</returns>
@@ -124,10 +127,24 @@ namespace OpenCAD2D.DatabaseServices
             Hold(wrapper);
         }
 
-        internal void Hold(DBObject wrapper) => _held[wrapper.Number] = wrapper;
+        internal void Hold(DBObject wrapper)
+        {
+            if (wrapper.Home == null || ReferenceEquals(wrapper.Home, _database))
+            {
+                _held[wrapper.Number] = wrapper;
+            }
+            else
+            {
+                (_others ??= new Dictionary<ObjectId, DBObject>())[new ObjectId(wrapper.Home, wrapper.Number)] =
+                    wrapper;
+            }
+        }
 
-        // Whether a transaction of this drawing, or of another that opened the object here, still holds it.
-        internal bool Kept(DBObject wrapper) => _stack.Any(t => t.Holds(wrapper));
+        // The wrapper a transaction of this drawing holds of an object, of this drawing or of another.
+        internal DBObject Held(ObjectId id) =>
+            ReferenceEquals(id.Database, _database) ? Held(id.Number)
+            : id.Database != null && _others != null && _others.TryGetValue(id, out DBObject other) ? other
+            : null;
 
         internal void Release(DBObject wrapper)
         {
@@ -139,6 +156,10 @@ namespace OpenCAD2D.DatabaseServices
             if (_held.TryGetValue(wrapper.Number, out DBObject held) && ReferenceEquals(held, wrapper))
             {
                 _held.Remove(wrapper.Number);
+            }
+            else if (wrapper.Home != null && !ReferenceEquals(wrapper.Home, _database))
+            {
+                _others?.Remove(new ObjectId(wrapper.Home, wrapper.Number));
             }
         }
 
@@ -332,6 +353,13 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // An object appended into this drawing that a transaction of another takes over.
+        internal void Adopted(DBObject wrapper)
+        {
+            _byThemselves.Remove(wrapper);
+            wrapper.OpenedByItself = false;
+        }
+
         internal void Close(DBObject wrapper, bool keep)
         {
             _byThemselves.Remove(wrapper);
@@ -493,19 +521,16 @@ namespace OpenCAD2D.DatabaseServices
         public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
         {
             RequireActive();
-            // As AutoCAD 2021, one a transaction holds already is given again though it was erased since.
-            TransactionManager home =
-                !ReferenceEquals(id.Database, _manager.Database) && id.Database != null && _manager.Opens(id.Database)
-                    ? id.Database.TransactionManager
-                    : _manager;
-            DBObject wrapper = ReferenceEquals(id.Database, home.Database) ? home.Held(id.Number) : null;
+            // As AutoCAD 2021, one a transaction holds already is given again though it was erased since. An object of
+            // another drawing is held here, in a wrapper of this manager's own.
+            DBObject wrapper = _manager.Held(id);
             DxfDBObject found = _manager.Check(id, mode, openErased || wrapper != null, forceOpenOnLockedLayer);
 
             if (wrapper == null)
             {
                 wrapper = id.Database.Wrap(id.Number, found);
                 wrapper.IsReadEnabled = true;
-                home.Hold(wrapper);
+                _manager.Hold(wrapper);
             }
 
             bool write = mode == OpenMode.ForWrite;
@@ -535,6 +560,12 @@ namespace OpenCAD2D.DatabaseServices
             if (!obj.IsNewObject)
             {
                 throw new Exception(ErrorStatus.NotNewlyCreated);
+            }
+
+            // One appended into another drawing opened here, which has no transaction of its own, is this one's to close.
+            if (obj.OpenedByItself && !ReferenceEquals(obj.Home, _manager.Database))
+            {
+                obj.Home.TransactionManager.Adopted(obj);
             }
 
             _manager.Hold(obj);
@@ -677,12 +708,7 @@ namespace OpenCAD2D.DatabaseServices
                     }
                     else if (!below.Any(t => t._opened.Contains(wrapper)))
                     {
-                        TransactionManager home = wrapper.Home?.TransactionManager ?? _manager;
-
-                        if (ReferenceEquals(home, _manager) || !home.Kept(wrapper))
-                        {
-                            home.Release(wrapper);
-                        }
+                        _manager.Release(wrapper);
                     }
                     else if (_written.Contains(wrapper) && !below.Any(t => t._written.Contains(wrapper)))
                     {

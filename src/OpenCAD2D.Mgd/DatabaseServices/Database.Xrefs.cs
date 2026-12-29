@@ -16,26 +16,6 @@ namespace OpenCAD2D.DatabaseServices
         private readonly ConditionalWeakTable<CadXrefContent, Database> _references =
             new ConditionalWeakTable<CadXrefContent, Database>();
 
-        // AutoCAD 2021 lists 1:1 in every new drawing: the current scale is one of the list.
-        private static void ListUnitScale(DxfDatabase drawing)
-        {
-            DxfObjectContextCollection list = drawing.ObjectContextManager.GetContextCollection(
-                ObjectContextManager.ScalesName
-            );
-
-            if (!list.HasContext("1:1"))
-            {
-                list.AddContext(
-                    new DxfAnnotationScale
-                    {
-                        Name = "1:1",
-                        PaperUnits = 1,
-                        DrawingUnits = 1,
-                    }
-                );
-            }
-        }
-
         /// <summary>Gets the manager of the contexts, the annotation scales among them.</summary>
         public ObjectContextManager ObjectContextManager => new ObjectContextManager(this);
 
@@ -60,7 +40,8 @@ namespace OpenCAD2D.DatabaseServices
         internal void Reordered(DxfBlockTableRecord block, Action write)
         {
             CadSpace space = _document?.AllSpaces.Find(s => ReferenceEquals(s.Block, block));
-            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order")
+            // A block of no space is named, so that its INSERTs are drawn again.
+            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, block.Name)
             {
                 Space = space?.Name,
                 ReordersSpace = space != null,
@@ -84,11 +65,23 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The block.</returns>
         public ObjectId OverlayXref(string fileName, string blockName) => Attach(fileName, blockName, true);
 
+        private static readonly char[] NoBlockName = "<>/\\\":;?*,=`|".ToCharArray();
+
         private ObjectId Attach(string fileName, string blockName, bool overlay)
         {
             RefuseIfOver();
 
-            if (string.IsNullOrEmpty(fileName) || string.IsNullOrEmpty(blockName) || !File.Exists(Located(fileName)))
+            // As AutoCAD 2021, a name no block can have or one a plain block has is eFileAccessErr too. A server that does
+            // not answer is waited for a short while only, and not asked again at once.
+            if (
+                string.IsNullOrEmpty(fileName)
+                || string.IsNullOrEmpty(blockName)
+                || blockName.IndexOfAny(NoBlockName) >= 0
+                || !CadShareProbe.Shared.Answers(Located(fileName), CadShareProbe.CommandWait)
+                || !File.Exists(Located(fileName))
+                // A file that is no drawing is refused here too.
+                || Scratch.Xrefs.Read(Path.GetFullPath(Located(fileName))).Database == null
+            )
             {
                 throw new Exception(ErrorStatus.FileAccessErr);
             }
@@ -96,9 +89,7 @@ namespace OpenCAD2D.DatabaseServices
             if (Drawing.BlockTable.Has(blockName))
             {
                 DxfBlockTableRecord taken = Drawing.BlockTable[blockName];
-                return taken.IsFromExternalReference
-                    ? IdOf(taken)
-                    : throw new Exception(ErrorStatus.DuplicateRecordName);
+                return taken.IsFromExternalReference ? IdOf(taken) : throw new Exception(ErrorStatus.FileAccessErr);
             }
 
             // As REFPATHTYPE of AutoCAD 2021: from a saved drawing's folder.
@@ -245,10 +236,39 @@ namespace OpenCAD2D.DatabaseServices
                     Edit?.Erasing(reference);
                 }
 
+                List<string> nested = NestedNames(block);
                 Drawing.DetachXref(block);
                 Scratch.Xrefs.SetUnloaded(name, false);
+
+                // As AutoCAD 2021, what the reference brought nested goes with it, unless it is placed here or another
+                // reference brings it too.
+                var kept = new HashSet<string>(
+                    Drawing
+                        .BlockTable.Where(b => b.IsFromExternalReference && !b.IsLayout)
+                        .Where(b => !nested.Contains(b.Name, StringComparer.OrdinalIgnoreCase))
+                        .SelectMany(NestedNames),
+                    StringComparer.OrdinalIgnoreCase
+                );
+
+                foreach (string one in nested.Where(n => !kept.Contains(n) && Drawing.BlockTable.Has(n)))
+                {
+                    DxfBlockTableRecord brought = Drawing.BlockTable[one];
+
+                    if (brought.IsFromExternalReference && brought.GetBlockReferences(true).Count == 0)
+                    {
+                        Drawing.DetachXref(brought);
+                    }
+                }
             });
         }
+
+        // The references the drawing of a reference names, not overlaid; none where it is not loaded.
+        private List<string> NestedNames(DxfBlockTableRecord block) =>
+            Content(block)
+                ?.Database.BlockTable.Where(b => b.IsFromExternalReference && !b.IsFromOverlayReference)
+                .Select(b => b.Name)
+                .ToList()
+            ?? new List<string>();
 
         /// <summary>Makes external references blocks of the drawing, with those their drawings reference.</summary>
         /// <param name="xrefIds">Their blocks.</param>
@@ -258,28 +278,48 @@ namespace OpenCAD2D.DatabaseServices
             List<DxfBlockTableRecord> blocks = References(xrefIds);
             Bulk(() =>
             {
-                var waiting = new Queue<DxfBlockTableRecord>(blocks);
+                // Each with the folder of the drawing that names it, null for this one.
+                var waiting = new Queue<(DxfBlockTableRecord Block, string Folder)>(
+                    blocks.Select(b => (b, (string)null))
+                );
 
                 while (waiting.Count > 0)
                 {
-                    DxfBlockTableRecord block = waiting.Dequeue();
+                    (DxfBlockTableRecord block, string folder) = waiting.Dequeue();
 
-                    if (!Drawing.BlockTable.Has(block.Name) || !block.IsFromExternalReference)
+                    // As AutoCAD 2021, an unloaded reference stays one.
+                    if (
+                        !Drawing.BlockTable.Has(block.Name)
+                        || !block.IsFromExternalReference
+                        || Scratch.Xrefs.IsUnloaded(block.Name)
+                    )
                     {
                         continue;
                     }
 
-                    CadXrefContent content = Content(block)
-                        ?? throw new Exception(ErrorStatus.FileAccessErr, block.PathName);
-                    var before = new HashSet<DxfBlockTableRecord>(Drawing.BlockTable);
+                    CadXrefContent content = Scratch.Xrefs.ContentOf(block, folder ?? Scratch.DrawingFolder, out _);
+
+                    if (content == null)
+                    {
+                        // As AutoCAD 2021, one whose file is gone and that nothing places is left as it is.
+                        if (block.GetBlockReferences(true).Count == 0)
+                        {
+                            continue;
+                        }
+
+                        throw new Exception(ErrorStatus.FileAccessErr, block.PathName);
+                    }
+
+                    // What the reference references is bound with it.
+                    List<string> nested = content
+                        .Database.BlockTable.Where(b => b.IsFromExternalReference && !b.IsFromOverlayReference)
+                        .Select(b => b.Name)
+                        .ToList();
                     Drawing.BindXref(block, content.Database, insertBind);
 
-                    foreach (DxfBlockTableRecord nested in Drawing.BlockTable.Where(b => !before.Contains(b)))
+                    foreach (string name in nested.Where(Drawing.BlockTable.Has))
                     {
-                        if (nested.IsFromExternalReference)
-                        {
-                            waiting.Enqueue(nested);
-                        }
+                        waiting.Enqueue((Drawing.BlockTable[name], Path.GetDirectoryName(content.FullPath)));
                     }
                 }
             });
@@ -328,7 +368,12 @@ namespace OpenCAD2D.DatabaseServices
                 return XrefStatus.Unloaded;
             }
 
-            return Content(block) != null ? XrefStatus.Resolved : XrefStatus.FileNotFound;
+            if (Content(block) != null)
+            {
+                return XrefStatus.Resolved;
+            }
+
+            return block.GetBlockReferences(true).Count == 0 ? XrefStatus.Unreferenced : XrefStatus.FileNotFound;
         }
 
         internal Database ReferenceOf(DxfBlockTableRecord block)

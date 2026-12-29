@@ -127,6 +127,47 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Copies a dimension style: the record as the file has it where the target has none of the name, else its variables into
+        /// the target's record, which keeps its handle. The text style, linetypes and arrowhead blocks it names come where the
+        /// target has none of their names.
+        /// </summary>
+        /// <returns>True where it was written; false where the source has none of the name.</returns>
+        internal static bool DimensionStyle(DxfDatabase target, DxfDatabase source, string name)
+        {
+            if (source == null || string.IsNullOrEmpty(name) || !source.DimStyleTable.Has(name))
+            {
+                return false;
+            }
+
+            DxfDimStyleTableRecord from = source.DimStyleTable[name];
+            TextStyle(target, source, from.Dimtxsty?.Name);
+
+            foreach (DxfLinetypeTableRecord linetype in new[] { from.Dimltype, from.Dimltex1, from.Dimltex2 })
+            {
+                Linetype(target, source, linetype?.Name);
+            }
+
+            foreach (DxfBlockTableRecord arrow in new[] { from.Dimblk, from.Dimblk1, from.Dimblk2, from.Dimldrblk })
+            {
+                BlockDefinition(target, source, arrow?.Name);
+            }
+
+            if (target.DimStyleTable.Has(name))
+            {
+                DxfDimStyleTableRecord to = target.DimStyleTable[name];
+                CadDimStyleEditor.Write(target, to, CadDimStyleEditor.Read(from));
+                CadDimStyleEditor.SetAnnotative(to, from.Annotative == DxfAnnotativeStates.True);
+            }
+            else
+            {
+                target.File.CopyTableRecords(source.File, "DIMSTYLE", new List<string> { from.Name });
+                DxfDimStyleTable.ListHandle(target.File, target.DimStyleTable[from.Name].Handle, true);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Copies a block's entities into a block of the same name and origin in the target, as a sample drawing of its own needs
         /// the block it draws: what the entities draw by (layers, linetypes, styles, the blocks they place) comes with them, as
         /// cloning them brings it, and the source is left as it is, so it may be the drawing being edited. Unlike

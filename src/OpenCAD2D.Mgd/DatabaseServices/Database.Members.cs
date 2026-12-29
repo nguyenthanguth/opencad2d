@@ -797,6 +797,23 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(identifiers);
             ArgumentNullException.ThrowIfNull(mapping);
+            // As AutoCAD 2021, a table takes no deep clone.
+            if (
+                !id.IsNull
+                && ReferenceEquals(id.Database, this)
+                && Find(id.Number) is DxfDBObject table
+                && (
+                    table.Handle == Drawing.BlockTable.Handle
+                    || table.Handle == Drawing.LayerTable.Handle
+                    || table.Handle == Drawing.LinetypeTable.Handle
+                    || table.Handle == Drawing.TextStyleTable.Handle
+                    || table.Handle == Drawing.DimStyleTable.Handle
+                )
+            )
+            {
+                throw new Exception(ErrorStatus.InvalidOwnerObject);
+            }
+
             DxfBlockTableRecord owner = Named<DxfBlockTableRecord>(id);
             var originals = new List<(ObjectId Id, DxfEntity Entity)>(identifiers.Count);
 
@@ -807,6 +824,7 @@ namespace OpenCAD2D.DatabaseServices
 
             mapping.OriginalDatabase = this;
             mapping.DestinationDatabase = this;
+            mapping.DeepCloneContext = DeepCloneType.Objects;
             var copies = new List<DxfEntity>(originals.Count);
             var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -825,6 +843,14 @@ namespace OpenCAD2D.DatabaseServices
                         Append(owner, wrapper);
                         CadEntityCopy.KeepExtension(copy, original);
                         mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+
+                        if (original is DxfBlockReference insert && copy is DxfBlockReference made)
+                        {
+                            foreach (var (from, to) in insert.AttributeCollection.Zip(made.AttributeCollection))
+                            {
+                                mapping.Add(new IdPair(IdOf(from), IdOf(to), true, false, true));
+                            }
+                        }
                         copies.Add(copy);
                         renamed[original.Handle] = copy.Handle;
 

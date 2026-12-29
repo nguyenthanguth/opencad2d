@@ -58,7 +58,7 @@ namespace OpenCAD2D.DatabaseServices
                     Measurement = DxfMeasurementValue.English,
                     Insunits = DxfUnits.Undefined,
                 };
-                ListUnitScale(_own);
+                CadAnnotationScale.EnsureList(_own);
             }
         }
 
@@ -366,7 +366,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <inheritdoc/>
         protected override void Dispose(bool A_0)
         {
-            if (InDocument || IsDisposed)
+            // As AutoCAD 2021, the drawing of an external reference is its host's: a tool's dispose leaves it, and its ids.
+            if (InDocument || IsDisposed || ReferencedBy != null)
             {
                 return;
             }

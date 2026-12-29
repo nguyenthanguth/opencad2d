@@ -65,7 +65,7 @@ namespace OpenCAD2D.DatabaseServices
         public void MoveAbove(ObjectIdCollection collection, ObjectId target)
         {
             List<DxfEntity> moved = Of(collection);
-            DxfEntity under = Of(target);
+            DxfEntity under = Of(target, ErrorStatus.InvalidKey);
 
             if (!moved.Contains(under))
             {
@@ -79,7 +79,7 @@ namespace OpenCAD2D.DatabaseServices
         public void MoveBelow(ObjectIdCollection collection, ObjectId target)
         {
             List<DxfEntity> moved = Of(collection);
-            DxfEntity over = Of(target);
+            DxfEntity over = Of(target, ErrorStatus.InvalidKey);
 
             if (!moved.Contains(over))
             {
@@ -167,11 +167,16 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // An entity of the block, given by its id.
-        private DxfEntity Of(ObjectId id)
+        private DxfEntity Of(ObjectId id, ErrorStatus erased = ErrorStatus.WasErased)
         {
             if (id.IsNull)
             {
                 throw new Exception(ErrorStatus.InvalidInput);
+            }
+
+            if (ReferenceEquals(id.Database, Home) && Home.IsErased(id.Number))
+            {
+                throw new Exception(erased);
             }
 
             return
