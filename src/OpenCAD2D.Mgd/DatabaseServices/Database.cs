@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using OpenCAD2D.ApplicationServices;
@@ -17,7 +18,7 @@ namespace OpenCAD2D.DatabaseServices
     /// undo step each or part of the running command's; a background drawing has no undo, and, as in AutoCAD 2021, an abort
     /// there takes nothing back.
     /// </summary>
-    public sealed class Database : IDisposable
+    public sealed partial class Database : RXObject
     {
         private static readonly ConditionalWeakTable<CadDocument, Database> Shown =
             new ConditionalWeakTable<CadDocument, Database>();
@@ -26,9 +27,12 @@ namespace OpenCAD2D.DatabaseServices
         // that no drawing but the one before is kept for them. Walked only for that, in no order that shows.
         private readonly Dictionary<ulong, Entry> _entries = new Dictionary<ulong, Entry>();
         private DxfDatabase _met;
-        private readonly CadDocument _document;
+
+        // The document whose drawing this is; for one in the background that records undo, one of its own.
+        private CadDocument _document;
         private DxfDatabase _own;
         private bool _read;
+        private bool _recording;
 
         // The changes under way on the drawing's thread, and what they told meanwhile.
         private int _crossing;
@@ -43,6 +47,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="buildDefaultDrawing">True for a new drawing of layer 0, model space and paper space, in inches as AutoCAD makes it; false for one to read a file into.</param>
         /// <param name="noDocument">True where the drawing belongs to no document; it makes no difference here.</param>
         public Database(bool buildDefaultDrawing, bool noDocument)
+            : base(true)
         {
             TransactionManager = new ApplicationServices.TransactionManager(this);
 
@@ -57,6 +62,7 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         private Database(CadDocument document)
+            : base(true)
         {
             TransactionManager = new ApplicationServices.TransactionManager(this);
             _document = document;
@@ -66,11 +72,62 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the transactions of the drawing.</summary>
         public TransactionManager TransactionManager { get; }
 
-        /// <summary>Gets whether the drawing was disposed.</summary>
-        public bool IsDisposed { get; private set; }
-
         /// <summary>Gets the path of the file read with <see cref="ReadDwgFile(string, FileOpenMode, bool, string)"/>, or the document's; empty for none.</summary>
-        public string Filename => _document == null ? _filename : _document.FileName ?? string.Empty;
+        public string Filename => InDocument ? _document.FileName ?? string.Empty : _filename;
+
+        /// <summary>Gets the id of the block of the space shown: model space, or paper space of the layout shown.</summary>
+        public ObjectId CurrentSpaceId
+        {
+            get
+            {
+                if (IsEmpty)
+                {
+                    return ObjectId.Null;
+                }
+
+                if (_document != null)
+                {
+                    VerifyThread();
+                    return IdOf(_document.WorkingSpace.Block);
+                }
+
+                return IdOf(Drawing.TileMode ? Drawing.ModelSpace : Drawing.PaperSpace);
+            }
+        }
+
+        /// <summary>Gets the id of the table of applications, whose names extended data is kept under.</summary>
+        public ObjectId RegAppTableId => IsEmpty ? ObjectId.Null : IdOf(CadRegApps.Table(Drawing));
+
+        // Every application named in extended data about to be written is one of the table, and is written as the table
+        // has it; a layer named is one of the drawing.
+        internal void RequireRegistered(List<DxfTypedValue> groups)
+        {
+            IReadOnlyList<KeyValuePair<string, DxfDBObject>> applications = CadRegApps.Records(Drawing);
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (groups[i].TypeCode == 1001)
+                {
+                    string given = groups[i].Value;
+                    string found = applications
+                        .Select(a => a.Key)
+                        .FirstOrDefault(n => string.Equals(n, given, StringComparison.OrdinalIgnoreCase));
+                    groups[i] = new DxfTypedValue(
+                        1001,
+                        found ?? throw new Exception(ErrorStatus.RegisteredApplicationIdNotFound)
+                    );
+                }
+                else if (groups[i].TypeCode == 1003)
+                {
+                    groups[i] = Drawing.LayerTable.Has(groups[i].Value)
+                        ? new DxfTypedValue(1003, Drawing.LayerTable[groups[i].Value].Name)
+                        : throw new Exception(
+                            ErrorStatus.InvalidInput,
+                            "Extended data names a layer the drawing has not."
+                        );
+                }
+            }
+        }
 
         /// <summary>Gets the id of the block table; null in a drawing with nothing in it yet.</summary>
         public ObjectId BlockTableId => IsEmpty ? ObjectId.Null : IdOf(Drawing.BlockTable);
@@ -182,6 +239,9 @@ namespace OpenCAD2D.DatabaseServices
 
         private bool IsEmpty => _document == null && _own == null && !IsDisposed;
 
+        // Whether the drawing is one the app shows, and not one a tool opened in the background.
+        private bool InDocument => _document != null && !_recording;
+
         // The open edit of a document's drawing, told that a write is coming: the running command's undo step is opened
         // first, so that the edit is part of it.
         private CadDocument.CadOpenEdit Edit
@@ -274,6 +334,7 @@ namespace OpenCAD2D.DatabaseServices
                     byte[] bytes = CadDrawingFile.EncodeDwg(Drawing, named, null, null, out _);
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });
+                Saved(named);
             }
             catch (System.Exception refused)
                 when (refused is IOException
@@ -285,10 +346,12 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Closes the drawing opened in the background: its transactions end and its ids are no longer valid. A document's drawing is the document's to close.</summary>
-        public void Dispose()
+        // What Dispose does: a drawing opened in the background is closed, its transactions ended and its ids no longer
+        // valid. A document's drawing is the document's to close.
+        /// <inheritdoc/>
+        protected override void Dispose(bool A_0)
         {
-            if (_document != null || IsDisposed)
+            if (InDocument || IsDisposed)
             {
                 return;
             }
@@ -297,6 +360,7 @@ namespace OpenCAD2D.DatabaseServices
             IsDisposed = true;
             _entries.Clear();
             _own = null;
+            _document = null;
         }
 
         // Every change of the drawing, and so what tells the window of it (the events of a commit or an abort), goes through
@@ -379,11 +443,14 @@ namespace OpenCAD2D.DatabaseServices
             TransactionManager.Abandon("The drawing is closed.");
         }
 
+        // Whether an abort gives the drawing back: a background drawing has no undo.
+        internal bool RecordsUndo => _document != null;
+
         // Refuses a write where there is no drawing to write into any more.
         internal void RefuseIfOver()
         {
             // A drawing the tool opened in the background is its own still.
-            if (IsClosed || (_document != null && ToolRun.Current?.IsOver == true))
+            if (IsClosed || (InDocument && ToolRun.Current?.IsOver == true))
             {
                 throw new Exception(
                     ErrorStatus.NotOpenForWrite,
@@ -448,7 +515,10 @@ namespace OpenCAD2D.DatabaseServices
         private DxfDBObject Look(ulong handle)
         {
             string hex = handle.ToString("X", CultureInfo.InvariantCulture);
-            return _met.TryGetObject(hex, out DxfDBObject live) ? live : _document?.FindKept(hex);
+            return _met.TryGetObject(hex, out DxfDBObject live)
+                ? live
+                : CadRegApps.Records(_met).Select(r => r.Value).FirstOrDefault(r => r.Handle == hex)
+                    ?? _document?.FindKept(hex);
         }
 
         private void LookAgain(ulong handle)
@@ -484,6 +554,9 @@ namespace OpenCAD2D.DatabaseServices
             return gone;
         }
 
+        // A handle whose object was replaced by another.
+        internal void Replaced(ulong handle, DxfEntity made) => _entries[handle] = new Entry(made, false);
+
         // Whether U or an abort took the object out of the drawing: what is found of it is a copy.
         internal bool IsGone(ulong handle) => Find(handle, out bool gone) == null || gone;
 
@@ -514,12 +587,94 @@ namespace OpenCAD2D.DatabaseServices
                 : ObjectId.Null;
 
         internal DBObject Wrap(ulong handle, DxfDBObject found) =>
-            ObjectClasses.Wrap(this, handle, found ?? throw new Exception(ErrorStatus.WasErased));
+            found == null
+                ? throw new Exception(ErrorStatus.WasErased)
+                : RegAppClass(found) switch
+                {
+                    "AcDbRegAppTable" => new RegAppTable(this, handle),
+                    "AcDbRegAppTableRecord" => new RegAppTableRecord(this, handle),
+                    _ => IsWithDefault(found)
+                        ? new DictionaryWithDefaultDictionary(this, handle)
+                        : ObjectClasses.Wrap(this, handle, found),
+                };
 
-        internal RXClass ClassOf(ulong handle) => RXClasses.Of(Find(handle));
+        internal RXClass ClassOf(ulong handle)
+        {
+            DxfDBObject found = Find(handle);
+            return RegAppClass(found) is string name ? RXClasses.Named(name)
+                : IsWithDefault(found) ? RXClasses.Named("AcDbDictionaryWithDefault")
+                : RXClasses.Of(found);
+        }
+
+        private static bool IsWithDefault(DxfDBObject found) =>
+            found is DxfDBDictionary && CadObjectRecords.TypeOf(found) == "ACDBDICTIONARYWDFLT";
+
+        // The library has no class for the table of applications or its records, which are told by where they stand. Asked
+        // of every object opened, so an entity is told at once.
+        private string RegAppClass(DxfDBObject found) =>
+            found == null || found is DxfEntity || found is DxfSymbolTable || found is DxfSymbolTableRecord ? null
+            : CadRegApps.Table(Drawing)?.Handle == found.Handle ? "AcDbRegAppTable"
+            : CadRegApps.Records(Drawing).Any(a => a.Value.Handle == found.Handle) ? "AcDbRegAppTableRecord"
+            : null;
 
         internal ObjectId LayerId(string name) =>
             Drawing.LayerTable.Has(name) ? IdOf(Drawing.LayerTable[name]) : ObjectId.Null;
+
+        internal ObjectId LinetypeId(string name) =>
+            Drawing.LinetypeTable.Has(name) ? IdOf(Drawing.LinetypeTable[name]) : ObjectId.Null;
+
+        // The material an entity names; by layer where it names none, as AutoCAD reads it.
+        internal ObjectId MaterialOf(DxfEntity entity)
+        {
+            string handle = CadEntityMaterial.Of(entity);
+            return handle != null ? IdOfHandle(handle) : Material("ByLayer");
+        }
+
+        internal string MaterialName(DxfEntity entity)
+        {
+            string handle = CadEntityMaterial.Of(entity);
+
+            foreach (DxfDBDictionaryEntry entry in Materials)
+            {
+                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Key;
+                }
+            }
+
+            return "ByLayer";
+        }
+
+        // Null for ByLayer in a drawing that has no materials at all.
+        internal ObjectId MaterialNamed(string name) =>
+            Material(name) is { IsNull: false } found ? found
+            : Drawing.MaterialDictionary == null && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                ? ObjectId.Null
+            : throw new Exception(ErrorStatus.KeyNotFound);
+
+        // The handle an entity is to write for a material; none for by layer.
+        internal string MaterialHandle(ObjectId id)
+        {
+            foreach (DxfDBDictionaryEntry entry in Materials)
+            {
+                if (entry.Value != null && IdOfHandle(entry.Value.Handle) == id)
+                {
+                    return string.Equals(entry.Key, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : entry.Value.Handle;
+                }
+            }
+
+            throw new Exception(ErrorStatus.NotThatKindOfClass);
+        }
+
+        private IEnumerable<DxfDBDictionaryEntry> Materials =>
+            Drawing.MaterialDictionary ?? Enumerable.Empty<DxfDBDictionaryEntry>();
+
+        private ObjectId Material(string name) =>
+            Drawing.MaterialDictionary is DxfDBDictionary materials && materials.Contains(name)
+                ? IdOfHandle(materials.GetAt(name).Handle)
+                : ObjectId.Null;
 
         // The name as the table writes it.
         internal string LayerName(string name) =>
@@ -588,7 +743,17 @@ namespace OpenCAD2D.DatabaseServices
 
                     try
                     {
-                        target.Erase();
+                        if (target is DxfDBDictionary dictionary)
+                        {
+                            if (!CadObjectRecords.EraseDictionary(Drawing, dictionary))
+                            {
+                                throw new Exception(ErrorStatus.CannotBeErasedByCaller);
+                            }
+                        }
+                        else
+                        {
+                            target.Erase();
+                        }
                     }
                     catch (System.Exception refused)
                         when (refused is InvalidOperationException || refused is NotSupportedException)
@@ -626,6 +791,31 @@ namespace OpenCAD2D.DatabaseServices
             edit?.Added(block, made);
         }
 
+        internal void Register(RegAppTableRecord record)
+        {
+            string name = record.Name;
+
+            if (name.Length == 0)
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+
+            if (CadRegApps.Records(Drawing).Any(a => string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
+
+            var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: name);
+            Write(change, () => Refusals.Run(() => CadRegApps.Add(Drawing, name)));
+            Adopt(
+                record,
+                CadRegApps
+                    .Records(Drawing)
+                    .First(a => string.Equals(a.Key, name, StringComparison.OrdinalIgnoreCase))
+                    .Value
+            );
+        }
+
         internal void Add(DxfSymbolTable table, SymbolTableRecord record)
         {
             var made = (DxfSymbolTableRecord)record.Dxf;
@@ -660,7 +850,7 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        private void Adopt(DBObject wrapper, DxfDBObject made)
+        internal void Adopt(DBObject wrapper, DxfDBObject made)
         {
             ulong handle = IdOf(made).Number;
             wrapper.Bind(this, handle);

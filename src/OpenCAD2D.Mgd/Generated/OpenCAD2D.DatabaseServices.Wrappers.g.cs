@@ -3,6 +3,10 @@
 // </auto-generated>
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using System;
+using OpenCAD2D.Colors;
+using OpenCAD2D.Runtime;
+using Point2d = OpenCAD2D.Geometry.Point2d;
 using Point3d = OpenCAD2D.Geometry.Point3d;
 using Vector3d = OpenCAD2D.Geometry.Vector3d;
 
@@ -134,6 +138,2318 @@ namespace OpenCAD2D.DatabaseServices
         {
             Wrapping.Corner(index);
             return Wrapping.From(((DxfSolid)Dxf).GetPointAt(index));
+        }
+    }
+
+    public sealed partial class Database
+    {
+        /// <summary>Gets or sets the drawing's <c>ALLOWEXTENDEDNAMES</c>.</summary>
+        public bool AllowExtendedNames
+        {
+            get => Drawing.AllowExtendedNames;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.AllowExtendedNames = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ANGBASE</c>.</summary>
+        public double Angbase
+        {
+            get => Drawing.Angbase;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Angbase = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ANGDIR</c>.</summary>
+        public bool Angdir
+        {
+            get => Drawing.Angdir;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Angdir = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ANNOALLVISIBLE</c>.</summary>
+        public bool AnnoAllVisible
+        {
+            get => Drawing.AnnoAllVisible;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.AnnoAllVisible = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>APPROXNUMOBJECTS</c>.</summary>
+        public int ApproxNumObjects => Drawing.ApproxNumObjects;
+
+        /// <summary>Gets or sets the drawing's <c>ATTMODE</c>.</summary>
+        public int Attmode
+        {
+            get => Drawing.Attmode;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Attmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>AUNITS</c>.</summary>
+        public int Aunits
+        {
+            get => Drawing.Aunits;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Aunits = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>AUPREC</c>.</summary>
+        public int Auprec
+        {
+            get => Drawing.Auprec;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Auprec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CAMERADISPLAY</c>.</summary>
+        public bool CameraDisplay
+        {
+            get => Drawing.CameraDisplay;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.CameraDisplay = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CAMERAHEIGHT</c>.</summary>
+        public double CameraHeight
+        {
+            get => Drawing.CameraHeight;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.CameraHeight = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CELTSCALE</c>.</summary>
+        public double Celtscale
+        {
+            get => Drawing.Celtscale;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.MustBePositive);
+                Variable(() => Drawing.Celtscale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CELWEIGHT</c>.</summary>
+        public LineWeight Celweight
+        {
+            get => (LineWeight)Drawing.Celweight;
+            set
+            {
+                var stored = Stored.Weight(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.Celweight = (DxfLineWeight)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CHAMFERA</c>.</summary>
+        public double Chamfera
+        {
+            get => Drawing.Chamfera;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Chamfera = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CHAMFERB</c>.</summary>
+        public double Chamferb
+        {
+            get => Drawing.Chamferb;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Chamferb = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CHAMFERC</c>.</summary>
+        public double Chamferc
+        {
+            get => Drawing.Chamferc;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Chamferc = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CHAMFERD</c>.</summary>
+        public double Chamferd
+        {
+            get => Drawing.Chamferd;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Chamferd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CMLJUST</c>.</summary>
+        public int Cmljust
+        {
+            get => Drawing.Cmljust;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Cmljust = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CMLSCALE</c>.</summary>
+        public double Cmlscale
+        {
+            get => Drawing.Cmlscale;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Cmlscale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>CSHADOW</c>.</summary>
+        public int Cshadow
+        {
+            get => Drawing.Cshadow;
+            set
+            {
+                var stored = Stored.Byte(value, 3, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.Cshadow = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DGNFRAME</c>.</summary>
+        public int DgnFrame
+        {
+            get => Drawing.DgnFrame;
+            set
+            {
+                var stored = Stored.Byte(value, 2, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.DgnFrame = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMASSOC</c>.</summary>
+        public int DimAssoc
+        {
+            get => Drawing.DimAssoc;
+            set
+            {
+                var stored = value & 3;
+                Variable(() => Drawing.DimAssoc = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMADEC</c>.</summary>
+        public int Dimadec
+        {
+            get => Drawing.Dimadec;
+            set
+            {
+                var stored = Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8);
+                Variable(() => Drawing.Dimadec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALT</c>.</summary>
+        public bool Dimalt
+        {
+            get => Drawing.Dimalt;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimalt = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTD</c>.</summary>
+        public int Dimaltd
+        {
+            get => Drawing.Dimaltd;
+            set
+            {
+                var stored = Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8);
+                Variable(() => Drawing.Dimaltd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTF</c>.</summary>
+        public double Dimaltf
+        {
+            get => Drawing.Dimaltf;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.MustBePositive);
+                Variable(() => Drawing.Dimaltf = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTRND</c>.</summary>
+        public double Dimaltrnd
+        {
+            get => Drawing.Dimaltrnd;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimaltrnd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTTD</c>.</summary>
+        public int Dimalttd
+        {
+            get => Drawing.Dimalttd;
+            set
+            {
+                var stored = Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8);
+                Variable(() => Drawing.Dimalttd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTTZ</c>.</summary>
+        public int Dimalttz
+        {
+            get => Drawing.Dimalttz;
+            set
+            {
+                var stored = Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15);
+                Variable(() => Drawing.Dimalttz = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTU</c>.</summary>
+        public int Dimaltu
+        {
+            get => Drawing.Dimaltu;
+            set
+            {
+                var stored = Stored.Range(value, 1, 8, ErrorStatus.MustBe1to8);
+                Variable(() => Drawing.Dimaltu = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMALTZ</c>.</summary>
+        public int Dimaltz
+        {
+            get => Drawing.Dimaltz;
+            set
+            {
+                var stored = Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15);
+                Variable(() => Drawing.Dimaltz = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMAPOST</c>.</summary>
+        public string Dimapost
+        {
+            get => Drawing.Dimapost;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimapost = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMARCSYM</c>.</summary>
+        public int Dimarcsym
+        {
+            get => Drawing.Dimarcsym;
+            set
+            {
+                var stored = Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2);
+                Variable(() => Drawing.Dimarcsym = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMASO</c>.</summary>
+        public bool Dimaso
+        {
+            get => Drawing.Dimaso;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimaso = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMASZ</c>.</summary>
+        public double Dimasz
+        {
+            get => Drawing.Dimasz;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimasz = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMATFIT</c>.</summary>
+        public int Dimatfit
+        {
+            get => Drawing.Dimatfit;
+            set
+            {
+                var stored = Stored.Range(value, 0, 3, ErrorStatus.MustBe0to3);
+                Variable(() => Drawing.Dimatfit = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMAUNIT</c>.</summary>
+        public int Dimaunit
+        {
+            get => Drawing.Dimaunit;
+            set
+            {
+                var stored = Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4);
+                Variable(() => Drawing.Dimaunit = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMAZIN</c>.</summary>
+        public int Dimazin
+        {
+            get => Drawing.Dimazin;
+            set
+            {
+                var stored = Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15);
+                Variable(() => Drawing.Dimazin = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMCEN</c>.</summary>
+        public double Dimcen
+        {
+            get => Drawing.Dimcen;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimcen = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMCLRD</c>.</summary>
+        public Color Dimclrd
+        {
+            get => Color.Of(Drawing.Dimclrd);
+            set
+            {
+                var stored = Stored.Colour(value, ErrorStatus.BadColorIndex);
+                Variable(() => Drawing.Dimclrd = stored.ToDxf());
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMCLRE</c>.</summary>
+        public Color Dimclre
+        {
+            get => Color.Of(Drawing.Dimclre);
+            set
+            {
+                var stored = Stored.Colour(value, ErrorStatus.BadColorIndex);
+                Variable(() => Drawing.Dimclre = stored.ToDxf());
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMCLRT</c>.</summary>
+        public Color Dimclrt
+        {
+            get => Color.Of(Drawing.Dimclrt);
+            set
+            {
+                var stored = Stored.Colour(value, ErrorStatus.BadColorIndex);
+                Variable(() => Drawing.Dimclrt = stored.ToDxf());
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMDEC</c>.</summary>
+        public int Dimdec
+        {
+            get => Drawing.Dimdec;
+            set
+            {
+                var stored = Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8);
+                Variable(() => Drawing.Dimdec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMDLE</c>.</summary>
+        public double Dimdle
+        {
+            get => Drawing.Dimdle;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimdle = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMDLI</c>.</summary>
+        public double Dimdli
+        {
+            get => Drawing.Dimdli;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimdli = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMDSEP</c>.</summary>
+        public char Dimdsep
+        {
+            get => Drawing.Dimdsep;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimdsep = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMEXE</c>.</summary>
+        public double Dimexe
+        {
+            get => Drawing.Dimexe;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimexe = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMEXO</c>.</summary>
+        public double Dimexo
+        {
+            get => Drawing.Dimexo;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimexo = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMFRAC</c>.</summary>
+        public int Dimfrac
+        {
+            get => Drawing.Dimfrac;
+            set
+            {
+                var stored = Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2);
+                Variable(() => Drawing.Dimfrac = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMFXLEN</c>.</summary>
+        public double Dimfxlen
+        {
+            get => Drawing.Dimfxlen;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimfxlen = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMFXLENON</c>.</summary>
+        public bool DimfxlenOn
+        {
+            get => Drawing.DimfxlenOn;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.DimfxlenOn = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMGAP</c>.</summary>
+        public double Dimgap
+        {
+            get => Drawing.Dimgap;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimgap = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMJOGANG</c>.</summary>
+        public double Dimjogang
+        {
+            get => Drawing.Dimjogang;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimjogang = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMJUST</c>.</summary>
+        public int Dimjust
+        {
+            get => Drawing.Dimjust;
+            set
+            {
+                var stored = Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4);
+                Variable(() => Drawing.Dimjust = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMLFAC</c>.</summary>
+        public double Dimlfac
+        {
+            get => Drawing.Dimlfac;
+            set
+            {
+                var stored = Stored.NotNought(value);
+                Variable(() => Drawing.Dimlfac = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMLIM</c>.</summary>
+        public bool Dimlim
+        {
+            get => Drawing.Dimlim;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimlim = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMLUNIT</c>.</summary>
+        public int Dimlunit
+        {
+            get => Drawing.Dimlunit;
+            set
+            {
+                var stored = Stored.Range(value, 1, 6, ErrorStatus.MustBe1to6);
+                Variable(() => Drawing.Dimlunit = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMLWD</c>.</summary>
+        public LineWeight Dimlwd
+        {
+            get => (LineWeight)Drawing.Dimlwd;
+            set
+            {
+                var stored = Stored.Weight(value, ErrorStatus.BadLineWeightValue);
+                Variable(() => Drawing.Dimlwd = (DxfLineWeight)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMLWE</c>.</summary>
+        public LineWeight Dimlwe
+        {
+            get => (LineWeight)Drawing.Dimlwe;
+            set
+            {
+                var stored = Stored.Weight(value, ErrorStatus.BadLineWeightValue);
+                Variable(() => Drawing.Dimlwe = (DxfLineWeight)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMPOST</c>.</summary>
+        public string Dimpost
+        {
+            get => Drawing.Dimpost;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimpost = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMRND</c>.</summary>
+        public double Dimrnd
+        {
+            get => Drawing.Dimrnd;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimrnd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSAH</c>.</summary>
+        public bool Dimsah
+        {
+            get => Drawing.Dimsah;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimsah = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSCALE</c>.</summary>
+        public double Dimscale
+        {
+            get => Drawing.Dimscale;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimscale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSD1</c>.</summary>
+        public bool Dimsd1
+        {
+            get => Drawing.Dimsd1;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimsd1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSD2</c>.</summary>
+        public bool Dimsd2
+        {
+            get => Drawing.Dimsd2;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimsd2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSE1</c>.</summary>
+        public bool Dimse1
+        {
+            get => Drawing.Dimse1;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimse1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSE2</c>.</summary>
+        public bool Dimse2
+        {
+            get => Drawing.Dimse2;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimse2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSHO</c>.</summary>
+        public bool Dimsho
+        {
+            get => Drawing.Dimsho;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimsho = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMSOXD</c>.</summary>
+        public bool Dimsoxd
+        {
+            get => Drawing.Dimsoxd;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimsoxd = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTAD</c>.</summary>
+        public int Dimtad
+        {
+            get => Drawing.Dimtad;
+            set
+            {
+                var stored = Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4);
+                Variable(() => Drawing.Dimtad = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTDEC</c>.</summary>
+        public int Dimtdec
+        {
+            get => Drawing.Dimtdec;
+            set
+            {
+                var stored = Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8);
+                Variable(() => Drawing.Dimtdec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTFAC</c>.</summary>
+        public double Dimtfac
+        {
+            get => Drawing.Dimtfac;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.MustBePositive);
+                Variable(() => Drawing.Dimtfac = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTFILL</c>.</summary>
+        public int Dimtfill
+        {
+            get => Drawing.Dimtfill;
+            set
+            {
+                var stored = Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2);
+                Variable(() => Drawing.Dimtfill = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTFILLCLR</c>.</summary>
+        public Color Dimtfillclr
+        {
+            get => Color.Of(Drawing.Dimtfillclr);
+            set
+            {
+                var stored = Stored.Colour(value, ErrorStatus.BadColorIndex);
+                Variable(() => Drawing.Dimtfillclr = stored.ToDxf());
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTIH</c>.</summary>
+        public bool Dimtih
+        {
+            get => Drawing.Dimtih;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtih = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTIX</c>.</summary>
+        public bool Dimtix
+        {
+            get => Drawing.Dimtix;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtix = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTM</c>.</summary>
+        public double Dimtm
+        {
+            get => Drawing.Dimtm;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtm = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTMOVE</c>.</summary>
+        public int Dimtmove
+        {
+            get => Drawing.Dimtmove;
+            set
+            {
+                var stored = Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2);
+                Variable(() => Drawing.Dimtmove = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTOFL</c>.</summary>
+        public bool Dimtofl
+        {
+            get => Drawing.Dimtofl;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtofl = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTOH</c>.</summary>
+        public bool Dimtoh
+        {
+            get => Drawing.Dimtoh;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtoh = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTOL</c>.</summary>
+        public bool Dimtol
+        {
+            get => Drawing.Dimtol;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtol = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTOLJ</c>.</summary>
+        public int Dimtolj
+        {
+            get => Drawing.Dimtolj;
+            set
+            {
+                var stored = Stored.Byte(value, 2, ErrorStatus.MustBe0to2);
+                Variable(() => Drawing.Dimtolj = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTP</c>.</summary>
+        public double Dimtp
+        {
+            get => Drawing.Dimtp;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtp = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTSZ</c>.</summary>
+        public double Dimtsz
+        {
+            get => Drawing.Dimtsz;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.Dimtsz = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTVP</c>.</summary>
+        public double Dimtvp
+        {
+            get => Drawing.Dimtvp;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtvp = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTXT</c>.</summary>
+        public double Dimtxt
+        {
+            get => Drawing.Dimtxt;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.MustBePositive);
+                Variable(() => Drawing.Dimtxt = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTXTDIRECTION</c>.</summary>
+        public bool Dimtxtdirection
+        {
+            get => Drawing.Dimtxtdirection;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimtxtdirection = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMTZIN</c>.</summary>
+        public int Dimtzin
+        {
+            get => Drawing.Dimtzin;
+            set
+            {
+                var stored = Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15);
+                Variable(() => Drawing.Dimtzin = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMUPT</c>.</summary>
+        public bool Dimupt
+        {
+            get => Drawing.Dimupt;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Dimupt = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DIMZIN</c>.</summary>
+        public int Dimzin
+        {
+            get => Drawing.Dimzin;
+            set
+            {
+                var stored = Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15);
+                Variable(() => Drawing.Dimzin = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DISPSILH</c>.</summary>
+        public bool DispSilh
+        {
+            get => Drawing.DispSilh;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.DispSilh = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>DWFFRAME</c>.</summary>
+        public int DwfFrame
+        {
+            get => Drawing.DwfFrame;
+            set
+            {
+                var stored = Stored.Byte(value, 2, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.DwfFrame = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ELEVATION</c>.</summary>
+        public double Elevation
+        {
+            get => Drawing.Elevation;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Elevation = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ENDCAPS</c>.</summary>
+        public EndCap EndCaps
+        {
+            get => (EndCap)Drawing.EndCaps;
+            set
+            {
+                var stored = Stored.Clamped(value, EndCap.Square);
+                Variable(() => Drawing.EndCaps = (DxfEndCap)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>EXTMAX</c>.</summary>
+        public Point3d Extmax
+        {
+            get => Wrapping.From(Drawing.Extmax);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Extmax = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>EXTMIN</c>.</summary>
+        public Point3d Extmin
+        {
+            get => Wrapping.From(Drawing.Extmin);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Extmin = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>FACETRES</c>.</summary>
+        public double Facetres
+        {
+            get => Drawing.Facetres;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Facetres = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>FILLETRAD</c>.</summary>
+        public double Filletrad
+        {
+            get => Drawing.Filletrad;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Filletrad = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>FILLMODE</c>.</summary>
+        public bool Fillmode
+        {
+            get => Drawing.Fillmode;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Fillmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>FINGERPRINTGUID</c>.</summary>
+        public string FingerprintGuid
+        {
+            get => Drawing.FingerprintGuid;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.FingerprintGuid = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>HALOGAP</c>.</summary>
+        public int HaloGap
+        {
+            get => Drawing.HaloGap;
+            set
+            {
+                var stored = Stored.Byte(value, 100, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.HaloGap = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>HIDETEXT</c>.</summary>
+        public int HideText
+        {
+            get => Drawing.HideText;
+            set
+            {
+                var stored = value & 1;
+                Variable(() => Drawing.HideText = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>HPINHERIT</c>.</summary>
+        public bool HpInherit
+        {
+            get => Drawing.HpInherit;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.HpInherit = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>HYPERLINKBASE</c>.</summary>
+        public string HyperlinkBase
+        {
+            get => Drawing.HyperlinkBase;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.HyperlinkBase = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INDEXCTL</c>.</summary>
+        public int Indexctl
+        {
+            get => Drawing.Indexctl;
+            set
+            {
+                var stored = Stored.Byte(value, 3, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.Indexctl = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INSBASE</c>.</summary>
+        public Point3d Insbase
+        {
+            get => Wrapping.From(Drawing.Insbase);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Insbase = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INSUNITS</c>.</summary>
+        public UnitsValue Insunits
+        {
+            get => (UnitsValue)Drawing.Insunits;
+            set
+            {
+                var stored = Stored.Known(value);
+                Variable(() => Drawing.Insunits = (DxfUnits)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INTERFERECOLOR</c>.</summary>
+        public Color Interferecolor
+        {
+            get => Color.Of(Drawing.Interferecolor);
+            set
+            {
+                var stored = Stored.Colour(value, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Interferecolor = stored.ToDxf());
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INTERSECTCOLOR</c>.</summary>
+        public int IntersectColor
+        {
+            get => Drawing.IntersectColor;
+            set
+            {
+                var stored = Stored.Range(value, 0, 257, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.IntersectColor = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>INTERSECTDISPLAY</c>.</summary>
+        public int IntersectDisplay
+        {
+            get => Drawing.IntersectDisplay;
+            set
+            {
+                var stored = Stored.Byte(value, 1, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.IntersectDisplay = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ISOLINES</c>.</summary>
+        public int Isolines
+        {
+            get => Drawing.Isolines;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Isolines = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>JOINSTYLE</c>.</summary>
+        public JoinStyle JoinStyle
+        {
+            get => (JoinStyle)Drawing.JoinStyle;
+            set
+            {
+                var stored = Stored.Clamped(value, JoinStyle.StyleFlat);
+                Variable(() => Drawing.JoinStyle = (DxfJoinStyle)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LATITUDE</c>.</summary>
+        public double Latitude
+        {
+            get => Drawing.Latitude;
+            set
+            {
+                var stored = Stored.Between(value, -90.0, 90.0, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Latitude = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LAYEREVAL</c>.</summary>
+        public int LayerEval
+        {
+            get => Drawing.LayerEval;
+            set
+            {
+                var stored = value & 0xFF;
+                Variable(() => Drawing.LayerEval = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LENSLENGTH</c>.</summary>
+        public double LensLength
+        {
+            get => Drawing.LensLength;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.LensLength = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIGHTGLYPHDISPLAY</c>.</summary>
+        public int LightGlyphDisplay
+        {
+            get => Drawing.LightGlyphDisplay;
+            set
+            {
+                var stored = Stored.Byte(value, 1, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.LightGlyphDisplay = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIGHTINGUNITS</c>.</summary>
+        public byte LightingUnits
+        {
+            get => Drawing.LightingUnits;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.LightingUnits = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIGHTSINBLOCKS</c>.</summary>
+        public bool LightsInBlocks
+        {
+            get => Drawing.LightsInBlocks;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.LightsInBlocks = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIMCHECK</c>.</summary>
+        public bool Limcheck
+        {
+            get => Drawing.Limcheck;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Limcheck = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIMMAX</c>.</summary>
+        public Point2d Limmax
+        {
+            get => Wrapping.From(Drawing.Limmax);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Limmax = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LIMMIN</c>.</summary>
+        public Point2d Limmin
+        {
+            get => Wrapping.From(Drawing.Limmin);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Limmin = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LINEWEIGHTDISPLAY</c>.</summary>
+        public bool LineWeightDisplay
+        {
+            get => Drawing.LineWeightDisplay;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.LineWeightDisplay = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTANG1</c>.</summary>
+        public double LoftAng1
+        {
+            get => Drawing.LoftAng1;
+            set
+            {
+                var stored = Stored.Between(value, 0.0, 2.0 * System.Math.PI, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.LoftAng1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTANG2</c>.</summary>
+        public double LoftAng2
+        {
+            get => Drawing.LoftAng2;
+            set
+            {
+                var stored = Stored.Between(value, 0.0, 2.0 * System.Math.PI, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.LoftAng2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTMAG1</c>.</summary>
+        public double LoftMag1
+        {
+            get => Drawing.LoftMag1;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.LoftMag1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTMAG2</c>.</summary>
+        public double LoftMag2
+        {
+            get => Drawing.LoftMag2;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.LoftMag2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTNORMALS</c>.</summary>
+        public int LoftNormals
+        {
+            get => Drawing.LoftNormals;
+            set
+            {
+                var stored = Stored.Byte(value, 6, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.LoftNormals = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LOFTPARAM</c>.</summary>
+        public int LoftParam
+        {
+            get => Drawing.LoftParam;
+            set
+            {
+                var stored = value & 0xFFFF;
+                Variable(() => Drawing.LoftParam = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LONGITUDE</c>.</summary>
+        public double Longitude
+        {
+            get => Drawing.Longitude;
+            set
+            {
+                var stored = Stored.Between(value, -180.0, 180.0, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Longitude = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LTSCALE</c>.</summary>
+        public double Ltscale
+        {
+            get => Drawing.Ltscale;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.MustBePositive);
+                Variable(() => Drawing.Ltscale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LUNITS</c>.</summary>
+        public int Lunits
+        {
+            get => Drawing.Lunits;
+            set
+            {
+                var stored = Stored.Range(value, 1, 5, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Lunits = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>LUPREC</c>.</summary>
+        public int Luprec
+        {
+            get => Drawing.Luprec;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Luprec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>MLEADERSCALE</c>.</summary>
+        public double MLeaderscale
+        {
+            get => Drawing.MLeaderscale;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+                Variable(() => Drawing.MLeaderscale = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>MAINTENANCERELEASEVERSION</c>.</summary>
+        public int MaintenanceReleaseVersion => Drawing.MaintenanceReleaseVersion;
+
+        /// <summary>Gets or sets the drawing's <c>MAXACTVP</c>.</summary>
+        public int Maxactvp
+        {
+            get => Drawing.Maxactvp;
+            set
+            {
+                var stored = Stored.Range(value, 2, 64, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Maxactvp = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>MEASUREMENT</c>.</summary>
+        public MeasurementValue Measurement
+        {
+            get => (MeasurementValue)Drawing.Measurement;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Measurement = (DxfMeasurementValue)stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>MENU</c>.</summary>
+        public string Menu => Drawing.Menu;
+
+        /// <summary>Gets or sets the drawing's <c>MIRRTEXT</c>.</summary>
+        public bool Mirrtext
+        {
+            get => Drawing.Mirrtext;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Mirrtext = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>MSLTSCALE</c>.</summary>
+        public bool MsLtScale
+        {
+            get => Drawing.MsLtScale;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.MsLtScale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>MSOLESCALE</c>.</summary>
+        public double MsOleScale
+        {
+            get => Drawing.MsOleScale;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.MsOleScale = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>NORTHDIRECTION</c>.</summary>
+        public double NorthDirection
+        {
+            get => Drawing.NorthDirection;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.NorthDirection = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>OBSCUREDCOLOR</c>.</summary>
+        public int ObscuredColor
+        {
+            get => Drawing.ObscuredColor;
+            set
+            {
+                var stored = Stored.Range(value, 0, 257, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.ObscuredColor = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>OBSCUREDLINETYPE</c>.</summary>
+        public int ObscuredLineType
+        {
+            get => Drawing.ObscuredLineType;
+            set
+            {
+                var stored = Stored.Byte(value, 11, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.ObscuredLineType = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>OLESTARTUP</c>.</summary>
+        public bool OleStartUp
+        {
+            get => Drawing.OleStartUp;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.OleStartUp = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>ORTHOMODE</c>.</summary>
+        public bool Orthomode
+        {
+            get => Drawing.Orthomode;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Orthomode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PDFFRAME</c>.</summary>
+        public int PdfFrame
+        {
+            get => Drawing.PdfFrame;
+            set
+            {
+                var stored = Stored.Byte(value, 2, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.PdfFrame = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PDMODE</c>.</summary>
+        public int Pdmode
+        {
+            get => Drawing.Pdmode;
+            set
+            {
+                var stored = Stored.PointMode(value);
+                Variable(() => Drawing.Pdmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PDSIZE</c>.</summary>
+        public double Pdsize
+        {
+            get => Drawing.Pdsize;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Pdsize = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PELEVATION</c>.</summary>
+        public double Pelevation
+        {
+            get => Drawing.Pelevation;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Pelevation = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PEXTMAX</c>.</summary>
+        public Point3d Pextmax
+        {
+            get => Wrapping.From(Drawing.Pextmax);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Pextmax = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PEXTMIN</c>.</summary>
+        public Point3d Pextmin
+        {
+            get => Wrapping.From(Drawing.Pextmin);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Pextmin = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PINSBASE</c>.</summary>
+        public Point3d Pinsbase
+        {
+            get => Wrapping.From(Drawing.Pinsbase);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Pinsbase = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLIMCHECK</c>.</summary>
+        public bool Plimcheck
+        {
+            get => Drawing.Plimcheck;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Plimcheck = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLIMMAX</c>.</summary>
+        public Point2d Plimmax
+        {
+            get => Wrapping.From(Drawing.Plimmax);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Plimmax = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLIMMIN</c>.</summary>
+        public Point2d Plimmin
+        {
+            get => Wrapping.From(Drawing.Plimmin);
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Plimmin = Wrapping.To(stored));
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLINEELLIPSE</c>.</summary>
+        public bool PlineEllipse
+        {
+            get => Drawing.PlineEllipse;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.PlineEllipse = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLINEGEN</c>.</summary>
+        public bool Plinegen
+        {
+            get => Drawing.Plinegen;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Plinegen = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PLINEWID</c>.</summary>
+        public double Plinewid
+        {
+            get => Drawing.Plinewid;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Plinewid = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>PLOTSTYLEMODE</c>.</summary>
+        public bool PlotStyleMode => Drawing.PlotStyleMode;
+
+        /// <summary>Gets or sets the drawing's <c>PROJECTNAME</c>.</summary>
+        public string ProjectName
+        {
+            get => Drawing.ProjectName;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.ProjectName = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PSOLHEIGHT</c>.</summary>
+        public double PsolHeight
+        {
+            get => Drawing.PsolHeight;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.PsolHeight = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>PSOLWIDTH</c>.</summary>
+        public double PsolWidth
+        {
+            get => Drawing.PsolWidth;
+            set
+            {
+                var stored = Stored.Positive(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.PsolWidth = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>PUCSORTHOGRAPHIC</c>.</summary>
+        public OrthographicView PucsOrthographic => (OrthographicView)Drawing.PucsOrthographic;
+
+        /// <summary>Gets the drawing's <c>PUCSORG</c>.</summary>
+        public Point3d Pucsorg => Wrapping.From(Drawing.Pucsorg);
+
+        /// <summary>Gets the drawing's <c>PUCSXDIR</c>.</summary>
+        public Vector3d Pucsxdir => Wrapping.From(Drawing.Pucsxdir);
+
+        /// <summary>Gets the drawing's <c>PUCSYDIR</c>.</summary>
+        public Vector3d Pucsydir => Wrapping.From(Drawing.Pucsydir);
+
+        /// <summary>Gets or sets the drawing's <c>QTEXTMODE</c>.</summary>
+        public bool Qtextmode
+        {
+            get => Drawing.Qtextmode;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Qtextmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>REGENMODE</c>.</summary>
+        public bool Regenmode
+        {
+            get => Drawing.Regenmode;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Regenmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SAVEPROXYGRAPHICS</c>.</summary>
+        public int Saveproxygraphics
+        {
+            get => Drawing.Saveproxygraphics;
+            set
+            {
+                var stored = Stored.Range(value, 0, 2, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.Saveproxygraphics = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SHADEDGE</c>.</summary>
+        public int Shadedge
+        {
+            get => Drawing.Shadedge;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Shadedge = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SHADEDIF</c>.</summary>
+        public int Shadedif
+        {
+            get => Drawing.Shadedif;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Shadedif = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SHADOWPLANELOCATION</c>.</summary>
+        public double ShadowPlaneLocation
+        {
+            get => Drawing.ShadowPlaneLocation;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.ShadowPlaneLocation = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SHOWHIST</c>.</summary>
+        public int ShowHist
+        {
+            get => Drawing.ShowHist;
+            set
+            {
+                var stored = Stored.Byte(value, 2, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.ShowHist = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SKETCHINC</c>.</summary>
+        public double Sketchinc
+        {
+            get => Drawing.Sketchinc;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Sketchinc = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SKPOLY</c>.</summary>
+        public bool Skpoly
+        {
+            get => Drawing.Skpoly;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Skpoly = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SOLIDHIST</c>.</summary>
+        public int SolidHist
+        {
+            get => Drawing.SolidHist;
+            set
+            {
+                var stored = Stored.Byte(value, 1, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.SolidHist = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SORTENTS</c>.</summary>
+        public int SortEnts
+        {
+            get => Drawing.SortEnts;
+            set
+            {
+                var stored = Stored.Byte(value, 127, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.SortEnts = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SPLFRAME</c>.</summary>
+        public bool Splframe
+        {
+            get => Drawing.Splframe;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Splframe = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SPLINESEGS</c>.</summary>
+        public int Splinesegs
+        {
+            get => Drawing.Splinesegs;
+            set
+            {
+                var stored = Stored.NotNought(Stored.Short(value));
+                Variable(() => Drawing.Splinesegs = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SPLINETYPE</c>.</summary>
+        public int Splinetype
+        {
+            get => Drawing.Splinetype;
+            set
+            {
+                var stored = Stored.Range(value, 5, 6, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.Splinetype = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>STEPSIZE</c>.</summary>
+        public double StepSize
+        {
+            get => Drawing.StepSize;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.StepSize = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>STEPSPERSEC</c>.</summary>
+        public double StepsPerSec
+        {
+            get => Drawing.StepsPerSec;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.StepsPerSec = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>STYLESHEET</c>.</summary>
+        public string StyleSheet
+        {
+            get => Drawing.StyleSheet;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.StyleSheet = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SURFTAB1</c>.</summary>
+        public int Surftab1
+        {
+            get => Drawing.Surftab1;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Surftab1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SURFTAB2</c>.</summary>
+        public int Surftab2
+        {
+            get => Drawing.Surftab2;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Surftab2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SURFTYPE</c>.</summary>
+        public int Surftype
+        {
+            get => Drawing.Surftype;
+            set
+            {
+                var stored = Stored.SurfaceType(value);
+                Variable(() => Drawing.Surftype = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SURFU</c>.</summary>
+        public int Surfu
+        {
+            get => Drawing.Surfu;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Surfu = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>SURFV</c>.</summary>
+        public int Surfv
+        {
+            get => Drawing.Surfv;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Surfv = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TSTACKALIGN</c>.</summary>
+        public int TStackAlign
+        {
+            get => Drawing.TStackAlign;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.TStackAlign = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>TDCREATE</c>.</summary>
+        public DateTime Tdcreate => Drawing.Tdcreate;
+
+        /// <summary>Gets the drawing's <c>TDINDWG</c>.</summary>
+        public TimeSpan Tdindwg => Drawing.Tdindwg;
+
+        /// <summary>Gets the drawing's <c>TDUCREATE</c>.</summary>
+        public DateTime Tducreate => Drawing.Tducreate;
+
+        /// <summary>Gets the drawing's <c>TDUPDATE</c>.</summary>
+        public DateTime Tdupdate => Drawing.Tdupdate;
+
+        /// <summary>Gets the drawing's <c>TDUSRTIMER</c>.</summary>
+        public TimeSpan Tdusrtimer => Drawing.Tdusrtimer;
+
+        /// <summary>Gets the drawing's <c>TDUUPDATE</c>.</summary>
+        public DateTime Tduupdate => Drawing.Tduupdate;
+
+        /// <summary>Gets or sets the drawing's <c>TEXTSIZE</c>.</summary>
+        public double Textsize
+        {
+            get => Drawing.Textsize;
+            set
+            {
+                var stored = Stored.Height(value);
+                Variable(() => Drawing.Textsize = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>THICKNESS</c>.</summary>
+        public double Thickness
+        {
+            get => Drawing.Thickness;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Thickness = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TILEMODELIGHTSYNCH</c>.</summary>
+        public int TileModeLightSynch
+        {
+            get => Drawing.TileModeLightSynch;
+            set
+            {
+                var stored = Stored.Byte(value, 1, ErrorStatus.OutOfRange);
+                Variable(() => Drawing.TileModeLightSynch = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TIMEZONE</c>.</summary>
+        public TimeZone TimeZone
+        {
+            get => (TimeZone)Drawing.TimeZone;
+            set
+            {
+                var stored = Stored.Known(value);
+                Variable(() => Drawing.TimeZone = (DxfTimeZone)stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TRACEWID</c>.</summary>
+        public double Tracewid
+        {
+            get => Drawing.Tracewid;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Tracewid = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TREEDEPTH</c>.</summary>
+        public int Treedepth
+        {
+            get => Drawing.Treedepth;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Treedepth = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>TSTACKSIZE</c>.</summary>
+        public int TstackSize
+        {
+            get => Drawing.TstackSize;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.TstackSize = stored);
+            }
+        }
+
+        /// <summary>Gets the drawing's <c>UCSORTHOGRAPHIC</c>.</summary>
+        public OrthographicView UcsOrthographic => (OrthographicView)Drawing.UcsOrthographic;
+
+        /// <summary>Gets the drawing's <c>UCSORG</c>.</summary>
+        public Point3d Ucsorg => Wrapping.From(Drawing.Ucsorg);
+
+        /// <summary>Gets the drawing's <c>UCSXDIR</c>.</summary>
+        public Vector3d Ucsxdir => Wrapping.From(Drawing.Ucsxdir);
+
+        /// <summary>Gets the drawing's <c>UCSYDIR</c>.</summary>
+        public Vector3d Ucsydir => Wrapping.From(Drawing.Ucsydir);
+
+        /// <summary>Gets or sets the drawing's <c>UNITMODE</c>.</summary>
+        public int Unitmode
+        {
+            get => Drawing.Unitmode;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Unitmode = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERI1</c>.</summary>
+        public int Useri1
+        {
+            get => Drawing.Useri1;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Useri1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERI2</c>.</summary>
+        public int Useri2
+        {
+            get => Drawing.Useri2;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Useri2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERI3</c>.</summary>
+        public int Useri3
+        {
+            get => Drawing.Useri3;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Useri3 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERI4</c>.</summary>
+        public int Useri4
+        {
+            get => Drawing.Useri4;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Useri4 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERI5</c>.</summary>
+        public int Useri5
+        {
+            get => Drawing.Useri5;
+            set
+            {
+                var stored = Stored.Short(value);
+                Variable(() => Drawing.Useri5 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERR1</c>.</summary>
+        public double Userr1
+        {
+            get => Drawing.Userr1;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Userr1 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERR2</c>.</summary>
+        public double Userr2
+        {
+            get => Drawing.Userr2;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Userr2 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERR3</c>.</summary>
+        public double Userr3
+        {
+            get => Drawing.Userr3;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Userr3 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERR4</c>.</summary>
+        public double Userr4
+        {
+            get => Drawing.Userr4;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Userr4 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USERR5</c>.</summary>
+        public double Userr5
+        {
+            get => Drawing.Userr5;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Userr5 = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>USRTIMER</c>.</summary>
+        public bool Usrtimer
+        {
+            get => Drawing.Usrtimer;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Usrtimer = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>VERSIONGUID</c>.</summary>
+        public string VersionGuid
+        {
+            get => Drawing.VersionGuid;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.VersionGuid = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>VIEWPORTSCALEDEFAULT</c>.</summary>
+        public double ViewportScaleDefault
+        {
+            get => Drawing.ViewportScaleDefault;
+            set
+            {
+                var stored = Stored.NotNegative(value, ErrorStatus.InvalidInput);
+                Variable(() => Drawing.ViewportScaleDefault = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>VISRETAIN</c>.</summary>
+        public bool Visretain
+        {
+            get => Drawing.Visretain;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Visretain = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>WORLDVIEW</c>.</summary>
+        public bool Worldview
+        {
+            get => Drawing.Worldview;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.Worldview = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>XCLIPFRAME</c>.</summary>
+        public int XclipFrame
+        {
+            get => Drawing.XclipFrame;
+            set
+            {
+                var stored = value & 3;
+                Variable(() => Drawing.XclipFrame = stored);
+            }
+        }
+
+        /// <summary>Gets or sets the drawing's <c>XREFEDITENABLED</c>.</summary>
+        public bool XrefEditEnabled
+        {
+            get => Drawing.XrefEditEnabled;
+            set
+            {
+                var stored = value;
+                Variable(() => Drawing.XrefEditEnabled = stored);
+            }
         }
     }
 }

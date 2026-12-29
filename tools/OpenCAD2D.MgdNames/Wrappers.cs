@@ -56,7 +56,10 @@ namespace OpenCAD2D.MgdNames
                 {
                     classes.Add(new Wrapper(row, new List<Row>()));
                 }
-                else if (classes.Count > 0 && (row.Kind is "ctor" or "property" or "get" or "method"))
+                else if (
+                    classes.Count > 0
+                    && (row.Kind is "ctor" or "property" or "get" or "method" or "variable" or "reading")
+                )
                 {
                     classes[^1].Members.Add(row);
                 }
@@ -99,6 +102,21 @@ namespace OpenCAD2D.MgdNames
             if (row.Summary.Length == 0 || row.Units.Length == 0 || row.Throws.Length == 0)
             {
                 return "a cell that says nothing has \"-\", and a summary has words.";
+            }
+
+            // The check of a variable is the expression of what is stored, which the compiler reads.
+            if (row.Kind == "variable" && made == "Database")
+            {
+                return Tables.IsName(row.Name) && IsPassed(row.Type) && Tables.IsName(row.Under)
+                    ? null
+                    : "a variable has a name, a type and one member under it.";
+            }
+
+            if (row.Kind == "reading" && made == "Database")
+            {
+                return Tables.IsName(row.Name) && IsPassed(row.Type) && Tables.IsName(row.Under) && row.Check == "-"
+                    ? null
+                    : "a reading has a name, a type and one member under it.";
             }
 
             if (row.Check != "-" && !Regex.IsMatch(checks, @"\bvoid " + Regex.Escape(row.Check) + @"\("))
@@ -148,6 +166,15 @@ namespace OpenCAD2D.MgdNames
             var text = new StringBuilder(Generator.Head());
             text.Append("using GeometryHelper.Dxf;\n");
             text.Append("using GeometryHelper.Geometry;\n");
+
+            if (classes.Any(c => c.Name == "Database"))
+            {
+                text.Append("using System;\n");
+                text.Append("using OpenCAD2D.Colors;\n");
+                text.Append("using OpenCAD2D.Runtime;\n");
+                text.Append("using Point2d = OpenCAD2D.Geometry.Point2d;\n");
+            }
+
             text.Append("using Point3d = OpenCAD2D.Geometry.Point3d;\n");
             text.Append("using Vector3d = OpenCAD2D.Geometry.Vector3d;\n\n");
             text.Append("namespace OpenCAD2D.").Append(space).Append("\n{\n");
@@ -166,6 +193,13 @@ namespace OpenCAD2D.MgdNames
         private static void Class(StringBuilder text, Wrapper one)
         {
             string name = one.Name;
+
+            if (name == "Database")
+            {
+                Variables(text, one);
+                return;
+            }
+
             Generator.Summary(text, "    ", one.Head.Summary);
             text.Append("    public partial class ")
                 .Append(name)
@@ -278,14 +312,45 @@ namespace OpenCAD2D.MgdNames
             text.Append("    }\n");
         }
 
+        // The variables of a drawing: the other parts of the class say what it is, and Variable writes one.
+        private static void Variables(StringBuilder text, Wrapper one)
+        {
+            text.Append("    public sealed partial class Database\n    {\n");
+
+            foreach (Row member in one.Members)
+            {
+                Generator.Summary(text, "        ", member.Summary);
+                string read = From(member.Type, "Drawing." + member.Under);
+                text.Append("        public ").Append(Shown(member.Type)).Append(' ').Append(member.Name);
+
+                if (member.Kind == "reading")
+                {
+                    text.Append(" => ").Append(read).Append(";\n\n");
+                    continue;
+                }
+
+                string stored = member.Check == "-" ? "value" : member.Check;
+                text.Append("\n        {\n            get => ").Append(read).Append(";\n");
+                text.Append("            set\n            {\n");
+                text.Append("                var stored = ").Append(stored).Append(";\n");
+                text.Append("                Variable(() => Drawing.").Append(member.Under).Append(" = ");
+                text.Append(To(member.Type, "stored")).Append(");\n            }\n        }\n\n");
+            }
+
+            text.Length--;
+            text.Append("    }\n");
+        }
+
         // A point or a vector is converted and an enum of two names cast; every other type is the same on both sides.
         private static string From(string type, string value) =>
-            type == "Point3d" || type == "Vector3d" ? "Wrapping.From(" + value + ")"
+            type == "Point3d" || type == "Vector3d" || type == "Point2d" ? "Wrapping.From(" + value + ")"
+            : type == "Color" ? "Color.Of(" + value + ")"
             : type.Contains('=') ? "(" + Shown(type) + ")" + value
             : value;
 
         private static string To(string type, string value) =>
-            type == "Point3d" || type == "Vector3d" ? "Wrapping.To(" + value + ")"
+            type == "Point3d" || type == "Vector3d" || type == "Point2d" ? "Wrapping.To(" + value + ")"
+            : type == "Color" ? value + ".ToDxf()"
             : type.Contains('=') ? "(" + type.Split('=')[1] + ")" + value
             : value;
 

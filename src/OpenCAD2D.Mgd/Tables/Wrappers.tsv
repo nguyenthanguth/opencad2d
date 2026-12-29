@@ -18,3 +18,227 @@ ctor	Solid	-	-	new DxfSolid()	-	-	Makes a solid of no size at the origin, in no 
 property	Normal	Vector3d	-	Normal	Direction	World coordinates; the corners keep their places in the plane's own coordinates and so turn with it.	Gets or sets the normal of the solid's plane.	eDegenerateGeometry for a vector of no length.
 property	Thickness	double	-	Thickness	-	Drawing units, along the normal; may be negative.	Gets or sets how far the solid is drawn out.	-
 method	GetPointAt	Point3d	short index	GetPointAt	Corner	World coordinates.	Gets a corner, 0 to 3.	eInvalidIndex outside 0 to 3.
+class	DatabaseServices.Database	RXObject	-	DxfDatabase	-	-	The variables of a drawing.	-
+variable	AllowExtendedNames	bool	-	AllowExtendedNames	-	-	Gets or sets the drawing's <c>ALLOWEXTENDEDNAMES</c>.	-
+variable	Angbase	double	-	Angbase	-	-	Gets or sets the drawing's <c>ANGBASE</c>.	-
+variable	Angdir	bool	-	Angdir	-	-	Gets or sets the drawing's <c>ANGDIR</c>.	-
+variable	AnnoAllVisible	bool	-	AnnoAllVisible	-	-	Gets or sets the drawing's <c>ANNOALLVISIBLE</c>.	-
+reading	ApproxNumObjects	int	-	ApproxNumObjects	-	-	Gets the drawing's <c>APPROXNUMOBJECTS</c>.	-
+variable	Attmode	int	-	Attmode	Stored.Short(value)	-	Gets or sets the drawing's <c>ATTMODE</c>.	-
+variable	Aunits	int	-	Aunits	Stored.Short(value)	-	Gets or sets the drawing's <c>AUNITS</c>.	-
+variable	Auprec	int	-	Auprec	Stored.Short(value)	-	Gets or sets the drawing's <c>AUPREC</c>.	-
+variable	CameraDisplay	bool	-	CameraDisplay	-	-	Gets or sets the drawing's <c>CAMERADISPLAY</c>.	-
+variable	CameraHeight	double	-	CameraHeight	-	-	Gets or sets the drawing's <c>CAMERAHEIGHT</c>.	-
+variable	Celtscale	double	-	Celtscale	Stored.Positive(value, ErrorStatus.MustBePositive)	-	Gets or sets the drawing's <c>CELTSCALE</c>.	-
+variable	Celweight	LineWeight=DxfLineWeight	-	Celweight	Stored.Weight(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>CELWEIGHT</c>.	-
+variable	Chamfera	double	-	Chamfera	-	-	Gets or sets the drawing's <c>CHAMFERA</c>.	-
+variable	Chamferb	double	-	Chamferb	-	-	Gets or sets the drawing's <c>CHAMFERB</c>.	-
+variable	Chamferc	double	-	Chamferc	-	-	Gets or sets the drawing's <c>CHAMFERC</c>.	-
+variable	Chamferd	double	-	Chamferd	-	-	Gets or sets the drawing's <c>CHAMFERD</c>.	-
+variable	Cmljust	int	-	Cmljust	Stored.Short(value)	-	Gets or sets the drawing's <c>CMLJUST</c>.	-
+variable	Cmlscale	double	-	Cmlscale	-	-	Gets or sets the drawing's <c>CMLSCALE</c>.	-
+variable	Cshadow	int	-	Cshadow	Stored.Byte(value, 3, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>CSHADOW</c>.	-
+variable	DgnFrame	int	-	DgnFrame	Stored.Byte(value, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>DGNFRAME</c>.	-
+variable	DimAssoc	int	-	DimAssoc	value & 3	-	Gets or sets the drawing's <c>DIMASSOC</c>.	-
+variable	Dimadec	int	-	Dimadec	Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)	-	Gets or sets the drawing's <c>DIMADEC</c>.	-
+variable	Dimalt	bool	-	Dimalt	-	-	Gets or sets the drawing's <c>DIMALT</c>.	-
+variable	Dimaltd	int	-	Dimaltd	Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)	-	Gets or sets the drawing's <c>DIMALTD</c>.	-
+variable	Dimaltf	double	-	Dimaltf	Stored.Positive(value, ErrorStatus.MustBePositive)	-	Gets or sets the drawing's <c>DIMALTF</c>.	-
+variable	Dimaltrnd	double	-	Dimaltrnd	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMALTRND</c>.	-
+variable	Dimalttd	int	-	Dimalttd	Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)	-	Gets or sets the drawing's <c>DIMALTTD</c>.	-
+variable	Dimalttz	int	-	Dimalttz	Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15)	-	Gets or sets the drawing's <c>DIMALTTZ</c>.	-
+variable	Dimaltu	int	-	Dimaltu	Stored.Range(value, 1, 8, ErrorStatus.MustBe1to8)	-	Gets or sets the drawing's <c>DIMALTU</c>.	-
+variable	Dimaltz	int	-	Dimaltz	Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15)	-	Gets or sets the drawing's <c>DIMALTZ</c>.	-
+variable	Dimapost	string	-	Dimapost	-	-	Gets or sets the drawing's <c>DIMAPOST</c>.	-
+variable	Dimarcsym	int	-	Dimarcsym	Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2)	-	Gets or sets the drawing's <c>DIMARCSYM</c>.	-
+variable	Dimaso	bool	-	Dimaso	-	-	Gets or sets the drawing's <c>DIMASO</c>.	-
+variable	Dimasz	double	-	Dimasz	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMASZ</c>.	-
+variable	Dimatfit	int	-	Dimatfit	Stored.Range(value, 0, 3, ErrorStatus.MustBe0to3)	-	Gets or sets the drawing's <c>DIMATFIT</c>.	-
+variable	Dimaunit	int	-	Dimaunit	Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4)	-	Gets or sets the drawing's <c>DIMAUNIT</c>.	-
+variable	Dimazin	int	-	Dimazin	Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15)	-	Gets or sets the drawing's <c>DIMAZIN</c>.	-
+variable	Dimcen	double	-	Dimcen	-	-	Gets or sets the drawing's <c>DIMCEN</c>.	-
+variable	Dimclrd	Color	-	Dimclrd	Stored.Colour(value, ErrorStatus.BadColorIndex)	-	Gets or sets the drawing's <c>DIMCLRD</c>.	-
+variable	Dimclre	Color	-	Dimclre	Stored.Colour(value, ErrorStatus.BadColorIndex)	-	Gets or sets the drawing's <c>DIMCLRE</c>.	-
+variable	Dimclrt	Color	-	Dimclrt	Stored.Colour(value, ErrorStatus.BadColorIndex)	-	Gets or sets the drawing's <c>DIMCLRT</c>.	-
+variable	Dimdec	int	-	Dimdec	Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)	-	Gets or sets the drawing's <c>DIMDEC</c>.	-
+variable	Dimdle	double	-	Dimdle	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMDLE</c>.	-
+variable	Dimdli	double	-	Dimdli	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMDLI</c>.	-
+variable	Dimdsep	char	-	Dimdsep	-	-	Gets or sets the drawing's <c>DIMDSEP</c>.	-
+variable	Dimexe	double	-	Dimexe	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMEXE</c>.	-
+variable	Dimexo	double	-	Dimexo	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMEXO</c>.	-
+variable	Dimfrac	int	-	Dimfrac	Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2)	-	Gets or sets the drawing's <c>DIMFRAC</c>.	-
+variable	Dimfxlen	double	-	Dimfxlen	-	-	Gets or sets the drawing's <c>DIMFXLEN</c>.	-
+variable	DimfxlenOn	bool	-	DimfxlenOn	-	-	Gets or sets the drawing's <c>DIMFXLENON</c>.	-
+variable	Dimgap	double	-	Dimgap	-	-	Gets or sets the drawing's <c>DIMGAP</c>.	-
+variable	Dimjogang	double	-	Dimjogang	-	-	Gets or sets the drawing's <c>DIMJOGANG</c>.	-
+variable	Dimjust	int	-	Dimjust	Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4)	-	Gets or sets the drawing's <c>DIMJUST</c>.	-
+variable	Dimlfac	double	-	Dimlfac	Stored.NotNought(value)	-	Gets or sets the drawing's <c>DIMLFAC</c>.	-
+variable	Dimlim	bool	-	Dimlim	-	-	Gets or sets the drawing's <c>DIMLIM</c>.	-
+variable	Dimlunit	int	-	Dimlunit	Stored.Range(value, 1, 6, ErrorStatus.MustBe1to6)	-	Gets or sets the drawing's <c>DIMLUNIT</c>.	-
+variable	Dimlwd	LineWeight=DxfLineWeight	-	Dimlwd	Stored.Weight(value, ErrorStatus.BadLineWeightValue)	-	Gets or sets the drawing's <c>DIMLWD</c>.	-
+variable	Dimlwe	LineWeight=DxfLineWeight	-	Dimlwe	Stored.Weight(value, ErrorStatus.BadLineWeightValue)	-	Gets or sets the drawing's <c>DIMLWE</c>.	-
+variable	Dimpost	string	-	Dimpost	-	-	Gets or sets the drawing's <c>DIMPOST</c>.	-
+variable	Dimrnd	double	-	Dimrnd	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMRND</c>.	-
+variable	Dimsah	bool	-	Dimsah	-	-	Gets or sets the drawing's <c>DIMSAH</c>.	-
+variable	Dimscale	double	-	Dimscale	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMSCALE</c>.	-
+variable	Dimsd1	bool	-	Dimsd1	-	-	Gets or sets the drawing's <c>DIMSD1</c>.	-
+variable	Dimsd2	bool	-	Dimsd2	-	-	Gets or sets the drawing's <c>DIMSD2</c>.	-
+variable	Dimse1	bool	-	Dimse1	-	-	Gets or sets the drawing's <c>DIMSE1</c>.	-
+variable	Dimse2	bool	-	Dimse2	-	-	Gets or sets the drawing's <c>DIMSE2</c>.	-
+variable	Dimsho	bool	-	Dimsho	-	-	Gets or sets the drawing's <c>DIMSHO</c>.	-
+variable	Dimsoxd	bool	-	Dimsoxd	-	-	Gets or sets the drawing's <c>DIMSOXD</c>.	-
+variable	Dimtad	int	-	Dimtad	Stored.Range(value, 0, 4, ErrorStatus.MustBe0to4)	-	Gets or sets the drawing's <c>DIMTAD</c>.	-
+variable	Dimtdec	int	-	Dimtdec	Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)	-	Gets or sets the drawing's <c>DIMTDEC</c>.	-
+variable	Dimtfac	double	-	Dimtfac	Stored.Positive(value, ErrorStatus.MustBePositive)	-	Gets or sets the drawing's <c>DIMTFAC</c>.	-
+variable	Dimtfill	int	-	Dimtfill	Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2)	-	Gets or sets the drawing's <c>DIMTFILL</c>.	-
+variable	Dimtfillclr	Color	-	Dimtfillclr	Stored.Colour(value, ErrorStatus.BadColorIndex)	-	Gets or sets the drawing's <c>DIMTFILLCLR</c>.	-
+variable	Dimtih	bool	-	Dimtih	-	-	Gets or sets the drawing's <c>DIMTIH</c>.	-
+variable	Dimtix	bool	-	Dimtix	-	-	Gets or sets the drawing's <c>DIMTIX</c>.	-
+variable	Dimtm	double	-	Dimtm	-	-	Gets or sets the drawing's <c>DIMTM</c>.	-
+variable	Dimtmove	int	-	Dimtmove	Stored.Range(value, 0, 2, ErrorStatus.MustBe0to2)	-	Gets or sets the drawing's <c>DIMTMOVE</c>.	-
+variable	Dimtofl	bool	-	Dimtofl	-	-	Gets or sets the drawing's <c>DIMTOFL</c>.	-
+variable	Dimtoh	bool	-	Dimtoh	-	-	Gets or sets the drawing's <c>DIMTOH</c>.	-
+variable	Dimtol	bool	-	Dimtol	-	-	Gets or sets the drawing's <c>DIMTOL</c>.	-
+variable	Dimtolj	int	-	Dimtolj	Stored.Byte(value, 2, ErrorStatus.MustBe0to2)	-	Gets or sets the drawing's <c>DIMTOLJ</c>.	-
+variable	Dimtp	double	-	Dimtp	-	-	Gets or sets the drawing's <c>DIMTP</c>.	-
+variable	Dimtsz	double	-	Dimtsz	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>DIMTSZ</c>.	-
+variable	Dimtvp	double	-	Dimtvp	-	-	Gets or sets the drawing's <c>DIMTVP</c>.	-
+variable	Dimtxt	double	-	Dimtxt	Stored.Positive(value, ErrorStatus.MustBePositive)	-	Gets or sets the drawing's <c>DIMTXT</c>.	-
+variable	Dimtxtdirection	bool	-	Dimtxtdirection	-	-	Gets or sets the drawing's <c>DIMTXTDIRECTION</c>.	-
+variable	Dimtzin	int	-	Dimtzin	Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15)	-	Gets or sets the drawing's <c>DIMTZIN</c>.	-
+variable	Dimupt	bool	-	Dimupt	-	-	Gets or sets the drawing's <c>DIMUPT</c>.	-
+variable	Dimzin	int	-	Dimzin	Stored.Range(value, 0, 15, ErrorStatus.MustBe1to15)	-	Gets or sets the drawing's <c>DIMZIN</c>.	-
+variable	DispSilh	bool	-	DispSilh	-	-	Gets or sets the drawing's <c>DISPSILH</c>.	-
+variable	DwfFrame	int	-	DwfFrame	Stored.Byte(value, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>DWFFRAME</c>.	-
+variable	Elevation	double	-	Elevation	-	-	Gets or sets the drawing's <c>ELEVATION</c>.	-
+variable	EndCaps	EndCap=DxfEndCap	-	EndCaps	Stored.Clamped(value, EndCap.Square)	-	Gets or sets the drawing's <c>ENDCAPS</c>.	-
+variable	Extmax	Point3d	-	Extmax	-	-	Gets or sets the drawing's <c>EXTMAX</c>.	-
+variable	Extmin	Point3d	-	Extmin	-	-	Gets or sets the drawing's <c>EXTMIN</c>.	-
+variable	Facetres	double	-	Facetres	-	-	Gets or sets the drawing's <c>FACETRES</c>.	-
+variable	Filletrad	double	-	Filletrad	-	-	Gets or sets the drawing's <c>FILLETRAD</c>.	-
+variable	Fillmode	bool	-	Fillmode	-	-	Gets or sets the drawing's <c>FILLMODE</c>.	-
+variable	FingerprintGuid	string	-	FingerprintGuid	-	-	Gets or sets the drawing's <c>FINGERPRINTGUID</c>.	-
+variable	HaloGap	int	-	HaloGap	Stored.Byte(value, 100, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>HALOGAP</c>.	-
+variable	HideText	int	-	HideText	value & 1	-	Gets or sets the drawing's <c>HIDETEXT</c>.	-
+variable	HpInherit	bool	-	HpInherit	-	-	Gets or sets the drawing's <c>HPINHERIT</c>.	-
+variable	HyperlinkBase	string	-	HyperlinkBase	-	-	Gets or sets the drawing's <c>HYPERLINKBASE</c>.	-
+variable	Indexctl	int	-	Indexctl	Stored.Byte(value, 3, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>INDEXCTL</c>.	-
+variable	Insbase	Point3d	-	Insbase	-	-	Gets or sets the drawing's <c>INSBASE</c>.	-
+variable	Insunits	UnitsValue=DxfUnits	-	Insunits	Stored.Known(value)	-	Gets or sets the drawing's <c>INSUNITS</c>.	-
+variable	Interferecolor	Color	-	Interferecolor	Stored.Colour(value, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>INTERFERECOLOR</c>.	-
+variable	IntersectColor	int	-	IntersectColor	Stored.Range(value, 0, 257, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>INTERSECTCOLOR</c>.	-
+variable	IntersectDisplay	int	-	IntersectDisplay	Stored.Byte(value, 1, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>INTERSECTDISPLAY</c>.	-
+variable	Isolines	int	-	Isolines	Stored.Short(value)	-	Gets or sets the drawing's <c>ISOLINES</c>.	-
+variable	JoinStyle	JoinStyle=DxfJoinStyle	-	JoinStyle	Stored.Clamped(value, JoinStyle.StyleFlat)	-	Gets or sets the drawing's <c>JOINSTYLE</c>.	-
+variable	Latitude	double	-	Latitude	Stored.Between(value, -90.0, 90.0, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>LATITUDE</c>.	-
+variable	LayerEval	int	-	LayerEval	value & 0xFF	-	Gets or sets the drawing's <c>LAYEREVAL</c>.	-
+variable	LensLength	double	-	LensLength	-	-	Gets or sets the drawing's <c>LENSLENGTH</c>.	-
+variable	LightGlyphDisplay	int	-	LightGlyphDisplay	Stored.Byte(value, 1, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>LIGHTGLYPHDISPLAY</c>.	-
+variable	LightingUnits	byte	-	LightingUnits	-	-	Gets or sets the drawing's <c>LIGHTINGUNITS</c>.	-
+variable	LightsInBlocks	bool	-	LightsInBlocks	-	-	Gets or sets the drawing's <c>LIGHTSINBLOCKS</c>.	-
+variable	Limcheck	bool	-	Limcheck	-	-	Gets or sets the drawing's <c>LIMCHECK</c>.	-
+variable	Limmax	Point2d	-	Limmax	-	-	Gets or sets the drawing's <c>LIMMAX</c>.	-
+variable	Limmin	Point2d	-	Limmin	-	-	Gets or sets the drawing's <c>LIMMIN</c>.	-
+variable	LineWeightDisplay	bool	-	LineWeightDisplay	-	-	Gets or sets the drawing's <c>LINEWEIGHTDISPLAY</c>.	-
+variable	LoftAng1	double	-	LoftAng1	Stored.Between(value, 0.0, 2.0 * System.Math.PI, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>LOFTANG1</c>.	-
+variable	LoftAng2	double	-	LoftAng2	Stored.Between(value, 0.0, 2.0 * System.Math.PI, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>LOFTANG2</c>.	-
+variable	LoftMag1	double	-	LoftMag1	Stored.NotNegative(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>LOFTMAG1</c>.	-
+variable	LoftMag2	double	-	LoftMag2	Stored.NotNegative(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>LOFTMAG2</c>.	-
+variable	LoftNormals	int	-	LoftNormals	Stored.Byte(value, 6, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>LOFTNORMALS</c>.	-
+variable	LoftParam	int	-	LoftParam	value & 0xFFFF	-	Gets or sets the drawing's <c>LOFTPARAM</c>.	-
+variable	Longitude	double	-	Longitude	Stored.Between(value, -180.0, 180.0, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>LONGITUDE</c>.	-
+variable	Ltscale	double	-	Ltscale	Stored.Positive(value, ErrorStatus.MustBePositive)	-	Gets or sets the drawing's <c>LTSCALE</c>.	-
+variable	Lunits	int	-	Lunits	Stored.Range(value, 1, 5, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>LUNITS</c>.	-
+variable	Luprec	int	-	Luprec	Stored.Short(value)	-	Gets or sets the drawing's <c>LUPREC</c>.	-
+variable	MLeaderscale	double	-	MLeaderscale	Stored.NotNegative(value, ErrorStatus.MustBeNonNegative)	-	Gets or sets the drawing's <c>MLEADERSCALE</c>.	-
+reading	MaintenanceReleaseVersion	int	-	MaintenanceReleaseVersion	-	-	Gets the drawing's <c>MAINTENANCERELEASEVERSION</c>.	-
+variable	Maxactvp	int	-	Maxactvp	Stored.Range(value, 2, 64, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>MAXACTVP</c>.	-
+variable	Measurement	MeasurementValue=DxfMeasurementValue	-	Measurement	-	-	Gets or sets the drawing's <c>MEASUREMENT</c>.	-
+reading	Menu	string	-	Menu	-	-	Gets the drawing's <c>MENU</c>.	-
+variable	Mirrtext	bool	-	Mirrtext	-	-	Gets or sets the drawing's <c>MIRRTEXT</c>.	-
+variable	MsLtScale	bool	-	MsLtScale	-	-	Gets or sets the drawing's <c>MSLTSCALE</c>.	-
+variable	MsOleScale	double	-	MsOleScale	-	-	Gets or sets the drawing's <c>MSOLESCALE</c>.	-
+variable	NorthDirection	double	-	NorthDirection	-	-	Gets or sets the drawing's <c>NORTHDIRECTION</c>.	-
+variable	ObscuredColor	int	-	ObscuredColor	Stored.Range(value, 0, 257, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>OBSCUREDCOLOR</c>.	-
+variable	ObscuredLineType	int	-	ObscuredLineType	Stored.Byte(value, 11, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>OBSCUREDLINETYPE</c>.	-
+variable	OleStartUp	bool	-	OleStartUp	-	-	Gets or sets the drawing's <c>OLESTARTUP</c>.	-
+variable	Orthomode	bool	-	Orthomode	-	-	Gets or sets the drawing's <c>ORTHOMODE</c>.	-
+variable	PdfFrame	int	-	PdfFrame	Stored.Byte(value, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>PDFFRAME</c>.	-
+variable	Pdmode	int	-	Pdmode	Stored.PointMode(value)	-	Gets or sets the drawing's <c>PDMODE</c>.	-
+variable	Pdsize	double	-	Pdsize	-	-	Gets or sets the drawing's <c>PDSIZE</c>.	-
+variable	Pelevation	double	-	Pelevation	-	-	Gets or sets the drawing's <c>PELEVATION</c>.	-
+variable	Pextmax	Point3d	-	Pextmax	-	-	Gets or sets the drawing's <c>PEXTMAX</c>.	-
+variable	Pextmin	Point3d	-	Pextmin	-	-	Gets or sets the drawing's <c>PEXTMIN</c>.	-
+variable	Pinsbase	Point3d	-	Pinsbase	-	-	Gets or sets the drawing's <c>PINSBASE</c>.	-
+variable	Plimcheck	bool	-	Plimcheck	-	-	Gets or sets the drawing's <c>PLIMCHECK</c>.	-
+variable	Plimmax	Point2d	-	Plimmax	-	-	Gets or sets the drawing's <c>PLIMMAX</c>.	-
+variable	Plimmin	Point2d	-	Plimmin	-	-	Gets or sets the drawing's <c>PLIMMIN</c>.	-
+variable	PlineEllipse	bool	-	PlineEllipse	-	-	Gets or sets the drawing's <c>PLINEELLIPSE</c>.	-
+variable	Plinegen	bool	-	Plinegen	-	-	Gets or sets the drawing's <c>PLINEGEN</c>.	-
+variable	Plinewid	double	-	Plinewid	-	-	Gets or sets the drawing's <c>PLINEWID</c>.	-
+reading	PlotStyleMode	bool	-	PlotStyleMode	-	-	Gets the drawing's <c>PLOTSTYLEMODE</c>.	-
+variable	ProjectName	string	-	ProjectName	-	-	Gets or sets the drawing's <c>PROJECTNAME</c>.	-
+variable	PsolHeight	double	-	PsolHeight	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLHEIGHT</c>.	-
+variable	PsolWidth	double	-	PsolWidth	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLWIDTH</c>.	-
+reading	PucsOrthographic	OrthographicView=DxfOrthographicView	-	PucsOrthographic	-	-	Gets the drawing's <c>PUCSORTHOGRAPHIC</c>.	-
+reading	Pucsorg	Point3d	-	Pucsorg	-	-	Gets the drawing's <c>PUCSORG</c>.	-
+reading	Pucsxdir	Vector3d	-	Pucsxdir	-	-	Gets the drawing's <c>PUCSXDIR</c>.	-
+reading	Pucsydir	Vector3d	-	Pucsydir	-	-	Gets the drawing's <c>PUCSYDIR</c>.	-
+variable	Qtextmode	bool	-	Qtextmode	-	-	Gets or sets the drawing's <c>QTEXTMODE</c>.	-
+variable	Regenmode	bool	-	Regenmode	-	-	Gets or sets the drawing's <c>REGENMODE</c>.	-
+variable	Saveproxygraphics	int	-	Saveproxygraphics	Stored.Range(value, 0, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>SAVEPROXYGRAPHICS</c>.	-
+variable	Shadedge	int	-	Shadedge	Stored.Short(value)	-	Gets or sets the drawing's <c>SHADEDGE</c>.	-
+variable	Shadedif	int	-	Shadedif	Stored.Short(value)	-	Gets or sets the drawing's <c>SHADEDIF</c>.	-
+variable	ShadowPlaneLocation	double	-	ShadowPlaneLocation	-	-	Gets or sets the drawing's <c>SHADOWPLANELOCATION</c>.	-
+variable	ShowHist	int	-	ShowHist	Stored.Byte(value, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>SHOWHIST</c>.	-
+variable	Sketchinc	double	-	Sketchinc	-	-	Gets or sets the drawing's <c>SKETCHINC</c>.	-
+variable	Skpoly	bool	-	Skpoly	-	-	Gets or sets the drawing's <c>SKPOLY</c>.	-
+variable	SolidHist	int	-	SolidHist	Stored.Byte(value, 1, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>SOLIDHIST</c>.	-
+variable	SortEnts	int	-	SortEnts	Stored.Byte(value, 127, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>SORTENTS</c>.	-
+variable	Splframe	bool	-	Splframe	-	-	Gets or sets the drawing's <c>SPLFRAME</c>.	-
+variable	Splinesegs	int	-	Splinesegs	Stored.NotNought(Stored.Short(value))	-	Gets or sets the drawing's <c>SPLINESEGS</c>.	-
+variable	Splinetype	int	-	Splinetype	Stored.Range(value, 5, 6, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>SPLINETYPE</c>.	-
+variable	StepSize	double	-	StepSize	-	-	Gets or sets the drawing's <c>STEPSIZE</c>.	-
+variable	StepsPerSec	double	-	StepsPerSec	-	-	Gets or sets the drawing's <c>STEPSPERSEC</c>.	-
+variable	StyleSheet	string	-	StyleSheet	-	-	Gets or sets the drawing's <c>STYLESHEET</c>.	-
+variable	Surftab1	int	-	Surftab1	Stored.Short(value)	-	Gets or sets the drawing's <c>SURFTAB1</c>.	-
+variable	Surftab2	int	-	Surftab2	Stored.Short(value)	-	Gets or sets the drawing's <c>SURFTAB2</c>.	-
+variable	Surftype	int	-	Surftype	Stored.SurfaceType(value)	-	Gets or sets the drawing's <c>SURFTYPE</c>.	-
+variable	Surfu	int	-	Surfu	Stored.Short(value)	-	Gets or sets the drawing's <c>SURFU</c>.	-
+variable	Surfv	int	-	Surfv	Stored.Short(value)	-	Gets or sets the drawing's <c>SURFV</c>.	-
+variable	TStackAlign	int	-	TStackAlign	-	-	Gets or sets the drawing's <c>TSTACKALIGN</c>.	-
+reading	Tdcreate	DateTime	-	Tdcreate	-	-	Gets the drawing's <c>TDCREATE</c>.	-
+reading	Tdindwg	TimeSpan	-	Tdindwg	-	-	Gets the drawing's <c>TDINDWG</c>.	-
+reading	Tducreate	DateTime	-	Tducreate	-	-	Gets the drawing's <c>TDUCREATE</c>.	-
+reading	Tdupdate	DateTime	-	Tdupdate	-	-	Gets the drawing's <c>TDUPDATE</c>.	-
+reading	Tdusrtimer	TimeSpan	-	Tdusrtimer	-	-	Gets the drawing's <c>TDUSRTIMER</c>.	-
+reading	Tduupdate	DateTime	-	Tduupdate	-	-	Gets the drawing's <c>TDUUPDATE</c>.	-
+variable	Textsize	double	-	Textsize	Stored.Height(value)	-	Gets or sets the drawing's <c>TEXTSIZE</c>.	-
+variable	Thickness	double	-	Thickness	-	-	Gets or sets the drawing's <c>THICKNESS</c>.	-
+variable	TileModeLightSynch	int	-	TileModeLightSynch	Stored.Byte(value, 1, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>TILEMODELIGHTSYNCH</c>.	-
+variable	TimeZone	TimeZone=DxfTimeZone	-	TimeZone	Stored.Known(value)	-	Gets or sets the drawing's <c>TIMEZONE</c>.	-
+variable	Tracewid	double	-	Tracewid	-	-	Gets or sets the drawing's <c>TRACEWID</c>.	-
+variable	Treedepth	int	-	Treedepth	Stored.Short(value)	-	Gets or sets the drawing's <c>TREEDEPTH</c>.	-
+variable	TstackSize	int	-	TstackSize	-	-	Gets or sets the drawing's <c>TSTACKSIZE</c>.	-
+reading	UcsOrthographic	OrthographicView=DxfOrthographicView	-	UcsOrthographic	-	-	Gets the drawing's <c>UCSORTHOGRAPHIC</c>.	-
+reading	Ucsorg	Point3d	-	Ucsorg	-	-	Gets the drawing's <c>UCSORG</c>.	-
+reading	Ucsxdir	Vector3d	-	Ucsxdir	-	-	Gets the drawing's <c>UCSXDIR</c>.	-
+reading	Ucsydir	Vector3d	-	Ucsydir	-	-	Gets the drawing's <c>UCSYDIR</c>.	-
+variable	Unitmode	int	-	Unitmode	Stored.Short(value)	-	Gets or sets the drawing's <c>UNITMODE</c>.	-
+variable	Useri1	int	-	Useri1	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI1</c>.	-
+variable	Useri2	int	-	Useri2	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI2</c>.	-
+variable	Useri3	int	-	Useri3	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI3</c>.	-
+variable	Useri4	int	-	Useri4	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI4</c>.	-
+variable	Useri5	int	-	Useri5	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI5</c>.	-
+variable	Userr1	double	-	Userr1	-	-	Gets or sets the drawing's <c>USERR1</c>.	-
+variable	Userr2	double	-	Userr2	-	-	Gets or sets the drawing's <c>USERR2</c>.	-
+variable	Userr3	double	-	Userr3	-	-	Gets or sets the drawing's <c>USERR3</c>.	-
+variable	Userr4	double	-	Userr4	-	-	Gets or sets the drawing's <c>USERR4</c>.	-
+variable	Userr5	double	-	Userr5	-	-	Gets or sets the drawing's <c>USERR5</c>.	-
+variable	Usrtimer	bool	-	Usrtimer	-	-	Gets or sets the drawing's <c>USRTIMER</c>.	-
+variable	VersionGuid	string	-	VersionGuid	-	-	Gets or sets the drawing's <c>VERSIONGUID</c>.	-
+variable	ViewportScaleDefault	double	-	ViewportScaleDefault	Stored.NotNegative(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>VIEWPORTSCALEDEFAULT</c>.	-
+variable	Visretain	bool	-	Visretain	-	-	Gets or sets the drawing's <c>VISRETAIN</c>.	-
+variable	Worldview	bool	-	Worldview	-	-	Gets or sets the drawing's <c>WORLDVIEW</c>.	-
+variable	XclipFrame	int	-	XclipFrame	value & 3	-	Gets or sets the drawing's <c>XCLIPFRAME</c>.	-
+variable	XrefEditEnabled	bool	-	XrefEditEnabled	-	-	Gets or sets the drawing's <c>XREFEDITENABLED</c>.	-

@@ -8,6 +8,10 @@ namespace OpenCAD2D.Runtime
         private protected RXObject()
             : base(false) { }
 
+        // An object of a tool's own to dispose of, which the shared classes and dictionaries are not.
+        private protected RXObject(bool autoDelete)
+            : base(autoDelete) { }
+
         /// <summary>Gives the class of a .NET type: <c>RXObject.GetClass(typeof(Line))</c> is AcDbLine; null for no such.</summary>
         /// <param name="type">The type.</param>
         /// <returns>The class.</returns>
@@ -16,7 +20,10 @@ namespace OpenCAD2D.Runtime
 
         /// <summary>Gives the class of the object.</summary>
         /// <returns>The class.</returns>
-        public RXClass GetRXClass() => RXClasses.Of(GetType());
+        public RXClass GetRXClass() => Kind;
+
+        // The class of the object itself, which for one of a drawing is the drawing's object's.
+        private protected virtual RXClass Kind => RXClasses.Of(GetType());
 
         /// <summary>Gives a copy; null, as AutoCAD 2021 gives for a class that has no copy.</summary>
         /// <returns>Null.</returns>

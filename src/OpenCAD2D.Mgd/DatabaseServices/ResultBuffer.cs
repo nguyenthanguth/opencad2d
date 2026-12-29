@@ -113,6 +113,9 @@ namespace OpenCAD2D.DatabaseServices
         public void Add(TypedValue value) =>
             _values.Add(new TypedValue(value.TypeCode, Convert(value.TypeCode, value.Value)));
 
+        // A value read from a drawing, kept as it is: a null id among them, which AutoCAD 2021 reads and refuses from a tool.
+        internal void AddRead(TypedValue value) => _values.Add(value);
+
         /// <summary>Adds a <see cref="TypedValue"/> given as an object; anything else throws as AutoCAD does.</summary>
         /// <param name="value">The value.</param>
         public void Add(object value) =>
