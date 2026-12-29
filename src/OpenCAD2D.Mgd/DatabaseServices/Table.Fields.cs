@@ -41,7 +41,13 @@ namespace OpenCAD2D.DatabaseServices
             {
                 Home.Changing(table);
                 Refusals.Run(() =>
-                    CadTableEditor.UpdateFields(document, table, CadFieldContexts.Demand, document.FieldVariable)
+                    CadTableEditor.UpdateFields(
+                        document,
+                        table,
+                        CadFieldContexts.Demand,
+                        document.FieldVariable,
+                        tool: true
+                    )
                 );
             });
         }
@@ -87,6 +93,56 @@ namespace OpenCAD2D.DatabaseServices
                 });
             });
             Evaluate(table);
+        }
+
+        // Puts rows or columns in or takes them out (a count below nought) and moves the references of the formulas with
+        // them, as AutoCAD 2021: =Sum(A2:A6) with row 3 taken out reads A2:A5.
+        private void Shift(Action<DxfTable> change, bool rows, int at, int count)
+        {
+            Edit(t =>
+            {
+                change(t);
+                CadTableEditor.MoveFormulas(t, rows, at, count);
+            });
+
+            if (Home == null)
+            {
+                MoveKeptCells(rows, at, count);
+            }
+
+            if (_formulas.Count > 0)
+            {
+                MoveKeptFormulas(rows, at, count);
+            }
+            else if (Home != null && Data.GetFieldCells().Count > 0)
+            {
+                Evaluate(Data);
+            }
+        }
+
+        // The same for a table in no drawing, whose formulas are still the words of their cells.
+        private void MoveKeptFormulas(bool rows, int at, int count)
+        {
+            DxfTable table = Data;
+            var moved = new List<(int Row, int Column, string Formula)>();
+
+            for (int r = 0, height = table.NumRows, width = table.NumColumns; r < height; r++)
+            {
+                for (int c = 0; c < width; c++)
+                {
+                    if (table.TextString(r, c) is { } words && _formulas.Contains(words))
+                    {
+                        moved.Add((r, c, CadTableFormula.Move(words, rows, at, count)));
+                    }
+                }
+            }
+
+            _formulas.Clear();
+
+            foreach ((int row, int column, string formula) in moved)
+            {
+                PutFormula(row, column, formula);
+            }
         }
 
         private string FormulaAt(int row, int column)
@@ -156,7 +212,11 @@ namespace OpenCAD2D.DatabaseServices
 
         // ---- The way the rows run ----
 
-        /// <summary>Gets or sets which way the rows run: NotSet downwards, LeftToRight upwards.</summary>
+        /// <summary>
+        /// Gets or sets which way the rows run: NotSet downwards, LeftToRight upwards. Set, the table stays where it is seen
+        /// and its position goes to the edge the rows now start at, as AutoCAD 2021: a table 40 high at (5, 7) turned
+        /// upwards is at (5, -33).
+        /// </summary>
         /// <exception cref="Runtime.Exception">eInvalidInput for another direction.</exception>
         public virtual FlowDirection FlowDirection
         {
@@ -164,7 +224,15 @@ namespace OpenCAD2D.DatabaseServices
             set
             {
                 DxfFlowDirection flow = Flow(value);
+                bool turned = flow != Data.FlowDirection;
+                Vector3d up = PlacedNormal.GetNormal().CrossProduct(Direction);
+                double height = Height;
                 Edit(t => t.FlowDirection = flow);
+
+                if (turned && height > 0.0)
+                {
+                    PlacedAt += up * (flow == DxfFlowDirection.BottomToTop ? -height : height);
+                }
             }
         }
 
@@ -230,13 +298,37 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="height">The height, 0 or more; 0 is no limit.</param>
         public virtual void SetBreakHeight(int index, double height) => Edit(t => t.SetBreakHeight(index, height));
 
-        /// <summary>Gets where a piece stands from the table's position; (0, 0, 0) for a table not broken.</summary>
+        /// <summary>
+        /// Gets where a piece was put from the table's position; (0, 0, 0) for a piece that stands where the breaks put it,
+        /// as AutoCAD 2021.
+        /// </summary>
         /// <param name="index">The piece, from 0.</param>
         /// <returns>The way to it.</returns>
         public virtual Vector3d GetBreakOffset(int index) =>
             Wrapping.Made(() =>
-                Data.BreakEnabled || index < 0 ? Wrapping.From(Data.GetBreakOffset(index)) : new Vector3d(0, 0, 0)
-            );
+            {
+                var none = new Vector3d(0, 0, 0);
+
+                if (index < 0)
+                {
+                    return Wrapping.From(Data.GetBreakOffset(index));
+                }
+
+                if (!Data.BreakEnabled || !Data.AllowManualPositions)
+                {
+                    return none;
+                }
+
+                try
+                {
+                    return Wrapping.From(Data.GetBreakOffset(index));
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // A piece the table does not have.
+                    return none;
+                }
+            });
 
         /// <summary>Puts a piece where it is asked for, from the table's position.</summary>
         /// <param name="index">The piece, from 1.</param>

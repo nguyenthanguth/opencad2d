@@ -253,6 +253,7 @@ namespace OpenCAD2D.DatabaseServices
                 _style = ObjectId.Null;
             }
 
+            PutKeptCells();
             PutKeptFormulas();
             _stale = true;
         }
@@ -621,7 +622,7 @@ namespace OpenCAD2D.DatabaseServices
                 return;
             }
 
-            Edit(t => t.InsertRows(row, height, rows));
+            Shift(t => t.InsertRows(row, height, rows), true, row, rows);
         }
 
         /// <summary>Puts rows in before a row, looking as another.</summary>
@@ -629,14 +630,17 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="inheritFrom">The row whose look they take.</param>
         /// <param name="numRows">How many.</param>
         public virtual void InsertRowsAndInherit(int index, int inheritFrom, int numRows) =>
-            Edit(t => t.InsertRowsAndInherit(index, inheritFrom, numRows));
+            Shift(t => t.InsertRowsAndInherit(index, inheritFrom, numRows), true, index, numRows);
 
         /// <summary>Takes rows out; those past the end are none, and all of them are not taken.</summary>
         /// <param name="row">The first.</param>
         /// <param name="rows">How many.</param>
         /// <exception cref="Runtime.Exception">eInvalidInput for no such row, no count, or every row.</exception>
-        public virtual void DeleteRows(int row, int rows) =>
-            Edit(t => t.DeleteRows(row, row >= 0 && row < t.NumRows ? Math.Min(rows, t.NumRows - row) : rows));
+        public virtual void DeleteRows(int row, int rows)
+        {
+            int taken = row >= 0 && row < RowCount ? Math.Min(rows, RowCount - row) : rows;
+            Shift(t => t.DeleteRows(row, taken), true, row, -taken);
+        }
 
         /// <summary>Puts columns in before a column; past the last column nothing is done.</summary>
         /// <param name="col">The column, or <c>NumColumns</c> to add at the end.</param>
@@ -650,7 +654,7 @@ namespace OpenCAD2D.DatabaseServices
                 return;
             }
 
-            Edit(t => t.InsertColumns(col, width, columns));
+            Shift(t => t.InsertColumns(col, width, columns), false, col, columns);
         }
 
         /// <summary>Puts columns in before a column, looking as another.</summary>
@@ -658,15 +662,16 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="inheritFrom">The column whose look and width they take.</param>
         /// <param name="numCols">How many.</param>
         public virtual void InsertColumnsAndInherit(int col, int inheritFrom, int numCols) =>
-            Edit(t => t.InsertColumnsAndInherit(col, inheritFrom, numCols));
+            Shift(t => t.InsertColumnsAndInherit(col, inheritFrom, numCols), false, col, numCols);
 
         /// <summary>Takes columns out; those past the end are none, and all of them are not taken.</summary>
         /// <param name="col">The first.</param>
         /// <param name="columns">How many.</param>
-        public virtual void DeleteColumns(int col, int columns) =>
-            Edit(t =>
-                t.DeleteColumns(col, col >= 0 && col < t.NumColumns ? Math.Min(columns, t.NumColumns - col) : columns)
-            );
+        public virtual void DeleteColumns(int col, int columns)
+        {
+            int taken = col >= 0 && col < ColumnCount ? Math.Min(columns, ColumnCount - col) : columns;
+            Shift(t => t.DeleteColumns(col, taken), false, col, -taken);
+        }
 
         /// <summary>Whether rows may be put in before a row.</summary>
         /// <param name="index">The row.</param>

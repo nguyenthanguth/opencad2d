@@ -519,10 +519,14 @@ namespace OpenCAD2D.DatabaseServices
         public void UpdateDataLink(UpdateDirection dir, UpdateOption option) => ParentTable.Download(Row, Column, dir);
 
         /// <summary>Takes the value out of the cell.</summary>
-        public void ResetValue() => Write((t, r, c) => t.ResetValue(r, c));
+        public void ResetValue()
+        {
+            Write((t, r, c) => t.ResetValue(r, c));
+            ParentTable.ForgetKept(TopRow, LeftColumn, BottomRow, RightColumn);
+        }
 
         /// <summary>Gets what kind of cell it is.</summary>
-        public TableCellType CellType => (TableCellType)(int)ParentTable.Data.CellType(Row, Column);
+        public TableCellType CellType => ParentTable.CellTypeOf(Row, Column);
 
         /// <summary>Gets what the cell holds: a block, or a value.</summary>
         public CellContentTypes ContentTypes =>

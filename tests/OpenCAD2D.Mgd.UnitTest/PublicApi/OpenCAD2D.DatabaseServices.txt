@@ -3846,6 +3846,7 @@ public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.Block
     [Obsolete] public virtual OpenCAD2D.DatabaseServices.LineWeight GetGridLineWeight(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType)
     [Obsolete] public virtual OpenCAD2D.DatabaseServices.Visibility GetGridVisibility(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType)
     [Obsolete] public virtual bool GetIsAutoScale(int row, int column, int contentIndex)
+    [Obsolete] public virtual double GetMargin(int row, int column, OpenCAD2D.DatabaseServices.CellMargins margin)
     [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellRange GetMergeRange(int row, int column)
     [Obsolete] public virtual int GetNumberOfContents(int row, int column)
     [Obsolete] public virtual double GetRotation(int row, int column, int contentIndex)
@@ -3858,6 +3859,7 @@ public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.Block
     [Obsolete] public virtual bool HasFormula(int row, int column, int contentIndex)
     public virtual double Height { get; set; }
     public virtual OpenCAD2D.DatabaseServices.TableHitTestInfo HitTest(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d viewVector)
+    [Obsolete] public virtual double HorizontalCellMargin { get; set; }
     public virtual void InsertColumns(int col, double width, int columns)
     public virtual void InsertColumnsAndInherit(int col, int inheritFrom, int numCols)
     public virtual void InsertRows(int row, double height, int rows)
@@ -3868,8 +3870,10 @@ public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.Block
     [Obsolete] public virtual bool IsContentEditable(int row, int column)
     [Obsolete] public virtual bool IsEmpty(int row, int column)
     [Obsolete] public virtual bool IsFormatEditable(int row, int column)
+    [Obsolete] public virtual bool IsHeaderSuppressed { get; set; }
     [Obsolete] public virtual bool IsLinked(int row, int column)
     [Obsolete] public bool IsMergedCell(int row, int col, out OpenCAD2D.DatabaseServices.CellRange range)
+    [Obsolete] public virtual bool IsTitleSuppressed { get; set; }
     public virtual void MergeCells(OpenCAD2D.DatabaseServices.CellRange range)
     [Obsolete] public virtual double MinimumColumnWidth(int col)
     [Obsolete] public virtual double MinimumRowHeight(int row)
@@ -3921,6 +3925,7 @@ public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.Block
     [Obsolete] public virtual void SetGridLineWeight(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.LineWeight lineWeight)
     [Obsolete] public virtual void SetGridVisibility(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.Visibility visibility)
     [Obsolete] public virtual void SetIsAutoScale(int row, int column, int contentIndex, bool autoFit)
+    [Obsolete] public virtual void SetMargin(int row, int column, OpenCAD2D.DatabaseServices.CellMargins margin, double value)
     [Obsolete] public virtual void SetRotation(int row, int column, int contentIndex, double angle)
     [Obsolete] public virtual void SetRowHeight(int row, double height)
     public virtual void SetRowHeight(double height)
@@ -3958,6 +3963,7 @@ public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.Block
     [Obsolete] public virtual void UpdateDataLink(int row, int column, OpenCAD2D.DatabaseServices.UpdateDirection dir, OpenCAD2D.DatabaseServices.UpdateOption option)
     public virtual void UpdateDataLink(OpenCAD2D.DatabaseServices.UpdateDirection dir, OpenCAD2D.DatabaseServices.UpdateOption option)
     [Obsolete] public virtual object Value(int row, int col)
+    [Obsolete] public virtual double VerticalCellMargin { get; set; }
     public virtual double Width { get; set; }
 public enum OpenCAD2D.DatabaseServices.TableBreakFlowDirection : int
     Right = 1
@@ -4064,6 +4070,7 @@ public class OpenCAD2D.DatabaseServices.TableStyle : OpenCAD2D.DatabaseServices.
     public virtual void SetGridColor(OpenCAD2D.Colors.Color color, int gridLineTypes, int rowTypes)
     public virtual void SetGridLineWeight(OpenCAD2D.DatabaseServices.LineWeight lineWeight, int gridLineTypes, int rowTypes)
     public virtual void SetGridVisibility(bool visible, int gridLineTypes, int rowTypes)
+    public virtual void SetMargin(OpenCAD2D.DatabaseServices.CellMargins cellMargin, double margin, string styleName)
     public virtual void SetTextHeight(double height, int rowTypes)
     public void SetTextHeight(double value, string cellStyle)
     public virtual void SetTextStyle(OpenCAD2D.DatabaseServices.ObjectId id, int rowTypes)

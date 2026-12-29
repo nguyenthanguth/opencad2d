@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd has tables as AutoCAD's: `Table`, its cells, rows, columns and borders, `TableStyle`, formulas and fields,
+breaks, the way the rows run, and data links. A table not yet appended takes blocks in its cells. Formulas follow rows and
+columns put in or taken out, and one over decimal numbers shows `21.0000`, as AutoCAD 2021. 2,000 rows by 8 columns are filled
+and drawn in 2.6 s.
+
+**CHANGED.** `Sum`, `Average` and `Count` in the formulas of tables pass over cells of words, as AutoCAD 2021; they gave
+`#####`.
+
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

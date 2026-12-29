@@ -23,6 +23,9 @@ namespace OpenCAD2D
         private int _depth;
         private bool _real;
 
+        // Says whether a cell's number is a real one though it may be whole, such as 20.0; null where only the value says.
+        private Func<int, int, bool> _realCell;
+
         private CadFieldFormula(
             string text,
             Func<int, int, double?> cell = null,
@@ -54,10 +57,11 @@ namespace OpenCAD2D
             int rows,
             int columns,
             out double value,
-            out bool isWhole
+            out bool isWhole,
+            Func<int, int, bool> real = null
         )
         {
-            var reader = new CadFieldFormula(formula, cell, holds, rows, columns);
+            var reader = new CadFieldFormula(formula, cell, holds, rows, columns) { _realCell = real };
 
             try
             {
@@ -257,7 +261,7 @@ namespace OpenCAD2D
                             return 0.0;
                         }
 
-                        if (Math.Abs(cellValue.Value - Math.Round(cellValue.Value)) > 1E-9)
+                        if (Math.Abs(cellValue.Value - Math.Round(cellValue.Value)) > 1E-9 || IsReal(row, column))
                         {
                             _real = true;
                         }
@@ -356,6 +360,7 @@ namespace OpenCAD2D
             double sum = 0.0;
             int count = 0;
             bool any = false;
+            bool words = false;
 
             do
             {
@@ -409,7 +414,10 @@ namespace OpenCAD2D
 
                         if (number.HasValue)
                         {
-                            if (name != "count" && Math.Abs(number.Value - Math.Round(number.Value)) > 1E-9)
+                            if (
+                                name != "count"
+                                && (Math.Abs(number.Value - Math.Round(number.Value)) > 1E-9 || IsReal(r, c))
+                            )
                             {
                                 _real = true;
                             }
@@ -418,9 +426,9 @@ namespace OpenCAD2D
                             count++;
                             any = true;
                         }
-                        else if (_holds(r, c) && name != "count")
+                        else
                         {
-                            throw new FormatException("A formula reads words that are no number.");
+                            words |= _holds(r, c);
                         }
                     }
                 }
@@ -443,16 +451,23 @@ namespace OpenCAD2D
 
                     double mean = sum / count;
 
-                    if (Math.Abs(mean - Math.Round(mean)) > 1E-9)
+                    // AutoCAD 2021's average is a real number whatever it reads.
+                    if (_realCell != null || Math.Abs(mean - Math.Round(mean)) > 1E-9)
                     {
                         _real = true;
                     }
 
                     return mean;
                 default:
-                    return sum;
+                    // AutoCAD 2021 takes a sum of no number for an error, which a tool's formula is told; a formula of
+                    // the app's own over cells that are all empty stays 0.
+                    return any || !words && _realCell == null
+                        ? sum
+                        : throw new FormatException("A formula adds up no number.");
             }
         }
+
+        private bool IsReal(int row, int column) => _realCell != null && _realCell(row, column);
 
         private static double Function(string name, double x)
         {

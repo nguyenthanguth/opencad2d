@@ -133,7 +133,9 @@ namespace OpenCAD2D.DatabaseServices
                         int cells = CadFields.FieldCellCount(table);
                         Changing(table);
 
-                        if (CadTableEditor.UpdateFields(document, table, reason, document.FieldVariable) > 0)
+                        if (
+                            CadTableEditor.UpdateFields(document, table, reason, document.FieldVariable, tool: true) > 0
+                        )
                         {
                             CadTableEditor.Redraw(table, document);
                         }

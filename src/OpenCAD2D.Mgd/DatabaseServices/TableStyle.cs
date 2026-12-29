@@ -350,13 +350,27 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The margin; 0 for a name of no cell style, as AutoCAD 2021.</returns>
         public virtual double Margin(CellMargins cellMargin, string styleName)
         {
-            if (!Has(styleName))
-            {
-                return 0.0;
-            }
-
-            return cellMargin is CellMargins.Left or CellMargins.Right ? HorizontalCellMargin : VerticalCellMargin;
+            var side = (DxfCellMargins)((int)cellMargin & -(int)cellMargin);
+            return side != 0 && Has(styleName) ? Read(t => t.Margin(side, LibraryName(RowOf(styleName)))) : 0.0;
         }
+
+        /// <summary>Sets margins of a cell style; the left and top of the data's are the style's own margins too.</summary>
+        /// <param name="cellMargin">The sides.</param>
+        /// <param name="margin">The margin, 0 or more.</param>
+        /// <param name="styleName">_TITLE, _HEADER or _DATA.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eKeyNotFound for a name of no cell style, eInvalidInput for a margin below 0 or a style in no drawing.
+        /// </exception>
+        public virtual void SetMargin(CellMargins cellMargin, double margin, string styleName)
+        {
+            DxfRowType kind = Written(styleName);
+            Edit(t => t.SetMargin((DxfCellMargins)(int)cellMargin, margin, LibraryName(kind)));
+        }
+
+        private static string LibraryName(DxfRowType kind) =>
+            kind == DxfRowType.TitleRow ? "Title"
+            : kind == DxfRowType.HeaderRow ? "Header"
+            : "Data";
 
         /// <summary>Gets the type of the data of the rows of a kind.</summary>
         /// <param name="rowType">The kind.</param>

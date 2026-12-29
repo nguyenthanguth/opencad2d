@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Colors;
@@ -114,7 +115,7 @@ namespace OpenCAD2D.DatabaseServices
         // ---- What a cell holds ----
 
         internal string WordsOf(int row, int column) =>
-            In(row, column) ? Data.TextString(row, column) ?? string.Empty : string.Empty;
+            In(row, column) && Kept(row, column) == null ? Data.TextString(row, column) ?? string.Empty : string.Empty;
 
         internal string WordsOf(int row, int column, FormatOption option)
         {
@@ -186,6 +187,7 @@ namespace OpenCAD2D.DatabaseServices
             PutContent(row, column, t =>
                 OverBlock(t, row, column, () => t.SetTextString(row, column, words ?? string.Empty))
             );
+            ForgetKept(row, column, row, column);
         }
 
         internal object ValueOf(int row, int column)
@@ -214,16 +216,43 @@ namespace OpenCAD2D.DatabaseServices
                 _ => value,
             };
             PutContent(row, column, t => OverBlock(t, row, column, () => t.SetValue(row, column, kept)));
+            ForgetKept(row, column, row, column);
         }
 
         internal ObjectId BlockOf(int row, int column)
         {
+            if (Kept(row, column) is { } waiting)
+            {
+                return waiting.Block;
+            }
+
             DxfBlockTableRecord block = In(row, column) ? Data.GetBlockTableRecord(row, column) : null;
             return block == null || Home == null ? ObjectId.Null : Home.IdOf(block);
         }
 
+        internal TableCellType CellTypeOf(int row, int column) =>
+            Kept(row, column) != null ? TableCellType.BlockCell : (TableCellType)(int)Data.CellType(row, column);
+
         internal void PutBlock(int row, int column, ObjectId blockId, bool autoFit)
         {
+            if (Home == null)
+            {
+                RequireWrite();
+
+                if (
+                    !In(row, column)
+                    || blockId.IsNull
+                    || blockId.Database.Find(blockId.Number) is not DxfBlockTableRecord
+                )
+                {
+                    throw new Exception(ErrorStatus.InvalidInput);
+                }
+
+                PutContent(row, column, t => t.ResetValue(row, column));
+                _blocks[(row, column)] = new KeptBlock { Block = blockId, AutoFit = autoFit };
+                return;
+            }
+
             // No id takes no block away: AutoCAD 2021 refuses it.
             DxfBlockTableRecord block = Wrapping.Record<DxfBlockTableRecord>(blockId, Home)
                 ?? throw new Exception(ErrorStatus.InvalidInput);
@@ -233,14 +262,38 @@ namespace OpenCAD2D.DatabaseServices
         private DxfAttributeDefinition Definition(ObjectId id) =>
             Wrapping.Record<DxfAttributeDefinition>(id, Home) ?? throw new Exception(ErrorStatus.NullObjectId);
 
+        // The block kept for a cell and a definition of it; refused where the block has no such definition.
+        private DxfAttributeDefinition KeptDefinition(KeptBlock kept, ObjectId id) =>
+            !id.IsNull
+            && kept.Block.Database.Find(kept.Block.Number) is DxfBlockTableRecord block
+            && id.Database.Find(id.Number) is DxfAttributeDefinition definition
+            && block.Any(e => ReferenceEquals(e, definition))
+                ? definition
+                : throw new Exception(ErrorStatus.InvalidInput);
+
         internal string AttributeOf(int row, int column, ObjectId definitionId)
         {
+            if (Kept(row, column) is { } kept)
+            {
+                DxfAttributeDefinition of = KeptDefinition(kept, definitionId);
+                int at = kept.Attributes.FindLastIndex(a => a.Definition == definitionId);
+                return at < 0 ? DefaultOf(of) : kept.Attributes[at].Value;
+            }
+
             DxfAttributeDefinition definition = Definition(definitionId);
             return Wrapping.Made(() => Data.GetBlockAttributeValue(row, column, definition)) ?? string.Empty;
         }
 
         internal void PutAttribute(int row, int column, ObjectId definitionId, string value)
         {
+            if (Kept(row, column) is { } kept)
+            {
+                RequireWrite();
+                KeptDefinition(kept, definitionId);
+                kept.Attributes.Add((definitionId, value ?? string.Empty));
+                return;
+            }
+
             DxfAttributeDefinition definition = Definition(definitionId);
             PutContent(row, column, t => t.SetBlockAttributeValue(row, column, definition, value ?? string.Empty));
         }
