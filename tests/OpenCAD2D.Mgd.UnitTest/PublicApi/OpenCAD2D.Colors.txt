@@ -1,0 +1,168 @@
+public sealed class OpenCAD2D.Colors.Color : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IComparable, System.IDisposable
+    public byte Blue { get; }
+    public string BookName { get; }
+    public object Clone()
+    public Color()
+    public short ColorIndex { get; }
+    public OpenCAD2D.Colors.ColorMethod ColorMethod { get; }
+    public string ColorName { get; }
+    public string ColorNameForDisplay { get; }
+    public System.Drawing.Color ColorValue { get; }
+    public int CompareTo(object obj)
+    public string Description { get; }
+    public string DictionaryKey { get; }
+    public int DictionaryKeyLength { get; }
+    public OpenCAD2D.Colors.EntityColor EntityColor { get; }
+    public virtual bool Equals(object obj)
+    public string Explanation { get; }
+    public static OpenCAD2D.Colors.Color FromColor(System.Drawing.Color value)
+    public static OpenCAD2D.Colors.Color FromColor(System.Windows.Media.Color value)
+    public static OpenCAD2D.Colors.Color FromColorIndex(OpenCAD2D.Colors.ColorMethod colorMethod, short colorIndex)
+    public static OpenCAD2D.Colors.Color FromDictionaryName(string name)
+    public static OpenCAD2D.Colors.Color FromEntityColor(OpenCAD2D.Colors.EntityColor eclr)
+    public static OpenCAD2D.Colors.Color FromNames(string colorName, string bookName)
+    public static OpenCAD2D.Colors.Color FromRgb(byte red, byte green, byte blue)
+    public virtual int GetHashCode()
+    public byte Green { get; }
+    public bool HasBookName { get; }
+    public bool HasColorName { get; }
+    public bool IsByAci { get; }
+    public bool IsByBlock { get; }
+    public bool IsByColor { get; }
+    public bool IsByLayer { get; }
+    public bool IsByPen { get; }
+    public bool IsForeground { get; }
+    public bool IsNone { get; }
+    public short PenIndex { get; }
+    public byte Red { get; }
+    public string ToString(System.IFormatProvider provider)
+    public virtual string ToString()
+    public static bool op_Equality(OpenCAD2D.Colors.Color a, OpenCAD2D.Colors.Color b)
+    public static int op_GreaterThan(OpenCAD2D.Colors.Color a, OpenCAD2D.Colors.Color b)
+    public static bool op_Inequality(OpenCAD2D.Colors.Color a, OpenCAD2D.Colors.Color b)
+    public static int op_LessThan(OpenCAD2D.Colors.Color a, OpenCAD2D.Colors.Color b)
+public class OpenCAD2D.Colors.ColorConverter : System.ComponentModel.TypeConverter
+    public virtual bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext context, System.Type sourceType)
+    public ColorConverter()
+    public virtual object ConvertFrom(System.ComponentModel.ITypeDescriptorContext context, System.Globalization.CultureInfo culture, object value)
+    public virtual object ConvertTo(System.ComponentModel.ITypeDescriptorContext context, System.Globalization.CultureInfo culture, object value, System.Type destinationType)
+public enum OpenCAD2D.Colors.ColorMethod : int
+    None = 200
+    ByLayer = 192
+    ByBlock = 193
+    ByColor = 194
+    ByAci = 195
+    ByPen = 196
+    Foreground = 197
+    LayerOff = 198
+    LayerFrozen = 199
+public readonly struct OpenCAD2D.Colors.EntityColor
+    public byte Blue { get; }
+    public short ColorIndex { get; }
+    public OpenCAD2D.Colors.ColorMethod ColorMethod { get; }
+    public EntityColor(OpenCAD2D.Colors.ColorMethod value)
+    public EntityColor(OpenCAD2D.Colors.ColorMethod value, int index)
+    public EntityColor(byte red, byte green, byte blue)
+    public EntityColor(int trueColor)
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public byte Green { get; }
+    public bool IsByAci { get; }
+    public bool IsByBlock { get; }
+    public bool IsByColor { get; }
+    public bool IsByLayer { get; }
+    public bool IsByPen { get; }
+    public bool IsForeground { get; }
+    public bool IsLayerFrozen { get; }
+    public bool IsLayerFrozenOrOff { get; }
+    public bool IsLayerOff { get; }
+    public bool IsNone { get; }
+    public int LayerIndex { get; }
+    public static byte LookUpAci(byte red, byte green, byte blue)
+    public static int LookUpRgb(byte colorIndex)
+    public short PenIndex { get; }
+    public byte Red { get; }
+    public int TrueColor { get; }
+    public static bool op_Equality(OpenCAD2D.Colors.EntityColor a, OpenCAD2D.Colors.EntityColor b)
+    public static bool op_Inequality(OpenCAD2D.Colors.EntityColor a, OpenCAD2D.Colors.EntityColor b)
+[DefaultMember("Item")]
+public class OpenCAD2D.Colors.EntityColorCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public virtual int Add(OpenCAD2D.Colors.EntityColor value)
+    public virtual void AddRange(OpenCAD2D.Colors.EntityColor[] range)
+    public virtual int Capacity { get; set; }
+    public virtual void Clear()
+    public virtual bool Contains(OpenCAD2D.Colors.EntityColor value)
+    public virtual void CopyTo(OpenCAD2D.Colors.EntityColor[] array, int index)
+    public virtual int Count { get; }
+    public const int DefaultSize = 10
+    public EntityColorCollection()
+    public EntityColorCollection(OpenCAD2D.Colors.EntityColor[] values)
+    public EntityColorCollection(int capacity)
+    public virtual OpenCAD2D.Colors.EntityColorCollectionEnumerator GetEnumerator()
+    public virtual int IndexOf(OpenCAD2D.Colors.EntityColor value)
+    public virtual void Insert(int index, OpenCAD2D.Colors.EntityColor value)
+    public virtual bool IsFixedSize { get; }
+    public virtual bool IsReadOnly { get; }
+    public virtual bool IsSynchronized { get; }
+    public virtual OpenCAD2D.Colors.EntityColor this[int index] { get; set; }
+    public virtual void Remove(OpenCAD2D.Colors.EntityColor value)
+    public virtual void RemoveAt(int index)
+    public virtual object SyncRoot { get; }
+    public virtual OpenCAD2D.Colors.EntityColor[] ToArray()
+    public virtual void TrimToSize()
+public sealed class OpenCAD2D.Colors.EntityColorCollectionEnumerator : System.Collections.IEnumerator
+    public OpenCAD2D.Colors.EntityColor Current { get; }
+    public EntityColorCollectionEnumerator(OpenCAD2D.Colors.EntityColorCollection col)
+    public bool MoveNext()
+    public void Reset()
+public readonly struct OpenCAD2D.Colors.Transparency
+    public byte Alpha { get; }
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public bool IsByAlpha { get; }
+    public bool IsByBlock { get; }
+    public bool IsByLayer { get; }
+    public bool IsClear { get; }
+    public bool IsInvalid { get; }
+    public bool IsSolid { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public Transparency(OpenCAD2D.Colors.TransparencyMethod method)
+    public Transparency(byte alpha)
+    public static bool op_Equality(OpenCAD2D.Colors.Transparency a, OpenCAD2D.Colors.Transparency b)
+    public static bool op_Inequality(OpenCAD2D.Colors.Transparency a, OpenCAD2D.Colors.Transparency b)
+[DefaultMember("Item")]
+public class OpenCAD2D.Colors.TransparencyCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public virtual int Add(OpenCAD2D.Colors.Transparency value)
+    public virtual void AddRange(OpenCAD2D.Colors.Transparency[] range)
+    public virtual int Capacity { get; set; }
+    public virtual void Clear()
+    public virtual bool Contains(OpenCAD2D.Colors.Transparency value)
+    public virtual void CopyTo(OpenCAD2D.Colors.Transparency[] array, int index)
+    public virtual int Count { get; }
+    public const int DefaultSize = 10
+    public virtual OpenCAD2D.Colors.TransparencyCollectionEnumerator GetEnumerator()
+    public virtual int IndexOf(OpenCAD2D.Colors.Transparency value)
+    public virtual void Insert(int index, OpenCAD2D.Colors.Transparency value)
+    public virtual bool IsFixedSize { get; }
+    public virtual bool IsReadOnly { get; }
+    public virtual bool IsSynchronized { get; }
+    public virtual OpenCAD2D.Colors.Transparency this[int index] { get; set; }
+    public virtual void Remove(OpenCAD2D.Colors.Transparency value)
+    public virtual void RemoveAt(int index)
+    public virtual object SyncRoot { get; }
+    public virtual OpenCAD2D.Colors.Transparency[] ToArray()
+    public TransparencyCollection()
+    public TransparencyCollection(OpenCAD2D.Colors.Transparency[] values)
+    public TransparencyCollection(int capacity)
+    public virtual void TrimToSize()
+public sealed class OpenCAD2D.Colors.TransparencyCollectionEnumerator : System.Collections.IEnumerator
+    public OpenCAD2D.Colors.Transparency Current { get; }
+    public bool MoveNext()
+    public void Reset()
+    public TransparencyCollectionEnumerator(OpenCAD2D.Colors.TransparencyCollection col)
+public enum OpenCAD2D.Colors.TransparencyMethod : int
+    ByLayer = 0
+    ByBlock = 1
+    ByAlpha = 2
+    ErrorValue = 3

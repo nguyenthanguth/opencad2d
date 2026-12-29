@@ -1230,7 +1230,7 @@ namespace OpenCAD2D
 
                 string file = DrawingFileWithDefault(typed);
 
-                if (TryFullPath(file, out string full) && File.Exists(full))
+                if (TryFullPath(file, out string full) && FileThere(c, full))
                 {
                     request.FileName = full;
                     request.Source = null;
@@ -1733,6 +1733,8 @@ namespace OpenCAD2D
             c.Session.RaiseInsertBegins(whole, file);
             c.Session.RaiseDeepCloneBegins(null);
             c.Session.RaiseInsertOther();
+            // Esc stops it until the drawing is being written, and the edit is taken back.
+            using CadProgressMeter meter = c.LongWork("Inserting objects");
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -1759,13 +1761,13 @@ namespace OpenCAD2D
                     if (redefine)
                     {
                         DxfBlockTableRecord from = ofFile ? null : other.BlockTable[block];
-                        Redefine(s.Database.BlockTable[whole], other, from);
+                        Redefine(s.Database.BlockTable[whole], other, from, InsertShare);
                         leftOut = (from ?? other.ModelSpace).Any() ? s.Database.CopyWarnings : Array.Empty<string>();
                         s.Database.DropUnreadOf(s.Database.BlockTable[whole]);
                     }
                     else if (ofFile)
                     {
-                        s.Database.Insert(whole, other, true);
+                        s.Database.Insert(whole, other, true, meter.Part(0.0, InsertShare), meter.Token);
                         leftOut = s.Database.CopyWarnings;
                     }
                     else
@@ -1774,7 +1776,12 @@ namespace OpenCAD2D
                         // AutoCAD's deep clone does; the copy itself is taken out again, the block staying.
                         var carrier = new DxfBlockReference(GeoPoint3.Origin, other.BlockTable[block]);
                         other.ModelSpace.AppendEntity(carrier);
-                        IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(new[] { carrier }, space.Block);
+                        IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(
+                            new[] { carrier },
+                            space.Block,
+                            meter.Part(0.0, InsertShare),
+                            meter.Token
+                        );
                         leftOut = s.Database.CopyWarnings;
 
                         foreach (DxfEntity copy in copies)
@@ -1789,6 +1796,11 @@ namespace OpenCAD2D
 
             c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
             c.Session.RaiseInsertEnds(whole, file, result.Succeeded);
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             if (result.Succeeded)
             {
@@ -1846,7 +1858,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string FindDrawingFile(CadCommandContext c, string file)
         {
-            if (TryFullPath(file, out string given) && File.Exists(given))
+            if (TryFullPath(file, out string given) && FileThere(c, given))
             {
                 return given;
             }
@@ -1865,7 +1877,7 @@ namespace OpenCAD2D
 
             try
             {
-                return TryFullPath(Path.Combine(folder, file), out string beside) && File.Exists(beside)
+                return TryFullPath(Path.Combine(folder, file), out string beside) && FileThere(c, beside)
                     ? beside
                     : null;
             }
@@ -1962,12 +1974,22 @@ namespace OpenCAD2D
             }
         }
 
+        // How far the meters of INSERT of a drawing and of WBLOCK get as the objects are copied: the rest of INSERT makes the
+        // edit's follow-ups, the rest of WBLOCK writes the file.
+        private const double InsertShare = 0.9;
+        private const double WriteShare = 0.5;
+
         /// <summary>
         /// Defines a block of the drawing again from another drawing's block, or from its model space where none is given: the
         /// old entities erased, the other's copied in with what they bring, its base point (the other's $INSBASE for a whole
         /// drawing) and unit taken. A block the copies bring that the drawing has already stays the drawing's own.
         /// </summary>
-        internal static void Redefine(DxfBlockTableRecord record, DxfDatabase other, DxfBlockTableRecord from)
+        internal static void Redefine(
+            DxfBlockTableRecord record,
+            DxfDatabase other,
+            DxfBlockTableRecord from,
+            double share = 0.0
+        )
         {
             CadDynamicBlockMaker.MakePlain(record);
 
@@ -1986,7 +2008,7 @@ namespace OpenCAD2D
 
             if (source.Count > 0)
             {
-                CadBodies.CloneLeavingOut(other, source, record, null, false, out _);
+                CadBodies.CloneLeavingOut(other, source, record, null, false, share, out _);
             }
         }
 
@@ -3235,6 +3257,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (Unanswered(c, full))
+            {
+                yield break;
+            }
+
             if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !ExpertAtLeast(c, 2))
             {
                 yield return CadPrompt
@@ -3460,6 +3487,8 @@ namespace OpenCAD2D
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
+            // Esc stops it until the file is written: no file is made, and the drawing is not touched.
+            CadProgressMeter meter = c.LongWork("Writing objects");
 
             try
             {
@@ -3470,6 +3499,7 @@ namespace OpenCAD2D
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
                         target = CadDrawingFile.StateOf(c.Database);
+                        meter.ThrowIfCancelled();
                         PurgeAllUnusedSymbols(target);
                         LeaveOutGroups(target);
                         Keep(() => target.Insunits = units, target.Insunits != units);
@@ -3500,15 +3530,19 @@ namespace OpenCAD2D
                                     target.ModelSpace,
                                     move,
                                     true,
+                                    WriteShare,
                                     out brought
                                 );
                                 notWritten = target.CopyWarnings;
                             }
 
+                            meter.ThrowIfCancelled();
+
                             if (move != null)
                             {
                                 foreach (DxfEntity copy in copies.Concat(brought))
                                 {
+                                    meter.ThrowIfCancelled();
                                     TurnCopy(copy, move);
                                 }
 
@@ -3533,6 +3567,11 @@ namespace OpenCAD2D
                         return;
                     }
 
+                    if (Unanswered(c, full))
+                    {
+                        return;
+                    }
+
                     string folder = Path.GetDirectoryName(full);
 
                     if (!string.IsNullOrEmpty(folder))
@@ -3552,6 +3591,7 @@ namespace OpenCAD2D
                     }
 
                     UpdateFieldsOfWritten(target, full);
+                    meter.ThrowIfCancelled();
                     leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
@@ -3595,6 +3635,8 @@ namespace OpenCAD2D
             }
             finally
             {
+                meter.Dispose();
+
                 if (!cloned)
                 {
                     c.Session.RaiseDeepCloneEnds(wblockSources, null, false);

@@ -203,7 +203,7 @@ namespace OpenCAD2D
                 string typed = (request.TemplateFile ?? string.Empty).Trim().Trim('"');
                 string templatePath = typed.Length == 0 ? null : ExtractPath(c.Document, typed, ".txt");
 
-                if (templatePath == null || !File.Exists(templatePath))
+                if (templatePath == null || !FileThere(c, templatePath))
                 {
                     c.Write(
                         "\""

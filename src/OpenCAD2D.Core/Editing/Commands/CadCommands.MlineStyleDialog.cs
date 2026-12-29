@@ -369,13 +369,13 @@ namespace OpenCAD2D
 
             file = WithDefaultExtension(file, ".mln", ".mln");
 
-            if (File.Exists(file))
+            if (FileThere(c, file))
             {
                 return file;
             }
 
             string resolved = MlineStyleFileFor(c, file);
-            return File.Exists(resolved) ? resolved : null;
+            return FileThere(c, resolved) ? resolved : null;
         }
 
         /// <summary>The first line of why an edit was refused; null where it was made.</summary>

@@ -73,7 +73,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Shown(window);
                         BlockTileViewModel kept = window.Model.Tiles.Single(t => t.Name == "BB");
                         Change(model, window, how, file);
-                        model.Session.EscapeAll();
+                        model.Session.EndCommands(CadEndReason.Cancel);
                         AssertRight(model, window);
 
                         // A block that did not change keeps its tile, and its picture is not drawn again.
@@ -144,7 +144,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     break;
                 default:
                     Type(model, "-INSERT", "AA=" + file, "Yes");
-                    model.Session.EscapeAll();
+                    model.Session.EndCommands(CadEndReason.Cancel);
 
                     if (how.EndsWith("undone", StringComparison.Ordinal))
                     {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
@@ -109,6 +110,12 @@ namespace OpenCAD2D.Remote
         [ThreadStatic]
         internal static bool Stopped;
 
+        /// <summary>Where the warnings of the answers to requests along the calling flow are noted; null for nowhere.</summary>
+        internal static readonly AsyncLocal<ICollection<string>> Heard = new AsyncLocal<ICollection<string>>();
+
+        /// <summary>Gets what the answer to the last request had to say beside its result; null for nothing.</summary>
+        internal string Warning { get; private set; }
+
         /// <summary>
         /// Gets or sets whether the pipe is opened with no hello, which the app answers only once no request of another
         /// connection is being done: the connection that asks of a work going on sends only what needs no such turn.
@@ -153,6 +160,20 @@ namespace OpenCAD2D.Remote
                     if (answer.GetLong("id") != _nextId)
                     {
                         throw new IOException("The app answered another request.");
+                    }
+
+                    Warning = answer.GetString("warning");
+                    ICollection<string> heard = Heard.Value;
+
+                    if (Warning != null && heard != null)
+                    {
+                        lock (heard)
+                        {
+                            if (!heard.Contains(Warning))
+                            {
+                                heard.Add(Warning);
+                            }
+                        }
                     }
 
                     if (Work != null && answer.GetBool("stopped"))

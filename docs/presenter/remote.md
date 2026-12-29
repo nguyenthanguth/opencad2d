@@ -680,6 +680,9 @@ tool's run, and, for another drawing that a command changed, with that command's
 nothing of these, and the value is the one it said last.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
+Where the server of a share did not answer while a request was done, so that a template, a linetype file, a hatch
+pattern, a font or a reference on it was left out, `app.LastWarning` says so, `"The server \\plans\drawings has not
+answered yet."`, until the next request; it is null where there is nothing to say.
 `drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving
 over the file loses it. It is empty for a file read whole.
 

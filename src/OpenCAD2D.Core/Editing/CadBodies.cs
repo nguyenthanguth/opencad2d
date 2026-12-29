@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -61,6 +62,20 @@ namespace OpenCAD2D
             GeoTransform3 move,
             bool withParameters,
             out IReadOnlyList<DxfEntity> brought
+        ) => CloneLeavingOut(from, entities, owner, move, withParameters, 0.0, out brought);
+
+        /// <summary>
+        /// <see cref="CloneLeavingOut(DxfDatabase, IReadOnlyList{DxfEntity}, DxfBlockTableRecord, GeoTransform3, bool, out IReadOnlyList{DxfEntity})"/>
+        /// for a long work of a command, as <see cref="Clone"/> with the same share of its meter.
+        /// </summary>
+        internal static IReadOnlyList<DxfEntity> CloneLeavingOut(
+            DxfDatabase from,
+            IReadOnlyList<DxfEntity> entities,
+            DxfBlockTableRecord owner,
+            GeoTransform3 move,
+            bool withParameters,
+            double share,
+            out IReadOnlyList<DxfEntity> brought
         )
         {
             DxfFile into = owner.File;
@@ -70,11 +85,13 @@ namespace OpenCAD2D
 
             try
             {
-                IReadOnlyList<DxfEntity> copies = from.CloneWithConstraints(
+                IReadOnlyList<DxfEntity> copies = Clone(
+                    from,
                     entities,
                     owner,
                     move,
                     withParameters,
+                    share,
                     out brought
                 );
                 done = true;
@@ -84,6 +101,125 @@ namespace OpenCAD2D
             {
                 into.EndLosses(begun, done);
             }
+        }
+
+        /// <summary>
+        /// Copies entities with their constraints, as <see cref="DxfDatabase.CloneWithConstraints(IEnumerable{DxfEntity}, DxfBlockTableRecord, GeoTransform3, bool, out IReadOnlyList{DxfEntity})"/>
+        /// does, stopped by Esc and told on the meter of the work the calling thread runs.
+        /// </summary>
+        /// <remarks>
+        /// The library stops <see cref="DxfDatabase.WblockCloneObjects(IEnumerable{DxfEntity}, DxfBlockTableRecord, IProgress{double}, CancellationToken)"/>
+        /// and tells its progress, not the copy with constraints. Where none of the objects is under a 2D constraint the two
+        /// copy the same, and the first is used: Esc is heard until it starts writing, about the first 0.4 of its work, and the
+        /// meter moves to the end. Where one is, Esc is heard before and after the copy, not within it.
+        /// </remarks>
+        /// <param name="from">The drawing the entities are of.</param>
+        /// <param name="entities">The entities.</param>
+        /// <param name="owner">The block they go into.</param>
+        /// <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+        /// <param name="withParameters">Whether every parameter the constraints read comes too.</param>
+        /// <param name="share">How far the meter gets as the copy ends, 0 to 1; 0 leaves the meter and the stop out.</param>
+        /// <param name="brought">What came along beside the copies.</param>
+        /// <returns>The copies, in the order of the entities.</returns>
+        /// <exception cref="OperationCanceledException">Thrown when Esc stopped it before anything was written.</exception>
+        internal static IReadOnlyList<DxfEntity> Clone(
+            DxfDatabase from,
+            IReadOnlyList<DxfEntity> entities,
+            DxfBlockTableRecord owner,
+            GeoTransform3 move,
+            bool withParameters,
+            double share,
+            out IReadOnlyList<DxfEntity> brought
+        )
+        {
+            CadProgressMeter meter = share > 0.0 ? CadProgressMeter.Current : null;
+            meter?.ThrowIfCancelled();
+
+            if (meter == null || Constrained(from, entities))
+            {
+                return from.CloneWithConstraints(entities, owner, move, withParameters, out brought);
+            }
+
+            DxfFile into = owner.File;
+            IReadOnlyList<DxfEntity> copies;
+
+            // What the copy with constraints tells the drawing copied into, told here as it tells it: the blocks brought keep
+            // their constraints in either copy.
+            if (move != null)
+            {
+                into.CopyTransform = move;
+                into.MovedBlock = owner.Handle;
+            }
+
+            into.CopyParameters = withParameters;
+
+            try
+            {
+                copies = from.WblockCloneObjects(entities, owner, meter.Part(0.0, share), meter.Token);
+            }
+            finally
+            {
+                into.CopyTransform = null;
+                into.MovedBlock = null;
+                into.CopyParameters = false;
+            }
+
+            // What a LEADER's annotation and a clipped viewport's boundary came as, where they were not among the entities.
+            var others = new List<DxfEntity>();
+
+            if (!ReferenceEquals(into, from.File))
+            {
+                var given = new HashSet<string>(entities.Select(e => e.Handle), StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < entities.Count; i++)
+                {
+                    DxfEntity pointed = Pointed(entities[i]);
+
+                    if (pointed != null && given.Add(pointed.Handle) && Pointed(copies[i]) is DxfEntity made)
+                    {
+                        others.Add(made);
+                    }
+                }
+            }
+
+            brought = others;
+            return copies;
+        }
+
+        // What a LEADER or a clipped viewport brings into another drawing, as the library follows it; null for another object.
+        private static DxfEntity Pointed(DxfEntity entity)
+        {
+            DxfEntity pointed =
+                entity is DxfLeader leader ? leader.Annotation
+                : entity is DxfViewport viewport ? viewport.NonRectClipEntity
+                : null;
+            return pointed != null && !pointed.IsErased ? pointed : null;
+        }
+
+        // Whether an object, or what it brings, is tied to a group of 2D constraints: the reactor to its dependency, as the
+        // library finds them.
+        private static bool Constrained(DxfDatabase database, IReadOnlyList<DxfEntity> entities)
+        {
+            DxfFile file = database.File;
+
+            bool Tied(DxfEntity entity)
+            {
+                foreach (string reactor in entity.GetPersistentReactorIds())
+                {
+                    if (
+                        file.ObjectItem(reactor) is DxfItem item
+                        && (item.Type == "ACDBASSOCGEOMDEPENDENCY" || item.Type == "ACDBASSOCDEPENDENCY")
+                        && file.ObjectItem(file.OwnerOf(item) ?? string.Empty)?.Type == "ACDBASSOC2DCONSTRAINTGROUP"
+                    )
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            return entities.Any(e => Tied(e) || Pointed(e) is DxfEntity pointed && Tied(pointed));
         }
 
         /// <summary>

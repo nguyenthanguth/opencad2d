@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    A tool written as for AutoCAD, its namespaces changed, built for the tests of OpenCAD2D.Mgd: they load it as a user's
+    plugin is loaded. It references OpenCAD2D.Mgd alone, as a tool does, and does not copy it.
+  -->
+    <PropertyGroup>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <IsPackable>false</IsPackable>
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" Private="false" />
+    </ItemGroup>
+</Project>

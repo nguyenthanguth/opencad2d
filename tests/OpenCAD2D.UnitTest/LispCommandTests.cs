@@ -881,7 +881,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AGetFunctionAfterACommand_IsAskedAndAnsweredThenTheRoutineEnds()
         {
-            // ours: a get after a command ended is asked as any get is
+            // AutoCAD 2021 (c58): after a command ended the prompt follows the Command prompt on its line
             CadCommandSession session = Typed(
                 "(defun c:ghh (/ p) (command \"CIRCLE\" '(0 0) 1) (setq p (getpoint \"P: \")) (princ))",
                 "GHH"
@@ -892,7 +892,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "2,3");
 
-            Assert.Equal("P: 2,3", Lines(session).Last());
+            Assert.Equal("Command: P: 2,3", Lines(session).Last());
             Assert.False(session.IsRunning);
         }
 

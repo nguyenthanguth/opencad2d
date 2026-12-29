@@ -1,0 +1,16 @@
+public enum OpenCAD2D.StatusBar.BubbleWindowClosedReason : int
+    NotCreated = 0
+    NoIcons = 1
+    NoNotifications = 2
+    Close = 3
+    TimeOut = 4
+    HyperlinkClick = 5
+    DocumentDeactivated = 6
+public enum OpenCAD2D.StatusBar.BubbleWindowIconType : int
+    None = 0
+    Information = 1
+    Critical = 2
+    Warning = 3
+public enum OpenCAD2D.StatusBar.SelectionMode : int
+    Single = 0
+    Multiple = 1

@@ -3553,20 +3553,22 @@ def _coco(labels: Any, image_path: str, classes: tuple[int, ...], segmentation: 
         corners = arrays.to_numpy(labels.FrameCorners).reshape(-1, 8)
         for number, frame in zip(numbers.tolist(), corners.tolist()):
             frames.setdefault(number, []).append(frame)
+    # Read out of the array as plain ints: the stubs of numpy 2.6 give no known type to one item of it.
+    categories: list[int] = kinds.tolist()
     annotations: list[dict[str, Any]] = []
     for k in np.flatnonzero((areas > 0) & np.isin(kinds, classes)).tolist():
         x0, y0, x1, y1 = (int(number) for number in boxes[k])
         annotation: dict[str, Any] = {
             "id": k + 1,
             "image_id": image_id,
-            "category_id": int(kinds[k]),
+            "category_id": categories[k],
             "bbox": [x0, y0, x1 - x0, y1 - y0],
-            "area": float(areas[k]),
+            "area": float(areas.item(k)),
             "iscrowd": 0,
         }
         if segmentation:
             rectangle = [float(number) for number in (x0, y0, x1, y0, x1, y1, x0, y1)]
-            annotation["segmentation"] = frames.get(k + 1, [rectangle]) if int(kinds[k]) == 1 else [rectangle]
+            annotation["segmentation"] = frames.get(k + 1, [rectangle]) if categories[k] == 1 else [rectangle]
         annotations.append(annotation)
     return {
         "images": [

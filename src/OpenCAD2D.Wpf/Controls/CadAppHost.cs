@@ -359,6 +359,10 @@ namespace OpenCAD2D.Wpf
                 };
                 window.ContentRendered += drawn;
 
+                // A tool's command written as plain code (OpenCAD2D.Mgd) waits for the user in the window's loop.
+                CadCodeHost.Loop = new CadDispatcherLoop(window);
+                CadCodeHost.ActiveSession = () => model.Session;
+
                 // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
                 steps.Plugins();
                 var loader = new CadPluginAssemblyLoader();
@@ -460,6 +464,8 @@ namespace OpenCAD2D.Wpf
 
                 channel?.Dispose();
                 remote?.Stop();
+                CadCodeHost.Loop = null;
+                CadCodeHost.ActiveSession = null;
                 model?.FlushSettings();
                 model?.DisposePython();
                 plugins?.Dispose();

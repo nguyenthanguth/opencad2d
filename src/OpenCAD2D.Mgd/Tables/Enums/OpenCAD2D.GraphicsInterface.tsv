@@ -1,0 +1,251 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	DrawableTraits	abstract class
+enum	ArcType	int	-	Whether an arc is drawn alone or with its sector or chord filled.
+v	ArcSimple	0	The arc alone
+v	ArcSector	1
+v	ArcChord	2
+enum	AttenuationType	int	-	How light fades with distance.
+v	None	0
+v	InverseLinear	1
+v	InverseSquare	2
+enum	AutoTransform	int	-	Whether a mapped picture follows the object's transformation.
+v	InheritAutoTransform	0
+v	None	1
+v	TransformObject	2
+v	Model	4
+enum	DeviationType	int	-	What a tessellation's largest deviation is measured on.
+v	MaxDevForCircle	0
+v	MaxDevForCurve	1
+v	MaxDevForBoundary	2
+v	MaxDevForIsoline	3
+v	MaxDevForFacet	4
+enum	DrawFlags	int	Flags	How a shape is drawn.
+v	None	0
+v	DrawBackfaces	1
+v	DrawNoLineWeight	32
+v	DrawFillTextBoundaryStart	256
+v	DrawFillTextBoundaryEnd	512
+enum	DrawableAttributes	int	Flags	What a drawable tells the graphics system about itself.
+v	None	0
+v	IsAnEntity	1
+v	UsesNesting	2
+v	IsCompoundObject	4
+v	ViewIndependentViewportDraw	8
+v	IsInvisible	16
+v	HasAttributes	32
+v	RegenTypeDependentGeometry	64
+v	IsDimension	133
+v	RegenDraw	256
+v	StandardDisplaySingleLOD	512
+v	ShadedDisplaySingleLOD	1024
+v	ViewDependentViewportDraw	2048
+v	BlockDependentViewportDraw	4096
+v	IsExternalReference	8192
+v	NotPlottable	16384
+enum	DrawableTraits.HighlightProperty	int	Flags	A property of highlighting.
+v	VertexRolloverHighlightSize	0
+enum	DrawableType	int	-	The kind of a drawable.
+v	Geometry	0
+v	DistantLight	1
+v	PointLight	2
+v	SpotLight	3
+v	AmbientLight	4
+v	SolidBackground	5
+v	GradientBackground	6
+v	ImageBackground	7
+v	GroundPlaneBackground	8
+v	SkyBackground	11
+v	Viewport	9
+v	WebLight	10
+v	ImageBasedLightingBackground	12
+enum	ExteriorDaylightMode	int	-	Whether daylight is used.
+v	DaylightOff	0
+v	DaylightOn	1
+v	DaylightAuto	2
+enum	FillType	int	-	Whether shapes are filled.
+v	FillAlways	1
+v	FillNever	2
+enum	FinalGatherMode	int	-	How a material takes part in final gathering.
+v	FinalGatherNone	0
+v	FinalGatherCast	1
+v	FinalGatherReceive	2
+v	FinalGatherCastAndReceive	3
+enum	GlobalIlluminationMode	int	-	How a material takes part in global illumination.
+v	GlobalIlluminationNone	0
+v	GlobalIlluminationCast	1
+v	GlobalIlluminationReceive	2
+v	GlobalIlluminationCastAndReceive	3
+enum	GradientType	int	Flags	The shape of a gradient fill.
+v	Linear	0
+v	Cylinder	1
+v	InvCylinder	2
+v	Spherical	3
+v	Hemispherical	4
+v	Curved	5
+v	InvSpherical	6
+v	InvHemispherical	7
+v	InvCurved	8
+enum	HighlightStyle	int	Flags	How a selected object is highlighted.
+v	None	0
+v	Custom	1
+v	DashedAndThicken	2
+v	Dim	3
+v	ThickDim	4
+v	Glow	5
+enum	IlluminationModel	int	-	The shading model of a material.
+v	BlinnShader	0
+v	MetalShader	1
+enum	ImageOrg	int	-	The order of the channels of a picture's pixels.
+v	Bitonal	0
+v	Palette	1
+v	Gray	2
+v	RGBA	3
+v	BGRA	4
+v	ARGB	5
+v	ABGR	6
+v	BGR	7
+v	RGB	8
+enum	ImageSource	int	-	Where a drawn picture comes from.
+v	FromDwg	0
+v	FromOleObject	1
+v	FromRender	2
+enum	Linetype	int	-	The built-in linetypes of the graphics system.
+v	Solid	0
+v	Dashed	1
+v	Dotted	2
+v	DashDot	3
+v	ShortDash	4
+v	MediumDash	5
+v	LongDash	6
+v	ShortDashX2	7
+v	MediumDashX2	8
+v	LongDashX2	9
+v	MediumLongDash	10
+v	MediumDashShortDashShortDash	11
+v	LongDashShortDash	12
+v	LongDashDotDot	13
+v	LongDashDot	14
+v	MediumDashDotShortDashDot	15
+v	SparseDot	16
+v	ISODash	17
+v	ISODashSpace	18
+v	ISOLongDashDot	19
+v	ISOLongDashDoubleDot	20
+v	ISOLongDashTripleDot	21
+v	ISODot	22
+v	ISOLongDashShortDash	23
+v	ISOLongDashDoubleShortDash	24
+v	ISODashDot	25
+v	ISODoubleDashDot	26
+v	ISODashDoubleDot	27
+v	ISODoubleDashDoubleDot	28
+v	ISODashTripleDot	29
+v	ISODoubleDashTripleDot	30
+v	LineTypeNone	31
+v	Solid6PixelsBlank6Pixels	32	6 pixels drawn, 6 pixels blank
+enum	LuminanceMode	int	-	Where the light a material gives off comes from.
+v	SelfIllumination	0
+v	Luminance	1
+enum	MapFilter	int	-	The filtering of a mapped picture.
+v	Default	0
+v	None	1
+enum	Method	int	-	Whether a material map takes the object's mapper or its own.
+v	Inherit	0
+v	Override	1
+enum	Mode	int	-	The kind of material.
+v	Realistic	0
+v	Advanced	1
+enum	NormalMapMethod	int	-	How a normal map is read.
+v	TangentSpaceNormalMap	0
+enum	OrientationBehavior	int	-	How a shape turns with the view.
+v	World	0
+v	Screen	1
+v	ZAxis	2
+enum	OrientationType	int	-	The winding of a face.
+v	CounterClockwise	-1
+v	NoOrientation	0
+v	Clockwise	1
+enum	PositionBehavior	int	-	How a shape is placed as the view moves.
+v	World	0
+v	Viewport	1
+v	Screen	2
+v	ScreenLocalOrigin	3
+v	WorldWithScreenOffset	4
+enum	Projection	int	-	How a picture is laid on an object.
+v	InheritProjection	0
+v	Planar	1
+v	Box	2
+v	Cylinder	3
+v	Sphere	4
+enum	RapidRTFilterType	int	-	The filter of the RapidRT renderer.
+v	Box	0
+v	Triangle	1
+v	Gaussian	2
+v	Lanczos	3
+v	Mitchell	4
+enum	RapidRTQuitCondition	int	-	When the RapidRT renderer stops.
+v	ERenderLevel	0	At a render level
+v	ERenderTime	1	After a render time
+enum	RegenType	int	-	Why graphics are being drawn again.
+v	Invalid	0
+v	StandardDisplay	2
+v	HideOrShadeCommand	3
+v	RenderCommand	4		obsolete
+v	ShadedDisplay	4
+v	ForExplode	5
+v	SaveWorldDrawForProxy	6
+enum	ScaleBehavior	int	-	How a shape is sized as the view zooms.
+v	World	0
+v	Viewport	1
+v	Screen	2
+v	ViewportLocalOrigin	3
+v	ScreenLocalOrigin	4
+enum	SelectionFlags	int	Flags	Whether a shape can be selected.
+v	None	0
+v	SelectionIgnore	1
+enum	Source	int	-	Where a map comes from.
+v	File	1
+v	Scene	0
+v	Procedural	2
+enum	Tiling	int	-	How a mapped picture repeats.
+v	InheritTiling	0
+v	Tile	1
+v	Crop	2
+v	Clamp	3
+v	Mirror	4
+enum	TransientDrawingMode	int	-	Where among the drawing a temporary shape is drawn.
+v	Main	0
+v	Sprite	1
+v	DirectShortTerm	2
+v	Highlight	3
+v	DirectTopmost	4
+v	Contrast	5
+v	Count	6
+enum	TransparencyMode	int	-	How the transparency of a picture is read.
+v	TransparencyOff	0
+v	Transparency1Bit	1	Transparency of 1 bit
+v	Transparency8Bit	2	Transparency of 8 bits
+enum	VSDisplayStyles	int	Flags	What of a visual style is in force.
+v	None	0
+v	BackgroundsFlag	1
+v	LightingFlag	2
+v	MaterialsFlag	4
+v	TexturesFlag	8
+enum	VariantType	int	-	The type of a value of a variant.
+v	Undefined	0
+v	Boolean	1
+v	Int	2
+v	Double	3
+v	Color	4
+v	String	5
+v	Table	6
+enum	WebFileType	int	-	The type of a photometric web file.
+v	TypeC	1
+v	TypeB	2
+v	TypeA	3
+enum	WebSymmetry	int	-	The symmetry of a photometric web.
+v	NoSymmetry	0
+v	SingleSymmetry	1
+v	DoubleSymmetry	2
+v	AxialSymmetry	3

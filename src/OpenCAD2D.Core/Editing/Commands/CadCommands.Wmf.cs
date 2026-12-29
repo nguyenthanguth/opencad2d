@@ -84,7 +84,7 @@ namespace OpenCAD2D
             }
 
             string folder = c.Document.DrawingFolder;
-            string found = MetafileFound(file, folder);
+            string found = MetafileFound(c, file, folder);
 
             if (found == null)
             {
@@ -149,7 +149,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The file a name typed is: as typed where it is a file, with .wmf where it has no extension, and beside the drawing where it is not a full path; null where there is none.</summary>
-        private static string MetafileFound(string typed, string folder)
+        private static string MetafileFound(CadCommandContext c, string typed, string folder)
         {
             string[] names = Path.HasExtension(typed) ? new[] { typed } : new[] { typed + ".wmf", typed };
 
@@ -160,12 +160,12 @@ namespace OpenCAD2D
                     string full =
                         Path.IsPathRooted(candidate) || folder == null ? candidate : Path.Combine(folder, candidate);
 
-                    if (File.Exists(full))
+                    if (FileThere(c, full))
                     {
                         return full;
                     }
 
-                    if (File.Exists(candidate))
+                    if (FileThere(c, candidate))
                     {
                         return candidate;
                     }

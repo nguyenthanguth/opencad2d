@@ -580,11 +580,28 @@ namespace OpenCAD2D
                 bool Placed(int end) => x && placed.Contains(Key(end, 'x')) || y && placed.Contains(Key(end, 'y'));
                 bool[] held = { Fixed(refs[0]), Fixed(refs[1]) };
                 bool one = string.Equals(refs[0].Handle, refs[1].Handle, StringComparison.OrdinalIgnoreCase);
+
+                // Whether the SCALE moved a point from where the constraints last had it.
+                bool Took(int end)
+                {
+                    if (!work.Set.Cached.TryGetValue(refs[end].Handle, out Dictionary<int, double> last))
+                    {
+                        return true;
+                    }
+
+                    CadShape now = after[refs[end].Handle];
+                    return !Same(Vertex(WasOf(now, last), at[end]), Vertex(now, at[end]));
+                }
+
+                int earlier = at[0] <= at[1] ? 0 : 1;
                 int anchor =
                     held[0] || held[1] ? (held[0] ? 0 : 1)
                     : Placed(0) || Placed(1) ? (Placed(0) ? 0 : 1)
-                    : one && at[0] <= at[1] ? 0
-                    : 1;
+                    // Of one object its earlier vertex stands; the later one where the SCALE was made about the earlier, as
+                    // AutoCAD 2021 keeps the end of a line of 80 scaled 1.5 about its start: (60, 20) to (140, 20).
+                    : !one ? 1
+                    : !Took(earlier) && Took(1 - earlier) ? 1 - earlier
+                    : earlier;
                 int other = 1 - anchor;
 
                 if (held[other] || Placed(other))

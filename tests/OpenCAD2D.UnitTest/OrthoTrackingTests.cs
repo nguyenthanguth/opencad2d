@@ -100,7 +100,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheExtensionLineOfAnAcquiredEndIsNotMovedByOrtho_AndPolarOnBeatsOrthoAsInAutoCAD()
+        public void UnderOrthoAnExtensionGivesItsCrossingWithTheAxis_AndPolarOnBeatsOrthoAsInAutoCAD()
         {
             PickIndex index = Index();
             CadDocument document = CadDocument.From(
@@ -116,8 +116,9 @@ namespace OpenCAD2D.UnitTest
             };
             Assert.True(extension.Acquire(longer, P(99.7, 0.3), 1.0));
 
-            // Not measured under ortho: the extension gives what it gave, 150, 0, off the ortho axis y = 50.
-            Snapped(extension.Snap(longer, P(150, 0.4), 1.0, P(50, 50)), CadSnapKind.Extension, 150, 0);
+            // AutoCAD 2021 (W1): under ortho an extension gives its crossing with the axis ortho takes towards the point
+            // rested on, 100, 0 from 80, 50: the upright axis, which the line y = 0 crosses at 80, 0.
+            Snapped(extension.Snap(longer, P(150, 0.4), 1.0, P(80, 50)), CadSnapKind.Extension, 80, 0);
 
             // S7: with POLAR on as well, ortho is ignored: the tracking line alone holds the cursor.
             ObjectSnap both = Snapping(index, ortho: true, polar: true);

@@ -1014,7 +1014,7 @@ namespace OpenCAD2D.Wpf
             {
                 string path = (_existingFile ?? string.Empty).Trim().Trim('"');
 
-                if (path.Length == 0 || !File.Exists(path))
+                if (path.Length == 0 || !CadShareProbe.Shared.FileExists(path))
                 {
                     Message =
                         path.Length == 0

@@ -1741,9 +1741,12 @@ namespace OpenCAD2D
         {
             var handles = new List<string>();
             var records = new List<CadEditRecord>();
+            // Esc stops it at any object: the one edit takes itself back.
+            using CadProgressMeter meter = c.LongWork("Changing objects");
 
             foreach (string handle in selected)
             {
+                meter.ThrowIfCancelled();
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (entity == null)
@@ -1765,10 +1768,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Apply(records, s =>
+            CadEditResult result = c.Apply(records, s =>
             {
                 foreach (string handle in handles)
                 {
+                    meter.ThrowIfCancelled();
+
                     if (s.IsHandled(handle))
                     {
                         continue;
@@ -1782,6 +1787,11 @@ namespace OpenCAD2D
                     }
                 }
             });
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
         }
 
         private static bool IsNonPlanarSpline(DxfEntity entity) =>

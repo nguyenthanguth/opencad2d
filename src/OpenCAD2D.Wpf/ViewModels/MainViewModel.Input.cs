@@ -105,6 +105,7 @@ namespace OpenCAD2D.Wpf
         private bool _commandLineShown = true;
         private IReadOnlyList<DynamicInputOptionViewModel> _dynamicOptions = Array.Empty<DynamicInputOptionViewModel>();
         private GeoPoint2 _bandAt;
+        private GeoPoint2 _cursorAt;
         private bool _absolute;
 
         // An @ typed first into a field: where no base point is asked from, the point counts from the last point.

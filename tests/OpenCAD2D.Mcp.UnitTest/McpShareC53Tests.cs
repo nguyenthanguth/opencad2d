@@ -88,6 +88,8 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode page = tool == "plot_pdf" ? result : result["pages"][0];
             Assert.Contains("company.ctb is not read: The server ", (string)page["warning"]);
+            // And the answer itself says which server was not heard from, as every tool's does.
+            Assert.Contains("The server " + _share + " has not answered yet.", (string)result["warning"]);
         }
     }
 }

@@ -133,7 +133,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (!File.Exists(path))
+                    if (!FileThere(c, path))
                     {
                         c.Write("\"" + Path.GetFileName(path) + "\": Can't find file.");
                         continue;
@@ -225,6 +225,11 @@ namespace OpenCAD2D
             if (c.Document.RefuseIfDryRun(out string dryRun))
             {
                 c.Write(dryRun);
+                return;
+            }
+
+            if (Unanswered(c, extractPath))
+            {
                 return;
             }
 

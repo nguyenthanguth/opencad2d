@@ -48032,8 +48032,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.MakeChangedContents">
             <summary>
-            Lets no TABLECONTENT of a changed table go as the DWG it was read from held it: one the reader could not read, as of
-            a table with a block that has attributes in a cell, is made anew of the table's groups. AutoCAD 2021 draws a table by
+            Lets no TABLECONTENT of a changed table go as the DWG it was read from held it: one the reader could not read, as one
+            with the cached geometry of a cell's contents, is made anew of the table's groups. AutoCAD 2021 draws a table by
             this content, so that every edit of such a table was lost in a DWG written in its own version.
             </summary>
         </member>
@@ -50033,8 +50033,8 @@
             content: the same content an ACAD_TABLE of R2010 holds, written as AutoCAD 2021 writes it in DXF, its columns,
             rows and cells each in their linked, formatted and table parts. A file of R2000 or R2004 lays it out as one of
             R2007 but for its values, which are their type and value alone, and its colours, which are the long form of
-            R2004 even in R2000. False where it holds what no test drawing has shown in DXF yet (the attributes of a block
-            or a cell's cached geometry), which is left out.
+            R2004 even in R2000. False where it holds what no test drawing has shown in DXF yet (a cell's cached geometry
+            with that of its contents), which is left out.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddContentCell(GeometryHelper.Dwg.DwgTableCell)">
@@ -50709,6 +50709,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Points(GeometryHelper.Dwg.DwgGroups,System.Int32)">
             <summary>The points of <paramref name="code"/> in the order of the record, each its x, then the y and z that follow it.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ClosedByItsPoints(GeometryHelper.Dwg.DwgGroups,System.Int32,System.Collections.Generic.List{System.Double[]},System.Double[],System.Double[])">
+            <summary>
+            Whether a fit spline is read closed from its points and tangents alone, as AutoCAD 2021 reads its own: the last fit
+            point on the first, and for a periodic one the same tangent given at both ends.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TryPeriodicForm(System.Int32,System.Int32,System.Collections.Generic.List{System.String}@,System.Collections.Generic.List{System.Double[]}@,System.Collections.Generic.List{System.String}@)">
             <summary>
             Puts a spline that is periodic into the periodic form, the knots and control points of one period; true for one
@@ -51142,7 +51148,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LeftOutByStyle(System.UInt64)">
             <summary>Whether a table style leaves the title (its second 280) and the header (281) out.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableContentOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.UInt64)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableContentOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.UInt64,System.Boolean)">
             <summary>
             The content of a table from its groups of R2007, at the row count (91): its sizes, then each cell, its merging
             (173, 175, 176) giving the merged ranges and its CELL_VALUE its content; rows by the cell style of their place,
@@ -51439,7 +51445,7 @@
             <summary>
             The content of a TABLECONTENT from its DXF, the mirror of the reader's: its columns, rows, cells with their values,
             formats and custom data, its own cell style, merged ranges and table style. Null where it holds what no test drawing
-            has shown (attributes of a block, a cell's geometry) or its groups are not of that order.
+            has shown (a cell's geometry with that of its contents) or its groups are not of that order.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CellOfDxf(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
@@ -58942,6 +58948,29 @@
             or make the block insert itself, at any depth, which AutoCAD's AUDIT takes out. Nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>
+            Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does,
+            telling how far it has got and giving it up when a token says so.
+            </summary>
+            <remarks>
+            The token is looked at while the copies are made and checked, before anything is written: stopped then, the drawing
+            copied into saves byte for byte as before the call, and the stop is heard within a thousand entities. That is about
+            the first 0.4 of the work: of 100 000 lines into a new drawing 0.6 s of 1.4 s. Once the copies are being written it
+            is not looked at again, and the call runs to its end.
+            </remarks>
+            <param name="source">The entities, of this drawing and not erased, each once.</param>
+            <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
+            <param name="progress">Told how far the copy has got, a share from 0 to 1 in thousandths, never going back, and 1
+            once it has ended, on the thread of the call; null tells no one. It may read the drawings but must not change them.
+            What it throws comes out of the call: before anything is written the copy gives up, after it the copy ends first.</param>
+            <param name="stop">What stops the copy.</param>
+            <returns>The copies, in the order of the entities given.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities or the block are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by the overload without a token; nothing is added then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was written.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
             <summary>
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints, as AutoCAD 2021's
@@ -59012,13 +59041,13 @@
             <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.ProgressSteps)">
             <summary>
             Copies the entities of a drawing together, their 2D constraints with them, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@,GeometryHelper.ProgressSteps)">
             <summary>
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does, with their 2D constraints where
             <paramref name="constraints"/> is set; with <paramref name="groups"/>, as
@@ -60996,6 +61025,28 @@
             entity of a type the library does not move, or a 3DSOLID, REGION or BODY the transformation cannot be given (see
             <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/>); nothing is written then.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean,System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>
+            Inserts another drawing into model space as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> does, telling how
+            far it has got and giving it up when a token says so.
+            </summary>
+            <remarks>
+            The token is looked at while the entities are moved and checked, before anything is written into this drawing:
+            stopped then, this drawing saves byte for byte as before the call. Once the tables are being merged and the copies
+            written it is not looked at again, and the call runs to its end.
+            </remarks>
+            <param name="transform">The transformation the entities are moved by.</param>
+            <param name="dataBase">The drawing to insert, another than this one.</param>
+            <param name="preserveSourceDatabase">Whether the other drawing is to be kept as it was: here it always is.</param>
+            <param name="progress">Told how far the insert has got, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.IProgress{System.Double},System.Threading.CancellationToken)"/>
+            tells it; null tells no one.</param>
+            <param name="stop">What stops the insert.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the transformation or the drawing is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by the overload without a token; nothing is written then.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown as by the overload without a token; nothing is written then.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was written.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)">
             <summary>
             Makes a block of another drawing's model space, as AutoCAD's <c>Insert(blockName, dataBase,
@@ -61026,9 +61077,30 @@
             an INSERT of this drawing gives its name and it would come to insert itself through that INSERT: this drawing's P
             holding an INSERT of NEWB and the other's model space an INSERT of P, NEWB is not made.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.Dxf.DxfFile.MlineStyleCopies,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord},GeometryHelper.Dxf.DxfFile.InsertCopies@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean,System.IProgress{System.Double},System.Threading.CancellationToken)">
             <summary>
-            Copies entities of another drawing's model space into a block of this one, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies them: each checked first, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String)"/> checks them; then what is to be done once they
+            Makes a block of another drawing's model space as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> does, telling how
+            far it has got and giving it up when a token says so.
+            </summary>
+            <remarks>
+            The token is looked at while the entities are checked, before anything is written into this drawing: stopped then,
+            this drawing saves byte for byte as before the call. Once it is being written the call runs to its end.
+            </remarks>
+            <param name="blockName">The name of the new block.</param>
+            <param name="dataBase">The drawing to insert, another than this one.</param>
+            <param name="preserveSourceDatabase">Whether the other drawing is to be kept as it was: here it always is.</param>
+            <param name="progress">Told how far the insert has got, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.IProgress{System.Double},System.Threading.CancellationToken)"/>
+            tells it; null tells no one.</param>
+            <param name="stop">What stops the insert.</param>
+            <returns>The new block.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the name or the drawing is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by the overload without a token; nothing is written then.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was written.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyIntoBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.Dxf.DxfFile.MlineStyleCopies,System.Action,System.Func{GeometryHelper.Dxf.DxfBlockTableRecord},GeometryHelper.Dxf.DxfFile.InsertCopies@,GeometryHelper.ProgressSteps)">
+            <summary>
+            Copies entities of another drawing's model space into a block of this one, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies them: each checked first, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.ProgressSteps)"/> checks them; then what is to be done once they
             are found good (<paramref name="checkedFirst"/>); the tables and named blocks merged; the block got
             (<paramref name="block"/>) and the entities copied into it. Gives the block, and in <paramref name="copied"/> what was
             copied to what.
@@ -61037,7 +61109,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckSource(GeometryHelper.Dxf.DxfDatabase)">
             <summary>Refuses a drawing to insert that is none, or this one.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckCopies(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String,GeometryHelper.ProgressSteps)">
             <summary>
             Checks that this drawing can hold a copy of each entity of the other's model space and of its named blocks to be
             merged, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> checks its copies, before anything is written; and that no block merged
@@ -62137,8 +62209,8 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WithPeriodicSplines(GeometryHelper.Dxf.DxfFile)">
             <summary>
-            The file with each periodic spline in the periodic form, the one AutoCAD 2021 reads as periodic from a DXF, in a
-            copy; null where there is none. A drawing keeps such a spline clamped at its seam, as a DWG holds it.
+            The file with each periodic spline in the periodic form, the one AutoCAD 2021 reads as periodic from a DXF; null
+            where there is none. A drawing keeps such a spline clamped at its seam, as a DWG holds it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream,System.Threading.CancellationToken)">
@@ -73261,7 +73333,11 @@
             <summary>Whether the block's origin lies outside the box about the arms of an angle, by more than a hundredth of its size.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Step(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String})">
-            <summary>The geometry at the values after, from where it is at the values before.</summary>
+            <summary>
+            The geometry at the values after, from where it is at the values before. On the block itself, where what
+            <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})"/> takes leads to a refusal, solved again without it: of 9 400 values set so, 8 it had refused
+            were right before it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Carried(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[],System.Double[],System.Func{System.Func{System.Double[],System.Double},System.Boolean})">
             <summary>
@@ -73318,6 +73394,51 @@
             parallel to a line 5 degrees off the way, or a point on a side with its line. Nothing where the points move by
             different vectors or one stays: a chain from a moving corner to a still one AutoCAD 2021 bent by the order its
             lines were made.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.OneDistance(System.Double[],System.Double[],System.Double[]@,System.Double[]@,System.Double[]@,System.Boolean@)">
+            <summary>
+            The one distance of a block with no other dimensional constraint, where one of its two points moves and the other
+            stays: the points where the block has them, the way the moving one goes, and whether it is the first of the two.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})">
+            <summary>
+            Puts in <paramref name="moved"/> where the free ends of the lines hung at one corner go, where AutoCAD 2021 took
+            them the way the distance's point moves though no constraint asks it: where the block has one dimensional
+            constraint, a distance, whose point that moves lies left of the one that stays, or below it where neither is left,
+            a line or a polyline's segment that runs on from a corner along that way, a corner no distance is measured to,
+            ended where that point took it, whichever side its corner is on. Of a box 100 by 60 measured along its bottom from
+            its right end and set 130, a line on from its top left corner went left by 30 whole, one from its top right corner
+            got its far end 30 to the left, one from the bottom left corner, which is measured, was made longer; measured from
+            the left end, the right side moving, each was made longer or shorter. LINEs joined on went whole, and a polyline's
+            next segments while they run a way a constraint holds. 500 blocks and more, boxes of LINEs and of polylines, level
+            and turned.
+            </summary>
+            <returns>True where the chain was dealt with so.</returns>
+            <exception cref="T:System.NotSupportedException">Thrown where AutoCAD 2021 followed no rule: a box with a Fix, and a
+            turned line drawn to its corner far from nought.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FarAndTurned(System.Double[],System.Double[])">
+            <summary>Whether a line that is neither level nor upright is hung more than <see cref="F:GeometryHelper.Dxf.DxfBlockConstraints.Distant"/> from nought.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Loops(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Double[])">
+            <summary>Whether the lines, taken by where they end, lead round in a loop.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseFreeAndDistant(System.Double[])">
+            <summary>
+            Refuses, on an INSERT, a polyline of more than one segment that nothing but one turned distance constrains, more
+            than 30 000 from nought: AutoCAD 2021 left such a polyline of five vertices 100 000 from nought as it was at every
+            value set, where it moved it nearer.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseFixedEnds(System.Double[],System.Double[])">
+            <summary>
+            Refuses, in a block with a Fix, a line that runs on from a measured corner along the way the one distance moves its
+            point, its far end free, where that point is the first of the two and the corner is the left one, or the lower
+            where neither is left: AutoCAD 2021 took such a far end by what the point moved (see <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})"/>), whether
+            its corner is the one that moves or the one that stays. At the right corner, and with a Fix of the point that
+            stays itself, it left the far end where the lines say: a box 100 by 60 set 130, on the block itself as on an INSERT.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FreeEnd(GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32)">
@@ -82392,10 +82513,12 @@
             parsing of every spline in space.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.PeriodicSplines(System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.InPeriodicForm">
             <summary>
-            The handles of the SPLINEs of the flag 2048, those a DXF may have to hold in the periodic form;
-            <paramref name="unnamed"/> says that one of them has no handle.
+            The file with each periodic spline in the periodic form, the one AutoCAD 2021 reads as periodic from a DXF; null
+            where there is none. No copy of the file is made: what is given shares its bytes and every record written, but
+            those of the splines, so that 100 000 lines and one periodic spline cost a walk of their places, and nothing of
+            this file is changed. It is for writing the text or the bytes of, at once, before the next change.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.JoinedImage">
@@ -84171,12 +84294,19 @@
         <member name="M:GeometryHelper.Dxf.DxfJoin.Ends.Take(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Tolerance,System.Boolean,System.Boolean@)">
             <summary>
             Takes the link of lowest place with an end within the tolerance of a point, by its end where asked and both of its
-            ends meet the point, else by the one that does; null where none does. The links taken before are dropped from
-            the cells walked.
+            ends meet the point, else by the one that does; null where none does. A cell is walked no further than the best
+            place found, and the links taken before are dropped from what was walked: of 20 000 pieces of no length at one
+            point each is found at once, not after the others.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfJoin.Ends.Whole(System.Double)">
             <summary>The whole number of sizes below a coordinate, held to the range of a long.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfJoin.Bucket">
+            <summary>The ends in one cell of <see cref="T:GeometryHelper.Dxf.DxfJoin.Ends"/>, in increasing order from <see cref="P:GeometryHelper.Dxf.DxfJoin.Bucket.First"/> on.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfJoin.Bucket.First">
+            <summary>Where those still to be looked at begin.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfJoin.Cell">
             <summary>A cell of <see cref="T:GeometryHelper.Dxf.DxfJoin.Ends"/>, with an equality and a hash of its own, its three numbers mixed.</summary>
@@ -84687,7 +84817,8 @@
         <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.IsPeriodicFormRecord(System.Int32,System.Collections.Generic.List{System.Double},System.Int32,System.Int32)">
             <summary>
             Whether a record is in the periodic form: a knot for each control point of one period and one for its end, three
-            points or more, the knots rising from the first to the last, and weights for every point or none.
+            points or more, or two of degree 1 as AutoCAD 2021 reads those, the knots rising from the first to the last, and
+            weights for every point or none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ClampPeriodic(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
@@ -108961,12 +109092,71 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the spline has no fit points, or two, which it keeps, or is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.SetFitPointAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)">
-            <summary>Moves a fit point, as AutoCAD's <c>SetFitPointAt</c>, and fits the spline through the points anew; a point set where it is changes nothing.</summary>
+            <summary>
+            Moves a fit point, as AutoCAD's <c>SetFitPointAt</c>, and fits the spline through the points anew; a point set where it is changes nothing.
+            </summary>
+            <remarks>
+            A periodic spline does not stay one when its fit points are edited, here, by <see cref="M:GeometryHelper.Dxf.DxfSpline.InsertFitPointAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)"/>,
+            <see cref="M:GeometryHelper.Dxf.DxfSpline.RemoveFitPointAt(System.Int32)"/> or by its grips, as AutoCAD 2021's does not: it becomes a closed spline of fit points,
+            its two tangents the derivative at the seam of the periodic curve through the points, so that a point moved leaves the
+            same curve a periodic fit would give. Of the periodic cubic through (0, 0), (30, 0), (30, 15), (20, 15), (8, 22) and
+            (0, 0) again, the point 1 set at (30, 5) gives the tangents (0.4475, -0.96). Its first and last fit point, the seam,
+            move together. Edited again it keeps those tangents, and a point of its seam moved alone leaves it open.
+            </remarks>
             <param name="index">The index of the point, from nought.</param>
             <param name="point">Where it is to be, in the world.</param>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when there is no point of the index.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate is not finite.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the spline has no fit points, or is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.SeamTwice(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3})">
+            <summary>Whether the fit points of a closed spline end at its start: the seam, one point given twice.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.GetGripPoints">
+            <summary>
+            Gets the grips of the spline, as AutoCAD 2021's <c>GetGripPoints</c> gives them: its fit points where it has fit
+            data; else its control points, of a periodic spline those of one period, not the clamped ones of
+            <see cref="P:GeometryHelper.Dxf.DxfSpline.ControlPoints"/>. The periodic cubic of the points (0, 0), (10, 0), (15, 8) and (10, 16) with the knots 0,
+            30, 45, 55 and 80 has these four for grips, and 7 control points.
+            </summary>
+            <returns>The points, in the world, a new list on each call.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.MoveGripPointsAt(System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Moves grips of <see cref="M:GeometryHelper.Dxf.DxfSpline.GetGripPoints"/> by an offset, as AutoCAD 2021's <c>MoveGripPointsAt</c> does. A periodic
+            spline of control points stays periodic, its knots and weights kept, whichever point moves: a point of its period
+            moved, the curve is that of the moved period, its seam closed. A spline of fit points is fitted anew through them
+            once. A periodic one stops being periodic, as <see cref="M:GeometryHelper.Dxf.DxfSpline.SetFitPointAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)"/> says, each grip moving its own point: with
+            the grip 0 alone moved, the point left at the seam stays a fit point and the moved one closes the spline after it. Of
+            a closed spline of fit points not periodic a grip of the seam moved alone leaves it open.
+            </summary>
+            <param name="indices">Which grips, from nought; one given twice is moved once.</param>
+            <param name="offset">How far they move.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the indices are null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when there is no grip of an index.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the offset is not of finite numbers, or the fit points moved make no
+            spline.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.GetStretchPoints">
+            <summary>Gets the points AutoCAD 2021's STRETCH takes the spline by, as its <c>GetStretchPoints</c>: its grips (<see cref="M:GeometryHelper.Dxf.DxfSpline.GetGripPoints"/>).</summary>
+            <returns>The points, in the world, a new list on each call.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.MoveStretchPointsAt(System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Moves points of <see cref="M:GeometryHelper.Dxf.DxfSpline.GetStretchPoints"/> by an offset, as AutoCAD 2021's <c>MoveStretchPointsAt</c> does: as
+            <see cref="M:GeometryHelper.Dxf.DxfSpline.MoveGripPointsAt(System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Geometry.GeoVector3)"/>, but that every point of a periodic spline of fit points moves it whole, and it stays
+            periodic.
+            </summary>
+            <param name="indices">Which points, from nought.</param>
+            <param name="offset">How far they move.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the indices are null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when there is no point of an index.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfSpline.MoveGripPointsAt(System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Geometry.GeoVector3)"/> throws it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.TryPeriod(System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3}@,System.Collections.Generic.List{System.Double}@)">
+            <summary>The knots, points and weights of one period of a periodic spline of control points; false for another.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.UpdateFitData">
             <summary>
@@ -109284,8 +109474,17 @@
         <member name="M:GeometryHelper.Dxf.DxfSpline.FitList">
             <summary>The fit points, refused where the spline has none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfSpline.Refit(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.String)">
-            <summary>Fits the spline anew through fit points, its other fit data kept; parameters of its own are taken by the chord.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.Refit(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Boolean,System.String)">
+            <summary>
+            Fits the spline anew through fit points, its other fit data kept; parameters of its own are taken by the chord.
+            <paramref name="seamed"/> says that the points edited ended at their start (<see cref="M:GeometryHelper.Dxf.DxfSpline.SeamTwice(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3})"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.TrySeamTangent(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Dxf.DxfKnotParameterizationEnum,GeometryHelper.Geometry.GeoVector3@)">
+            <summary>
+            The derivative at its start of the periodic cubic through fit points, the last left out where it is the first; false
+            where they make none, as two points do.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.KnotParameters(System.Int32)">
             <summary>
@@ -110346,6 +110545,8 @@
             <summary>
             Sets where a cell's content stands, as AutoCAD's <c>SetAlignment(row, col, align)</c>: the cell's own (170), its flag
             1 set in its 177 (91 from R2007 on). The block AutoCAD drew the table with is not drawn anew.
+            In a DXF of R2000 or R2004 AutoCAD 2021 took the alignment from elsewhere, so that it does not show there; a
+            DWG shows it.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
@@ -110420,6 +110621,8 @@
             Sets the colour of a cell's background, as AutoCAD's <c>SetBackgroundColor(row, col, color)</c>: the cell's own (63, of
             the index, its flag 0x04) and the background filled (its own 283 of 0, its flag 0x02), as AutoCAD 2021 writes a cell
             given a colour: <c>91 6</c>, <c>63 3</c>, <c>283 0</c>. The block AutoCAD drew the table with is not drawn anew.
+            In a DXF of R2000 or R2004 AutoCAD 2021 took the fill from elsewhere, so that it does not show there; a
+            DWG shows it.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>

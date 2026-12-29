@@ -53,7 +53,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DxfDatabase referenced = File.Exists(file) ? c.Document.Xrefs.Read(file).Database : null;
+            DxfDatabase referenced = FileThere(c, file) ? c.Document.Xrefs.Read(file).Database : null;
 
             if (referenced == null)
             {

@@ -523,15 +523,7 @@ namespace OpenCAD2D
                     return CadHelix.Ends(helix).Select(inside).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
-                    int count = CadGrips.SplineGripCount(spline);
-                    var held = new bool[count];
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        held[i] = inside(CadGrips.SplinePoint(spline, i));
-                    }
-
-                    return held;
+                    return spline.GetGripPoints().Select(inside).ToArray();
                 }
                 case DxfArc arc when Math.Abs(Math.Abs(arc.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector:
                     return new[] { inside(arc.StartPoint), inside(arc.EndPoint) };
@@ -1291,6 +1283,24 @@ namespace OpenCAD2D
         {
             GeoVector3 step = by;
 
+            // The points held are the grips: of a periodic spline those of one period, moved at once so that its seam holds.
+            List<int> taken = Enumerable.Range(0, held.Length).Where(i => held[i]).ToList();
+
+            if (CadGrips.MovesByTheLibrary(spline, spline.GetGripPoints()))
+            {
+                try
+                {
+                    spline.MoveStretchPointsAt(taken, by);
+                }
+                catch (ArgumentException exception)
+                {
+                    // The fit points stretched make no spline, as below: it is left as it was.
+                    GeometryHelperLog.Debug("STRETCH: spline fit rebuild skipped: " + exception.Message);
+                }
+
+                return;
+            }
+
             if (spline.HasFitData)
             {
                 DxfFitData data = spline.FitData;
@@ -1332,15 +1342,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            int controlCount = spline.NumControlPoints;
-
-            for (int i = 0; i < held.Length && i < controlCount; i++)
-            {
-                if (held[i])
-                {
-                    spline.SetControlPointAt(i, spline.GetControlPointAt(i) + step);
-                }
-            }
+            CadGrips.MoveControlVertices(spline, taken, step);
         }
 
         /// <summary>

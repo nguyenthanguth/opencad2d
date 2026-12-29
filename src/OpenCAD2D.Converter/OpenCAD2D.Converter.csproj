@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    The converter of C# tools written for AutoCAD: it makes a copy of a tool's source that builds over OpenCAD2D.Mgd, and
+    says what is missing. The engine (ToolConverter) and its command line in one assembly, so that a window of the app can
+    call the same engine later. It carries no compiler: the copy is built by the .NET SDK's own dotnet build.
+  -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <RootNamespace>OpenCAD2D.Converter</RootNamespace>
+        <AssemblyName>OpenCAD2D.Converter</AssemblyName>
+        <AssemblyTitle>OpenCAD2D converter of AutoCAD tools</AssemblyTitle>
+        <Description>Makes a copy of a C# tool written for AutoCAD that builds for OpenCAD2D, and reports by file and line what is missing.</Description>
+        <IsPackable>false</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="OpenCAD2D.Converter.UnitTest" />
+    </ItemGroup>
+</Project>

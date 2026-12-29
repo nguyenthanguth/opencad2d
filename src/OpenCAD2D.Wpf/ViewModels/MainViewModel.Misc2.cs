@@ -175,6 +175,14 @@ namespace OpenCAD2D.Wpf
                     FeedPromptAnswer(target.View);
                     return true;
                 case CadHyperlinkTargetKind.File:
+                    string silent = CadShareProbe.Shared.Silence(target.Address);
+
+                    if (silent != null)
+                    {
+                        Say(silent);
+                        return false;
+                    }
+
                     if (!File.Exists(target.Address) && !Directory.Exists(target.Address))
                     {
                         Say("Hyperlink destination cannot be found.");

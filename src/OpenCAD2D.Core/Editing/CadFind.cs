@@ -191,6 +191,8 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity entity in space.Block)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
+
                         if (entity.Handle != null && (wanted == null || wanted.Contains(entity.Handle)))
                         {
                             search.Entity(entity, entity.Handle, location, 0);
@@ -351,6 +353,8 @@ namespace OpenCAD2D
 
             foreach (CadFindResult result in results)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 if (
                     result != null
                     && result.CanReplace
@@ -468,6 +472,7 @@ namespace OpenCAD2D
 
             foreach (CadFindResult result in results)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 bool own = document.FindEntity(result.Target) != null;
 
                 // A text of a block is the block's, not an entity of a space: it goes as a change of the tables, as BEDIT's would.
@@ -504,6 +509,8 @@ namespace OpenCAD2D
 
                     foreach (CadFindResult result in results)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
+
                         if (
                             s.IsHandled(result.Target) || !s.Database.TryGetObject(result.Target, out DxfDBObject value)
                         )

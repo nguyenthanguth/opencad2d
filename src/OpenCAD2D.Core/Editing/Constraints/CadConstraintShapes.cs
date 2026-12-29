@@ -132,15 +132,16 @@ namespace OpenCAD2D
                         return null;
                     }
 
+                    GeoPoint3 anchor = AnchorOf(text);
                     return new CadShape(
                         handle,
                         CadShapeKind.Text,
                         new[]
                         {
-                            text.Position.X,
-                            text.Position.Y,
-                            text.Position.X + Math.Cos(text.Rotation),
-                            text.Position.Y + Math.Sin(text.Rotation),
+                            anchor.X,
+                            anchor.Y,
+                            anchor.X + Math.Cos(text.Rotation),
+                            anchor.Y + Math.Sin(text.Rotation),
                         }
                     );
                 case DxfMText mtext:
@@ -317,8 +318,7 @@ namespace OpenCAD2D
                     );
                     break;
                 case DxfDBText text:
-                    text.Position = new GeoPoint3(values[0], values[1], text.Position.Z);
-                    text.Rotation = Normalised(Math.Atan2(values[3] - values[1], values[2] - values[0]));
+                    PlaceText(text, values);
                     break;
                 case DxfMText mtext:
                     mtext.Location = new GeoPoint3(values[0], values[1], mtext.Location.Z);
@@ -338,6 +338,37 @@ namespace OpenCAD2D
 
                     break;
             }
+        }
+
+        /// <summary>
+        /// The one point a TEXT is held by, as AutoCAD 2021 ties it: its alignment point where it is justified, else its
+        /// start. A text "HELLO" justified right at (10, 10) is held at (10, 10), not at the start of its words.
+        /// </summary>
+        internal static GeoPoint3 AnchorOf(DxfDBText text) =>
+            text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
+
+        // A justified text moves and turns whole: the start of its words stays where it was from the point it is held by.
+        private static void PlaceText(DxfDBText text, double[] values)
+        {
+            double angle = Normalised(Math.Atan2(values[3] - values[1], values[2] - values[0]));
+
+            if (text.IsDefaultAlignment)
+            {
+                text.Position = new GeoPoint3(values[0], values[1], text.Position.Z);
+                text.Rotation = angle;
+                return;
+            }
+
+            GeoPoint3 start = text.Position;
+            GeoPoint3 held = text.AlignmentPoint;
+            double turn = angle - text.Rotation;
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+            double x = start.X - held.X;
+            double y = start.Y - held.Y;
+            text.Rotation = angle;
+            text.AlignmentPoint = new GeoPoint3(values[0], values[1], held.Z);
+            text.Position = new GeoPoint3(values[0] + x * cos - y * sin, values[1] + x * sin + y * cos, start.Z);
         }
 
         private static double Normalised(double angle)

@@ -130,7 +130,7 @@ namespace OpenCAD2D
 
             string file = SheetSetFileOf(c, typed);
 
-            if (!File.Exists(file))
+            if (!FileThere(c, file))
             {
                 c.Write("File can not be opened.");
                 yield break;
@@ -312,6 +312,11 @@ namespace OpenCAD2D
                 folder = typedFolder.Length == 0 ? folder : typedFolder;
                 string made = Path.Combine(folder, FileNameOf(name) + ".dst");
 
+                if (Unanswered(c, made))
+                {
+                    continue;
+                }
+
                 if (File.Exists(made))
                 {
                     c.Write("This file already exists. Please enter a different filename.");
@@ -386,7 +391,7 @@ namespace OpenCAD2D
             }
 
             string file = SheetSetFileOf(c, answer);
-            return File.Exists(file) ? file : null;
+            return FileThere(c, file) ? file : null;
         }
 
         private static string DrawingOf(CadCommandContext c, string typed)

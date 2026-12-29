@@ -171,7 +171,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    if (File.Exists(candidate))
+                    if (FileThere(c, candidate))
                     {
                         return Path.GetFullPath(candidate);
                     }
@@ -180,7 +180,7 @@ namespace OpenCAD2D
                     {
                         string inFolder = Path.Combine(folder, candidate);
 
-                        if (File.Exists(inFolder))
+                        if (FileThere(c, inFolder))
                         {
                             return Path.GetFullPath(inFolder);
                         }

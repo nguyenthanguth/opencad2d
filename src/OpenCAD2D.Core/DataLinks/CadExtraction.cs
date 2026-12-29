@@ -140,7 +140,7 @@ namespace OpenCAD2D
             {
                 string full = CadDataSource.Resolve(folder, drawingFolder) ?? folder;
 
-                if (!Directory.Exists(full))
+                if (!CadShareProbe.Shared.Answers(full, CadShareProbe.CommandWait) || !Directory.Exists(full))
                 {
                     files.Add(full);
                     continue;
@@ -572,6 +572,7 @@ namespace OpenCAD2D
 
                 foreach (Dictionary<string, object> row in rows)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     string signature = string.Join(
                         "\u0001",
                         columns
@@ -625,6 +626,8 @@ namespace OpenCAD2D
 
             for (int r = 0; r < finished.Count; r++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 for (int c = 0; c < columns.Count; c++)
                 {
                     object value =
@@ -662,6 +665,13 @@ namespace OpenCAD2D
 
             string connection = DxfReader.Carets(link.ConnectionString);
             string path = CadDataSource.Resolve(connection, CadDataLinks.FolderOf(document));
+
+            string silent = CadShareProbe.Shared.Silence(path);
+
+            if (silent != null)
+            {
+                throw new CadDataSourceException(silent);
+            }
 
             if (path == null || !File.Exists(path))
             {

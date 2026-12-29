@@ -82,6 +82,43 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
 
         [Fact]
+        public void ATabLetGoJustOffItsPlace_ItsOrderUnchanged_ShowsTheLayout() =>
+            OnTabs(
+                (model, mouse) =>
+                {
+                    // Below the tab, and then a little past its right end, short of the middle of the next one.
+                    Button own = mouse.Button("Layout1");
+                    mouse.Drag("Layout1", new Vector(12, own.ActualHeight));
+                    Assert.Equal("Layout1", model.Space.Name);
+                    mouse.Click("Model", 0);
+
+                    own = mouse.Button("Layout1");
+                    mouse.Drag("Layout1", new Vector(own.ActualWidth / 2 + 3, 0));
+                    Assert.Equal("Layout1", model.Space.Name);
+                    Assert.Equal(new[] { "Model", "Layout1", "Layout2" }, model.SpaceTabs.Select(t => t.Name));
+                }
+            );
+
+        [Fact]
+        public void EscDuringADrag_CancelsIt() =>
+            OnTabs(
+                (model, mouse) =>
+                {
+                    Button next = mouse.Button("Layout2");
+                    double distance =
+                        next.TranslatePoint(new Point(next.ActualWidth, 0), mouse.Workspace).X
+                        - mouse.Middle("Layout1").X
+                        + 4;
+                    mouse.Drag("Layout1", new Vector(distance, 0), escape: true);
+
+                    Assert.Equal(new[] { "Model", "Layout1", "Layout2" }, model.SpaceTabs.Select(t => t.Name));
+                    Assert.Equal("Model", model.Space.Name);
+                    mouse.Click("Layout2", 0);
+                    Assert.Equal("Layout2", model.Space.Name);
+                }
+            );
+
+        [Fact]
         public void ADoubleClick_ShowsTheLayout_AndStartsRenamingIt() =>
             OnTabs(
                 (model, mouse) =>
@@ -214,6 +251,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Report("AbsoluteMove", to);
                 var bar = (UIElement)Workspace.FindName("SpaceTabInsertBar");
                 Assert.Equal(Math.Abs(distance) >= 8, bar.Visibility == Visibility.Visible);
+                Key(false);
+                Report("Button1Release", to);
+                Settle(Workspace);
+                Assert.False(button.IsMouseCaptured, "The tab kept the mouse.");
+            }
+
+            /// <summary>Presses the middle of a tab, drags it by so much, presses Esc where asked, and lets go there.</summary>
+            internal void Drag(string name, Vector by, bool escape = false)
+            {
+                Point from = Middle(name);
+                Point to = from + by;
+                Button button = Press(name, 1);
+                Report("AbsoluteMove", to);
+                var bar = (UIElement)Workspace.FindName("SpaceTabInsertBar");
+                Assert.Equal(Visibility.Visible, bar.Visibility);
+
+                if (escape)
+                {
+                    Workspace.RaiseEvent(
+                        new KeyEventArgs(
+                            Keyboard.PrimaryDevice,
+                            _source,
+                            Environment.TickCount,
+                            System.Windows.Input.Key.Escape
+                        )
+                        {
+                            RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                        }
+                    );
+                    Assert.Equal(Visibility.Collapsed, bar.Visibility);
+                    Assert.False(button.IsMouseCaptured, "Esc did not let the tab go.");
+                }
+
                 Key(false);
                 Report("Button1Release", to);
                 Settle(Workspace);

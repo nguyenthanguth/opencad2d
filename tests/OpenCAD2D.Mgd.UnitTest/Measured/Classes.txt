@@ -1,0 +1,109 @@
+# What AutoCAD 2021's class dictionary answers, in accoreconsole: name|DXF name|parent|version|flags|application (its first words).
+AcDb2LineAngularDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDb2dPolyline|POLYLINE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDb2dVertex|VERTEX|AcDbVertex|19.0.0.0|0|ObjectDBX Classes
+AcDb3PointAngularDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDb3dPolyline|POLYLINE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDb3dPolylineVertex|VERTEX|AcDbVertex|19.0.0.0|0|ObjectDBX Classes
+AcDb3dSolid|3DSOLID|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbAbstractViewTableRecord||AcDbSymbolTableRecord|0.0.0.0|0|
+AcDbAlignedDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDbArc|ARC|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbArcDimension|ARC_DIMENSION|AcDbDimension|25.20.0.0|1025|ObjectDBX Classes
+AcDbAttribute|ATTRIB|AcDbText|19.0.0.0|0|ObjectDBX Classes
+AcDbAttributeDefinition|ATTDEF|AcDbText|19.0.0.0|0|ObjectDBX Classes
+AcDbBlockReference|INSERT|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbBlockTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbBlockTableRecord|BLOCK_RECORD|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbBody|BODY|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbCircle|CIRCLE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbCurve||AcDbEntity|0.0.0.0|0|
+AcDbDataLink|DATALINK|AcDbObject|27.1.0.0|1152|ObjectDBX Classes
+AcDbDgnReference|DGNUNDERLAY|AcDbUnderlayReference|26.0.0.0|1153|ObjectDBX Classes
+AcDbDiametricDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDbDictionary|DICTIONARY|AcDbObject|19.0.0.0|0|ObjectDBX Classes
+AcDbDimAssoc|DIMASSOC|AcDbObject|23.12.0.0|0|AcDbDimAssoc
+AcDbDimStyleTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbDimStyleTableRecord|DIMSTYLE|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbDimension||AcDbEntity|0.0.0.0|0|
+AcDbDwfReference|DWFUNDERLAY|AcDbUnderlayReference|26.0.0.0|1153|ObjectDBX Classes
+AcDbEllipse|ELLIPSE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbEntity||AcDbObject|0.0.0.0|0|
+AcDbFace|3DFACE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbFaceRecord|VERTEX|AcDbVertex|19.0.0.0|0|ObjectDBX Classes
+AcDbFcf|TOLERANCE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbField|FIELD|AcDbObject|25.20.0.0|1152|ObjectDBX Classes
+AcDbFilter|FILTER|AcDbObject|20.0.0.0|0|ObjectDBX Classes
+AcDbGeoData|GEODATA|AcDbObject|27.45.0.0|4095|ObjectDBX Classes
+AcDbGroup|GROUP|AcDbObject|19.0.0.0|0|ObjectDBX Classes
+AcDbHatch|HATCH|AcDbEntity|20.0.0.0|0|ObjectDBX Classes
+AcDbHelix|HELIX|AcDbSpline|26.0.0.0|4095|ObjectDBX Classes
+AcDbImage||AcDbEntity|0.0.0.0|0|
+AcDbLayerTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbLayerTableRecord|LAYER|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbLayout|LAYOUT|AcDbPlotSettings|22.42.0.0|0|ObjectDBX Classes
+AcDbLeader|LEADER|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbLine|LINE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbLinetypeTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbLinetypeTableRecord|LTYPE|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbMInsertBlock|INSERT|AcDbBlockReference|19.0.0.0|0|ObjectDBX Classes
+AcDbMLeader|MULTILEADER|AcDbEntity|33.174.0.0|1025|ACDB_MLEADER_CLASS
+AcDbMLeaderStyle|MLEADERSTYLE|AcDbObject|33.174.0.0|4095|ACDB_MLEADERSTYLE_CLASS
+AcDbMText|MTEXT|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbMline|MLINE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbMlineStyle|MLINESTYLE|AcDbObject|19.0.0.0|0|ObjectDBX Classes
+AcDbObject||AcGiDrawable|0.0.0.0|0|
+AcDbObjectContext||AcRxObject|0.0.0.0|0|
+AcDbOle2Frame|OLE2FRAME|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbOrdinateDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDbPdfDefinition|PDFDEFINITION|AcDbUnderlayDefinition|26.0.0.0|1153|ObjectDBX Classes
+AcDbPdfReference|PDFUNDERLAY|AcDbUnderlayReference|26.0.0.0|4095|ObjectDBX Classes
+AcDbPlotSettings|PLOTSETTINGS|AcDbObject|22.42.0.0|0|ObjectDBX Classes
+AcDbPoint|POINT|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbPolyFaceMesh|POLYLINE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbPolyFaceMeshVertex|VERTEX|AcDbVertex|19.0.0.0|0|ObjectDBX Classes
+AcDbPolygonMesh|POLYLINE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbPolygonMeshVertex|VERTEX|AcDbVertex|19.0.0.0|0|ObjectDBX Classes
+AcDbPolyline|LWPOLYLINE|AcDbCurve|20.0.0.0|0|ObjectDBX Classes
+AcDbProxyEntity||AcDbEntity|0.0.0.0|0|
+AcDbRadialDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDbRadialDimensionLarge|LARGE_RADIAL_DIMENSION|AcDbDimension|25.20.0.0|1025|ObjectDBX Classes
+AcDbRay|RAY|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbRegion|REGION|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbRotatedDimension|DIMENSION|AcDbDimension|19.0.0.0|0|ObjectDBX Classes
+AcDbScale|SCALE|AcDbObject|27.1.0.0|1153|ObjectDBX Classes
+AcDbSequenceEnd|SEQEND|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbShape|SHAPE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbSolid|SOLID|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbSortentsTable|SORTENTSTABLE|AcDbObject|20.0.0.0|0|ObjectDBX Classes
+AcDbSpatialFilter|SPATIAL_FILTER|AcDbFilter|20.0.0.0|0|ObjectDBX Classes
+AcDbSpline|SPLINE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbSubDMesh|MESH|AcDbEntity|29.0.0.0|0|ObjectDBX Classes
+AcDbSymbolTable||AcDbObject|0.0.0.0|0|
+AcDbSymbolTableRecord||AcDbObject|0.0.0.0|0|
+AcDbTable|ACAD_TABLE|AcDbBlockReference|25.20.0.0|1025|ObjectDBX Classes
+AcDbTableStyle|TABLESTYLE|AcDbObject|25.20.0.0|4095|ObjectDBX Classes
+AcDbText|TEXT|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbTextStyleTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbTextStyleTableRecord|STYLE|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbTrace|TRACE|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbTransactionManager||AcRxObject|0.0.0.0|0|
+AcDbUCSTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbUCSTableRecord|UCS|AcDbSymbolTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbUnderlayDefinition||AcDbObject|0.0.0.0|0|
+AcDbUnderlayReference||AcDbEntity|0.0.0.0|0|
+AcDbVertex||AcDbEntity|0.0.0.0|0|
+AcDbViewTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbViewTableRecord|VIEW|AcDbAbstractViewTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbViewport|VIEWPORT|AcDbEntity|19.0.0.0|0|ObjectDBX Classes
+AcDbViewportTable|TABLE|AcDbSymbolTable|19.0.0.0|0|ObjectDBX Classes
+AcDbViewportTableRecord|VPORT|AcDbAbstractViewTableRecord|19.0.0.0|0|ObjectDBX Classes
+AcDbXline|XLINE|AcDbCurve|19.0.0.0|0|ObjectDBX Classes
+AcDbXrecord|XRECORD|AcDbObject|19.0.0.0|0|ObjectDBX Classes
+AcDbZombieEntity|ACAD_PROXY_ENTITY|AcDbProxyEntity|19.0.0.0|0|ObjectDBX Classes
+AcGiDrawable||AcRxObject|0.0.0.0|0|
+AcRxClass||AcRxObject|0.0.0.0|0|
+AcRxDictionary||AcRxObject|0.0.0.0|0|
+AcRxDynamicLinker||AcRxObject|0.0.0.0|0|
+AcRxObject||-|0.0.0.0|0|
+AcTransaction||AcRxObject|0.0.0.0|0|

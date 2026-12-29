@@ -1,0 +1,157 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	RibbonListButton	abstract class
+enum	CommandHandlerOption	int	-	For which ribbon items CanExecute is asked.
+v	CallCanExecuteOnlyForItemsInVisibleContainer	0
+v	CallCanExecuteForAllItems	1
+v	NeverCallCanExecute	2
+enum	DocumentGroupBy	int	-	How a list of documents is grouped.
+v	Ordered	0
+v	Date	1
+v	Size	2
+v	Type	3
+v	Platform	4
+enum	DocumentGroupByItems	int	Flags	The groupings a list of documents offers.
+v	None	0
+v	Ordered	1
+v	Date	2
+v	Size	4
+v	Type	8
+v	Platform	16
+v	All	15
+enum	DocumentItemToolTipAttributes	int	Flags	What a document's tooltip shows.
+v	None	0
+v	DateModified	1
+v	VersionInfo	2
+v	LastSavedBy	4
+v	CurrentlyOpenBy	8
+v	All	15
+enum	DocumentListType	int	-	Which documents a list shows.
+v	RecentDocuments	0
+v	OpenDocuments	1
+enum	DocumentView	int	-	How a list of documents is shown.
+v	Icons	0
+v	Small	1
+v	Medium	2
+v	Large	3
+enum	GalleryDisplayMode	int	-	How a ribbon gallery is shown.
+v	Window	0
+v	ComboBox	1
+v	LargeButton	2
+v	StandardButton	3
+enum	ImageSize	int	-	The size of an image.
+v	Standard	0
+v	Large	1
+enum	KeyTipLevel	int	-	Which part of the ribbon the key tips are shown for.
+v	InFlux	-1
+v	Tab	0
+v	PanelBar	1
+v	Panel	2
+v	QuickAccessToolBarOverflow	3
+v	ApplicationMenu	4
+v	ApplicationMenuPopup	5
+v	TabListOverflow	6
+enum	ProgressBarState	int	-	The state of a progress bar.
+v	None	0
+v	Normal	1
+v	Error	2
+v	Paused	3
+enum	RibbonFoldPanelResizeStyle	int	-	Whether a folding ribbon panel may be resized.
+v	None	0
+v	NoResize	1
+enum	RibbonFoldPanelSize	int	-	The size a folding ribbon panel starts from.
+v	Small	0
+v	Medium	1
+v	Large	2
+enum	RibbonImageSize	int	-	The size of a ribbon item's image.
+v	Standard	0
+v	Large	1
+enum	RibbonItemHostControls	int	Flags	The controls an item may be placed in.
+v	None	0
+v	Ribbon	1
+v	ToolBar	2
+v	StatusBar	4
+v	All	7
+enum	RibbonItemResizeStyles	int	Flags	How a ribbon item may shrink when room is short.
+v	NoResize	0
+v	ChangeSize	1
+v	HideText	2
+v	ResizeWidth	4
+v	ResizeHeight	8
+v	Collapse	16
+enum	RibbonItemSize	int	-	Whether a ribbon item is large or standard.
+v	Standard	0
+v	Large	1
+enum	RibbonListButton.RibbonListButtonSynchronizeOption	int	-	What a list button takes from the item chosen in it.
+v	Image	1
+v	Text	2
+v	All	3
+enum	RibbonResizeStyles	int	Flags	What a ribbon never does to an item when room is short.
+v	None	0
+v	NeverResizeItemWidth	2
+v	NeverHideText	4
+v	NeverChangeImageSize	8
+v	NeverCollapsePanel	16
+v	NeverTrimTitle	32
+v	NeverCollapseItem	64
+enum	RibbonRowPanelResizeStyle	int	-	How a ribbon row panel may shrink.
+v	None	0
+v	NeverHideText	1
+v	NeverWrap	2
+v	NeverShrink	3
+v	NoResize	4
+enum	RibbonSeparatorStyle	int	-	How a ribbon separator looks.
+v	Line	0
+v	Spacer	1
+v	Invisible	2
+v	None	0		obsolete
+enum	RibbonSplitButtonListStyle	int	-	How the list of a split button looks.
+v	Icon	0
+v	List	1
+v	Descriptive	2
+enum	RibbonSupportedSubPanelStyle	int	Flags	The panels a panel may hold.
+v	None	0
+v	RibbonRowPanel	1
+v	RibbonFoldPanel	2
+v	RibbonFlowPanel	4
+enum	RibbonTextBoxImageLocation	int	-	Where the image of a ribbon text box sits.
+v	Left	0
+v	InsideLeft	1
+v	InsideRight	2
+enum	TaskDialogCommonButtons	int	Flags	The standard buttons of a task dialog.
+v	None	0
+v	Ok	1
+v	Yes	2
+v	No	4
+v	Cancel	8
+v	Retry	16
+v	Close	32
+enum	TaskDialogIcon	int	-	The icon of a task dialog.
+v	None	0
+v	Warning	65535
+v	Error	65534
+v	Information	65533
+v	Shield	65532
+enum	TaskDialogNotification	int	-	What a task dialog reports to its callback.
+v	Created	0
+v	Navigated	1
+v	ButtonClicked	2
+v	HyperlinkClicked	3
+v	Timer	4
+v	Destroyed	5
+v	RadioButtonClicked	6
+v	DialogConstructed	7
+v	VerificationClicked	8
+v	Help	9
+v	ExpandoButtonClicked	10
+v	ExtraCheckBoxClicked	11
+enum	TaskDialogResult	int	-	The button a task dialog was closed with.
+v	None	0
+v	Ok	1
+v	Cancel	2
+v	Abort	3
+v	Retry	4
+v	Ignore	5
+v	Yes	6
+v	No	7
+v	Close	8

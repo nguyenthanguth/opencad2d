@@ -73,6 +73,9 @@ namespace OpenCAD2D
             }
         }
 
+        // How far the meter of COPYCLIP gets as the objects are copied: the rest writes them for the Clipboard.
+        private const double CopyShare = 0.7;
+
         /// <summary>
         /// The objects of a drawing copied as the clipboard holds them: a DXF of the drawing's version with copies of them and
         /// what they need, its base point the point given or the lower left corner of their extents, at the height given, and the
@@ -91,6 +94,7 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 DxfEntity entity = document.FindEntity(handle);
 
                 if (entity == null || (entity is DxfViewport viewport && viewport.Number == 1))
@@ -143,10 +147,12 @@ namespace OpenCAD2D
                 }
             }
 
+            // The copy is most of the work of a copy of many objects; the text of the Clipboard's drawing is written after it.
             CadDimAssociation.TieVertexCopies(
                 entities,
-                document.Database.CloneWithConstraints(entities, into, null, out _)
+                CadBodies.Clone(document.Database, entities, into, null, false, CopyShare, out _)
             );
+            CadProgressMeter.Current?.ThrowIfCancelled();
             // COPYCLIP's base point is on the construction plane, which a paste takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
@@ -232,11 +238,14 @@ namespace OpenCAD2D
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
+            // Esc stops it while the copy is made: nothing is put on the Clipboard and nothing is cut.
+            using CadProgressMeter meter = c.LongWork("Copying objects");
 
             try
             {
                 // The base point is on the construction plane (the UCS's, ELEVATION above it), which a paste takes to that of its own.
                 data = CopyToClipboard(c.Document, copied, basePoint, DrawingElevation(c));
+                meter.ThrowIfCancelled();
 
                 if (data != null)
                 {
@@ -244,6 +253,12 @@ namespace OpenCAD2D
                     SayNotCopied(c, c.Database, copied.Select(c.Document.FindEntity).Where(e => e != null));
                     SayLeftOut(c, data.LeftOut);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                c.Session.RaiseDeepCloneEnds(copied, null, false);
+                c.Session.RaiseWblockEnds(CadWriteBlockSource.Objects, null, null, copied, corner, false);
+                throw;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -265,9 +280,11 @@ namespace OpenCAD2D
                 // What no paste can put at another point stays in the drawing, said: cut, it would be lost.
                 IReadOnlyList<string> gone = CadBodies.Going(c, c.Selected, AnyMove, "cut");
 
-                if (gone.Count > 0)
+                // Stopped by Esc while erasing: the copy made stays on the Clipboard, nothing is cut, and the command ends
+                // cancelled.
+                if (gone.Count > 0 && !EraseAll(c, gone))
                 {
-                    EraseAll(c, gone);
+                    meter.Token.ThrowIfCancellationRequested();
                 }
             }
         }

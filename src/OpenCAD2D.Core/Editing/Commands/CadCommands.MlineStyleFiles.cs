@@ -124,7 +124,7 @@ namespace OpenCAD2D
 
             string path = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
-            if (!File.Exists(path))
+            if (!FileThere(c, path))
             {
                 c.Write("Cannot find multiline style file \"" + file + "\".");
                 yield break;

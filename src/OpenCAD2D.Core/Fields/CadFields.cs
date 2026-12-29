@@ -2228,7 +2228,7 @@ namespace OpenCAD2D
                 case "FILESIZE":
                     string path = document.FileSizedBy ?? document.FileName;
 
-                    if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                    if (string.IsNullOrEmpty(path) || !CadShareProbe.Shared.FileExists(path))
                     {
                         Nothing(field, format);
                         return;

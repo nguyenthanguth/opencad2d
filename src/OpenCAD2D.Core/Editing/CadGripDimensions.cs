@@ -9,7 +9,7 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The dimensional input fields of AutoCAD 2021 that DYNDIGRIP names, one bit each, in the order they cycle: Tab goes from
-    /// one to the next. A grip stretch shows those its object has, as many as DYNDIVIS lets show.
+    /// one to the next, segment by segment. A grip stretch shows those its object has, as many as DYNDIVIS lets show.
     /// </summary>
     [Flags]
     internal enum CadGripDimensionKind
@@ -127,6 +127,7 @@ namespace OpenCAD2D
         }
 
         private readonly Shape _shape;
+        private bool _isLine;
         private readonly List<Piece> _pieces = new List<Piece>();
         private readonly List<CadGripDimensionField> _fields = new List<CadGripDimensionField>();
         private readonly GeoPoint2 _grip;
@@ -180,6 +181,13 @@ namespace OpenCAD2D
         internal IReadOnlyList<CadGripDimensionField> Fields => _fields;
 
         /// <summary>
+        /// Gets the index in <see cref="Fields"/> of the field a number typed goes into first, as AutoCAD 2021 starts: the
+        /// change in length of a line, else the first field.
+        /// </summary>
+        internal int StartField =>
+            _isLine ? Math.Max(0, _fields.FindIndex(f => f.Kind == CadGripDimensionKind.LengthChange)) : 0;
+
+        /// <summary>
         /// The dimensions of a grip stretched: a line's end, a vertex of a polyline (light or 2D, of straight and arc segments),
         /// an end of an arc, a quadrant of a circle.
         /// </summary>
@@ -213,6 +221,7 @@ namespace OpenCAD2D
                 {
                     GeoPoint3 kept = gripIndex == 0 ? line.EndPoint : line.StartPoint;
                     made = new CadGripDimensions(Shape.Pieces, grip.Point, gripIndex, false, entity);
+                    made._isLine = true;
                     made.AddPiece(new GeoPoint2(kept.X, kept.Y), gripIndex == 0, 0.0);
                     break;
                 }
@@ -286,7 +295,11 @@ namespace OpenCAD2D
             _pieces.Add(piece);
         }
 
-        /// <summary>Makes the fields the shape has for the bits given: the kinds in the order of the bits, each for every segment.</summary>
+        /// <summary>
+        /// Makes the fields the shape has for the bits given, in the order AutoCAD 2021's Tab takes them: a segment's length,
+        /// angle (a line's alone: a polyline vertex has none), change in angle and change in length, then the next segment's;
+        /// a circle's radius and its change.
+        /// </summary>
         private CadGripDimensions Build(int enabled)
         {
             if (_shape == Shape.Pieces)
@@ -296,45 +309,50 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                AddField(enabled, CadGripDimensionKind.Resulting, "Length");
-                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change");
-                AddField(enabled, CadGripDimensionKind.AbsoluteAngle, "Angle");
-                AddField(enabled, CadGripDimensionKind.AngleChange, "Angle change");
+                for (int s = 0; s < _pieces.Count; s++)
+                {
+                    string of =
+                        _pieces.Count == 1 ? string.Empty
+                        : s == 0 ? " (before)"
+                        : " (after)";
+                    AddField(enabled, CadGripDimensionKind.Resulting, "Length" + of, s);
+
+                    if (_isLine)
+                    {
+                        AddField(enabled, CadGripDimensionKind.AbsoluteAngle, "Angle", s);
+                    }
+
+                    AddField(enabled, CadGripDimensionKind.AngleChange, "Angle change" + of, s);
+                    AddField(enabled, CadGripDimensionKind.LengthChange, "Length change" + of, s);
+                }
             }
             else if (_shape == Shape.Arc)
             {
-                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change");
-                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius");
+                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change", 0);
+                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius", 0);
             }
             else
             {
-                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius");
+                AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius", 0);
+                AddField(enabled, CadGripDimensionKind.LengthChange, "Radius change", 0);
             }
 
             return _fields.Count == 0 ? null : this;
         }
 
-        private void AddField(int enabled, CadGripDimensionKind kind, string name)
+        private void AddField(int enabled, CadGripDimensionKind kind, string name, int segment)
         {
-            if ((enabled & (int)kind) == 0)
+            if ((enabled & (int)kind) != 0)
             {
-                return;
+                _fields.Add(new CadGripDimensionField(kind, segment, name));
             }
-
-            if (_shape != Shape.Pieces || _pieces.Count == 1)
-            {
-                _fields.Add(new CadGripDimensionField(kind, 0, name));
-                return;
-            }
-
-            _fields.Add(new CadGripDimensionField(kind, 0, name + " (before)"));
-            _fields.Add(new CadGripDimensionField(kind, 1, name + " (after)"));
         }
 
         /// <summary>
         /// Whether a number held in one field leaves none for the other, so that holding both would show a field locked whose
         /// number nothing uses: a length and the change in length of the same segment are one dimension, so are an angle and the
-        /// change in angle, and an arc's length change and its radius each name the end's place alone.
+        /// change in angle, a circle's radius and its change, and an arc's length change and its radius each name the end's
+        /// place alone.
         /// </summary>
         /// <param name="field">The index of a field in <see cref="Fields"/>.</param>
         /// <param name="other">The index of another field.</param>
@@ -346,14 +364,47 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (_shape == Shape.Arc)
-            {
-                return true;
-            }
+            return _shape == Shape.Arc || SameDimension(field, other);
+        }
 
+        /// <summary>
+        /// Whether two fields measure one dimension, so that a number held in one shows the other locked as well, as AutoCAD
+        /// 2021 shows both: the length and the change in length of a segment, its angle and the change in angle, a circle's
+        /// radius and its change.
+        /// </summary>
+        internal bool SameDimension(int field, int other)
+        {
             CadGripDimensionField a = _fields[field];
             CadGripDimensionField b = _fields[other];
-            return _shape == Shape.Pieces && a.Segment == b.Segment && a.IsAngle == b.IsAngle;
+            return field != other
+                && (
+                    _shape == Shape.Circle
+                    || (_shape == Shape.Pieces && a.Segment == b.Segment && a.IsAngle == b.IsAngle)
+                );
+        }
+
+        /// <summary>
+        /// The change in length that a number held for a segment's length means: the number of a change as it is, of a length
+        /// less the length the segment has now; null where <paramref name="field"/> is no change in length of a segment or
+        /// <paramref name="other"/> measures another dimension.
+        /// </summary>
+        /// <param name="field">The index of a change in length in <see cref="Fields"/>.</param>
+        /// <param name="other">The index of the field holding the number, <paramref name="field"/> itself among them.</param>
+        /// <param name="value">The number it holds.</param>
+        internal double? ChangeHeldBy(int field, int other, double value)
+        {
+            if (
+                _shape != Shape.Pieces
+                || _fields[field].Kind != CadGripDimensionKind.LengthChange
+                || (field != other && !SameDimension(field, other))
+            )
+            {
+                return null;
+            }
+
+            return _fields[other].Kind == CadGripDimensionKind.Resulting
+                ? value - _pieces[_fields[other].Segment].Length0
+                : value;
         }
 
         /// <summary>
@@ -369,7 +420,7 @@ namespace OpenCAD2D
 
             if (_shape == Shape.Circle)
             {
-                return (point - _centre).Length;
+                return (point - _centre).Length - (of.Kind == CadGripDimensionKind.LengthChange ? _radius0 : 0.0);
             }
 
             if (_shape == Shape.Arc)
@@ -458,18 +509,25 @@ namespace OpenCAD2D
 
             if (_shape == Shape.Circle)
             {
-                if (!typed[0].HasValue)
+                double? held = Typed(typed, CadGripDimensionKind.ArcRadius, 0);
+
+                if (!held.HasValue && Typed(typed, CadGripDimensionKind.LengthChange, 0) is double more)
+                {
+                    held = _radius0 + more;
+                }
+
+                if (!held.HasValue)
                 {
                     return true;
                 }
 
-                if (!(typed[0].Value > tolerance.EqualPoint))
+                if (!(held.Value > tolerance.EqualPoint))
                 {
                     refusal = NotPositive;
                     return false;
                 }
 
-                point = OnCircle(_centre, typed[0].Value, cursor);
+                point = OnCircle(_centre, held.Value, cursor);
                 return true;
             }
 

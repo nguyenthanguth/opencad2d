@@ -166,7 +166,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                EndCommands(file.Session);
+                file.Session.EndCommands(CadEndReason.DrawingClosed);
 
                 // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
                 if (asked || !file.Document.IsModified)
@@ -211,7 +211,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            EndCommands(file.Session);
+            file.Session.EndCommands(CadEndReason.DrawingClosed);
             Release(file);
         }
 
@@ -256,7 +256,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (KnownFile file in open.Where(f => f != _current).Concat(open.Where(f => f == _current)).ToList())
             {
-                EndCommands(file.Session);
+                file.Session.EndCommands(CadEndReason.AppClosed);
                 Release(file);
             }
 
@@ -389,7 +389,7 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (KnownFile file in open)
                 {
-                    EndCommands(file.Session);
+                    file.Session.EndCommands(CadEndReason.DrawingClosed);
                 }
 
                 // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
@@ -433,25 +433,6 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>
-        /// Ends what a document's session is doing before the document is let go: Esc is pressed until nothing runs and no
-        /// routine of AutoLISP waits. One Esc is not always enough: a form typed at the prompt of LINE suspends LINE, and Esc at
-        /// the routine's question ends the wait and lets LINE ask again. A routine that waits is told <c>Function cancelled</c>
-        /// and its thread ends, so a drawing closed leaves none behind; a routine that catches that and asks again is aborted,
-        /// its next question a hard error that nothing in it can catch.
-        /// </summary>
-        /// <param name="session">The session of the document.</param>
-        private static void EndCommands(CadCommandSession session)
-        {
-            session.AbortLisp();
-
-            // A few presses at most: each ends one command, and the commands suspended are few.
-            for (int press = 0; press < 32 && (session.IsRunning || session.IsLispWaiting); press++)
-            {
-                session.Escape();
-            }
-        }
-
         private void CloseFile(FileRowViewModel row)
         {
             if (
@@ -492,6 +473,7 @@ namespace OpenCAD2D.Wpf
             file.Session.RaiseClosing();
             PluginDocuments.RaiseToBeDestroyed(document);
             file.Session.CloseLispFiles();
+            CadCodeHost.DocumentClosed?.Invoke(document);
             DetachPlugins(file.Session.Registry);
 
             foreach (CadWorkspaceExtension extension in _extensions)
@@ -576,7 +558,13 @@ namespace OpenCAD2D.Wpf
             file.Views.Clear();
             string key = _files.FirstOrDefault(p => p.Value == file).Key;
 
-            if (key != null && !(Path.IsPathRooted(file.Path) && File.Exists(file.Path)))
+            // Where its server does not answer, nothing says the file is gone: it stays listed.
+            if (
+                key != null
+                && !(
+                    Path.IsPathRooted(file.Path) && (!CadShareProbe.Shared.Answers(file.Path) || File.Exists(file.Path))
+                )
+            )
             {
                 _files.Remove(key);
             }
@@ -680,7 +668,7 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = _current?.Document;
 
-            if (document == null || !document.HasFile || !System.IO.File.Exists(document.FileName))
+            if (document == null || !document.HasFile || !CadShareProbe.Shared.FileExists(document.FileName))
             {
                 return false;
             }
@@ -704,6 +692,14 @@ namespace OpenCAD2D.Wpf
             }
 
             // Nothing is dropped where there is nothing to open again.
+            string silent = CadShareProbe.Shared.Silence(c.Document.FileName);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+                yield break;
+            }
+
             if (!System.IO.File.Exists(c.Document.FileName))
             {
                 c.Write("The drawing's file is not there: " + c.Document.FileName);

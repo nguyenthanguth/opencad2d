@@ -115,6 +115,95 @@ namespace OpenCAD2D.UnitTest
             return Last<DxfDimension>(session);
         }
 
+        /// <summary>
+        /// Words the fit moves out under DIMTMOVE 1 and 2 stand over the middle of the arc, level ones (DIMTOH) as turned ones:
+        /// an angle between points 40 out, or the arc length of a radius of 30, 10 units high (DIMSCALE 4).
+        /// </summary>
+        [Theory]
+        // arc length, DIMTMOVE, DIMTOH, the sweep's start and length, the location, where the words stand (distance, angle)
+        [InlineData(false, 1, true, 80, 20, 30, 93, 68.732, 100.389)]
+        [InlineData(false, 1, true, 50, 20, 60, 63, 93.113, 54.655)]
+        [InlineData(false, 2, true, 0, 25, 30, 15, 53.747, 12.5)]
+        [InlineData(false, 2, false, 80, 20, 30, 93, 50.0, 90.0)]
+        [InlineData(true, 1, true, 0, 25, 45, 15, 85.079, 13.772)]
+        [InlineData(true, 1, false, 80, 20, 20, 90, 57.492, 90.0)]
+        [InlineData(true, 2, true, 0, 25, 45, 15, 79.089, 12.5)]
+        [InlineData(false, 1, true, 350, 20, 60, 3, 92.790, 5.782)]
+        public void WordsMovedOutUnderDimtmove_StandOverTheArc(
+            bool arcLength,
+            int tmove,
+            bool level,
+            double start,
+            double sweep,
+            double location,
+            double toward,
+            double distance,
+            double angle
+        )
+        {
+            CadCommandSession session = Probe(tad: 1, tmove: tmove);
+            DxfDimStyleTableRecord style = session.Document.Database.DimStyleTable["Standard"];
+            style.Dimscale = 4.0;
+            style.Dimtoh = level;
+            StandardCurrent(session.Document.Database);
+            GeoPoint2 center = P(0, 0);
+            DxfDimension made;
+
+            if (arcLength)
+            {
+                made = ArcLength(session, center, 30, start, start + sweep, Polar(center, location, toward));
+            }
+            else
+            {
+                Run(
+                    session,
+                    "DIMANGULAR",
+                    Enter,
+                    center,
+                    Polar(center, 40, start),
+                    Polar(center, 40, start + sweep),
+                    Polar(center, location, toward)
+                );
+                made = Last<DxfDimension>(session);
+            }
+
+            GeoPoint2 words = Polar(center, distance, angle);
+            Near(words.X, words.Y, made.TextPosition);
+        }
+
+        /// <summary>
+        /// Under DIMTIX an angle of 8 degrees 10 out, its arrowheads longer than its arc, draws the arc from the first
+        /// arrowhead's back round to the second's with DIMSD1 or DIMSD2 alone too, as with neither.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AnArcTooShortForItsArrowheadsUnderDimtix_StaysWithOneHalfSuppressed(bool first)
+        {
+            CadCommandSession session = Probe(tad: 1);
+            DxfDimStyleTableRecord style = session.Document.Database.DimStyleTable["Standard"];
+            style.Dimtix = true;
+            style.Dimsd1 = first;
+            style.Dimsd2 = !first;
+            StandardCurrent(session.Document.Database);
+            GeoPoint2 center = P(0, 0);
+
+            Run(
+                session,
+                "DIMANGULAR",
+                Enter,
+                center,
+                Polar(center, 40, 60),
+                Polar(center, 40, 68),
+                Polar(center, 10, 64.8)
+            );
+
+            DxfArc arc = Assert.Single(Last<DxfDimension>(session).DimBlock.OfType<DxfArc>());
+            double turn = 2.0 * Math.Asin(2.5 / 20.0);
+            Assert.InRange(Math.Abs(arc.StartAngle - (60.0 * Math.PI / 180.0 + turn)), 0.0, 1E-3);
+            Assert.InRange(Math.Abs(arc.EndAngle - (68.0 * Math.PI / 180.0 - turn)), 0.0, 1E-3);
+        }
+
         [Fact]
         public void WordsTheFitMovesAlongTheLineUnderDimtmove1AreRecordedWhereTheyStand()
         {
@@ -293,13 +382,13 @@ namespace OpenCAD2D.UnitTest
         [InlineData(true, 22, 100, true)]
         [InlineData(true, 45, -70, true)]
         [InlineData(false, 45, 80, false)]
-        public void FreeAngleWordsStandLevelUnderDimtih(bool level, double out_, double degrees, bool flat)
+        public void FreeAngleWordsStandLevelUnderDimtih(bool level, double location, double degrees, bool flat)
         {
             CadCommandSession session = Probe(tad: 1, tmove: 2, level: level);
             var o = new GeoPoint2(0.0, 0.0);
             Run(session, "DIMANGULAR", Enter, o, Polar(o, 30, 30), Polar(o, 30, 150), Polar(o, 30, 90));
             DxfDimension angle = Last<DxfDimension>(session);
-            GeoPoint2 to = Polar(o, out_, degrees);
+            GeoPoint2 to = Polar(o, location, degrees);
 
             Run(session, "DIMTEDIT", new[] { angle.Handle }, to);
 
@@ -402,6 +491,123 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMTEDIT", new[] { angle.Handle }, Polar(o, 30, 80));
 
             Near(x, y, Words(angle).Location);
+        }
+
+        private static void Grip(CadCommandSession session, DxfDimension dimension, GeoPoint2 from, GeoPoint2 to)
+        {
+            var grips = CadGrips.Of(dimension);
+            int best = Enumerable
+                .Range(0, grips.Count)
+                .OrderBy(i => Math.Pow(grips[i].Point.X - from.X, 2) + Math.Pow(grips[i].Point.Y - from.Y, 2))
+                .First();
+            Assert.True(CadGrips.Drag(session.Document, dimension.Handle, best, to).Succeeded);
+        }
+
+        // Radius 30 about the origin: chord point at 0 degrees, the centre drawn at (10,4), words at (22,1), jog at (18,2).
+        private static DxfDimension JoggedByChord(CadCommandSession session)
+        {
+            Run(session, "CIRCLE", P(0, 0), "30");
+            DxfCircle circle = Last<DxfCircle>(session);
+            Run(session, "DIMJOGGED", new[] { circle.Handle }, P(10, 4), P(22, 1), P(18, 2));
+            Run(session, "ERASE", new[] { circle.Handle }, Enter);
+            return Last<DxfDimension>(session);
+        }
+
+        [Theory]
+        // The centre drawn dragged brings the words a tenth of the way to the end of the jog on the radius, 13.37 from the
+        // chord point for (10,-6): 7.98 from it goes to 8.52. Words put past that end (15 from the chord point for x = 15)
+        // come back to the chord point's side of it.
+        [InlineData(null, 10.0, -6.0, 21.4618, 0.9755)]
+        [InlineData(23.27, 10.0, -6.0, 22.643, 0.0)]
+        [InlineData(15.0, 10.0, -6.0, 18.8, 0.0)]
+        public void TheDrawnCentreOfAJoggedRadiusDraggedBringsItsWordsTowardsTheJog(
+            double? putAt,
+            double x,
+            double y,
+            double wordsX,
+            double wordsY
+        )
+        {
+            CadCommandSession session = Probe(tmove: 0);
+            DxfDimension jogged = JoggedByChord(session);
+
+            if (putAt is double put)
+            {
+                Run(session, "DIMTEDIT", new[] { jogged.Handle }, P(put, 0));
+            }
+
+            Grip(session, jogged, P(10, 4), P(x, y));
+
+            Near(wordsX, wordsY, jogged.TextPosition);
+        }
+
+        [Theory]
+        // The chord point taken round the circle: the words go a tenth of the way to the jog's end first, past it or short of
+        // it on their own side, by their distance from it on a line or off it, and then turn with the radius.
+        [InlineData(0, null, null, 28.0, 9.0, 20.423, 6.565)]
+        [InlineData(1, 17.0, 0.0, 28.0, 9.0, 16.408, 5.274)]
+        [InlineData(0, 13.0, 0.0, 0.0, 30.0, 0.0, 13.24)]
+        public void TheChordPointOfAJoggedRadiusDraggedBringsItsWordsTowardsTheJog(
+            int tmove,
+            double? putX,
+            double? putY,
+            double x,
+            double y,
+            double wordsX,
+            double wordsY
+        )
+        {
+            CadCommandSession session = Probe(tmove: tmove);
+            DxfDimension jogged = JoggedByChord(session);
+            var radial = (DxfRadialDimensionLarge)jogged;
+
+            if (putX is double put)
+            {
+                Run(session, "DIMTEDIT", new[] { jogged.Handle }, P(put, putY.Value));
+            }
+
+            Grip(session, jogged, new GeoPoint2(radial.ChordPoint.X, radial.ChordPoint.Y), P(x, y));
+
+            Near(wordsX, wordsY, jogged.TextPosition);
+        }
+
+        [Fact]
+        public void WordsOfAJoggedRadiusPutClearOfItsLineLeaveItWhole()
+        {
+            CadCommandSession session = Probe(tmove: 1);
+            DxfDimension jogged = JoggedByChord(session);
+
+            Run(session, "DIMTEDIT", new[] { jogged.Handle }, P(17, 7));
+
+            // The line from the centre drawn, the jog, and the radius from the jog to the chord point in one piece.
+            Assert.Equal(3, jogged.DimBlock.OfType<DxfLine>().Count(l => !l.IsErased));
+        }
+
+        [Fact]
+        public void AnArcLengthsWordsTurnWithTheBisectorWhereItsEndsStandAtTwoDistances()
+        {
+            CadCommandSession session = Probe(tmove: 1);
+            var center = P(-4.773, -25.4934);
+            DxfArcDimension dimension = ArcLength(session, center, 17.108, 131.2945, 181.3867, P(-37.4931, -11.1579));
+            Run(session, "MOVE", new[] { dimension.Handle }, Enter, P(0, 0), P(-17.6839, 14.0775));
+
+            Grip(session, dimension, P(-33.7469, 1.4377), P(-36.9923, 5.1718));
+
+            // AutoCAD 2021 turns them 66.29 degrees, along the bisector of the ends; where they stand is 154.57 round.
+            Assert.InRange(Words(dimension).Rotation, 1.156, 1.158);
+        }
+
+        [Fact]
+        public void AnArcLengthsArcPointGoesByTheEndsOfItsOwnArc()
+        {
+            CadCommandSession session = Probe(tad: 2, tmove: 2, level: true);
+            var center = P(-23.2413, -23.65);
+            DxfArcDimension dimension = ArcLength(session, center, 27.0636, 1.4775, 97.354, P(1.5719, 5.316));
+
+            Grip(session, dimension, P(-26.7054, 3.1909), P(-22.5592, 5.032));
+
+            // Two thirds of the way: the words, 45.89 degrees round, are nearer the first end of the drawn arc.
+            Near(-1.9791, 8.0146, dimension.ArcPoint);
         }
     }
 }

@@ -1,0 +1,653 @@
+public enum OpenCAD2D.Runtime.AngularUnitFormat : int
+    Current = -1
+    Degrees = 0
+    DegreesMinutesSeconds = 1
+    Grads = 2
+    Radians = 3
+    Surveyor = 4
+[AttributeUsage(1, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.CommandClassAttribute : System.Attribute
+    public CommandClassAttribute(System.Type name)
+    public System.Type Type { get; }
+[Flags]
+public enum OpenCAD2D.Runtime.CommandFlags : int
+    Modal = 0
+    Transparent = 1
+    UsePickSet = 2
+    Redraw = 4
+    NoPerspective = 8
+    NoMultiple = 16
+    NoTileMode = 32
+    NoPaperSpace = 64
+    NoOem = 256
+    Undefined = 512
+    InProgress = 1024
+    Defun = 2048
+    NoNewStack = 65536
+    NoInternalLock = 131072
+    DocReadLock = 524288
+    DocExclusiveLock = 1048576
+    Session = 2097152
+    Interruptible = 4194304
+    NoHistory = 8388608
+    NoUndoMarker = 16777216
+    NoBlockEditor = 33554432
+    NoActionRecording = 67108864
+    ActionMacro = 134217728
+    NoInferConstraint = 1073741824
+    TempShowDynDimension = -2147483648
+[AttributeUsage(64, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.CommandMethodAttribute : System.Attribute, OpenCAD2D.Runtime.ICommandLineCallable
+    public CommandMethodAttribute(string globalName)
+    public CommandMethodAttribute(string globalName, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, System.Type contextMenuExtensionType)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, System.Type contextMenuExtensionType, string helpFileName, string helpTopic)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, string helpTopic)
+    public System.Type ContextMenuExtensionType { get; }
+    public OpenCAD2D.Runtime.CommandFlags Flags { get; }
+    public string GlobalName { get; }
+    public string GroupName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public string LocalizedNameId { get; }
+public sealed class OpenCAD2D.Runtime.Converter
+    public static string AngleToString(double value)
+    public static string AngleToString(double value, OpenCAD2D.Runtime.AngularUnitFormat units, int precision)
+    public static string DistanceToString(double value)
+    public static string DistanceToString(double value, OpenCAD2D.Runtime.DistanceUnitFormat units, int precision)
+    public static string RawAngleToString(double value)
+    public static string RawAngleToString(double value, OpenCAD2D.Runtime.AngularUnitFormat units, int precision)
+    public static double StringToAngle(string value)
+    public static double StringToAngle(string value, OpenCAD2D.Runtime.AngularUnitFormat units)
+    public static double StringToDistance(string value)
+    public static double StringToDistance(string value, OpenCAD2D.Runtime.DistanceUnitFormat units)
+    public static double StringToRawAngle(string value)
+    public static double StringToRawAngle(string value, OpenCAD2D.Runtime.AngularUnitFormat units)
+[DefaultMember("Item")]
+public class OpenCAD2D.Runtime.Dictionary : OpenCAD2D.Runtime.RXObject, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.Runtime.RXObject At(int id)
+    public virtual OpenCAD2D.Runtime.RXObject At(string key)
+    public virtual bool Contains(int id)
+    public virtual bool Contains(string key)
+    public void CopyTo(System.Collections.DictionaryEntry[] array, int index)
+    public virtual int Count { get; }
+    public virtual bool DeletesObjects { get; }
+    public virtual System.Collections.IDictionaryEnumerator GetEnumerator()
+    public virtual int IdAt(string key)
+    public virtual bool IsCaseSensitive { get; }
+    public virtual bool IsSorted { get; }
+    public virtual OpenCAD2D.Runtime.RXObject this[string key] { get; }
+    public virtual string KeyAt(int id)
+public abstract class OpenCAD2D.Runtime.DisposableWrapper : System.MarshalByRefObject, System.IDisposable
+    public bool AutoDelete { get; }
+    protected DisposableWrapper()
+    protected virtual void Dispose(bool A_0)
+    public void Dispose()
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public bool IsDisposed { get; }
+    public static bool op_Equality(OpenCAD2D.Runtime.DisposableWrapper a, OpenCAD2D.Runtime.DisposableWrapper b)
+    public static bool op_Inequality(OpenCAD2D.Runtime.DisposableWrapper a, OpenCAD2D.Runtime.DisposableWrapper b)
+public enum OpenCAD2D.Runtime.DistanceUnitFormat : int
+    Current = -1
+    Scientific = 1
+    Decimal = 2
+    Engineering = 3
+    Architectural = 4
+    Fractional = 5
+public sealed class OpenCAD2D.Runtime.DynamicLinker : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public System.Collections.Specialized.StringCollection GetLoadedModules()
+    public bool IsModuleLoaded(string fileName)
+    public void LoadApp(string appName, bool printIt, bool asCmd)
+    public void LoadModule(string fileName, bool printIt, bool asCmd)
+    public int ProductLcid { get; }
+    public void UnloadApp(string appName, bool asCmd)
+    public void UnloadModule(string fileName, bool asCmd)
+public enum OpenCAD2D.Runtime.ErrorStatus : int
+    OK = 0
+    NotImplementedYet = 1
+    NotApplicable = 2
+    InvalidInput = 3
+    AmbiguousInput = 4
+    AmbiguousOutput = 5
+    OutOfMemory = 6
+    BufferTooSmall = 7
+    InvalidOpenState = 8
+    EntityInInactiveLayout = 9
+    HandleExists = 10
+    NullHandle = 11
+    BrokenHandle = 12
+    UnknownHandle = 13
+    HandleInUse = 14
+    NullObjectPointer = 15
+    NullObjectId = 16
+    NullBlockName = 17
+    ContainerNotEmpty = 18
+    NullEntityPointer = 20
+    IllegalEntityType = 21
+    KeyNotFound = 22
+    DuplicateKey = 23
+    InvalidIndex = 24
+    DuplicateIndex = 25
+    AlreadyInDB = 26
+    OutOfDisk = 27
+    DeletedEntry = 28
+    NegativeValueNotAllowed = 29
+    InvalidExtents = 30
+    InvalidAdsName = 31
+    InvalidSymbolTableName = 32
+    InvalidKey = 33
+    WrongObjectType = 34
+    WrongDatabase = 35
+    ObjectToBeDeleted = 36
+    InvalidDwgVersion = 37
+    AnonymousEntry = 38
+    IllegalReplacement = 39
+    EndOfObject = 40
+    EndOfFile = 41
+    IsReading = 42
+    IsWriting = 43
+    NotOpenForRead = 44
+    NotOpenForWrite = 45
+    NotThatKindOfClass = 46
+    InvalidBlockName = 47
+    MissingDxfField = 48
+    DuplicateDxfField = 49
+    InvalidDxfCode = 50
+    InvalidResultBuffer = 51
+    BadDxfSequence = 52
+    FilerError = 53
+    VertexAfterFace = 54
+    InvalidFaceVertexIndex = 55
+    InvalidMeshVertexIndex = 56
+    OtherObjectsBusy = 57
+    MustFirstAddBlockToDB = 58
+    CannotNestBlockDefinitions = 59
+    DwgRecoveredOK = 60
+    DwgNotRecoverable = 61
+    DxfPartiallyRead = 62
+    DxfReadAborted = 63
+    DxbPartiallyRead = 64
+    DwgCrcDoesNotMatch = 65
+    DwgSentinelDoesNotMatch = 66
+    DwgObjectImproperlyRead = 67
+    NoInputFiler = 68
+    DwgNeedsAFullSave = 69
+    DxbReadAborted = 70
+    FileLockedByAutoCAD = 71
+    FileAccessErr = 72
+    FileSystemErr = 73
+    FileInternalErr = 74
+    FileTooManyOpen = 75
+    FileNotFound = 76
+    DwkLockFileFound = 77
+    WasErased = 80
+    PermanentlyErased = 81
+    WasOpenForRead = 82
+    WasOpenForWrite = 83
+    WasOpenForUndo = 84
+    WasNotifying = 85
+    WasOpenForNotify = 86
+    OnLockedLayer = 87
+    MustOpenThruOwner = 88
+    SubentitiesStillOpen = 89
+    AtMaxReaders = 90
+    IsWriteProtected = 91
+    IsXRefObject = 92
+    NotAnEntity = 93
+    HadMultipleReaders = 94
+    DuplicateRecordName = 95
+    XRefDependent = 96
+    SelfReference = 97
+    MissingSymbolTable = 98
+    MissingSymbolTableRecord = 99
+    WasNotOpenForWrite = 100
+    CloseWasNotifying = 101
+    CloseModifyAborted = 102
+    ClosePartialFailure = 103
+    CloseFailObjectDamaged = 104
+    CannotBeErasedByCaller = 105
+    CannotBeResurrected = 106
+    WasNotErased = 107
+    InsertAfter = 110
+    FixedAllErrors = 120
+    LeftErrorsUnfixed = 122
+    UnrecoverableErrors = 123
+    NoDatabase = 124
+    ExternalDataSizeExceeded = 125
+    RegisteredApplicationIdNotFound = 126
+    RepeatEntity = 127
+    RecordNotInTable = 128
+    IteratorDone = 129
+    NullIterator = 130
+    NotInBlock = 131
+    OwnerNotInDatabase = 132
+    OwnerNotOpenForRead = 133
+    OwnerNotOpenForWrite = 134
+    ExplodeBeforeTransform = 135
+    CannotScaleNonUniformly = 136
+    NotInDatabase = 137
+    NotCurrentDatabase = 138
+    IsAnEntity = 139
+    CannotChangeActiveViewport = 140
+    NotInPaperspace = 141
+    CommandWasInProgress = 142
+    GeneralModelingFailure = 150
+    OutOfRange = 151
+    NonCoplanarGeometry = 152
+    DegenerateGeometry = 153
+    InvalidAxis = 154
+    PointNotOnEntity = 155
+    SingularPoint = 156
+    InvalidOffset = 157
+    NonPlanarEntity = 158
+    CannotExplodeEntity = 159
+    StringTooLong = 160
+    InvalidSymTableFlag = 161
+    UndefinedLineType = 162
+    InvalidTextStyle = 163
+    TooFewLineTypeElements = 164
+    TooManyLineTypeElements = 165
+    ExcessiveItemCount = 166
+    IgnoredLinetypeRedefinition = 167
+    BadUcs = 168
+    BadPaperspaceView = 169
+    SomeInputDataLeftUnread = 170
+    NoInternalSpace = 171
+    InvalidDimStyle = 172
+    InvalidLayer = 173
+    UserBreak = 180
+    DwgNeedsRecovery = 190
+    DeleteEntity = 191
+    InvalidFix = 192
+    FiniteStateMachineError = 193
+    BadLayerName = 200
+    LayerGroupCodeMissing = 201
+    BadColorIndex = 202
+    BadLinetypeName = 203
+    BadLinetypeScale = 204
+    BadVisibilityValue = 205
+    ProperClassSeparatorExpected = 206
+    BadLineWeightValue = 207
+    BadColor = 208
+    PagerError = 210
+    OutOfPagerMemory = 211
+    PagerWriteError = 212
+    WasNotForwarding = 213
+    InvalidIdMap = 220
+    InvalidOwnerObject = 221
+    OwnerNotSet = 222
+    WrongSubentityType = 230
+    TooManyVertices = 231
+    TooFewVertices = 232
+    NoActiveTransactions = 250
+    NotTopTransaction = 251
+    TransactionOpenWhileCommandEnded = 252
+    InProcessOfCommitting = 253
+    NotNewlyCreated = 254
+    LongTransReferenceError = 255
+    NoWorkSet = 256
+    AlreadyInGroup = 260
+    NotInGroup = 261
+    InvalidInterfaceId = 290
+    InvalidNormal = 291
+    InvalidStyle = 292
+    CannotRestoreFromAcisFile = 300
+    MakeMeProxy = 301
+    NlsFileNotAvailable = 302
+    NotAllowedForThisProxy = 303
+    NotSupportedInDwgApi = 310
+    PolyWidthLost = 311
+    NullExtents = 312
+    BadDwgHeader = 314
+    LockViolation = 320
+    LockConflict = 321
+    DatabaseObjectsOpen = 322
+    LockChangeInProgress = 323
+    Vetoed = 325
+    NoDocument = 330
+    NotFromThisDocument = 331
+    LispActive = 332
+    TargetDocNotQuiescent = 333
+    DocumentSwitchDisabled = 334
+    InvalidContext = 335
+    CreateFailed = 337
+    CreateInvalidName = 338
+    SetFailed = 340
+    DelDoesNotExist = 342
+    DelIsModelSpace = 343
+    DelLastLayout = 344
+    DelUnableToSetCurrent = 345
+    DelUnableToFind = 346
+    RenameDoesNotExist = 348
+    RenameIsModelSpace = 349
+    RenameInvalidLayoutName = 350
+    RenameLayoutAlreadyExists = 351
+    RenameInvalidName = 352
+    CopyDoesNotExist = 354
+    CopyIsModelSpace = 355
+    CopyFailed = 356
+    CopyInvalidName = 357
+    CopyNameExists = 358
+    ProfileDoesNotExist = 359
+    InvalidFileExtension = 360
+    InvalidProfileName = 361
+    FileExists = 362
+    ProfileIsInUse = 363
+    CantOpenFile = 364
+    NoFileName = 365
+    RegistryAccessError = 366
+    RegistryCreateError = 367
+    BadDxfFile = 368
+    UnknownDxfFileFormat = 369
+    MissingDxfSection = 370
+    InvalidDxfSectionName = 371
+    NotDxfHeaderGroupCode = 372
+    UndefinedDxfGroupCode = 373
+    NotInitializedYet = 374
+    InvalidDxf2dPoint = 375
+    InvalidDxf3dPoint = 376
+    BadlyNestedAppData = 378
+    IncompleteBlockDefinition = 379
+    IncompleteComplexObject = 380
+    BlockDefInEntitySection = 381
+    NoBlockBegin = 382
+    DuplicateLayerName = 383
+    BadPlotStyleName = 384
+    DuplicateBlockName = 385
+    BadPlotStyleType = 386
+    BadPlotStyleNameHandle = 387
+    UndefineShapeName = 388
+    DuplicateBlockDefinition = 389
+    MissingBlockName = 390
+    BinaryDataSizeExceeded = 391
+    ObjectIsReferenced = 392
+    NoThumbnailBitmap = 393
+    GuidNoAddress = 394
+    MustBe0to2 = 395
+    MustBe0to3 = 396
+    MustBe0to4 = 397
+    MustBe0to5 = 398
+    MustBe0to8 = 399
+    MustBe1to8 = 400
+    MustBe1to15 = 401
+    MustBePositive = 402
+    MustBeNonNegative = 403
+    MustBeNonZero = 404
+    MustBe1to6 = 405
+    NoPlotStyleTranslationTable = 406
+    PlotStyleInColorDependentMode = 407
+    MaxLayouts = 408
+    NoClassId = 409
+    UndoOperationNotAvailable = 410
+    UndoNoGroupBegin = 411
+    HatchTooDense = 420
+    OpenFileCancelled = 430
+    NotHandled = 431
+    MakeMeProxyAndResurrect = 432
+    FileSharingViolation = 433
+    UnsupportedFileFormat = 434
+    ObsoleteFileFormat = 435
+    FileMissingSections = 436
+    RepeatedDwgRead = 437
+    WrongCellType = 440
+    CannotChangeColumnType = 441
+    RowsMustMatchColumns = 442
+    DwgShareDemandLoad = 500
+    DwgShareReadAccess = 501
+    DwgShareWriteAccess = 502
+    LoadFailed = 503
+    DeviceNotFound = 504
+    NoCurrentConfig = 505
+    NullPtr = 506
+    NoLayout = 507
+    IncompatiblePlotSettings = 508
+    NonePlotDevice = 509
+    NoMatchingMedia = 510
+    InvalidView = 511
+    InvalidWindowArea = 512
+    InvalidPlotArea = 513
+    CustomSizeNotPossible = 514
+    PageCancelled = 515
+    PlotCancelled = 516
+    InvalidEngineState = 517
+    PlotAlreadyStarted = 518
+    NoErrorHandler = 519
+    InvalidPlotInfo = 520
+    NumberOfCopiesNotSupported = 521
+    LayoutNotCurrent = 522
+    GraphicsNotGenerated = 523
+    CannotPlotToFile = 524
+    MustPlotToFile = 525
+    NotMultiPageCapable = 526
+    BackgroundPlotInProgress = 527
+    SubSelectionSetEmpty = 550
+    NoIntersections = 551
+    EmbeddedIntersections = 552
+    InvalidObjectId = 600
+    InvalidXrefObjectId = 601
+    NoViewAssociation = 602
+    NoLabelBlock = 603
+    UnableToSetViewAssociation = 604
+    UnableToGetViewAssociation = 605
+    UnableToSetLabelBlock = 606
+    UnableToGetLabelBlock = 607
+    UnableToRemoveAssociation = 608
+    UnableToSyncModelView = 609
+    DataLinkAdapterNotFound = 650
+    DataLinkInvalidAdapterId = 651
+    DataLinkNotFound = 652
+    DataLinkBadConnectionString = 653
+    DataLinkNotUpdatedYet = 654
+    DataLinkSourceNotFound = 655
+    DataLinkConnectionFailed = 656
+    DataLinkSourceIsWriteProtected = 658
+    DataLinkOtherError = 660
+    SecInitializationFailure = 1001
+    SecErrorReadingFile = 1002
+    SecErrorWritingFile = 1003
+    SecInvalidDigitalId = 1101
+    SecErrorGeneratingTimestamp = 1102
+    SecErrorComputingSignature = 1103
+    SecErrorWritingSignature = 1104
+    SecErrorEncryptingData = 1201
+    SecErrorCipherNotSupported = 1202
+    SecErrorDecryptingData = 1203
+    InternetBase = 20000
+    InternetOK = 20000
+    InternetInCache = 20001
+    InternetFileNotFound = 20002
+    InternetBadPath = 20003
+    InternetTooManyOpenFiles = 20004
+    InternetFileAccessDenied = 20005
+    InternetInvalidFileHandle = 20006
+    InternetDirectoryFull = 20007
+    InternetHardwareError = 20008
+    InternetSharingViolation = 20009
+    InternetDiskFull = 20010
+    InternetFileGenericError = 20011
+    InternetValidUrl = 20012
+    InternetNotAnUrl = 20013
+    InternetNoWinInternet = 20014
+    InternetOldWinInternet = 20015
+    InternetNoInternetSupport = 20016
+    InternetNotImplemented = 20017
+    InternetProtocolNotSupported = 20018
+    InternetCreateInternetSessionFailed = 20019
+    InternetInternetSessionConnectFailed = 20020
+    InternetInternetSessionOpenFailed = 20021
+    InternetInvalidAccessType = 20022
+    InternetFileOpenFailed = 20023
+    InternetHttpOpenRequestFailed = 20024
+    InternetUserCancelledTransfer = 20025
+    InternetHttpBadRequest = 20026
+    InternetHttpAccessDenied = 20027
+    InternetHttpPaymentRequired = 20028
+    InternetHttpRequestForbidden = 20029
+    InternetHttpObjectNotFound = 20030
+    InternetHttpBadMethod = 20031
+    InternetHttpNoAcceptableResponse = 20032
+    InternetHttpProxyAuthorizationRequired = 20033
+    InternetHttpTimedOut = 20034
+    InternetHttpConflict = 20035
+    InternetHttpResourceGone = 20036
+    InternetHttpLengthRequired = 20037
+    InternetHttpPreconditionFailure = 20038
+    InternetHttpRequestTooLarge = 20039
+    InternetHttpUriTooLong = 20040
+    InternetHttpUnsupportedMedia = 20041
+    InternetHttpServerError = 20042
+    InternetHttpNotSupported = 20043
+    InternetHttpBadGateway = 20044
+    InternetHttpServiceUnavailable = 20045
+    InternetHttpGatewayTimeout = 20046
+    InternetHttpVersionNotSupported = 20047
+    InternetInternetError = 20048
+    InternetGenericException = 20049
+    InternetUnknownError = 20050
+    AlreadyActive = 20051
+    AlreadyInactive = 20052
+public class OpenCAD2D.Runtime.Exception : System.Exception, System.Runtime.Serialization.ISerializable
+    public OpenCAD2D.Runtime.ErrorStatus ErrorStatus { get; set; }
+    public Exception()
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es)
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es, string message)
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es, string message, System.Exception innerException)
+[AttributeUsage(1, AllowMultiple = false, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.ExtensionApplicationAttribute : System.Attribute
+    public ExtensionApplicationAttribute(System.Type entryPointType)
+    public System.Type Type { get; }
+public enum OpenCAD2D.Runtime.ExtractionType : int
+    OutLine = 0
+    AllLine = 1
+public interface OpenCAD2D.Runtime.ICommandLineCallable
+    public System.Type ContextMenuExtensionType { get; }
+    public OpenCAD2D.Runtime.CommandFlags Flags { get; }
+    public string GlobalName { get; }
+    public string GroupName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public string LocalizedNameId { get; }
+public interface OpenCAD2D.Runtime.IExtensionApplication
+    public void Initialize()
+    public void Terminate()
+public sealed class OpenCAD2D.Runtime.Interop
+    public static void Check(int returnValue)
+    public static void CheckAds(int returnValue)
+    public static bool CheckAdsForCancel(int returnValue)
+    public static void CheckBool(bool returnValue)
+    public static void CheckBoolean(int returnValue)
+    public static void CheckNull(System.IntPtr returnValue)
+    public static void ThrowExceptionForErrorStatus(int errorStatus)
+public enum OpenCAD2D.Runtime.LispDataType : int
+    None = 5000
+    Double = 5001
+    Point2d = 5002
+    Int16 = 5003
+    Angle = 5004
+    Text = 5005
+    ObjectId = 5006
+    SelectionSet = 5007
+    Orientation = 5008
+    Point3d = 5009
+    Int32 = 5010
+    Void = 5014
+    ListBegin = 5016
+    ListEnd = 5017
+    DottedPair = 5018
+    Nil = 5019
+    T_atom = 5021
+[AttributeUsage(64, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.LispFunctionAttribute : System.Attribute, OpenCAD2D.Runtime.ICommandLineCallable
+    public string GlobalName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public LispFunctionAttribute(string globalName)
+    public LispFunctionAttribute(string globalName, string localizedNameId)
+    public LispFunctionAttribute(string globalName, string localizedNameId, string helpFileName, string helpTopic)
+    public LispFunctionAttribute(string globalName, string localizedNameId, string helpTopic)
+    public string LocalizedNameId { get; }
+public enum OpenCAD2D.Runtime.ProfileCurveType : int
+    LineSeg = 0
+    Arc = 1
+public sealed class OpenCAD2D.Runtime.RXClass : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public string AppName { get; }
+    public System.Version ClassVersion { get; }
+    public object Create()
+    public string DxfName { get; }
+    public System.Type GetRuntimeType()
+    public bool IsDerivedFrom(OpenCAD2D.Runtime.RXClass runtimeClass)
+    public OpenCAD2D.Runtime.RXClass MyParent { get; }
+    public string Name { get; }
+    public int ProxyFlags { get; }
+public abstract class OpenCAD2D.Runtime.RXObject : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
+    public virtual object Clone()
+    public int CompareTo(object obj)
+    public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
+    public static OpenCAD2D.Runtime.RXClass GetClass(System.Type type)
+    public OpenCAD2D.Runtime.RXClass GetRXClass()
+public sealed class OpenCAD2D.Runtime.Registry
+    public static OpenCAD2D.Runtime.RegistryKey ClassesRoot { get; }
+    public static OpenCAD2D.Runtime.RegistryKey CurrentConfig { get; }
+    public static OpenCAD2D.Runtime.RegistryKey CurrentUser { get; }
+    public static OpenCAD2D.Runtime.RegistryKey LocalMachine { get; }
+public sealed class OpenCAD2D.Runtime.RegistryKey : System.IDisposable
+    public void Close()
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, Microsoft.Win32.RegistryOptions options)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, Microsoft.Win32.RegistryOptions registryOptions, System.Security.AccessControl.RegistrySecurity registrySecurity)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, System.Security.AccessControl.RegistrySecurity registrySecurity)
+    public void DeleteSubKey(string subkey)
+    public void DeleteSubKeyTree(string subkey)
+    public void DeleteValue(string name)
+    public void Dispose()
+    public static OpenCAD2D.Runtime.RegistryKey GetBaseKey(Microsoft.Win32.RegistryHive hKey)
+    public string[] GetSubKeyNames()
+    public object GetValue(string name)
+    public object GetValue(string name, object defaultValue)
+    public object GetValue(string name, object defaultValue, Microsoft.Win32.RegistryValueOptions options)
+    public Microsoft.Win32.RegistryValueKind GetValueKind(string name)
+    public string[] GetValueNames()
+    public static OpenCAD2D.Runtime.RegistryKey OpenBaseKey(Microsoft.Win32.RegistryHive hKey, Microsoft.Win32.RegistryView view)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, System.Security.AccessControl.RegistryRights rights)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, bool writable)
+    public RegistryKey(Microsoft.Win32.RegistryKey hKey)
+    public void SetValue(string name, object value)
+    public void SetValue(string name, object value, Microsoft.Win32.RegistryValueKind kind)
+    public int SubKeyCount { get; }
+    public int ValueCount { get; }
+public sealed class OpenCAD2D.Runtime.SystemObjects
+    public static OpenCAD2D.Runtime.Dictionary ClassDictionary { get; }
+    public static OpenCAD2D.Runtime.DynamicLinker DynamicLinker { get; }
+public class OpenCAD2D.Runtime.Utilities
+    public static string GetErrorStatus(OpenCAD2D.Runtime.ErrorStatus eStatus)
+    public static string GetReservedString(OpenCAD2D.DatabaseServices.ReservedStringEnumType reservedType, bool bGetLocalized)
+    public static string TranslateReservedString(string pGlobalName)
+    public Utilities()
+public class OpenCAD2D.Runtime.Variable
+public enum OpenCAD2D.Runtime.Variable.SecondaryTypeInfo : int
+    None = 0
+    Boolean = 1
+    SymbolName = 2
+    Area = 3
+    Distance = 4
+    Angle = 5
+    UnitlessReal = 6
+    Last = 6
+public enum OpenCAD2D.Runtime.Variable.StorageType : int
+    PerSession = 0
+    PerUser = 1
+    PerProfile = 2
+    PerDatabase = 3
+    PerViewport = 4
+public enum OpenCAD2D.Runtime.Variable.TypeFlagsInfo : int
+    None = 0
+    SpacesAllowed = 1
+    DotMeansEmpty = 2
+    NoUndo = 4
+    Chatty = 8
