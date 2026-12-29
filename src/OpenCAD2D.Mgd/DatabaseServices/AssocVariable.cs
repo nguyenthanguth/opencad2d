@@ -191,6 +191,13 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
+            // Nothing typed is no expression, though the value would stay.
+            if (string.IsNullOrWhiteSpace(expression))
+            {
+                errorMessage = Syntax;
+                throw new Exception(ErrorStatus.InvalidInput, errorMessage);
+            }
+
             if (CadParameters.Try(work, parameter, expression, out string why) == null)
             {
                 bool ring = why.Contains("in a ring", StringComparison.Ordinal);

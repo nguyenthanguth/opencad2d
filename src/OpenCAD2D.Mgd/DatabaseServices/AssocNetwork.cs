@@ -7,7 +7,8 @@ namespace OpenCAD2D.DatabaseServices
 {
     /// <summary>
     /// A network of associative actions, as AutoCAD's <c>AssocNetwork</c>: the drawing's lists those of its spaces, and a
-    /// space's lists its constraint group and its variables. Read only here: what makes constraints and arrays lists them.
+    /// space's lists its constraint group and its variables. A tool lists a new constraint group; what makes parameters and
+    /// arrays lists those.
     /// </summary>
     public class AssocNetwork : DBObject
     {
@@ -84,6 +85,39 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Gets what the network lists.</summary>
         public ObjectIdCollection GetActions => Home.ActionsOf(Dxf);
+
+        /// <summary>Lists a constraint group a tool made with <see cref="Database.AddDBObject"/>, in the network of a space.</summary>
+        /// <param name="actionId">The group.</param>
+        /// <param name="alsoSetAsDatabaseOwner">Ignored: the network owns what it lists.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eNotImplementedYet for any other action, or for the drawing's network; eAlreadyInDb for a group listed already.
+        /// </exception>
+        public void AddAction(ObjectId actionId, bool alsoSetAsDatabaseOwner)
+        {
+            RequireWrite();
+
+            if (actionId.IsNull)
+            {
+                throw new Exception(ErrorStatus.NullObjectId);
+            }
+
+            if (actionId.Database != Home || Home.Find(actionId.Number) is not { } found)
+            {
+                throw new Exception(ErrorStatus.WrongDatabase);
+            }
+
+            if (CadRecordType.Of(found) != "ACDBASSOC2DCONSTRAINTGROUP")
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "A constraint group alone is listed by a tool.");
+            }
+
+            if (found.OwnerHandle is { } owner && owner != "0")
+            {
+                throw new Exception(ErrorStatus.AlreadyInDB);
+            }
+
+            Home.ListGroup(ObjectId, found);
+        }
 
         private static void RequireOwnKey(string key)
         {

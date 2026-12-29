@@ -438,9 +438,14 @@ namespace OpenCAD2D
             ShapeSide(work, constraint);
             work.Set.Geometric.Add(constraint);
             CadSolveResult result;
-            KeyValuePair<string, CadShape>? carried = CarriedToFirst(work, constraint)
-                ?? CarriedOntoCurve(work, constraint, pickedSecond)
-                ?? CarriedToTouch(work, constraint);
+            // A tool's constraint moves what it ties and no object bodily, as AutoCAD 2021's: of two points made one the
+            // second's other end stays.
+            KeyValuePair<string, CadShape>? carried =
+                c.Tool != null
+                    ? null
+                    : CarriedToFirst(work, constraint)
+                        ?? CarriedOntoCurve(work, constraint, pickedSecond)
+                        ?? CarriedToTouch(work, constraint);
 
             // Where the objects are turned to what is asked, the solver starts from there too.
             Dictionary<string, CadShape> turned = carried.HasValue
@@ -584,7 +589,34 @@ namespace OpenCAD2D
                 );
             }
 
-            CadEditResult applied = c.Apply(planned, s => CadConstraints.Commit(work, result));
+            if (c.Tool != null)
+            {
+                ReadyForTool(c.Tool, constraint, planned);
+
+                // One of several evaluated together: the shapes take the solution, which is written when all are solved.
+                if (c.Tool.Held)
+                {
+                    Take(work, result);
+                    return true;
+                }
+            }
+
+            CadEditResult applied = c.Apply(planned, s =>
+            {
+                if (c.Tool?.Later == true)
+                {
+                    // The group keeps the places the solve found while the objects stay, as AutoCAD 2021 writes them
+                    // before an evaluation, and is marked as waiting: unmarked, AutoCAD reads such a DXF with no
+                    // network at all.
+                    Take(work, result);
+                    work.Set.Unevaluated = true;
+                    CadConstraints.Write(work);
+                }
+                else
+                {
+                    CadConstraints.Commit(work, result);
+                }
+            });
 
             if (!applied.Succeeded)
             {

@@ -426,7 +426,20 @@ namespace OpenCAD2D
 
         /// <summary>Writes a line into the history of the command line.</summary>
         /// <param name="line">The line.</param>
-        public void Write(string line) => Session.Write(line);
+        public void Write(string line)
+        {
+            if (Tool != null)
+            {
+                Tool.Refusal = line;
+            }
+            else
+            {
+                Session.Write(line);
+            }
+        }
+
+        /// <summary>Gets or sets what a tool of OpenCAD2D.Mgd asks of a constraint command; null for a command of its own.</summary>
+        internal CadCommands.ToolConstraint Tool { get; set; }
 
         /// <summary>
         /// Makes an edit of the command through <see cref="CadDocument.ApplyEdit"/>; all the edits of one run are one undo step.
@@ -436,7 +449,11 @@ namespace OpenCAD2D
         /// <param name="apply">Writes the change.</param>
         /// <returns>What came of it.</returns>
         public CadEditResult Apply(IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply) =>
-            _together != null ? Session.Join(_together, planned, apply) : Session.Apply(Command.Name, planned, apply);
+            // A tool's edit is no command's: it joins the step the tool's transaction has open.
+            Tool != null
+                ? Session.Document.ApplyEdit(Command.Name, planned, apply)
+            : _together != null ? Session.Join(_together, planned, apply)
+            : Session.Apply(Command.Name, planned, apply);
 
         /// <summary>
         /// Runs work whose calls of <see cref="Apply"/> are made as one edit of the document, one change announced and one set of

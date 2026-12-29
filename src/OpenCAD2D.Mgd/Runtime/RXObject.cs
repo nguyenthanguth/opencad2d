@@ -18,6 +18,31 @@ namespace OpenCAD2D.Runtime
         public static RXClass GetClass(Type type) =>
             type == null ? throw new NullReferenceException() : RXClasses.Of(type);
 
+        // What stands for the parts of an object, the one protocol extension there is.
+        private static readonly IntPtr PartsOfAnObject = 1;
+
+        /// <summary>
+        /// Gives what answers for a protocol of the object: the parts of an entity (<c>AssocPersSubentityIdPE</c>), which
+        /// <see cref="Create"/> makes an object of; zero for any other protocol.
+        /// </summary>
+        /// <param name="protocolClass">The class of the protocol.</param>
+        /// <returns>What <see cref="Create"/> takes, or zero.</returns>
+        public IntPtr QueryX(RXClass protocolClass) =>
+            this is DatabaseServices.Entity
+            && protocolClass == GetClass(typeof(DatabaseServices.AssocPersSubentityIdPE))
+                ? PartsOfAnObject
+                : IntPtr.Zero;
+
+        /// <summary>Makes the object <see cref="QueryX"/> answered with.</summary>
+        /// <param name="unmanagedPointer">What it answered.</param>
+        /// <param name="autoDelete">Ignored: there is nothing to delete.</param>
+        /// <returns>The object.</returns>
+        /// <exception cref="Runtime.Exception">eNotImplementedYet for anything else: no other pointer stands for an object.</exception>
+        public static RXObject Create(IntPtr unmanagedPointer, bool autoDelete) =>
+            unmanagedPointer == PartsOfAnObject
+                ? new DatabaseServices.AssocPersSubentityIdPE()
+                : throw new Exception(ErrorStatus.NotImplementedYet, "A wrapper has no native object behind it.");
+
         /// <summary>Gives the class of the object.</summary>
         /// <returns>The class.</returns>
         public RXClass GetRXClass() => Kind;

@@ -9,6 +9,11 @@ rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`
 makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
 arrays are degrees, as there. The parameters of the constraints are read and changed with `AssocNetwork` and
 `AssocVariable` (name, expression, value): `d1` set to `width*2` with `width` 25 makes its line 50 long at once.
+Geometric constraints are added as the well known samples add them, with `Assoc2dConstraintGroup`,
+`AssocPersSubentityIdPE` and `AddGeometricalConstraint` (horizontal, vertical, parallel, perpendicular, coincident,
+collinear, tangent, concentric, equal, symmetric, fix), read back and deleted. As in AutoCAD 2021 nothing moves until the
+network is evaluated: a line (0, 0) to (100, 10) made horizontal then starts at (-0.4988, 10). Dimensional constraints a
+drawing has are read; a tool does not make one yet.
 `AssocManager.EvaluateTopLevelNetwork` is there and has nothing left to do. Geometrical constraints
 (`Assoc2dConstraintGroup` and what goes with it) are not made yet.
 

@@ -316,7 +316,7 @@ namespace OpenCAD2D.Runtime
                 "27.45.0.0",
                 1025,
                 "AcDbAssocAction",
-                null
+                typeof(Assoc2dConstraintGroup)
             );
             Add(
                 "AcDbAssocNetwork",

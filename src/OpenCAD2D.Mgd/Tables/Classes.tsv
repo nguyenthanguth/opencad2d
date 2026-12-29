@@ -98,7 +98,7 @@ DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDb3dSolid	3DSOLID	AcDbEntity	19.0	ObjectDBX Classes	0
 -	(AbstractViewTableRecord)	AcDbAbstractViewTableRecord	-	AcDbSymbolTableRecord	-	-	0
 -	-	AcDbAssocAction	ACDBASSOCACTION	AcDbObject	27.45	ObjectDBX Classes	1025
--	-	AcDbAssoc2dConstraintGroup	ACDBASSOC2DCONSTRAINTGROUP	AcDbAssocAction	27.45	ObjectDBX Classes	1025
+-	(Assoc2dConstraintGroup)	AcDbAssoc2dConstraintGroup	ACDBASSOC2DCONSTRAINTGROUP	AcDbAssocAction	27.45	ObjectDBX Classes	1025
 -	(AssocNetwork)	AcDbAssocNetwork	ACDBASSOCNETWORK	AcDbAssocAction	27.45	ObjectDBX Classes	1025
 -	(AssocVariable)	AcDbAssocVariable	ACDBASSOCVARIABLE	AcDbAssocAction	27.45	ObjectDBX Classes	1025
 -	-	AcDbBody	BODY	AcDbEntity	19.0	ObjectDBX Classes	0

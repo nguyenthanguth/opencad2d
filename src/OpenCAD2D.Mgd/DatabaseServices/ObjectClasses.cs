@@ -72,6 +72,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 "ACDBASSOCNETWORK" => new AssocNetwork(database, handle),
                 "ACDBASSOCVARIABLE" => new AssocVariable(database, handle),
+                "ACDBASSOC2DCONSTRAINTGROUP" => new Assoc2dConstraintGroup(database, handle),
                 _ => new OtherObject(database, handle),
             };
         }

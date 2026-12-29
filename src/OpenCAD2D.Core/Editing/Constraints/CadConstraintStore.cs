@@ -8,6 +8,25 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
+    /// <summary>A node of a constraint group as a tool reads it.</summary>
+    internal sealed class CadConstraintNode
+    {
+        internal int Id;
+        internal string Class;
+        internal int[] Links;
+
+        /// <summary>The object or the point of it the node stands for; null for a constraint.</summary>
+        internal CadRef Ref;
+
+        /// <summary>Whether the group made the constraint for itself: a point held to its object.</summary>
+        internal bool Implied;
+
+        internal bool Active;
+
+        /// <summary>For a point of an object, the kind of point as the file writes it.</summary>
+        internal int PointType;
+    }
+
     /// <summary>
     /// Reads the constraints of a space from the objects AutoCAD 2021 keeps them in (or this presenter wrote, which are the
     /// same): see <see cref="Write"/>. A space whose group holds a kind of node the presenter does not work out (a spline, an
@@ -265,15 +284,17 @@ namespace OpenCAD2D
             }
         }
 
-        private static void ReadGroup(
-            DxfFile file,
+        // The nodes of a group as they are written, what each means not yet read; false, and the set refused, where one
+        // cannot be read.
+        private static bool ParseNodes(
             DxfItem group,
             CadConstraintSet set,
-            Dictionary<string, CadParameter> variables,
-            Func<string, DxfEntity> entityOf,
-            bool allowUnsupported
+            out WorkPlane plane,
+            List<Raw> nodes,
+            Dictionary<int, Raw> byId
         )
         {
+            plane = null;
             // AutoCAD 2010 lays a group out otherwise than 2013 and later: read as those have it.
             List<DxfTypedValue> head = DxfDynamicProperties.Section(
                 DxfVersionConverter
@@ -300,17 +321,17 @@ namespace OpenCAD2D
                     && nodeCount == 0
                 )
                 {
-                    return;
+                    return true;
                 }
 
                 Refuse(set, "a group of an older layout");
-                return;
+                return false;
             }
 
             if (first + 1 >= head.Count || head[first + 1].TypeCode != 90)
             {
                 Refuse(set, "a group of an older layout");
-                return;
+                return false;
             }
 
             var listed = new List<KeyValuePair<int, string>>();
@@ -327,16 +348,13 @@ namespace OpenCAD2D
                 at += 2;
             }
 
-            var plane = new WorkPlane(Points(head.GetRange(0, first)));
-            var nodes = new List<Raw>();
-            var byId = new Dictionary<int, Raw>();
-
+            plane = new WorkPlane(Points(head.GetRange(0, first)));
             for (int k = 0; k < listed.Count; k++)
             {
                 if (!Opens(head, at, listed[k].Key, out int count))
                 {
                     Refuse(set, "a node it cannot read");
-                    return;
+                    return false;
                 }
 
                 int data = at + 3 + count;
@@ -357,7 +375,7 @@ namespace OpenCAD2D
                     if (end < 0)
                     {
                         Refuse(set, "a node it cannot read");
-                        return;
+                        return false;
                     }
                 }
 
@@ -377,6 +395,84 @@ namespace OpenCAD2D
                 nodes.Add(node);
                 byId[node.Id] = node;
                 at = end;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The nodes of a constraint group as a tool reads them, in the order written: the objects, their points, and the
+        /// constraints, those the group makes for itself among them; the helper lines it keeps are left out. A line made
+        /// horizontal is the line 1, its ends 2 and 4, what holds them to it 3 and 5, and the constraint 8.
+        /// </summary>
+        internal static List<CadConstraintNode> Nodes(
+            DxfDatabase database,
+            DxfDBObject held,
+            Func<string, DxfEntity> entityOf
+        )
+        {
+            DxfFile file = database.File;
+            DxfItem group = held?.Item;
+            var set = new CadConstraintSet();
+            var nodes = new List<Raw>();
+            var byId = new Dictionary<int, Raw>();
+            var made = new List<CadConstraintNode>();
+
+            if (group == null || !ParseNodes(group, set, out WorkPlane plane, nodes, byId))
+            {
+                return made;
+            }
+
+            foreach (Raw node in nodes)
+            {
+                ReadGeometry(file, node, plane, set, entityOf, true);
+            }
+
+            foreach (Raw node in nodes.Where(n => n.Class == "AcConstrainedImplicitPoint"))
+            {
+                ReadPoint(node, byId, set, true);
+            }
+
+            foreach (Raw node in nodes)
+            {
+                if (node.Class.EndsWith("Line", StringComparison.Ordinal) && node.Class != "AcConstrainedBoundedLine")
+                {
+                    continue;
+                }
+
+                bool geometry = node.Class.StartsWith("AcConstrained", StringComparison.Ordinal);
+                made.Add(
+                    new CadConstraintNode
+                    {
+                        Id = node.Id,
+                        Class = node.Class,
+                        Links = node.Links.ToArray(),
+                        Ref = node.Ref,
+                        Implied = !geometry && Flag(node, 0, out int own) && own == 1,
+                        Active = geometry || !Flag(node, 1, out int active) || active == 1,
+                        PointType = node.PointType,
+                    }
+                );
+            }
+
+            return made;
+        }
+
+        private static void ReadGroup(
+            DxfFile file,
+            DxfItem group,
+            CadConstraintSet set,
+            Dictionary<string, CadParameter> variables,
+            Func<string, DxfEntity> entityOf,
+            bool allowUnsupported
+        )
+        {
+            var nodes = new List<Raw>();
+            var byId = new Dictionary<int, Raw>();
+
+            if (!ParseNodes(group, set, out WorkPlane plane, nodes, byId) || nodes.Count == 0)
+            {
+                return;
             }
 
             // Geometry first: the objects, then their implicit points.

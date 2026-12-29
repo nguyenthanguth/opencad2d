@@ -389,6 +389,15 @@ namespace OpenCAD2D
         internal Dictionary<string, Dictionary<int, double>> Cached { get; } =
             new Dictionary<string, Dictionary<int, double>>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Whether the group is written though nothing is in it: a tool that made it, or took its last constraint.</summary>
+        internal bool KeepsGroup { get; set; }
+
+        /// <summary>
+        /// Whether the group is written as changed and not yet evaluated, its objects not moved: AutoCAD 2021 reads a DXF
+        /// of such a group only so marked, and drops the whole network otherwise.
+        /// </summary>
+        internal bool Unevaluated { get; set; }
+
         /// <summary>Whether the set holds nothing.</summary>
         internal bool IsEmpty => Geometric.Count == 0 && Dimensional.Count == 0 && Parameters.Count == 0;
 

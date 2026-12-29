@@ -57,25 +57,55 @@ namespace OpenCAD2D
                 set.Parameters.Select(p => p.Source).Where(s => s != null),
                 StringComparer.OrdinalIgnoreCase
             );
-            Dictionary<string, DxfItem> records = ClearKeeping(database, space, entityOf, set.IsEmpty ? null : kept);
+            bool nothing = set.IsEmpty && !set.KeepsGroup;
+            Dictionary<string, DxfItem> records = ClearKeeping(database, space, entityOf, nothing ? null : kept);
 
-            if (set.IsEmpty)
+            if (nothing)
             {
                 return;
             }
 
             DxfFile file = database.File;
+            AddClasses(file);
+            DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
+            set.Network = network.Handle;
+            new Writer(file, network, set, shapes, entityOf) { WidthOf = widthOf, Kept = records }.Run();
+        }
 
+        private static void AddClasses(DxfFile file)
+        {
             foreach (string name in Classes)
             {
                 string[] parts = name.Split('|');
                 file.AddClass(parts[0], parts[1], 1025);
                 file.CountClass(parts[0]);
             }
+        }
 
+        /// <summary>A constraint group no network lists yet, as a tool makes one before it says which network is its.</summary>
+        internal static DxfDBObject MakeGroup(DxfDatabase database)
+        {
+            AddClasses(database.File);
+            DxfItem item = database.File.AddObject("ACDBASSOC2DCONSTRAINTGROUP", null, b =>
+            {
+                b.Group(330, "0");
+                b.Group(100, "AcDbAssocAction");
+            });
+            database.TryGetObject(item.Handle, out DxfDBObject made);
+            return made;
+        }
+
+        /// <summary>Lists a group made by <see cref="MakeGroup"/> in the network of a space, with nothing in it.</summary>
+        internal static void ListGroup(DxfDatabase database, DxfBlockTableRecord space, DxfDBObject made)
+        {
+            DxfItem group = made.Item;
             DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
-            set.Network = network.Handle;
-            new Writer(file, network, set, shapes, entityOf) { WidthOf = widthOf, Kept = records }.Run();
+            var set = new CadConstraintSet { KeepsGroup = true, Network = network.Handle };
+            var kept = new Dictionary<string, DxfItem>(StringComparer.OrdinalIgnoreCase) { [group.Handle] = group };
+            new Writer(database.File, network, set, new Dictionary<string, CadShape>(), _ => null)
+            {
+                Kept = kept,
+            }.Run();
         }
 
         /// <summary>Takes every constraint group and variable out of the network of a space, with what they own and the reactors that point at them.</summary>
@@ -531,7 +561,7 @@ namespace OpenCAD2D
                     _owned[parameter.Name] = new List<string>();
                 }
 
-                bool hasGroup = _set.Geometric.Count > 0 || _set.Dimensional.Count > 0;
+                bool hasGroup = _set.KeepsGroup || _set.Geometric.Count > 0 || _set.Dimensional.Count > 0;
 
                 if (hasGroup)
                 {
@@ -1680,10 +1710,12 @@ namespace OpenCAD2D
             {
                 var g = new CadCenterMarks.Gs();
                 g.G(5, _group.Handle);
+                Hung(g, _group);
                 g.G(330, _network.Handle);
                 g.G(100, "AcDbAssocAction");
                 g.G(90, 2);
-                g.G(90, 0);
+                // The status of the action: 1 for one changed and waiting to be evaluated.
+                g.G(90, _set.Unevaluated ? 1 : 0);
                 g.G(330, _network.Handle);
                 g.G(360, "0");
                 g.G(90, CadCenterMarks.HighestIndex(_network) + _set.Parameters.Count + 1);
@@ -1783,6 +1815,7 @@ namespace OpenCAD2D
                     List<string> depends = made[parameter.Name];
                     var g = new CadCenterMarks.Gs();
                     g.G(5, item.Handle);
+                    Hung(g, item);
                     g.G(330, _network.Handle);
                     g.G(100, "AcDbAssocAction");
                     g.G(90, 2);
@@ -1828,6 +1861,23 @@ namespace OpenCAD2D
                     foreach (string dependency in _owned[parameter.Name])
                     {
                         _file.SetReactor(_variableItems[parameter.Name], dependency, true);
+                    }
+                }
+            }
+
+            // The groups an application hung on a record that is written over: its reactors and its extension dictionary.
+            private static void Hung(CadCenterMarks.Gs g, DxfItem item)
+            {
+                bool braced = false;
+
+                foreach (DxfTypedValue group in item.Groups)
+                {
+                    braced |= group.TypeCode == 102 && group.Value.Trim().StartsWith("{", StringComparison.Ordinal);
+
+                    if (braced)
+                    {
+                        g.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
+                        braced = !(group.TypeCode == 102 && group.Value.Trim() == "}");
                     }
                 }
             }
