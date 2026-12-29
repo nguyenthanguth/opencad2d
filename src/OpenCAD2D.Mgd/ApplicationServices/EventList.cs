@@ -18,16 +18,15 @@ namespace OpenCAD2D.ApplicationServices
 
         private static readonly List<WeakReference<EventList>> All = new List<WeakReference<EventList>>();
 
+        // Told true as the first handler comes and false as the last goes; null where nobody counts.
+        private readonly Action<bool> _filled;
         private Delegate _handlers;
         private int _depth;
 
-        internal EventList()
-        {
-            lock (All)
-            {
-                All.Add(new WeakReference<EventList>(this));
-            }
-        }
+        // Whether the list is among All: one that was never given a handler has nothing to forget.
+        private bool _listed;
+
+        internal EventList(Action<bool> filled = null) => _filled = filled;
 
         internal bool IsEmpty => _handlers == null;
 
@@ -36,10 +35,36 @@ namespace OpenCAD2D.ApplicationServices
         {
             bool first = _handlers == null;
             _handlers = Delegate.Combine(_handlers, handler);
-            return first && _handlers != null;
+
+            if (!first || _handlers == null)
+            {
+                return false;
+            }
+
+            if (!_listed)
+            {
+                _listed = true;
+
+                lock (All)
+                {
+                    All.Add(new WeakReference<EventList>(this));
+                }
+            }
+
+            _filled?.Invoke(true);
+            return true;
         }
 
-        internal void Remove(Delegate handler) => _handlers = Delegate.Remove(_handlers, handler);
+        internal void Remove(Delegate handler)
+        {
+            bool held = _handlers != null;
+            _handlers = Delegate.Remove(_handlers, handler);
+
+            if (held && _handlers == null)
+            {
+                _filled?.Invoke(false);
+            }
+        }
 
         internal void Invoke(Action<Delegate> call)
         {

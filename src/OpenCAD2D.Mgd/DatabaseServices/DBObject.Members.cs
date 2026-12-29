@@ -243,13 +243,14 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfEntity copy = null;
             Refusals.Run(() => copy = entity.Clone());
-            DBObject made = Copied(Detached(copy));
+            DBObject made = AsCopied(Detached(copy));
             made.ClonedFrom(this);
+            Home?.Copied(Number, made);
             return made;
         }
 
         // What a kind of object keeps beside its data goes with a copy of it.
-        private protected virtual DBObject Copied(DBObject copy) => copy;
+        private protected virtual DBObject AsCopied(DBObject copy) => copy;
 
         // What a copy in no drawing needs beyond the library's.
         private protected virtual void ClonedFrom(DBObject source) { }

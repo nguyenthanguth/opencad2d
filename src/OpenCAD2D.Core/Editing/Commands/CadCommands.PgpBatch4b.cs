@@ -216,7 +216,7 @@ namespace OpenCAD2D
                             ChangesLayouts = true,
                         },
                     },
-                    s => layout.LayoutName = name
+                    s => CadNotices.RenameLayout(s.Database, layout, name)
                 );
 
                 if (renamed.Succeeded)
@@ -343,6 +343,7 @@ namespace OpenCAD2D
             layout.AddToLayoutDictionary(database, null);
             DxfViewport sheetViewport = layout.Initialize();
             CadZoom.FitSheetViewport(sheetViewport, CadSpace.SheetBox(layout), CadZoom.ConsoleAspect);
+            CadNotices.Tell(CadNotice.LayoutCreated, database, layout.Handle, layout.LayoutName);
             return layout;
         }
 
@@ -370,9 +371,18 @@ namespace OpenCAD2D
         /// <summary>A layout of the name made of another: its page settings, and a copy of every entity of its block, its viewports among them.</summary>
         internal static DxfLayout CopyLayout(DxfDatabase database, DxfLayout source, string name)
         {
+            CadNotices.Tell(CadNotice.LayoutToBeCopied, database, source.Handle, source.LayoutName);
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
             CopySheet(database, database, source, layout);
+            CadNotices.Tell(
+                CadNotice.LayoutCopied,
+                database,
+                source.Handle,
+                source.LayoutName,
+                layout.Handle,
+                layout.LayoutName
+            );
             return layout;
         }
 
@@ -384,6 +394,20 @@ namespace OpenCAD2D
         /// <param name="database">The drawing.</param>
         /// <param name="layout">The layout to take out, not Model.</param>
         internal static void RemoveLayout(DxfDatabase database, DxfLayout layout)
+        {
+            string handle = layout.Handle;
+            string name = layout.LayoutName;
+            CadNotices.Tell(CadNotice.LayoutToBeRemoved, database, handle, name);
+
+            using (CadNotices.Quiet())
+            {
+                TakeOutLayout(database, layout);
+            }
+
+            CadNotices.Tell(CadNotice.LayoutRemoved, database, handle, name);
+        }
+
+        private static void TakeOutLayout(DxfDatabase database, DxfLayout layout)
         {
             DxfBlockTableRecord block = layout.BlockTableRecord;
             if (

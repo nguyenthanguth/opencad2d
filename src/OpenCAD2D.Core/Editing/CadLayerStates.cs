@@ -284,7 +284,9 @@ namespace OpenCAD2D
                 states = Dictionary(database);
             }
 
-            states.SetAt(name, new DxfXrecord { Data = data });
+            var made = new DxfXrecord { Data = data };
+            states.SetAt(name, made);
+            CadNotices.Tell(CadNotice.StateCreated, database, made.Handle, name);
         }
 
         /// <summary>
@@ -560,7 +562,28 @@ namespace OpenCAD2D
         /// AutoCAD restores a view's layers, and marked as AutoCAD 2021 marked it, 98816 (0x18200).
         /// </remarks>
         /// <returns>The names of the layers changed, in ordinal order.</returns>
-        internal static List<string> Restore(DxfDatabase database, string name, bool turnOffMissing)
+        internal static List<string> Restore(DxfDatabase database, string name, bool turnOffMissing) =>
+            Restoring(database, name, () => RestoreNow(database, name, turnOffMissing));
+
+        // Tells of the restore of a state that is there, around it.
+        private static List<string> Restoring(DxfDatabase database, string name, Func<List<string>> restore)
+        {
+            DxfXrecord record = Find(database, name);
+
+            if (record == null)
+            {
+                return restore();
+            }
+
+            string handle = record.Handle;
+            string key = NameOf(database, name);
+            CadNotices.Tell(CadNotice.StateToBeRestored, database, handle, key);
+            List<string> changed = restore();
+            CadNotices.Tell(CadNotice.StateRestored, database, handle, key);
+            return changed;
+        }
+
+        private static List<string> RestoreNow(DxfDatabase database, string name, bool turnOffMissing)
         {
             DxfXrecord record = Find(database, name);
             var changed = new SortedSet<string>(StringComparer.Ordinal);
@@ -659,6 +682,13 @@ namespace OpenCAD2D
         /// </summary>
         /// <returns>The names of the layers changed in the viewport, in ordinal order.</returns>
         internal static List<string> RestoreAsOverrides(
+            DxfDatabase database,
+            string name,
+            DxfViewport viewport,
+            bool turnOffMissing
+        ) => Restoring(database, name, () => OverrideNow(database, name, viewport, turnOffMissing));
+
+        private static List<string> OverrideNow(
             DxfDatabase database,
             string name,
             DxfViewport viewport,
@@ -1029,7 +1059,10 @@ namespace OpenCAD2D
                 return false;
             }
 
+            string handle = Find(database, key)?.Handle;
+            CadNotices.Tell(CadNotice.StateToBeDeleted, database, handle, key);
             Dictionary(database).Remove(key);
+            CadNotices.Tell(CadNotice.StateDeleted, database, handle, key);
             return true;
         }
 
@@ -1043,7 +1076,10 @@ namespace OpenCAD2D
                 return false;
             }
 
+            string handle = Find(database, key)?.Handle;
+            CadNotices.Tell(CadNotice.StateToBeRenamed, database, handle, key, newName: newName);
             Dictionary(database).SetName(key, newName);
+            CadNotices.Tell(CadNotice.StateRenamed, database, handle, key, newName: newName);
             return true;
         }
 

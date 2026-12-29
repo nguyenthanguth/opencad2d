@@ -4,6 +4,25 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd raises the events of the objects of a document's drawing, as AutoCAD 2021:
+`Database.ObjectOpenedForModify`, `ObjectAppended`, `ObjectModified`, `ObjectErased`, `ObjectUnappended`,
+`ObjectReappended`, `BeginSave`, `SaveComplete`, `AbortSave` and `DatabaseToBeDestroyed`, and on one object
+`OpenedForModify`, `Modified`, `Erased`, `ModifyUndone`, `Unappended`, `Reappended`, `Cancelled`, `ObjectClosed` and
+`Goodbye`, with `IsUndoing` and `IsNotifying`. They are raised for what tools write and for what the app's commands,
+AutoLISP, U and REDO write. A handler may read and may write another object, which one U takes back with the edit it
+answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), and during U and REDO every write is
+(eWasOpenForUndo).
+
+**NEW.** The other events of a tool's drawing: `ObjectModified` for a layer or another record changed in place, for an
+object opened for write and left as it was and for the block something is appended to; the object events of a drawing
+opened in the background; `UpgradeOpen` on the object a drawing's handler is given; `Copied`, `ModifiedXData` and
+`SubObjectModified`; the deep clone, insert, wblock, external reference, DXF, variable, construction and disposal events
+of `Database`; and the events of `LayoutManager` and `LayerStateManager`. An object
+that was there before a tool added its handler is told of when U removes it, and no handler writes it during U or REDO.
+
+**CHANGED.** A status bar switch or its key (ORTHO, GRID, SNAP, OSNAP, POLAR, OTRACK, DYN, LWT) tells its system variable
+to tools, AutoLISP reactors and Remote, as typing the variable does.
+
 **CHANGED.** A property filter of layers is tested as AutoCAD 2021 tests it: `!=` compares the text with no wild cards
 (`NAME!="A*"` passes every layer, where it passed those not beginning with A), `NAME==""` passes none, a text with no
 `==` or `!=` passes every layer, All Used Layers lists layer 0 and Defpoints only where something is on them or they are
