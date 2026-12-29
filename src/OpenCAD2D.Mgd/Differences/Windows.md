@@ -19,5 +19,14 @@
 | `Windows.ColorDialog` | the app's Select Color dialog, which has no Color Books tab; it starts on ByLayer with ByLayer and ByBlock offered (AutoCAD's start was not measured) | M28 |
 | `Windows.LinetypeDialog`, `Windows.LineWeightDialog` | the app's Select Linetype dialog and the list of its Lineweight Settings; they start on the current linetype and on ByLayer (AutoCAD's start was not measured) | M28 |
 | `Windows.OpenFileDialog`, `Windows.SaveFileDialog` | the dialog of Windows, as getfiled; the dialog name keeps nothing, and the flags of URLs, FTP, remote files and shell extensions change nothing | M28 |
+| `Windows.Pane.MaximumWidth` | with 0 the pane stops at 300 pixels, so that long words leave the app's own buttons on the bar | M28 |
 | `Windows.Pane.Style` | NoBorders and PopOut are drawn; Stretch, Command and PopUp draw as Normal | M28 |
 | `Windows.TrayItem.ShowBubbleWindow` | a bubble of the app's look, which goes after ten seconds; only a web page is opened from its link | M28 |
+
+## Not made
+
+| Name | Why |
+|---|---|
+| `Windows.LayerTransparencyDialog` | the app has no dialog of its own that asks for a transparency |
+| `Windows.PlotStyleDialog` | plot styles of objects are not made in OpenCAD2D.Mgd (no `PlotStyleNameId`), so there is nothing to give the name to |
+| `Windows.OpenFileOrFolderDialog` | Windows has no dialog that picks a file or a folder at once; `OpenFileDialog` with `AllowFoldersOnly` picks a folder |

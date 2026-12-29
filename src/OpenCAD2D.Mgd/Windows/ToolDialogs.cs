@@ -1,4 +1,5 @@
 using System;
+using System.Windows.Interop;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Colors;
 using OpenCAD2D.DatabaseServices;
@@ -20,7 +21,20 @@ namespace OpenCAD2D.Windows
 
             try
             {
-                CadUiRequestEventArgs asked = document.OnOwner(() => ask(document));
+                CadUiRequestEventArgs asked = document.OnOwner(() =>
+                {
+                    // Not every dialog tells WPF it is modal, which the app asks whether work from outside may run.
+                    ComponentDispatcher.PushModal();
+
+                    try
+                    {
+                        return ask(document);
+                    }
+                    finally
+                    {
+                        ComponentDispatcher.PopModal();
+                    }
+                });
 
                 if (!asked.Handled)
                 {

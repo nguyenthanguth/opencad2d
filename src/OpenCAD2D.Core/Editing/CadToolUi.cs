@@ -55,6 +55,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the picture beside the words, a PNG; null for none.</summary>
         internal byte[] Icon { get; set; }
 
+        /// <summary>Gets or sets the letter of the words typed to choose it; '\0' for none.</summary>
+        internal char AccessKey { get; set; }
+
         internal bool IsEnabled { get; set; } = true;
 
         internal bool IsChecked { get; set; }

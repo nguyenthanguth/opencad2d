@@ -113,7 +113,7 @@ namespace OpenCAD2D.Windows
         /// <returns>The screen point.</returns>
         public Point PointToScreen(Point p)
         {
-            (int x, int y) = CadCodeHost.StatusOrigin?.Invoke() ?? default;
+            (int x, int y) = Origin();
             return new Point(p.X + x, p.Y + y);
         }
 
@@ -122,9 +122,19 @@ namespace OpenCAD2D.Windows
         /// <returns>The point.</returns>
         public Point PointToClient(Point p)
         {
-            (int x, int y) = CadCodeHost.StatusOrigin?.Invoke() ?? default;
+            (int x, int y) = Origin();
             return new Point(p.X - x, p.Y - y);
         }
+
+        // What asks the window is done on the drawing's thread: a command on a thread of its own, which the window's waits
+        // for, would otherwise wait for the window for ever.
+        internal static T OnWindow<T>(Func<T> work)
+        {
+            CadCodeRun run = CadCodeRun.Current;
+            return run == null ? work() : run.OnOwner(work);
+        }
+
+        private static (int X, int Y) Origin() => OnWindow(() => CadCodeHost.StatusOrigin?.Invoke() ?? default);
 
         internal void Set<T>(ref T field, T value)
         {
@@ -214,7 +224,10 @@ namespace OpenCAD2D.Windows
             set => Set(ref _minimum, Math.Max(0, value));
         }
 
-        /// <summary>Gets or sets the greatest width in pixels, past which the words are cut short; 0 for none.</summary>
+        /// <summary>
+        /// Gets or sets the greatest width in pixels, past which the words are cut short and end in dots; with 0 the window
+        /// stops the pane at 300.
+        /// </summary>
         public int MaximumWidth
         {
             get => _maximum;
@@ -264,7 +277,8 @@ namespace OpenCAD2D.Windows
                 throw new ArgumentNullException(nameof(bubble));
             }
 
-            bool shown = OnBar && Visible && (CadCodeHost.ShowBubble?.Invoke(bubble.Shown(this)) ?? false);
+            bool shown =
+                OnBar && Visible && OnWindow(() => CadCodeHost.ShowBubble?.Invoke(bubble.Shown(this)) ?? false);
 
             if (!shown)
             {
@@ -356,6 +370,16 @@ namespace OpenCAD2D.Windows
     {
         internal List<T> All { get; } = new List<T>();
 
+        // A thread of a tool may change the bar while the window reads it: the list is changed and copied under its lock,
+        // and nothing of a tool's or of the window's is called under it.
+        internal List<T> Copy()
+        {
+            lock (All)
+            {
+                return All.ToList();
+            }
+        }
+
         internal void Insert(int index, T item)
         {
             if (item == null)
@@ -368,21 +392,31 @@ namespace OpenCAD2D.Windows
                 throw new ObjectDisposedException(item.GetType().Name);
             }
 
-            // An item stands on the bar once.
-            if (All.Contains(item))
+            lock (All)
             {
-                return;
+                // An item stands on the bar once.
+                if (All.Contains(item))
+                {
+                    return;
+                }
+
+                All.Insert(index, item);
+                item.OnBar = true;
             }
 
-            All.Insert(index, item);
-            item.OnBar = true;
             item.Changed();
         }
 
         internal void RemoveAt(int index)
         {
-            T item = All[index];
-            All.RemoveAt(index);
+            T item;
+
+            lock (All)
+            {
+                item = All[index];
+                All.RemoveAt(index);
+            }
+
             item.TakenOff();
             CadCodeHost.StatusChanged?.Invoke();
         }
@@ -414,7 +448,7 @@ namespace OpenCAD2D.Windows
             }
         }
 
-        public IEnumerator GetEnumerator() => All.ToList().GetEnumerator();
+        public IEnumerator GetEnumerator() => Copy().GetEnumerator();
     }
 
     /// <summary>The panes of the status bar, in their order, left to right.</summary>
@@ -480,7 +514,7 @@ namespace OpenCAD2D.Windows
         /// <summary>Copies the panes into an array.</summary>
         /// <param name="array">The array.</param>
         /// <param name="index">Where in it they start.</param>
-        public void CopyTo(Pane[] array, int index) => _items.All.CopyTo(array, index);
+        public void CopyTo(Pane[] array, int index) => _items.Copy().CopyTo(array, index);
 
         /// <summary>Gives the panes in order.</summary>
         /// <returns>The panes.</returns>
@@ -572,7 +606,7 @@ namespace OpenCAD2D.Windows
         /// <summary>Copies the items into an array.</summary>
         /// <param name="array">The array.</param>
         /// <param name="index">Where in it they start.</param>
-        public void CopyTo(TrayItem[] array, int index) => _items.All.CopyTo(array, index);
+        public void CopyTo(TrayItem[] array, int index) => _items.Copy().CopyTo(array, index);
 
         /// <summary>Gives the items in order.</summary>
         /// <returns>The items.</returns>
@@ -630,8 +664,9 @@ namespace OpenCAD2D.Windows
 
         internal IReadOnlyList<CadStatusItem> Shown() =>
             _panes
-                .All.Cast<StatusBarItem>()
-                .Concat(_tray.All)
+                .Copy()
+                .Cast<StatusBarItem>()
+                .Concat(_tray.Copy())
                 .Where(item => item.Visible)
                 .Select(item => item.Shown())
                 .ToList();
@@ -651,7 +686,7 @@ namespace OpenCAD2D.Windows
         // A plugin that ends takes its panes and tray items with it.
         internal void Forget(IReadOnlyList<Assembly> assemblies)
         {
-            foreach (StatusBarItem item in _panes.All.Cast<StatusBarItem>().Concat(_tray.All).ToList())
+            foreach (StatusBarItem item in _panes.Copy().Cast<StatusBarItem>().Concat(_tray.Copy()))
             {
                 if (assemblies.Contains(item.Tool))
                 {

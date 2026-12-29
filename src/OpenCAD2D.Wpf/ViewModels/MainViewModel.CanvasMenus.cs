@@ -153,7 +153,7 @@ namespace OpenCAD2D.Wpf
             CadDocument document = _current.Document;
             List<string> handles = SelectedHandles();
 
-            if (handles.Count == 0)
+            if (handles == null)
             {
                 return made;
             }
@@ -199,12 +199,19 @@ namespace OpenCAD2D.Wpf
             bool? ticked = item.IsChecked ? true : (bool?)null;
             CadMenuItemViewModel made =
                 item.Run != null
-                    ? new CadMenuItemViewModel(item.Text, item.Run, item.IsEnabled, isChecked: ticked)
+                    ? new CadMenuItemViewModel(
+                        item.Text,
+                        item.Run,
+                        item.IsEnabled,
+                        isChecked: ticked,
+                        accessKey: item.AccessKey
+                    )
                     : new CadMenuItemViewModel(
                         item.Text,
                         item.IsEnabled,
                         item.Items.Select(Made).ToList(),
-                        isChecked: ticked
+                        item.AccessKey,
+                        ticked
                     );
             made.Picture = item.Icon;
             return made;
@@ -227,7 +234,7 @@ namespace OpenCAD2D.Wpf
             List<CadMenuItemViewModel> items = RepeatItems(session);
             List<CadMenuItemViewModel> own = ExtensionMenu();
             own.AddRange(PluginCanvasMenu());
-            own.AddRange(ToolMenu(SelectedHandles()));
+            own.AddRange(ToolMenu(SelectedHandles() ?? new List<string>()));
 
             // What the extensions and the plugins add for the objects selected comes first, as the menu of an object does.
             if (own.Count > 0)

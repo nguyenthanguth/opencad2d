@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using GeometryHelper;
 using OpenCAD2D.ApplicationServices;
+using OpenCAD2D.Hosting;
 using Path = System.IO.Path;
 
 namespace OpenCAD2D.UI
@@ -240,7 +241,14 @@ namespace OpenCAD2D.UI
                         break;
                 }
 
-                bool answer = dialog.Callback?.Invoke(open, args, dialog.CallbackData) ?? false;
+                TaskDialogCallback told = dialog.Callback;
+                bool answer = false;
+
+                if (told != null)
+                {
+                    ToolOwner.Run(told.Method.Module.Assembly, () => answer = told(open, args, dialog.CallbackData));
+                }
+
                 return
                     answer
                     && (

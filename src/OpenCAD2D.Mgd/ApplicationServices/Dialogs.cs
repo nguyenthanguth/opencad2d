@@ -150,6 +150,9 @@ namespace OpenCAD2D.ApplicationServices
 
             Core.Application.Modal(true);
 
+            // A form tells WPF nothing: without this a program could run a command in the form's message loop.
+            ComponentDispatcher.PushModal();
+
             try
             {
                 Forms.DialogResult result = ShowForm(form, owner == IntPtr.Zero ? null : new Owner(owner));
@@ -164,6 +167,7 @@ namespace OpenCAD2D.ApplicationServices
             }
             finally
             {
+                ComponentDispatcher.PopModal();
                 Core.Application.Modal(false);
             }
         }

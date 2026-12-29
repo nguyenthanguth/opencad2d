@@ -15,6 +15,8 @@ namespace OpenCAD2D.Wpf
     // app's controls, the tray items after them, a tray item's bubble above it.
     public partial class CadWorkspace
     {
+        private const double UnboundedPaneWidth = 300;
+
         private StackPanel _toolPanes;
         private StackPanel _toolTray;
         private readonly List<(object Source, Popup Popup, Action<int> Closed)> _bubbles =
@@ -32,19 +34,39 @@ namespace OpenCAD2D.Wpf
         {
             CadCodeHost.StatusChanged = () => OnWindowThread(RefreshToolStatus);
             CadCodeHost.ShowBubble = bubble =>
-                Dispatcher.CheckAccess() ? Bubble(bubble) : Dispatcher.Invoke(() => Bubble(bubble));
-            CadCodeHost.CloseBubbles = source => OnWindowThread(() => CloseToolBubbles(source, 3));
-            CadCodeHost.StatusOrigin = () =>
             {
-                if (PresentationSource.FromVisual(StatusBarGrid) == null)
+                if (Dispatcher.CheckAccess())
                 {
-                    return (0, 0);
+                    return Bubble(bubble);
                 }
 
-                Point at = StatusBarGrid.PointToScreen(new Point(0, 0));
-                return ((int)at.X, (int)at.Y);
+                // Not waited for: a thread of the tool that the window's waits for would never be let on.
+                Dispatcher.BeginInvoke(
+                    new Action(() =>
+                    {
+                        if (!Bubble(bubble))
+                        {
+                            bubble.Closed?.Invoke(0);
+                        }
+                    })
+                );
+                return true;
             };
+            CadCodeHost.CloseBubbles = source => OnWindowThread(() => CloseToolBubbles(source, 3));
+            CadCodeHost.StatusOrigin = () =>
+                Dispatcher.CheckAccess() ? StatusBarOrigin() : Dispatcher.Invoke(StatusBarOrigin);
             RefreshToolStatus();
+        }
+
+        private (int X, int Y) StatusBarOrigin()
+        {
+            if (PresentationSource.FromVisual(StatusBarGrid) == null)
+            {
+                return (0, 0);
+            }
+
+            Point at = StatusBarGrid.PointToScreen(new Point(0, 0));
+            return ((int)at.X, (int)at.Y);
         }
 
         private void OnWindowThread(Action work)
@@ -85,25 +107,31 @@ namespace OpenCAD2D.Wpf
                 (item.IsTray ? _toolTray : _toolPanes).Children.Add(ToolStatusElement(item));
             }
 
-            // A bubble of an item that left the bar goes with it.
-            foreach (object source in _bubbles.Select(b => b.Source).ToList())
+            // A bubble stands over its item as it is drawn now; one of an item that left the bar goes with it.
+            foreach (var bubble in _bubbles.ToList())
             {
-                if (!items.Any(i => i.Source == source))
+                Border target = TrayElement(bubble.Source);
+
+                if (target == null)
                 {
-                    CloseToolBubbles(source, 3);
+                    CloseToolBubbles(bubble.Source, 3);
+                }
+                else
+                {
+                    bubble.Popup.PlacementTarget = target;
                 }
             }
 
             ScheduleStatusBarOverflowFit();
         }
 
+        private Border TrayElement(object source) =>
+            _toolTray?.Children.OfType<Border>().FirstOrDefault(e => e.Tag == source);
+
         private Border ToolStatusElement(CadStatusItem item)
         {
-            var row = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
+            // The words are given what the picture leaves of the pane's greatest width, so that long ones end in dots.
+            var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
 
             if (item.Icon != null)
             {
@@ -147,7 +175,8 @@ namespace OpenCAD2D.Wpf
                     : Brushes.Transparent,
                 Opacity = item.IsEnabled ? 1.0 : 0.45,
                 MinWidth = item.MinimumWidth,
-                MaxWidth = item.MaximumWidth > 0 ? item.MaximumWidth : double.PositiveInfinity,
+                // A pane with no greatest width of its own stops at 300, so that long words leave the app's buttons on the bar.
+                MaxWidth = item.MaximumWidth > 0 ? item.MaximumWidth : UnboundedPaneWidth,
                 ToolTip = item.ToolTip.Length > 0 ? item.ToolTip : null,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -177,7 +206,7 @@ namespace OpenCAD2D.Wpf
         private bool Bubble(CadStatusBubble bubble)
         {
             RefreshToolStatus();
-            var target = _toolTray?.Children.OfType<Border>().FirstOrDefault(e => e.Tag == bubble.Source);
+            Border target = TrayElement(bubble.Source);
 
             if (target == null)
             {

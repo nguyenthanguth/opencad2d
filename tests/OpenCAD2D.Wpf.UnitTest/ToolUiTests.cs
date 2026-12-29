@@ -342,6 +342,55 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
 
         [Fact]
+        public void A_long_pane_is_cut_with_dots_and_a_bubble_stays_over_its_item_as_the_bar_is_drawn_again() =>
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using var folder = new TestFolder();
+                _ = PackUriHelper.UriSchemePack;
+                var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                model.OpenDocument(Metric());
+                var workspace = new CadWorkspace { DataContext = model };
+                var items = new List<CadStatusItem>();
+                var opened = new List<Popup>();
+                var before = CadCodeHost.StatusItems;
+
+                try
+                {
+                    CadCodeHost.StatusItems = () => items;
+                    workspace.OpenBubble = opened.Add;
+                    workspace.AttachToolStatus();
+                    var source = new object();
+                    items.Add(new CadStatusItem { Text = new string('w', 200), MaximumWidth = 120 });
+                    items.Add(new CadStatusItem { Text = new string('m', 200) });
+                    items.Add(new CadStatusItem { IsTray = true, Source = source });
+                    CadCodeHost.StatusChanged();
+                    Layout(workspace);
+
+                    var controls = (StackPanel)workspace.FindName("StatusControls");
+                    Assert.True(((Border)((StackPanel)controls.Children[0]).Children[1]).ActualWidth <= 300);
+                    var pane = (Border)((StackPanel)controls.Children[0]).Children[0];
+                    TextBlock words = Descendants<TextBlock>(pane).Single();
+                    Assert.True(pane.ActualWidth <= 120, "pane " + pane.ActualWidth);
+                    Assert.True(words.ActualWidth <= 108, "words " + words.ActualWidth);
+
+                    Assert.True(CadCodeHost.ShowBubble(new CadStatusBubble { Title = "T", Source = source }));
+                    CadCodeHost.StatusChanged();
+                    var tray = (StackPanel)controls.Children[controls.Children.Count - 1];
+                    Assert.Same(tray.Children[0], Assert.Single(opened).PlacementTarget);
+                }
+                finally
+                {
+                    CadCodeHost.CloseBubbles?.Invoke(null);
+                    CadCodeHost.StatusItems = before;
+                    CadCodeHost.StatusChanged = null;
+                    CadCodeHost.ShowBubble = null;
+                    CadCodeHost.CloseBubbles = null;
+                    CadCodeHost.StatusOrigin = null;
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+
+        [Fact]
         public void A_tool_dialog_request_is_answered_only_where_the_window_can_show_one() =>
             TextWindowTextBoxTests.OnSta(() =>
             {

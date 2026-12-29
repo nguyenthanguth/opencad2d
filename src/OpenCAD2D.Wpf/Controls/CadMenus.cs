@@ -164,7 +164,9 @@ namespace OpenCAD2D.Wpf
                         }
                     );
                     row.Children.Add(
-                        new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                        item.AccessKey == '\0'
+                            ? new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                            : Words(item)
                     );
                     header = row;
                 }

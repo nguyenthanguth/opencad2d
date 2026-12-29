@@ -5,6 +5,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using GeometryHelper;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Runtime;
@@ -157,10 +158,12 @@ namespace OpenCAD2D.Windows
 
                 List<CadToolMenuItem> under = Made(item.MenuItems, above);
                 above.Remove(item);
+                string words = Words(item.Text ?? string.Empty, out char accessKey);
                 made.Add(
                     new CadToolMenuItem
                     {
-                        Text = item.Text ?? string.Empty,
+                        Text = words,
+                        AccessKey = accessKey,
                         Icon = Png(item.Icon),
                         IsEnabled = item.Enabled,
                         IsChecked = item.Checked,
@@ -171,6 +174,39 @@ namespace OpenCAD2D.Windows
             }
 
             return made;
+        }
+
+        // As Windows' menus read words: "&Draw" is "Draw" with D typed to choose it, "&&" is one "&".
+        private static string Words(string text, out char accessKey)
+        {
+            accessKey = '\0';
+
+            if (text.IndexOf('&') < 0)
+            {
+                return text;
+            }
+
+            var words = new StringBuilder(text.Length);
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '&')
+                {
+                    if (++i == text.Length)
+                    {
+                        break;
+                    }
+
+                    if (text[i] != '&' && accessKey == '\0')
+                    {
+                        accessKey = text[i];
+                    }
+                }
+
+                words.Append(text[i]);
+            }
+
+            return words.ToString();
         }
 
         // A picture as the window draws it; none for one that is disposed or cannot be read.
