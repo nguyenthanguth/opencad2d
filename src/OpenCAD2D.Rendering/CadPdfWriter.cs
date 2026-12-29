@@ -454,6 +454,9 @@ namespace OpenCAD2D.Wpf
                 new Dictionary<CadDocument, Dictionary<string, string>>();
             private readonly CadPlotModels _plotModels = new CadPlotModels();
             private SKDocumentPdfMetadata _metadata;
+            private long _changes;
+            private bool _spoiled;
+            private bool _letGo;
             private SKDocument _pdf;
             private SkiaCanvasRenderer _renderer;
 
@@ -609,8 +612,14 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
+                byte[] drawn = _memory.ToArray();
+                _memory.SetLength(0);
+                _memory.Capacity = 0;
+                Release();
+                _plotModels.Keep(null, false, null);
+
                 // Each font cut to the glyphs the pages show, SkiaSharp having embedded it whole.
-                byte[] written = CadPdfFontSubset.Apply(_memory.ToArray());
+                byte[] written = CadPdfFontSubset.Apply(drawn);
 
                 // Each page given its exact box and /Rotate, in its own page object.
                 written = ExactPages(written, _laid, _rotations);
@@ -626,6 +635,16 @@ namespace OpenCAD2D.Wpf
 
                 using (document.MinimizedForOutput())
                 {
+                    // The list of model space and the addresses kept are of the drawing as it was: a tool that changed it
+                    // since the page before has them made again. Without this the next page of a transparent plot showed
+                    // model space as the first one did.
+                    if (_changes != document.DrawnChangeCount)
+                    {
+                        _plotModels.Keep(null, false, null);
+                        _addresses.Clear();
+                        _changes = document.DrawnChangeCount;
+                    }
+
                     Lay(document, page);
 
                     if (_jobs.Count == 1)
@@ -633,12 +652,33 @@ namespace OpenCAD2D.Wpf
                         Name(new[] { document }, new[] { page }, more ? 2 : 1);
                     }
 
-                    Draw(_jobs.Count - 1);
+                    // A page stopped half way, as by Esc, stays in the PDF Skia is writing: the file is not to be written.
+                    bool drawn = false;
+
+                    try
+                    {
+                        Draw(_jobs.Count - 1);
+                        drawn = true;
+                    }
+                    finally
+                    {
+                        _spoiled |= !drawn;
+                    }
                 }
             }
 
             void ICadPlotPages.Write(string path)
             {
+                if (_letGo)
+                {
+                    throw new InvalidOperationException("The plot was let go of: no file is written.");
+                }
+
+                if (_spoiled)
+                {
+                    throw new InvalidOperationException("A page was not drawn whole: no file is written.");
+                }
+
                 byte[] pdf = Close(null);
                 CadSettingsFile.ReplacingBytes(path, pdf);
 
@@ -657,6 +697,12 @@ namespace OpenCAD2D.Wpf
             }
 
             public void Dispose()
+            {
+                _letGo = true;
+                Release();
+            }
+
+            private void Release()
             {
                 if (_renderer != null || _pdf != null)
                 {

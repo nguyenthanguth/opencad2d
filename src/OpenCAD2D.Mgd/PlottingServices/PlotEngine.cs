@@ -63,10 +63,15 @@ namespace OpenCAD2D.PlottingServices
 
         private static WeakReference<PlotEngine> _running;
 
+        // The PDFs being written, held until their document ends: one a tool never lets go of would else be collected with
+        // Skia still writing it into a stream finalized before it, which ends the whole app.
+        private static readonly List<(WeakReference<PlotEngine> Engine, ICadPlotPages Pages)> Writing =
+            new List<(WeakReference<PlotEngine>, ICadPlotPages)>();
+
         private readonly bool _preview;
 
         // The run of the command that made the engine: one a command left behind does not stop the next command's plot.
-        private readonly ToolRun _run = ToolRun.Current;
+        private readonly CadCodeRun _command = CadCodeRun.Current;
 
         private State _state;
         private PlotProgress _progress;
@@ -85,7 +90,7 @@ namespace OpenCAD2D.PlottingServices
         private PlotEngine(bool preview) => _preview = preview;
 
         internal static PlotEngine Running =>
-            _running != null && _running.TryGetTarget(out PlotEngine engine) && engine._run?.IsOver != true
+            _running != null && _running.TryGetTarget(out PlotEngine engine) && engine._command?.IsDone != true
                 ? engine
                 : null;
 
@@ -96,9 +101,41 @@ namespace OpenCAD2D.PlottingServices
                 throw new Exception(ErrorStatus.PlotAlreadyStarted);
             }
 
+            LetGoOfTheAbandoned();
             var made = new PlotEngine(preview);
             _running = new WeakReference<PlotEngine>(made);
             return made;
+        }
+
+        private static void LetGoOfTheAbandoned()
+        {
+            lock (Writing)
+            {
+                for (int i = Writing.Count - 1; i >= 0; i--)
+                {
+                    if (!Writing[i].Engine.TryGetTarget(out PlotEngine engine) || engine._command?.IsDone == true)
+                    {
+                        Writing[i].Pages.Dispose();
+                        Writing.RemoveAt(i);
+                    }
+                }
+            }
+        }
+
+        private void DropPages()
+        {
+            if (_pages == null)
+            {
+                return;
+            }
+
+            lock (Writing)
+            {
+                Writing.RemoveAll(held => ReferenceEquals(held.Pages, _pages));
+            }
+
+            _pages.Dispose();
+            _pages = null;
         }
 
         /// <summary>Gets false: OpenCAD2D plots in the foreground.</summary>
@@ -216,6 +253,11 @@ namespace OpenCAD2D.PlottingServices
                 var request = new CadPlotOutputRequest();
                 Ask("PLOTOUTPUT", document, request);
                 _pages = request.Pages ?? throw NoWindow();
+
+                lock (Writing)
+                {
+                    Writing.Add((new WeakReference<PlotEngine>(this), _pages));
+                }
             }
 
             _document = document;
@@ -330,8 +372,7 @@ namespace OpenCAD2D.PlottingServices
             }
             finally
             {
-                _pages?.Dispose();
-                _pages = null;
+                DropPages();
                 _state = State.Plot;
             }
 
@@ -355,8 +396,7 @@ namespace OpenCAD2D.PlottingServices
         /// <inheritdoc/>
         protected override void Dispose(bool A_0)
         {
-            _pages?.Dispose();
-            _pages = null;
+            DropPages();
 
             if (_running != null && _running.TryGetTarget(out PlotEngine engine) && ReferenceEquals(engine, this))
             {
@@ -400,7 +440,17 @@ namespace OpenCAD2D.PlottingServices
 
             if (!_side.TryGetValue(database, out CadDocument made))
             {
-                made = CadDocument.From(database.Drawing);
+                // With the file's path where it was read from one: its xrefs and pictures are found from its folder.
+                string path = database.Filename;
+                made = CadDocument.From(database.Drawing, path, path.Length > 0);
+
+                // The fonts of the window's drawing, which hold what the user set: else the words of this one are drawn
+                // with other fonts than the same drawing opened.
+                if (HostApplicationServices.Here() is { } session)
+                {
+                    made.Fonts = session.Document.Fonts;
+                }
+
                 _side.Add(database, made);
             }
 
@@ -492,6 +542,34 @@ namespace OpenCAD2D.PlottingServices
             }
 
             CadCommandSession session = HostApplicationServices.Here() ?? throw NoWindow();
+
+            // What a transaction still open has written is not in the lists the writers draw: AutoCAD 2021 plots it (a circle
+            // appended and plotted before the commit is on the page). The lists are made again for the page, and once more
+            // after it, so that the screen keeps nothing of a transaction that is then aborted.
+            // A drawing in the background tells its document of nothing: it is made again for every page.
+            bool uncommitted = _document.OpenEdit?.WroteWhatDraws == true || _side.ContainsValue(_document);
+            Remake(session, uncommitted);
+
+            try
+            {
+                Draw(session, space);
+            }
+            finally
+            {
+                Remake(session, uncommitted);
+            }
+        }
+
+        private void Remake(CadCommandSession session, bool uncommitted)
+        {
+            if (uncommitted)
+            {
+                Database.Of(session.Document).OnOwner(_document.Regen);
+            }
+        }
+
+        private void Draw(CadCommandSession session, CadSpace space)
+        {
             CadPlotSettings settings = Settings(session);
             var job = new CadPlotJob(space, settings, CadCommands.DisplayOf(session, _document, space), _file);
 

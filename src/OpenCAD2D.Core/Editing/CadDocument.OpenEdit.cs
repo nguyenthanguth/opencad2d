@@ -124,6 +124,10 @@ namespace OpenCAD2D
             /// <summary>Gets whether the drawing holds changes of the edit that no step has yet.</summary>
             internal bool Wrote => Started && _planned.Count + _scope.Records.Count > 0;
 
+            /// <summary>Gets whether something drawn was written: a layout shown in place of another is not.</summary>
+            internal bool WroteWhatDraws =>
+                Started && (_scope.Records.Count > 0 || _planned.Exists(record => !record.DrawsNothing));
+
             internal CadOpenLevel Push()
             {
                 var level = new CadOpenLevel(this) { Planned = _planned.Count, Made = _scope?.Records.Count ?? 0 };

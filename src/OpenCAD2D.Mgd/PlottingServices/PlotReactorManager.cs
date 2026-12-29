@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using GeometryHelper;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.DatabaseServices;
@@ -125,8 +126,11 @@ namespace OpenCAD2D.PlottingServices
     {
         internal static readonly AppPlots Instance = new AppPlots();
 
+        // Counted by several threads: a sheet set publishes on one of its own.
+        private static int _underWay;
+
         /// <summary>Gets how many plots of the app are under way.</summary>
-        internal static int UnderWay { get; private set; }
+        internal static int UnderWay => Volatile.Read(ref _underWay);
 
         private static void Tell(Action raise)
         {
@@ -167,7 +171,7 @@ namespace OpenCAD2D.PlottingServices
 
         public void BeginPlot()
         {
-            UnderWay++;
+            Interlocked.Increment(ref _underWay);
             Tell(() => PlotReactorManager.Began(null, PlotType.BackgroundPlot));
         }
 
@@ -195,7 +199,7 @@ namespace OpenCAD2D.PlottingServices
 
         public void EndPlot(bool cancelled)
         {
-            UnderWay--;
+            Interlocked.Decrement(ref _underWay);
             Tell(() =>
             {
                 if (cancelled)

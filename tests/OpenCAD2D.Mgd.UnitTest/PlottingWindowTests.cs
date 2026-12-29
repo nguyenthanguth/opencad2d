@@ -25,7 +25,7 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// one. A page a tool plots is the PDF, byte for byte, that -PLOT writes of the same page setup.
     /// </summary>
     [Collection(DrawingCollection.Name)]
-    public sealed class PlottingWindowTests
+    public sealed partial class PlottingWindowTests
     {
         private const string A4 = "ISO_A4_(210.00_x_297.00_MM)";
         private const string A3 = "ISO_A3_(420.00_x_297.00_MM)";
@@ -388,16 +388,12 @@ namespace OpenCAD2D.Mgd.UnitTest
             {
                 app.Model.Document.Database.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
                 Assert.False(app.Model.Document.Database.PlotStyleMode);
-                Same(
-                    app,
-                    "Model",
-                    (v, s) =>
-                    {
-                        Fit(v, s);
-                        v.SetCurrentStyleSheet(s, "monochrome.stb");
-                        Assert.Equal("monochrome.stb", s.CurrentStyleSheet);
-                    }
-                );
+                Same(app, "Model", (v, s) =>
+                {
+                    Fit(v, s);
+                    v.SetCurrentStyleSheet(s, "monochrome.stb");
+                    Assert.Equal("monochrome.stb", s.CurrentStyleSheet);
+                });
             });
 
         [Fact]
