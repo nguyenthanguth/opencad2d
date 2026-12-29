@@ -26,8 +26,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             var walked = (Library: new List<double>(), Tool: new List<double>());
             var found = (Library: new List<double>(), Tool: new List<double>());
 
-            // The first pair is the compiler's.
-            for (int run = 0; run < 6; run++)
+            // The first pairs are the compiler's: it takes some runs to make the reads as fast as they get.
+            for (int run = 0; run < 16; run++)
             {
                 CadDocument edited = Made();
                 walked.Library.Add(Time(() => ChangeByEdit(edited)));
@@ -48,12 +48,12 @@ namespace OpenCAD2D.Mgd.UnitTest
                 + " against "
                 + SpeedGuard.Describe(found.Library);
             Console.WriteLine(report);
-            // Measured: walked and changed 1.5 to 2.5 times the library's time, found 2 to 3 times with other work beside it.
-            Assert.True(Median(walked.Tool) <= Median(walked.Library) * 3.0, report);
-            Assert.True(Median(found.Tool) <= Median(found.Library) * 4.0, report);
+            // Measured: walked and changed 1.4 to 1.8 times the library's time, found 1.4 to 2.9 times (1.4 alone and warm).
+            Assert.True(Median(walked.Tool) <= Median(walked.Library) * 2.0, report);
+            Assert.True(Median(found.Tool) <= Median(found.Library) * 3.0, report);
         }
 
-        private static double Median(List<double> runs) => runs.Skip(1).OrderBy(x => x).ElementAt(runs.Count / 2 - 1);
+        private static double Median(List<double> runs) => runs.Skip(6).OrderBy(x => x).ElementAt((runs.Count - 6) / 2);
 
         private static double Time(Action work)
         {

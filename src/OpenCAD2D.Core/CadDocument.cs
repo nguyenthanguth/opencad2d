@@ -1674,6 +1674,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether an object of the library still stands for its record in a file, so that one kept of a handle is the one a
+        /// look-up of the handle gives: false once its place was handed over (FILLET, FLATTEN, <c>HandOverTo</c>), once the
+        /// record was written anew as another kind (AUDIT puts a TEXT where an INSERT was), and for a copy in no file. An
+        /// object erased stands still. The check is three fields, for one asked at each member of a wrapper.
+        /// </summary>
+        /// <param name="found">The object.</param>
+        /// <returns>True where it stands.</returns>
+        internal static bool Stands(DxfDBObject found)
+        {
+            DxfItem item = found.Item;
+            return item != null && !item.File.IsDetached && ReferenceEquals(item.Wrapper, found);
+        }
+
+        /// <summary>
         /// The entity of a handle as the index of handles holds it, erased or not: an entity an edit just erased is read still,
         /// its reactors among it, until the index is next made again.
         /// </summary>

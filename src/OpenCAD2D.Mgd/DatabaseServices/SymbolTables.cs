@@ -16,23 +16,7 @@ namespace OpenCAD2D.DatabaseServices
         private protected SymbolTable(Database database, ulong handle)
             : base(database, handle) { }
 
-        // Kept for the drawing it was met in: a name is looked up many times over.
-        private DxfSymbolTable Records
-        {
-            get
-            {
-                if (IsDisposed || Home == null || !ReferenceEquals(Home.Drawing, _drawing))
-                {
-                    _records = (DxfSymbolTable)Dxf;
-                    _drawing = Home?.Drawing;
-                }
-
-                return _records;
-            }
-        }
-
-        private DxfSymbolTable _records;
-        private DxfDatabase _drawing;
+        private DxfSymbolTable Records => (DxfSymbolTable)Dxf;
 
         /// <summary>
         /// Gets the id of the record of a name, letters of either case the same; eKeyNotFound where there is none, and
@@ -122,7 +106,7 @@ namespace OpenCAD2D.DatabaseServices
         private protected virtual ObjectId IdNamed(string name)
         {
             DxfSymbolTableRecord record = CadViewRecordGroups.Record(Records, name);
-            return record != null ? Home.IdOfFound(record, _drawing) : ObjectId.Null;
+            return record != null ? Home.IdOfFound(record, Home.Current) : ObjectId.Null;
         }
 
         private protected virtual bool HoldsRecord(ulong handle) =>
@@ -371,11 +355,15 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Home != null)
             {
-                foreach (DxfEntity entity in Block)
+                DxfBlockTableRecord block = Block;
+                // Asked once for the walk, not for each entity.
+                DxfDatabase drawing = Home.Drawing;
+
+                foreach (DxfEntity entity in block)
                 {
                     if (!entity.IsErased)
                     {
-                        ids.Add(Home.IdOf(entity));
+                        ids.Add(Home.IdOfFound(entity, drawing));
                     }
                 }
             }
@@ -389,23 +377,36 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>Walks the entities of a block, as AutoCAD's <c>BlockTableRecordEnumerator</c>.</summary>
     public sealed class BlockTableRecordEnumerator : IEnumerator, IDisposable
     {
-        private readonly SymbolTableEnumerator _walk;
+        // The entities the block had when the walk began; nothing added since is walked to, so nothing is read again.
+        private readonly ObjectId[] _ids;
+        private int _at = -1;
 
-        internal BlockTableRecordEnumerator(ObjectId[] ids) => _walk = new SymbolTableEnumerator(() => ids);
+        internal BlockTableRecordEnumerator(ObjectId[] ids) => _ids = ids;
 
         /// <summary>Gets the id walked to.</summary>
-        public ObjectId Current => _walk.Current;
+        public ObjectId Current =>
+            _at >= 0 && _at < _ids.Length
+                ? _ids[_at]
+                : throw new InvalidOperationException("The walker stands on no record.");
 
         object IEnumerator.Current => Current;
 
         /// <summary>Walks to the next.</summary>
         /// <returns>False past the last.</returns>
-        public bool MoveNext() => _walk.MoveNext();
+        public bool MoveNext()
+        {
+            if (_at < _ids.Length)
+            {
+                _at++;
+            }
+
+            return _at < _ids.Length;
+        }
 
         /// <summary>Goes back before the first.</summary>
-        public void Reset() => _walk.Reset();
+        public void Reset() => _at = -1;
 
         /// <summary>Lets go of nothing: there for <c>using</c>, as AutoCAD's.</summary>
-        public void Dispose() => _walk.Dispose();
+        public void Dispose() => GC.SuppressFinalize(this);
     }
 }

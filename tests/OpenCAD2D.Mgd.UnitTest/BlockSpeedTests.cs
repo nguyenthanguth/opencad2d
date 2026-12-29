@@ -14,7 +14,8 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// <summary>
     /// 10 000 inserts of a block with three attributes made and filled in one transaction, and read by name and attribute,
     /// against the same through <see cref="CadDocument.ApplyEdit"/> and the library, run in turns. The plan asks for no more
-    /// than 1.2 times.
+    /// than 1.2 times; measured here: made 1.1 to 1.2 times as long, read 1.7 to 2.0 times, of which the library works out the handle
+    /// of each attribute anew.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class BlockSpeedTests
@@ -54,8 +55,8 @@ namespace OpenCAD2D.Mgd.UnitTest
                 System.IO.Path.Combine(System.IO.Path.GetTempPath(), "m09-speed.txt"),
                 words + "\n"
             );
-            Assert.True(Median(made.Transaction) <= Median(made.Apply) * 2.0, words);
-            Assert.True(Median(read.Transaction) <= Median(read.Apply) * 4.0, words);
+            Assert.True(Median(made.Transaction) <= Median(made.Apply) * 1.5, words);
+            Assert.True(Median(read.Transaction) <= Median(read.Apply) * 2.5, words);
         }
 
         private static CadDocument Prepared()

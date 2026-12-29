@@ -13,8 +13,15 @@ namespace OpenCAD2D.DatabaseServices
     /// </summary>
     public abstract partial class DBObject : Drawable
     {
-        // The object while it is in no drawing; null once it is, when it is found by its handle each time.
+        // The object while it is in no drawing; null once it is, when it is found by its handle.
         private DxfDBObject _own;
+
+        // What the handle last named, the drawing it was found in and the thread that asked. Read again while the drawing is
+        // that one (U, REDO, an abort and a read give another) and the object still stands for its record there
+        // (CadDocument.Stands), so that nothing has to be told of a change: what is kept answers for itself.
+        private DxfDBObject _kept;
+        private DxfDatabase _keptIn;
+        private int _keptOn;
 
         private protected DBObject(DxfDBObject own)
         {
@@ -92,7 +99,41 @@ namespace OpenCAD2D.DatabaseServices
                     throw new NullReferenceException("The object is closed.");
                 }
 
-                return Home == null ? _own : Home.Find(Number) ?? throw new Exception(ErrorStatus.NotInDatabase);
+                if (Home == null)
+                {
+                    return _own;
+                }
+
+                return _kept != null && Home.Still(_kept, _keptIn, _keptOn) ? _kept : LookUp();
+            }
+        }
+
+        // Keeps what a look-up or an open just found.
+        internal void Keep(DxfDBObject found)
+        {
+            _kept = found;
+            _keptIn = Home.Current;
+            _keptOn = Environment.CurrentManagedThreadId;
+        }
+
+        private DxfDBObject LookUp()
+        {
+            DxfDBObject found = Home.Find(Number) ?? throw new Exception(ErrorStatus.NotInDatabase);
+            RequireSameKind(found);
+            Keep(found);
+            return found;
+        }
+
+        // A command may put an object of another kind under the handle (a 2D polyline made a lightweight one): this wrapper
+        // is of the kind before and reads nothing of it, until U brings the kind back.
+        private void RequireSameKind(DxfDBObject found)
+        {
+            if (_kept != null && !_kept.GetType().IsInstanceOfType(found))
+            {
+                throw new Exception(
+                    ErrorStatus.NotThatKindOfClass,
+                    "The object under the handle is of another kind now: open it again."
+                );
             }
         }
 
@@ -234,6 +275,11 @@ namespace OpenCAD2D.DatabaseServices
         {
             Home = database;
             Number = handle;
+            // What was of no drawing is what the handle names now. A wrapper moved to another handle looks it up: what it
+            // kept of the other is of no drawing for it, and says only of what kind the wrapper is.
+            _kept = _own ?? _kept;
+            _keptIn = _own == null ? null : database.Current;
+            _keptOn = Environment.CurrentManagedThreadId;
             _own = null;
         }
 
@@ -274,6 +320,7 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.WasErased);
             }
 
+            RequireSameKind(found);
             T dxf = (T)found;
             Home.OnOwner(() =>
             {

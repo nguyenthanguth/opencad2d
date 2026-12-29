@@ -481,6 +481,12 @@ namespace OpenCAD2D.DatabaseServices
 
             if (_entries.TryGetValue(handle, out Entry entry))
             {
+                // What a command put in the object's place (HandOverTo, AUDIT) is what the handle names now.
+                if (!entry.Gone && !CadDocument.Stands(entry.Object) && Look(handle) is DxfDBObject now)
+                {
+                    _entries[handle] = entry = new Entry(now, false) { Block = entry.Block };
+                }
+
                 gone = entry.Gone;
                 return entry.Object;
             }
@@ -494,6 +500,26 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return found;
+        }
+
+        // The drawing as it is now, without asking the thread: for one who has just found an object in it.
+        internal DxfDatabase Current => _document?.Database ?? _own;
+
+        // Whether an object a wrapper kept is what a look-up of its handle gives: the drawing is the one it was found in and
+        // the object stands for its record there. The thread is asked once an open: the thread that asked is not asked
+        // again, and another one is, by the look-up.
+        internal bool Still(DxfDBObject kept, DxfDatabase drawing, int thread)
+        {
+            CadDocument document = _document;
+
+            if (document == null)
+            {
+                return ReferenceEquals(_own, drawing) && CadDocument.Stands(kept);
+            }
+
+            return ReferenceEquals(document.Database, drawing)
+                && (thread == Environment.CurrentManagedThreadId || CadCodeRun.Current != null)
+                && CadDocument.Stands(kept);
         }
 
         // Where the drawing was read back since it was last met, the objects met are looked up in it again.
@@ -595,17 +621,25 @@ namespace OpenCAD2D.DatabaseServices
                 ? new ObjectId(this, handle)
                 : ObjectId.Null;
 
-        internal DBObject Wrap(ulong handle, DxfDBObject found) =>
-            found == null
-                ? throw new Exception(ErrorStatus.WasErased)
-                : RegAppClass(found) switch
-                {
-                    "AcDbRegAppTable" => new RegAppTable(this, handle),
-                    "AcDbRegAppTableRecord" => new RegAppTableRecord(this, handle),
-                    _ => IsWithDefault(found)
-                        ? new DictionaryWithDefaultDictionary(this, handle)
-                        : ObjectClasses.Wrap(this, handle, found),
-                };
+        // The wrapper of an object just found, which it keeps.
+        internal DBObject Wrap(ulong handle, DxfDBObject found)
+        {
+            if (found == null)
+            {
+                throw new Exception(ErrorStatus.WasErased);
+            }
+
+            DBObject made = RegAppClass(found) switch
+            {
+                "AcDbRegAppTable" => new RegAppTable(this, handle),
+                "AcDbRegAppTableRecord" => new RegAppTableRecord(this, handle),
+                _ => IsWithDefault(found)
+                    ? new DictionaryWithDefaultDictionary(this, handle)
+                    : ObjectClasses.Wrap(this, handle, found),
+            };
+            made.Keep(found);
+            return made;
+        }
 
         internal RXClass ClassOf(ulong handle)
         {
@@ -720,7 +754,7 @@ namespace OpenCAD2D.DatabaseServices
             }
             else
             {
-                edit?.Table(new CadEditRecord(CadEditRecordKind.TableChanged, null));
+                edit?.TableWritten();
             }
         }
 

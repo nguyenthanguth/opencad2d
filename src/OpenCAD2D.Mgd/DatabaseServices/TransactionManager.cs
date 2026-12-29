@@ -213,7 +213,8 @@ namespace OpenCAD2D.DatabaseServices
                 return;
             }
 
-            DxfLayerTable layers = _database.Drawing.LayerTable;
+            // The look-up that found the object asked the thread.
+            DxfLayerTable layers = _database.Current.LayerTable;
 
             if (!force && layers.Has(entity.Layer) && layers[entity.Layer].IsLocked)
             {
@@ -438,9 +439,10 @@ namespace OpenCAD2D.DatabaseServices
     {
         private readonly TransactionManager _manager;
 
-        // The objects the transaction holds and those it opened for write; walked in no order that shows.
-        private readonly HashSet<DBObject> _opened = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<DBObject> _written = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
+        // The objects the transaction holds, each with whether it opened it for write; walked in no order that shows.
+        private readonly Dictionary<DBObject, bool> _opened = new Dictionary<DBObject, bool>(
+            ReferenceEqualityComparer.Instance
+        );
         private bool _done;
         private List<Action> _onAbort;
 
@@ -564,24 +566,24 @@ namespace OpenCAD2D.DatabaseServices
             GC.SuppressFinalize(this);
         }
 
-        internal bool Holds(DBObject wrapper) => _opened.Contains(wrapper);
+        internal bool Holds(DBObject wrapper) => _opened.ContainsKey(wrapper);
 
-        internal void Forget(DBObject wrapper)
-        {
-            _opened.Remove(wrapper);
-            _written.Remove(wrapper);
-        }
+        internal void Forget(DBObject wrapper) => _opened.Remove(wrapper);
+
+        private bool Wrote(DBObject wrapper) => _opened.TryGetValue(wrapper, out bool written) && written;
 
         // What to do where this transaction, or the one it is committed into, is aborted; the latest first.
         internal void OnAbort(Action undo) => (_onAbort ??= new List<Action>()).Add(undo);
 
         internal void Opened(DBObject wrapper, bool written)
         {
-            _opened.Add(wrapper);
-
             if (written)
             {
-                _written.Add(wrapper);
+                _opened[wrapper] = true;
+            }
+            else
+            {
+                _opened.TryAdd(wrapper, false);
             }
         }
 
@@ -626,6 +628,10 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        private static bool Outer(Transaction[] below, DBObject wrapper) => below.Any(t => t.Holds(wrapper));
+
+        private static bool OuterWrote(Transaction[] below, DBObject wrapper) => below.Any(t => t.Wrote(wrapper));
+
         private void Finish(bool keep)
         {
             _done = true;
@@ -654,19 +660,20 @@ namespace OpenCAD2D.DatabaseServices
                     _onAbort.ForEach(parent.OnAbort);
                 }
 
-                foreach (DBObject wrapper in _opened)
+                foreach (KeyValuePair<DBObject, bool> held in _opened)
                 {
                     if (parent != null && keep)
                     {
-                        parent.Opened(wrapper, _written.Contains(wrapper));
+                        parent.Opened(held.Key, held.Value);
                     }
-                    else if (!below.Any(t => t._opened.Contains(wrapper)))
+                    // The outermost transaction releases what it holds, with nothing below to ask.
+                    else if (below.Length == 0 || !Outer(below, held.Key))
                     {
-                        _manager.Release(wrapper);
+                        _manager.Release(held.Key);
                     }
-                    else if (_written.Contains(wrapper) && !below.Any(t => t._written.Contains(wrapper)))
+                    else if (held.Value && !OuterWrote(below, held.Key))
                     {
-                        wrapper.IsWriteEnabled = false;
+                        held.Key.IsWriteEnabled = false;
                     }
                 }
             }
