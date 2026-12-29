@@ -749,6 +749,12 @@ namespace OpenCAD2D
             else if (ellipse && p.Count >= 2)
             {
                 node.Cached = new[] { p[0][0], p[0][1], p[0][0] + p[1][0], p[0][1] + p[1][1], Radius(node.Body) };
+
+                // A bounded one holds its two ends after them.
+                if (node.Class == "AcConstrainedBoundedEllipse" && p.Count >= 4)
+                {
+                    node.Cached = node.Cached.Concat(new[] { p[2][0], p[2][1], p[3][0], p[3][1] }).ToArray();
+                }
             }
             else if (node.Class == "AcConstrainedSpline" && p.Count >= 2)
             {

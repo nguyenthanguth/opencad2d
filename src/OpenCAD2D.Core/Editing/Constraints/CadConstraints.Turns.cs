@@ -155,6 +155,8 @@ namespace OpenCAD2D
                     return new[] { 0, 3, 5 };
                 case CadShapeKind.Polyline:
                     return Enumerable.Range(0, shape.Vertices).Select(i => 2 * i);
+                case CadShapeKind.Ellipse when shape.Values.Length > 5:
+                    return new[] { 0, 2, 5, 7 };
                 case CadShapeKind.Ellipse:
                 case CadShapeKind.Text:
                     return new[] { 0, 2 };
