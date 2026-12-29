@@ -35,6 +35,9 @@ namespace OpenCAD2D.Plugins
         /// </summary>
         IReadOnlyList<CadToolTab> Read();
 
+        /// <summary>Reads the items tools added to the quick access toolbar, left to right.</summary>
+        IReadOnlyList<CadToolItem> ReadQuickAccess();
+
         /// <summary>The window shows another tab.</summary>
         /// <param name="source">
         /// The tools' tab shown; the id of a tab of the window's own; null for one that is none of
@@ -158,6 +161,9 @@ namespace OpenCAD2D.Plugins
 
         public bool IsEnabled { get; set; }
 
+        /// <summary>A contextual tab of a tool's: drawn in green after the others.</summary>
+        public bool IsContextual { get; set; }
+
         public IReadOnlyList<CadToolPanel> Panels { get; set; }
     }
 
@@ -191,6 +197,15 @@ namespace OpenCAD2D.Plugins
         Line,
         Space,
         Rows,
+
+        /// <summary>A button with a list under it: a split button or a menu button.</summary>
+        DropDown,
+
+        /// <summary>A box that picks one of its choices, or takes typed words.</summary>
+        Combo,
+
+        /// <summary>Choices shown as pictures in the panel itself.</summary>
+        Gallery,
     }
 
     /// <summary>An item as the window draws it.</summary>
@@ -243,11 +258,75 @@ namespace OpenCAD2D.Plugins
         /// <summary>The rows of a row panel.</summary>
         public IReadOnlyList<IReadOnlyList<CadToolItem>> Rows { get; set; }
 
+        /// <summary>The list of a drop-down, a combo box or a gallery; null for none.</summary>
+        public IReadOnlyList<CadToolChoice> Choices { get; set; }
+
+        /// <summary>Whether a drop-down is two buttons: the upper part runs <see cref="Click"/>, the arrow lists.</summary>
+        public bool IsSplit { get; set; }
+
+        /// <summary>The place in <see cref="Choices"/> of the one picked; -1 for none.</summary>
+        public int Selected { get; set; }
+
+        /// <summary>Whether a combo box takes typed words, which <see cref="Value"/> holds and <see cref="Enter"/> takes.</summary>
+        public bool IsEditable { get; set; }
+
+        /// <summary>How many rows of choices a gallery shows.</summary>
+        public int GalleryRows { get; set; }
+
+        /// <summary>The height of a choice of a gallery; NaN for its own.</summary>
+        public double ChoiceHeight { get; set; }
+
+        /// <summary>The width of a choice of a gallery; NaN for its own.</summary>
+        public double ChoiceWidth { get; set; }
+
+        /// <summary>How high the dropped list may be.</summary>
+        public double DropHeight { get; set; }
+
+        /// <summary>How wide the dropped list is; NaN for its own width.</summary>
+        public double DropWidth { get; set; }
+
+        /// <summary>What the list does as it drops (true) and shuts (false); null for nothing. It may throw.</summary>
+        public Action<bool> DropDown { get; set; }
+
         /// <summary>What a click does; null for what is not clicked. It may throw: the tool's own code runs.</summary>
         public Action Click { get; set; }
 
         /// <summary>What Enter in a text box does with what was typed. It may throw.</summary>
         public Action<string> Enter { get; set; }
+    }
+
+    /// <summary>A choice of a list of the tools' ribbon, as the window draws it.</summary>
+    internal sealed class CadToolChoice
+    {
+        public object Source { get; set; }
+
+        public string Text { get; set; }
+
+        /// <summary>What the list says under the words; null for none.</summary>
+        public string Description { get; set; }
+
+        /// <summary>The picture, a WPF ImageSource; null for none.</summary>
+        public object Image { get; set; }
+
+        /// <summary>The picture is drawn 32 wide, else 16.</summary>
+        public bool IsLarge { get; set; }
+
+        /// <summary>A line between choices; nothing else is set.</summary>
+        public bool IsSeparator { get; set; }
+
+        public bool IsEnabled { get; set; }
+
+        /// <summary>The choice is ticked.</summary>
+        public bool IsChecked { get; set; }
+
+        /// <summary>The words are not drawn: a list of pictures alone.</summary>
+        public bool HidesText { get; set; }
+
+        /// <summary>The menu under the choice; null for none.</summary>
+        public IReadOnlyList<CadToolChoice> Children { get; set; }
+
+        /// <summary>What picking the choice does; null for nothing. It may throw.</summary>
+        public Action Pick { get; set; }
     }
 
     /// <summary>A tooltip as the window draws it.</summary>

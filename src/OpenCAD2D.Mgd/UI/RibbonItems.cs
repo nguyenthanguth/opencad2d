@@ -170,6 +170,7 @@ namespace OpenCAD2D.UI
         /// <summary>Makes a row panel with no item.</summary>
         public RibbonRowPanel()
         {
+            Items.Holder = this;
             Width = 200;
             MinWidth = 100;
         }

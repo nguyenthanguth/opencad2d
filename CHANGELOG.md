@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The rest of a tool's ribbon, as AutoCAD 2021 answers it: split buttons, menu buttons and menus, radio button
+groups, combo boxes and galleries (in the panel, behind a box or behind a button), contextual tabs
+(`ShowContextualTab`, `HideContextualTab`), drawn in the green of the app's own, and buttons of the quick access toolbar in
+the title bar (`ComponentManager.QuickAccessToolBar`). A click on the upper part of a split button runs the current item's
+command, a click on a gallery item makes it current and runs it. Spinners, sliders, flow and fold panels, forms, window
+items, the application menu and InfoCenter are not there; `Differences/UI.md` of the library lists the rest.
+
+**FIXED.** A panel of a tool's tab that was folded is measured again when the tool changes what it holds: a shorter text no
+longer leaves it folded at the same window width.
+
+**FIXED.** A plugin that was unloaded stayed in memory once a window had drawn: WPF keeps the name of every assembly loaded
+when it looks a XAML address up, and the ribbon's binding kept rows it had drawn. Ten reloads of a tool with every kind of
+list now give each of the eleven assemblies back.
+
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
 corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the
@@ -55,7 +69,7 @@ row panels and their breaks, separators, buttons, toggle buttons, check boxes, l
 launcher and slide-out. A change of a property is drawn at once; a click gives the handler the item, on the window's thread,
 and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
 when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
-rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only.
 
 **NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
 `JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a

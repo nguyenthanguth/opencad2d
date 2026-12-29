@@ -489,11 +489,8 @@ namespace OpenCAD2D.UI
         Close = 8,
     }
 
-    /// <summary>AutoCAD's <c>RibbonListButton</c>: only the enums nested in it are made yet.</summary>
-    public abstract partial class RibbonListButton
+    public partial class RibbonListButton
     {
-        private protected RibbonListButton() { }
-
         /// <summary>What a list button takes from the item chosen in it.</summary>
         public enum RibbonListButtonSynchronizeOption
         {
