@@ -91,9 +91,13 @@ namespace OpenCAD2D.Mgd.UnitTest
                 Type wrapper = typeof(DBObject)
                     .Assembly.GetTypes()
                     .Single(t =>
-                        t.Name == name
-                        && !t.IsNested
-                        && t.Namespace is "OpenCAD2D.DatabaseServices" or "OpenCAD2D.Runtime"
+                        !t.IsNested
+                        && (
+                            // A wrapper of a namespace under DatabaseServices is named with it in its row.
+                            t.FullName
+                                == "OpenCAD2D." + name
+                            || (t.Name == name && t.Namespace is "OpenCAD2D.DatabaseServices" or "OpenCAD2D.Runtime")
+                        )
                     );
 
                 if (!ReferenceEquals(RXObject.GetClass(wrapper), InDictionary(row.Name)))

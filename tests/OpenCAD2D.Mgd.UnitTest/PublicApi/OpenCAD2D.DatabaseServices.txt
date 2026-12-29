@@ -1078,6 +1078,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public OpenCAD2D.DatabaseServices.DwgVersion LastSavedAsVersion { get; }
     public double Latitude { get; set; }
     public int LayerEval { get; set; }
+    public OpenCAD2D.LayerManager.LayerFilterTree LayerFilters { get; set; }
     public OpenCAD2D.DatabaseServices.LayerStateManager LayerStateManager { get; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerTableId { get; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerZero { get; }

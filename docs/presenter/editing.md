@@ -8132,7 +8132,15 @@ New VP Freeze, Description, VP Freeze) and a preview of the layers that pass, ke
 passes a row when it passes every cell of it, and the filter when it passes one row; Add row adds another way to pass. A text
 cell takes AutoCAD's wild cards (`*`, `?`, `[AB]`, a leading `~` for not; a comma is not "or"), letters of either case the
 same: `1_Arch*` in Name, `1*` in Colour (an index, `10,20,30` for a true colour, or a name of Red to White), `50` in
-Transparency. The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
+Transparency. A definition written elsewhere is read as AutoCAD 2021 tests it: `!=` compares the text as it is, with no
+wild cards, so that `NAME!="A*"` passes every layer; `NAME==""` passes none; a text with no `==` or `!=` passes every
+layer; `USED` is a layer drawn on or the current one; `UNRECONCILED` never counts layer 0 or Defpoints. Where AutoCAD 2021
+passes no layer for a definition it shows, the app lists them: a pattern of Description or Plot Style (`steel*` lists the
+layers described "steel beams") and Lineweight `Default`. The dialog writes the plot style as `PLOTSTYLENAME`, AutoCAD's
+name of it. A drawing AutoCAD 2004 saved keeps its filters in `ACAD_LAYERFILTERS`; they are listed with the definitions
+AutoCAD 2021 gives them, and one of the name of a newer filter wins over it. Of two filters of one name beside each other,
+which only a program can write, the tree shows the first, and it shows none without a name; both stay in the drawing.
+The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
 NAME=="*dim"`. A definition the rows cannot show (a property twice in a row, `!=`) is shown as text and edited as text. A group
 filter (New Group Filter, named Group Filter1 or the first free, its name open for a new one) is given layers by dragging
 them from the table onto it, by "Add to Group Filter" of a layer's right-click menu, or by Select Layers, Add or Replace,
