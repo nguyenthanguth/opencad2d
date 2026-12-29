@@ -3999,6 +3999,11 @@ namespace OpenCAD2D
                 return;
             }
 
+            if (HasNoAnnotationScale(entity))
+            {
+                return;
+            }
+
             string handle = forcedHandle ?? frame.RootHandle ?? entity.Handle ?? string.Empty;
             DisplayStyle style = StyleOf(entity, frame, layerState);
 
