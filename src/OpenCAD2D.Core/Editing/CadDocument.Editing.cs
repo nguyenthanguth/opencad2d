@@ -3862,6 +3862,12 @@ namespace OpenCAD2D
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
+        /// <summary>
+        /// Lists the layouts made, renamed or deleted by an edit still open as spaces, for one of them to be shown before the
+        /// edit ends. For OpenCAD2D.Mgd.
+        /// </summary>
+        internal void ListSpacesAgain() => AddNewSpaces(null);
+
         private bool AddNewSpaces(List<CadEditRecord> records)
         {
             int shownWas = -1;

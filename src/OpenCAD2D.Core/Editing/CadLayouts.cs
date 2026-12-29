@@ -565,7 +565,7 @@ namespace OpenCAD2D
             return remaining.Count;
         }
 
-        private static void WriteTabOrders(IReadOnlyList<DxfLayout> layouts)
+        internal static void WriteTabOrders(IReadOnlyList<DxfLayout> layouts)
         {
             for (int i = 0; i < layouts.Count; i++)
             {
@@ -715,7 +715,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
-        private static void SetTabOrder(DxfLayout layout, int order) =>
+        internal static void SetTabOrder(DxfLayout layout, int order) =>
             SetLayoutSubclassGroups(
                 layout,
                 new[] { new KeyValuePair<int, string>(71, order.ToString(CultureInfo.InvariantCulture)) },
