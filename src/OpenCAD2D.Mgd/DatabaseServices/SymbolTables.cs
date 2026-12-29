@@ -23,23 +23,17 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the id of the record of a name, letters of either case the same; eKeyNotFound where there is none.</summary>
         /// <param name="key">The name.</param>
         /// <returns>The id.</returns>
-        public ObjectId this[string key] =>
-            Has(key) ? Home.IdOf(Records[key]) : throw new Exception(ErrorStatus.KeyNotFound);
+        public ObjectId this[string key] => Has(key) ? IdNamed(key) : throw new Exception(ErrorStatus.KeyNotFound);
 
         /// <summary>Gets whether the table has a record of a name.</summary>
         /// <param name="key">The name.</param>
         /// <returns>True where it has.</returns>
-        public bool Has(string key) => !string.IsNullOrEmpty(key) && Records.Has(key);
+        public bool Has(string key) => !string.IsNullOrEmpty(key) && Holds(key);
 
         /// <summary>Gets whether an id is a record of the table.</summary>
         /// <param name="id">The id.</param>
         /// <returns>True where it is.</returns>
-        public bool Has(ObjectId id) =>
-            ReferenceEquals(id.Database, Home)
-            && Home.Find(id.Number) is DxfSymbolTableRecord record
-            && !record.IsErased
-            && Records.Has(record.Name)
-            && ReferenceEquals(Records[record.Name], record);
+        public bool Has(ObjectId id) => ReferenceEquals(id.Database, Home) && HoldsRecord(id.Number);
 
         /// <summary>Adds a new record to the table, which is open for write.</summary>
         /// <param name="value">The record, its name given.</param>
@@ -54,19 +48,28 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.AlreadyInDB);
             }
 
-            Home.OnOwner(() => Home.Add(Records, value));
+            Home.OnOwner(() => Put(value));
             return value.ObjectId;
         }
 
+        private protected virtual bool Holds(string name) => Records.Has(name);
+
+        private protected virtual ObjectId IdNamed(string name) => Home.IdOf(Records[name]);
+
+        private protected virtual bool HoldsRecord(ulong handle) =>
+            Home.Find(handle) is DxfSymbolTableRecord record
+            && !record.IsErased
+            && Records.Has(record.Name)
+            && ReferenceEquals(Records[record.Name], record);
+
+        private protected virtual void Put(SymbolTableRecord record) => Home.Add(Records, record);
+
+        private protected virtual ObjectId[] Ids() =>
+            Records.Cast<DxfSymbolTableRecord>().Where(r => !r.IsErased).Select(Home.IdOf).ToArray();
+
         /// <summary>Walks the ids of the records.</summary>
         /// <returns>The walker.</returns>
-        public virtual SymbolTableEnumerator GetEnumerator()
-        {
-            DxfSymbolTable table = Records;
-            return new SymbolTableEnumerator(
-                table.Cast<DxfSymbolTableRecord>().Where(r => !r.IsErased).Select(Home.IdOf).ToArray()
-            );
-        }
+        public virtual SymbolTableEnumerator GetEnumerator() => new SymbolTableEnumerator(Ids());
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -107,7 +110,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets the name.</summary>
         public string Name
         {
-            get => ((DxfSymbolTableRecord)Dxf).Name ?? string.Empty;
+            get => Named;
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
@@ -118,6 +121,15 @@ namespace OpenCAD2D.DatabaseServices
                     throw new Exception(ErrorStatus.InvalidInput);
                 }
 
+                Named = value;
+            }
+        }
+
+        private protected virtual string Named
+        {
+            get => ((DxfSymbolTableRecord)Dxf).Name ?? string.Empty;
+            set
+            {
                 if (Home != null)
                 {
                     Home.CheckRename((DxfSymbolTableRecord)Dxf, value);
@@ -138,7 +150,7 @@ namespace OpenCAD2D.DatabaseServices
     }
 
     /// <summary>A block: the entities of model space, of a layout or of a block definition, walked as their ids.</summary>
-    public class BlockTableRecord : SymbolTableRecord, IEnumerable
+    public partial class BlockTableRecord : SymbolTableRecord, IEnumerable
     {
         /// <summary>The name of the block of model space.</summary>
         public static readonly string ModelSpace = "*MODEL_SPACE";

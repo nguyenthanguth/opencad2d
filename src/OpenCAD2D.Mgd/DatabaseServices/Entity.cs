@@ -10,7 +10,7 @@ namespace OpenCAD2D.DatabaseServices
     /// An object that is drawn, as AutoCAD's <c>Entity</c>. A new one takes the current layer, colour, linetype and the other
     /// current properties of the drawing it is appended to, but for what was set on it before.
     /// </summary>
-    public abstract class Entity : DBObject
+    public abstract partial class Entity : DBObject
     {
         // What was set while the entity was in no drawing, which the drawing's current values do not take the place of.
         [Flags]
@@ -22,6 +22,10 @@ namespace OpenCAD2D.DatabaseServices
             Linetype = 4,
             LinetypeScale = 8,
             Height = 16,
+
+            // A copy of another entity: everything it has is given.
+            All = 32,
+            LineWeight = 64,
         }
 
         private protected Entity(DxfEntity own)
@@ -35,7 +39,9 @@ namespace OpenCAD2D.DatabaseServices
         private DxfEntity Shape => (DxfEntity)Dxf;
 
         // A new entity names no layer and linetype until it is given one, and has colour 257, as AutoCAD 2021 reads them.
-        private bool Unset(Given what) => Home == null && (Set & what) == 0;
+        private bool Unset(Given what) => Home == null && (Set & (what | Given.All)) == 0;
+
+        internal void KeepsAll() => Set = Given.All;
 
         /// <summary>Gets or sets the name of the layer; one the drawing has, else eKeyNotFound.</summary>
         public string Layer
@@ -169,17 +175,28 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Gets the id of the block the entity is in, as <see cref="DBObject.OwnerId"/>.</summary>
-        public ObjectId BlockId => OwnerId;
+        public ObjectId BlockId =>
+            // An attribute's owner is its block reference; its block is the one the reference stands in.
+            Home != null
+            && Dxf is DxfAttributeReference { Owner: DxfBlockReference reference }
+                ? Home.IdOf(reference.Owner as DxfDBObject)
+                : OwnerId;
 
         // The current values of a drawing given to a new entity about to be appended to it, what was set kept.
         internal void TakeDefaults(Database drawing)
         {
+            if (Set == Given.All)
+            {
+                return;
+            }
+
             var entity = (DxfEntity)Dxf;
             string layer = (Set & Given.Layer) != 0 ? drawing.LayerName(entity.Layer) : null;
             string linetype = (Set & Given.Linetype) != 0 ? drawing.LinetypeName(entity.Linetype) : null;
             DxfColor color = entity.Color;
             DxfTransparency transparency = entity.Transparency;
             double scale = entity.LinetypeScale;
+            DxfLineWeight weight = entity.LineWeight;
             CadCommands.CurrentIn(drawing.Drawing, entity);
             TakeOwnDefaults(drawing.Drawing);
 
@@ -208,9 +225,12 @@ namespace OpenCAD2D.DatabaseServices
                 entity.Transparency = transparency;
             }
 
-            if ((Set & Given.LinetypeScale) != 0)
+            // AutoCAD 2021 gives an entity appended by code no CELTSCALE: it keeps the scale it was made with.
+            entity.LinetypeScale = scale;
+
+            if ((Set & Given.LineWeight) != 0)
             {
-                entity.LinetypeScale = scale;
+                entity.LineWeight = weight;
             }
         }
 

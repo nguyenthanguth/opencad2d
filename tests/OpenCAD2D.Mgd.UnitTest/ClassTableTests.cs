@@ -47,18 +47,18 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             using var drawing = new Database(true, true);
             DxfBlockTableRecord space = drawing.Drawing.ModelSpace;
-            var spline = new DxfSpline();
+            var hatch = new DxfHatch();
             var definition = new DxfAttributeDefinition { Tag = "A" };
             space.AppendEntity(definition);
-            space.AppendEntity(spline);
+            space.AppendEntity(hatch);
 
             using Transaction tr = drawing.TransactionManager.StartTransaction();
             ObjectId text = drawing.IdOf(definition);
-            ObjectId curve = drawing.IdOf(spline);
-            Assert.IsType<DBText>(tr.GetObject(text, OpenMode.ForRead));
+            ObjectId other = drawing.IdOf(hatch);
+            Assert.IsType<AttributeDefinition>(tr.GetObject(text, OpenMode.ForRead));
             Assert.Equal(("AcDbAttributeDefinition", "ATTDEF"), (text.ObjectClass.Name, text.ObjectClass.DxfName));
-            Assert.IsType<OtherEntity>(tr.GetObject(curve, OpenMode.ForRead));
-            Assert.Equal(("AcDbSpline", "SPLINE"), (curve.ObjectClass.Name, curve.ObjectClass.DxfName));
+            Assert.IsType<OtherEntity>(tr.GetObject(other, OpenMode.ForRead));
+            Assert.Equal(("AcDbHatch", "HATCH"), (other.ObjectClass.Name, other.ObjectClass.DxfName));
             Assert.Equal("TABLE", drawing.BlockTableId.ObjectClass.DxfName);
         }
     }

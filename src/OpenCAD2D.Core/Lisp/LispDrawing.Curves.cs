@@ -811,7 +811,7 @@ namespace OpenCAD2D.Lisp
         /// sample every 1/256 of its range, 64 to a segment of a polyline or a span of a spline, then a bisection), and is never
         /// extended: the probes did not ask AutoCAD for it, so that is ours.
         /// </summary>
-        private static GeoPoint3? ClosestPointAlong(DxfCurve curve, GeoPoint3 point, GeoVector3 direction, bool extend)
+        internal static GeoPoint3? ClosestPointAlong(DxfCurve curve, GeoPoint3 point, GeoVector3 direction, bool extend)
         {
             if (direction.Length < Tolerance.DefaultEqualVector)
             {
