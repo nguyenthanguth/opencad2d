@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** With Window selection method on Both (PICKDRAG 2), a press on empty space begins as click and click and becomes a
+press and drag only after the button has been held, as in AutoCAD 2021: let go within half a second, the box waits for its
+second click however far the pointer went; held for half a second it drags past 30 pixels, for a second past 5. It drew a lasso
+as soon as the pointer moved 4 pixels, so a click by a hand still moving selected with a lasso.
+
+**NEW.** The preview of the dimension and multileader style windows is moved with a drag of the left or the wheel button, and
+with the focus by the arrows, + and - and Home; some of the sample always stays in sight. A change of a value now keeps the view
+you moved or zoomed to, also when the sample grows by more than a fifth.
+
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 

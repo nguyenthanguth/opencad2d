@@ -88,6 +88,7 @@
             </StackPanel>
             <TextBlock
                 x:Name="TitleText"
+                ToolTip="Drag to move the sample, the wheel zooms at the pointer, a double click shows all. With the preview focused: arrows move, + and - zoom, Home shows all"
                 FontSize="13"
                 FontWeight="SemiBold"
                 VerticalAlignment="Center"

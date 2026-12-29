@@ -1415,12 +1415,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, path[0]);
             CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, path[0]);
 
+            // Held past AutoCAD's half second: with PICKDRAG 2 a press let go sooner is the first click of a box (C66).
             for (int i = 1; i < path.Length; i++)
             {
-                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, path[i]);
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, path[i], time: 600);
             }
 
-            CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, path[path.Length - 1]);
+            CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, path[path.Length - 1], time: 700);
         }
 
         [Fact]

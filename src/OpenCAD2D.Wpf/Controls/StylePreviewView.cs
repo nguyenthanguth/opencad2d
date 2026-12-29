@@ -14,9 +14,10 @@ namespace OpenCAD2D.Wpf
     /// The preview of a dimension or multileader style, drawn at the real size and the real scale of the display: the sample of a
     /// <see cref="StylePreviewViewModel"/> rendered by the canvas's renderer into a picture of as many device pixels as the frame
     /// has (shown one pixel to a pixel, so lines stay sharp at 150 %), the lit parts in the accent and the rest faded, with the
-    /// callout of the distance a field sets and a magnifier for a small one drawn over it as vectors. The wheel zooms about the
-    /// pointer, a double click shows the whole sample (Fit), the part under the pointer lights with a tooltip and a click on it goes
-    /// to the field that sets it.
+    /// callout of the distance a field sets and a magnifier for a small one drawn over it as vectors. A drag of the left or the
+    /// wheel button moves the sample under the pointer, the wheel zooms about the pointer, a double click shows the whole sample
+    /// (Fit), and with the keyboard focus the arrows move it, + and - zoom and Home shows it whole; some of the sample always
+    /// stays in the frame. The part under the pointer lights with a tooltip and a click on it goes to the field that sets it.
     /// </summary>
     public sealed class StylePreviewView : FrameworkElement
     {
@@ -36,6 +37,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The length on screen, in device-independent pixels, below which a callout gets a magnifier.</summary>
         private const double SmallCallout = 16.0;
+
+        /// <summary>How far, in device-independent pixels, an arrow key moves the sample.</summary>
+        private const double KeyStep = 32.0;
+
+        /// <summary>How deep into the frame, in device-independent pixels, something of the sample must reach after a move or a zoom.</summary>
+        private const double KeepInSight = 24.0;
 
         private CadView _view;
         private CadStyleSample _shown;
@@ -57,10 +64,22 @@ namespace OpenCAD2D.Wpf
         private bool _redrawPending;
         private StylePreviewViewModel _subscribed;
 
+        // A press of the left or the wheel button held on the frame: where it went down, what the view was then, whether it has
+        // moved the sample, and the root of the tree whose Esc is heard meanwhile (the focus stays where the user left it).
+        private Point? _pressed;
+        private MouseButton _pressedButton;
+        private double _pressedCentreX;
+        private double _pressedCentreY;
+        private bool _pressedZoomed;
+        private bool _moving;
+        private UIElement _keysFrom;
+
         /// <summary>Makes a preview.</summary>
         public StylePreviewView()
         {
             ClipToBounds = true;
+            Focusable = true;
+            Unloaded += (s, e) => EndPress(false);
             SnapsToDevicePixels = true;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
         }
@@ -83,6 +102,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets a scale to draw at instead of the display's, for a preview that is drawn with no window to give it one (a test, a screenshot); null for the display's.</summary>
         internal double? DpiOverride { get; set; }
+
+        /// <summary>Gets or sets where the pointer of a mouse event is, instead of asking the event: for a test with no window.</summary>
+        internal Func<MouseEventArgs, Point> Pointer { get; set; }
+
+        /// <summary>Gets whether a button held on the frame is moving the sample.</summary>
+        internal bool IsMoving => _moving;
 
         /// <summary>Gets the callout the magnifier shows, if one is drawn.</summary>
         internal CadStyleMeasure Magnified => _magnified;
@@ -122,6 +147,8 @@ namespace OpenCAD2D.Wpf
                 _subscribed.FitRequested -= OnFitRequested;
             }
 
+            EndPress(false);
+            _zoomed = false;
             _subscribed = e.NewValue as StylePreviewViewModel;
 
             if (_subscribed != null)
@@ -172,8 +199,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Draws the sample into a picture of the frame's size in device pixels, the magnifier's inset if a callout is small, and
-        /// asks for the overlay to be drawn over it. A change of the sample keeps the zoom the user chose unless what it draws grows
-        /// or shrinks by more than a fifth each way (or is another tab's sample), when the whole sample is shown.
+        /// asks for the overlay to be drawn over it. A change of the sample keeps the view the user moved or zoomed to (the whole
+        /// sample stays shown while nobody did), and another tab's sample is shown whole.
         /// </summary>
         internal void Redraw()
         {
@@ -200,7 +227,7 @@ namespace OpenCAD2D.Wpf
             CadStyleSample sample = model.Sample;
             CadFonts fonts = model.Fonts;
             DisplayBox bounds = CadStylePreview.BoundsOf(sample, fonts);
-            bool refit = !_zoomed || _shown == null || _shown.Kind != sample.Kind || Differs(bounds, _fitBounds);
+            bool refit = !_zoomed || _shown == null || _shown.Kind != sample.Kind;
 
             if (!ReferenceEquals(_shown, sample))
             {
@@ -224,6 +251,10 @@ namespace OpenCAD2D.Wpf
                 _centreY = fit.CenterY;
                 _ppuDip = _fitPpuDip;
             }
+            else
+            {
+                KeepSampleInSight(sample, fonts);
+            }
 
             _view = new CadView(width, height);
             _view.Set(_centreX, _centreY, _ppuDip * dpi);
@@ -244,16 +275,42 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Whether a box differs from another by more than a fifth in its width or height.</summary>
-        private static bool Differs(DisplayBox now, DisplayBox before)
+        /// <summary>
+        /// Moves the middle of the view as little as it takes for something of the sample to reach <see cref="KeepInSight"/> into
+        /// the frame, so that no move and no zoom leaves an empty frame.
+        /// </summary>
+        private void KeepSampleInSight(CadStyleSample sample, CadFonts fonts)
         {
-            if (now.IsEmpty || before.IsEmpty)
+            double halfX = (ActualWidth / 2.0 - Math.Min(KeepInSight, ActualWidth / 4.0)) / _ppuDip;
+            double halfY = (ActualHeight / 2.0 - Math.Min(KeepInSight, ActualHeight / 4.0)) / _ppuDip;
+            CadDocument document = CadStylePreview.DocumentOf(sample, fonts);
+            double x = _centreX;
+            double y = _centreY;
+            double best = double.PositiveInfinity;
+
+            foreach (DisplayItem2 item in document.GetDisplay(document.ModelSpace).Items)
             {
-                return now.IsEmpty != before.IsEmpty;
+                DisplayBox box = item.Bounds;
+
+                if (box.IsEmpty)
+                {
+                    continue;
+                }
+
+                double toX = Math.Max(box.MinX - halfX, Math.Min(box.MaxX + halfX, _centreX));
+                double toY = Math.Max(box.MinY - halfY, Math.Min(box.MaxY + halfY, _centreY));
+                double far = (toX - _centreX) * (toX - _centreX) + (toY - _centreY) * (toY - _centreY);
+
+                if (far < best)
+                {
+                    best = far;
+                    x = toX;
+                    y = toY;
+                }
             }
 
-            return Math.Abs(now.Width - before.Width) > 0.2 * before.Width
-                || Math.Abs(now.Height - before.Height) > 0.2 * before.Height;
+            _centreX = x;
+            _centreY = y;
         }
 
         /// <summary>Makes the magnifier's inset where the callout of the field active is under 16 device-independent pixels long.</summary>
@@ -267,6 +324,12 @@ namespace OpenCAD2D.Wpf
         {
             _magnified = null;
             _inset = null;
+
+            // Not while the sample moves: it would stand in the way, and be made again at every step.
+            if (_moving)
+            {
+                return;
+            }
 
             foreach (CadStyleMeasure measure in model.Measures)
             {
@@ -646,7 +709,11 @@ namespace OpenCAD2D.Wpf
             }
 
             double dpi = Dpi;
-            double next = Math.Max(0.25 * _fitPpuDip, Math.Min(40.0 * _fitPpuDip, _ppuDip * factor));
+            // A view kept through a change of the style may lie outside the limits: a notch then never jumps back into them.
+            double next = Math.Max(
+                Math.Min(0.25 * _fitPpuDip, _ppuDip),
+                Math.Min(Math.Max(40.0 * _fitPpuDip, _ppuDip), _ppuDip * factor)
+            );
             _view.ZoomAt(dip.X * dpi, dip.Y * dpi, next / _ppuDip);
             _centreX = _view.CenterX;
             _centreY = _view.CenterY;
@@ -655,11 +722,118 @@ namespace OpenCAD2D.Wpf
             Redraw();
         }
 
+        /// <summary>Moves the sample by a distance of the screen, in device-independent pixels, from where the view's middle is given.</summary>
+        private void MoveBy(double fromX, double fromY, Vector by)
+        {
+            _centreX = fromX - by.X / _ppuDip;
+            _centreY = fromY + by.Y / _ppuDip;
+            _zoomed = true;
+            Redraw();
+        }
+
+        private Point PositionOf(MouseEventArgs e) => Pointer != null ? Pointer(e) : e.GetPosition(this);
+
+        // A press held: the mouse is this preview's until the button is let go, and Esc is heard wherever the focus is.
+        private void BeginPress(Point at, MouseButton button)
+        {
+            if (_pressed.HasValue || _view == null)
+            {
+                return;
+            }
+
+            _pressed = at;
+            _pressedButton = button;
+            _pressedCentreX = _centreX;
+            _pressedCentreY = _centreY;
+            _pressedZoomed = _zoomed;
+            _keysFrom = this;
+
+            for (DependencyObject d = this; d != null; d = VisualTreeHelper.GetParent(d))
+            {
+                _keysFrom = d as UIElement ?? _keysFrom;
+            }
+
+            _keysFrom.PreviewKeyDown += OnKeyWhilePressed;
+            CaptureMouse();
+        }
+
+        // Ends a press however it ends (the button let go, Esc, the mouse or the focus taken, the window gone), the view put back
+        // to what it was before the press where asked.
+        private void EndPress(bool putBack)
+        {
+            if (!_pressed.HasValue)
+            {
+                return;
+            }
+
+            bool moved = _moving;
+            _pressed = null;
+            _moving = false;
+            _keysFrom.PreviewKeyDown -= OnKeyWhilePressed;
+            _keysFrom = null;
+
+            if (IsMouseCaptured)
+            {
+                ReleaseMouseCapture();
+            }
+
+            if (!moved)
+            {
+                return;
+            }
+
+            if (putBack)
+            {
+                _centreX = _pressedCentreX;
+                _centreY = _pressedCentreY;
+                _zoomed = _pressedZoomed;
+            }
+
+            Cursor = Cursors.Arrow;
+            Redraw();
+        }
+
+        private void OnKeyWhilePressed(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && _moving)
+            {
+                EndPress(true);
+                e.Handled = true;
+            }
+        }
+
         /// <inheritdoc/>
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            Cursor = HoverAt(e.GetPosition(this)) != CadStylePart.None && Model.CanEdit ? Cursors.Hand : Cursors.Arrow;
+            Point at = PositionOf(e);
+
+            if (_pressed is Point pressed)
+            {
+                Vector by = at - pressed;
+
+                if (
+                    !_moving
+                    && (
+                        Math.Abs(by.X) > SystemParameters.MinimumHorizontalDragDistance
+                        || Math.Abs(by.Y) > SystemParameters.MinimumVerticalDragDistance
+                    )
+                )
+                {
+                    _moving = true;
+                    _pointerIn = false;
+                    Model?.PointerAt(CadStylePart.None);
+                    Cursor = Cursors.Hand;
+                }
+
+                if (_moving)
+                {
+                    MoveBy(_pressedCentreX, _pressedCentreY, by);
+                    return;
+                }
+            }
+
+            Cursor = HoverAt(at) != CadStylePart.None && Model.CanEdit ? Cursors.Hand : Cursors.Arrow;
         }
 
         /// <inheritdoc/>
@@ -674,7 +848,7 @@ namespace OpenCAD2D.Wpf
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
-            ZoomAtDip(e.GetPosition(this), Math.Pow(WheelFactor, e.Delta / 120.0));
+            ZoomAtDip(PositionOf(e), Math.Pow(WheelFactor, e.Delta / 120.0));
             e.Handled = true;
         }
 
@@ -694,6 +868,7 @@ namespace OpenCAD2D.Wpf
             else
             {
                 _doubleClicked = false;
+                BeginPress(PositionOf(e), MouseButton.Left);
             }
         }
 
@@ -708,7 +883,119 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A click is a press and a release on the frame that moved nothing.
+            if (!_pressed.HasValue || _pressedButton != MouseButton.Left)
+            {
+                return;
+            }
+
+            bool moved = _moving;
+            EndPress(false);
+
+            if (moved)
+            {
+                return;
+            }
+
+            // A click on no part takes the keyboard focus, for the keys; a click on a part goes to its field, which takes it.
+            if (Model != null && (Model.HoverPart == CadStylePart.None || !Model.CanEdit))
+            {
+                Focus();
+            }
+
             Model?.Click();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseDown(e);
+
+            if (e.ChangedButton != MouseButton.Middle)
+            {
+                return;
+            }
+
+            if (e.ClickCount >= 2)
+            {
+                Fit();
+            }
+            else
+            {
+                BeginPress(PositionOf(e), MouseButton.Middle);
+            }
+
+            e.Handled = true;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnMouseUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseUp(e);
+
+            if (e.ChangedButton == MouseButton.Middle && _pressedButton == MouseButton.Middle)
+            {
+                EndPress(false);
+                e.Handled = true;
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            base.OnLostMouseCapture(e);
+            EndPress(false);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+        {
+            base.OnLostKeyboardFocus(e);
+            EndPress(false);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+
+            if (e.Handled || _view == null)
+            {
+                return;
+            }
+
+            var middle = new Point(ActualWidth / 2.0, ActualHeight / 2.0);
+
+            switch (e.Key)
+            {
+                case Key.Left:
+                    MoveBy(_centreX, _centreY, new Vector(-KeyStep, 0.0));
+                    break;
+                case Key.Right:
+                    MoveBy(_centreX, _centreY, new Vector(KeyStep, 0.0));
+                    break;
+                case Key.Up:
+                    MoveBy(_centreX, _centreY, new Vector(0.0, -KeyStep));
+                    break;
+                case Key.Down:
+                    MoveBy(_centreX, _centreY, new Vector(0.0, KeyStep));
+                    break;
+                case Key.Add:
+                case Key.OemPlus:
+                    ZoomAtDip(middle, WheelFactor);
+                    break;
+                case Key.Subtract:
+                case Key.OemMinus:
+                    ZoomAtDip(middle, 1.0 / WheelFactor);
+                    break;
+                case Key.Home:
+                    Fit();
+                    break;
+                default:
+                    return;
+            }
+
+            e.Handled = true;
         }
     }
 }

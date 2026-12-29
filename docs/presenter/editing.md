@@ -5512,8 +5512,16 @@ multileader style dialogs are drawn at the real size of their frame and the real
 Override dialog is 860 by 660 and the Modify Multileader Style dialog 960 by 660 (they were 800 by 640); both can be resized from
 the grip at the corner and never get smaller. The multileader dialog's preview is 432 wide and about 300 high at that size and grows
 with the window; the dimension style dialog's is 300 wide and about 190 high, at the top right, and stays that size (see below). A toolbar in the preview's title row has Fit (a double click on the preview does the same), the zoom in percent of Fit
-and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, and
-a change of a value keeps the zoom you chose unless what the sample draws grows or shrinks by more than a fifth, or the tab changes.
+and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, from
+a quarter of Fit to 40 times it.
+
+A drag of the left button or of the wheel button moves the sample under the pointer, the cursor a hand meanwhile; a left button let
+go within the system's drag distance is still the click that goes to the part's field. A double click of either button, or Fit,
+shows the whole sample again. With the keyboard focus in the preview (Tab, or a click where there is no part) the arrows move the
+sample 32 pixels, + and - zoom and Home shows it whole. Some of the sample always stays in the frame, however far it is dragged or
+zoomed. Esc while the button is held puts the sample back and leaves the dialog open. The magnifier and the tooltip are put away
+while the sample moves. A change of a value keeps the view you moved or zoomed to; while you have done neither, and on another
+tab, the whole sample is shown.
 
 The New, Modify and Override dimension style dialog sets each tab in group boxes as AutoCAD 2021 does, each a 1 px bordered box with
 its title in the top line: the left column's boxes beside the preview, the right column's boxes under it (Arc length symbol, Radius jog
