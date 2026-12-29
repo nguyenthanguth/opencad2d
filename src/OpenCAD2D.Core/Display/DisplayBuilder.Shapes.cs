@@ -2215,7 +2215,8 @@ namespace OpenCAD2D
         /// point for 4, with a circle (32), a square (64) or both (96) about it, sized from <see cref="PointSize"/> as AutoCAD
         /// 2021 sizes them (plus and cross arms of length <c>arm</c>, circle radius, square half-side and tick height of
         /// <c>arm / 2</c>) and turned back by the point's <see cref="DxfDBPoint.EcsRotation"/>, which AutoCAD measures
-        /// clockwise. A mode of 5 to 31 is drawn as its dot.
+        /// clockwise. A mode of 5 to 31 is drawn as its dot. A point whose own layer is Defpoints does not come here: AutoCAD 2021
+        /// draws it as the dot of 0 in every mode, so that with PDMODE 35 the definition points of a dimension stay dots.
         /// </summary>
         private void AddPoint(
             DxfDBPoint point,

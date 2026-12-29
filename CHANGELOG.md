@@ -16,6 +16,13 @@ turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once,
 
 **FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
 `SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
+**FIXED.** The definition points of dimensions, and every other point on the layer Defpoints, are drawn as dots whatever
+PDMODE and PDSIZE are, as AutoCAD 2021 draws them; they showed the mark of the point style. Such a point is picked at the
+dot alone and adds only its place to ZOOM Extents.
+
+**FIXED.** A layer the drawing got with no LAYER command, as Defpoints under its first dimension, and then renamed: what
+was on it was not drawn again, and kept its old layer name on the screen until the next change of a layer redrew it.
+
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 
