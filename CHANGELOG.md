@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd shows the app's Select Color, Select Linetype, Lineweight and file dialogs and Windows' task
+dialog, adds items to the right-click menu, and puts panes, tray icons and bubbles on the status bar; all of it goes when the
+tool is unloaded.
+
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

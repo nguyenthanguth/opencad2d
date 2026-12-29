@@ -22,9 +22,22 @@ namespace OpenCAD2D.Wpf
         internal static string Show(Window owner, CadGetFileRequest request)
         {
             bool save = (request.Flags & 1) != 0;
+
+            if (request.FoldersOnly)
+            {
+                StartOf(request, out string start, out _);
+                return CadFolderDialog.Pick(owner, request.Title, start);
+            }
+
             FileDialog dialog = save
                 ? new SaveFileDialog { OverwritePrompt = (request.Flags & 32) == 0 }
                 : (FileDialog)new OpenFileDialog { CheckFileExists = true };
+
+            if (dialog is OpenFileDialog open)
+            {
+                open.Multiselect = request.AllowsMultiple;
+            }
+
             dialog.Title = request.Title;
             dialog.Filter = FilterOf(request);
             StartOf(request, out string folder, out string name);
@@ -42,7 +55,10 @@ namespace OpenCAD2D.Wpf
                 dialog.DefaultExt = first;
             }
 
-            return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+            // Several files are answered parted by |, which no file name holds.
+            return dialog.ShowDialog(owner) != true ? null
+                : request.AllowsMultiple ? string.Join("|", dialog.FileNames)
+                : dialog.FileName;
         }
 
         /// <summary>

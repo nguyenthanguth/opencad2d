@@ -473,6 +473,28 @@ namespace OpenCAD2D.Wpf
             _items = MakeItems();
         }
 
+        /// <summary>
+        /// Gets whether the dialog only picks a width, as a tool's Lineweight dialog does: the list alone, with none of the
+        /// window's settings.
+        /// </summary>
+        public bool PicksOnly { get; private set; }
+
+        /// <summary>Gets the words of the title bar.</summary>
+        public string Title => PicksOnly ? "Lineweight" : "Lineweight Settings";
+
+        /// <summary>Makes the dialog only pick a width, ByLayer and ByBlock listed or not.</summary>
+        internal void PickOnly(bool offersByLayerAndByBlock)
+        {
+            PicksOnly = true;
+
+            if (!offersByLayerAndByBlock)
+            {
+                _items = _items
+                    .Where(i => i.Weight != DxfLineWeight.ByLayer && i.Weight != DxfLineWeight.ByBlock)
+                    .ToList();
+            }
+        }
+
         /// <summary>Gets the Lineweights list: ByLayer, ByBlock, Default, then AutoCAD's 24 widths.</summary>
         public IReadOnlyList<LineweightItem> Items => _items;
 

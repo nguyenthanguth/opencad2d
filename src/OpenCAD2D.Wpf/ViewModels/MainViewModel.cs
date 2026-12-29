@@ -3268,6 +3268,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public Func<CadGetFileRequest, string> AskGetFile { get; set; }
 
+        /// <summary>
+        /// Gets or sets how the window shows the dialog a tool asks for with TOOLPICK, on the drawing it belongs to. Null, as
+        /// it is until set, leaves the request unanswered.
+        /// </summary>
+        internal Action<CadToolPick, CadDocument> AskToolPick { get; set; }
+
         private IDclHost _dclHost;
 
         /// <summary>
@@ -3325,6 +3331,14 @@ namespace OpenCAD2D.Wpf
                         }
 
                         e.Answer = AskGetFile(e.GetFile);
+                        e.Handled = true;
+                    }
+
+                    break;
+                case "TOOLPICK":
+                    if (AskToolPick != null && e.Payload is CadToolPick pick)
+                    {
+                        AskToolPick(pick, e.Document);
                         e.Handled = true;
                     }
 

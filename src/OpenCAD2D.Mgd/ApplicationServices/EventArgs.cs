@@ -167,4 +167,18 @@ namespace OpenCAD2D.ApplicationServices
     /// <summary>What <see cref="DocumentCollection.ExecuteInApplicationContext"/> runs.</summary>
     /// <param name="userData">What was given with it.</param>
     public delegate void ExecuteInApplicationContextCallback(object userData);
+
+    /// <summary>Where a drawing was double-clicked, <see cref="Core.Application.BeginDoubleClick"/>.</summary>
+    public sealed class BeginDoubleClickEventArgs : EventArgs
+    {
+        internal BeginDoubleClickEventArgs(Geometry.Point3d location) => Location = location;
+
+        /// <summary>Gets the point.</summary>
+        public Geometry.Point3d Location { get; }
+    }
+
+    /// <summary>Told of a double click in a drawing.</summary>
+    /// <param name="sender">Null.</param>
+    /// <param name="e">Where it was.</param>
+    public delegate void BeginDoubleClickEventHandler(object sender, BeginDoubleClickEventArgs e);
 }

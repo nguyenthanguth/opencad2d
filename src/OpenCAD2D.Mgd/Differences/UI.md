@@ -5,6 +5,10 @@
 | Name | What is not there | Bundle |
 |---|---|---|
 | `UI.RibbonListButton` | every member; only the nested enum is made | M27 |
+| `UI.TaskDialog.CreateFromFile`, `UI.TaskDialog.Load`, `UI.TaskDialog.Save`, `UI.TaskDialog.Source` | a task dialog described in XAML is AutoCAD's own format | M28 |
+| `UI.TaskDialog.Id`, `UI.TaskDialog.EnableVerificationHandler`, `UI.TaskDialog.VerificationHandlerData` | no settings are kept of dialogs the user asked not to see again | M28 |
+| `UI.TaskDialog.ExtraCheckBoxText`, `UI.TaskDialogCallbackArgs.ExtraCheckBoxChecked` | Windows' task dialog has one check box | M28 |
+| `UI.TaskDialog.WindowImage`, `UI.TaskDialog.DefaultWindowImage`, `UI.TaskDialog.WidthInXP` | WindowIcon gives the picture of the title bar; there is no Windows XP here | M28 |
 | `UI.ComponentManager.ApplicationMenu`, `UI.ComponentManager.HelpButton`, `UI.ComponentManager.QuickAccessToolBar`, `UI.ComponentManager.QuickAccessToolBarLocation`, `UI.ComponentManager.QuickAccessToolBarLocationPropertyName` | the application menu, the quick access toolbar and the help button, which tools do not add to yet | M27 |
 | `UI.RibbonControl.HideContextualTab`, `UI.RibbonControl.ShowContextualTab`, `UI.RibbonControl.MergedContextualTabsProperty` | tabs shown only for a selection | M27 |
 | `UI.RibbonTab.IsContextualTab`, `UI.RibbonTab.IsContextualTabPropertyName`, `UI.RibbonTab.IsMergedContextualTab`, `UI.RibbonTab.IsMergedContextualTabPropertyName`, `UI.RibbonTab.AllowTearOffContextualPanels`, `UI.RibbonTab.AllowTearOffContextualPanelsPropertyName` | tabs shown only for a selection | M27 |
@@ -32,6 +36,8 @@
 
 | Name | How it differs, and why | Bundle |
 |---|---|---|
+| `UI.TaskDialog.Show` | the overload with a second check box is not there | M28 |
+| `UI.TaskDialogButton.Equals`, `UI.TaskDialogButton.GetHashCode` | C# declares them as overrides of a structure | M28 |
 | `UI.RibbonTabCollection.InsertItem`, `UI.RibbonTabCollection.SetItem`, `UI.RibbonTabCollection.RemoveItem`, `UI.RibbonTabCollection.ClearItems`, `UI.RibbonTabCollection.OnCollectionChanged`, `UI.RibbonTabCollection.MoveItem`, `UI.RibbonTabCollection.CollectionChanged`, `UI.RibbonPanelCollection.MoveItem`, `UI.RibbonPanelCollection.CollectionChanged`, `UI.RibbonPanelCollection.InsertItem`, `UI.RibbonPanelCollection.SetItem`, `UI.RibbonPanelCollection.RemoveItem`, `UI.RibbonPanelCollection.ClearItems`, `UI.RibbonPanelCollection.OnCollectionChanged`, `UI.RibbonItemCollection.InsertItem`, `UI.RibbonItemCollection.SetItem`, `UI.RibbonItemCollection.OnCollectionChanged`, `UI.RibbonTabCollection`, `UI.RibbonPanelCollection`, `UI.RibbonItemCollection` | each is an `ObservableCollection` that keeps count of what is added itself, where AutoCAD 2021 has a base of its own that is not public | M26 |
 | `UI.RibbonControl` | no WPF control, and a tool cannot make one: it is the window's own ribbon as tools see it | M26 |
 | `UI.RibbonControl.Tabs`, `UI.RibbonControl.FindTab` | the app's own tabs come first, with the ids of AutoCAD 2021's default workspace (`ID_TabHome`, `ID_TabInsert`, `ID_TabAnnotate`, `ID_TabParametric`, `ID_TabView`, `ID_TabManage`, `ID_TabOutput`, the UIDs of its acad.CUIX; that AdWindows answers the same was not measured) and `ID_TabExpressTools`, `ID_TabSettings`, `ID_TabLayout` of ours. There is no Add-ins tab (`FindTab("ID_ADDINSTAB")` is null: make a tab of the tool's own), and the Plugins tab and the contextual tabs are not listed. A tool's tab is drawn after the plugins' tabs wherever it stands in the list | M26 |
