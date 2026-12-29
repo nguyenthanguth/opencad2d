@@ -8,7 +8,7 @@ namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// What the style previews draw over the sample in WPF's own vector drawing, sharp at any scale: the callout of a measured
-    /// distance with its label, the ghost of a part left out, the chip, the frame of the magnifier and the tooltip of the part under
+    /// distance, the ghost of a part left out, the frame of the magnifier and the tooltip of the part under
     /// the pointer. Every length is in device-independent pixels.
     /// </summary>
     internal static class StylePreviewOverlay
@@ -44,54 +44,6 @@ namespace OpenCAD2D.Wpf
 
         private static Color InkOnLit(StylePreviewGround ground) =>
             ground == StylePreviewGround.White ? Colors.White : Color.FromRgb(0x0B, 0x12, 0x20);
-
-        /// <summary>Draws a chip: words on a rounded ground of the lit colour; returns the rectangle it took.</summary>
-        /// <param name="dc">The drawing context.</param>
-        /// <param name="text">The words.</param>
-        /// <param name="centre">The middle of the chip.</param>
-        /// <param name="ground">The ground of the preview.</param>
-        /// <param name="pixelsPerDip">The display's scale.</param>
-        /// <param name="within">The rectangle the chip is kept inside.</param>
-        internal static Rect Chip(
-            DrawingContext dc,
-            string text,
-            Point centre,
-            StylePreviewGround ground,
-            double pixelsPerDip,
-            Rect within
-        )
-        {
-            Rect box = ChipBox(text, centre, pixelsPerDip, within, out FormattedText formatted);
-            dc.DrawRoundedRectangle(Solid(Lit(ground)), null, box, 3.0, 3.0);
-            formatted.SetForegroundBrush(Solid(InkOnLit(ground)));
-            dc.DrawText(formatted, new Point(box.X + 6.0, box.Y + 3.0));
-            return box;
-        }
-
-        /// <summary>The rectangle a chip of words takes with its middle at a point, moved inside a rectangle where it would stand out.</summary>
-        internal static Rect ChipBox(
-            string text,
-            Point centre,
-            double pixelsPerDip,
-            Rect within,
-            out FormattedText formatted
-        )
-        {
-            formatted = new FormattedText(
-                text,
-                CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight,
-                Mono,
-                11.0,
-                Brushes.Black,
-                pixelsPerDip
-            );
-            double w = formatted.Width + 12.0;
-            double h = formatted.Height + 6.0;
-            double x = Math.Max(within.Left + 2.0, Math.Min(within.Right - w - 2.0, centre.X - w / 2.0));
-            double y = Math.Max(within.Top + 2.0, Math.Min(within.Bottom - h - 2.0, centre.Y - h / 2.0));
-            return new Rect(x, y, w, h);
-        }
 
         /// <summary>
         /// Draws the callout of a distance from <paramref name="a"/> to <paramref name="b"/>: the measure stood off the part on the side

@@ -1714,7 +1714,16 @@ drawing's current DWG version when it is a supported DWG version (such as R2010)
 else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). The fields worked out for the copy stay in the drawing too, as AutoCAD 2021's do: after SAVE of master.dwg as issue1.dwg a Filename field reads issue1.dwg, through REGEN, and the drawing is not marked as changed. With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
-VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
+VPORTS (`VIEWPORTS`) in a layout shows the Viewports dialog too, as AutoCAD 2021's: one page, Current name (empty for
+`*Active Model Configuration*`), the eleven standard viewports (no Four: Right and no Four: Left), Viewport Spacing in the units
+of the paper (grey for `*Active Model Configuration*`, which makes a viewport for each tile of model space), Setup, the preview
+with Change view to and Visual Style. OK leaves the paper current and asks `Specify first corner or [Fit] <Fit>:`; the viewports
+are made there, one undo step, a named view chosen for a tile shown whole in its viewport, any other viewport showing the
+extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
+area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
+viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW.
+
+VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
 display or to the current viewport, previewed, and saves the result under the new name where one is typed; Named Viewports
 restores a configuration saved, or deletes it. -VPORTS asks AutoCAD 2021's `Enter an option
@@ -5568,7 +5577,10 @@ formatting field of the units and tolerance tabs says the value and the result (
 out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost of where it would be and the line says Suppressed. A line too
 long for the preview leaves out the field's name, then the variable's, and its tooltip says it whole.
 
-Where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom: in the
+Where the callout is under 16 pixels long a magnifier shows the region drawn again at 2, 3, 4 or 8 times: the largest at which
+the distance, its callout and the lit things at it are wholly inside it with a margin of 6 pixels (the text "32" whose height
+DIMTXT sets stands whole), a lit line too long for that at 2 left to run out of it, and words too long for it, as `32 [1,260]`
+with alternate units, shown at 2 with the distance inside; its badge says the zoom. It stands in the
 Modify Multileader Style dialog in a frame of its own under the line; in the dimension style dialog, which has no room for that,
 in the corner of the frame that holds no lit part, the callout nor the region shown, with least drawn under it, at 100 by 76
 pixels, or 80 by 60 where only that fits, and not at all where no corner is free. It goes once you have zoomed to twice Fit.
@@ -5585,13 +5597,18 @@ table 125 by 47, 2.5 pixels to a millimetre in 330 by 240), and, under the Cell 
 three columns (7.2 pixels to a millimetre in 560 by 120). The words are drawn at their text height times that scale, 11 pixels
 for 4.5 in the table and 32 in the cell style preview, not clamped. The setting under the pointer, else the one with the focus,
 lights what it sets in the rows of the cell style picked and fades the rest: the words for Alignment (with a dot in each cell at
-its point), Format, the margins and the text settings, the fill for Fill color (a dashed ghost and the chip Suppressed where there
-is none), the lines for the lineweight and colour (those of the border button pressed last, else all) and, while the pointer rests
-on a border button, the lines it would give (dashed for No Border), and every row for the table direction with a chip naming it.
+its point), Format, the margins and the text settings, the fill for Fill color (a dashed ghost, and Fill color  Suppressed under the
+table, where there is none), the lines for the lineweight and colour (those of the border button pressed last, else all) and, while the pointer rests
+on a border button, the lines it would give (dashed for No Border), and every row for the table direction, named under the table.
 The two margins and the text height are measured in place, `Horizontal margin = 1.5` from the cell's left edge (its right edge
-for words set right, with the chip "words centred" for centred ones), `Vertical margin = 1.5` from its top (bottom) edge and `Text
-height = 4.5` beside the words, the label in a chip under the table; a margin under 16 pixels long in the table preview also gets
-the magnifier (x4, x8 under 6 pixels). The pointer works the other way: over a row of the table it lights the row and a tooltip
+for words set right; `words centred` for centred ones), `Vertical margin = 1.5` from its top (bottom) edge and `Text
+height = 4.5` beside the words. Nothing is written on the drawing: these words, and Table direction and Format with their
+values, stand in a line under the frame (the measures under the cell style preview too). A margin under 16 pixels long in the
+table preview also gets the magnifier (x4, x8 under 6 pixels), which goes once the table is zoomed to twice Fit and while it
+is moved. Each preview is moved and zoomed as that of a dimension style, by the same code: a drag of the left or the wheel
+button moves the table (Esc while it is held puts it back), the wheel zooms at the pointer from a quarter of Fit to 40 times
+it, a double click shows it whole, with the keyboard focus the arrows move it, + and - zoom and Home shows it whole, and some
+of it always stays in the frame. So do the table previews of the other dialogs, which light nothing. The pointer works the other way: over a row of the table it lights the row and a tooltip
 names its cell style (`Header · cell style`), and a click picks it in the Cell styles box; over the words, a line or the fill in
 the cell style preview it lights that part, the rows of the settings that set it get an accent bar and ground, and a click goes to
 the first of the tab shown, else the first in tab order (Alignment on General, Text style on Text, Lineweight on Borders),
@@ -7178,7 +7195,7 @@ recording a cursor move for 20 000 lines in view, 4.2 ms for 100 000); a drawing
 the frame alone. The preview is worked out by the rules the edit itself follows (the turn of a viewport, clipped or not,
 included), and tests compare it with what each edit then leaves. PASTECLIP of a viewport copied from a layout previews it at the cursor
 the same way, the model being that of the drawing it goes into. A viewport has no place in model space: PASTECLIP there leaves the
-viewports of the copy out, says so, and pastes the rest. MVIEW (and VPORTS/-VPORTS on a layout) prompts `Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:`: two corners make a rectangular viewport; `Fit` (the default on Enter) sizes the new viewport to the layout's printable area inside its plot margins rather than the whole paper sheet (10.5 by 8.0 on Letter with 0.25 in margins, 405 by 257 on A3 with 7.5/20 mm margins, matching AutoCAD 2021 for both zero and non-zero plot origins); `ON` and `OFF` switch selected viewports on or off; `Lock` sets `Viewport View Locking [ON/OFF]:`; `Shadeplot` sets `As Displayed`, `Wireframe`, `Hidden` (also setting hidden-lines-removed), `Visual styles` (creating missing built-in `ACAD_VISUALSTYLE` objects in AutoCAD 2021's full form so they survive DXF and DWG saves, and supporting `Other` with `?` listing and AutoCAD's missing-style refusal) or `Rendered`; `LAyer` resets viewport layer property overrides on `Yes` (or returns to MVIEW's main prompt on `No`); `2`, `3` and `4` create multiple viewports across `Fit` or two corners; `Restore` places a saved or `*Active` model viewport configuration; `NEw` (refusing non-point input at accept with `Invalid window specification.`) and `NAmed` (`?` listing saved views as `-VIEW ?` does) place a viewport from a model window or named model view, choosing the largest scale `<= 1:1` in the drawing's scale list whose scaled view fits within `0.45 * sheet width` and `0.95 * sheet height` (within floating-point tolerance). MVIEW's Object option makes a viewport of a closed
+viewports of the copy out, says so, and pastes the rest. MVIEW (and -VPORTS on a layout, and VPORTS there with no window or run by a program) prompts `Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:`: two corners make a rectangular viewport; `Fit` (the default on Enter) sizes the new viewport to the layout's printable area inside its plot margins rather than the whole paper sheet (10.5 by 8.0 on Letter with 0.25 in margins, 405 by 257 on A3 with 7.5/20 mm margins, matching AutoCAD 2021 for both zero and non-zero plot origins); `ON` and `OFF` switch selected viewports on or off; `Lock` sets `Viewport View Locking [ON/OFF]:`; `Shadeplot` sets `As Displayed`, `Wireframe`, `Hidden` (also setting hidden-lines-removed), `Visual styles` (creating missing built-in `ACAD_VISUALSTYLE` objects in AutoCAD 2021's full form so they survive DXF and DWG saves, and supporting `Other` with `?` listing and AutoCAD's missing-style refusal) or `Rendered`; `LAyer` resets viewport layer property overrides on `Yes` (or returns to MVIEW's main prompt on `No`); `2`, `3` and `4` create multiple viewports across `Fit` or two corners; `Restore` places a saved or `*Active` model viewport configuration; `NEw` (refusing non-point input at accept with `Invalid window specification.`) and `NAmed` (`?` listing saved views as `-VIEW ?` does) place a viewport from a model window or named model view, choosing the largest scale `<= 1:1` in the drawing's scale list whose scaled view fits within `0.45 * sheet width` and `0.95 * sheet height` (within floating-point tolerance). MVIEW's Object option makes a viewport of a closed
 polyline, circle, ellipse, spline or region picked (`Select object to clip viewport:`): its frame the box of the object, the
 object its border; an open polyline says `Clip object must be closed.` and any other entity `Invalid viewport clip object.`,
 and the command asks again. Its Polygonal option asks `Specify start point:` and `Specify next point or [Arc/Close/Length/Undo]:` as

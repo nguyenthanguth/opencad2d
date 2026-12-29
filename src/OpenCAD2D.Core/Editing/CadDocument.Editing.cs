@@ -378,7 +378,7 @@ namespace OpenCAD2D
                     record.Kind == CadEditRecordKind.SettingChanged ? 4
                     : record.AddsLayer ? 1
                     // A layer told to be as it is already (ON of one that is on) is no change.
-                    : record.OldValue == record.NewValue ? 0
+                    : record.ChangesNothing ? 0
                     : ChangesColorOrSight(record) ? 3
                     : 1;
             }
@@ -429,7 +429,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change).</summary>
+        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change or a layer told to be as it is).</summary>
         private static bool HasDrawingRecord(IReadOnlyList<CadEditRecord> records)
         {
             if (records == null)
@@ -439,7 +439,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < records.Count; i++)
             {
-                if (!records[i].InMemory || records[i].MarksModified)
+                if ((!records[i].InMemory || records[i].MarksModified) && !records[i].ChangesNothing)
                 {
                     return true;
                 }

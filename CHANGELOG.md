@@ -4,6 +4,38 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** VPORTS in a layout shows the Viewports dialog, as AutoCAD 2021's: one page with Current name, the eleven standard
+viewports, Viewport Spacing and Change view to, then `Specify first corner or [Fit] <Fit>:`. It asked the prompts of MVIEW,
+which -VPORTS still does, and VPORTS with no window or run by a script, AutoLISP or a program. A named view picked keeps its
+target and twist in its viewport.
+
+**NEW.** The previews of the table style dialogs are moved and zoomed as those of the dimension style: drag, wheel, double
+click, arrows, + and - and Home.
+
+**CHANGED.** The previews of the table style dialogs write no chips on the table: the words of the field, as `Horizontal margin
+= 1.5`, stand in a line under each frame.
+
+**CHANGED.** A field of a grip's dynamic input that refuses what was typed is framed in red, 2 pixels, with the text selected,
+until the cursor moves or the next character comes, as AutoCAD 2021's.
+
+**FIXED.** The magnifier of the dimension and multileader style previews cut what it showed, as the "32" of the text height at
+4 times: it now takes the largest of 2, 3, 4 and 8 at which that is wholly inside it, and 2 for words too long for that, as
+"32 [1,260]" with alternate units.
+
+**FIXED.** A plugin's menu on a file tab was told no selected path while the Drawings list was closed: it is told the tab's own.
+
+**FIXED.** A layer command that changes nothing, as ON of a layer that is on, no longer marks the drawing as modified (DBMOD
+already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD. A layer of an external reference told to
+be as it is keeps no mark of an override, as AutoCAD 2021 keeps none.
+
+**NEW.** OpenCAD2D.Mgd has tables as AutoCAD's: `Table`, its cells, rows, columns and borders, `TableStyle`, formulas and fields,
+breaks, the way the rows run, and data links. A table not yet appended takes blocks in its cells. Formulas follow rows and
+columns put in or taken out, and one over decimal numbers shows `21.0000`, as AutoCAD 2021. 2,000 rows by 8 columns are filled
+and drawn in 2.6 s.
+
+**CHANGED.** `Sum`, `Average` and `Count` in the formulas of tables pass over cells of words, as AutoCAD 2021; they gave
+`#####`.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows the app's Select Color, Select Linetype, Lineweight and file dialogs and Windows' task
 dialog, adds items to the right-click menu, and puts panes, tray icons and bubbles on the status bar; all of it goes when the
 tool is unloaded.
@@ -41,38 +73,6 @@ before.
 **FIXED.** An object under 2D constraints moved out of their plane, as by MOVE to z = 5, loses them as one erased does,
 with the dimension of a dimensional one, as AutoCAD 2021; MOVE and `vla-move` kept them, unmet.
 
-**NEW.** OpenCAD2D.Mgd has tables as AutoCAD's: `Table`, its cells, rows, columns and borders, `TableStyle`, formulas and fields,
-breaks, the way the rows run, and data links. A table not yet appended takes blocks in its cells. Formulas follow rows and
-columns put in or taken out, and one over decimal numbers shows `21.0000`, as AutoCAD 2021. 2,000 rows by 8 columns are filled
-and drawn in 2.6 s.
-
-**CHANGED.** `Sum`, `Average` and `Count` in the formulas of tables pass over cells of words, as AutoCAD 2021; they gave
-`#####`.
-
-**NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
-(now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
-row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's
-launcher and slide-out. A change of a property is drawn at once; a click gives the handler the item, on the window's thread,
-and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
-when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
-rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
-
-**NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
-`JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a
-distance with no base point measured from the last point, Enter refused unless `NullResponseAccepted`). In a window the
-entity follows the cursor and is drawn as a preview: nothing is put into the drawing until the tool does it. With no
-window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
-texts and entities, under transformations.
-
-**CHANGED.** The core library is GeometryHelper 1f5d6004. `IntersectWith` asked to extend, from AutoLISP and from tools,
-carries a ray back past its base point and an open polyline on by its end segments; `ActualWidth` and `ActualHeight` of an
-MTEXT in a TrueType font with `\H` or a stack are measured; a text that names no style follows a renamed Standard; a
-drawing with a constrained spline, block, xline or ray saves as AutoCAD 2021 reads it; a DXF or DWG with a fit spline over
-square roots or uniform parameters keeps its curve.
-
-**FIXED.** A constraint of GCFIX still holds after MOVE, ROTATE and SCALE with the new library, which moves the points of
-a constraint with its object: the presenter solves from where they stood before the edit, as with the library before.
-
 **FIXED.** The seam of a closed spline whose end knot spans differ, a point beside it moved by its grip, STRETCH or
 SPLINEDIT, stands where AutoCAD 2021 puts it: with a last span twice the first, the second point moved to (3, 6) and the
 last but one at (-6, 0), at (0, 4); it stood at (-3, 2).
@@ -80,11 +80,6 @@ last but one at (-6, 0), at (0, 4); it stood at (-3, 2).
 **FIXED.** TRIM of a line with Edge Extend and a fitted or spline-fit polyline as the cutting edge cuts where AutoCAD 2021
 does: every segment runs on, and so for TRIM of a dimension. A lightweight polyline whose end vertex is given twice
 carries nothing on at that end.
-
-**CHANGED.** COPYCLIP, CUTCLIP, WBLOCK and REFEDIT of objects under 2D constraints show their percent and hear Esc within
-the copy, and -XREF Bind within each reference.
-
-does: every segment runs on. A lightweight polyline whose end vertex is given twice carries nothing on at that end.
 
 **CHANGED.** COPYCLIP, CUTCLIP, WBLOCK and REFEDIT of objects under 2D constraints show their percent and hear Esc within
 the copy, and -XREF Bind within each reference.
