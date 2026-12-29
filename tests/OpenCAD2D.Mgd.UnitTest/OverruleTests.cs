@@ -36,11 +36,14 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             public bool Applies { get; set; } = true;
 
+            public Action Asking { get; set; }
+
             public int Asked { get; private set; }
 
             public override bool IsApplicable(RXObject overruledSubject)
             {
                 Asked++;
+                Asking?.Invoke();
                 return Applies;
             }
 
@@ -625,6 +628,36 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
+        public void AViewportWithItsOwnLayerColourShowsModelSpaceAsTheOverruleDrawsIt()
+        {
+            CadSpace layout = Document.Spaces.First(s => !s.IsModel);
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeometryHelper.Geometry.GeoPoint3(100, 100, 0),
+                Width = 100,
+                Height = 100,
+            };
+            layout.Block.AppendEntity(viewport);
+            viewport.ViewCenter = new GeometryHelper.Geometry.GeoPoint2(0, 0);
+            viewport.ViewHeight = 100;
+            viewport.On = true;
+            Append(Db, NewLine(0));
+            Document.Database.LayerTable["0"].GetViewportOverrides(viewport).Color = DxfColor.FromColorIndex(
+                DxfColorMethod.ByAci,
+                5
+            );
+            Add(new Drawer { World = (d, wd, me) => true });
+            Document.Regen();
+
+            Assert.Empty(Document.GetShownDisplay(layout).Items.OfType<DisplayViewport2>().Single().Model.Items);
+            // The list of the objects themselves has the line, in the viewport's colour.
+            Assert.Equal(
+                0x0000FF,
+                Rgb(Assert.Single(Document.GetDisplay(layout).Items.OfType<DisplayViewport2>().Single().Model.Items))
+            );
+        }
+
+        [Fact]
         public void TurningTheObjectsLayerOffTakesAwayShapesDrawnOnAnother()
         {
             ObjectId marks;
@@ -660,6 +693,200 @@ namespace OpenCAD2D.Mgd.UnitTest
             Tool.Type(Session, "-LAYER", "_OFF", "RUNS", "");
             Assert.Contains(Document.Database.LayerTable, l => l.Name == "RUNS" && l.IsOff);
             Assert.Empty(Shown());
+        }
+
+        [Fact]
+        public void AnEntityOfAReferencedDrawingIsAskedAsItself_AndStaysShown()
+        {
+            string file = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "m23x-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+            var other = new DxfDatabase("AC1032");
+            var drawn = new DxfLine(
+                new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                new GeometryHelper.Geometry.GeoPoint3(0, 10, 0)
+            );
+            other.ModelSpace.AppendEntity(drawn);
+            other.Save(file);
+
+            try
+            {
+                Tool.Type(Session, "-XREF", "A", file, "300,0", "", "", "");
+                var seen = new List<string>();
+                Add(
+                    new Drawer
+                    {
+                        World = (d, wd, me) =>
+                        {
+                            var line = (Line)d;
+                            using Transaction tr = line.Database.TransactionManager.StartTransaction();
+                            var held = (Line)tr.GetObject(line.ObjectId, OpenMode.ForRead);
+                            seen.Add($"{line.Database == Db} {held.EndPoint.Y} {wd.Context.Database == line.Database}");
+                            wd.SubEntityTraits.Color = 1;
+                            return me.Base(d, wd);
+                        },
+                    }
+                );
+
+                DisplayItem2 item = Assert.Single(Shown());
+                Assert.Equal(new[] { "False 10 True" }, seen);
+                Assert.Equal(0xFF0000, Rgb(item));
+                Assert.Equal(300.0, item.Bounds.MinX, 6);
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void AChangeOfTheLayerOfAFillDrawsTheObjectAgain()
+        {
+            ObjectId marks;
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                var layers = (LayerTable)tr.GetObject(Db.LayerTableId, OpenMode.ForWrite);
+                var record = new LayerTableRecord { Name = "MARKS" };
+                marks = layers.Add(record);
+                tr.AddNewlyCreatedDBObject(record, true);
+                tr.Commit();
+            }
+
+            Append(Db, NewLine(0));
+            Add(
+                new Drawer
+                {
+                    World = (d, wd, me) =>
+                    {
+                        wd.SubEntityTraits.Layer = marks;
+                        wd.SubEntityTraits.Color = 256;
+                        wd.SubEntityTraits.FillType = FillType.FillAlways;
+                        wd.Geometry.Polygon(
+                            new Point3dCollection { Point3d.Origin, new Point3d(4, 0, 0), new Point3d(4, 4, 0) }
+                        );
+                        return true;
+                    },
+                }
+            );
+            Assert.Equal(0xFFFFFF, Rgb(Assert.Single(Shown().OfType<DisplayFill2>())));
+
+            Tool.Type(Session, "-LAYER", "_COLOR", "3", "MARKS", "");
+            Assert.Equal(0x00FF00, Rgb(Assert.Single(Shown().OfType<DisplayFill2>())));
+            Tool.Type(Session, "-LAYER", "_OFF", "MARKS", "");
+            Assert.Empty(Shown().OfType<DisplayFill2>());
+        }
+
+        [Fact]
+        public void ATransientOfALineShownFromItsOverruleStopsInsteadOfTakingTheAppWithIt()
+        {
+            Append(Db, NewLine(0));
+            var shown = new List<Line>();
+            Add(
+                new Drawer
+                {
+                    World = (d, wd, me) =>
+                    {
+                        var marker = NewLine(5);
+                        shown.Add(marker);
+                        TransientManager.CurrentTransientManager.AddTransient(
+                            marker,
+                            TransientDrawingMode.Main,
+                            0,
+                            new IntegerCollection()
+                        );
+                        return me.Base(d, wd);
+                    },
+                }
+            );
+
+            try
+            {
+                Assert.Single(Shown());
+                Assert.InRange(shown.Count, 2, 40);
+                Assert.Contains(Session.History, l => l.Contains("without end", StringComparison.Ordinal));
+            }
+            finally
+            {
+                foreach (Line marker in shown)
+                {
+                    TransientManager.CurrentTransientManager.EraseTransient(marker, new IntegerCollection());
+                }
+            }
+        }
+
+        [Fact]
+        public void WorldDrawAsksNoRegen_AndAnOverruleItAddsAsksForNoDrawing()
+        {
+            Append(Db, NewLine(0));
+            int told = 0;
+            Drawer late = new();
+            Add(
+                new Drawer
+                {
+                    World = (d, wd, me) =>
+                    {
+                        if (!Overrule.HasOverrule(d, RXObject.GetClass(typeof(DrawableOverrule))))
+                        {
+                            return me.Base(d, wd);
+                        }
+
+                        new ApplicationServices.Document(Session).Editor.Regen();
+                        return me.Base(d, wd);
+                    },
+                }
+            );
+
+            Assert.Single(Shown());
+            Assert.Contains(Session.History, l => l.Contains("No REGEN", StringComparison.Ordinal));
+
+            Add(
+                new Drawer
+                {
+                    World = (d, wd, me) =>
+                    {
+                        Add(late = new Drawer());
+                        return me.Base(d, wd);
+                    },
+                }
+            );
+            Document.ShownChanged += (_, _) => told++;
+
+            // Inside a command, where the drawing is one that is told of a change of what overrules.
+            Session.Registry.Add(new CadCommand("Q", c => CadCodeRun.Body(c, () => Assert.Single(Shown()))));
+            told = 0;
+            Tool.Type(Session, "Q");
+            Assert.NotNull(late);
+            Assert.Equal(0, told);
+        }
+
+        [Fact]
+        public void TheIndexOfWhatIsShownFollowsAnEdit()
+        {
+            var ids = Enumerable.Range(0, 100).Select(i => Append(Db, NewLine(i))).ToArray();
+            Add(new Drawer());
+            PickIndex before = Document.GetShownIndex(Document.ModelSpace);
+
+            Change(Db, ids[50], l => l.EndPoint = new Point3d(500, 50, 0));
+
+            PickIndex after = Document.GetShownIndex(Document.ModelSpace);
+            Assert.Same(Document.GetShownDisplay(Document.ModelSpace), after.List);
+            Assert.NotSame(Document.GetPickIndex(Document.ModelSpace), after);
+            Assert.Single(after.IndicesIn(new DisplayBox(400, 40, 450, 60)));
+            Assert.Same(before, after);
+        }
+
+        [Fact]
+        public void ACustomFilterThatThrowsIsToldOnce_AndTheObjectsShownAsTheyAre()
+        {
+            Append(Db, NewLine(0));
+            Append(Db, NewLine(1));
+            Drawer drawer = Add(new Drawer { World = (d, wd, me) => true });
+            drawer.Asking = () => throw new InvalidOperationException("boom");
+            drawer.SetCustomFilter();
+
+            Assert.Equal(2, Shown().Count);
+            Assert.Single(Session.History, l => l.Contains("boom", StringComparison.Ordinal));
         }
 
         [Fact]

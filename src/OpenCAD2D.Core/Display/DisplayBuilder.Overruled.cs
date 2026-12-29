@@ -154,7 +154,9 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A fill or a picture may be on another layer than the object, whose change draws the object again too.
             LayerSlot slot = LayerSlotOf(part.Entity, frame);
+            NoteLayer(slot);
 
             if (slot.State != null && !slot.State.Visible)
             {

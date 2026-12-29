@@ -64,8 +64,19 @@ namespace OpenCAD2D.EditorInput
         /// <returns>True; AutoCAD reads nothing from it that the app uses.</returns>
         protected abstract bool WorldDraw(WorldDraw draw);
 
-        internal override void Show(ShapePicture picture, ShapeContext context) =>
-            WorldDraw(new ShapeWorldDraw(picture, new ShapeTraits(), context));
+        /// <summary>Draws what depends on the view, after <see cref="WorldDraw"/> returned false.</summary>
+        /// <param name="draw">What it draws with.</param>
+        protected virtual void ViewportDraw(ViewportDraw draw) { }
+
+        internal override void Show(ShapePicture picture, ShapeContext context)
+        {
+            var traits = new ShapeTraits();
+
+            if (!WorldDraw(new ShapeWorldDraw(picture, traits, context)))
+            {
+                ViewportDraw(new ShapeViewportDraw(picture, traits, context));
+            }
+        }
     }
 
     /// <summary>A question of a jig, as AutoCAD's <c>JigPromptOptions</c>.</summary>

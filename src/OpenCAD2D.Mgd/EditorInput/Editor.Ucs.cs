@@ -153,7 +153,16 @@ namespace OpenCAD2D.EditorInput
             });
 
         /// <summary>Draws the drawing again from its objects, as REGEN.</summary>
-        public void Regen() => Document.OnOwner(() => CadZoom.Regen(Session, stoppable: false));
+        public void Regen()
+        {
+            // Code that draws would be asked to draw again by it, for ever.
+            if (Hosting.OverruleDraw.Drawing)
+            {
+                throw new Runtime.Exception(ErrorStatus.WasNotifying, "No REGEN while the drawing is drawn.");
+            }
+
+            Document.OnOwner(() => CadZoom.Regen(Session, stoppable: false));
+        }
 
         /// <summary>Draws what was changed before the code goes on: the window's waiting drawing is done now.</summary>
         public void UpdateScreen() =>

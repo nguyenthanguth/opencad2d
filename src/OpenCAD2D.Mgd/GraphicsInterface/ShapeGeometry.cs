@@ -106,10 +106,13 @@ namespace OpenCAD2D.GraphicsInterface
             }
             else
             {
-                if (!value.WorldDraw(new ShapeWorldDraw(_picture, _traits, _context)))
+                Hosting.OverruleDraw.Draws(value.GetType(), () =>
                 {
-                    value.ViewportDraw(new ShapeViewportDraw(_picture, _traits, _context));
-                }
+                    if (!value.WorldDraw(new ShapeWorldDraw(_picture, _traits, _context)))
+                    {
+                        value.ViewportDraw(new ShapeViewportDraw(_picture, _traits, _context));
+                    }
+                });
             }
 
             return true;

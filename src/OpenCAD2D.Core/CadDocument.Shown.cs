@@ -118,9 +118,23 @@ namespace OpenCAD2D
                 }
             }
 
+            // The index of the list before is mended as that of the list of the objects is: built anew at every edit of a large
+            // drawing, it would cost more than the edit.
+            PickIndex index = kept != null && kept.Stale ? kept.Index : null;
+
+            if (index != null && !index.TryUpdate(list, kept.Handles, kept.Layers.Count > 0, true))
+            {
+                index = null;
+            }
+
             if (_shown != null)
             {
-                _shown[space] = new ShownList { Own = own, List = list };
+                _shown[space] = new ShownList
+                {
+                    Own = own,
+                    List = list,
+                    Index = index,
+                };
             }
 
             return list;
@@ -158,7 +172,6 @@ namespace OpenCAD2D
             }
 
             kept.Stale = true;
-            kept.Index = null;
             kept.Handles.UnionWith(handles);
             kept.Layers.UnionWith(layers);
         }

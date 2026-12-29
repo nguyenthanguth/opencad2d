@@ -22,7 +22,21 @@ namespace OpenCAD2D.GraphicsInterface
         }
 
         // Looked up where first asked for: few drawings depend on the view.
-        internal CadView View => _view ??= Hosting.OverruleDraw.ViewOf(_database.Document);
+        internal CadView View
+        {
+            get
+            {
+                Database shown = _database;
+
+                // A referenced drawing is looked at where the drawing that references it is.
+                while (shown.ReferencedBy != null)
+                {
+                    shown = shown.ReferencedBy;
+                }
+
+                return _view ??= Hosting.OverruleDraw.ViewOf(shown.Document);
+            }
+        }
 
         private CadView _view;
 

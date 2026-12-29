@@ -24,12 +24,21 @@ namespace OpenCAD2D.Hosting
         // What was said once, not to be said at each object drawn.
         private static readonly HashSet<(Overrule, string)> Told = new();
 
+        // Drawing code that calls itself (a drawable that draws itself, a transient shown from WorldDraw) is stopped this deep,
+        // where the stack would overflow and take the app with it.
+        private const int Deepest = 32;
+
         /// <summary>Gets whether a tool is being asked to draw, during which no drawing is written.</summary>
         internal static bool Drawing => _drawing > 0;
 
         // Calls a tool's code that draws.
         internal static void Draws(Type of, Action call)
         {
+            if (_drawing >= Deepest)
+            {
+                throw new InvalidOperationException(of.Name + " is drawn from its own drawing without end.");
+            }
+
             _drawing++;
 
             try
@@ -52,9 +61,15 @@ namespace OpenCAD2D.Hosting
                 return;
             }
 
-            Told.Clear();
             Set(any ? Instance : null);
-            Redraw();
+
+            // Changed by code that draws: in force from the next drawing on, which is not asked for here, or an overrule that
+            // adds one at every object would have the window draw for ever.
+            if (!Drawing)
+            {
+                Told.Clear();
+                Redraw();
+            }
         }
 
         // Every drawing open is told that what it looks like changed with no edit.
@@ -80,8 +95,18 @@ namespace OpenCAD2D.Hosting
                     && (kind ??= RXClasses.Of(entity)).IsDerivedFrom(added[i].Target)
                 )
                 {
+                    // A filter of the app's own needs no guard: with one that takes nothing, 100,000 lines are listed in
+                    // half the time.
                     bool takes = false;
-                    Told_Run(overrule, "IsApplicable", () => takes = overrule.Takes(entity, wrapper));
+
+                    if (overrule.AsksTool)
+                    {
+                        Told_Run(overrule, "IsApplicable", () => takes = overrule.Takes(entity, wrapper));
+                    }
+                    else
+                    {
+                        takes = overrule.Takes(entity, wrapper);
+                    }
 
                     if (takes)
                     {
@@ -128,6 +153,12 @@ namespace OpenCAD2D.Hosting
         {
             Database database = context.Document == null ? null : Database.Of(context.Document);
 
+            // An entity of an external reference is one of that drawing: its handle names another object in this one.
+            if (database != null && !ReferenceEquals(context.Database, context.Document.Database))
+            {
+                database = database.ReferenceOf(context.Database);
+            }
+
             if (
                 database == null
                 || !ulong.TryParse(
@@ -160,6 +191,8 @@ namespace OpenCAD2D.Hosting
 
             try
             {
+                // Set before the filters are asked, so that one that throws is told where the drawing is.
+                _into = context.Document;
                 DrawableOverrule[] chain = Of(entity, Wrapper);
 
                 if (chain == null || Wrapper() == null)
@@ -169,7 +202,6 @@ namespace OpenCAD2D.Hosting
 
                 var picture = new ShapePicture(context.Database, entity);
                 var shape = new ShapeContext(picture, database, context.IsPlot, context.InBlock);
-                _into = context.Document;
                 return Draw(chain, Wrapper(), picture, shape, out _);
             }
             catch (OperationCanceledException)

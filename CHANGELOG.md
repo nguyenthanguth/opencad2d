@@ -85,8 +85,10 @@ plots and pictures, at once when it is added or removed and again when an object
 stay the object's own, and with no overrule nothing is slower. `TransientManager` shows entities and drawables of a tool over
 the drawing, never saved, picked or plotted; `WorldDraw` and `ViewportDraw` draw arcs, ellipses, polygons filled,
 polylines with widths, rays, dots, text in a text style, pictures of plain pixels, under transformations and clip rings.
-Unlike AutoCAD, a tool cannot write to the drawing while it draws (eWasNotifying), and Esc stops one that draws without
-end.
+`Editor.DrawVector` and `DrawVectors`, `Entity.Highlight` and `Unhighlight`, `Group.SetHighlight` and
+`DrawJig.ViewportDraw` are there too; vectors and highlights stay on the screen until REDRAW or REGEN. Unlike AutoCAD, a
+tool cannot write to the drawing or regenerate it while it draws (eWasNotifying), and Esc stops one that draws without
+end. [What a tool draws](docs/presenter/plugins.md#what-a-tool-written-for-autocad-draws).
 
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,

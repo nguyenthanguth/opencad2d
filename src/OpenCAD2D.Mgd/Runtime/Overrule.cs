@@ -162,6 +162,9 @@ namespace OpenCAD2D.Runtime
             }
         }
 
+        // Whether Takes runs code of the tool, which is called as a tool is.
+        internal bool AsksTool => _filter == Filter.Custom;
+
         // Whether the filter takes an object: its data where it has some, and the object itself where a tool is to say.
         internal bool Takes(DxfDBObject own, Func<RXObject> subject)
         {

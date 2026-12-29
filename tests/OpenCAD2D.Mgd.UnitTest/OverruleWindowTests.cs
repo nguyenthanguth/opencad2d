@@ -78,29 +78,6 @@ namespace OpenCAD2D.Mgd.UnitTest
             Directory.Delete(_folder, true);
         }
 
-        // The window gives the model its dialogs as it takes it: none may open in a test.
-        private static void Silence(MainViewModel model)
-        {
-            foreach (var hook in typeof(MainViewModel).GetProperties())
-            {
-                if (
-                    hook.CanWrite
-                    && typeof(Delegate).IsAssignableFrom(hook.PropertyType)
-                    && (
-                        hook.Name.StartsWith("Show", StringComparison.Ordinal)
-                        || hook.Name.StartsWith("Ask", StringComparison.Ordinal)
-                        || hook.Name.StartsWith("Confirm", StringComparison.Ordinal)
-                        || hook.Name.StartsWith("Pick", StringComparison.Ordinal)
-                    )
-                )
-                {
-                    hook.SetValue(model, null);
-                }
-            }
-
-            Assert.Null(model.ShowMissingShx);
-        }
-
         [Fact]
         public void TheCanvasDrawsTheOverruleAndTheTransients_AndNoLongerOnceTheyAreTakenAway()
         {
@@ -121,7 +98,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             }
 
             // How many pixels of the canvas are red, and how many green.
-            (int Red, int Green) Count()
+            byte[] Pixels()
             {
                 CadCanvas canvas = workspace.DrawingCanvas;
                 var picture = new RenderTargetBitmap(
@@ -141,6 +118,13 @@ namespace OpenCAD2D.Mgd.UnitTest
                 picture.Render(visual);
                 var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
                 picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+                return pixels;
+            }
+
+            // How many pixels of the canvas are red, and how many green.
+            (int Red, int Green) Count()
+            {
+                byte[] pixels = Pixels();
                 int red = 0;
                 int green = 0;
 
@@ -158,7 +142,11 @@ namespace OpenCAD2D.Mgd.UnitTest
                 marked = default,
                 bare = default,
                 waiting = default,
-                after = default;
+                after = default,
+                vectored = default,
+                regenerated = default;
+            bool highlightChanged = false;
+            bool highlightGone = false;
 
             WindowTests.InWindow(
                 () =>
@@ -176,7 +164,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     HostApplicationServices.ActiveDocument = () => model.Document;
                     HostApplicationServices.SessionOf = d => d == model.Document ? model.Session : null;
                     workspace = new CadWorkspace { DataContext = model };
-                    Silence(model);
+                    WindowHooks.Silence(model);
                     Lay();
                     model.Session.View.ZoomTo(new DisplayBox(80, 60, 220, 160), 0.0);
                     Lay();
@@ -197,6 +185,30 @@ namespace OpenCAD2D.Mgd.UnitTest
                     Overrule.RemoveOverrule(RXObject.GetClass(typeof(Line)), _pipe);
                     Lay();
                     bare = Count();
+
+                    // A vector and a highlight of the screen alone, and both gone at a REGEN.
+                    var screen = new ApplicationServices.Document(model.Session).Editor;
+                    screen.DrawVector(new Point3d(100, 140, 0), new Point3d(200, 140, 0), 3, false);
+                    Lay();
+                    vectored = Count();
+                    screen.Regen();
+                    Lay();
+                    byte[] plainPixels = Pixels();
+                    using (var tr = HostApplicationServices.WorkingDatabase.TransactionManager.StartTransaction())
+                    {
+                        var space = (BlockTableRecord)
+                            tr.GetObject(HostApplicationServices.WorkingDatabase.CurrentSpaceId, OpenMode.ForRead);
+                        var line = (Line)tr.GetObject(space.Cast<ObjectId>().Single(), OpenMode.ForRead);
+                        line.Highlight();
+                        Lay();
+                        highlightChanged = !plainPixels.SequenceEqual(Pixels());
+                        screen.Regen();
+                        Lay();
+                        highlightGone = plainPixels.SequenceEqual(Pixels());
+                        tr.Commit();
+                    }
+
+                    regenerated = Count();
                     model.Session.Registry.Add(new CadCommand("Q", c => CadCodeRun.Body(c, () =>
                             {
                                 Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), _reads, false);
@@ -236,6 +248,10 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(0, piped.Green);
             Assert.True(marked.Green > 50, $"green {marked.Green}");
             Assert.Equal((0, 0), bare);
+            Assert.True(vectored.Green > 50, $"green of the vector {vectored.Green}");
+            Assert.Equal((0, 0), regenerated);
+            Assert.True(highlightChanged, "the highlight drew nothing");
+            Assert.True(highlightGone, "the highlight stayed after REGEN");
             Assert.True(_reads.Layers.Count > 0, string.Join(" | ", model.Session.History));
             Assert.All(_reads.Layers, l => Assert.Equal("0", l));
             Assert.True(

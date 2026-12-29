@@ -6288,6 +6288,7 @@ namespace OpenCAD2D
 
             DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
+                Overrules = Overrules,
                 _scaleOverride = scaleName,
                 _allVisibleOverride = _allVisible,
                 _viewportTwist = twist,
@@ -6364,6 +6365,7 @@ namespace OpenCAD2D
 
             var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
+                Overrules = Overrules,
                 _scaleOverride = scaleName,
                 _allVisibleOverride = _allVisible,
                 Cancellation = Cancellation,
@@ -6481,6 +6483,7 @@ namespace OpenCAD2D
             GeoPoint3 up = projection.Transform(new GeoPoint3(0.0, 1.0, 0.0));
             var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
+                Overrules = Overrules,
                 _scaleOverride = scaleName,
                 _allVisibleOverride = _allVisible,
                 _viewportTwist = twist,

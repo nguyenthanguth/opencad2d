@@ -1673,6 +1673,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public virtual OpenCAD2D.Geometry.Plane GetPlane()
     public void GetStretchPoints(OpenCAD2D.Geometry.Point3dCollection stretchPoints)
     public OpenCAD2D.DatabaseServices.Entity GetTransformedCopy(OpenCAD2D.Geometry.Matrix3d transform)
+    public void Highlight()
     public OpenCAD2D.DatabaseServices.HyperLinkCollection Hyperlinks { get; }
     [Obsolete] public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
     [Obsolete] public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
@@ -1699,6 +1700,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public void SetPropertiesFrom(OpenCAD2D.DatabaseServices.Entity entityPointer)
     public void TransformBy(OpenCAD2D.Geometry.Matrix3d transform)
     public OpenCAD2D.Colors.Transparency Transparency { get; set; }
+    public void Unhighlight()
     public bool Visible { get; set; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.EraseFlags : int
@@ -2042,6 +2044,7 @@ public class OpenCAD2D.DatabaseServices.Group : OpenCAD2D.DatabaseServices.DBObj
     public void SetAnonymous()
     public void SetColor(OpenCAD2D.Colors.Color color)
     public void SetColorIndex(int color)
+    public void SetHighlight(bool value)
     public void SetLayer(OpenCAD2D.DatabaseServices.ObjectId value)
     public void SetLayer(string value)
     public void SetLinetype(OpenCAD2D.DatabaseServices.ObjectId value)

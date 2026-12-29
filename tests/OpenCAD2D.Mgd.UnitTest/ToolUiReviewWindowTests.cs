@@ -179,6 +179,7 @@ namespace __NAME__
                     model = Model();
                     model.Open(Drawing());
                     workspace = new CadWorkspace { DataContext = model };
+                    WindowHooks.Silence(model);
                     workspace.OpenBubble = _ => { };
                     workspace.AttachToolStatus();
                     model.UsePlugins(manager, false);

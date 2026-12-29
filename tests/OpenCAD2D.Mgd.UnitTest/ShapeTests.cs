@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
 using GeometryHelper.Dxf;
@@ -258,6 +260,24 @@ namespace OpenCAD2D.Mgd.UnitTest
                 var picture = Assert.IsType<DisplayImage2>(Assert.Single(items));
                 Assert.Equal((10.0, 0.0, 40.0, 20.0), (picture.X, picture.Y, picture.Ux, picture.Vy));
                 Assert.Equal(new byte[] { 137, 80, 78, 71 }, picture.Picture.Take(4));
+
+                // The first row of the pixels is the bottom one, as AutoCAD 2021 plots them; a PNG begins at the top.
+                int length =
+                    (picture.Picture[33] << 24)
+                    | (picture.Picture[34] << 16)
+                    | (picture.Picture[35] << 8)
+                    | picture.Picture[36];
+                using var rows = new MemoryStream();
+                using (var packed = new MemoryStream(picture.Picture, 41, length))
+                using (var zlib = new ZLibStream(packed, CompressionMode.Decompress))
+                {
+                    zlib.CopyTo(rows);
+                }
+
+                Assert.Equal(
+                    new byte[] { 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 255, 0, 255, 0, 255 },
+                    rows.ToArray()
+                );
             }
             finally
             {

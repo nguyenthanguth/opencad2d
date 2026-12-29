@@ -57,7 +57,7 @@ namespace OpenCAD2D.GraphicsInterface
 
     /// <summary>
     /// A picture of plain pixels in the caller's memory, four bytes a pixel, blue first, the top row first, as AutoCAD's
-    /// <c>ImageBGRA32</c>. The pixels are read when it is drawn.
+    /// <c>ImageBGRA32</c>. The pixels are read when it is drawn, row by row from the bottom one up, each from the left.
     /// </summary>
     public class ImageBGRA32 : DisposableWrapper
     {
@@ -104,9 +104,12 @@ namespace OpenCAD2D.GraphicsInterface
             {
                 int at = y * (across * 4 + 1);
 
+                // The first row of the pixels is the bottom one (AutoCAD 2021, plotted), and a PNG begins at the top.
+                int row = (int)Height - 1 - y;
+
                 for (int x = 0; x < across; x++)
                 {
-                    int from = (y * across + x) * 4;
+                    int from = (row * across + x) * 4;
                     int to = at + 1 + x * 4;
                     rows[to] = pixels[from + 2];
                     rows[to + 1] = pixels[from + 1];

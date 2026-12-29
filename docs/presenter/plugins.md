@@ -808,6 +808,37 @@ private void MakeTab()
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 
 
+## What a tool written for AutoCAD draws
+
+`Autodesk.AutoCAD.GraphicsInterface` is `OpenCAD2D.GraphicsInterface`. An overrule draws objects otherwise than they draw
+themselves; this one draws a circle of radius 6 at the start of every line, and the line itself by the base:
+
+```csharp
+public class Ends : DrawableOverrule
+{
+    public override bool WorldDraw(Drawable drawable, WorldDraw wd)
+    {
+        wd.Geometry.Circle(((Line)drawable).StartPoint, 6, Vector3d.ZAxis);
+        return base.WorldDraw(drawable, wd);
+    }
+}
+
+Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Ends(), false);
+```
+
+- What it draws is looked at, plotted and put in pictures, in model space, layouts and viewports, for objects inside blocks
+  and external references too. Picking, snaps and extents stay the object's own.
+- It is asked when the object's drawing is made: when the overrule is added or removed, when the object changes, at REGEN.
+  It is not asked at a zoom.
+- It cannot write to the drawing or regenerate it while it draws (eWasNotifying). Esc stops one that draws without end, and
+  one that throws is told once on the command line, the object then drawn as it is.
+- `TransientManager.CurrentTransientManager` shows entities and drawables of the tool over the drawing: never saved,
+  picked, snapped or plotted. It is shown until `EraseTransient`, the drawing is closed or the tool is unloaded.
+- The pixels of an `ImageBGRA32` are read row by row from the bottom one up, as AutoCAD plots them.
+- `Editor.DrawVector` and `DrawVectors`, `Entity.Highlight` and `Group.SetHighlight` mark the screen until REDRAW or REGEN.
+
+Where it differs from AutoCAD is listed name by name in `src/OpenCAD2D.Mgd/Differences`.
+
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
 A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,
