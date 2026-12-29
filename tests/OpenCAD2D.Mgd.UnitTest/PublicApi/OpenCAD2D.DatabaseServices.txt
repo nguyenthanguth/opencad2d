@@ -275,6 +275,7 @@ public class OpenCAD2D.DatabaseServices.BlockTableRecord : OpenCAD2D.DatabaseSer
     public bool IsFromOverlayReference { get; }
     public bool IsLayout { get; }
     public bool IsUnloaded { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId LayoutId { get; }
     public static readonly string ModelSpace
     public OpenCAD2D.Geometry.Point3d Origin { get; set; }
     public static readonly string PaperSpace
@@ -1050,6 +1051,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public double Textsize { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId Textstyle { get; set; }
     public double Thickness { get; set; }
+    public System.Drawing.Bitmap ThumbnailBitmap { get; }
     public bool TileMode { get; set; }
     public int TileModeLightSynch { get; set; }
     public OpenCAD2D.DatabaseServices.TimeZone TimeZone { get; set; }
@@ -3137,6 +3139,7 @@ public class OpenCAD2D.DatabaseServices.PlotSettings : OpenCAD2D.DatabaseService
     public OpenCAD2D.DatabaseServices.CustomScale CustomPrintScale { get; }
     public bool DrawViewportsFirst { get; set; }
     public bool ModelType { get; }
+    public bool PlotAsRaster { get; }
     public bool PlotCentered { get; }
     public string PlotConfigurationName { get; }
     public bool PlotHidden { get; set; }
@@ -3148,14 +3151,18 @@ public class OpenCAD2D.DatabaseServices.PlotSettings : OpenCAD2D.DatabaseService
     public OpenCAD2D.DatabaseServices.PlotRotation PlotRotation { get; }
     public PlotSettings(bool modelType)
     public string PlotSettingsName { get; set; }
+    public bool PlotTransparency { get; set; }
     public OpenCAD2D.DatabaseServices.PlotType PlotType { get; }
     public string PlotViewName { get; }
     public bool PlotViewportBorders { get; set; }
     public OpenCAD2D.DatabaseServices.Extents2d PlotWindowArea { get; }
+    public bool PlotWireframe { get; }
     public bool PrintLineweights { get; set; }
     public bool ScaleLineweights { get; set; }
+    public void SetShadePlot(OpenCAD2D.DatabaseServices.PlotSettingsShadePlotType type, OpenCAD2D.DatabaseServices.ObjectId shadePlotId)
     public OpenCAD2D.DatabaseServices.PlotSettingsShadePlotType ShadePlot { get; set; }
     public short ShadePlotCustomDpi { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId ShadePlotId { get; }
     public OpenCAD2D.DatabaseServices.ShadePlotResLevel ShadePlotResLevel { get; set; }
     public bool ShowPlotStyles { get; set; }
     public double StdScale { get; }
