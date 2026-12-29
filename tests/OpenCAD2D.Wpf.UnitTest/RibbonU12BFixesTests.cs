@@ -338,6 +338,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Full,
                 (model, workspace, strip) =>
                 {
+                    model.IsFileListShown = true;
                     model.Clipboard = new CadMemoryClipboard();
                     model.SelectedTab = null;
                     Layout(workspace, 3200);
@@ -611,7 +612,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void PasteToOriginalCoordinates_IsAlsoGreyedInCanvasClipboardMenuAndPasteMenu()
         {
-            var model = new MainViewModel { Clipboard = new CadMemoryClipboard() };
+            var model = new MainViewModel { IsFileListShown = true, Clipboard = new CadMemoryClipboard() };
             CadDocument docA = model.NewDrawing();
             model.Execute("LINE");
             model.Execute("0,0");

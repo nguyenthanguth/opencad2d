@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void ClosingADrawingWithChangesAsksAndCancelKeepsItOpen()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
             string room = _folder.Write("room.dxf", TestFiles.Room(out _, out _));
             Assert.True(model.Open(room));
@@ -52,7 +52,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void SaveBeforeClosingWritesTheFileAndTheNextDrawingIsShown()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
             string room = _folder.Write("room.dxf", TestFiles.Room(out _, out _));
             string other = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 )
             )
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.UsePlugins(plugins, loadAtStart: false);
                 model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
                 CadCommandRegistry registry = model.Session.Registry;

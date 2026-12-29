@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     {
         private static MainViewModel Opened(TestFolder folder)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
             model.SetCanvasSize(1000, 600);
             return model;

@@ -466,9 +466,9 @@ namespace OpenCAD2D.Wpf
                 IsPropertiesPanelShown = false;
             }
 
-            if (!_settings.DrawingsShown)
+            if (_settings.DrawingsShown)
             {
-                IsFileListShown = false;
+                IsFileListShown = true;
             }
 
             if (!_settings.CommandLineShown)

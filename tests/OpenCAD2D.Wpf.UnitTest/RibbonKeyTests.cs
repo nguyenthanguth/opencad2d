@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AKeyGivenRibbon_HidesTheRibbonWhenShown_AndShowsItWhenHidden_LeavingTheOtherPanelsAlone()
         {
-            MainViewModel model = GivenTheRibbonKey(new MainViewModel());
+            MainViewModel model = GivenTheRibbonKey(new MainViewModel { IsFileListShown = true });
             Assert.True(model.IsRibbonShown);
 
             Assert.True(model.RunKey(RibbonKey));

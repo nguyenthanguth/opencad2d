@@ -36,16 +36,39 @@ namespace OpenCAD2D.Wpf
         public bool IsAvailable { get; }
     }
 
-    /// <summary>The Settings ribbon tab: a button per category of the window before it had tabs, each opening Options on the tab that holds it.</summary>
+    /// <summary>
+    /// The Settings ribbon tab: the panel Options, a button for each tab of the Options dialog, and the panel Tools, with
+    /// Units, Text Style, Shortcuts and Security.
+    /// </summary>
     public sealed class SettingsRibbonViewModel
     {
         internal SettingsRibbonViewModel(MainViewModel model)
         {
+            Model = model;
             OpenCommand = new DelegateCommand(p => model.RequestSettings(p as string));
+            LauncherCommand = new DelegateCommand(_ => model.RequestSettings(null));
         }
 
-        /// <summary>Gets the command that opens Options, given the old category name or the tab to show; null for Files.</summary>
+        /// <summary>Gets the window's view model, whose commands Units and Text Style run.</summary>
+        public MainViewModel Model { get; }
+
+        /// <summary>
+        /// Gets the buttons of the panel Options, one for each tab of the dialog in its order: the key is the tab's name, the
+        /// value the tooltip, as "Options › Display".
+        /// </summary>
+        public IReadOnlyList<KeyValuePair<string, string>> OptionsButtons { get; } =
+            GlobalSettingsViewModel
+                .TabNames.Select(n => new KeyValuePair<string, string>(n, "Options › " + n))
+                .ToList();
+
+        /// <summary>
+        /// Gets the command that opens Options, given the tab to show or an old category name, as Shortcuts; null for the tab
+        /// shown last.
+        /// </summary>
         public ICommand OpenCommand { get; }
+
+        /// <summary>Gets the command of the launcher of the panel Options: Options on the tab shown last.</summary>
+        public ICommand LauncherCommand { get; }
     }
 
     /// <summary>The Global settings of the presenter's window: applied to the canvas, the snaps, the status bar and the command lines.</summary>
@@ -84,11 +107,27 @@ namespace OpenCAD2D.Wpf
                 s.PropertiesOnLeft = propertiesOnLeft;
             });
 
-        /// <summary>Raised by OPTIONS and the Settings tab: the window shows Options over <see cref="CreateGlobalSettings"/>, on the tab or old category name given (null for Files).</summary>
+        /// <summary>Raised by OPTIONS and the Settings tab: the window shows Options over <see cref="CreateGlobalSettings"/>, on the tab or old category name given (null for the tab shown last).</summary>
         public event EventHandler<string> SettingsRequested
         {
             add => _settingsRequested += value;
             remove => _settingsRequested -= value;
+        }
+
+        /// <summary>
+        /// The tab of Options shown last, kept in the settings file as AutoCAD 2021 keeps its own in the profile; empty before
+        /// the first.
+        /// </summary>
+        internal string LastOptionsTab
+        {
+            get => _settings.OptionsTab;
+            set
+            {
+                if (!string.Equals(value, _settings.OptionsTab, StringComparison.Ordinal))
+                {
+                    PersistSettings(settings => settings.OptionsTab = value);
+                }
+            }
         }
 
         /// <summary>Gets the settings in use; change them through <see cref="ApplySettings"/>, which takes a copy.</summary>
@@ -1499,8 +1538,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Makes the view model of Options over a copy of the settings in use, on a tab or on a category of the window before it had tabs, which stands for one; null for Files.</summary>
-        /// <param name="category">The tab shown first, as Selection, or an old category name, as Shortcuts; null for Files.</param>
+        /// <summary>Makes the view model of Options over a copy of the settings in use, on a tab or on a category of the window before it had tabs, which stands for one; null for the tab shown last, Files the first time.</summary>
+        /// <param name="category">The tab shown first, as Selection, or an old category name, as Shortcuts; null for the tab shown last, Files the first time.</param>
         /// <returns>The view model.</returns>
         public GlobalSettingsViewModel CreateGlobalSettings(string category = null) =>
             new GlobalSettingsViewModel(this, category);

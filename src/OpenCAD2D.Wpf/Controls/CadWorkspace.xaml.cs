@@ -567,7 +567,7 @@ namespace OpenCAD2D.Wpf
             return CadWindowPlacer.PointToScreenDip(CanvasView, new Point(0, 0));
         }
 
-        /// <summary>Shows Options as a dialog over the window, on a tab or an old category name; null for Files.</summary>
+        /// <summary>Shows Options as a dialog over the window, on a tab or an old category name; null for the tab shown last.</summary>
         /// <param name="category">The category, as Shortcuts.</param>
         public void ShowGlobalSettings(string category = null)
         {

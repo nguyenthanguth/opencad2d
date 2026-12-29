@@ -66,7 +66,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     string tag = (string)button.Attribute("Tag");
                     string where = Where(file, button) + " " + Label(button);
 
-                    if (tag == null)
+                    // A style may pick the icon by its triggers, as the buttons of the tabs of Options: its setters are checked.
+                    if (tag == null && TagSetters(document, StyleKey(button)).Count > 0)
+                    {
+                        foreach (string value in TagSetters(document, StyleKey(button)))
+                        {
+                            Check(value, known, where, problems);
+                        }
+                    }
+                    else if (tag == null)
                     {
                         problems.Add(where + ": no Tag");
                     }
@@ -151,6 +159,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     string name = element.Name.LocalName;
 
+                    if (name == "Setter" && (string)element.Attribute("Property") == "Tag")
+                    {
+                        Match set = Resource.Match((string)element.Attribute("Value") ?? "");
+
+                        if (set.Success && set.Groups[1].Value.EndsWith(".Color", StringComparison.Ordinal))
+                        {
+                            used.Add(set.Groups[1].Value);
+                        }
+                    }
+
                     foreach (
                         XAttribute attribute in element
                             .Attributes()
@@ -186,6 +204,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(known.Except(used).OrderBy(k => k, StringComparer.Ordinal));
             Assert.Empty(used.Except(known).OrderBy(k => k, StringComparer.Ordinal));
         }
+
+        // The values the style of a key gives Tag, by its own setters and triggers.
+        private static List<string> TagSetters(XDocument document, string style) =>
+            document
+                .Descendants()
+                .Where(e => e.Name.LocalName == "Style" && (string)e.Attribute(Xaml + "Key") == style)
+                .Descendants()
+                .Where(e => e.Name.LocalName == "Setter" && (string)e.Attribute("Property") == "Tag")
+                .Select(e => (string)e.Attribute("Value"))
+                .Where(v => v != null)
+                .ToList();
 
         private static void Check(string value, HashSet<string> known, string where, List<string> problems)
         {

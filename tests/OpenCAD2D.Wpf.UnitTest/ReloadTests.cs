@@ -31,7 +31,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AFileRewrittenOutside_IsReadAgainInTheSameRow_WithTheViewTheUserLeftItAt()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.SetCanvasSize(800, 600);
             string room = _folder.Write("room.dxf", TestFiles.Room(out _, out _));
             Assert.True(model.Open(room));
@@ -152,7 +152,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AFileThatIsNotOpen_IsNotReloaded_AndNothingIsOpened()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
             string room = _folder.Write("room.dxf", TestFiles.Room(out _, out _));
             string other = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
@@ -170,7 +170,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void ADocumentOpenButNotShown_IsReplacedInItsRow_AndTheOneShownStays()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             string room = _folder.Write("room.dxf", TestFiles.Room(out _, out _));
             string other = _folder.Write("other.dxf", TestFiles.Room(out _, out _));
             Assert.True(model.Open(room));

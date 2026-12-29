@@ -304,7 +304,7 @@ namespace OpenCAD2D.Wpf
         private DelegateCommand _newFromTemplateCommand;
         private DelegateCommand _saveAsCommand;
         private DelegateCommand _newLayoutCommand;
-        private bool _fileListShown = true;
+        private bool _fileListShown;
         private bool _propertiesShown = true;
         private bool _ribbonShown = true;
         private bool _canPasteToOriginalCoordinates = true;
@@ -473,11 +473,25 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets or sets whether the DRAWINGS list is shown at the left (View › Interface).</summary>
+        /// <summary>
+        /// Gets or sets whether the DRAWINGS list is shown at the left (View › Interface); closed until asked for. Closed, no
+        /// folder is listed for it and <see cref="FileRows"/> is empty; shown, the folders are listed and the rows made at once.
+        /// </summary>
         public bool IsFileListShown
         {
             get => _fileListShown;
-            set => Set(ref _fileListShown, value);
+            set
+            {
+                if (value == _fileListShown)
+                {
+                    return;
+                }
+
+                // Before the change is raised: whoever hears it finds the rows as they are to be.
+                _fileListShown = value;
+                FillOrEmptyFileList();
+                Raise(nameof(IsFileListShown));
+            }
         }
 
         /// <summary>Gets or sets whether Properties is shown at the right (View › Interface; PROPERTIES shows it, PROPERTIESCLOSE hides it).</summary>

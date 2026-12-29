@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         /// <summary>Makes a window's view model that uses the kit's manager, with no plugin loaded and no drawing open.</summary>
         public MainViewModel Model()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.UsePlugins(_manager, loadAtStart: false);
             return model;
         }
