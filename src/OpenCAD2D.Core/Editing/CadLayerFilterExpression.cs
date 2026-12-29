@@ -15,7 +15,8 @@ namespace OpenCAD2D
         /// <param name="negated">Whether the layer has to fail the pattern (<c>!=</c>).</param>
         public CadLayerRule(string variable, string pattern, bool negated = false)
         {
-            Variable = (variable ?? string.Empty).Trim().ToUpperInvariant();
+            Written = (variable ?? string.Empty).Trim();
+            Variable = Written.ToUpperInvariant();
             Pattern = pattern ?? string.Empty;
             Negated = negated;
         }
@@ -25,6 +26,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the pattern.</summary>
         public string Pattern { get; }
+
+        // The property as the text spells it, which a tool reads back (OpenCAD2D.Mgd's RelationalExpression).
+        internal string Written { get; }
 
         /// <summary>Gets whether the layer has to fail the pattern.</summary>
         public bool Negated { get; }

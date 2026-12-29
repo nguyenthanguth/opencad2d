@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd has layer filters and clips. `Database.LayerFilters` is read and set as in AutoCAD 2021, with
+`LayerFilter`, `LayerGroup`, nested filters and the current one: a tool that groups the layers `A-WALL`, `A-DOOR` and
+`S-BEAM` under filters `NAME=="A-*"` and `NAME=="S-*"` gives the tree the Layer Properties palette shows at once, one step U
+takes back. `SpatialFilter` under `ACAD_FILTER`, `SPATIAL` clips a block reference as XCLIP does, on the screen, in plots and
+for picks and snaps; its bounds and intersection tests answer as AutoCAD's. Unlike AutoCAD, `Inverted` set on a filter just
+added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#layer-filters-and-clips-of-a-tool-written-for-autocad).
+
 **NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
 `Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
 objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,

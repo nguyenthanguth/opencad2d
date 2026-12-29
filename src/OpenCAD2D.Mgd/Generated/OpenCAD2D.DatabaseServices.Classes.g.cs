@@ -279,7 +279,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbSolid")
             ),
             [typeof(DxfSpatialFilter)] = new ObjectClass(
-                null,
+                (database, handle) => new DatabaseServices.Filters.SpatialFilter(database, handle),
                 RXClasses.Named("AcDbSpatialFilter")
             ),
             [typeof(DxfSpline)] = new ObjectClass(
