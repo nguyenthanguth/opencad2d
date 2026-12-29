@@ -574,6 +574,9 @@ namespace OpenCAD2D
             private readonly CadCommand _lispStarted;
             private bool _outerGatheringCleared;
 
+            /// <summary>Gets the context of the command that was running.</summary>
+            internal CadCommandContext Context => _context;
+
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
 
@@ -664,6 +667,9 @@ namespace OpenCAD2D
             internal bool Silent => ForLisp || Nested || ForStack;
 
             /// <summary>Puts the command and its prompt back, the last point (LASTPOINT) as it was before the transparent command.</summary>
+            /// <summary>Ends the command kept, which is not to be taken up again: its body's finally blocks run.</summary>
+            internal void End() => _body?.Dispose();
+
             internal void Restore(CadCommandSession session)
             {
                 session.Current = _command;

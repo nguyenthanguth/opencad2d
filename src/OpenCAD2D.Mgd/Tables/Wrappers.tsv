@@ -185,9 +185,6 @@ variable	ProjectName	string	-	ProjectName	-	-	Gets or sets the drawing's <c>PROJ
 variable	PsolHeight	double	-	PsolHeight	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLHEIGHT</c>.	-
 variable	PsolWidth	double	-	PsolWidth	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLWIDTH</c>.	-
 reading	PucsOrthographic	OrthographicView=DxfOrthographicView	-	PucsOrthographic	-	-	Gets the drawing's <c>PUCSORTHOGRAPHIC</c>.	-
-reading	Pucsorg	Point3d	-	Pucsorg	-	-	Gets the drawing's <c>PUCSORG</c>.	-
-reading	Pucsxdir	Vector3d	-	Pucsxdir	-	-	Gets the drawing's <c>PUCSXDIR</c>.	-
-reading	Pucsydir	Vector3d	-	Pucsydir	-	-	Gets the drawing's <c>PUCSYDIR</c>.	-
 variable	Qtextmode	bool	-	Qtextmode	-	-	Gets or sets the drawing's <c>QTEXTMODE</c>.	-
 variable	Regenmode	bool	-	Regenmode	-	-	Gets or sets the drawing's <c>REGENMODE</c>.	-
 variable	Saveproxygraphics	int	-	Saveproxygraphics	Stored.Range(value, 0, 2, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>SAVEPROXYGRAPHICS</c>.	-
@@ -225,9 +222,6 @@ variable	Tracewid	double	-	Tracewid	-	-	Gets or sets the drawing's <c>TRACEWID</
 variable	Treedepth	int	-	Treedepth	Stored.Short(value)	-	Gets or sets the drawing's <c>TREEDEPTH</c>.	-
 variable	TstackSize	int	-	TstackSize	-	-	Gets or sets the drawing's <c>TSTACKSIZE</c>.	-
 reading	UcsOrthographic	OrthographicView=DxfOrthographicView	-	UcsOrthographic	-	-	Gets the drawing's <c>UCSORTHOGRAPHIC</c>.	-
-reading	Ucsorg	Point3d	-	Ucsorg	-	-	Gets the drawing's <c>UCSORG</c>.	-
-reading	Ucsxdir	Vector3d	-	Ucsxdir	-	-	Gets the drawing's <c>UCSXDIR</c>.	-
-reading	Ucsydir	Vector3d	-	Ucsydir	-	-	Gets the drawing's <c>UCSYDIR</c>.	-
 variable	Unitmode	int	-	Unitmode	Stored.Short(value)	-	Gets or sets the drawing's <c>UNITMODE</c>.	-
 variable	Useri1	int	-	Useri1	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI1</c>.	-
 variable	Useri2	int	-	Useri2	Stored.Short(value)	-	Gets or sets the drawing's <c>USERI2</c>.	-

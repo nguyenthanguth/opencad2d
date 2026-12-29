@@ -256,6 +256,33 @@ namespace OpenCAD2D.EditorInput
             });
         }
 
+        /// <summary>
+        /// Gets the boundary round a point as BOUNDARY finds it: polylines on the current layer that are in no drawing, with
+        /// <paramref name="detectIslands"/> the islands inside first, clockwise, and the outline last. A square with a circle
+        /// in it, asked between them, gives the circle and the square.
+        /// </summary>
+        /// <param name="seedPoint">A point inside the area, in the current UCS.</param>
+        /// <param name="detectIslands">Whether the islands inside are bounded too.</param>
+        /// <returns>
+        /// The polylines; none, with BOUNDARY's words on the command line, where the point is in no area or on an object, and
+        /// where an ellipse or a spline bounds the area.
+        /// </returns>
+        public DBObjectCollection TraceBoundary(Point3d seedPoint, bool detectIslands)
+        {
+            var found = new DBObjectCollection();
+
+            foreach (
+                DxfPolyline polyline in Document.OnOwner(() =>
+                    CadCommands.TracedBoundary(Session, WorldOf(seedPoint), detectIslands)
+                )
+            )
+            {
+                found.Add(DBObject.Detached(polyline));
+            }
+
+            return found;
+        }
+
         /// <summary>Lets the drawing area be used while a window of the tool is up, which is hidden meanwhile.</summary>
         /// <param name="hwnd">The window's handle; zero for none.</param>
         /// <returns>What shows the window again when it is ended or disposed of.</returns>

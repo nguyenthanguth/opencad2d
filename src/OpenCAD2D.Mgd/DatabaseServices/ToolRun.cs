@@ -42,7 +42,7 @@ namespace OpenCAD2D.DatabaseServices
                 code();
 
                 // A command run with CommandAsync and not awaited runs once the code has returned.
-                for (int i = 0; i < run.Pending.Count; i++)
+                for (int i = 0; i < run.Pending.Count && !run.IsOver; i++)
                 {
                     run.Pending[i]();
                 }

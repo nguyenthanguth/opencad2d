@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -22,12 +23,29 @@ namespace OpenCAD2D
         {
             EnsureGroup(Current.Name);
             _lispPrefix = null;
+
+            // The tool's code is at work, not asking: what it asked last, which the command run is put aside over, would else
+            // stand again once that has ended and take an answer meant for nobody.
+            if (Prompt?.CodeRun is CadCodeRun run && !Prompt.IsWaiting)
+            {
+                Prompt = CadPrompt.ForWaiting(string.Empty).AskedByCode(run);
+            }
+
             return _context;
         }
 
-        /// <summary>Gets whether a command the tool ran is still asking.</summary>
+        /// <summary>
+        /// Gets whether a command the tool ran is still asking: one that stands above the tool's command. Where the tool's
+        /// command was itself ended, what runs now is not its to feed or to cancel.
+        /// </summary>
         internal bool IsCodeCommandRunning(CadCommandContext tool) =>
-            Current != null && !ReferenceEquals(_context, tool);
+            Current != null
+            && !ReferenceEquals(_context, tool)
+            && _suspended.Any(frame => ReferenceEquals(frame.Context, tool));
+
+        /// <summary>Gets whether the command the tool ran is a tool's command waiting at a question of its code.</summary>
+        internal bool IsCodeCommandAsking(CadCommandContext tool) =>
+            IsCodeCommandRunning(tool) && Prompt?.IsAskedByCode == true && !Prompt.IsWaiting;
 
         /// <summary>Gives one argument to the command run, or starts the command it names.</summary>
         /// <param name="tool">The tool's command (<see cref="BeginCodeCommands"/>).</param>
@@ -36,6 +54,10 @@ namespace OpenCAD2D
         /// <returns>False where no command runs and the argument starts none; nothing is written then.</returns>
         internal bool FeedCodeCommand(CadCommandContext tool, object argument, bool answersFollow)
         {
+            // Its answers come from code: a tool's command run so does not wait in the window's loop, where its code would
+            // not so much as start before the arguments are used up.
+            using IDisposable program = FeedingMore();
+
             if (IsCodeCommandRunning(tool))
             {
                 FeedLispArgument(argument, answersFollow);
@@ -102,15 +124,23 @@ namespace OpenCAD2D
 
         /// <summary>Takes the command parked up again and answers its prompt.</summary>
         /// <param name="parked">What <see cref="ParkCodeCommand"/> gave.</param>
-        /// <param name="answer">The answer the tool's command was given.</param>
+        /// <param name="answer">The answer the tool's command was given; null to leave the command at its prompt.</param>
         internal void ResumeCodeCommand(object parked, CadInput answer)
         {
             var command = (Suspended)parked;
             PutAside();
             command.Restore(this);
-            _context.Input = answer;
-            Advance();
+
+            if (answer != null)
+            {
+                _context.Input = answer;
+                Advance();
+            }
         }
+
+        /// <summary>Ends the command parked, whose tool's command is over.</summary>
+        /// <param name="parked">What <see cref="ParkCodeCommand"/> gave.</param>
+        internal void DropCodeCommand(object parked) => ((Suspended)parked).End();
 
         /// <summary>Cancels what the commands run left asking, as AutoCAD cancels it when the call returns.</summary>
         /// <param name="tool">The tool's command.</param>

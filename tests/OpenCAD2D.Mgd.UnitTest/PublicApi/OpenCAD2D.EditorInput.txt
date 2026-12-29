@@ -129,6 +129,7 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.EditorInput.EditorUserInteraction StartUserInteraction(System.Windows.Window window)
     public void SwitchToModelSpace()
     public void SwitchToPaperSpace()
+    public OpenCAD2D.DatabaseServices.DBObjectCollection TraceBoundary(OpenCAD2D.Geometry.Point3d seedPoint, bool detectIslands)
     public void UpdateScreen()
     public OpenCAD2D.DatabaseServices.ObjectId ViewportIdFromNumber(int viewportNumber)
     public void WriteMessage(string message)

@@ -805,6 +805,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the current system of model or paper space where it was changed since the drawing was opened, which the
+        /// drawing's header does not say until the drawing is saved; null where it was not.
+        /// </summary>
+        /// <param name="model">Whether model space's is asked.</param>
+        internal CadUcs ChangedSystem(bool model) =>
+            model ? (_modelChanged ? Model : null) : (_paperChanged ? Paper : null);
+
+        /// <summary>
         /// Sets the system of the current space with no undo step, as AutoCAD 2021 sets
         /// <c>Editor.CurrentUserCoordinateSystem</c>: U does not take it back.
         /// </summary>

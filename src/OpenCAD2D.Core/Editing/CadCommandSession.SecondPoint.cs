@@ -241,7 +241,7 @@ namespace OpenCAD2D
 
             string noun = prompt.Kind == CadPromptKind.Angle ? "valid numeric angle" : "numeric distance";
             string points = prompt.BasePoint != null ? "second point" : "two points";
-            return prompt.Keywords.Count > 0
+            return prompt.Keywords.Count > 0 || prompt.SaysKeywords
                 ? "Requires " + noun + ", " + points + ", or option keyword."
                 : "Requires " + noun + " or " + points + ".";
         }

@@ -482,6 +482,19 @@ namespace OpenCAD2D
         /// </summary>
         internal string Refusal { get; private set; }
 
+        /// <summary>
+        /// Gets whether a refusal says ", or option keyword." though the prompt lists none: a tool's keywords written in its
+        /// own words, hidden or disabled.
+        /// </summary>
+        internal bool SaysKeywords { get; private set; }
+
+        /// <summary>Says that the question has keywords, whatever the prompt lists (<see cref="SaysKeywords"/>).</summary>
+        internal CadPrompt SayingKeywords()
+        {
+            SaysKeywords = true;
+            return this;
+        }
+
         /// <summary>Whether a pick on nothing asks again without "Nothing selected.", as AutoCAD 2021's MLEDIT asks.</summary>
         internal bool QuietMiss { get; private set; }
 
@@ -1415,6 +1428,20 @@ namespace OpenCAD2D
             return this;
         }
 
+        // Whether the first keyword that fits is taken where several do, as AutoCAD 2021 matches a tool's keywords.
+        private bool _firstFits;
+
+        /// <summary>
+        /// Makes an answer that fits several keywords the first of them, one whose capitals start the word before the others,
+        /// as AutoCAD 2021 takes a tool's keywords: "cl" is Close of "Close CLose2", "al" Alpha of "aLso Alpha". AutoLISP's
+        /// initget asks which is meant.
+        /// </summary>
+        internal CadPrompt TakingTheFirstThatFits()
+        {
+            _firstFits = true;
+            return this;
+        }
+
         private string MatchInitget(string typed, out IReadOnlyList<string> ambiguous)
         {
             ambiguous = null;
@@ -1470,6 +1497,29 @@ namespace OpenCAD2D
                 }
 
                 entries.Add((rawWord, word, capStart, capEnd, shortcut));
+            }
+
+            if (_firstFits)
+            {
+                foreach ((string rawWord, string word, int capStart, _, string shortcut) in entries)
+                {
+                    if (string.Equals(word, answer, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return rawWord;
+                    }
+                }
+
+                foreach ((string rawWord, string word, int capStart, _, string shortcut) in entries)
+                {
+                    if (
+                        capStart == 0
+                        && answer.Length >= shortcut.Length
+                        && word.StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return rawWord;
+                    }
+                }
             }
 
             // Pass 1: exact match on the keyword's required capital run / comma abbreviation (first wins, as "Line Layer" + "l" -> "Line").

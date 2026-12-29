@@ -78,6 +78,12 @@ namespace OpenCAD2D.EditorInput
                 CadPrompt prompt = CadPrompt
                     .ForDistance(asked.Text, basePoint, asked.Words, Shown(options, asked))
                     .RefusingNumbers(flags);
+
+                if (options.Keywords.Count > 0)
+                {
+                    prompt = prompt.SayingKeywords();
+                }
+
                 prompt = options.Only2d ? prompt.Planar() : prompt.In3D(baseZ);
 
                 if (options.UseDashedLine)
@@ -109,7 +115,8 @@ namespace OpenCAD2D.EditorInput
                     AllowNone = options.AllowNone,
                     Arbitrary = options.AllowArbitraryInput,
                     Flags = flags,
-                    Value = (prompt, input) => input.Number,
+                    // "-0" is 0 (AutoCAD 2021).
+                    Value = (prompt, input) => input.Number + 0.0,
                 }
             );
             Prompted(_promptedForDistance, () => new PromptDoubleResultEventArgs(result));
@@ -136,6 +143,11 @@ namespace OpenCAD2D.EditorInput
                 CadPrompt prompt = CadPrompt
                     .ForAngle(asked.Text, basePoint, asked.Words, Shown(options, asked))
                     .RefusingNumbers(flags);
+
+                if (options.Keywords.Count > 0)
+                {
+                    prompt = prompt.SayingKeywords();
+                }
 
                 if (!options.UseAngleBase)
                 {
@@ -275,9 +287,10 @@ namespace OpenCAD2D.EditorInput
                         : Between(short.MinValue, short.MaxValue);
                 }
 
+                // Where any text answers, a number out of the limits is such a text (AutoCAD 2021).
                 if (value < options.LowerLimit || value > options.UpperLimit)
                 {
-                    return range;
+                    return options.AllowArbitraryInput ? NotANumber : range;
                 }
 
                 string refusal = CadPrompt.NumberRefusal(options.NumberFlags, value);
@@ -310,10 +323,16 @@ namespace OpenCAD2D.EditorInput
             var asked = new Asked(this, options);
             Prompting(_promptingForDouble, options, () => new PromptDoubleOptionsEventArgs(options));
 
-            string Read(string typed, out double value) =>
-                CadUnits.TryLength(typed, 2, out value)
-                    ? CadPrompt.NumberRefusal(options.NumberFlags, value)
-                    : NotANumber;
+            string Read(string typed, out double value)
+            {
+                if (!CadUnits.TryLength(typed, 2, out value))
+                {
+                    return NotANumber;
+                }
+
+                value += 0.0;
+                return CadPrompt.NumberRefusal(options.NumberFlags, value);
+            }
 
             (PromptStatus status, string text, double number) = AskNumber(
                 options,

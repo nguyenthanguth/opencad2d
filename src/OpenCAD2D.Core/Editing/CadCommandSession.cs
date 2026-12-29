@@ -2430,6 +2430,15 @@ namespace OpenCAD2D
         /// <param name="line">The line.</param>
         public void Write(string line)
         {
+            // Text sent without echo: the prompt is written, not what answers it, nor the command's name.
+            if (_mutedSent && line != null)
+            {
+                line =
+                    line.StartsWith("Command: ", StringComparison.Ordinal) ? "Command:"
+                    : Prompt != null && line.StartsWith(Prompt.Text + " ", StringComparison.Ordinal) ? Prompt.Text
+                    : line;
+            }
+
             NotePossibleRefusal(line);
 
             if (_watchingStartRefusal && IsStartRefusal(line))
@@ -3762,6 +3771,9 @@ namespace OpenCAD2D
             }
         }
 
+        // Whether the point asked for is a tool's, whose question may take any text.
+        private bool AsksToolsPoint => Prompt.IsAskedByCode && Prompt.Kind == CadPromptKind.Point;
+
         /// <summary>
         /// Whether <paramref name="typed"/> is a direct-distance length at the active point prompt, returning the origin
         /// it is measured from (<see cref="CadPrompt.BasePoint"/> or <see cref="LastPoint"/> when
@@ -3773,14 +3785,14 @@ namespace OpenCAD2D
             // as AutoCAD 2021 does. A number AutoLISP's command gives is a distance too where there is a cursor, at the
             // first point as well; with none it is no point (q2: a console where nothing was zoomed), and where it may be a
             // value of the prompt's own (a scale, a height) it stays one. initget bit 128 on getpoint/getcorner also takes
-            // a plain number as arbitrary text.
+            // a plain number as arbitrary text, and so does a tool's point question that takes any.
             bool argument = _lispFeeding && (Cursor == null || Prompt.AcceptsText);
             GeoPoint2? measured = Prompt.BasePoint
                 ?? (Prompt.FromLastPoint || _lispFeeding ? LastPoint : (GeoPoint2?)null);
 
             if (
                 !argument
-                && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                && !(Prompt.AcceptsText && (ReferenceEquals(Prompt, _lispAskPrompt) || AsksToolsPoint))
                 && measured != null
                 && TryLength(typed, out distance)
             )
@@ -4059,6 +4071,11 @@ namespace OpenCAD2D
             if (MacroWaitsAt(Current))
             {
                 ResumeMacro();
+            }
+
+            if (_sentCommands.Count > 0)
+            {
+                TypeSentAtQuestion();
             }
         }
 

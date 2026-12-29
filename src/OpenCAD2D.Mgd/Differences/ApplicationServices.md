@@ -18,6 +18,6 @@
 | `ApplicationServices.DocumentCollection` | a tool that is loaded while no drawing is open finds `MdiActiveDocument` null in `Initialize` | M01 |
 | `ApplicationServices.Document` | a command's method that waits for an answer runs on the window's thread where the user typed or clicked it. Run by AutoLISP's `command`, a script, a program (Remote, MCP), a macro with words left, or started while another drawing's command waits, it runs on a thread of its own (STA): a window it shows then is not the main window's, a modeless one goes when the command ends, and the code must not call the app's WPF objects or `Dispatcher.Invoke` to the window's thread | M01 |
 | `ApplicationServices.Core.Application.Invoke` | calls the `c:` commands of `defun`; `vl-acad-defun` is not supported by this AutoLISP, and `[LispFunction]` comes with M19. A function that asks is cancelled | M16 |
-| `ApplicationServices.Document.SendStringToExecute` | `echoCommand` false writes what true does; a sent text does not answer a question the tool's own command asks next (AutoCAD 2021 does) | M16 |
+| `ApplicationServices.Document.SendStringToExecute` | a text that does not end with a space or an end of line is entered by its end (AutoCAD 2021 leaves it waiting at the command line) | M16 |
 | `ApplicationServices.Core.Application.ShowAlertDialog` | with no window the lines are written on the command line | M01 |
 | `ApplicationServices.DocumentCollection.MdiActiveDocument` | read only; a tool loaded while no drawing is open finds it null in `Initialize` | M18 |

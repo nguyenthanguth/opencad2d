@@ -19,9 +19,9 @@ namespace OpenCAD2D.EditorInput
         /// <summary>
         /// Runs commands: <c>Command("_.LINE", "0,0", new Point3d(10, 0, 0), "")</c>. A text is typed, a number, a point, an
         /// object's id, a selection set and a <see cref="TypedValue"/> answer as they do at AutoLISP's <c>command</c>, null is
-        /// Enter, <see cref="PauseToken"/> lets the user answer. A command left asking when the arguments are used up is
-        /// cancelled, what it made kept. All of it and the tool's command are one U. From a command typed inside another
-        /// (transparently) nothing is done.
+        /// Enter, <see cref="PauseToken"/> lets the user answer, Esc there cancels the command. A command left asking when the
+        /// arguments are used up is cancelled, what it made kept; a tool's command goes on asking the user. All of it and the
+        /// tool's command are one U. From a command typed inside another (transparently) nothing is done.
         /// </summary>
         /// <param name="parameter">The names and the answers.</param>
         /// <exception cref="ArgumentException">Thrown for a value of a type no command takes; nothing is run.</exception>
@@ -123,6 +123,12 @@ namespace OpenCAD2D.EditorInput
                 throw new Runtime.Exception(ErrorStatus.InvalidInput);
             }
 
+            // The command was ended under the code: it runs nothing more.
+            if (tool.IsOver)
+            {
+                throw new Runtime.Exception(ErrorStatus.UserBreak);
+            }
+
             if (values.Count == 0 || Document.OnOwner(() => Session.IsInsideTransparent))
             {
                 return;
@@ -151,7 +157,7 @@ namespace OpenCAD2D.EditorInput
 
                     if (value is string pause && pause == PauseToken)
                     {
-                        LetAnswer(mine);
+                        LetAnswer(mine, tool);
                         continue;
                     }
 
@@ -164,6 +170,12 @@ namespace OpenCAD2D.EditorInput
                         // An Enter after the command has ended does nothing; alone it is no command (AutoCAD 2021).
                         throw new Runtime.Exception(ErrorStatus.InvalidInput);
                     }
+                }
+
+                // A tool's command whose questions the arguments did not answer asks the user, as AutoCAD 2021 does.
+                while (Document.OnOwner(() => Session.IsCodeCommandAsking(mine)))
+                {
+                    LetAnswer(mine, tool);
                 }
             }
             finally
@@ -187,7 +199,7 @@ namespace OpenCAD2D.EditorInput
         }
 
         // PAUSE: the tool's command asks what the command run asks, and hands it the answer.
-        private void LetAnswer(CadCommandContext mine)
+        private void LetAnswer(CadCommandContext mine, ToolRun tool)
         {
             (CadPrompt prompt, object parked) = Document.OnOwner(() =>
                 Session.IsCodeCommandRunning(mine)
@@ -202,10 +214,24 @@ namespace OpenCAD2D.EditorInput
 
             CadInput answer = Ask(prompt);
 
+            // The tool's command was ended while it waited here: the command run goes with it, answered by nothing.
+            if (tool.IsOver)
+            {
+                Document.OnOwner(() =>
+                    RunAsNoCode(() =>
+                    {
+                        Session.DropCodeCommand(parked);
+                        return true;
+                    })
+                );
+                throw new Runtime.Exception(ErrorStatus.UserBreak);
+            }
+
+            // Esc is not an answer: the command run is taken up again only to be cancelled.
             Document.OnOwner(() =>
                 RunAsNoCode(() =>
                 {
-                    Session.ResumeCodeCommand(parked, answer.IsEscape ? CadInput.Nothing : answer);
+                    Session.ResumeCodeCommand(parked, answer.IsEscape ? null : answer);
                     return true;
                 })
             );

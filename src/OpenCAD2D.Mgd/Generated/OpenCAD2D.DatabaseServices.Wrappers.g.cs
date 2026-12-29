@@ -1913,15 +1913,6 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the drawing's <c>PUCSORTHOGRAPHIC</c>.</summary>
         public OrthographicView PucsOrthographic => (OrthographicView)Drawing.PucsOrthographic;
 
-        /// <summary>Gets the drawing's <c>PUCSORG</c>.</summary>
-        public Point3d Pucsorg => Wrapping.From(Drawing.Pucsorg);
-
-        /// <summary>Gets the drawing's <c>PUCSXDIR</c>.</summary>
-        public Vector3d Pucsxdir => Wrapping.From(Drawing.Pucsxdir);
-
-        /// <summary>Gets the drawing's <c>PUCSYDIR</c>.</summary>
-        public Vector3d Pucsydir => Wrapping.From(Drawing.Pucsydir);
-
         /// <summary>Gets or sets the drawing's <c>QTEXTMODE</c>.</summary>
         public bool Qtextmode
         {
@@ -2272,15 +2263,6 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Gets the drawing's <c>UCSORTHOGRAPHIC</c>.</summary>
         public OrthographicView UcsOrthographic => (OrthographicView)Drawing.UcsOrthographic;
-
-        /// <summary>Gets the drawing's <c>UCSORG</c>.</summary>
-        public Point3d Ucsorg => Wrapping.From(Drawing.Ucsorg);
-
-        /// <summary>Gets the drawing's <c>UCSXDIR</c>.</summary>
-        public Vector3d Ucsxdir => Wrapping.From(Drawing.Ucsxdir);
-
-        /// <summary>Gets the drawing's <c>UCSYDIR</c>.</summary>
-        public Vector3d Ucsydir => Wrapping.From(Drawing.Ucsydir);
 
         /// <summary>Gets or sets the drawing's <c>UNITMODE</c>.</summary>
         public int Unitmode

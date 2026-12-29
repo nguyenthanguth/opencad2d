@@ -111,7 +111,7 @@ namespace OpenCAD2D.EditorInput
                 // A default keyword is written only with the list, and taken by Enter either way (AutoCAD 2021).
                 Keyword fallback = options.Keywords.DefaultKeyword;
                 Fallback = fallback?.GlobalName;
-                DefaultWord = listed ? fallback?.LocalName : null;
+                DefaultWord = listed ? fallback?.DisplayName : null;
 
                 // Typed but not written: what is left out of the list, and the global names after "_".
                 _hidden = options
@@ -159,7 +159,7 @@ namespace OpenCAD2D.EditorInput
                     .Keywords.Typed.Select(k => k.LocalName)
                     .Concat(_options.Keywords.Typed.Select(k => "_" + k.GlobalName))
                     .ToArray();
-                return prompt.Abbreviating(typed, Array.Empty<string>()).WithInitgetKeywords();
+                return prompt.Abbreviating(typed, Array.Empty<string>()).WithInitgetKeywords().TakingTheFirstThatFits();
             }
 
             // The global name of the keyword the command line matched.
@@ -168,6 +168,12 @@ namespace OpenCAD2D.EditorInput
                     .Keywords.Typed.FirstOrDefault(k =>
                         string.Equals(k.LocalName, matched, StringComparison.OrdinalIgnoreCase)
                         || string.Equals("_" + k.GlobalName, matched, StringComparison.OrdinalIgnoreCase)
+                    )
+                    ?.GlobalName
+                // Enter at a list's default gives the word written for it.
+                ?? _options
+                    .Keywords.Typed.FirstOrDefault(k =>
+                        string.Equals(k.DisplayName, matched, StringComparison.OrdinalIgnoreCase)
                     )
                     ?.GlobalName
                 ?? matched;
