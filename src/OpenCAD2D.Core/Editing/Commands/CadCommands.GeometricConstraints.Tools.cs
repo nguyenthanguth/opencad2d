@@ -6,8 +6,7 @@ using GeometryHelper;
 namespace OpenCAD2D
 {
     // A geometric constraint put on by a tool of OpenCAD2D.Mgd, with the checks and the solve of the commands. AutoCAD 2021
-    // writes such a constraint and moves nothing until the network is evaluated, and then moves the object the tool gave
-    // second, or for some kinds the one it gave first.
+    // writes such a constraint and moves nothing until the network is evaluated; which object then moves is told by Stays.
     internal static partial class CadCommands
     {
         /// <summary>What a tool asks of a constraint and what it is told.</summary>
@@ -55,12 +54,11 @@ namespace OpenCAD2D
         // Gives the shapes of the work the numbers of a solution, the drawing left as it is.
         private static void Take(CadConstraints.Work work, CadSolveResult result)
         {
+            // The specks too, below what is written back: several solves are written once, and a line left 6E-8 short of
+            // where the next solve moved a point to is one AutoCAD 2021's AUDIT counts.
             foreach (KeyValuePair<string, double[]> solved in result.Values)
             {
-                if (CadConstraintShapes.Differ(work.Shapes[solved.Key].Values, solved.Value))
-                {
-                    work.Shapes[solved.Key] = work.Shapes[solved.Key].WithValues(solved.Value);
-                }
+                work.Shapes[solved.Key] = work.Shapes[solved.Key].WithValues(solved.Value);
             }
         }
 
@@ -72,11 +70,13 @@ namespace OpenCAD2D
         /// <param name="session">A session of the drawing; nothing is written to its history.</param>
         /// <param name="work">The constraints of the space, the waiting ones among them.</param>
         /// <param name="waiting">The waiting constraints, of the set.</param>
+        /// <param name="secondAddedFirst">As <see cref="ConstrainForTool"/> takes it, asked of each.</param>
         /// <returns>What came of the edit.</returns>
         internal static CadEditResult EvaluateForTool(
             CadCommandSession session,
             CadConstraints.Work work,
-            IReadOnlyList<CadGeoConstraint> waiting
+            IReadOnlyList<CadGeoConstraint> waiting,
+            Func<CadGeoConstraint, bool> secondAddedFirst
         )
         {
             var before = new Dictionary<string, CadShape>(work.Shapes, StringComparer.OrdinalIgnoreCase);
@@ -91,7 +91,9 @@ namespace OpenCAD2D
             {
                 var again = new CadGeoConstraint(constraint.Kind, constraint.Refs);
 
-                if (ConstrainForTool(session, work, again, later: false, held: true) != null)
+                bool second = secondAddedFirst(constraint);
+
+                if (ConstrainForTool(session, work, again, later: false, held: true, secondAddedFirst: second) != null)
                 {
                     refused.Add(constraint);
                 }
@@ -144,30 +146,24 @@ namespace OpenCAD2D
         /// <param name="constraint">The constraint, its references in the order the tool gave them.</param>
         /// <param name="later">Whether the solve is left to the evaluation.</param>
         /// <param name="held">Whether nothing is written at all: the shapes of the work take the solution.</param>
+        /// <param name="secondAddedFirst">Whether the tool added the object of the second reference before the first's.</param>
         /// <returns>Why not, or null; empty where AutoCAD adds nothing and says nothing.</returns>
         internal static string ConstrainForTool(
             CadCommandSession session,
             CadConstraints.Work work,
             CadGeoConstraint constraint,
             bool later,
-            bool held = false
+            bool held = false,
+            bool secondAddedFirst = false
         )
         {
             var tool = new ToolConstraint { Later = later, Held = held };
             var context = new CadCommandContext(session, ToolCommand, Array.Empty<string>()) { Tool = tool };
             List<CadRef> refs = constraint.Refs;
+            int stays = refs.Count == 2 ? Stays(work, constraint, secondAddedFirst) : 0;
 
-            // Of these AutoCAD 2021 moves the object given first and keeps the second.
-            tool.Swapped =
-                refs.Count == 2
-                && (
-                    constraint.Kind == CadGeoKind.Parallel
-                    || constraint.Kind == CadGeoKind.Perpendicular
-                    || constraint.Kind == CadGeoKind.Tangent
-                    || constraint.Kind == CadGeoKind.Concentric
-                    || constraint.Kind == CadGeoKind.EqualLength
-                    || constraint.Kind == CadGeoKind.EqualRadius
-                );
+            // The solve holds what is named first; a point on a curve keeps its order, and the one that stays is told apart.
+            tool.Swapped = stays == 1 && constraint.Kind != CadGeoKind.PointOnCurve;
 
             if (tool.Swapped)
             {
@@ -176,21 +172,31 @@ namespace OpenCAD2D
 
             Dictionary<string, HashSet<int>> pivots = null;
 
-            if (constraint.Kind == CadGeoKind.Parallel || constraint.Kind == CadGeoKind.Perpendicular)
+            // Of what moves, one end of a line stays: its end, or where a point of it is tied the other one.
+            if (refs.Count == 1)
             {
-                pivots = PivotMap(
-                    work,
-                    refs.Select(r => new KeyValuePair<CadRef, CadPart>(r, CadPart.Start)).ToArray()
-                );
+                if (
+                    (constraint.Kind == CadGeoKind.Horizontal || constraint.Kind == CadGeoKind.Vertical)
+                    && work.Shapes[refs[0].Handle].Kind == CadShapeKind.Line
+                )
+                {
+                    pivots = PivotMap(work, new KeyValuePair<CadRef, CadPart>(refs[0], CadPart.End));
+                }
             }
-            else if (
-                (constraint.Kind == CadGeoKind.Horizontal || constraint.Kind == CadGeoKind.Vertical)
-                && refs.Count == 1
-                && work.Shapes[refs[0].Handle].Kind == CadShapeKind.Line
-            )
+            else if (refs.Count == 2 && !refs[0].SameObject(refs[1]))
             {
-                // A line alone keeps its end.
-                pivots = PivotMap(work, new KeyValuePair<CadRef, CadPart>(refs[0], CadPart.End));
+                int moves = constraint.Kind == CadGeoKind.PointOnCurve ? 1 - stays : 1;
+                CadRef moved = refs[moves];
+
+                if (moved.Part == CadPart.Start || moved.Part == CadPart.End)
+                {
+                    CadPart other = moved.Part == CadPart.Start ? CadPart.End : CadPart.Start;
+                    pivots = PivotMap(work, new KeyValuePair<CadRef, CadPart>(moved, other));
+                }
+                else if (IsLine(work, moved) && constraint.Kind != CadGeoKind.Collinear)
+                {
+                    pivots = PivotMap(work, new KeyValuePair<CadRef, CadPart>(moved, CadPart.End));
+                }
             }
 
             bool made = ApplyGeometric(
@@ -199,9 +205,40 @@ namespace OpenCAD2D
                 constraint,
                 allowPartialRank: constraint.Kind == CadGeoKind.Fix,
                 pivotVars: pivots,
+                anchorOverride: constraint.Kind == CadGeoKind.PointOnCurve ? refs[stays].Handle : null,
                 pickedSecond: constraint.Kind == CadGeoKind.PointOnCurve ? refs[1] : null
             );
             return made ? null : tool.Refusal ?? string.Empty;
+        }
+
+        // Which of the two a tool's constraint ties stays where it is, as AutoCAD 2021 keeps them with one constraint or a
+        // few, in whatever order the constraint names them: a circle, an arc or an ellipse, or its centre, that a line or a
+        // point of one is tied to stays; of two lines or points the object the tool added to the group first.
+        private static int Stays(CadConstraints.Work work, CadGeoConstraint constraint, bool secondAddedFirst)
+        {
+            List<CadRef> refs = constraint.Refs;
+            bool Curved(CadRef r) =>
+                (!r.IsPoint || r.Part == CadPart.Center)
+                && RoundOrOwn(work, r).Kind is CadShapeKind.Circle or CadShapeKind.Arc or CadShapeKind.Ellipse;
+            bool Straight(CadRef r) => IsLine(work, r.IsPoint ? r.Of(CadPart.Whole) : r);
+
+            if (Curved(refs[0]) && Straight(refs[1]))
+            {
+                return 0;
+            }
+
+            if (Straight(refs[0]) && Curved(refs[1]))
+            {
+                return 1;
+            }
+
+            // Of two circles or arcs it is the other way round: the one added first moves to the later one.
+            if (IsRound(work, refs[0]) && IsRound(work, refs[1]))
+            {
+                return secondAddedFirst ? 0 : 1;
+            }
+
+            return secondAddedFirst ? 1 : 0;
         }
 
         /// <summary>A point a tool gives, named as the commands name it: a polyline's vertex by the segment it starts.</summary>

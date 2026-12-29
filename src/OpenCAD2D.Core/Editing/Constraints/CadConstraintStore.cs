@@ -289,6 +289,23 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Whether a group is written as changed and not yet evaluated: the status of its action is 1, as a tool's
+        /// constraint leaves it, and AutoCAD 2021's in a drawing saved before the evaluation.
+        /// </summary>
+        internal static bool Waits(DxfDBObject held)
+        {
+            if (held?.Item is not { IsRemoved: false } group)
+            {
+                return false;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = group.Groups;
+            // The status is the second number of the action.
+            int at = CadCenterMarks.Start(groups, "AcDbAssocAction") + 1;
+            return at >= 1 && at < groups.Count && groups[at].TypeCode == 90 && groups[at].Value.Trim() == "1";
+        }
+
         // The nodes of a group as they are written, what each means not yet read; false, and the set refused, where one
         // cannot be read.
         private static bool ParseNodes(

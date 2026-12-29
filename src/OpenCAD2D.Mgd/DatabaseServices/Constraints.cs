@@ -196,8 +196,10 @@ namespace OpenCAD2D.DatabaseServices
         /// Adds a constraint, which moves nothing until the network is evaluated. Horizontal and Vertical take a line or two
         /// points; Coincident two points, or a point and a curve; Parallel, Perpendicular and Collinear two lines; Tangent a
         /// curve and a circle or arc; Concentric two circles or arcs; EqualLength two lines; EqualRadius two circles or arcs;
-        /// Symmetric two points or two objects and a line; Fix one. Of Parallel, Perpendicular, Tangent, Concentric and the two
-        /// Equals the evaluation moves what is given first, of the others what is given second.
+        /// Symmetric two points or two objects and a line; Fix one. Which object the evaluation moves does not follow the
+        /// order of <paramref name="consGeoms"/>: of two lines or points the one added to the group later moves and the other
+        /// end of a moved line stays; of two circles or arcs the one added first; a line or a point of one tied to a circle, an
+        /// arc, an ellipse or its centre moves to it.
         /// </summary>
         /// <param name="type">The kind.</param>
         /// <param name="consGeoms">What it ties.</param>
@@ -349,6 +351,7 @@ namespace OpenCAD2D.DatabaseServices
                 GeometricalConstraint.ConstraintType.EqualRadius when Two(Round) => CadGeoKind.EqualRadius,
                 GeometricalConstraint.ConstraintType.Symmetric
                     when refs.Length == 3
+                        && refs.Distinct().Count() == 3
                         && Line(refs[2])
                         && (refs.Take(2).All(Point) || refs.Take(2).All(Line) || refs.Take(2).All(Round)) =>
                     CadGeoKind.Symmetric,

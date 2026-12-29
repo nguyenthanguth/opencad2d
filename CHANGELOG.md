@@ -12,10 +12,10 @@ arrays are degrees, as there. The parameters of the constraints are read and cha
 Geometric constraints are added as the well known samples add them, with `Assoc2dConstraintGroup`,
 `AssocPersSubentityIdPE` and `AddGeometricalConstraint` (horizontal, vertical, parallel, perpendicular, coincident,
 collinear, tangent, concentric, equal, symmetric, fix), read back and deleted. As in AutoCAD 2021 nothing moves until the
-network is evaluated: a line (0, 0) to (100, 10) made horizontal then starts at (-0.4988, 10). Dimensional constraints a
-drawing has are read; a tool does not make one yet.
-`AssocManager.EvaluateTopLevelNetwork` is there and has nothing left to do. Geometrical constraints
-(`Assoc2dConstraintGroup` and what goes with it) are not made yet.
+network is evaluated: a line (0, 0) to (100, 10) made horizontal then starts at (-0.4988, 10). With one constraint or a
+few in the group the object that moves is AutoCAD's: of two lines the one added to the group later, its end kept, whichever
+the constraint names first; a line tied to a circle moves to it. A drawing saved before the evaluation is solved at the next
+one. Dimensional constraints a drawing has are read; a tool does not make one yet, and a space has one constraint group.
 
 **CHANGED.** A parameter of the constraints keeps its handle when the constraints are solved or changed, as AutoCAD 2021
 keeps a variable; it was written anew under a new handle each time.

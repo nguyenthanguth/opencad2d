@@ -97,6 +97,265 @@ namespace OpenCAD2D.Mgd.UnitTest
 
         private static Circle C(double x, double y, double r) => new(new Point3d(x, y, 0), Vector3d.ZAxis, r);
 
+        // AutoCAD 2021 turns such a line about its end and keeps its length of 200; the point's line keeps its own end.
+        [Fact]
+        public void ATangentLine_AndALineBroughtOntoAPoint_KeepTheirLength()
+        {
+            ObjectId line = Append(Db, L(0, 0, 200, 0));
+            ObjectId circle = Append(Db, C(100, 60, 20));
+            Constrain(Kind.Tangent, new[] { line, circle }, First, Second);
+            // The point's line added first: the other is brought to the point.
+            ObjectId point = Append(Db, L(50, 550, 90, 600));
+            ObjectId on = Append(Db, L(0, 500, 100, 500));
+            Constrain(Kind.Coincident, new[] { point, on }, e => Vertex(e[0], 0), Second);
+            Evaluate();
+            Assert.Equal(("13.3952,71.9629 200,0", "100,60 r20"), (Now(line), Now(circle)));
+            Assert.Equal(("29.2893,570.7107 100,500", "50,550 90,600"), (Now(on), Now(point)));
+        }
+
+        // As AutoCAD 2021 with one constraint in the group: the circle added first is the one that moves.
+        [Fact]
+        public void APointOnACircle_AndTwoCircles_MoveAsAutoCadMovesThem()
+        {
+            ObjectId circle = Append(Db, C(0, 0, 30));
+            ObjectId point = Append(Db, L(50, 50, 90, 100));
+            Constrain(Kind.Coincident, new[] { circle, point }, e => Vertex(e[1], 0), First);
+            ObjectId one = Append(Db, C(0, 1300, 30));
+            ObjectId two = Append(Db, C(100, 1310, 20));
+            Constrain(Kind.Tangent, new[] { one, two }, Second, First);
+            Evaluate();
+            Assert.Equal(("0,0 r30", "21.2132,21.2132 90,100"), (Now(circle), Now(point)));
+            Assert.Equal("100,1310 r20", Now(two));
+            Assert.StartsWith("50.2481,1305.0248 r30", Now(one));
+        }
+
+        // AutoCAD 2021 solves a constraint that waits in a drawing it opens; here the next evaluation does.
+        [Theory]
+        [InlineData("a.dxf")]
+        [InlineData("a.dwg")]
+        public void AConstraintSavedBeforeItsEvaluation_IsMetAtTheNextOneOfTheDrawingOpened(string name)
+        {
+            ObjectId line = Append(Db, L(0, 0, 100, 10));
+            Constrain(Kind.Horizontal, new[] { line }, First);
+            string folder = Directory.CreateTempSubdirectory("m15").FullName;
+
+            try
+            {
+                string file = Path.Combine(folder, name);
+
+                if (name.EndsWith("dxf", StringComparison.Ordinal))
+                {
+                    Db.DxfOut(file, 16, DwgVersion.AC1032);
+                }
+                else
+                {
+                    Db.SaveAs(file, DwgVersion.AC1032);
+                }
+
+                using var read = new Database(false, true);
+
+                if (name.EndsWith("dxf", StringComparison.Ordinal))
+                {
+                    read.DxfIn(file, null);
+                }
+                else
+                {
+                    read.ReadDwgFile(file, FileOpenMode.OpenForReadAndAllShare, false, null);
+                }
+
+                Assert.True(AssocManager.EvaluateTopLevelNetwork(read, null, 0));
+                using Transaction tr = read.TransactionManager.StartTransaction();
+                var space = (BlockTableRecord)tr.GetObject(Model(tr, read), OpenMode.ForRead);
+                Assert.Equal(
+                    "-0.4988,10 100,10",
+                    Show(tr.GetObject(space.Cast<ObjectId>().Single(), OpenMode.ForRead))
+                );
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        // The evaluation taken back, by an abort or by U and done again: the constraint waits still and is solved anew.
+        [Fact]
+        public void AnEvaluationTakenBack_LeavesTheConstraintToTheNextOne()
+        {
+            ObjectId line = Append(Db, L(0, 0, 100, 10));
+            Constrain(Kind.Horizontal, new[] { line }, First);
+
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                Evaluate();
+                tr.Abort();
+            }
+
+            Assert.Equal("0,0 100,10", Now(line));
+            Evaluate();
+            Assert.Equal("-0.4988,10 100,10", Now(line));
+            Assert.True(Document.Undo());
+            Assert.True(Document.Undo());
+            Evaluate();
+            Assert.Equal("0,0 100,10", Now(line));
+            Assert.True(Document.Redo());
+            Evaluate();
+            Assert.Equal("-0.4988,10 100,10", Now(line));
+        }
+
+        // AutoCAD 2021 keeps a second group's constraints in that group; this would put them into the first.
+        [Fact]
+        public void ASecondGroupOfASpaceIsRefused()
+        {
+            using Transaction tr = Db.TransactionManager.StartTransaction();
+            Assoc2dConstraintGroup first = Group(tr, Db, Model(tr, Db));
+            var network = (AssocNetwork)
+                tr.GetObject(AssocNetwork.GetInstanceFromObject(Model(tr, Db), true, true, ""), OpenMode.ForWrite);
+            var second = new Assoc2dConstraintGroup(new Plane(Point3d.Origin, Vector3d.ZAxis));
+            ObjectId id = Db.AddDBObject(second);
+            tr.AddNewlyCreatedDBObject(second, true);
+            Refused(ErrorStatus.NotImplementedYet, () => network.AddAction(id, true));
+            Assert.Equal(first.ObjectId, Assert.Single(network.GetActions.Cast<ObjectId>()));
+        }
+
+        // As AutoCAD 2021 at the evaluation, shown or in the background: what a line erased or taken out of the plane was
+        // tied by goes.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void ALineErasedOrTakenOutOfThePlane_LosesItsConstraints(bool background, bool erased)
+        {
+            using Database other = background ? new Database(true, true) : null;
+            Database db = other ?? Db;
+            ObjectId a = Append(db, L(0, 0, 100, 10));
+            ObjectId b = Append(db, L(0, 50, 80, 80));
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                Assoc2dConstraintGroup group = Group(tr, db, Model(tr, db));
+                var one = (Line)tr.GetObject(a, OpenMode.ForRead);
+                var two = (Line)tr.GetObject(b, OpenMode.ForRead);
+                group.AddGeometricalConstraint(Kind.Parallel, new[] { Take(group, Edge(two)), Take(group, Edge(one)) });
+                group.AddGeometricalConstraint(Kind.Horizontal, new[] { Take(group, Edge(two)) });
+                tr.Commit();
+            }
+
+            AssocManager.EvaluateTopLevelNetwork(db, null, 0);
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var one = (Line)tr.GetObject(a, OpenMode.ForWrite);
+
+                if (erased)
+                {
+                    one.Erase();
+                }
+                else
+                {
+                    one.TransformBy(Matrix3d.Displacement(new Vector3d(0, 0, 5)));
+                }
+
+                tr.Commit();
+            }
+
+            AssocManager.EvaluateTopLevelNetwork(db, null, 0);
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var network = (AssocNetwork)
+                    tr.GetObject(AssocNetwork.GetInstanceFromObject(Model(tr, db), false, true, ""), OpenMode.ForRead);
+                GeometricalConstraint[] left = network
+                    .GetActions.Cast<ObjectId>()
+                    .SelectMany(id => ((Assoc2dConstraintGroup)tr.GetObject(id, OpenMode.ForRead)).Constraints)
+                    .Where(c => !c.IsImplied)
+                    .ToArray();
+                Assert.IsType<HorizontalConstraint>(Assert.Single(left));
+            }
+        }
+
+        // AutoCAD 2021 refuses a part given twice; written so, its AUDIT counts an error and the constraint is dropped.
+        [Theory]
+        [InlineData(0, 1, 1)]
+        [InlineData(0, 1, 0)]
+        [InlineData(0, 0, 1)]
+        public void SymmetricTakesThreeDifferentParts(int first, int second, int axis)
+        {
+            ObjectId[] lines = { Append(Db, L(0, 0, 40, 40)), Append(Db, L(100, 10, 150, 80)) };
+            using Transaction tr = Db.TransactionManager.StartTransaction();
+            Assoc2dConstraintGroup group = Group(tr, Db, Model(tr, Db));
+            ConstrainedGeometry[] parts = new[] { first, second, axis }
+                .Select(i => Take(group, Edge((Entity)tr.GetObject(lines[i], OpenMode.ForRead))))
+                .ToArray();
+            Refused(ErrorStatus.InvalidInput, () => group.AddGeometricalConstraint(Kind.Symmetric, parts));
+        }
+
+        // Three solves are written once: a line the second would leave some 6E-8 from where the third moved a point to is
+        // written too. AutoCAD 2021's AUDIT counts the constraint of a point left off by more than rounding.
+        [Fact]
+        public void ConstraintsEvaluatedTogether_AreEachMetToRounding()
+        {
+            using Database db = new Database(true, true);
+            var polyline = new Polyline();
+            double[] at = { 93.4, 504.1, 163.5, 563.4, 219.6, 512.9, 345.1, 479.8, 249.8, 521.8 };
+
+            for (int i = 0; i < 5; i++)
+            {
+                polyline.AddVertexAt(i, new Point2d(at[2 * i], at[2 * i + 1]), 0, 0, 0);
+            }
+
+            ObjectId path = Append(db, polyline);
+            ObjectId arc = Append(db, new Arc(new Point3d(9.4, 101.9, 0), 11.2, 0, 2.2));
+            ObjectId line = Append(db, L(76.4, 115.3, 487.6, 178.7));
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var one = (Line)tr.GetObject(line, OpenMode.ForRead);
+                var two = (Polyline)tr.GetObject(path, OpenMode.ForRead);
+                var three = (Arc)tr.GetObject(arc, OpenMode.ForRead);
+                Assoc2dConstraintGroup group = Group(tr, db, Model(tr, db));
+                // The polyline first, so that the line comes to its point.
+                Take(group, Edge(two, 3));
+                Take(group, Edge(one));
+                Take(group, Edge(three));
+                ConstrainedGeometry end = group.GetConstrainedGeometry(Vertex(two, 8), false);
+                group.AddGeometricalConstraint(Kind.Fix, new[] { group.GetConstrainedGeometry(Vertex(one, 0), false) });
+                group.AddGeometricalConstraint(
+                    Kind.Coincident,
+                    new[] { end, group.GetConstrainedGeometry(Edge(one), false) }
+                );
+                group.AddGeometricalConstraint(
+                    Kind.Coincident,
+                    new[] { end, group.GetConstrainedGeometry(Vertex(three, 0), false) }
+                );
+                tr.Commit();
+            }
+
+            AssocManager.EvaluateTopLevelNetwork(db, null, 0);
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                var one = (Line)tr.GetObject(line, OpenMode.ForRead);
+                Point3d end = ((Polyline)tr.GetObject(path, OpenMode.ForRead)).GetPoint3dAt(4);
+                Assert.Equal(0.0, one.GetClosestPointTo(end, true).DistanceTo(end), 10);
+            }
+        }
+
+        // AutoCAD 2021 brings the line to the centre of a circle, whichever was added first.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ALineTiedToACircle_MovesToIt(bool circleFirst)
+        {
+            ObjectId line = Append(Db, L(0, 0, 100, 0));
+            ObjectId circle = Append(Db, C(50, 50, 10));
+            ObjectId[] ids = circleFirst ? new[] { circle, line } : new[] { line, circle };
+            Func<Entity[], FullSubentityPath> centre = e => Vertex(e[circleFirst ? 0 : 1], 0);
+            Constrain(Kind.Coincident, ids, centre, circleFirst ? Second : First);
+            Evaluate();
+            Assert.Equal(("29.2893,70.7107 100,0", "50,50 r10"), (Now(line), Now(circle)));
+        }
+
         // Adds a constraint on what the makers give of the entities, in one transaction.
         private void Constrain(Kind kind, IReadOnlyList<ObjectId> ids, params Func<Entity[], FullSubentityPath>[] parts)
         {
@@ -146,20 +405,24 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal("10,99.5012 10,200", Now(line));
         }
 
-        // AutoCAD 2021 turns the first of the perpendiculars the longer way, to (-49.6139, 86.8243).
+        // AutoCAD 2021 keeps the line added first and turns the other about its end, in whichever order the constraint
+        // names them (m15's review4, q/Ord.cs: one constraint in the group).
         [Theory]
-        [InlineData(Kind.Parallel, "0,0 100,0", "0,50 80,80", "0,0 93.6329,35.1123", "0,50 80,80")]
-        [InlineData(Kind.Perpendicular, "0,0 100,0", "20,20 90,60", "0,0 49.6139,-86.8243", "20,20 90,60")]
-        [InlineData(Kind.Collinear, "0,0 100,0", "150,30 250,50", "0,0 100,0", "150,0 251.9804,0")]
-        [InlineData(Kind.EqualLength, "0,0 100,0", "0,50 60,80", "0,0 67.082,0", "0,50 60,80")]
-        public void TwoLines_MoveTheOneAutoCadMoves(Kind kind, string one, string two, string first, string second)
+        [InlineData(Kind.Parallel, "0,0 100,0", "0,50 80,80", "-5.44,80 80,80")]
+        [InlineData(Kind.Perpendicular, "0,0 100,0", "20,20 90,60", "90,-20.6226 90,60")]
+        [InlineData(Kind.Collinear, "0,0 100,0", "150,30 250,50", "150,0 251.9804,0")]
+        [InlineData(Kind.EqualLength, "0,0 100,0", "0,50 60,80", "-29.4427,35.2786 60,80")]
+        public void TwoLines_MoveTheOneAddedLater(Kind kind, string one, string two, string moved)
         {
-            ObjectId a = Append(Db, Read(one));
-            ObjectId b = Append(Db, Read(two));
-            Constrain(kind, new[] { a, b }, First, Second);
-            Assert.Equal((one, two), (Now(a), Now(b)));
-            Evaluate();
-            Assert.Equal((first, second), (Now(a), Now(b)));
+            foreach (bool namedFirst in new[] { true, false })
+            {
+                ObjectId a = Append(Db, Read(one));
+                ObjectId b = Append(Db, Read(two));
+                Constrain(kind, new[] { a, b }, namedFirst ? First : Second, namedFirst ? Second : First);
+                Assert.Equal((one, two), (Now(a), Now(b)));
+                Evaluate();
+                Assert.Equal((one, moved), (Now(a), Now(b)));
+            }
         }
 
         private static Line Read(string points)
@@ -179,20 +442,17 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
-        public void APointOnALine_MovesTheLine()
+        public void APointOnALine_MovesWhatWasAddedLater()
         {
             ObjectId a = Append(Db, L(0, 0, 100, 0));
             ObjectId b = Append(Db, L(50, 50, 90, 100));
             Constrain(Kind.Coincident, new[] { a, b }, e => Vertex(e[1], 0), First);
             Evaluate();
-            Assert.Equal("50,50 90,100", Now(b));
-
-            using Transaction tr = Db.TransactionManager.StartTransaction();
-            var line = (Line)tr.GetObject(a, OpenMode.ForRead);
-            Assert.Equal(0, line.GetClosestPointTo(new Point3d(50, 50, 0), true).DistanceTo(new Point3d(50, 50, 0)), 6);
+            // AutoCAD 2021 keeps the line added first and brings the point to it.
+            Assert.Equal(("0,0 100,0", "50,0 90,100"), (Now(a), Now(b)));
         }
 
-        // AutoCAD 2021 leaves the other end where it is, at (140, 100); the app's solve carries the line.
+        // The other end stays, as AutoCAD 2021's tool constraint leaves it; its GCHORIZONTAL command carries the line.
         [Fact]
         public void TwoPointsLevel_MoveTheSecond()
         {
@@ -200,7 +460,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             ObjectId b = Append(Db, L(100, 50, 140, 100));
             Constrain(Kind.Horizontal, new[] { a, b }, e => Vertex(e[0], 1), e => Vertex(e[1], 0));
             Evaluate();
-            Assert.Equal(("0,0 40,30", "100,30 140,80"), (Now(a), Now(b)));
+            Assert.Equal(("0,0 40,30", "100,30 140,100"), (Now(a), Now(b)));
         }
 
         [Fact]
@@ -430,8 +690,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             Evaluate();
             Assert.Equal("-0.4988,10 100,10", Now(a));
             string second = Now(b);
-            Assert.StartsWith("0,50 ", second);
-            Assert.EndsWith(",50", second);
+            Assert.EndsWith(" 80,80", second);
+            Assert.Contains(",80 ", second);
 
             string folder = Directory.CreateTempSubdirectory("m15").FullName;
 

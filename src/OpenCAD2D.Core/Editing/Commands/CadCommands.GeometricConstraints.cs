@@ -447,10 +447,17 @@ namespace OpenCAD2D
                         ?? CarriedOntoCurve(work, constraint, pickedSecond)
                         ?? CarriedToTouch(work, constraint);
 
-            // Where the objects are turned to what is asked, the solver starts from there too.
-            Dictionary<string, CadShape> turned = carried.HasValue
-                ? new Dictionary<string, CadShape>()
-                : CadConstraints.TurnAsAdded(work, constraint, pivotVars);
+            // Where the objects are turned to what is asked, the solver starts from there too. A tool's two points made level
+            // carry no line, as AutoCAD 2021's: the second point moves alone.
+            bool alone =
+                c.Tool != null
+                && (constraint.Kind == CadGeoKind.Horizontal || constraint.Kind == CadGeoKind.Vertical)
+                && constraint.Refs.Count == 2
+                && !constraint.Refs[0].SameObject(constraint.Refs[1]);
+            Dictionary<string, CadShape> turned =
+                carried.HasValue || alone
+                    ? new Dictionary<string, CadShape>()
+                    : CadConstraints.TurnAsAdded(work, constraint, pivotVars);
 
             // Where the second object is moved bodily the solver starts from there; what it changes is told from where it stands.
             try
@@ -568,7 +575,7 @@ namespace OpenCAD2D
 
             // Preserve original line segment length(s) when orienting/aligning lines (AutoCAD 2021 rotates rigidly
             // rather than projecting endpoints), falling back cleanly if another constraint forces a length change.
-            result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result);
+            result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result, c.Tool != null);
             CadConstraints.RestoreTurned(work, turned);
 
             if (work.Set.BlockParameters)
@@ -1621,7 +1628,8 @@ namespace OpenCAD2D
             ISet<string> held,
             string anchor,
             IReadOnlyDictionary<string, HashSet<int>> pivotVars,
-            CadSolveResult fallback
+            CadSolveResult fallback,
+            bool tool
         )
         {
             var lines = new List<KeyValuePair<CadRef, double>>();
@@ -1672,6 +1680,15 @@ namespace OpenCAD2D
                         AddLine(constraint.Refs[1]);
                     }
 
+                    break;
+
+                // The commands carry such a line bodily; a tool's is turned, and as long as it was, as AutoCAD 2021's.
+                case CadGeoKind.Tangent when tool:
+                    AddLine(constraint.Refs[0]);
+                    AddLine(constraint.Refs[1]);
+                    break;
+                case CadGeoKind.PointOnCurve when tool:
+                    AddLine(constraint.Refs[1]);
                     break;
             }
 

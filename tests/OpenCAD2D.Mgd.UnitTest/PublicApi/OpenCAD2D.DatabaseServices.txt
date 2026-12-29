@@ -613,12 +613,12 @@ public enum OpenCAD2D.DatabaseServices.ColumnType : int
     NoColumns = 0
     StaticColumns = 1
     DynamicColumns = 2
-public class OpenCAD2D.DatabaseServices.CompositeConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 [DefaultMember("Item")]
 public sealed class OpenCAD2D.DatabaseServices.ColumnsCollection : System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.Column>, System.Collections.IEnumerable
     public int Count { get; }
     public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.Column> GetEnumerator()
     public OpenCAD2D.DatabaseServices.Column this[int i] { get; }
+public class OpenCAD2D.DatabaseServices.CompositeConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public class OpenCAD2D.DatabaseServices.CompoundObjectId
 public enum OpenCAD2D.DatabaseServices.CompoundObjectId.StatusType : int
     Valid = 0
