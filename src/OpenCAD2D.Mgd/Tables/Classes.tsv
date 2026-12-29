@@ -27,7 +27,7 @@ DxfDimAssoc	-	AcDbDimAssoc	DIMASSOC	AcDbObject	23.12	AcDbDimAssoc	0
 DxfDimStyleTable	-	AcDbDimStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfDimStyleTableRecord	-	AcDbDimStyleTableRecord	DIMSTYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfDimension	-	AcDbDimension	-	AcDbEntity	-	-	0
-DxfDrawOrderTable	-	AcDbSortentsTable	SORTENTSTABLE	AcDbObject	20.0	ObjectDBX Classes	0
+DxfDrawOrderTable	DrawOrderTable	AcDbSortentsTable	SORTENTSTABLE	AcDbObject	20.0	ObjectDBX Classes	0
 DxfEllipse	Ellipse	AcDbEllipse	ELLIPSE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfEntity	(Entity)	AcDbEntity	-	AcDbObject	-	-	0
 DxfFace	Face	AcDbFace	3DFACE	AcDbEntity	19.0	ObjectDBX Classes	0

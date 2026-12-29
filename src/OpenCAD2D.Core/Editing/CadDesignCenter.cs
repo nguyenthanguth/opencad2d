@@ -289,7 +289,7 @@ namespace OpenCAD2D
             new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Add " + what, null, name) };
 
         /// <summary>A layer made in the target of the source layer's settings, its linetype copied where the target has none.</summary>
-        private static void CopyLayer(DxfDatabase target, DxfDatabase source, string name)
+        internal static void CopyLayer(DxfDatabase target, DxfDatabase source, string name)
         {
             DxfLayerTableRecord from = source.LayerTable[name];
             string linetype = from.LinetypeName ?? "Continuous";

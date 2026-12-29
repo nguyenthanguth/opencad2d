@@ -41,6 +41,34 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the object stands for one of an application that is not loaded.</summary>
         public bool IsAProxy => Dxf is DxfEntity entity && entity.DxfName == "ACAD_PROXY_ENTITY";
 
+        /// <summary>Gets whether the object has a representation at a context.</summary>
+        /// <param name="context">The context: an annotation scale.</param>
+        /// <returns>True where it has.</returns>
+        public bool HasContext(ObjectContext context)
+        {
+            // AutoCAD 2021 throws the runtime's own for a context that is not given.
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            bool has = false;
+            Refusals.Run(() => has = Dxf.HasContext(given));
+            return has;
+        }
+
+        /// <summary>Gives the object, open for write, a representation at a context.</summary>
+        /// <param name="context">The context: an annotation scale of the drawing.</param>
+        public void AddContext(ObjectContext context)
+        {
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            Change<DxfDBObject>(o => o.AddContext(given));
+        }
+
+        /// <summary>Takes a context's representation from the object, open for write.</summary>
+        /// <param name="context">The context.</param>
+        public void RemoveContext(ObjectContext context)
+        {
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            Change<DxfDBObject>(o => o.RemoveContext(given));
+        }
+
         /// <summary>Gets or sets whether the object is drawn at the size of each annotation scale.</summary>
         public AnnotativeStates Annotative
         {

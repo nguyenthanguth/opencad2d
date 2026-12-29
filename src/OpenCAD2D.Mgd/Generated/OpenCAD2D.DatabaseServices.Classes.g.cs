@@ -99,7 +99,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbDimension")
             ),
             [typeof(DxfDrawOrderTable)] = new ObjectClass(
-                null,
+                (database, handle) => new DrawOrderTable(database, handle),
                 RXClasses.Named("AcDbSortentsTable")
             ),
             [typeof(DxfEllipse)] = new ObjectClass(

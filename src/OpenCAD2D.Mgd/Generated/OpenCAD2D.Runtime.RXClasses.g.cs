@@ -217,7 +217,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DrawOrderTable)
             );
             Add(
                 "AcDbSun",
