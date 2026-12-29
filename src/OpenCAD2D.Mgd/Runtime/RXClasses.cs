@@ -78,7 +78,22 @@ namespace OpenCAD2D.Runtime
 
             if (!ReferenceEquals(made, AcDbEntity))
             {
-                return ReferenceEquals(made, AcDbObject) && CadRecordType.Of(found) == "SCALE" ? AcDbScale : made;
+                if (!ReferenceEquals(made, AcDbObject))
+                {
+                    return made;
+                }
+
+                // Objects the library has no type for that are told by their names.
+                string record = CadRecordType.Of(found);
+                return record switch
+                {
+                    "SCALE" => AcDbScale,
+                    "ACDBASSOCACTION" => Named("AcDbAssocAction"),
+                    "ACDBASSOCNETWORK" => Named("AcDbAssocNetwork"),
+                    "ACDBASSOCVARIABLE" => Named("AcDbAssocVariable"),
+                    "ACDBASSOC2DCONSTRAINTGROUP" => Named("AcDbAssoc2dConstraintGroup"),
+                    _ => made,
+                };
             }
 
             string dxfName = ((DxfEntity)found).DxfName;

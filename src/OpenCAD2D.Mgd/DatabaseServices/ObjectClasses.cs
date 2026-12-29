@@ -50,6 +50,11 @@ namespace OpenCAD2D.DatabaseServices
                 return new Region(database, handle);
             }
 
+            if (found is DxfUnknownEntity { DxfName: "MLINE" })
+            {
+                return new Mline(database, handle);
+            }
+
             for (Type type = found.GetType(); type != typeof(object); type = type.BaseType)
             {
                 if (ByType.TryGetValue(type, out ObjectClass line) && line.Make != null)
@@ -58,7 +63,18 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
-            return found is DxfEntity ? new OtherEntity(database, handle) : new OtherObject(database, handle);
+            if (found is DxfEntity)
+            {
+                return new OtherEntity(database, handle);
+            }
+
+            return CadRecordType.Of(found) switch
+            {
+                "ACDBASSOCNETWORK" => new AssocNetwork(database, handle),
+                "ACDBASSOCVARIABLE" => new AssocVariable(database, handle),
+                "ACDBASSOC2DCONSTRAINTGROUP" => new Assoc2dConstraintGroup(database, handle),
+                _ => new OtherObject(database, handle),
+            };
         }
     }
 }

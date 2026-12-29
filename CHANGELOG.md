@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
+rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
+makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
+arrays are degrees, as there. The parameters of the constraints are read and changed with `AssocNetwork` and
+`AssocVariable` (name, expression, value): `d1` set to `width*2` with `width` 25 makes its line 50 long at once.
+Geometric constraints are added as the well known samples add them, with `Assoc2dConstraintGroup`,
+`AssocPersSubentityIdPE` and `AddGeometricalConstraint` (horizontal, vertical, parallel, perpendicular, coincident,
+collinear, tangent, concentric, equal, symmetric, fix), read back and deleted. As in AutoCAD 2021 nothing moves until the
+network is evaluated: a line (0, 0) to (100, 10) made horizontal then starts at (-0.4988, 10). With one constraint or a
+few in the group the object that moves is AutoCAD's: of two lines the one added to the group later, its end kept, whichever
+the constraint names first; a line tied to a circle moves to it. A drawing saved before the evaluation is solved at the next
+one. Dimensional constraints a drawing has are read; a tool does not make one yet, and a space has one constraint group.
+
+**CHANGED.** A parameter of the constraints keeps its handle when the constraints are solved or changed, as AutoCAD 2021
+keeps a variable; it was written anew under a new handle each time.
+
 **NEW.** The rest of a tool's ribbon, as AutoCAD 2021 answers it: split buttons, menu buttons and menus, radio button
 groups, combo boxes and galleries (in the panel, behind a box or behind a button), contextual tabs
 (`ShowContextualTab`, `HideContextualTab`), drawn in the green of the app's own, and buttons of the quick access toolbar in

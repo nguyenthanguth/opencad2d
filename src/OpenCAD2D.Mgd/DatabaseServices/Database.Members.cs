@@ -935,6 +935,14 @@ namespace OpenCAD2D.DatabaseServices
                         }
                     }
 
+                    // A copy of an associative array is an array of its own, as AutoCAD 2021 makes it.
+                    CadArrays.ReassociateCopies(
+                        Drawing,
+                        owner,
+                        originals.Select(o => (DxfEntity)o.Entity).ToList(),
+                        copies
+                    );
+
                     // As AutoCAD 2021: what a copy names among the objects copied, it names the copy of.
                     Refusals.Run(() => copies.ForEach(copy => PointAtCopies(copy, renamed)));
                     together?.Commit();

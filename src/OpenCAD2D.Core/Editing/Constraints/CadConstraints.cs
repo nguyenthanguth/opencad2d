@@ -2594,6 +2594,15 @@ namespace OpenCAD2D
             return moved;
         }
 
+        /// <summary>Takes the constraints on objects that are gone out of the work, and the dimensions of the dimensional ones.</summary>
+        internal static void Drop(Work work, IEnumerable<string> gone)
+        {
+            foreach (string handle in gone)
+            {
+                RemoveOn(work, handle, null);
+            }
+        }
+
         /// <summary>Takes the constraints on an object out of the work, and the dimensions of the dimensional ones; true where there were any.</summary>
         private static bool RemoveOn(Work work, string handle, List<CadEditRecord> followed)
         {
