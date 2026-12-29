@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A property filter of layers is tested as AutoCAD 2021 tests it: `!=` compares the text with no wild cards
+(`NAME!="A*"` passes every layer, where it passed those not beginning with A), `NAME==""` passes none, a text with no
+`==` or `!=` passes every layer, All Used Layers lists layer 0 and Defpoints only where something is on them or they are
+current, and Unreconciled New Layers never lists the two. New Property Filter writes the plot style as
+`PLOTSTYLENAME`, which AutoCAD reads.
+
+**FIXED.** The layer filters of a drawing saved by AutoCAD 2004, kept only in `ACAD_LAYERFILTERS` with no extended data,
+are listed by the Layer manager.
+
 **NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
 `PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
 app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the

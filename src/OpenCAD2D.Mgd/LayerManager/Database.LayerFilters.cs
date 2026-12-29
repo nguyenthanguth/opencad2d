@@ -124,8 +124,11 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             Write(new CadEditRecord(CadEditRecordKind.TableChanged, null) { DrawsNothing = true }, () =>
-                Refusals.Run(() => CadLayerFilters.WriteKept(Drawing, records))
-            );
+            {
+                IReadOnlyList<string> marked = _document?.MarkedLayerFilter();
+                Refusals.Run(() => CadLayerFilters.WriteKept(Drawing, records));
+                _document?.FollowMarkedLayerFilter(marked);
+            });
         }
 
         // The filters nested in one as the drawing keeps them: those AutoCAD makes are left out.

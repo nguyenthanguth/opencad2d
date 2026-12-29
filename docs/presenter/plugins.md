@@ -856,12 +856,14 @@ Where it differs from AutoCAD is listed name by name in `src/OpenCAD2D.Mgd/Diffe
 nested in it, and those AutoCAD makes (All Used Layers, Unreconciled New Layers, Viewport Overrides, and with external
 references Xref, All non-Xref Layers and Xref Overrides). As in AutoCAD it is a copy: add a `LayerFilter` with
 `FilterExpression` `NAME=="S-*"`, or a `LayerGroup` with `LayerIds`, to `Root.NestedFilters` and set the tree back. The
-palette shows it at once, it is one step U takes back, and AutoCAD 2021 reads the same tree from the DWG or DXF.
+palette shows it at once (a filter made `Current` is the one it then lists), it is one step U takes back, and AutoCAD 2021
+reads the same tree from the DWG or DXF.
 
 A tool clips a block reference as XCLIP does by putting a `SpatialFilter` under `SPATIAL` in a dictionary `ACAD_FILTER` of the
 reference's extension dictionary. The points of its `SpatialFilterDefinition` are in the block's coordinates (a point of the
 drawing is taken there with `BlockTransform.Inverse()`), two for a rectangle or three and more for a polygon. The screen,
-plots, picking and snaps show what the boundary holds at once, and XCLIP sees it. Unlike AutoCAD 2021, which passes over
+plots, picking and snaps show what the boundary holds at once, and XCLIP sees it. `DeepCloneObjects` gives a copy its
+clip, and `Inverted` on an external reference shows all of the drawing referenced that lies outside the boundary. Unlike AutoCAD 2021, which passes over
 `Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
 two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
 

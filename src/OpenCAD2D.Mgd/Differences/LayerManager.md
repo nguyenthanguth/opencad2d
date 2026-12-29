@@ -11,7 +11,7 @@
 
 | Name | What | Bundle |
 |---|---|---|
-| `LayerManager.LayerFilter.Filter` | reads the expression as the Layer manager does, not in all as AutoCAD 2021: `!=` takes wild cards (AutoCAD compares the text as it is, so that `NAME!="A*"` passes every layer); a text that is no expression passes no layer (AutoCAD passes every layer for `garbage`, and reads `xx NAME=="A*"` as `NAME=="A*"`); patterns of DESCRIPTION, TRANSPARENCY and PLOTSTYLE match (AutoCAD passed no layer); `NAME==""` passes every layer (AutoCAD none); layer 0 is among the unreconciled | M31 |
+| `LayerManager.LayerFilter.Filter` | as the Layer manager reads an expression, which keeps what helps a user where AutoCAD 2021 passes no layer: patterns of DESCRIPTION and PLOTSTYLE match the layer's (AutoCAD reads both as empty), LINEWEIGHT=="Default" passes the layers of the default lineweight; TRANSPARENCY is the per cent rounded (AutoCAD cuts it: alpha 128, which only code sets, is 50 here and 49 there); a text of two rules with no AND or OR between them passes no layer (AutoCAD every one) | M31 |
 | `LayerManager.LayerFilter.NestedFilters` | a filter nested in itself or in one it holds is an ArgumentException (AutoCAD takes it, a tree with no end); the same object comes back each time it is asked for | M31 |
 | `LayerManager.LayerFilter.GetFilterExpressionTree` | a text that is no expression of the Layer manager's gives an empty array | M31 |
 | `LayerManager.LayerFilter.GenerateNested` | does nothing: AutoCAD 2021 showed no filter made by it either, with and without an external reference | M31 |

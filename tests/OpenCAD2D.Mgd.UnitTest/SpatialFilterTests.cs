@@ -439,6 +439,91 @@ namespace OpenCAD2D.Mgd.UnitTest
             );
         }
 
+        // The block of an external reference holds nothing here: what an inverted clip shows goes as far as the drawing named.
+        [Fact]
+        public void AnExternalReferenceClippedInsideOut_ShowsAllThatLiesOutside()
+        {
+            string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "m31-" + Guid.NewGuid() + ".dxf");
+            var other = new DxfDatabase("AC1032");
+
+            foreach (double y in new[] { 0.0, 50.0, 100.0 })
+            {
+                other.ModelSpace.AppendEntity(
+                    new DxfLine(
+                        new GeometryHelper.Geometry.GeoPoint3(0, y, 0),
+                        new GeometryHelper.Geometry.GeoPoint3(100, y, 0)
+                    )
+                );
+            }
+
+            other.Save(file);
+
+            try
+            {
+                ObjectId insert = Insert(Db, Db.AttachXref(file, "OTHER"), Point3d.Origin);
+                ObjectId id = Attach(Db, insert, Clip(Points(20, 20, 60, 60)));
+
+                using (Transaction tr = Db.TransactionManager.StartTransaction())
+                {
+                    ((SpatialFilter)tr.GetObject(id, OpenMode.ForWrite)).Inverted = true;
+                    tr.Commit();
+                }
+
+                PickIndex index = Document.GetPickIndex(Document.ModelSpace);
+                Assert.Empty(index.Pick(40, 50, 1));
+                Assert.NotEmpty(index.Pick(10, 50, 1));
+                Assert.NotEmpty(index.Pick(90, 50, 1));
+                Assert.NotEmpty(index.Pick(90, 100, 1));
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+        }
+
+        // AutoCAD 2021's DeepCloneObjects gives the copy of a clipped INSERT its filter.
+        [Fact]
+        public void ADeepClonedReference_KeepsItsClip()
+        {
+            ObjectId insert = Insert(Db, Block(Db, "B", Point3d.Origin), Point3d.Origin);
+            Attach(Db, insert, Clip(Points(20, 20, 60, 60)));
+            var map = new IdMapping();
+
+            Db.DeepCloneObjects(
+                new ObjectIdCollection(new[] { insert }),
+                SymbolUtilityServices.GetBlockModelSpaceId(Db),
+                map,
+                false
+            );
+
+            ObjectId copy = map[insert].Value;
+            Assert.NotNull(Drawn(Db, copy).SpatialFilter);
+            Assert.Single(Clips(copy));
+        }
+
+        // AutoCAD 2021 keeps (0, 0, 2) as (0, 0, 1); another normal it keeps as given, and reads the height back times its length squared.
+        [Fact]
+        public void ANormalAlongZ_IsKeptOfLengthOne_SoThatTheHeightReadsAsGiven()
+        {
+            ObjectId insert = Insert(Db, Block(Db, "B", Point3d.Origin), Point3d.Origin);
+            var filter = new SpatialFilter();
+            filter.Definition = new SpatialFilterDefinition(
+                Points(0, 0, 10, 20),
+                new Vector3d(0, 0, 2),
+                7,
+                None,
+                None,
+                true
+            );
+            ObjectId id = Attach(Db, insert, filter);
+
+            using Transaction tr = Db.TransactionManager.StartTransaction();
+            var read = (SpatialFilter)tr.GetObject(id, OpenMode.ForWrite);
+            read.Definition = read.Definition;
+            Assert.Equal(7, read.Definition.Elevation, 9);
+            Assert.Equal(1, read.Definition.Normal.Z, 12);
+        }
+
         [Fact]
         public void AChangeOfAClipInACommand_IsTakenBackByUndo()
         {

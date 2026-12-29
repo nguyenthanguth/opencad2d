@@ -12,7 +12,10 @@ namespace OpenCAD2D
         /// <summary>Makes a rule.</summary>
         /// <param name="variable">The property: NAME, COLOR, LINETYPE, LINEWEIGHT, TRANSPARENCY, PLOTSTYLE, PLOTTABLE, NEWVPFROZEN, DESCRIPTION, OFF, FROZEN, LOCKED, VPFROZEN, USED, UNRECONCILED or VPOVERRIDES.</param>
         /// <param name="pattern">The pattern, with the wild cards of AutoCAD: <c>*</c> any run of letters, <c>?</c> one letter, <c>[AB]</c> one of those, a leading <c>~</c> anything the rest does not match.</param>
-        /// <param name="negated">Whether the layer has to fail the pattern (<c>!=</c>).</param>
+        /// <param name="negated">
+        /// Whether the property's text has to differ (<c>!=</c>): as AutoCAD 2021 reads it, the pattern is then compared as it is,
+        /// with no wild cards, letters of either case the same.
+        /// </param>
         public CadLayerRule(string variable, string pattern, bool negated = false)
         {
             Written = (variable ?? string.Empty).Trim();
@@ -30,7 +33,7 @@ namespace OpenCAD2D
         // The property as the text spells it, which a tool reads back (OpenCAD2D.Mgd's RelationalExpression).
         internal string Written { get; }
 
-        /// <summary>Gets whether the layer has to fail the pattern.</summary>
+        /// <summary>Gets whether the property's text has to differ from the pattern.</summary>
         public bool Negated { get; }
 
         /// <summary>Gives the rule as AutoCAD writes it: <c>NAME=="A*"</c>.</summary>
@@ -118,6 +121,60 @@ namespace OpenCAD2D
 
             expression = new CadLayerExpression(list.AsReadOnly());
             return true;
+        }
+
+        /// <summary>
+        /// Reads the text of a filter as AutoCAD 2021 tests layers against it, which takes more than <see cref="TryParse"/>
+        /// reads: a text with no <c>==</c> or <c>!=</c> passes every layer, a word with no sign beside a rule is true, and the
+        /// words before a property are passed over (<c>xx NAME=="A*"</c> is <c>NAME=="A*"</c>).
+        /// </summary>
+        /// <returns>The expression; null where the text passes no layer.</returns>
+        internal static CadLayerExpression Tested(string text)
+        {
+            if (TryParse(text, out CadLayerExpression expression))
+            {
+                return expression;
+            }
+
+            var none = new CadLayerExpression(Array.Empty<IReadOnlyList<CadLayerRule>>());
+
+            if (text == null || !HasSign(text))
+            {
+                return text == null ? null : none;
+            }
+
+            var reader = new Reader(text, true);
+            List<List<CadLayerRule>> alternatives = reader.Alternatives();
+
+            if (alternatives == null || !reader.AtEnd)
+            {
+                return null;
+            }
+
+            // One alternative that is true makes the whole true.
+            return alternatives.Exists(a => a.Count == 0)
+                ? none
+                : new CadLayerExpression(alternatives.ConvertAll(a => (IReadOnlyList<CadLayerRule>)a.AsReadOnly()));
+        }
+
+        // Whether a text has a == or a != outside its quotes.
+        private static bool HasSign(string text)
+        {
+            bool quoted = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '"')
+                {
+                    quoted = !quoted;
+                }
+                else if (!quoted && (text[i] == '=' || text[i] == '!') && i + 1 < text.Length && text[i + 1] == '=')
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Gives the expression as AutoCAD's filter dialog writes it: rules joined by AND, alternatives by OR, no brackets.</summary>
@@ -212,6 +269,8 @@ namespace OpenCAD2D
                         .TransparencyPercent(layer.Transparency)
                         .ToString(CultureInfo.InvariantCulture);
                 case "PLOTSTYLE":
+                // AutoCAD's own name of it.
+                case "PLOTSTYLENAME":
                     return context.PlotStyleOf(layer);
                 case "PLOTTABLE":
                     return Bool(layer.IsPlottable);
@@ -230,7 +289,12 @@ namespace OpenCAD2D
                 case "USED":
                     return Bool(context.IsUsed(layer));
                 case "UNRECONCILED":
-                    return Bool(!CadLayerEditor.IsReconciled(layer));
+                    // AutoCAD 2021 counts neither layer 0 nor Defpoints among them.
+                    return Bool(
+                        !CadLayerEditor.IsReconciled(layer)
+                            && layer.Name != "0"
+                            && !string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                    );
                 case "VPOVERRIDES":
                     return Bool(layer.HasOverrides);
                 default:
@@ -244,14 +308,27 @@ namespace OpenCAD2D
         {
             string value = ValueOf(rule.Variable, layer, context);
 
+            // A property that is not known has no text: it is equal to nothing and differs from everything.
             if (value == null)
             {
-                return false;
+                return rule.Negated;
             }
 
-            // An empty pattern asks nothing, as AutoCAD answers DESCRIPTION=="".
-            bool matches = rule.Pattern.Length == 0 || CadWildcard.IsMatch(value, EscapeCommas(rule.Pattern), true);
-            return rule.Negated ? !matches : matches;
+            if (rule.Negated)
+            {
+                return !string.Equals(value, rule.Pattern, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (rule.Pattern.Length == 0)
+            {
+                // AutoCAD 2021 lists every layer for DESCRIPTION=="", and none for NAME=="" or COLOR=="".
+                return value.Length == 0
+                    || rule.Variable == "DESCRIPTION"
+                    || rule.Variable == "PLOTSTYLE"
+                    || rule.Variable == "PLOTSTYLENAME";
+            }
+
+            return CadWildcard.IsMatch(value, EscapeCommas(rule.Pattern), true);
         }
 
         // A comma between patterns is "or" in wcmatch; AutoCAD's filter matches the comma as it is, keeping already-escaped pairs.
@@ -305,9 +382,13 @@ namespace OpenCAD2D
             private int _at;
             private int _depth;
 
-            internal Reader(string text)
+            // Whether words that are no rule are read as AutoCAD 2021 tests them (see Tested).
+            private readonly bool _lenient;
+
+            internal Reader(string text, bool lenient = false)
             {
                 _text = text;
+                _lenient = lenient;
             }
 
             internal bool AtEnd
@@ -413,6 +494,11 @@ namespace OpenCAD2D
             {
                 Skip();
 
+                if (_lenient)
+                {
+                    PassWords();
+                }
+
                 if (_at < _text.Length && _text[_at] == '(')
                 {
                     _at++;
@@ -461,7 +547,8 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    return null;
+                    // A word with no sign, at AND, OR, a bracket or the end, is true.
+                    return _lenient && AtJoint() ? True() : null;
                 }
 
                 _at += 2;
@@ -469,6 +556,12 @@ namespace OpenCAD2D
 
                 if (_at >= _text.Length || _text[_at] != '"')
                 {
+                    // != before a word that is not quoted is true.
+                    if (_lenient && negated && Name() > 0)
+                    {
+                        return True();
+                    }
+
                     return null;
                 }
 
@@ -485,6 +578,64 @@ namespace OpenCAD2D
                 {
                     new List<CadLayerRule> { new CadLayerRule(variable, pattern, negated) },
                 };
+            }
+
+            private static List<List<CadLayerRule>> True() => new List<List<CadLayerRule>> { new List<CadLayerRule>() };
+
+            // Takes the letters of a word; how many there were.
+            private int Name()
+            {
+                int start = _at;
+
+                while (_at < _text.Length && (char.IsLetterOrDigit(_text[_at]) || _text[_at] == '_'))
+                {
+                    _at++;
+                }
+
+                return _at - start;
+            }
+
+            // Whether nothing but AND, OR, a closing bracket or the end comes next.
+            private bool AtJoint()
+            {
+                Skip();
+
+                if (_at >= _text.Length || _text[_at] == ')')
+                {
+                    return true;
+                }
+
+                int at = _at;
+                bool joint = Word("AND") || Word("OR");
+                _at = at;
+                return joint;
+            }
+
+            // Passes over the words that stand before a property or a bracket.
+            private void PassWords()
+            {
+                while (true)
+                {
+                    Skip();
+                    int at = _at;
+
+                    if (Name() == 0)
+                    {
+                        return;
+                    }
+
+                    Skip();
+                    bool more =
+                        _at < _text.Length
+                        && (_text[_at] == '(' || char.IsLetterOrDigit(_text[_at]) || _text[_at] == '_')
+                        && !AtJoint();
+
+                    if (!more)
+                    {
+                        _at = at;
+                        return;
+                    }
+                }
             }
 
             /// <summary>Takes the word AND or OR, letters of either case, where it stands whole.</summary>

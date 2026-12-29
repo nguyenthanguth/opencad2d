@@ -94,7 +94,7 @@ namespace OpenCAD2D.DatabaseServices.Filters
                     RequireWrite();
                     _loose = new SpatialFilterDefinition(
                         value.GetPoints(),
-                        value.Normal,
+                        new Vector3d(definition.Normal.X, definition.Normal.Y, definition.Normal.Z),
                         value.Elevation,
                         definition.Front ?? None,
                         definition.Back ?? None,
@@ -125,7 +125,7 @@ namespace OpenCAD2D.DatabaseServices.Filters
                 }
                 else
                 {
-                    Change<DxfSpatialFilter>(filter => filter.IsInverted = value);
+                    Change<DxfSpatialFilter>(filter => CadSpatialClips.Invert(filter, value, Home.Document));
                 }
             }
         }
@@ -276,10 +276,19 @@ namespace OpenCAD2D.DatabaseServices.Filters
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
+            // AutoCAD 2021 keeps a normal along Z of length one, so that the height reads as it was given; another it keeps as
+            // given.
+            Vector3d normal = value.Normal;
+
+            if (normal.Z > 0 && normal.GetNormal().IsEqualTo(Vector3d.ZAxis))
+            {
+                normal = Vector3d.ZAxis;
+            }
+
             return new CadSpatialClips.Definition
             {
                 Points = points.Select(Wrapping.To).ToArray(),
-                Normal = new GeoVector3(value.Normal.X, value.Normal.Y, value.Normal.Z),
+                Normal = new GeoVector3(normal.X, normal.Y, normal.Z),
                 Elevation = value.Elevation,
                 Front = front == None ? null : front,
                 Back = back == None || back == front ? null : back,

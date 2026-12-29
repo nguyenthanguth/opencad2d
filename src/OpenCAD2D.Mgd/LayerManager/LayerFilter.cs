@@ -213,7 +213,7 @@ namespace OpenCAD2D.LayerManager
         {
             if (!_read)
             {
-                CadLayerExpression.TryParse(_expression, out _parsed);
+                _parsed = CadLayerExpression.Tested(_expression);
                 _read = true;
             }
 

@@ -333,6 +333,81 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
+        public void TheFilterAToolMakesCurrent_IsTheOneTheLayerManagerShows_AndUndoTakesItBack()
+        {
+            using var manager = new OpenCAD2D.Wpf.LayerManagerViewModel(Document);
+            Assert.Empty(Document.LayerFilterPath);
+
+            LayerFilterTree tree = Db.LayerFilters;
+            var mine = new LayerFilter { Name = "Mine", FilterExpression = "NAME==\"A*\"" };
+            tree.Root.NestedFilters.Add(mine);
+            Db.LayerFilters = new LayerFilterTree(tree.Root, mine);
+            Assert.Equal(new[] { "Mine" }, Document.LayerFilterPath);
+
+            tree = Db.LayerFilters;
+            tree.Root.NestedFilters.Remove(tree.Root.NestedFilters[0]);
+            Db.LayerFilters = new LayerFilterTree(tree.Root, null);
+            Assert.Empty(Document.LayerFilterPath);
+
+            Document.Undo();
+            Assert.Equal(new[] { "Mine" }, Document.LayerFilterPath);
+            Document.Undo();
+            Assert.Empty(Document.LayerFilterPath);
+        }
+
+        [Fact]
+        public void ARecordThatIsNoFilter_NestedInOne_StaysWhenTheTreeIsWrittenAgain()
+        {
+            LayerFilterTree tree = Db.LayerFilters;
+            var outer = new LayerFilter { Name = "Outer" };
+            outer.NestedFilters.Add(new LayerFilter { Name = "Inner" });
+            tree.Root.NestedFilters.Add(outer);
+            Db.LayerFilters = tree;
+            var record = (DxfXrecord)Kept(Document.Database).GetAt("*A1");
+            var nested = (DxfDBDictionary)record.ExtensionDictionary.GetAt("ACLYDICTIONARY");
+            nested.SetAt(
+                "MINE",
+                new DxfXrecord { Data = new[] { new DxfTypedValue(1, "mine"), new DxfTypedValue(90, "7") } }
+            );
+
+            Db.LayerFilters = Db.LayerFilters;
+
+            Assert.Equal(
+                new[]
+                {
+                    "*A1 (1 AcLyLayerFilter) (90 1) (300 Outer)",
+                    "  *A1 (1 AcLyLayerFilter) (90 1) (300 Inner)",
+                    // AutoCAD 2021 gives it the next key.
+                    "  *A2 (1 mine) (90 7)",
+                },
+                Records(Kept(Document.Database))
+            );
+        }
+
+        [Fact]
+        public void TheDefinitionOfAutoCad2004_IsTheOneAToolReadsWhereBothKeepTheName()
+        {
+            LayerFilterTree tree = Db.LayerFilters;
+            tree.Root.NestedFilters.Add(new LayerFilter { Name = "Both", FilterExpression = "NAME==\"A*\"" });
+            Db.LayerFilters = tree;
+            DxfDBDictionary extension = Document.Database.LayerTable.ExtensionDictionary;
+            extension.SetAt("ACAD_LAYERFILTERS", new DxfDBDictionary());
+            ((DxfDBDictionary)extension.GetAt("ACAD_LAYERFILTERS")).SetAt(
+                "Both",
+                new DxfXrecord
+                {
+                    Data = new[] { "Both", "B*", "*", "*" }
+                        .Select(t => new DxfTypedValue(1, t))
+                        .Append(new DxfTypedValue(70, "0"))
+                        .Concat(new[] { "*", "*" }.Select(t => new DxfTypedValue(1, t)))
+                        .ToArray(),
+                }
+            );
+
+            Assert.Equal("( NAME== \"B*\" )", Db.LayerFilters.Root.NestedFilters[0].FilterExpression);
+        }
+
+        [Fact]
         public void SettingATree_DropsTheRecordsOfAutoCad2004OfTheFilters()
         {
             DxfDatabase database = Document.Database;

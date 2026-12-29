@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -102,6 +103,86 @@ namespace OpenCAD2D
 
             filter.Item.File.ReplaceTail(filter.Item, start + 1, state.Groups());
         }
+
+        /// <summary>
+        /// Turns a clip inside out, or back. The library draws the slit round the extents of the block the reference names,
+        /// which for an external reference holds nothing here: it is drawn round the drawing referenced instead, so that what
+        /// lies outside the boundary shows however far it goes. Run inside an edit.
+        /// </summary>
+        /// <param name="filter">The filter.</param>
+        /// <param name="inverted">Whether it hides what the boundary holds.</param>
+        /// <param name="document">The drawing's document, which reads the drawings referenced; null for one with none.</param>
+        internal static void Invert(DxfSpatialFilter filter, bool inverted, CadDocument document)
+        {
+            filter.IsInverted = inverted;
+            DxfBlockReference reference = inverted ? ReferenceOf(filter) : null;
+            DxfBlockTableRecord block = reference?.BlockTableRecord;
+
+            if (block == null || !block.IsFromExternalReference)
+            {
+                return;
+            }
+
+            document ??= CadDocument.From(filter.Item.File.Database);
+            CadXrefContent content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
+            IReadOnlyList<double> clip = filter.WorldToClip;
+            IReadOnlyList<double> block3 = filter.InverseBlockTransform;
+
+            if (content == null || !Matrix(block3).TryGetInverse(out GeoTransform3 outOfBlock, Tolerance.Default))
+            {
+                return;
+            }
+
+            GeoTransform3 into = Matrix(clip).Multiply(outOfBlock);
+            var box = new List<GeoPoint3>();
+
+            foreach (DxfEntity entity in content.Database.ModelSpace)
+            {
+                try
+                {
+                    GeoAabb3 extents = entity.GeometricExtents;
+
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        box.Add(
+                            into.Transform(
+                                new GeoPoint3(
+                                    (corner & 1) == 0 ? extents.Min.X : extents.Max.X,
+                                    (corner & 2) == 0 ? extents.Min.Y : extents.Max.Y,
+                                    (corner & 4) == 0 ? extents.Min.Z : extents.Max.Z
+                                )
+                            )
+                        );
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // What has no extents, as a ray, bounds nothing.
+                }
+            }
+
+            if (box.Count > 0)
+            {
+                filter.SetPoints(
+                    CadXClips.Inverted(
+                        filter.InvertedBoundary,
+                        new GeoPoint2(box.Min(p => p.X), box.Min(p => p.Y)),
+                        new GeoPoint2(box.Max(p => p.X), box.Max(p => p.Y))
+                    )
+                );
+            }
+        }
+
+        private static GeoTransform3 Matrix(IReadOnlyList<double> rows) =>
+            new GeoTransform3(
+                new[,]
+                {
+                    { rows[0], rows[1], rows[2], rows[3] },
+                    { rows[4], rows[5], rows[6], rows[7] },
+                    { rows[8], rows[9], rows[10], rows[11] },
+                    { 0.0, 0.0, 0.0, 1.0 },
+                }
+            );
 
         /// <summary>The block reference whose dictionary ACAD_FILTER holds a filter; null for none.</summary>
         internal static DxfBlockReference ReferenceOf(DxfSpatialFilter filter)

@@ -8,8 +8,17 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadEntityCopy
     {
-        /// <summary>Gives a copy the data its original keeps in its extension dictionary, as AutoCAD's COPY does.</summary>
-        internal static void KeepExtension(DxfEntity copy, DxfEntity original) => copy.KeepExtensionOf(original);
+        /// <summary>Gives a copy the data its original keeps in its extension dictionary, and a block reference its clip, as
+        /// AutoCAD's COPY does.</summary>
+        internal static void KeepExtension(DxfEntity copy, DxfEntity original)
+        {
+            if (copy is DxfBlockReference made && original is DxfBlockReference insert)
+            {
+                made.KeepClipOf(insert);
+            }
+
+            copy.KeepExtensionOf(original);
+        }
 
         /// <summary>
         /// Exchanges the extension dictionaries of two objects of one drawing, each with what it holds, for
