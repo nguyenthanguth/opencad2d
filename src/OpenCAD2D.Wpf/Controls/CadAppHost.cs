@@ -365,6 +365,7 @@ namespace OpenCAD2D.Wpf
                 CadCodeHost.Documents = () => model.PluginDocuments;
                 CadCodeHost.MainWindow = new WindowInteropHelper(window).EnsureHandle();
                 window.WorkspaceView.AttachToolStatus();
+                window.WorkspaceView.AttachToolPalettes();
                 bool quitting = false;
                 CadCodeHost.Quit = () =>
                 {
@@ -512,6 +513,7 @@ namespace OpenCAD2D.Wpf
                 CadCodeHost.MainWindow = IntPtr.Zero;
                 CadCodeHost.Quit = null;
                 CadCodeHost.RecentFiles = null;
+                CadCodeHost.Palettes = null;
                 model?.FlushSettings();
                 model?.DisposePython();
                 plugins?.Dispose();

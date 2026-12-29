@@ -4,6 +4,40 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A property filter of layers is tested as AutoCAD 2021 tests it: `!=` compares the text with no wild cards
+(`NAME!="A*"` passes every layer, where it passed those not beginning with A), `NAME==""` passes none, a text with no
+`==` or `!=` passes every layer, All Used Layers lists layer 0 and Defpoints only where something is on them or they are
+current, and Unreconciled New Layers never lists the two. New Property Filter writes the plot style as
+`PLOTSTYLENAME`, which AutoCAD reads.
+
+**FIXED.** The layer filters of a drawing saved by AutoCAD 2004, kept only in `ACAD_LAYERFILTERS` with no extended data,
+are listed by the Layer manager.
+
+**NEW.** OpenCAD2D.Mgd has layer filters and clips. `Database.LayerFilters` is read and set as in AutoCAD 2021, with
+`LayerFilter`, `LayerGroup`, nested filters and the current one: a tool that groups the layers `A-WALL`, `A-DOOR` and
+`S-BEAM` under filters `NAME=="A-*"` and `NAME=="S-*"` gives the tree the Layer Properties palette shows at once, one step U
+takes back. `SpatialFilter` under `ACAD_FILTER`, `SPATIAL` clips a block reference as XCLIP does, on the screen, in plots and
+for picks and snaps; its bounds and intersection tests answer as AutoCAD's. Unlike AutoCAD, `Inverted` set on a filter just
+added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#layer-filters-and-clips-of-a-tool-written-for-autocad).
+
+**NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
+WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
+`Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
+palettes are tabs along the edge from the second on, and Clean Screen and HIDEPALETTES hide it. With a Guid it opens where
+it was left, workspaces keep it, what the tool writes in `Save` is given back in `Load`, and one made with a command is shown
+by that command at the next start where it was left open and its tool is loaded. A Windows Forms control keeps its keys
+(typing, Delete, Ctrl+Z, Esc) as a box of the app's palettes does; after a button of the palette has drawn or asked for a
+point, the drawing has the keyboard. `Application.DoDragDrop` with a `DropTarget` drags a block or a row from a palette onto
+the drawing. There is no auto-hide, roll-up, opacity, docking at top or bottom or HTML palette.
+
+**NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
+`PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
+app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the
+PDF -PLOT writes of the same page setup. `PlotSettingsValidator` lists the printers of Windows and the PNG and JPG writers;
+`PlotSettings` has `PlotTransparency`, `SetShadePlot`, `PlotAsRaster`, `PlotWireframe` and `ShadePlotId`,
+`BlockTableRecord.LayoutId` and `Database.ThumbnailBitmap` are read. A model space page setup a tool adds to the drawing
+stays one of model space, and a page setup in no drawing takes a view of the working one.
+
 **FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
 AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
 where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched

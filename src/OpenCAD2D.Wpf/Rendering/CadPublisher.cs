@@ -286,9 +286,34 @@ namespace OpenCAD2D.Wpf
                     out CadPlotPage page
                 );
                 int copies = list.Options.Copies;
-                printer.Print(
-                    new PlotPrintJob(sheet.Name, step.Settings.Paper, page.SheetWidth, page.SheetHeight, copies, visual)
-                );
+
+                // A sheet printed is a plot of its own, as the sheets written to files are: the tools hear of it.
+                using (
+                    CadPlotListening.Told told = CadPlotListening.File(
+                        new[] { sheet.Document },
+                        new[] { new CadPlotJob(sheet.Space, step.Settings, step.Display, null) },
+                        string.Empty
+                    )
+                )
+                {
+                    told?.Page(0);
+                    printer.Print(
+                        new PlotPrintJob(
+                            sheet.Name,
+                            step.Settings.Paper,
+                            page.SheetWidth,
+                            page.SheetHeight,
+                            copies,
+                            visual
+                        )
+                    );
+
+                    if (told != null)
+                    {
+                        told.Written = true;
+                    }
+                }
+
                 result.Printed++;
                 result.Say(
                     "Printed "

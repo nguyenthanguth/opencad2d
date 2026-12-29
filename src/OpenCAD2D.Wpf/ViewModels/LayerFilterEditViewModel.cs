@@ -138,7 +138,8 @@ namespace OpenCAD2D.Wpf
             Text(rules, "LINETYPE", _linetype);
             Text(rules, "LINEWEIGHT", _lineweight);
             Text(rules, "TRANSPARENCY", _transparency);
-            Text(rules, "PLOTSTYLE", _plotStyle);
+            // AutoCAD's name of it: it reads PLOTSTYLE as a property no layer has.
+            Text(rules, "PLOTSTYLENAME", _plotStyle);
             Flag(rules, "PLOTTABLE", _plot, "Plot", "No plot");
             Flag(rules, "NEWVPFROZEN", _newVpFreeze, "Frozen", "Thawed");
             Text(rules, "DESCRIPTION", _description);
@@ -171,6 +172,7 @@ namespace OpenCAD2D.Wpf
                 case "TRANSPARENCY":
                     return Take(ref _transparency, value);
                 case "PLOTSTYLE":
+                case "PLOTSTYLENAME":
                     return Take(ref _plotStyle, value);
                 case "DESCRIPTION":
                     return Take(ref _description, value);

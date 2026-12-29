@@ -189,6 +189,20 @@ namespace OpenCAD2D.DatabaseServices
                 return newValue.ObjectId;
             }
 
+            if (newValue is Filters.SpatialFilter clip)
+            {
+                Change<DxfDBDictionary>(entries =>
+                {
+                    if (entries.Contains(key))
+                    {
+                        Discard(entries, key);
+                    }
+                });
+                Change<DxfDBDictionary>(entries => clip.PutInto(entries, key));
+                Home.Adopt(clip, clip.Dxf);
+                return clip.ObjectId;
+            }
+
             DxfDBObject made = newValue.Dxf;
 
             if (made is DxfEntity)

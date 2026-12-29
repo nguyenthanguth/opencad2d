@@ -54,6 +54,31 @@ namespace OpenCAD2D
             return marked?.Path ?? Array.Empty<string>();
         }
 
+        // The names of the filter the drawing marks as current, for what writes the whole tree.
+        internal IReadOnlyList<string> MarkedLayerFilter() => ReadMarkedLayerFilter(Database);
+
+        // A tool wrote the tree (OpenCAD2D.Mgd): the chosen filter follows a mark it moved, and falls back to All where it
+        // is gone.
+        internal void FollowMarkedLayerFilter(IReadOnlyList<string> before)
+        {
+            if (_layerFilterDatabase == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> marked = ReadMarkedLayerFilter(Database);
+            IReadOnlyList<string> previous = _layerFilterPath ?? Array.Empty<string>();
+
+            if (!SamePath(marked, before))
+            {
+                LayerFilterPath = marked;
+            }
+            else if (!FilterExists(Database, previous))
+            {
+                LayerFilterPath = null;
+            }
+        }
+
         private static bool IsDynamicFilter(IReadOnlyList<string> path) =>
             path.Count == 1
             && CadLayerFilters.Dynamic.Any(d => string.Equals(d.Key, path[0], StringComparison.OrdinalIgnoreCase));

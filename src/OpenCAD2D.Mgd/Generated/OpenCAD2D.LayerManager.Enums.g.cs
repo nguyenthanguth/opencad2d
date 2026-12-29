@@ -3,11 +3,8 @@
 // </auto-generated>
 namespace OpenCAD2D.LayerManager
 {
-    /// <summary>AutoCAD's <c>LayerFilter</c>: only the enums nested in it are made yet.</summary>
     public partial class LayerFilter
     {
-        private LayerFilter() { }
-
         /// <summary>How the dialog of a layer filter was closed.</summary>
         public enum DialogResult
         {

@@ -17,6 +17,13 @@ namespace OpenCAD2D.ApplicationServices
         internal DocumentLockMode Mode { get; }
 
         /// <summary>Lets go of the drawing; a second call does nothing.</summary>
-        public void Dispose() => _held.Remove(this);
+        public void Dispose()
+        {
+            if (_held.Remove(this) && _held.Count == 0)
+            {
+                // What a button of a tool's palette drew is followed by the drawing's keyboard.
+                CadCodeHost.Palettes?.GiveKeyboardBack(false);
+            }
+        }
     }
 }

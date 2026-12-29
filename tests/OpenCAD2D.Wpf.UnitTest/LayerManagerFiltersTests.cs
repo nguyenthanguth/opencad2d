@@ -348,7 +348,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 dialog.AddRow();
                 dialog.Rows[1].Name = "B*";
                 Assert.Equal(
-                    "NAME==\"A*\" AND OFF==\"False\" AND FROZEN==\"False\" AND LOCKED==\"False\" AND COLOR==\"1\" AND LINETYPE==\"Continuous\" AND LINEWEIGHT==\"0.25\" AND TRANSPARENCY==\"50\" AND PLOTSTYLE==\"Normal\" AND PLOTTABLE==\"False\" AND NEWVPFROZEN==\"True\" AND DESCRIPTION==\"x*\" AND VPFROZEN==\"False\" OR NAME==\"B*\"",
+                    "NAME==\"A*\" AND OFF==\"False\" AND FROZEN==\"False\" AND LOCKED==\"False\" AND COLOR==\"1\" AND LINETYPE==\"Continuous\" AND LINEWEIGHT==\"0.25\" AND TRANSPARENCY==\"50\" AND PLOTSTYLENAME==\"Normal\" AND PLOTTABLE==\"False\" AND NEWVPFROZEN==\"True\" AND DESCRIPTION==\"x*\" AND VPFROZEN==\"False\" OR NAME==\"B*\"",
                     dialog.Expression
                 );
                 Assert.True(dialog.CanOk);
@@ -471,7 +471,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     manager.SelectedFilter = manager.Find(new[] { "All Used Layers" });
                     Assert.False(manager.DeleteFilterCommand.CanExecute(null));
                     Assert.False(manager.RenameFilterCommand.CanExecute(null));
-                    Assert.Equal(new[] { "0", "COLUMNS", "WALLS" }, Names(manager));
+                    // Layer 0 has nothing on it and is not current: AutoCAD 2021 does not count it used.
+                    Assert.Equal(new[] { "COLUMNS", "WALLS" }, Names(manager));
                 }
             }
         }

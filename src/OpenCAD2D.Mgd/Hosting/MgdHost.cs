@@ -23,8 +23,11 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.DocumentClosing = ApplicationServices.Core.Application.DocumentManager.MayClose;
             CadCodeHost.Quitting = ApplicationServices.Core.Application.Quitting;
             CadCodeHost.ToolRibbon = ToolRibbon.Instance;
+            CadCodeHost.PaletteSets = Windows.PaletteSets.Models;
             CadCodeHost.PluginEnded = assemblies =>
             {
+                // Before the handlers are let go: a palette set is saved and destroyed as its tool ends.
+                Windows.PaletteSets.Forget(assemblies);
                 ApplicationServices.EventList.Forget(assemblies);
                 ToolRibbon.Instance.Forget(assemblies);
                 Runtime.Overrule.Forget(assemblies);
@@ -35,6 +38,7 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.CanvasMenu = Windows.ToolMenus.Items;
             CadCodeHost.StatusItems = Windows.ToolStatus.Bar.Shown;
             CadCodeHost.DoubleClicked = ApplicationServices.Core.Application.DoubleClicked;
+            CadPlotListening.Listener = PlottingServices.AppPlots.Instance;
 
             if (!_hearing)
             {
