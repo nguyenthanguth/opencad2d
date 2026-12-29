@@ -307,9 +307,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets DBMOD as AutoCAD 2021 reads it: 0 while nothing is to be saved, 4 where only variables of the drawing have
-        /// changed (LTSCALE), 1 where layers were only added, 3 where a layer's look was changed, the three put together where
-        /// more than one was done, and 5 where anything else was. AutoCAD's bits of the window and the view (8, 16) are not
-        /// kept.
+        /// changed (LTSCALE), 3 where a layer's colour was changed or it was turned on or off, 1 where layers were added or
+        /// changed otherwise, those put together where more than one was done, and 5 where anything else was. AutoCAD's bits of
+        /// the window and the view (8, 16) are not kept.
         /// </summary>
         internal int Dbmod => IsModified ? ModifiedBits() : 0;
 
@@ -365,7 +365,10 @@ namespace OpenCAD2D
 
                 if (
                     record.Kind != CadEditRecordKind.SettingChanged
-                    && !(record.Kind == CadEditRecordKind.TableChanged && (record.AddsLayer || record.IsLayerLook))
+                    && !(
+                        record.Kind == CadEditRecordKind.TableChanged
+                        && (record.AddsLayer || (record.IsLayerLook && !record.IsViewOrState))
+                    )
                 )
                 {
                     return 5;
@@ -376,11 +379,23 @@ namespace OpenCAD2D
                     : record.AddsLayer ? 1
                     // A layer told to be as it is already (ON of one that is on) is no change.
                     : record.OldValue == record.NewValue ? 0
-                    : 3;
+                    : ChangesColorOrSight(record) ? 3
+                    : 1;
             }
 
             return bits;
         }
+
+        // AutoCAD 2021 reads 3 after a layer's colour or on and off, 1 after its freeze, lock, linetype, lineweight, plotting,
+        // description, transparency or name, and 1 after an entmod of it.
+        private static bool ChangesColorOrSight(CadEditRecord record) =>
+            record.Property.StartsWith("Color of ", StringComparison.Ordinal)
+            || record.Property.StartsWith("On ", StringComparison.Ordinal)
+            || (
+                record.Property.StartsWith("Show ", StringComparison.Ordinal)
+                && record.OldValue.StartsWith("Off", StringComparison.Ordinal)
+                    != record.NewValue.StartsWith("Off", StringComparison.Ordinal)
+            );
 
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
         private bool HasModifiedSteps()

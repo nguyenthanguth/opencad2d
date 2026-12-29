@@ -732,7 +732,7 @@ namespace OpenCAD2D
                     && (
                         g.Refs[0].IsPoint
                             ? CadConstraintShapes.PointOf(work.Shapes[mover.Handle], g.Refs[0]) is GeoPoint2 at
-                                && at.DistanceTo(held) <= 1E-6
+                                && at.DistanceTo(held) <= GeometryHelper.Tolerance.Default.EqualPoint
                             : g.Refs[0].SameObject(mover)
                     )
                 )

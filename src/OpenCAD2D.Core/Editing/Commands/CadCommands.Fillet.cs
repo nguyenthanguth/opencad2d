@@ -126,6 +126,7 @@ namespace OpenCAD2D
                 string first = c.Input.Handles[0];
                 GeoPoint2 firstPick = c.Input.Point;
                 bool firstPicked = c.Input.IsPickedAt;
+                bool firstNamed = c.Input.IsNamed;
 
                 if (!Cornerable(c, first, true))
                 {
@@ -136,6 +137,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForEntity("Select second object or shift-select to apply corner", new[] { "Radius" })
+                        .Expecting("Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/Radius")
                         .Previewing(
                             CadPreview
                                 .Making(c, input => Cornered(c, input, true, (second, pick, preview) =>
@@ -187,9 +189,12 @@ namespace OpenCAD2D
                 double corner = c.Input.Shift ? 0.0 : c.Database.Filletrad;
                 Unpicked(c, first, ref firstPick, firstPicked, second, ref secondPick, secondPicked, corner);
 
-                Marked(c, marks, () =>
-                    Round(c, first, firstPick, second, secondPick, corner, c.Remembered("trimmode", 1.0) != 0.0)
-                );
+                if (!firstNamed || !c.Input.IsNamed || !LeftAsNamed(c, first, second))
+                {
+                    Marked(c, marks, () =>
+                        Round(c, first, firstPick, second, secondPick, corner, c.Remembered("trimmode", 1.0) != 0.0)
+                    );
+                }
 
                 if (!multiple)
                 {
@@ -323,6 +328,7 @@ namespace OpenCAD2D
                 string first = c.Input.Handles[0];
                 GeoPoint2 firstPick = c.Input.Point;
                 bool firstPicked = c.Input.IsPickedAt;
+                bool firstNamed = c.Input.IsNamed;
 
                 if (!Cornerable(c, first, false))
                 {
@@ -336,6 +342,7 @@ namespace OpenCAD2D
                             "Select second line or shift-select to apply corner",
                             new[] { "Distance", "Angle", "Method" }
                         )
+                        .Expecting("Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/Distance/Angle/Method")
                         .Previewing(
                             CadPreview
                                 .Making(c, input => Cornered(c, input, false, (second, pick, preview) =>
@@ -404,9 +411,22 @@ namespace OpenCAD2D
 
                 Unpicked(c, first, ref firstPick, firstPicked, second, ref secondPick, secondPicked, 0.0);
 
-                Marked(c, marks, () =>
-                    Cut(c, first, firstPick, second, secondPick, d1, d2, angle, c.Remembered("trimmode", 1.0) != 0.0)
-                );
+                if (!firstNamed || !c.Input.IsNamed || !LeftAsNamed(c, first, second))
+                {
+                    Marked(c, marks, () =>
+                        Cut(
+                            c,
+                            first,
+                            firstPick,
+                            second,
+                            secondPick,
+                            d1,
+                            d2,
+                            angle,
+                            c.Remembered("trimmode", 1.0) != 0.0
+                        )
+                    );
+                }
 
                 if (!multiple)
                 {
@@ -435,11 +455,18 @@ namespace OpenCAD2D
             return pick(input.Handles[0], input.Point, preview) ? preview : null;
         }
 
+        // Two light polylines a routine gives by their entity names, with points or without, AutoCAD 2021 leaves as they are,
+        // and says nothing; picked at points it joins them.
+        private static bool LeftAsNamed(CadCommandContext c, string first, string second) =>
+            c.Document.FindEntity(first) is DxfPolyline a
+            && c.Document.FindEntity(second) is DxfPolyline b
+            && !ReferenceEquals(a, b);
+
         // An object given to FILLET or CHAMFER by its name alone (an entity name of (command), FeedSelection) has no pick point,
         // and its point here is (0, 0). Two lines that cross AutoCAD 2021 then joins as if each were picked at its middle, a tie
         // going to its end: lines from (95, 100) to (120, 100) and from (100, 95) to (100, 120) keep their longer parts. Parallel
         // lines and the other objects keep (0, 0), as AutoCAD's answers do, and the other objects take their middles only where
-        // nothing is made from (0, 0). Polylines are left as they are.
+        // nothing is made from (0, 0). A line given with a polyline is taken at its middle too, the polyline from (0, 0).
         private static void Unpicked(
             CadCommandContext c,
             string first,
@@ -455,10 +482,15 @@ namespace OpenCAD2D
                 (firstPicked && secondPicked)
                 || !(c.Document.FindEntity(first) is DxfCurve a)
                 || !(c.Document.FindEntity(second) is DxfCurve b)
-                || IsPolyline2d(a)
-                || IsPolyline2d(b)
             )
             {
+                return;
+            }
+
+            if (IsPolyline2d(a) || IsPolyline2d(b))
+            {
+                firstPick = !firstPicked && a is DxfLine ? Middle(a) : firstPick;
+                secondPick = !secondPicked && b is DxfLine ? Middle(b) : secondPick;
                 return;
             }
 

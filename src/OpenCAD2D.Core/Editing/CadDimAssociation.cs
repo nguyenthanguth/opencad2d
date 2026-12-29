@@ -2620,6 +2620,7 @@ namespace OpenCAD2D
                         || (
                             reference.OsnapType != DxfOsnapType.StartPoint
                             && reference.OsnapType != DxfOsnapType.Endpoint
+                            && !(entity is DxfPolyline && IsOfSegment(reference.OsnapType))
                         )
                     )
                     {
@@ -2655,6 +2656,8 @@ namespace OpenCAD2D
         /// hands here too, goes to the segment of the pieces that now has the same end at its point; where none has, the point
         /// was cut away, and the tie keeps its segment number on the first piece, the last segment for a number past it, so
         /// that the point moves to the cut: the corner (40, 0) of a polyline broken from (20, 0) to (40, 15) goes to (20, 0).
+        /// A tie of a segment's middle or centre stays on the first piece and is let go where its segment number is past the
+        /// piece's end: of a polyline broken inside its first segment the middles of the others are tied no more.
         /// </summary>
         internal static void TransferBreakEnds(
             CadDocument document,
@@ -2695,6 +2698,19 @@ namespace OpenCAD2D
 
                         if (!onFirst.HasValue || Distance(onFirst.Value, oldPt) > least)
                         {
+                            if (keptFirst is DxfPolyline cut && IsOfSegment(reference.OsnapType))
+                            {
+                                DxfOsnapPointRef held = CutPolylineSegment(cut, reference, oldPt, least);
+                                changed |= held != reference;
+
+                                if (held != null)
+                                {
+                                    updated.Add(held);
+                                }
+
+                                continue;
+                            }
+
                             DxfOsnapPointRef moved = keptFirst is DxfPolyline polyline
                                 ? CutPolylineEnd(polyline, added, reference, oldPt, least)
                                 : FindBrokenEndOn(added, reference, oldPt, least);
@@ -2711,11 +2727,63 @@ namespace OpenCAD2D
                     updated.Add(reference);
                 }
 
-                if (changed)
+                if (changed && updated.Count == 0)
+                {
+                    ReleaseAssoc(dimension);
+                }
+                else if (changed)
                 {
                     SetAssoc(dimension, updated);
                 }
             }
+        }
+
+        private static GeoPoint2 MiddleOf(Piece piece)
+        {
+            if (!piece.IsRound)
+            {
+                return piece.A + (piece.B - piece.A) / 2.0;
+            }
+
+            double angle = piece.Start + piece.Sweep / 2.0;
+            return piece.Center + new GeoVector2(Math.Cos(angle), Math.Sin(angle)) * piece.Radius;
+        }
+
+        private static bool IsOfSegment(DxfOsnapType snap) =>
+            snap == DxfOsnapType.Midpoint || snap == DxfOsnapType.Center;
+
+        // The tie of a segment's middle or centre that BREAK or TRIM moved, as AutoCAD 2021 keeps it, on the first piece alone:
+        // none where its segment number is past the piece's end; else the segment that has that middle or centre now; else the
+        // segment of the same number.
+        private static DxfOsnapPointRef CutPolylineSegment(
+            DxfPolyline first,
+            DxfOsnapPointRef tie,
+            GeoPoint3 oldPt,
+            double least
+        )
+        {
+            int segments = first.Closed ? first.NumberOfVertices : first.NumberOfVertices - 1;
+
+            if (tie.GsMarker > segments)
+            {
+                return null;
+            }
+
+            var was = new GeoPoint2(oldPt.X, oldPt.Y);
+
+            for (int segment = 1; segment <= segments; segment++)
+            {
+                if (
+                    PieceOf(first, segment, out Piece piece)
+                    && (piece.IsRound || tie.OsnapType == DxfOsnapType.Midpoint)
+                    && ((tie.OsnapType == DxfOsnapType.Center ? piece.Center : MiddleOf(piece)) - was).Length <= least
+                )
+                {
+                    return AtSegment(tie, first.Handle, segment, oldPt);
+                }
+            }
+
+            return tie;
         }
 
         // The tie of a lightweight polyline's segment end that BREAK or TRIM moved: see TransferBreakEnds. Null where the tie
@@ -2741,7 +2809,7 @@ namespace OpenCAD2D
 
                 for (int segment = 1; segment <= count; segment++)
                 {
-                    GeoPoint3 at = polyline.GetPointAtParameter(segment - 1 + end);
+                    GeoPoint3 at = polyline.GetPoint3dAt((segment - 1 + end) % polyline.NumberOfVertices);
 
                     if (Distance(at, oldPt) <= least)
                     {
@@ -2752,7 +2820,12 @@ namespace OpenCAD2D
 
             int segments = first.Closed ? first.NumberOfVertices : first.NumberOfVertices - 1;
             return segments > 0 && tie.GsMarker > segments
-                ? AtSegment(tie, first.Handle, segments, first.GetPointAtParameter(segments - 1 + end))
+                ? AtSegment(
+                    tie,
+                    first.Handle,
+                    segments,
+                    first.GetPoint3dAt((segments - 1 + end) % first.NumberOfVertices)
+                )
                 : null;
         }
 
@@ -3697,13 +3770,12 @@ namespace OpenCAD2D
                     GeoVector3 was = aligned.XLine2Point - aligned.XLine1Point;
                     GeoVector3 way = p2 - p1;
 
-                    if (way.Length <= least || was.Length <= least)
-                    {
-                        return false;
-                    }
-
-                    var oldAcross = new GeoVector3(-was.Y / was.Length, was.X / was.Length, 0.0);
-                    var across = new GeoVector3(-way.Y / way.Length, way.X / way.Length, 0.0);
+                    // Points brought together, as BREAK cutting both away does, leave no direction to stand off: AutoCAD 2021
+                    // puts the line point on them, and it stays on the second point when they part again.
+                    var oldAcross =
+                        was.Length <= least ? default : new GeoVector3(-was.Y / was.Length, was.X / was.Length, 0.0);
+                    var across =
+                        way.Length <= least ? default : new GeoVector3(-way.Y / way.Length, way.X / way.Length, 0.0);
                     double offset = Dot(aligned.DimLinePoint, oldAcross) - Dot(aligned.XLine1Point, oldAcross);
                     aligned.XLine1Point = p1;
                     aligned.XLine2Point = p2;
@@ -3928,7 +4000,22 @@ namespace OpenCAD2D
 
                         foreach (double t in places)
                         {
-                            GeoPoint3 point = polyline.GetPointAtParameter(i + t);
+                            // GetPointAtParameter reads the whole polyline each time: asked only of a middle that matches.
+                            if (
+                                snap.Kind == CadSnapKind.Midpoint
+                                && !(
+                                    PieceOf(polyline, i + 1, out Piece middle)
+                                    && (MiddleOf(middle) - new GeoPoint2(snap.Point.X, snap.Point.Y)).Length <= least
+                                )
+                            )
+                            {
+                                continue;
+                            }
+
+                            GeoPoint3 point =
+                                snap.Kind == CadSnapKind.Midpoint
+                                    ? polyline.GetPointAtParameter(i + t)
+                                    : polyline.GetPoint3dAt((i + (int)t) % count);
 
                             if (Distance(snap.Point, point) <= least && PieceOf(polyline, i + 1, out Piece piece))
                             {

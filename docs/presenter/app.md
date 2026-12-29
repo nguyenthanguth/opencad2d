@@ -1393,9 +1393,9 @@ and `ANGBASE` 100 reads 100, as AutoCAD 2021, where one typed at SETVAR is kept 
 `INSBASE` keeps its Z. `UNITS`, `CHAMFER` and a tool that writes `Database.Angbase` take the place of what a program set.
 
 Six variables, read only, tell a routine of the drawing and the computer. `DBMOD` is 0 while nothing is to be saved, 4 when
-only variables of the drawing have changed (`LTSCALE`, the UCS), 1 where layers were only added, 3 where a layer's look was
-changed (those put together: a new layer made current reads 5), 5 once objects or other tables have been, and U does not
-take it back, as AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. `DWGTITLED` is 0 for a new
+only variables of the drawing have changed (`LTSCALE`, the UCS), 3 where a layer's colour was changed or it was turned on
+or off, 1 where layers were added or changed otherwise (those put together: a new layer made current reads 5), 5 once
+objects, other tables, named views or layer states have been, and U does not take it back, as AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. `DWGTITLED` is 0 for a new
 drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the last save since the drawing was opened, with
 its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
 folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.

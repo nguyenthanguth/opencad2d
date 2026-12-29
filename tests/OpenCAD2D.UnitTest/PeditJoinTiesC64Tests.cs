@@ -50,5 +50,23 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(command \"_.MOVE\" p \"\" '(0 0) '(7 1000))");
             Assert.Equal("17,1000/27,1000 27,1000/27,1010", Points(document));
         }
+
+        [Fact]
+        public void TheStartOfASegmentStaysItsStartWhereALineIsTakenBeforeIt()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "(setvar \"DIMASSOC\" 2)");
+            Run(session, "(command \"_.PLINE\" '(10 0) '(20 0) '(20 10) \"\")", "(setq p (entlast))");
+            Run(session, "(command \"_.DIMLINEAR\" \"_END\" '(10 0) \"_END\" '(20 0) '(15 -10))");
+            Run(session, "(command \"_.LINE\" '(0 0) '(10 0) \"\")", "(setq q (entlast))");
+
+            Run(session, "(command \"_.PEDIT\" p \"_J\" q \"\" \"\")");
+
+            DxfOsnapPointRef first = All<DxfDimension>(document.ModelSpace)
+                .Single()
+                .DimAssoc.PointReferences.Single(r => r.PointIndex == 0);
+            Assert.Equal("StartPoint 2", first.OsnapType + " " + first.GsMarker);
+        }
     }
 }

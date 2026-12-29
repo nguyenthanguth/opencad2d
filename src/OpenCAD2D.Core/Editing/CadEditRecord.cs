@@ -132,6 +132,12 @@ namespace OpenCAD2D
         internal bool AddsLayer { get; set; }
 
         /// <summary>
+        /// Gets or sets whether an <see cref="IsLayerLook"/> record is of a named view or a layer state, no layer's own
+        /// change: DBMOD reads 5 after one.
+        /// </summary>
+        internal bool IsViewOrState { get; set; }
+
+        /// <summary>
         /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a dictionary no drawn thing reads:
         /// a group made, changed or taken apart (GROUP, UNGROUP, GROUPEDIT, the Group Manager) or a data link made, edited,
         /// renamed, deleted or written back. Nothing drawn changes, so no display list, pick index or builder is dropped,

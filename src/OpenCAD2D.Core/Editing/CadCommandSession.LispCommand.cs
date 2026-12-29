@@ -33,6 +33,9 @@ namespace OpenCAD2D
         // An argument of command is being fed: it is text to the prompt, not AutoLISP.
         private bool _lispFeeding;
 
+        // Set while an (entity point) pair of (command) is answered: CadInput.IsNamed.
+        private bool _fedNamed;
+
         // A point of command that lies on nothing at "Select objects:" waits for what comes next (AutoCAD 2021, ss4): another
         // argument makes it "0 found", the routine giving control back makes it the first corner of a window. It belongs to the
         // command whose body asked, which a get function of the routine may put aside meanwhile.
@@ -375,7 +378,9 @@ namespace OpenCAD2D
                     case LispCons _
                         when LispDrawing.TryEntityPoint(argument, out LispEntityName picked, out GeoPoint3 at):
                         GeoPoint2 world = Ucs.ToWorld(new GeoPoint2(at.X, at.Y));
+                        _fedNamed = true;
                         took = TakeSelection(new[] { picked.Handle }, world, false, null, false);
+                        _fedNamed = false;
                         break;
                     case LispCons _:
                         // A point answers its prompt with no words after it; the point is typed, in the UCS, but not written.

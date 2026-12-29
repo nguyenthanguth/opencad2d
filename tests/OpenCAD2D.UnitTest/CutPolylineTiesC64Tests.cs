@@ -100,5 +100,54 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MOVE", new[] { second.Handle }, Enter, P(0, 0), P(0, 10));
             Assert.Equal("0,0/100,10", Points(document));
         }
+
+        [Fact]
+        public void AnAlignedDimensionWhosePointsAreBothCutAwayComesToTheCut()
+        {
+            CadDocument document = Blank();
+            Run(Session(document), "DIMASSOC", "2");
+            CadCommandSession session = Session(document);
+            Run(session, "(command \"_.PLINE\" '(0 0) '(40 0) '(80 0) \"\")", "(setq p (entlast))");
+            Run(session, "(command \"_.DIMALIGNED\" \"_END\" '(40 0) \"_END\" '(80 0) '(60 -10))");
+
+            Run(session, "(command \"_.BREAK\" (list p '(20 0)) \"_F\" '(20 0) '(80 0))");
+
+            DxfAlignedDimension aligned = All<DxfAlignedDimension>(document.ModelSpace).Single();
+            Assert.Equal(
+                "20,0 20,0 20,0",
+                At(aligned.XLine1Point) + " " + At(aligned.XLine2Point) + " " + At(aligned.DimLinePoint)
+            );
+        }
+
+        [Theory]
+        // Broken inside the first segment: the middles of the segments on the second piece are let go.
+        [InlineData(10, 20, 0, "5,0/40,15 60,30/80,45")]
+        // Broken from the start: the middles that stay are found on their segments, which have new numbers.
+        [InlineData(0, 40, 15, "40,22.5/60,30 60,30/80,45")]
+        public void BreakKeepsTiesOfSegmentMiddlesAsAutoCad(double from, double x, double y, string expected)
+        {
+            CadDocument document = Blank();
+            Run(Session(document), "DIMASSOC", "2");
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "(command \"_.PLINE\" '(0 0) '(40 0) '(40 30) '(80 30) '(80 60) '(120 60) \"\")",
+                "(setq p (entlast))"
+            );
+            Run(session, "(command \"_.DIMALIGNED\" \"_MID\" '(20 0) \"_MID\" '(40 15) '(10 40))");
+            Run(session, "(command \"_.DIMALIGNED\" \"_MID\" '(60 30) \"_MID\" '(80 45) '(50 70))");
+            string second = "'(" + x + " " + y + ")";
+
+            Run(session, "(command \"_.BREAK\" (list p '(5 0)) \"_F\" '(" + from + " 0) " + second + ")");
+
+            Assert.Equal(
+                expected,
+                string.Join(
+                    " ",
+                    All<DxfAlignedDimension>(document.ModelSpace)
+                        .Select(d => At(d.XLine1Point) + "/" + At(d.XLine2Point))
+                )
+            );
+        }
     }
 }

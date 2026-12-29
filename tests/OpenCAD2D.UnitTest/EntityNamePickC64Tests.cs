@@ -128,5 +128,69 @@ namespace OpenCAD2D.UnitTest
                 .ToArray();
             Assert.Equal(new[] { 100.0, 103.0, 106.0, 110.0 }, ends);
         }
+
+        [Theory]
+        [InlineData("\"_L\" (handent \"{0}\")")]
+        [InlineData("(handent \"{0}\") \"_L\"")]
+        [InlineData("(handent \"{0}\") \"L\"")]
+        public void FilletTakesLastAtItsPrompts(string inputs)
+        {
+            CadDocument document = Blank();
+            DxfLine a = Line(document, 95, 100, 120, 100);
+            Line(document, 100, 95, 100, 120);
+            document.Database.Filletrad = 2.0;
+
+            Run(Session(document), "(command \"FILLET\" " + string.Format(inputs, a.Handle) + ")");
+
+            Assert.Single(All<DxfArc>(document.ModelSpace));
+            Ends(a, 102, 100, 120, 100);
+        }
+
+        [Fact]
+        public void BreakTakesLastAndAsksTheFirstPoint()
+        {
+            CadDocument document = Blank();
+            DxfLine line = Line(document, 0, 0, 10, 0);
+
+            Run(Session(document), "(command \"BREAK\" \"_L\" '(3 0) '(6 0))");
+
+            Ends(line, 0, 0, 3, 0);
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+        }
+
+        [Fact]
+        public void ALineGivenWithAPolylineIsTakenAtItsMiddle()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.Database.Filletrad = 2.0;
+            Run(session, "(command \"_.PLINE\" '(80 100) '(105 100) '(105 130) \"\")", "(setq a (entlast))");
+            Run(session, "(command \"_.LINE\" '(100 95) '(100 120) \"\")", "(setq b (entlast))");
+
+            Run(session, "(command \"FILLET\" a b)");
+
+            DxfPolyline joined = All<DxfPolyline>(document.ModelSpace).Single();
+            Near(new GeoPoint3(100, 120, 0), joined.GetPoint3dAt(joined.NumberOfVertices - 1), 1E-6);
+        }
+
+        [Theory]
+        [InlineData("FILLET", "a b", 2)]
+        [InlineData("CHAMFER", "a b", 2)]
+        [InlineData("FILLET", "(list a '(90 100)) (list b '(100 90))", 2)]
+        [InlineData("FILLET", "'(90 100) '(100 90)", 1)]
+        public void TwoPolylinesGivenByTheirNamesAreLeftAsTheyAre(string command, string inputs, int left)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.Database.Filletrad = 2.0;
+            document.Database.Chamfera = 2.0;
+            document.Database.Chamferb = 2.0;
+            Run(session, "(command \"_.PLINE\" '(80 100) '(105 100) \"\")", "(setq a (entlast))");
+            Run(session, "(command \"_.PLINE\" '(100 80) '(100 105) \"\")", "(setq b (entlast))");
+
+            Run(session, "(command \"" + command + "\" " + inputs + ")");
+
+            Assert.Equal(left, All<DxfPolyline>(document.ModelSpace).Count);
+        }
     }
 }

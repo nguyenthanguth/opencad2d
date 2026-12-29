@@ -848,7 +848,9 @@ An object given to FILLET, CHAMFER or BREAK by its name alone, an entity name in
 `FeedSelection`, has no pick point. FILLET and CHAMFER then take two crossing lines by their middles, as AutoCAD 2021 does,
 so the longer parts stay: lines from (95, 100) to (120, 100) and from (100, 95) to (100, 120) keep their parts from 100 to
 120. Parallel lines and other objects are taken from (0, 0), and by their middles where nothing comes of that; which of
-several fillets of an arc or a circle is made then can differ from AutoCAD's. BREAK asks `Specify first break point:`, so
+several fillets of an arc or a circle is made then can differ from AutoCAD's. A line given with a polyline is taken at its
+middle, and two lightweight polylines a routine gives by their entity names, with points or without, are left as they are.
+`_L` answers FILLET, CHAMFER and BREAK with the object made last. BREAK asks `Specify first break point:`, so
 `(command "_.BREAK" e '(3 0) '(6 0))` takes out 3 to 6. TRIM, EXTEND, LENGTHEN and BLEND work from (0, 0), as AutoCAD
 does. DIMLINEAR's `<select object>` dimensions an object given so, where AutoCAD 2021 ends the command and draws nothing.
 
@@ -2733,6 +2735,8 @@ the line measured, square to it: 20 above (0, 0)-(100, 0), the end stretched to 
 (115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK or TRIM of a lightweight polyline sends a tied point it cuts
 away to the cut, as AutoCAD 2021 does (a corner at (40, 0) cut away by a break from (20, 0) to (40, 15) goes to (20, 0)),
 and keeps a point that stays on the piece that holds it; TRIM of the middle of a line ties its far end to the second piece.
+The middle of a segment and the centre of an arc segment stay tied on the first piece alone: where the segment has a new
+number there they are found on it, and where their number is past the piece's end they are tied no more.
 PEDIT Join keeps the dimensions of a polyline on their points where it takes lines at its start, and keeps the tie of
 the far end of a line it takes reversed, which AutoCAD 2021 drops; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
 axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an angle of two lines keeps its arc as far from

@@ -1738,8 +1738,8 @@ namespace OpenCAD2D
                             )
                         )
                         && (
-                            string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(typed, "Last", StringComparison.OrdinalIgnoreCase)
+                            string.Equals(typed.TrimStart('_'), "L", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed.TrimStart('_'), "Last", StringComparison.OrdinalIgnoreCase)
                         )
                     )
                     {
@@ -2126,6 +2126,7 @@ namespace OpenCAD2D
                     new CadInput(CadInputKind.Selection, clicked ?? default, 0.0, null, new[] { found[0] })
                     {
                         IsPickedAt = clicked.HasValue,
+                        IsNamed = _fedNamed || !clicked.HasValue,
                     },
                     Prompt.Text,
                     null
