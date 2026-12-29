@@ -2396,7 +2396,7 @@ namespace OpenCAD2D
         {
             string keyword = Prompt.MatchKeyword(Prompt.Default);
 
-            if (Prompt.RefusesEmpty && string.IsNullOrEmpty(Prompt.Default))
+            if (Prompt.RefusesEnter || (Prompt.RefusesEmpty && string.IsNullOrEmpty(Prompt.Default)))
             {
                 return Invalid(RefusalFor(), echo);
             }

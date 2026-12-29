@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
@@ -181,6 +182,39 @@ namespace OpenCAD2D.DatabaseServices
             && Dxf is DxfAttributeReference { Owner: DxfBlockReference reference }
                 ? Home.IdOf(reference.Owner as DxfDBObject)
                 : OwnerId;
+
+        // What a jig shows of the entity: one of a drawing as it is, a new one with the drawing's current values it would
+        // take once appended, put on it until what was added to <paramref name="undo"/> runs. Not on a copy: that of an
+        // insert in no drawing has lost its block.
+        internal virtual IEnumerable<DxfEntity> Shown(DxfDatabase drawing, List<Action> undo)
+        {
+            var own = (DxfEntity)Dxf;
+
+            if (Home == null && Set != Given.All)
+            {
+                string layer = own.Layer;
+                DxfColor color = own.Color;
+                string linetype = own.Linetype;
+                double scale = own.LinetypeScale;
+                DxfLineWeight weight = own.LineWeight;
+                undo.Add(() =>
+                {
+                    own.Layer = layer;
+                    own.Color = color;
+                    own.Linetype = linetype;
+                    own.LinetypeScale = scale;
+                    own.LineWeight = weight;
+                });
+                CadCommands.CurrentIn(drawing, own);
+                own.Layer = (Set & Given.Layer) != 0 ? layer : own.Layer;
+                own.Color = (Set & Given.Color) != 0 ? color : own.Color;
+                own.Linetype = (Set & Given.Linetype) != 0 ? linetype : own.Linetype;
+                own.LinetypeScale = (Set & Given.LinetypeScale) != 0 ? scale : own.LinetypeScale;
+                own.LineWeight = (Set & Given.LineWeight) != 0 ? weight : own.LineWeight;
+            }
+
+            return new[] { own };
+        }
 
         // The current values of a drawing given to a new entity about to be appended to it, what was set kept.
         internal void TakeDefaults(Database drawing)

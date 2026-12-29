@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
+`JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a
+distance with no base point measured from the last point, Enter refused unless `NullResponseAccepted`). In a window the
+entity follows the cursor and is drawn as a preview: nothing is put into the drawing until the tool does it. With no
+window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
+texts and entities, under transformations.
+
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
 before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show

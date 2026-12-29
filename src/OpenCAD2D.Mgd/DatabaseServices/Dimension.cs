@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -120,6 +121,20 @@ namespace OpenCAD2D.DatabaseServices
                 Dim.SetDimstyleData(drawing.GetDimstyleData());
                 _seeded = true;
             }
+        }
+
+        // A dimension is shown by its picture as its values make it now: the block it has, if any, is of the values before.
+        internal override IEnumerable<DxfEntity> Shown(DxfDatabase drawing, List<Action> undo)
+        {
+            var probe = (DxfDimension)base.Shown(drawing, undo).First().Clone();
+
+            if (Home == null)
+            {
+                PlaceWords(probe);
+            }
+
+            SetPoints(probe);
+            return CadCommands.LoosePicture(probe) ?? (IEnumerable<DxfEntity>)Array.Empty<DxfEntity>();
         }
 
         // A dimension is drawn by an anonymous block of its own, which it is given before it is appended.
