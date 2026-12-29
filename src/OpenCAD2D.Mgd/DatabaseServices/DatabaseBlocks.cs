@@ -107,7 +107,7 @@ namespace OpenCAD2D.DatabaseServices
             // Made anew for a drawing in the background: what was in it when the last one was made may have changed.
             CadDocument document = _document ?? CadDocument.From(Drawing);
             Dictionary<string, DxfEntity> others = null;
-            return UpdateFields(
+            FieldEvaluationResult texts = UpdateFields(
                 document,
                 CadFields
                     .TextsWithFields(document)
@@ -116,6 +116,34 @@ namespace OpenCAD2D.DatabaseServices
                     .ToList(),
                 (int)context
             );
+            return UpdateTableFields(document, texts, (int)context);
+        }
+
+        // The formulas and fields in the cells of tables, after those of texts, which a formula may read the drawing of.
+        private FieldEvaluationResult UpdateTableFields(CadDocument document, FieldEvaluationResult texts, int reason)
+        {
+            int found = texts.Found;
+            int updated = texts.Evaluated;
+            OnOwner(() =>
+            {
+                foreach (string handle in CadFields.TablesWithFields(document))
+                {
+                    if (document.FindEntity(handle) is DxfTable table)
+                    {
+                        int cells = CadFields.FieldCellCount(table);
+                        Changing(table);
+
+                        if (CadTableEditor.UpdateFields(document, table, reason, document.FieldVariable) > 0)
+                        {
+                            CadTableEditor.Redraw(table, document);
+                        }
+
+                        found += cells;
+                        updated += cells;
+                    }
+                }
+            });
+            return new FieldEvaluationResult(found, updated);
         }
 
         // What fields are worked out against: a system variable as the command line's session holds it.

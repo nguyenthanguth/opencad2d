@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Colors;
@@ -159,12 +160,42 @@ namespace OpenCAD2D.DatabaseServices
             Edit(write);
         }
 
-        internal void PutWords(int row, int column, string words) =>
-            PutContent(row, column, t => t.SetTextString(row, column, words ?? string.Empty));
+        // Words and values put over a block make the cell a text cell, as AutoCAD 2021; the library refuses them there. The
+        // write is tried first: asking what the cell is after a write would read the whole table anew for every cell.
+        private static void OverBlock(DxfTable t, int row, int column, Action write)
+        {
+            try
+            {
+                write();
+            }
+            catch (InvalidOperationException) when (t.CellType(row, column) == DxfTableCellType.BlockCell)
+            {
+                t.ResetValue(row, column);
+                write();
+            }
+        }
+
+        internal void PutWords(int row, int column, string words)
+        {
+            if (IsFormula(words))
+            {
+                PutFormula(row, column, words);
+                return;
+            }
+
+            PutContent(row, column, t =>
+                OverBlock(t, row, column, () => t.SetTextString(row, column, words ?? string.Empty))
+            );
+        }
 
         internal object ValueOf(int row, int column)
         {
-            object value = In(row, column) && !Data.IsEmpty(row, column) ? Data.Value(row, column) : null;
+            object value =
+                In(row, column)
+                && !Data.IsEmpty(row, column)
+                && Data.CellType(row, column) != DxfTableCellType.BlockCell
+                    ? Data.Value(row, column)
+                    : null;
             return value switch
             {
                 GeoPoint3 point => Wrapping.From(point),
@@ -182,7 +213,7 @@ namespace OpenCAD2D.DatabaseServices
                 Point2d point => Wrapping.To(point),
                 _ => value,
             };
-            PutContent(row, column, t => t.SetValue(row, column, kept));
+            PutContent(row, column, t => OverBlock(t, row, column, () => t.SetValue(row, column, kept)));
         }
 
         internal ObjectId BlockOf(int row, int column)
@@ -193,7 +224,9 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void PutBlock(int row, int column, ObjectId blockId, bool autoFit)
         {
-            DxfBlockTableRecord block = Wrapping.Record<DxfBlockTableRecord>(blockId, Home);
+            // No id takes no block away: AutoCAD 2021 refuses it.
+            DxfBlockTableRecord block = Wrapping.Record<DxfBlockTableRecord>(blockId, Home)
+                ?? throw new Exception(ErrorStatus.InvalidInput);
             PutContent(row, column, t => t.SetBlockTableRecord(row, column, block, autoFit));
         }
 
@@ -218,20 +251,54 @@ namespace OpenCAD2D.DatabaseServices
 
         private Cell At(int row, int column) => new Cell(this, row, column);
 
-        // The first cell of the first row of a kind, which answers for the rows of that kind.
-        private Cell RowsOf(RowType type)
+        // What the rows of a kind answer: the value most of their cells have, the first of them in a tie, so that one cell
+        // set otherwise does not speak for its kind.
+        private TValue OfKind<TValue>(RowType type, Func<Cell, TValue> read)
         {
             DxfTable t = Data;
+            var found = new List<(TValue Value, int Count)>();
 
-            for (int r = 0; r < t.NumRows; r++)
+            for (int r = 0, rows = t.NumRows; r < rows; r++)
             {
-                if ((int)t.RowType(r) == (int)type)
+                if ((int)t.RowType(r) != (int)type)
                 {
-                    return At(r, 0);
+                    continue;
+                }
+
+                for (int c = 0, columns = t.NumColumns; c < columns; c++)
+                {
+                    if (!Shows(t, r, c, out _))
+                    {
+                        continue;
+                    }
+
+                    TValue value = read(At(r, c));
+                    int at = found.FindIndex(f => Equals(f.Value, value));
+
+                    if (at < 0)
+                    {
+                        found.Add((value, 1));
+                    }
+                    else
+                    {
+                        found[at] = (value, found[at].Count + 1);
+                    }
                 }
             }
 
-            throw new Exception(ErrorStatus.InvalidInput, "The table has no row of the kind.");
+            if (found.Count == 0)
+            {
+                throw new Exception(ErrorStatus.InvalidInput, "The table has no row of the kind.");
+            }
+
+            (TValue Value, int Count) most = found[0];
+
+            foreach ((TValue Value, int Count) other in found)
+            {
+                most = other.Count > most.Count ? other : most;
+            }
+
+            return most.Value;
         }
 
         // A cell of the library holds one content.
@@ -387,7 +454,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The place.</returns>
         [Obsolete("Use Cells[row, col].Alignment.")]
-        public virtual CellAlignment Alignment(RowType type) => RowsOf(type).Alignment.GetValueOrDefault();
+        public virtual CellAlignment Alignment(RowType type) => OfKind(type, c => c.Alignment).GetValueOrDefault();
 
         /// <summary>Sets where the content of a cell stands in it.</summary>
         /// <param name="row">The row.</param>
@@ -400,8 +467,16 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="align">The place.</param>
         /// <param name="rowTypes">The kinds, as <see cref="DatabaseServices.RowType"/> taken together.</param>
         [Obsolete("Use CellRange.Alignment.")]
-        public virtual void SetAlignment(CellAlignment align, int rowTypes) =>
+        public virtual void SetAlignment(CellAlignment align, int rowTypes)
+        {
+            // One kind at a time: AutoCAD 2021 refuses kinds taken together here, and takes them for the text height.
+            if (rowTypes is not (1 or 2 or 4))
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+
             EditKinds(rowTypes, (t, r, c) => t.SetAlignment(r, c, (DxfCellAlignment)align));
+        }
 
         // ---- Text height and style ----
 
@@ -416,7 +491,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The height.</returns>
         [Obsolete("Use Cells[row, col].TextHeight.")]
-        public virtual double TextHeight(RowType type) => RowsOf(type).TextHeight.GetValueOrDefault();
+        public virtual double TextHeight(RowType type) => OfKind(type, c => c.TextHeight).GetValueOrDefault();
 
         /// <summary>Sets the height of the words of a cell.</summary>
         /// <param name="row">The row.</param>
@@ -455,7 +530,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The style.</returns>
         [Obsolete("Use Cells[row, col].TextStyleId.")]
-        public virtual ObjectId TextStyle(RowType type) => RowsOf(type).TextStyleId.GetValueOrDefault();
+        public virtual ObjectId TextStyle(RowType type) => OfKind(type, c => c.TextStyleId).GetValueOrDefault();
 
         /// <summary>Sets the text style of a cell.</summary>
         /// <param name="row">The row.</param>
@@ -487,7 +562,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The colour.</returns>
         [Obsolete("Use Cells[row, col].ContentColor.")]
-        public virtual Color ContentColor(RowType type) => RowsOf(type).ContentColor;
+        public virtual Color ContentColor(RowType type) => OfKind(type, c => c.ContentColor);
 
         /// <summary>Sets the colour of the content of a cell.</summary>
         /// <param name="row">The row.</param>
@@ -518,7 +593,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The colour.</returns>
         [Obsolete("Use Cells[row, col].BackgroundColor.")]
-        public virtual Color BackgroundColor(RowType type) => RowsOf(type).BackgroundColor;
+        public virtual Color BackgroundColor(RowType type) => OfKind(type, c => c.BackgroundColor);
 
         /// <summary>Sets the colour behind a cell.</summary>
         /// <param name="row">The row.</param>
@@ -555,7 +630,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>True where they have none.</returns>
         [Obsolete("Use Cells[row, col].IsBackgroundColorNone.")]
         public virtual bool IsBackgroundColorNone(RowType type) =>
-            RowsOf(type).IsBackgroundColorNone.GetValueOrDefault();
+            OfKind(type, c => c.IsBackgroundColorNone).GetValueOrDefault();
 
         /// <summary>Takes the colour behind a cell away, or gives it back.</summary>
         /// <param name="row">The row.</param>
@@ -886,19 +961,19 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="type">The kind.</param>
         /// <returns>The type.</returns>
         [Obsolete("Use Cells[row, col].DataType.")]
-        public virtual DataType DataType(RowType type) => RowsOf(type).DataType.GetValueOrDefault().DataType;
+        public virtual DataType DataType(RowType type) => OfKind(type, c => c.DataType).GetValueOrDefault().DataType;
 
         /// <summary>Gets the unit of the data of the rows of a kind.</summary>
         /// <param name="type">The kind.</param>
         /// <returns>The unit.</returns>
         [Obsolete("Use Cells[row, col].DataType.")]
-        public virtual UnitType UnitType(RowType type) => RowsOf(type).DataType.GetValueOrDefault().UnitType;
+        public virtual UnitType UnitType(RowType type) => OfKind(type, c => c.DataType).GetValueOrDefault().UnitType;
 
         /// <summary>Gets the format of the rows of a kind.</summary>
         /// <param name="type">The kind.</param>
         /// <returns>The format.</returns>
         [Obsolete("Use Cells[row, col].DataFormat.")]
-        public virtual string Format(RowType type) => RowsOf(type).DataFormat;
+        public virtual string Format(RowType type) => OfKind(type, c => c.DataFormat);
 
         /// <summary>Sets the type of the data of the cells of rows of the kinds given, and its unit.</summary>
         /// <param name="nDataType">The type.</param>

@@ -34,6 +34,10 @@ namespace OpenCAD2D.DatabaseServices
         internal TableStyle(Database database, ulong handle)
             : base(database, handle) { }
 
+        // A style of the library's, in no drawing yet.
+        internal TableStyle(DxfTableStyle made)
+            : base(made) { }
+
         private DxfTableStyle Style => (DxfTableStyle)Dxf;
 
         private void Edit(Action<DxfTableStyle> write) => Change<DxfTableStyle>(write);
@@ -72,28 +76,12 @@ namespace OpenCAD2D.DatabaseServices
         public virtual ObjectId PostTableStyleToDatabase(Database databasePointer, string styleName)
         {
             ArgumentNullException.ThrowIfNull(databasePointer);
-            Database db = databasePointer;
-
-            // A drawing read from a file may have no dictionary of styles yet, which AutoCAD makes as it reads.
-            if (db.TableStyleDictionaryId.IsNull)
-            {
-                using Transaction first = db.TransactionManager.StartOpenCloseTransaction();
-                var named = (DBDictionary)first.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForWrite);
-                named.SetAt("ACAD_TABLESTYLE", new DBDictionary());
-                first.Commit();
-            }
-
-            // In the tool's transaction where it has one, else opened by itself: the style stays new, for the tool to add.
-            Transaction top = db.TransactionManager.TopTransaction;
-            using var opened = top == null ? (DBDictionary)db.TableStyleDictionaryId.Open(OpenMode.ForWrite) : null;
-            DBDictionary styles = opened ?? (DBDictionary)top.GetObject(db.TableStyleDictionaryId, OpenMode.ForWrite);
-
-            if (styles.Contains(styleName))
-            {
-                throw new Exception(ErrorStatus.DuplicateKey);
-            }
-
-            return styles.SetAt(styleName, this);
+            return databasePointer.PostStyle(
+                () => databasePointer.TableStyleDictionaryId,
+                "ACAD_TABLESTYLE",
+                this,
+                styleName
+            );
         }
 
         /// <summary>Gets or sets what the style is for.</summary>
@@ -107,15 +95,11 @@ namespace OpenCAD2D.DatabaseServices
         /// <exception cref="Runtime.Exception">eInvalidInput for another direction.</exception>
         public virtual FlowDirection FlowDirection
         {
-            get => (FlowDirection)(int)Style.FlowDirection;
+            get => Table.Flow(Style.FlowDirection);
             set
             {
-                if (value != FlowDirection.NotSet && value != FlowDirection.LeftToRight)
-                {
-                    throw new Exception(ErrorStatus.InvalidInput);
-                }
-
-                Edit(s => s.FlowDirection = (DxfFlowDirection)(int)value);
+                DxfFlowDirection flow = Table.Flow(value);
+                Edit(s => s.FlowDirection = flow);
             }
         }
 
@@ -182,6 +166,10 @@ namespace OpenCAD2D.DatabaseServices
 
         private TValue Read<TValue>(Func<DxfTableStyle, TValue> read) => Wrapping.Made(() => read(Style));
 
+        // Kinds of rows taken together, 1 to 7: AutoCAD 2021 refuses none, and bits of no kind.
+        private static DxfRowType Kinds(int rowTypes) =>
+            rowTypes is > 0 and < 8 ? (DxfRowType)rowTypes : throw new Exception(ErrorStatus.InvalidInput);
+
         private static DxfRowType One(RowType rowType) => (DxfRowType)(int)rowType;
 
         // ---- Text ----
@@ -200,7 +188,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="height">The height, above 0.</param>
         /// <param name="rowTypes">The kinds, as <see cref="RowType"/> taken together.</param>
         public virtual void SetTextHeight(double height, int rowTypes) =>
-            Edit(s => s.SetTextHeight(height, (DxfRowType)rowTypes));
+            Edit(s => s.SetTextHeight(height, Kinds(rowTypes)));
 
         /// <summary>Sets the text height of a cell style.</summary>
         /// <param name="value">The height, above 0.</param>
@@ -241,7 +229,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Sets the text style of the rows of the kinds given.</summary>
         /// <param name="id">The text style.</param>
         /// <param name="rowTypes">The kinds.</param>
-        public virtual void SetTextStyle(ObjectId id, int rowTypes) => PutTextStyle(id, (DxfRowType)rowTypes);
+        public virtual void SetTextStyle(ObjectId id, int rowTypes) => PutTextStyle(id, Kinds(rowTypes));
 
         /// <summary>Sets the text style of a cell style.</summary>
         /// <param name="id">The text style.</param>
@@ -260,7 +248,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="alignment">The place.</param>
         /// <param name="rowTypes">The kinds.</param>
         public virtual void SetAlignment(CellAlignment alignment, int rowTypes) =>
-            Edit(s => s.SetAlignment((DxfCellAlignment)(int)alignment, (DxfRowType)rowTypes));
+            Edit(s => s.SetAlignment((DxfCellAlignment)(int)alignment, Kinds(rowTypes)));
 
         /// <summary>Gets the text colour of the rows of a kind.</summary>
         /// <param name="rowType">The kind.</param>
@@ -274,7 +262,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(color);
             DxfColor colour = color.ToDxf();
-            Edit(s => s.SetColor(colour, (DxfRowType)rowTypes));
+            Edit(s => s.SetColor(colour, Kinds(rowTypes)));
         }
 
         /// <summary>Gets the background colour of the rows of a kind.</summary>
@@ -290,7 +278,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(color);
             DxfColor colour = color.ToDxf();
-            Edit(s => s.SetBackgroundColor(colour, (DxfRowType)rowTypes));
+            Edit(s => s.SetBackgroundColor(colour, Kinds(rowTypes)));
         }
 
         /// <summary>Gets whether the rows of a kind have no background colour.</summary>
@@ -302,7 +290,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="value">True for none.</param>
         /// <param name="rowTypes">The kinds.</param>
         public virtual void SetBackgroundColorNone(bool value, int rowTypes) =>
-            Edit(s => s.SetBackgroundColorNone(value, (DxfRowType)rowTypes));
+            Edit(s => s.SetBackgroundColorNone(value, Kinds(rowTypes)));
 
         // ---- Lines ----
 
@@ -319,11 +307,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="rowTypes">The kinds.</param>
         public virtual void SetGridLineWeight(LineWeight lineWeight, int gridLineTypes, int rowTypes) =>
             Edit(s =>
-                s.SetGridLineWeight(
-                    (DxfLineWeight)(int)lineWeight,
-                    (DxfGridLineType)gridLineTypes,
-                    (DxfRowType)rowTypes
-                )
+                s.SetGridLineWeight((DxfLineWeight)(int)lineWeight, (DxfGridLineType)gridLineTypes, Kinds(rowTypes))
             );
 
         /// <summary>Gets whether a line of the rows of a kind shows.</summary>
@@ -338,7 +322,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="gridLineTypes">The lines.</param>
         /// <param name="rowTypes">The kinds.</param>
         public virtual void SetGridVisibility(bool visible, int gridLineTypes, int rowTypes) =>
-            Edit(s => s.SetGridVisibility(visible, (DxfGridLineType)gridLineTypes, (DxfRowType)rowTypes));
+            Edit(s => s.SetGridVisibility(visible, (DxfGridLineType)gridLineTypes, Kinds(rowTypes)));
 
         /// <summary>Gets the colour of a line of the rows of a kind.</summary>
         /// <param name="gridLineType">The line.</param>
@@ -355,7 +339,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(color);
             DxfColor colour = color.ToDxf();
-            Edit(s => s.SetGridColor(colour, (DxfGridLineType)gridLineTypes, (DxfRowType)rowTypes));
+            Edit(s => s.SetGridColor(colour, (DxfGridLineType)gridLineTypes, Kinds(rowTypes)));
         }
 
         // ---- Margins and data ----

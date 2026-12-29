@@ -21,7 +21,7 @@ DxfDBDictionary	DBDictionary	AcDbDictionary	DICTIONARY	AcDbObject	19.0	ObjectDBX
 DxfDBObject	(DBObject)	AcDbObject	-	AcGiDrawable	-	-	0
 DxfDBPoint	DBPoint	AcDbPoint	POINT	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfDBText	DBText	AcDbText	TEXT	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfDataLink	-	AcDbDataLink	DATALINK	AcDbObject	27.1	ObjectDBX Classes	1152
+DxfDataLink	DataLink	AcDbDataLink	DATALINK	AcDbObject	27.1	ObjectDBX Classes	1152
 DxfDiametricDimension	DiametricDimension	AcDbDiametricDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfDimAssoc	-	AcDbDimAssoc	DIMASSOC	AcDbObject	23.12	AcDbDimAssoc	0
 DxfDimStyleTable	DimStyleTable	AcDbDimStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0

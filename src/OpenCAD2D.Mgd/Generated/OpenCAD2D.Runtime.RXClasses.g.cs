@@ -91,7 +91,7 @@ namespace OpenCAD2D.Runtime
                 "27.1.0.0",
                 1152,
                 "AcDbObject",
-                null
+                typeof(DataLink)
             );
             Add(
                 "AcDbDictionary",

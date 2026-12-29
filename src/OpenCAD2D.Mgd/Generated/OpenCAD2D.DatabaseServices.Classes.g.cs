@@ -75,7 +75,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbText")
             ),
             [typeof(DxfDataLink)] = new ObjectClass(
-                null,
+                (database, handle) => new DataLink(database, handle),
                 RXClasses.Named("AcDbDataLink")
             ),
             [typeof(DxfDiametricDimension)] = new ObjectClass(

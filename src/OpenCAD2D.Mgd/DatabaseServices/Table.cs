@@ -38,6 +38,9 @@ namespace OpenCAD2D.DatabaseServices
 
         internal DxfTable Data => (DxfTable)Dxf;
 
+        // A call that writes nothing still asks for the table open for write.
+        internal void Writes() => RequireWrite();
+
         // Writes into the table: the picture is drawn anew when it is closed.
         private void Edit(Action<DxfTable> write)
         {
@@ -250,6 +253,7 @@ namespace OpenCAD2D.DatabaseServices
                 _style = ObjectId.Null;
             }
 
+            PutKeptFormulas();
             _stale = true;
         }
 
@@ -272,15 +276,26 @@ namespace OpenCAD2D.DatabaseServices
                 home.Changing(table);
                 Refusals.Run(() =>
                 {
-                    for (int r = 0, rows = table.NumRows; r < rows; r++)
-                    {
-                        double line = OneLine(table, r);
+                    // Every row is asked before the first is written: the library reads the table anew after a write.
+                    var heights = new double[table.NumRows];
+                    int grown = 0;
 
-                        if (table.RowHeight(r) < line)
-                        {
-                            table.SetRowHeight(r, line);
-                        }
+                    // The style and the margin once, and the kind of the first three rows: all after them are data. The
+                    // library scans the table for each of these.
+                    var style = table.TableStyle as DxfTableStyle;
+                    double margin = table.VerticalCellMargin;
+                    DxfRowType kind = DxfRowType.DataRow;
+
+                    for (int r = 0; r < heights.Length; r++)
+                    {
+                        kind = r < 3 ? table.RowType(r) : kind;
+                        double line = OneLine(table, r, style, kind, margin);
+                        double height = table.RowHeight(r);
+                        heights[r] = Math.Max(height, line);
+                        grown += height < line ? 1 : 0;
                     }
+
+                    SetHeights(table, heights, grown);
 
                     if (home.Document != null)
                     {
@@ -309,6 +324,42 @@ namespace OpenCAD2D.DatabaseServices
             });
         }
 
+        // Gives the rows their heights, of which so many differ from what they are. One write for all rows and one for each
+        // row that is otherwise, where that is fewer writes: each write of a row costs a read of the whole table.
+        private static void SetHeights(DxfTable table, double[] heights, int changed)
+        {
+            if (changed == 0)
+            {
+                return;
+            }
+
+            double most = heights.GroupBy(h => h).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
+            int others = heights.Count(h => h != most);
+
+            if (others + 1 < changed)
+            {
+                table.SetRowHeight(most);
+
+                for (int r = 0; r < heights.Length; r++)
+                {
+                    if (heights[r] != most)
+                    {
+                        table.SetRowHeight(r, heights[r]);
+                    }
+                }
+
+                return;
+            }
+
+            for (int r = 0; r < heights.Length; r++)
+            {
+                if (table.RowHeight(r) != heights[r])
+                {
+                    table.SetRowHeight(r, heights[r]);
+                }
+            }
+        }
+
         private void Draw()
         {
             Draw(Home, Data);
@@ -317,14 +368,10 @@ namespace OpenCAD2D.DatabaseServices
 
         // A row is never lower than one line of its first cell: four thirds of the text height and the margins.
         private static double OneLine(DxfTable table, int row) =>
-            4.0
-                / 3.0
-                * (
-                    table.TextHeight(row, 0)
-                    ?? (table.TableStyle as DxfTableStyle)?.TextHeight(table.RowType(row))
-                    ?? 0.18
-                )
-            + 2.0 * table.VerticalCellMargin;
+            OneLine(table, row, table.TableStyle as DxfTableStyle, table.RowType(row), table.VerticalCellMargin);
+
+        private static double OneLine(DxfTable table, int row, DxfTableStyle style, DxfRowType kind, double margin) =>
+            4.0 / 3.0 * (table.TextHeight(row, 0) ?? style?.TextHeight(kind) ?? 0.18) + 2.0 * margin;
 
         /// <summary>Grows the rows to hold what their cells hold, as AutoCAD's <c>GenerateLayout</c>.</summary>
         public virtual void GenerateLayout()
@@ -390,9 +437,30 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             bool one = RowCount == 1 && ColumnCount == 1;
+            int hadRows = RowCount;
+            int hadColumns = ColumnCount;
             Edit(t =>
             {
                 t.SetSize(rows, columns);
+
+                // What is new is as AutoCAD 2021 makes it: a column 1 wide, a row of no height until it is drawn.
+                if (rows > hadRows)
+                {
+                    var heights = new double[rows];
+                    Array.Fill(heights, Unsized);
+
+                    for (int r = 0; r < hadRows; r++)
+                    {
+                        heights[r] = t.RowHeight(r);
+                    }
+
+                    SetHeights(t, heights, rows - hadRows);
+                }
+
+                for (int c = hadColumns; c < columns; c++)
+                {
+                    t.SetColumnWidth(c, 1.0);
+                }
 
                 if (one && columns > 1 && !t.IsTitleSuppressed)
                 {
@@ -755,24 +823,18 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets where the content of a cell stands.</summary>
         /// <param name="row">The row.</param>
         /// <param name="col">The column.</param>
-        /// <returns>The point, in world coordinates; the table's position for an empty cell.</returns>
+        /// <returns>The point, in world coordinates; the table's position for an empty cell or a hidden one.</returns>
         [Obsolete("Use Cells[row, col].AttachmentPoint.")]
-        public virtual Point3d AttachmentPoint(int row, int col) =>
-            In(row, col) ? ContentPoint(row, col, PlacedAt) : PlacedAt;
+        public virtual Point3d AttachmentPoint(int row, int col) => In(row, col) ? ContentPoint(row, col) : PlacedAt;
 
         // Where the content of a cell stands: by its alignment, inside the margins of the cell or the block it heads.
-        internal Point3d ContentPoint(int row, int column, Point3d empty)
+        internal Point3d ContentPoint(int row, int column)
         {
             DxfTable t = Data;
 
-            if (!Shows(t, row, column, out _))
+            if (!Shows(t, row, column, out _) || t.IsEmpty(row, column))
             {
                 return PlacedAt;
-            }
-
-            if (t.IsEmpty(row, column))
-            {
-                return empty;
             }
 
             GeoPoint3[] corners = CornersOf(row, column, false);

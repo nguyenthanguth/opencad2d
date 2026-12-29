@@ -372,6 +372,16 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the columns of the range may be taken out.</summary>
         public bool CanDeleteColumns => ParentTable.Data.CanDeleteColumns(LeftColumn, RightColumn - LeftColumn + 1);
 
+        /// <summary>Gets the data links of the cells.</summary>
+        /// <returns>The links.</returns>
+        public ObjectIdCollection GetDataLink() => ParentTable.LinksOf(this);
+
+        /// <summary>Puts a data link on the cells.</summary>
+        /// <param name="dataLinkId">The link.</param>
+        /// <param name="bUpdate">True to fill the cells from the source.</param>
+        public void SetDataLink(ObjectId dataLinkId, bool bUpdate) =>
+            ParentTable.PutLink(TopRow, LeftColumn, BottomRow, RightColumn, dataLinkId, bUpdate);
+
         /// <summary>Gets the lines about the cells.</summary>
         public CellBorders Borders => new CellBorders(this);
 
@@ -488,6 +498,26 @@ namespace OpenCAD2D.DatabaseServices
             ParentTable.PutValue(Row, Column, value);
         }
 
+        /// <summary>Gets or sets the data link of the cell; set, the cells are filled from its source.</summary>
+        public ObjectId DataLink
+        {
+            get => ParentTable.LinkOf(Row, Column);
+            set => ParentTable.PutLink(Row, Column, Row, Column, value, true);
+        }
+
+        /// <summary>Gets the cells the link of the cell fills; a range of -1 where it has none.</summary>
+        /// <returns>The range.</returns>
+        public CellRange GetDataLinkRange() => ParentTable.LinkRangeOf(Row, Column);
+
+        /// <summary>Takes the data link off the cells it fills.</summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput where the cell has no link.</exception>
+        public void RemoveDataLink() => ParentTable.DropLink(Row, Column);
+
+        /// <summary>Reads the source of the cell's link again into its tables.</summary>
+        /// <param name="dir">SourceToData.</param>
+        /// <param name="option">Not read.</param>
+        public void UpdateDataLink(UpdateDirection dir, UpdateOption option) => ParentTable.Download(Row, Column, dir);
+
         /// <summary>Takes the value out of the cell.</summary>
         public void ResetValue() => Write((t, r, c) => t.ResetValue(r, c));
 
@@ -522,10 +552,10 @@ namespace OpenCAD2D.DatabaseServices
             ParentTable.MergeRange(Row, Column) is { IsSingleCell: false } range ? range : null;
 
         /// <summary>
-        /// Gets where the content stands, in world coordinates: the place inside the margins its alignment says. (0, 0, 0)
-        /// for an empty cell and the table's position for a hidden one, as AutoCAD 2021.
+        /// Gets where the content stands, in world coordinates: the place inside the margins its alignment says; the table's
+        /// position for an empty cell or a hidden one, as AutoCAD 2021.
         /// </summary>
-        public Point3d AttachmentPoint => ParentTable.ContentPoint(Row, Column, Point3d.Origin);
+        public Point3d AttachmentPoint => ParentTable.ContentPoint(Row, Column);
 
         /// <summary>Gets the corners of what is inside the margins: top left, top right, bottom left, bottom right.</summary>
         /// <returns>The corners, in world coordinates.</returns>
@@ -714,7 +744,11 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets the colour; null where the cells differ.</summary>
         public Color Color
         {
-            get => Read((t, r, c) => _range.ParentTable.GridColorOf(t, r, c, _line));
+            get =>
+                Read(
+                    (t, r, c) => _range.ParentTable.GridColorOf(t, r, c, _line),
+                    Colors.Color.FromColorIndex(ColorMethod.ByBlock, 0)
+                );
             set
             {
                 ArgumentNullException.ThrowIfNull(value);
@@ -726,7 +760,11 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets the weight.</summary>
         public LineWeight? LineWeight
         {
-            get => Read<LineWeight?>((t, r, c) => _range.ParentTable.GridWeightOf(t, r, c, _line));
+            get =>
+                Read<LineWeight?>(
+                    (t, r, c) => _range.ParentTable.GridWeightOf(t, r, c, _line),
+                    DatabaseServices.LineWeight.ByBlock
+                );
             set
             {
                 var weight = (DxfLineWeight)(int)(value ?? throw new Exception(ErrorStatus.InvalidInput));
@@ -737,7 +775,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets whether the line shows.</summary>
         public bool? IsVisible
         {
-            get => Read<bool?>((t, r, c) => _range.ParentTable.GridShows(t, r, c, _line));
+            get => Read<bool?>((t, r, c) => _range.ParentTable.GridShows(t, r, c, _line), true);
             set
             {
                 bool shows = value ?? throw new Exception(ErrorStatus.InvalidInput);
@@ -745,43 +783,21 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        // The cells whose edge the line is: those along the side, or all past the first for the lines between.
-        private (int Top, int Left, int Bottom, int Right) Cells()
+        // The lines between are never written, so they answer what a line with nothing of its own does.
+        private TValue Read<TValue>(Func<DxfTable, int, int, TValue> read, TValue between)
         {
-            int top = _range.TopRow;
-            int left = _range.LeftColumn;
-            int bottom = _range.BottomRow;
-            int right = _range.RightColumn;
-
-            if (_line == GridLineType.HorizontalTop)
+            if (_between)
             {
-                return _between ? (top + 1, left, bottom, right) : (top, left, top, right);
+                return between;
             }
 
-            if (_line == GridLineType.HorizontalBottom)
-            {
-                return (bottom, left, bottom, right);
-            }
-
-            if (_line == GridLineType.VerticalLeft)
-            {
-                return _between ? (top, left + 1, bottom, right) : (top, left, bottom, left);
-            }
-
-            return (top, right, bottom, right);
-        }
-
-        private TValue Read<TValue>(Func<DxfTable, int, int, TValue> read)
-        {
-            (int top, int left, int bottom, int right) = Cells();
             DxfTable table = _range.ParentTable.Data;
-
-            // A range of one row has no line between rows; its first cell answers.
-            if (bottom < top || right < left)
-            {
-                (top, left, bottom, right) = (_range.TopRow, _range.LeftColumn, _range.TopRow, _range.LeftColumn);
-            }
-
+            (int top, int left, int bottom, int right) = (
+                _range.TopRow,
+                _range.LeftColumn,
+                _range.BottomRow,
+                _range.RightColumn
+            );
             TValue first = read(table, top, left);
 
             for (int r = top; r <= bottom; r++)
@@ -798,14 +814,17 @@ namespace OpenCAD2D.DatabaseServices
             return first;
         }
 
+        // A side is written on that side of every cell of the range. A write of the lines between changes nothing, as
+        // AutoCAD 2021.
         private void Put(Action<DxfTable, int, int> write)
         {
-            (int top, int left, int bottom, int right) = Cells();
-
-            if (bottom >= top && right >= left)
+            if (_between)
             {
-                _range.ParentTable.EditCells(top, left, bottom, right, write);
+                _range.ParentTable.Writes();
+                return;
             }
+
+            _range.ParentTable.EditCells(_range.TopRow, _range.LeftColumn, _range.BottomRow, _range.RightColumn, write);
         }
     }
 }
