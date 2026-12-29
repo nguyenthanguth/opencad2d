@@ -13,6 +13,10 @@ as soon as the pointer moved 4 pixels, so a click by a hand still moving selecte
 with the focus by the arrows, + and - and Home; some of the sample always stays in sight. A change of a value now keeps the view
 you moved or zoomed to, also when the sample grows by more than a fifth.
 
+**CHANGED.** The preview of the dimension and multileader style windows writes nothing on the drawing: the field and its value,
+as `Text height  DIMTXT = 2.5`, stand in one line under the frame. The magnifier covers no lit part (it stands under the line in
+the Modify Multileader Style window) and goes once the preview is zoomed to twice Fit.
+
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
 

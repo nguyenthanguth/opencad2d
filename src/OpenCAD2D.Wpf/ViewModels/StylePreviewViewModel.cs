@@ -36,6 +36,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<CadStyleSamplePart> _litSampleParts;
         private IReadOnlyList<CadStyleMeasure> _measures;
         private string _chip;
+        private string _line;
         private double _zoomPercent = 100.0;
 
         internal StylePreviewViewModel(StylePreviewSource source, CadFonts fonts)
@@ -91,6 +92,20 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string Chip => _chip ?? (_chip = ChipOfTheActiveKey());
 
+        /// <summary>
+        /// Gets the line under the preview for the field active: its words and the value it sets, as <c>Text height  DIMTXT = 2.5</c>,
+        /// with what the chip says where the field has one (<c>Overall scale  Every part · DIMSCALE = 1</c>); empty for none, and
+        /// while a part is under the pointer.
+        /// </summary>
+        public string FieldLine =>
+            _line
+            ?? (
+                _line =
+                    _hover != CadStylePart.None || _activeKey == null
+                        ? string.Empty
+                        : _source.Line(_activeKey, Measures, Chip)
+            );
+
         /// <summary>Gets the part under the pointer, <see cref="CadStylePart.None"/> where there is none.</summary>
         public CadStylePart HoverPart => _hover;
 
@@ -137,9 +152,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the keys of the fields that set the part hovered, as <see cref="CadDimStyleEditor.KeysOf"/> or <see cref="CadMLeaderStyleEditor.KeysOf"/> lists them; none where no part is.</summary>
         internal IReadOnlyList<string> HoverKeys =>
             _hover == CadStylePart.None ? Array.Empty<string>() : _source.KeysOf(_hover);
-
-        /// <summary>Gets whether the chip stands beside the parts lit (the words a units field sets) rather than in the corner: it has parts to stand beside.</summary>
-        internal bool ChipBesideLit => Chip.Length > 0 && Chip != "Suppressed" && LitHandles.Count > 0;
 
         /// <summary>Gets the handles of the entities lit, in the order the sample draws them.</summary>
         internal IReadOnlyList<string> LitHandles =>
@@ -236,6 +248,8 @@ namespace OpenCAD2D.Wpf
             _litSampleParts = null;
             _measures = null;
             _chip = null;
+            _line = null;
+            Raise(nameof(FieldLine));
             Raise(nameof(LitParts));
             Raise(nameof(Measures));
             Raise(nameof(Chip));
@@ -320,6 +334,20 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<CadStyleMeasure> measures
         );
 
+        /// <summary>The line under the preview for a field, of its callouts' words, its chip or its value.</summary>
+        internal abstract string Line(string key, IReadOnlyList<CadStyleMeasure> measures, string chip);
+
+        /// <summary>The words of the callouts, the ghosts of parts left out having none; empty where there are none.</summary>
+        internal static string CalloutWords(IReadOnlyList<CadStyleMeasure> measures) =>
+            string.Join(
+                " · ",
+                measures
+                    .Where(m => !IsGhost(m.Key))
+                    .Select(m => m.Label)
+                    .Where(l => !string.IsNullOrEmpty(l))
+                    .Distinct()
+            );
+
         /// <summary>How a field is named in a tooltip: its key without the mark that tells two fields of one variable apart.</summary>
         internal virtual string KeyText(string key) =>
             key.EndsWith("#", StringComparison.Ordinal) ? key.Substring(0, key.Length - 1) : key;
@@ -375,14 +403,17 @@ namespace OpenCAD2D.Wpf
         private readonly Func<IDictionary<string, object>> _values;
         private readonly Func<CadDimSampleKind> _kind;
         private readonly Func<string, string> _valueText;
+        private readonly Func<string, string> _labelOf;
 
         internal DimPreviewSource(
             DxfDatabase database,
             Func<IDictionary<string, object>> values,
             Func<CadDimSampleKind> kind,
-            Func<string, string> valueText
+            Func<string, string> valueText,
+            Func<string, string> labelOf
         )
         {
+            _labelOf = labelOf;
             _database = database;
             _values = values;
             _kind = kind;
@@ -411,6 +442,25 @@ namespace OpenCAD2D.Wpf
 
         internal override IReadOnlyList<CadStyleMeasure> Measures(CadStyleSample sample, string key) =>
             CadDimStyleEditor.Measures(sample, _values(), key);
+
+        internal override string Line(string key, IReadOnlyList<CadStyleMeasure> measures, string chip)
+        {
+            string words = CalloutWords(measures);
+
+            if (words.Length == 0)
+            {
+                words = chip;
+            }
+
+            if (words.Length == 0)
+            {
+                string value = _valueText(key);
+                words = KeyText(key) + (string.IsNullOrEmpty(value) ? string.Empty : " = " + value);
+            }
+
+            string label = _labelOf(key);
+            return string.IsNullOrEmpty(label) ? words : label.TrimEnd(':') + "  " + words;
+        }
 
         internal override bool GhostsWordsBox(string key) =>
             key.Replace(" ", string.Empty).ToUpperInvariant() == "DIMTFILL" || key.ToUpperInvariant() == "DIMGAP#";
@@ -527,6 +577,26 @@ namespace OpenCAD2D.Wpf
         }
 
         internal override string KeyText(string key) => _labelOf(key) ?? key;
+
+        internal override string Line(string key, IReadOnlyList<CadStyleMeasure> measures, string chip)
+        {
+            string label = KeyText(key).TrimEnd(':');
+            string words = CalloutWords(measures);
+
+            if (words.Length == 0)
+            {
+                words = chip;
+            }
+
+            if (words.Length == 0)
+            {
+                string value = _valueText(key);
+                return string.IsNullOrEmpty(value) ? label : label + " = " + value;
+            }
+
+            // The callout's words and some chips name the field already.
+            return words.Contains(label) ? words : label + "  " + words;
+        }
 
         internal override string Chip(
             CadStyleSample sample,

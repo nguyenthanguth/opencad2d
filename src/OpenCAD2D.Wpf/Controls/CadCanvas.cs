@@ -2203,6 +2203,7 @@ namespace OpenCAD2D.Wpf
             _settle?.Stop();
             _rest?.Stop();
             _menuTimer?.Stop();
+            _hold?.Stop();
             _renderer.Dispose();
             _scene?.Dispose();
             _scene = null;
@@ -2740,7 +2741,7 @@ namespace OpenCAD2D.Wpf
                 // PICKDRAG 2: a press and drag only where it was held long enough for as far as the pointer is now; the lasso
                 // of one that no move and no wait has begun yet begins here.
                 bool waits = AwaitsHold;
-                bool dragged = !waits || Dragged(at - from, unchecked(e.Timestamp - _boxPressedAt));
+                bool dragged = !waits || Dragged(at - pressed, unchecked(e.Timestamp - _boxPressedAt));
 
                 if (waits && dragged && LassoSelection && _lasso == null && _path == null)
                 {
@@ -5942,7 +5943,7 @@ namespace OpenCAD2D.Wpf
                 {
                     TrailTo(cursor);
 
-                    if (Dragged(moved, unchecked(_movedAt - _boxPressedAt)))
+                    if (Dragged(p - _boxFrom.Value, unchecked(_movedAt - _boxPressedAt)))
                     {
                         StartLasso();
                     }
@@ -6144,6 +6145,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether a lasso is being drawn.</summary>
         internal bool IsLassoing => _lasso != null;
 
+        /// <summary>Gets whether a press is waiting for its time to pass.</summary>
+        internal bool IsHoldPending => _hold?.IsEnabled == true;
+
         /// <summary>
         /// The button has been held for so many milliseconds, as the wait of the press says: the box becomes a lasso where the
         /// pointer is far enough from the press for that long, else the wait goes on to the second time.
@@ -6158,7 +6162,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (Dragged(_boxTo - BoxCorner(), milliseconds))
+            // How far the pointer went from where it was pressed, not from the corner, which a zoom moves under it.
+            if (Dragged(_boxTo - _boxFrom.Value, milliseconds))
             {
                 StartLasso();
             }

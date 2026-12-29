@@ -95,6 +95,28 @@
                 TextTrimming="CharacterEllipsis"
             />
         </DockPanel>
+        <!--
+        Under the frame: the line of the field active (a window with fields), and under it, where the window gives the panel
+        the room, the magnifier in a frame of its own. Both keep their room while empty, so nothing moves as fields are chosen.
+        -->
+        <local:StylePreviewInsetView
+            x:Name="Inset"
+            DockPanel.Dock="Bottom"
+            Width="132"
+            Height="100"
+            HorizontalAlignment="Left"
+            Margin="0,4,0,0"
+            Visibility="Collapsed"
+        />
+        <TextBlock
+            x:Name="LineText"
+            DockPanel.Dock="Bottom"
+            Height="18"
+            Margin="0,4,0,0"
+            FontSize="12"
+            TextTrimming="CharacterEllipsis"
+            Visibility="Collapsed"
+        />
         <Border x:Name="Frame" Style="{StaticResource StylePreview}">
             <local:StylePreviewView x:Name="View" />
         </Border>

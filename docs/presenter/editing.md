@@ -5519,8 +5519,8 @@ A drag of the left button or of the wheel button moves the sample under the poin
 go within the system's drag distance is still the click that goes to the part's field. A double click of either button, or Fit,
 shows the whole sample again. With the keyboard focus in the preview (Tab, or a click where there is no part) the arrows move the
 sample 32 pixels, + and - zoom and Home shows it whole. Some of the sample always stays in the frame, however far it is dragged or
-zoomed. Esc while the button is held puts the sample back and leaves the dialog open. The magnifier and the tooltip are put away
-while the sample moves. A change of a value keeps the view you moved or zoomed to; while you have done neither, and on another
+zoomed. Esc while the button is held puts the sample back and leaves the dialog open. The tooltip, and a magnifier in a corner of
+the frame, are put away while the sample moves. A change of a value keeps the view you moved or zoomed to; while you have done neither, and on another
 tab, the whole sample is shown.
 
 The New, Modify and Override dimension style dialog sets each tab in group boxes as AutoCAD 2021 does, each a 1 px bordered box with
@@ -5536,11 +5536,16 @@ title before its fields.
 The preview is linked to the fields. The field under the pointer, else the one with the keyboard focus, is the field active: the
 parts it sets are drawn in the accent (#3D9BFF on black, #0A6BD6 on white) and the rest faded to a third, and a distance it sets
 is measured on the sample as a callout 18 pixels off the part: DIMEXE reads DIMEXE = 1.25 along the first extension line, and
-where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom in the
-corner with least drawn under it. A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so in a chip, as
-Every part · DIMSCALE = 1; a formatting field of the units and tolerance tabs puts a chip over the words it sets with the value
-and the result (DIMDEC = 0.00 · 28,38); a part the style leaves out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost
-of where it would be with the chip Suppressed. The multileader's callouts are labelled in the field's own words (Landing gap = 2).
+nothing is written on the drawing. One line under the frame says the field and its value (Text height  DIMTXT = 2.5, Landing
+gap = 2). A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so there, as Every part · DIMSCALE = 1; a
+formatting field of the units and tolerance tabs says the value and the result (DIMDEC = 0.00 · 28,38); a part the style leaves
+out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost of where it would be and the line says Suppressed. A line too
+long for the preview leaves out the field's name, then the variable's, and its tooltip says it whole.
+
+Where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom: in the
+Modify Multileader Style dialog in a frame of its own under the line; in the dimension style dialog, which has no room for that,
+in the corner of the frame that holds no lit part, the callout nor the region shown, with least drawn under it, at 100 by 76
+pixels, or 80 by 60 where only that fits, and not at all where no corner is free. It goes once you have zoomed to twice Fit.
 It works the other way too: the part under the pointer (within 6 pixels) lights with a halo and a tooltip names it and the
 variables that set it (Arrowhead 2 · DIMBLK2, DIMASZ, DIMCLRD, DIMLWD, DIMATFIT · click to edit, those of the tab shown first),
 the rows of the tab that set it get an accent bar and a ground, and a tab that holds others shows a dot on its chip; a click goes

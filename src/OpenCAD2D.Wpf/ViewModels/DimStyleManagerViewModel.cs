@@ -417,7 +417,8 @@ namespace OpenCAD2D.Wpf
                         _document.Database,
                         ValuesOfSelected,
                         () => CadDimSampleKind.Overview,
-                        _ => string.Empty
+                        _ => string.Empty,
+                        _ => null
                     ),
                     _document.Fonts
                 )
