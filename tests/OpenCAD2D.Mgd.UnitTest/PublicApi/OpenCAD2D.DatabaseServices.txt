@@ -158,6 +158,21 @@ public enum OpenCAD2D.DatabaseServices.BooleanOperationType : int
     BoolUnite = 0
     BoolIntersect = 1
     BoolSubtract = 2
+public sealed class OpenCAD2D.DatabaseServices.BulgeVertex
+    public double Bulge { get; set; }
+    public BulgeVertex(OpenCAD2D.Geometry.Point2d point, double bulge)
+    public OpenCAD2D.Geometry.Point2d Vertex { get; set; }
+[DefaultMember("Item")]
+public class OpenCAD2D.DatabaseServices.BulgeVertexCollection : System.Collections.CollectionBase, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public int Add(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public BulgeVertexCollection()
+    public bool Contains(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.BulgeVertex[] array, int index)
+    public int IndexOf(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public void Insert(int index, OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public OpenCAD2D.DatabaseServices.BulgeVertex this[int index] { get; set; }
+    protected virtual void OnValidate(object value)
+    public void Remove(OpenCAD2D.DatabaseServices.BulgeVertex value)
 public enum OpenCAD2D.DatabaseServices.CellAlignment : int
     TopLeft = 1
     TopCenter = 2
@@ -2059,6 +2074,7 @@ public class OpenCAD2D.DatabaseServices.Polyline : OpenCAD2D.DatabaseServices.Cu
     public Polyline()
     public Polyline(int vertices)
     public void RemoveVertexAt(int index)
+    public void Reset(bool reuse, int vertices)
     public void SetBulgeAt(int index, double bulge)
     public void SetEndWidthAt(int index, double endWidth)
     public void SetPointAt(int index, OpenCAD2D.Geometry.Point2d pt)

@@ -241,19 +241,46 @@ namespace OpenCAD2D.DatabaseServices
             );
         }
 
-        /// <summary>Takes a vertex out.</summary>
+        /// <summary>Takes a vertex out; the last one stays.</summary>
         /// <param name="index">The vertex.</param>
-        /// <exception cref="Runtime.Exception">eDegenerateGeometry without a vertex, eInvalidIndex for no such one.</exception>
+        /// <exception cref="Runtime.Exception">
+        /// eDegenerateGeometry for a polyline of one vertex or none, eInvalidIndex for no such vertex.
+        /// </exception>
         public void RemoveVertexAt(int index)
         {
-            if (Own.NumberOfVertices == 0)
+            int count = Own.NumberOfVertices;
+
+            if (count < 2)
             {
                 throw new Exception(ErrorStatus.DegenerateGeometry);
             }
 
             Vertex(index);
-            Change<DxfPolyline>(line => line.RemoveVertexAt(index));
+
+            // The library's own keeps two vertices at least, so the one that stays is written anew.
+            Change<DxfPolyline>(line =>
+            {
+                if (count == 2)
+                {
+                    Rewrite(line, 1 - index, true);
+                }
+                else
+                {
+                    line.RemoveVertexAt(index);
+                }
+            });
         }
+
+        /// <summary>
+        /// Takes every vertex out, as AutoCAD 2021 does whatever it is told to keep. A polyline of 3 vertices reset with
+        /// <c>Reset(true, 2)</c> has none.
+        /// </summary>
+        /// <param name="reuse">
+        /// True to keep what the polyline is beside its vertices: closed, elevation, normal, thickness, linetype generation and
+        /// constant width; false to take them back to a new polyline's. Layer and colour stay either way.
+        /// </param>
+        /// <param name="vertices">Not used.</param>
+        public void Reset(bool reuse, int vertices) => Change<DxfPolyline>(line => Rewrite(line, -1, reuse));
 
         /// <summary>Does nothing: the vertices are kept without room to spare.</summary>
         public void MinimizeMemory() => RequireWrite();
@@ -427,6 +454,53 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return made;
+        }
+
+        // Writes the polyline anew with one of its vertices, or none (-1), by way of a 2D polyline of them: the library
+        // converts one of any number of vertices, where its own editing keeps two.
+        private static void Rewrite(DxfPolyline line, int kept, bool shape)
+        {
+            var other = new DxfPolyline2d();
+            other.SetPropertiesFrom(line);
+
+            if (shape)
+            {
+                int count = line.NumberOfVertices;
+                double width = count > 0 ? line.GetStartWidthAt(0) : 0.0;
+
+                for (int i = 1; i < count && width > 0.0; i++)
+                {
+                    width = line.GetStartWidthAt(i) == width && line.GetEndWidthAt(i) == width ? width : 0.0;
+                }
+
+                other.Closed = line.Closed;
+                other.Normal = line.Normal;
+                other.Elevation = line.Elevation;
+                other.Thickness = line.Thickness;
+                other.LinetypeGenerationOn = line.Plinegen;
+
+                if (width > 0.0)
+                {
+                    other.DefaultStartWidth = width;
+                    other.DefaultEndWidth = width;
+                }
+            }
+
+            if (kept >= 0)
+            {
+                GeoPoint2 point = line.GetPoint2dAt(kept);
+                other.NonDBAppendVertex(
+                    new DxfVertex2d(
+                        new GeoPoint3(point.X, point.Y, line.Elevation),
+                        line.GetBulgeAt(kept),
+                        line.GetStartWidthAt(kept),
+                        line.GetEndWidthAt(kept),
+                        0.0
+                    )
+                );
+            }
+
+            line.ConvertFrom(other, false);
         }
 
         // A vertex there is.

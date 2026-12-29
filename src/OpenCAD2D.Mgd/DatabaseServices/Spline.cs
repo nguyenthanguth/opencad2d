@@ -200,6 +200,13 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // As AutoCAD 2021 gives the direction of an end: of length 1 where one was given, none where it was left to the fit.
+        internal static Vector3d Tangent(bool given, GeoVector3 way)
+        {
+            Vector3d found = Wrapping.From(way);
+            return given && found.Length > 0.0 ? found.GetNormal() : new Vector3d(0.0, 0.0, 0.0);
+        }
+
         // What only a spline with fit points has.
         private DxfSpline Fit() => Own.HasFitData ? Own : throw new Exception(ErrorStatus.NotApplicable);
 
@@ -254,10 +261,10 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Gets the direction at the start of a fit spline, none where it was left to the fit.</summary>
-        public Vector3d StartFitTangent => Wrapping.From(Fit().StartFitTangent);
+        public Vector3d StartFitTangent => Tangent(Fit().FitData.TangentsExist, Fit().StartFitTangent);
 
         /// <summary>Gets the direction at the end of a fit spline.</summary>
-        public Vector3d EndFitTangent => Wrapping.From(Fit().EndFitTangent);
+        public Vector3d EndFitTangent => Tangent(Fit().FitData.TangentsExist, Fit().EndFitTangent);
 
         /// <summary>Gets or sets the control points, knots and weights, all at once.</summary>
         public NurbsData NurbsData
@@ -336,9 +343,14 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="value">The parameter.</param>
         public void InsertKnot(double value) => Model(s => s.InsertKnot(value));
 
-        /// <summary>Raises the degree, the curve as it was.</summary>
+        /// <summary>Raises the degree, the curve as it was; the fit points are forgotten, as AutoCAD 2021 does.</summary>
         /// <param name="newDegree">The degree, from its own upwards.</param>
-        public void ElevateDegree(int newDegree) => Model(s => s.ElevateDegree(newDegree));
+        public void ElevateDegree(int newDegree) =>
+            Model(s =>
+            {
+                s.ElevateDegree(newDegree);
+                s.PurgeFitData();
+            });
 
         /// <summary>Moves the point at a parameter and sets the derivative there.</summary>
         /// <param name="param">The parameter.</param>
@@ -360,9 +372,12 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>eOk, or eGeneralModelingFailure where it cannot be.</returns>
         public ErrorStatus Rebuild(int degree, int numCtrlPts) => Try(s => s.Rebuild(degree, numCtrlPts));
 
-        /// <summary>Gets a polyline near the spline, in no drawing.</summary>
+        /// <summary>
+        /// Gets a lightweight polyline of lines near the spline, in no drawing, as AutoCAD 2021 does with PLINETYPE 2; a 3D
+        /// polyline of a spline that is not flat.
+        /// </summary>
         /// <returns>The polyline.</returns>
-        public Curve ToPolyline() => Polyline(s => s.ToPolyline(true, false));
+        public Curve ToPolyline() => Polyline(s => s.ToPolyline(false, true));
 
         /// <summary>Gets a polyline near the spline.</summary>
         /// <param name="bConvertAsArcs">Whether arcs are used.</param>
@@ -374,7 +389,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets a polyline of so many vertices near the spline.</summary>
         /// <param name="numOfVertices">How many.</param>
         /// <returns>The polyline.</returns>
-        public Curve ToPolyline(uint numOfVertices) => Polyline(s => s.ToPolyline((int)numOfVertices, true, false));
+        public Curve ToPolyline(uint numOfVertices) => Polyline(s => s.ToPolyline((int)numOfVertices, false, true));
 
         /// <summary>Gets a polyline of so many vertices near the spline.</summary>
         /// <param name="numOfVertices">How many.</param>
@@ -388,7 +403,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="precision">0 to 99, the finer the higher.</param>
         /// <returns>The polyline.</returns>
         public Curve ToPolylineWithPrecision(int precision) =>
-            Polyline(s => s.ToPolylineWithPrecision(precision, true, false));
+            Polyline(s => s.ToPolylineWithPrecision(precision, false, true));
 
         /// <summary>Gets a polyline within a precision of the spline.</summary>
         /// <param name="precision">0 to 99.</param>
@@ -442,6 +457,12 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // AutoCAD 2021 spaces a custom parameterization by the chords; the library refuses it.
+        internal static DxfKnotParameterizationEnum Knots(KnotParameterizationEnum knots) =>
+            knots == KnotParameterizationEnum.CustomParameterization
+                ? DxfKnotParameterizationEnum.Chord
+                : (DxfKnotParameterizationEnum)(int)knots;
+
         private static DxfSpline Fitted(
             Point3dCollection points,
             Vector3d? start,
@@ -455,11 +476,7 @@ namespace OpenCAD2D.DatabaseServices
             return Or(() =>
             {
                 var spline = new DxfSpline();
-                var data = new DxfFitData(through, 3, tolerance)
-                {
-                    KnotParam = (DxfKnotParameterizationEnum)(int)knots,
-                    Periodic = periodic,
-                };
+                var data = new DxfFitData(through, 3, tolerance) { KnotParam = Knots(knots), Periodic = periodic };
 
                 if (start is Vector3d first && end is Vector3d last)
                 {
@@ -607,9 +624,9 @@ namespace OpenCAD2D.DatabaseServices
 
             Degree = data.Degree;
             FitTolerance = data.FitTolerance;
-            StartTangent = Wrapping.From(data.StartTangent);
-            EndTangent = Wrapping.From(data.EndTangent);
-            TangentsExist = data.TangentsExist;
+            StartTangent = Spline.Tangent(data.TangentsExist, data.StartTangent);
+            EndTangent = Spline.Tangent(data.TangentsExist, data.EndTangent);
+            TangentsExist = true;
             KnotParam = (KnotParameterizationEnum)(int)data.KnotParam;
             Periodic = data.Periodic;
         }
@@ -682,8 +699,9 @@ namespace OpenCAD2D.DatabaseServices
             {
                 StartTangent = Wrapping.To(StartTangent),
                 EndTangent = Wrapping.To(EndTangent),
-                TangentsExist = TangentsExist,
-                KnotParam = (DxfKnotParameterizationEnum)(int)KnotParam,
+                // AutoCAD's data always says the tangents are there: none of no length is one.
+                TangentsExist = TangentsExist && (StartTangent.Length > 0.0 || EndTangent.Length > 0.0),
+                KnotParam = Spline.Knots(KnotParam),
                 Periodic = Periodic,
             };
         }
