@@ -19,6 +19,42 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the events of the object are running.</summary>
         public bool IsNotifying => Home?.IsNotifying(Number) ?? false;
 
+        /// <summary>Gets whether the object is open to be notified, which AutoCAD 2021 gives false in every event: false.</summary>
+        public bool IsNotifyEnabled => false;
+
+        /// <summary>Gets whether the drawing's handlers are being told of a change of the object, as in AutoCAD 2021.</summary>
+        public bool IsReallyClosing => Home?.IsReallyClosing(Number) ?? false;
+
+        /// <summary>Gets whether the object's <see cref="Cancelled"/> handlers are running.</summary>
+        public bool IsCancelling => Home?.IsCancelling(Number) ?? false;
+
+        /// <summary>Gets whether <see cref="SetObjectIdsInFlux"/> was called.</summary>
+        public bool IsObjectIdsInFlux => _idsInFlux;
+
+        /// <summary>Marks the object's ids as about to change, which nothing here reads: ids do not move.</summary>
+        public void SetObjectIdsInFlux() => _idsInFlux = true;
+
+        /// <summary>Raised for each copy made of the object, by <c>Clone</c>, a deep clone or COPY, with the copy.</summary>
+        public event ObjectEventHandler Copied
+        {
+            add => Listening.Copied.Add(value);
+            remove => Heard?.Copied.Remove(value);
+        }
+
+        /// <summary>Raised where the extended data of the object is written, before <see cref="Modified"/>.</summary>
+        public event EventHandler ModifiedXData
+        {
+            add => Listening.ModifiedXData.Add(value);
+            remove => Heard?.ModifiedXData.Remove(value);
+        }
+
+        /// <summary>Raised where an attribute of a block reference, or a vertex of a polyline or mesh, is changed.</summary>
+        public event ObjectEventHandler SubObjectModified
+        {
+            add => Listening.SubObjectModified.Add(value);
+            remove => Heard?.SubObjectModified.Remove(value);
+        }
+
         /// <summary>Raised before the object is first written.</summary>
         public event EventHandler OpenedForModify
         {
@@ -83,7 +119,10 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // Told before the first write after the object was opened for write, as AutoCAD 2021 tells it once an open.
-        private void TellOpening()
+        // The object's opening was told as it was appended.
+        internal void OpeningTold() => _toldOpening = true;
+
+        private protected void TellOpening()
         {
             if (!_toldOpening && Home != null)
             {

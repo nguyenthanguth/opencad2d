@@ -97,6 +97,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.AlreadyInDB);
             }
 
+            TellOpening();
+            ReceivedChild = true;
             Home.OnOwner(() => Put(value));
             return value.ObjectId;
         }
@@ -343,6 +345,7 @@ namespace OpenCAD2D.DatabaseServices
                 );
             }
 
+            TellOpening();
             Home.OnOwner(() => Home.Append(Block, entity));
             return entity.ObjectId;
         }

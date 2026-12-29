@@ -62,6 +62,8 @@ namespace OpenCAD2D.DatabaseServices
                 CadAnnotationScale.EnsureList(_own);
                 HoldStandardStyle(_own);
             }
+
+            Constructed();
         }
 
         // AutoCAD 2021's drawings hold the multiline style STANDARD from the start, so that reading CMLSTYLE or the
@@ -310,7 +312,7 @@ namespace OpenCAD2D.DatabaseServices
                     ? FileShare.Read
                     : FileShare.ReadWrite | FileShare.Delete
             );
-            Read(fileName, true);
+            ReadDwg(fileName);
         }
 
         /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
@@ -319,12 +321,19 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="allowCPConversion">Ignored: a DWG says its own code page.</param>
         /// <param name="password">Ignored: a drawing with a password is not read.</param>
         public void ReadDwgFile(string fileName, FileShare fileSharing, bool allowCPConversion, string password) =>
+            ReadDwg(fileName);
+
+        // What ReadDwgFile does, told once the file is read.
+        private void ReadDwg(string fileName)
+        {
             Read(fileName, true);
+            Told(_dwgFileOpened, _filename);
+        }
 
         /// <summary>Reads a DXF into a new drawing.</summary>
         /// <param name="fileName">The file.</param>
         /// <param name="logFilename">Ignored: no log is written.</param>
-        public void DxfIn(string fileName, string logFilename) => Read(fileName, false);
+        public void DxfIn(string fileName, string logFilename) => Exchanging(false, () => Read(fileName, false));
 
         /// <summary>Lets go of the file read. It is read whole by <see cref="ReadDwgFile(string, FileOpenMode, bool, string)"/>, so none is held.</summary>
         /// <param name="closeFile">Ignored.</param>
@@ -405,6 +414,8 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             TransactionManager.End();
+            Destroyed();
+            Told(_disposed);
             IsDisposed = true;
 
             // A wrapper a tool still holds has its cell, and through an object in it would keep the drawing.
@@ -517,11 +528,29 @@ namespace OpenCAD2D.DatabaseServices
 
         // A drawing the app shows that has no STANDARD is given it as a tool first reaches it: no step for U, and the
         // drawing is not marked as changed.
-        internal static Database Of(CadDocument document) => Shown.GetValue(document, d =>
+        internal static Database Of(CadDocument document)
+        {
+            if (Shown.TryGetValue(document, out Database known))
+            {
+                return known;
+            }
+
+            bool made = false;
+            Database database = Shown.GetValue(document, d =>
             {
                 d.HoldStandardMlineStyle();
+                made = true;
                 return new Database(d);
             });
+
+            // Told once the drawing is known by its document, so that a handler that asks for it is given this one.
+            if (made)
+            {
+                database.Constructed();
+            }
+
+            return database;
+        }
 
         // Told of a document the app let go: a tool that still holds its drawing writes nothing into it.
         internal static void LetGo(CadDocument document)
@@ -833,7 +862,9 @@ namespace OpenCAD2D.DatabaseServices
             if (changed is DxfEntity entity)
             {
                 // An attribute is drawn and taken back with its block reference.
-                edit?.Changing(Holder(entity));
+                DxfEntity holder = Holder(entity);
+                Writing(entity, holder);
+                edit?.Changing(holder);
             }
             else
             {
@@ -1197,6 +1228,13 @@ namespace OpenCAD2D.DatabaseServices
             ulong handle = IdOf(made).Number;
             wrapper.Bind(this, handle);
             TransactionManager.Appended(wrapper);
+
+            // As AutoCAD 2021, an object appended is told opened as it enters the drawing, a deep clone's copy not.
+            if (!_deepCopying && (!_openedForModify.IsEmpty || _listeners != null))
+            {
+                wrapper.OpeningTold();
+                Tell(() => Opening(handle, false));
+            }
         }
 
         // A change of the drawing's tables, in the open edit where there is one, else a step of its own.

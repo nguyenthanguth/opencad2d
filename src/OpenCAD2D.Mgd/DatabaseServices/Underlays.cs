@@ -159,7 +159,7 @@ namespace OpenCAD2D.DatabaseServices
         private ObjectId _definition;
 
         // A copy is in no drawing, where the definition is known by the id alone.
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             if (copy is UnderlayReference underlay)
             {

@@ -54,7 +54,9 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             Hear(Db);
             ObjectId id = Append(Db, NewLine(0));
-            Assert.Equal(new[] { "appended", "modified" }, Told());
+            // AutoCAD 2021 tells the space's block record and the object opened as the object is appended, and the record
+            // modified before the object appended to it (measured: M29).
+            Assert.Equal(new[] { "opening", "opening", "modified", "appended", "modified" }, Told());
 
             var seen = new List<int>();
             Db.ObjectOpenedForModify += (s, e) => seen.Add(((Line)e.DBObject).ColorIndex);
@@ -125,7 +127,8 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             Hear(Db);
             Type("LINE", "0,0", "10,0", "");
-            Assert.Equal(new[] { "appended", "modified" }, Told());
+            // AutoCAD 2021 tells the space's block record modified before what is appended to it (measured: M29).
+            Assert.Equal(new[] { "modified", "appended", "modified" }, Told());
 
             Type("MOVE", "ALL", "", "0,0", "0,5");
             Assert.Equal(new[] { "opening", "modified" }, Told());
@@ -318,7 +321,8 @@ namespace OpenCAD2D.Mgd.UnitTest
                 tr.Abort();
             }
 
-            Assert.Equal(new[] { "unappended", "erased" }, Told());
+            // As AutoCAD 2021: the space's block record and the line are told opened as it is appended.
+            Assert.Equal(new[] { "opening", "opening", "unappended", "erased" }, Told());
         }
 
         [Fact]

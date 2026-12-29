@@ -126,7 +126,9 @@ namespace OpenCAD2D.ApplicationServices
             {
                 Session.QueueSentCommand(command, echoCommand);
 
-                if (outside)
+                // From a handler of an object's event while a command makes the edit, the text waits for the command to
+                // end: typed now it would be typed into the command that is finishing.
+                if (outside && !(Session.Current != null && Database.IsTellingObjects))
                 {
                     ICadCodeLoop loop = CadCodeHost.Loop;
 

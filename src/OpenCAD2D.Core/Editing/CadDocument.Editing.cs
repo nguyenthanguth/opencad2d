@@ -604,7 +604,32 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(refused);
             }
 
-            TellOpening(CadChangeKind.Edit, planned);
+            // A handler told that the objects are about to be written may write others: outside a command that is one step
+            // with this edit, so that one U takes both back.
+            bool joined = ObjectsOpening != null && _groupDepth == 0 && CanUndo;
+
+            if (joined)
+            {
+                BeginGroup(name);
+            }
+
+            try
+            {
+                TellOpening(CadChangeKind.Edit, planned);
+                return Planned(name, planned, apply);
+            }
+            finally
+            {
+                if (joined && _groupDepth > 0)
+                {
+                    EndGroup();
+                }
+            }
+        }
+
+        // What ApplyEdit writes once the edit is let through.
+        private CadEditResult Planned(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
+        {
             _shownState = null;
             StopReading();
             PassGivenHandles();
@@ -2408,6 +2433,10 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the drawing is read-only and the path is its own file.</exception>
         public IReadOnlyList<string> SaveCopy(string path, string version) => SaveCopy(path, version, null);
 
+        // What OpenCAD2D.Mgd raises Database.BeginDxfOut and its sisters from: told the file and null as a DXF copy of the
+        // drawing begins to be written, then whether it was.
+        internal event Action<string, bool?> CopyingOut;
+
         /// <summary>Writes a DXF copy as <see cref="SaveCopy(string, string)"/> does, applying command-line DXF options.</summary>
         internal IReadOnlyList<string> SaveCopy(string path, string version, CadDxfSaveOptions dxfOptions)
         {
@@ -2433,18 +2462,24 @@ namespace OpenCAD2D
             // The objects ISOLATEOBJECTS hid are hidden for the session only: the copy has them shown, as a save has.
             List<DxfEntity> hidden = ShowIsolated();
 
+            CopyingOut?.Invoke(path, null);
+            bool written = false;
+
             try
             {
                 using (MinimizedForOutput())
                 using (ReleasedToWrite(path))
                 {
                     IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false, dxfOptions);
+                    written = true;
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
                 }
             }
             finally
             {
+                CopyingOut?.Invoke(path, written);
+
                 foreach (DxfEntity entity in hidden)
                 {
                     entity.Visible = false;
@@ -4986,7 +5021,7 @@ namespace OpenCAD2D
                     ObjectItems = items,
                 }
             );
-            TellStepped(kind, items);
+            TellStepped(kind, items, tables);
         }
     }
 

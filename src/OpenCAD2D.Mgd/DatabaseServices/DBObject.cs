@@ -88,6 +88,21 @@ namespace OpenCAD2D.DatabaseServices
 
         internal ulong Number { get; private set; }
 
+        // Whether an event gave the object to a handler, which may then upgrade it; whether it was appended since it was
+        // opened; whether SetObjectIdsInFlux was called.
+        internal bool IsGiven { get; set; }
+
+        internal bool JustAppended { get; set; }
+
+        private bool _idsInFlux;
+
+        // Whether a record or an entry was added to this table or dictionary since it was opened.
+        internal bool ReceivedChild { get; set; }
+
+        // What the close of a written object is told by, where no step tells it.
+        internal OpenedObject AsOpened =>
+            new OpenedObject(Number, JustAppended, _eraseToggled, IsErased, _modified, ReceivedChild);
+
         // The level of the open edit and whether ObjectId.Open opened the object, for Close and Cancel to end.
         internal bool OpenedByItself { get; set; }
 
@@ -97,6 +112,8 @@ namespace OpenCAD2D.DatabaseServices
         internal void Closed()
         {
             _toldOpening = false;
+            JustAppended = false;
+            ReceivedChild = false;
             Settle();
         }
 

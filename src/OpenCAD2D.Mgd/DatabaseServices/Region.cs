@@ -338,7 +338,7 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected override void Transformed(Matrix3d by) => Kept.Changes++;
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             if (Kept.Empty && copy is Region region)
             {

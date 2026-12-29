@@ -315,7 +315,7 @@ namespace OpenCAD2D.DatabaseServices
                     copy.XData = data;
                 }
             });
-            var made = (Entity)Copied(Detached(copy));
+            var made = (Entity)AsCopied(Detached(copy));
             (made as MPolygon)?.Moved(transform);
             return made;
         }

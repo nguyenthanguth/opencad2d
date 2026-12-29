@@ -43,6 +43,12 @@ AutoLISP, U and REDO write. A handler may read and may write another object, whi
 answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), and during U and REDO every write is
 (eWasOpenForUndo).
 
+**NEW.** The other events of a tool's drawing: `ObjectModified` for a layer or another record changed in place, for an
+object opened for write and left as it was and for the block something is appended to; the object events of a drawing
+opened in the background; `UpgradeOpen` on the object a drawing's handler is given; `Copied`, `ModifiedXData` and
+`SubObjectModified`; the deep clone, insert, wblock, external reference, DXF, variable, construction and disposal events
+of `Database`; and the events of `LayoutManager` and `LayerStateManager`.
+
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
 corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the

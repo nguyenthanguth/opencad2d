@@ -1450,8 +1450,11 @@ its own, those of the app's commands and grips, of AutoLISP, and of U and REDO. 
 the transaction it was added in.
 
 A handler may read the drawing and write another object in a transaction of its own; one U takes that back with the edit
-it answers. It may not open for write the object that called it, and during U and REDO it may write nothing. A handler
-that throws is named on the command line; the other handlers run and the edit stands.
+it answers, also an edit of the Properties palette or a grip. A handler of the object may not open it for write
+(`eWasNotifying`); a handler of the drawing may call `UpgradeOpen` on the object it is given and write it, as AutoCAD
+2021 allows. During U and REDO a handler writes nothing. A handler that throws is named on the command line; the other
+handlers run and the edit stands. A handler that sends a command (`SendStringToExecute`) while a command makes the edit
+is answered once that command ends; `GetPoint` and `Editor.Command` are refused there.
 
 ```csharp
 db.ObjectModified += (sender, e) =>
@@ -1470,8 +1473,18 @@ db.ObjectModified += (sender, e) =>
 };
 ```
 
-Changing a layer or another table record raises no `ObjectModified`, and a drawing a tool opens in the background raises
-no events of its objects.
+A layer, a linetype, a style or a block record changed in place raises `ObjectModified` like an entity, and an object
+appended tells the block it went into modified first. An object opened for write and left as it was is told modified to
+the drawing's handlers alone. A drawing a tool opens in the background raises the same events for what is opened for
+write.
+
+The drawing also tells what is copied into, out of and inside it (`BeginDeepClone` to `DeepCloneEnded` with the
+`IdMapping`, `BeginInsert` to `InsertEnded`, `WblockNotice` to `WblockEnded`, the events of external references), its DXF
+copies (`BeginDxfOut`, `DxfOutComplete`), its variables (`SystemVariableChanged`) and its end (`DatabaseToBeDestroyed`,
+`Disposed`); `Database.DatabaseConstructed` tells of each new one. `LayoutManager.Current` raises the events of the layouts
+of every drawing shown and a `LayerStateManager` those of its drawing's layer states, whether a tool, a command, a tab or
+a dialog does the work. One object also raises `Copied`, `ModifiedXData` and `SubObjectModified` (an attribute, a vertex).
+What differs from AutoCAD 2021 is in `Differences/DatabaseServices.md` of the library.
 
 ## See also
 

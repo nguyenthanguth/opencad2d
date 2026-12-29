@@ -135,10 +135,12 @@ namespace OpenCAD2D
 
         // What OpenCAD2D.Mgd raises a tool's events from. Both are told outside the guard of the handlers above: its handlers may
         // write, as AutoCAD 2021's may.
-        private Action<CadChangeKind, IReadOnlyList<CadObjectItem>> _objectsStepped;
+        private Action<CadChangeKind, IReadOnlyList<CadObjectItem>, bool> _objectsStepped;
 
-        /// <summary>Told what a change did to each object it touched, after <see cref="Changed"/>.</summary>
-        internal event Action<CadChangeKind, IReadOnlyList<CadObjectItem>> ObjectsStepped
+        /// <summary>
+        /// Told what a change did to each object it touched, and whether it changed a table, after <see cref="Changed"/>.
+        /// </summary>
+        internal event Action<CadChangeKind, IReadOnlyList<CadObjectItem>, bool> ObjectsStepped
         {
             add
             {
@@ -510,15 +512,24 @@ namespace OpenCAD2D
                     ObjectItems = items,
                 }
             );
-            TellStepped(CadChangeKind.Rollback, items);
+            TellStepped(
+                CadChangeKind.Rollback,
+                items,
+                dropped == null || dropped.Any(r => r.Kind == CadEditRecordKind.TableChanged)
+            );
         }
 
-        private void TellStepped(CadChangeKind kind, List<CadObjectItem> items)
+        /// <summary>Told last of every change, after <see cref="ObjectsStepped"/>: what is raised once its objects are told.</summary>
+        internal event Action<CadChangeKind> StepTold;
+
+        private void TellStepped(CadChangeKind kind, List<CadObjectItem> items, bool tables)
         {
-            if (items != null)
+            if (items != null || tables)
             {
-                _objectsStepped?.Invoke(kind, items);
+                _objectsStepped?.Invoke(kind, items ?? new List<CadObjectItem>(), tables);
             }
+
+            StepTold?.Invoke(kind);
         }
     }
 }

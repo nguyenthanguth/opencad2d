@@ -38,10 +38,26 @@ namespace OpenCAD2D.DatabaseServices
 
         internal bool IsUndoing => _undoing > 0;
 
+        // Whether the handlers of an object's event run now.
+        internal bool IsTellingObjects => _notifying.Count > 0;
+
         // Whether any object is refused a write now; asked before the handle is read, at every open for write.
         internal bool Refuses => _undoing > 0 || _notifying.Count > 0;
 
-        internal bool IsNotifying(ulong handle) => _notifying.ContainsKey(handle);
+        // As AutoCAD 2021, true while the object's own handlers run, not while the drawing's do.
+        internal bool IsNotifying(ulong handle) =>
+            _notifying.TryGetValue(handle, out ErrorStatus phase) && phase == ErrorStatus.WasNotifying;
+
+        // True while the drawing's handlers are told of a change of the object, as AutoCAD 2021's IsReallyClosing.
+        internal bool IsReallyClosing(ulong handle) =>
+            _undoing == 0
+            && _notifying.TryGetValue(handle, out ErrorStatus phase)
+            && phase == ErrorStatus.WasOpenForRead;
+
+        // The object whose Cancelled handlers run, 0 where none is.
+        private ulong _cancelling;
+
+        internal bool IsCancelling(ulong handle) => _cancelling == handle && handle != 0;
 
         // Asked wherever an object is opened for write: AutoCAD 2021 refuses the object whose event runs (so no handler writes
         // what called it for ever), and any write of a handler during U and REDO.
@@ -55,6 +71,32 @@ namespace OpenCAD2D.DatabaseServices
             if (_notifying.TryGetValue(handle, out ErrorStatus refusal))
             {
                 throw new Exception(refusal);
+            }
+        }
+
+        // The objects given to the drawing's handlers that one of them opened for write: closed after them.
+        private List<DBObject> _upgraded;
+
+        // Whether the object given to a handler of the drawing may be opened for write: AutoCAD 2021 lets the drawing's
+        // handlers upgrade it and write, and refuses the object's own (eWasNotifying) and every handler during U and REDO.
+        internal bool MayUpgradeGiven(ulong handle) =>
+            _undoing == 0
+            && _notifying.TryGetValue(handle, out ErrorStatus phase)
+            && phase == ErrorStatus.WasOpenForRead;
+
+        internal void Upgraded(DBObject given) => (_upgraded ??= new List<DBObject>()).Add(given);
+
+        // Closes what the handlers of one object upgraded, so that what they wrote is made and told.
+        private void CloseUpgraded(ulong handle)
+        {
+            foreach (DBObject given in _upgraded?.Where(g => g.Number == handle).ToArray() ?? Array.Empty<DBObject>())
+            {
+                _upgraded.Remove(given);
+
+                if (!given.IsDisposed)
+                {
+                    TransactionManager.Close(given, true);
+                }
             }
         }
 
@@ -132,6 +174,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             list.Add(handler);
             HearDocument();
+            HoldRecords();
         }
 
         // The handlers of one object, made at its first.
@@ -145,13 +188,14 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             HearDocument();
+            HoldRecords();
             return listeners;
         }
 
         internal ObjectListeners Listeners(ulong handle) =>
             _listeners != null && _listeners.TryGetValue(handle, out ObjectListeners found) ? found : null;
 
-        private bool IsHeard =>
+        internal bool IsHeard =>
             !_openedForModify.IsEmpty
             || !_appended.IsEmpty
             || !_modified.IsEmpty
@@ -171,6 +215,8 @@ namespace OpenCAD2D.DatabaseServices
             _heard = _document;
             _heard.ObjectsStepped += OnStepped;
             _heard.ObjectsOpening += OnOpening;
+            _heard.TransferHeard += OnTransfer;
+            _heard.CopyingOut += OnCopyingOut;
             _heard.BeginSave += (s, e) => Told(_beginSave, e.FileName);
             _heard.SaveComplete += (s, e) => Told(_saveComplete, e.FileName);
             _heard.AbortSave += (s, e) => Told(_abortSave);
@@ -179,6 +225,7 @@ namespace OpenCAD2D.DatabaseServices
                 if (ReferenceEquals(e.Document?.Database, this))
                 {
                     Destroyed();
+                    Told(_disposed);
                 }
             };
         }
@@ -218,6 +265,7 @@ namespace OpenCAD2D.DatabaseServices
 
             DBObject made = Wrap(handle, found);
             made.IsReadEnabled = true;
+            made.IsGiven = true;
             return made;
         }
 
@@ -244,6 +292,7 @@ namespace OpenCAD2D.DatabaseServices
         internal void Opening(ulong handle, bool undoing)
         {
             ObjectListeners own = Listeners(handle);
+            Snapshot(handle, own);
 
             if (_openedForModify.IsEmpty && (own == null || own.OpenedForModify.IsEmpty))
             {
@@ -284,6 +333,7 @@ namespace OpenCAD2D.DatabaseServices
                 objects();
                 _notifying[handle] = ErrorStatus.WasOpenForRead;
                 database();
+                CloseUpgraded(handle);
             }
             finally
             {
@@ -299,17 +349,137 @@ namespace OpenCAD2D.DatabaseServices
         private static ulong Number(string handle) =>
             ulong.Parse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
-        private void OnStepped(CadChangeKind kind, IReadOnlyList<CadObjectItem> items)
+        private void OnStepped(CadChangeKind kind, IReadOnlyList<CadObjectItem> items, bool tables)
         {
             if (!IsHeard)
             {
+                _records = null;
+                _before = null;
+                _subWritten = null;
+                _directWritten = null;
+                _copied = null;
                 return;
             }
 
-            Tell(() => Stepped(kind, items));
+            Tell(() => Stepped(kind, items, tables));
         }
 
-        private void Stepped(CadChangeKind kind, IReadOnlyList<CadObjectItem> items)
+        // The text of each record of the tables, by handle, so that one changed in place is told: held from the first
+        // handler on, and null where nothing listens. A drawing in the background tells by what was opened for write.
+        private Dictionary<ulong, string> _records;
+
+        private void HoldRecords()
+        {
+            if (_records == null && _heard != null)
+            {
+                _records = Records(_heard.Database);
+            }
+        }
+
+        private static IEnumerable<DxfSymbolTableRecord> TableRecords(DxfDatabase drawing) =>
+            new IEnumerable<DxfSymbolTableRecord>[]
+            {
+                drawing.LayerTable,
+                drawing.LinetypeTable,
+                drawing.TextStyleTable,
+                drawing.DimStyleTable,
+                drawing.UcsTable,
+                drawing.ViewTable,
+                drawing.ViewportTable,
+                drawing.BlockTable,
+            }
+                .Where(t => t != null)
+                .SelectMany(t => t);
+
+        private static Dictionary<ulong, string> Records(DxfDatabase drawing)
+        {
+            var found = new Dictionary<ulong, string>();
+
+            foreach (DxfSymbolTableRecord record in TableRecords(drawing))
+            {
+                if (!string.IsNullOrEmpty(record.Handle))
+                {
+                    found[Number(record.Handle)] = CadObjectRecords.TextOf(record);
+                }
+            }
+
+            return found;
+        }
+
+        // What a step did, the records changed in place among it, in the order of the handles.
+        private List<(ulong Handle, CadObjectChange Change)> Changes(IReadOnlyList<CadObjectItem> items, bool tables)
+        {
+            var changes = items.Select(i => (Handle: Number(i.Handle), i.Change)).ToList();
+
+            if (!tables || _records == null)
+            {
+                return changes;
+            }
+
+            Dictionary<ulong, string> now = Records(_heard.Database);
+            var named = new HashSet<ulong>(changes.Select(c => c.Handle));
+            int added = changes.Count;
+
+            foreach (KeyValuePair<ulong, string> pair in now)
+            {
+                if (
+                    !named.Contains(pair.Key)
+                    && _records.TryGetValue(pair.Key, out string was)
+                    && !string.Equals(was, pair.Value, StringComparison.Ordinal)
+                )
+                {
+                    changes.Add((pair.Key, CadObjectChange.Modified));
+                }
+            }
+
+            _records = now;
+
+            if (changes.Count > added)
+            {
+                changes.Sort((a, b) => a.Handle.CompareTo(b.Handle));
+            }
+
+            return changes;
+        }
+
+        // The blocks of spaces and definitions that a step added entities to, each once: AutoCAD 2021 tells the block's
+        // record modified before the entities appended to it.
+        private List<ulong> Appendees(List<(ulong Handle, CadObjectChange Change)> changes, HashSet<ulong> copied)
+        {
+            // What a deep clone of a command appends (COPY) is told without the block, as AutoCAD 2021 tells it.
+            if (_cloning != null)
+            {
+                return new List<ulong>();
+            }
+
+            var found = new HashSet<ulong>();
+
+            foreach ((ulong handle, CadObjectChange change) in changes)
+            {
+                if (
+                    change == CadObjectChange.Appended
+                    && copied?.Contains(handle) != true
+                    && Find(handle) is DxfEntity entity
+                    && entity.Owner is DxfBlockTableRecord block
+                    && !string.IsNullOrEmpty(block.Handle)
+                )
+                {
+                    found.Add(Number(block.Handle));
+                }
+            }
+
+            // A block the step made is told as appended, and one it changed as changed.
+            foreach ((ulong handle, _) in found.Count == 0 ? new List<(ulong, CadObjectChange)>() : changes)
+            {
+                found.Remove(handle);
+            }
+
+            var owners = found.ToList();
+            owners.Sort();
+            return owners;
+        }
+
+        private void Stepped(CadChangeKind kind, IReadOnlyList<CadObjectItem> items, bool tables)
         {
             bool undone = kind == CadChangeKind.Undo || kind == CadChangeKind.Rollback;
             bool undoing = kind == CadChangeKind.Undo || kind == CadChangeKind.Redo;
@@ -318,6 +488,16 @@ namespace OpenCAD2D.DatabaseServices
             // What a handler writes for an edit that is in no group is made one step with it, so that one U takes both back.
             bool group = kind == CadChangeKind.Edit && !document.IsInGroup && document.CanUndo;
 
+            // Taken now: a handler's own write is another step, with its own.
+            Dictionary<ulong, Before> before = _before;
+            Dictionary<ulong, SortedSet<ulong>> subWritten = _subWritten;
+            HashSet<ulong> direct = _directWritten;
+            _before = null;
+            _subWritten = null;
+            _directWritten = null;
+            HashSet<ulong> copied = _copied;
+            _copied = null;
+
             if (group)
             {
                 document.BeginGroup("Handler");
@@ -325,9 +505,57 @@ namespace OpenCAD2D.DatabaseServices
 
             try
             {
-                foreach (CadObjectItem item in items)
+                List<(ulong Handle, CadObjectChange Change)> changes = Changes(items, tables);
+                List<ulong> appendees = kind == CadChangeKind.Edit ? Appendees(changes, copied) : null;
+
+                foreach (ulong owner in appendees ?? new List<ulong>())
                 {
-                    Stepped(Number(item.Handle), item.Change, kind, undone, undoing);
+                    _reported?.Add(owner);
+                    Stepped(owner, CadObjectChange.Modified, kind, false, false);
+                }
+
+                foreach ((ulong handle, CadObjectChange change) in changes)
+                {
+                    _reported?.Add(handle);
+                    Before held = null;
+                    before?.TryGetValue(handle, out held);
+                    List<ulong> subs = null;
+                    bool holderChanged = true;
+
+                    if (change == CadObjectChange.Modified)
+                    {
+                        SortedSet<ulong> written = null;
+                        subWritten?.TryGetValue(handle, out written);
+                        subs = ChangedSubs(handle, held, written);
+
+                        if (subs != null)
+                        {
+                            // The holder is told only where it was written beside what it holds.
+                            holderChanged =
+                                direct?.Contains(handle) == true
+                                || (
+                                    written == null
+                                    && held != null
+                                    && !string.Equals(
+                                        held.Holder,
+                                        CadObjectRecords.TextOf(Find(handle)),
+                                        StringComparison.Ordinal
+                                    )
+                                );
+                        }
+                    }
+
+                    foreach (ulong sub in subs ?? new List<ulong>())
+                    {
+                        _reported?.Add(sub);
+                        Stepped(sub, CadObjectChange.Modified, kind, undone, undoing);
+                        SubModified(handle, sub, undoing);
+                    }
+
+                    if (holderChanged)
+                    {
+                        Stepped(handle, change, kind, undone, undoing, held);
+                    }
                 }
             }
             finally
@@ -339,7 +567,14 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        private void Stepped(ulong handle, CadObjectChange change, CadChangeKind kind, bool undone, bool undoing)
+        private void Stepped(
+            ulong handle,
+            CadObjectChange change,
+            CadChangeKind kind,
+            bool undone,
+            bool undoing,
+            Before held = null
+        )
         {
             ObjectListeners own = Listeners(handle);
             bool appended = change == CadObjectChange.Appended;
@@ -365,6 +600,8 @@ namespace OpenCAD2D.DatabaseServices
                 return;
             }
 
+            bool xdata =
+                held?.XData != null && !string.Equals(held.XData, XDataOf(given.Dxf), StringComparison.Ordinal);
             Action<EventList> tell = list => list.Invoke(h => ((EventHandler)h)(given, EventArgs.Empty));
             Notify(
                 handle,
@@ -396,6 +633,11 @@ namespace OpenCAD2D.DatabaseServices
                     if (kind == CadChangeKind.Undo && change == CadObjectChange.Modified)
                     {
                         tell(own.ModifyUndone);
+                    }
+
+                    if (xdata)
+                    {
+                        tell(own.ModifiedXData);
                     }
 
                     if (!appended)
@@ -432,9 +674,290 @@ namespace OpenCAD2D.DatabaseServices
                     }
                 }
             );
+            Closed(own, handle);
+        }
+
+        private void Closed(ObjectListeners own, ulong handle) =>
             own?.ObjectClosed.Invoke(h =>
                 ((ObjectClosedEventHandler)h)(null, new ObjectClosedEventArgs(new ObjectId(this, handle)))
             );
+
+        // ---- What is told by comparing: the extended data and what an object holds ----
+
+        // What an object held before it was first written, taken only where a handler asks for what it tells.
+        private sealed class Before
+        {
+            internal string XData;
+            internal string Holder;
+            internal List<(ulong Handle, string Text)> Subs;
+        }
+
+        private Dictionary<ulong, Before> _before;
+
+        // What DeepCloneObjects appended since the last step: told without the block it went into.
+        private HashSet<ulong> _copied;
+        private bool _deepCopying;
+
+        internal void DeepCopied(ulong handle)
+        {
+            if (IsHeard)
+            {
+                (_copied ??= new HashSet<ulong>()).Add(handle);
+            }
+        }
+
+        // What a tool wrote of an object that another holds, and the objects it wrote itself.
+        private Dictionary<ulong, SortedSet<ulong>> _subWritten;
+        private HashSet<ulong> _directWritten;
+
+        // Told by Changing of an entity a tool writes: an attribute or a vertex is written with what holds it.
+        internal void Writing(DxfEntity entity, DxfEntity holder)
+        {
+            if (!IsHeard || string.IsNullOrEmpty(holder.Handle) || string.IsNullOrEmpty(entity.Handle))
+            {
+                return;
+            }
+
+            ulong held = Number(holder.Handle);
+
+            if (ReferenceEquals(entity, holder))
+            {
+                (_directWritten ??= new HashSet<ulong>()).Add(held);
+                return;
+            }
+
+            _subWritten ??= new Dictionary<ulong, SortedSet<ulong>>();
+
+            if (!_subWritten.TryGetValue(held, out SortedSet<ulong> subs))
+            {
+                _subWritten[held] = subs = new SortedSet<ulong>();
+            }
+
+            subs.Add(Number(entity.Handle));
+        }
+
+        // The attributes of a block reference, the vertices of a polyline or a mesh; null for an object that holds none.
+        private static List<DxfEntity> SubsOf(DxfDBObject found) =>
+            found switch
+            {
+                DxfBlockReference insert => insert.AttributeCollection.Cast<DxfEntity>().ToList(),
+                DxfBlockTableRecord => null,
+                DxfEntity and IEnumerable<DxfEntity> holder => holder.ToList(),
+                _ => null,
+            };
+
+        private static string XDataOf(DxfDBObject found) =>
+            found?.XData == null
+                ? string.Empty
+                : string.Join("\n", found.XData.Select(g => g.TypeCode + ":" + g.Value));
+
+        private void Snapshot(ulong handle, ObjectListeners own)
+        {
+            bool xdata = own != null && !own.ModifiedXData.IsEmpty;
+            bool subs = !_modified.IsEmpty || (own != null && !own.SubObjectModified.IsEmpty);
+
+            if ((!xdata && !subs) || _heard == null || _before?.ContainsKey(handle) == true)
+            {
+                return;
+            }
+
+            DxfDBObject found = Find(handle);
+            List<DxfEntity> held = subs ? SubsOf(found) : null;
+
+            if (found == null || (!xdata && (held == null || held.Count == 0)))
+            {
+                return;
+            }
+
+            var before = new Before();
+
+            if (xdata)
+            {
+                before.XData = XDataOf(found);
+            }
+
+            if (held != null && held.Count > 0)
+            {
+                before.Holder = CadObjectRecords.TextOf(found);
+                before.Subs = held.Where(s => !string.IsNullOrEmpty(s.Handle))
+                    .Select(s => (Number(s.Handle), CadObjectRecords.TextOf(s)))
+                    .ToList();
+            }
+
+            (_before ??= new Dictionary<ulong, Before>())[handle] = before;
+        }
+
+        // The objects held that a step changed: those a tool wrote, else those whose record reads otherwise; null for none.
+        private List<ulong> ChangedSubs(ulong handle, Before held, SortedSet<ulong> written)
+        {
+            if (written != null)
+            {
+                return written.ToList();
+            }
+
+            if (held?.Subs == null || SubsOf(Find(handle)) is not List<DxfEntity> now)
+            {
+                return null;
+            }
+
+            var texts = held.Subs.ToDictionary(s => s.Handle, s => s.Text);
+            List<ulong> changed = now.Where(s => !string.IsNullOrEmpty(s.Handle))
+                .Where(s =>
+                    texts.TryGetValue(Number(s.Handle), out string was)
+                    && !string.Equals(was, CadObjectRecords.TextOf(s), StringComparison.Ordinal)
+                )
+                .Select(s => Number(s.Handle))
+                .ToList();
+            changed.Sort();
+            return changed.Count == 0 ? null : changed;
+        }
+
+        private void SubModified(ulong holder, ulong sub, bool undoing)
+        {
+            ObjectListeners own = Listeners(holder);
+
+            if (
+                own == null
+                || own.SubObjectModified.IsEmpty
+                || !(Given(holder) is DBObject whole)
+                || !(Given(sub) is DBObject part)
+            )
+            {
+                return;
+            }
+
+            Notify(
+                holder,
+                undoing,
+                () => own.SubObjectModified.Invoke(h => ((ObjectEventHandler)h)(whole, new ObjectEventArgs(part))),
+                () => { }
+            );
+        }
+
+        // Told of a copy made of an object: by DeepClone, COPY and Clone, as AutoCAD 2021's Copied.
+        internal void Copied(ulong source, DBObject copy)
+        {
+            ObjectListeners own = Listeners(source);
+
+            if (own == null || own.Copied.IsEmpty || !(Given(source) is DBObject given))
+            {
+                return;
+            }
+
+            Tell(() => own.Copied.Invoke(h => ((ObjectEventHandler)h)(given, new ObjectEventArgs(copy))));
+        }
+
+        // ---- What a tool opened for write ----
+
+        // What the steps of the commit under way told of; null where none is under way.
+        private HashSet<ulong> _reported;
+
+        // Starts to note what the steps tell while a tool's write is closed; gives what was noted before.
+        internal HashSet<ulong> BeginReport()
+        {
+            HashSet<ulong> outer = _reported;
+            _reported = IsHeard ? new HashSet<ulong>() : null;
+            return outer;
+        }
+
+        // Tells of what was opened for write and no step told of: all of it in a drawing in the background, and in a
+        // document's what was left as it was, which AutoCAD 2021 tells modified too.
+        internal void EndReport(HashSet<ulong> outer, IReadOnlyList<OpenedObject> opened)
+        {
+            HashSet<ulong> reported = _reported;
+            _reported = outer;
+
+            // A level another open holds: the step is made later, and tells then.
+            if (reported == null || !IsHeard || _document?.OpenEdit != null)
+            {
+                return;
+            }
+
+            foreach (OpenedObject one in opened)
+            {
+                if (!reported.Contains(one.Handle))
+                {
+                    Untold(one);
+                    outer?.Add(one.Handle);
+                }
+            }
+        }
+
+        private void Untold(OpenedObject one)
+        {
+            if (one.Received && !one.Appended)
+            {
+                return;
+            }
+
+            ObjectListeners own = Listeners(one.Handle);
+
+            if (
+                (own == null || own.IsEmpty)
+                && _modified.IsEmpty
+                && (!one.Appended || _appended.IsEmpty)
+                && (!(one.Toggled || one.Erased) || _erased.IsEmpty)
+            )
+            {
+                return;
+            }
+
+            if (!(Given(one.Handle) is DBObject given))
+            {
+                return;
+            }
+
+            bool erasedOnly = !one.Appended && one.Toggled;
+
+            Tell(() =>
+            {
+                Notify(
+                    one.Handle,
+                    false,
+                    () =>
+                    {
+                        if (own == null)
+                        {
+                            return;
+                        }
+
+                        if (one.Toggled)
+                        {
+                            own.Erased.Invoke(h =>
+                                ((ObjectErasedEventHandler)h)(given, new ObjectErasedEventArgs(given, one.Erased))
+                            );
+                        }
+
+                        if (one.Written && !one.Appended)
+                        {
+                            own.Modified.Invoke(h => ((EventHandler)h)(given, EventArgs.Empty));
+                        }
+                    },
+                    () =>
+                    {
+                        if (one.Appended)
+                        {
+                            Raise(_appended, given);
+
+                            if (one.Erased)
+                            {
+                                Raise(given, true);
+                            }
+
+                            Raise(_modified, given);
+                        }
+                        else if (erasedOnly)
+                        {
+                            Raise(given, one.Erased);
+                        }
+                        else
+                        {
+                            Raise(_modified, given);
+                        }
+                    }
+                );
+                Closed(own, one.Handle);
+            });
         }
 
         // An abort gives the drawing back with no step made: what AutoCAD 2021 tells of an object it takes back, one the
@@ -454,7 +977,19 @@ namespace OpenCAD2D.DatabaseServices
                     && Given(handle) is DBObject kept
                 )
                 {
-                    Tell(() => own.Cancelled.Invoke(h => ((EventHandler)h)(kept, EventArgs.Empty)));
+                    Tell(() =>
+                    {
+                        _cancelling = handle;
+
+                        try
+                        {
+                            own.Cancelled.Invoke(h => ((EventHandler)h)(kept, EventArgs.Empty));
+                        }
+                        finally
+                        {
+                            _cancelling = 0;
+                        }
+                    });
                 }
             }
             else if ((!_unappended.IsEmpty || !_erased.IsEmpty) && Given(handle) is DBObject gone)
@@ -487,6 +1022,9 @@ namespace OpenCAD2D.DatabaseServices
         internal readonly EventList Cancelled = new EventList();
         internal readonly EventList ObjectClosed = new EventList();
         internal readonly EventList Goodbye = new EventList();
+        internal readonly EventList Copied = new EventList();
+        internal readonly EventList ModifiedXData = new EventList();
+        internal readonly EventList SubObjectModified = new EventList();
 
         internal bool IsEmpty =>
             OpenedForModify.IsEmpty
@@ -497,6 +1035,9 @@ namespace OpenCAD2D.DatabaseServices
             && Reappended.IsEmpty
             && Cancelled.IsEmpty
             && ObjectClosed.IsEmpty
-            && Goodbye.IsEmpty;
+            && Goodbye.IsEmpty
+            && Copied.IsEmpty
+            && ModifiedXData.IsEmpty
+            && SubObjectModified.IsEmpty;
     }
 }
