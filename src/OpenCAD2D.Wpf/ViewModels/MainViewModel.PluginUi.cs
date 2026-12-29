@@ -36,7 +36,8 @@ namespace OpenCAD2D.Wpf
         /// them: after Plugins and before Settings, in the colours of the other tabs. Their <see cref="CadWorkspaceExtension.TabContent"/>
         /// is a <see cref="PluginTabViewModel"/>.
         /// </summary>
-        public IReadOnlyList<CadWorkspaceExtension> PluginTabs => _plainPluginTabs;
+        public IReadOnlyList<CadWorkspaceExtension> PluginTabs =>
+            _toolTabs.Count == 0 ? _plainPluginTabs : _plainPluginTabs.Concat(_toolTabs).ToList();
 
         /// <summary>
         /// Gets the contextual ribbon tabs the plugins loaded add (those with a <see cref="CadRibbonTab.ShowWhen"/>): after Block
@@ -200,6 +201,7 @@ namespace OpenCAD2D.Wpf
             {
                 case nameof(IsHomeTabSelected):
                     Raise(nameof(IsPluginContextTabSelected));
+                    ToolTabShown();
                     break;
                 case nameof(HasDocument):
                 case nameof(Document):

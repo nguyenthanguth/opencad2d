@@ -24,6 +24,19 @@ until the cursor moves or the next character comes, as AutoCAD 2021's.
 
 **FIXED.** A layer command that changes nothing, as ON of a layer that is on, no longer marks the drawing as modified (DBMOD
 already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD.
+**NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
+(now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
+row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's
+launcher and slide-out. A change of a property is drawn at once; a click gives the handler the item, on the window's thread,
+and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
+when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
+rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+**NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
+`JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a
+distance with no base point measured from the last point, Enter refused unless `NullResponseAccepted`). In a window the
+entity follows the cursor and is drawn as a preview: nothing is put into the drawing until the tool does it. With no
+window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
+texts and entities, under transformations.
 
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
@@ -92,6 +105,19 @@ dot alone and adds only its place to ZOOM Extents.
 
 **FIXED.** A layer the drawing got with no LAYER command, as Defpoints under its first dimension, and then renamed: what
 was on it was not drawn again, and kept its old layer name on the screen until the next change of a layer redrew it.
+
+**CHANGED.** The dot of a POINT on the screen (PDMODE 0, a point on Defpoints, the middle of the marks of PDMODE 32, 64
+and 96) is one pixel, as AutoCAD 2021's; it was a disc 3 pixels across. Selected or under the cursor it is still the disc,
+now with the halo of rollover highlighting round it. The Viewer package and pictures of `CadRender` in pixels draw it as
+one pixel too; SVG, plots and their previews are as before.
+
+**CHANGED.** A dot of a hatch pattern (DOTS, AR-SAND, AR-CONC) on the screen is one pixel, as AutoCAD 2021's; it lit up to
+3 by 3 faint pixels. Where the dots come closer than 2 pixels the fill is lighter to match: what their pixels would cover.
+The Viewer package the same. SVG and plots keep their wider dots.
+
+**FIXED.** Objects pasted (PASTECLIP, PASTEBLOCK, PASTEORIG) with layers new to the drawing were drawn as on layers it
+had not until the next REGEN or change of a layer: a line of a red layer white, one of a frozen or switched-off layer
+shown.
 
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.

@@ -268,7 +268,8 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             HostApplicationServices.WorkingDatabase = side;
             text.AdjustAlignment(side);
-            Assert.InRange(text.Position.X, 50.0, 70.0);
+            // Half the width of the words, which the font found for them decides: 73 where AutoCAD's txt.shx is not there.
+            Assert.InRange(text.Position.X, 50.0, 80.0);
             Assert.Equal(95.0, text.Position.Y, 6);
         }
 

@@ -31,6 +31,9 @@ namespace OpenCAD2D
         private bool _swaps;
         private bool _result;
 
+        // A tool's jig may change the drawing while it draws: what it was given for is read again after it.
+        private bool _jig;
+
         // What Items and Moves last gave, and what they were given for (StateAt).
         private IReadOnlyList<DisplayItem2> _items;
         private object _itemsAt;
@@ -143,7 +146,7 @@ namespace OpenCAD2D
             if (_items == null || !state.Equals(_itemsAt) || !hatched.SameAs(_hatchedBy))
             {
                 _items = MadeAt(cursor);
-                _itemsAt = state;
+                _itemsAt = _jig ? StateAt(cursor) : state;
                 _hatchedBy = hatched.Clone();
             }
 
@@ -248,7 +251,7 @@ namespace OpenCAD2D
             if (_moved == null || !state.Equals(_movedAt))
             {
                 _moved = MovesAt(cursor);
-                _movedAt = state;
+                _movedAt = _jig ? StateAt(cursor) : state;
             }
 
             return _moved;
@@ -321,6 +324,23 @@ namespace OpenCAD2D
             double number = prompt.Kind == CadPromptKind.Distance ? way.Length : _session.PickedAngle(prompt, way);
             return new CadInput(CadInputKind.Number, cursor, number, null, null) { IsPickedAt = true };
         }
+
+        /// <summary>
+        /// A preview a tool's jig draws itself: <paramref name="drawn"/> gives the items for the answer at the cursor, and
+        /// <paramref name="moves"/> the transformations the copies of <paramref name="handles"/> are drawn under. Either may be null.
+        /// </summary>
+        internal static CadPreview Jigging(
+            CadCommandSession session,
+            Func<CadInput, IReadOnlyList<DisplayItem2>> drawn,
+            IReadOnlyList<string> handles,
+            Func<CadInput, IReadOnlyList<Affine2>> moves,
+            bool band
+        ) =>
+            new CadPreview(session, null, handles == null ? null : Sorted(handles), moves, band)
+            {
+                _drawn = drawn,
+                _jig = true,
+            };
 
         /// <summary>A preview of entities made from the answer a point picked at the cursor gives.</summary>
         internal static CadPreview Making(

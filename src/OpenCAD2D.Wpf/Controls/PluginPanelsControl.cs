@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 
 namespace OpenCAD2D.Wpf
 {
@@ -28,6 +29,12 @@ namespace OpenCAD2D.Wpf
         protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
         {
             base.PrepareContainerForItemOverride(element, item);
+
+            if (element is RibbonPanel made && item is ToolRibbonPanelViewModel tool)
+            {
+                Prepare(made, tool, this);
+                return;
+            }
 
             if (!(element is RibbonPanel panel) || !(item is PluginPanelViewModel view))
             {
@@ -61,21 +68,72 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // A panel of a tool's tab is bound, as the tool may change it at any time; styles come from where it stands.
+        internal static void Prepare(RibbonPanel panel, ToolRibbonPanelViewModel view, FrameworkElement at)
+        {
+            Bind(panel, RibbonPanel.TitleProperty, view, nameof(ToolRibbonPanelViewModel.Title));
+            Bind(panel, IsEnabledProperty, view, nameof(ToolRibbonPanelViewModel.IsEnabled));
+            Bind(panel, RibbonPanel.IconProperty, view, nameof(ToolRibbonPanelViewModel.IconGeometry));
+            Bind(panel, RibbonPanel.IconImageProperty, view, nameof(ToolRibbonPanelViewModel.IconImage));
+            panel.Body = Rows(view, nameof(ToolRibbonPanelViewModel.Rows));
+
+            if (view.HasSlideOut)
+            {
+                panel.SlideOut = Rows(view, nameof(ToolRibbonPanelViewModel.SlideOutRows));
+                var header = new ToggleButton
+                {
+                    Style = at.TryFindResource("SlideOutTitle") as Style,
+                    ToolTip = "More of " + view.Title,
+                };
+                Bind(header, ContentControl.ContentProperty, view, nameof(ToolRibbonPanelViewModel.SlideOutHeader));
+                panel.Header = header;
+            }
+
+            if (view.Launcher != null)
+            {
+                panel.Launcher = view.Launcher.RunCommand;
+                var tip = new ToolTip { Style = at.TryFindResource("ToolItemToolTip") as Style };
+                Bind(tip, ContentControl.ContentProperty, view.Launcher, nameof(ToolRibbonItemViewModel.ToolTipInfo));
+                panel.LauncherToolTip = tip;
+            }
+        }
+
+        private static void Bind(FrameworkElement element, DependencyProperty property, object source, string path) =>
+            element.SetBinding(property, new Binding(path) { Source = source });
+
+        private static ItemsControl Rows(ToolRibbonPanelViewModel view, string path)
+        {
+            var rows = new ItemsControl { Focusable = false, Margin = new Thickness(0, 2, 0, 0) };
+            Bind(rows, ItemsSourceProperty, view, path);
+            return rows;
+        }
+
         /// <inheritdoc/>
         protected override void ClearContainerForItemOverride(DependencyObject element, object item)
         {
             if (element is RibbonPanel panel)
             {
-                panel.IsPinned = false;
-                panel.IsDropDownOpen = false;
-                panel.Body = null;
-                panel.SlideOut = null;
-                panel.Header = null;
-                panel.Launcher = null;
-                panel.LauncherToolTip = null;
+                if (item is ToolRibbonPanelViewModel)
+                {
+                    BindingOperations.ClearAllBindings(panel);
+                }
+
+                Empty(panel);
             }
 
             base.ClearContainerForItemOverride(element, item);
+        }
+
+        // Takes away what a panel was given, its drop-down shut.
+        internal static void Empty(RibbonPanel panel)
+        {
+            panel.IsPinned = false;
+            panel.IsDropDownOpen = false;
+            panel.Body = null;
+            panel.SlideOut = null;
+            panel.Header = null;
+            panel.Launcher = null;
+            panel.LauncherToolTip = null;
         }
 
         /// <summary>The columns of a panel side by side, each as the window's template for a <see cref="PluginColumnViewModel"/> draws it.</summary>

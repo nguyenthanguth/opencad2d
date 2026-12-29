@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D.ApplicationServices
@@ -61,7 +62,9 @@ namespace OpenCAD2D.ApplicationServices
                                 null
                             )
                         );
-                    answer = method.Invoke(target, BindingFlags.DoNotWrapExceptions, null, given, null);
+                    ToolOwner.Run(type.Assembly, () =>
+                        answer = method.Invoke(target, BindingFlags.DoNotWrapExceptions, null, given, null)
+                    );
                 });
 
                 // What has no value prints nothing, as (princ).

@@ -30,11 +30,16 @@ namespace OpenCAD2D.UnitTest
                 + "swisse swisseb swissek swissel swissi swissk swisski swissko swissl swissli"
             )
                 .Split(' ')
-                .Select(name => name + ".ttf"),
+                .Select(Bare),
             StringComparer.OrdinalIgnoreCase
         );
 
+        // The name without what AutoCAD fills it up with: txt_____.ttf in the folder of Windows is txt____.ttf in the user's own.
+        private static string Bare(string file) => Path.GetFileNameWithoutExtension(file).TrimEnd('_');
+
+#if !NO_MODULE_INITIALIZER // The suite of OpenCAD2D.Mgd sees two of that name (CS0433) and calls Register from its collection.
         [ModuleInitializer]
+#endif
         internal static void Register()
         {
             if (!On)
@@ -58,7 +63,7 @@ namespace OpenCAD2D.UnitTest
                 .GetField("Listing", BindingFlags.NonPublic | BindingFlags.Static);
             var all = (Func<string, IEnumerable<string>>)listing.GetValue(null);
             Func<string, IEnumerable<string>> without = folder =>
-                all(folder).Where(p => !Files.Contains(Path.GetFileName(p))).ToArray();
+                all(folder).Where(p => !Files.Contains(Bare(p))).ToArray();
             listing.SetValue(null, without);
         }
     }
