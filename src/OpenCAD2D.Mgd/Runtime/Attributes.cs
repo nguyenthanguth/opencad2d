@@ -59,8 +59,9 @@ namespace OpenCAD2D.Runtime
     }
 
     /// <summary>
-    /// Names a method as a function of AutoLISP, as AutoCAD's <c>LispFunction</c>. A tool that has one builds and loads;
-    /// AutoLISP does not find the function yet.
+    /// Makes a public method that takes a <c>ResultBuffer</c> a function of AutoLISP, as AutoCAD's <c>LispFunction</c>:
+    /// <c>[LispFunction("twice")]</c> on a method that answers 2 times the number given makes <c>(twice 4)</c> give 8. It
+    /// takes the name from a built-in function and from an earlier <c>defun</c>; a name <c>c:name</c> is a command typed.
     /// </summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
     public sealed class LispFunctionAttribute : Attribute, ICommandLineCallable

@@ -67,6 +67,12 @@ that `dotnet build` of the copy by hand writes nothing outside it either; the re
   that holds the input (or a whole drive) is refused: convert that folder instead.
 - `bin`, `obj`, `.vs` and `.git` are left out.
 
+## What runs otherwise
+
+The files of `src/OpenCAD2D.Mgd/Differences` list what is not there and what is otherwise. One difference lets a tool
+work here that fails in AutoCAD: a command of `CommandFlags.Session` or `DocReadLock` writes to the drawing without
+`Document.LockDocument()`, where AutoCAD 2021 throws eLockViolation. Keep the lock in a tool that is to run in both.
+
 ## The report
 
 `conversion-report.md` and `conversion-report.json` in the copy (a short form is printed): each project, whether it

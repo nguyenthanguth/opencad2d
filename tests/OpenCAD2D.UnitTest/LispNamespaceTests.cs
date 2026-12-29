@@ -333,12 +333,21 @@ namespace OpenCAD2D.UnitTest
             Expect(lisp, "(vl-list-exported-functions)", "(\"BETA\" \"ALPHA\")");
         }
 
+        // AutoCAD 2021 (r4): a number, 2047; what is offered is what a tool's Application.Invoke calls (M19).
+        [Fact]
+        public void AFunctionOffered_GivesANumber_AndIsTakenBackOnce()
+        {
+            var lisp = new LispInterpreter();
+
+            Expect(lisp, "(numberp (vl-acad-defun 'foo))", "T");
+            Expect(lisp, "(vl-acad-undefun 'foo)", "T");
+            Expect(lisp, "(vl-acad-undefun 'foo)", "nil");
+        }
+
         [Theory]
         [InlineData("(vl-vbaload \"x.dvb\")", "vl-vbaload: VBA is not supported by OpenCAD2D")] // AutoCAD 2021 (r4): ; error: bad argument type: VLA-OBJECT nil
         [InlineData("(vl-vbarun \"x\")", "vl-vbarun: VBA is not supported by OpenCAD2D")] // AutoCAD 2021 (r4): T
         [InlineData("(vl-arx-import 'foo)", "vl-arx-import: ObjectARX is not supported by OpenCAD2D")] // AutoCAD 2021 (r4): nil
-        [InlineData("(vl-acad-defun 'foo)", "vl-acad-defun: ObjectARX is not supported by OpenCAD2D")] // AutoCAD 2021 (r4): 2047
-        [InlineData("(vl-acad-undefun 'foo)", "vl-acad-undefun: ObjectARX is not supported by OpenCAD2D")] // ours: D122
         [InlineData("(vl-vbarun)", "vl-vbarun: VBA is not supported by OpenCAD2D")] // ours: D122, refused whatever the arguments
         public void TheFunctionsOfAutoCadAlone_AreRefusedNamingTheFunction(string expression, string message)
         {

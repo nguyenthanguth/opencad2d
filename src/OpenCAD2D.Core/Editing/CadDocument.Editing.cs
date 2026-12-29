@@ -4405,6 +4405,16 @@ namespace OpenCAD2D
             // Before anything is told of the edit: a handler that asks for a preview sees it.
             ForgetPreviewDisplay();
             List<string> changedLayers = !whole && layers ? _builder.LayersChangedSince(older) : new List<string>();
+
+            // What was drawn on a layer renamed is drawn again by its old name too: the builder knows no layer the drawing got
+            // with no record of an edit, as Defpoints under its first dimension.
+            if (!whole && layers)
+            {
+                changedLayers.AddRange(
+                    records.Where(r => r.Property == "Rename layer").Select(r => (string)r.OldValue)
+                );
+            }
+
             bool modelChanged = touched.Contains(ModelSpace);
 
             foreach (CadSpace space in touched)
