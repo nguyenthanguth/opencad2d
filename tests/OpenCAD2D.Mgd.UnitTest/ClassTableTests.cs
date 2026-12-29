@@ -55,7 +55,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             using Transaction tr = drawing.TransactionManager.StartTransaction();
             ObjectId text = drawing.IdOf(definition);
             ObjectId other = drawing.IdOf(hatch);
-            Assert.IsType<DBText>(tr.GetObject(text, OpenMode.ForRead));
+            Assert.IsType<AttributeDefinition>(tr.GetObject(text, OpenMode.ForRead));
             Assert.Equal(("AcDbAttributeDefinition", "ATTDEF"), (text.ObjectClass.Name, text.ObjectClass.DxfName));
             Assert.IsType<OtherEntity>(tr.GetObject(other, OpenMode.ForRead));
             Assert.Equal(("AcDbHatch", "HATCH"), (other.ObjectClass.Name, other.ObjectClass.DxfName));

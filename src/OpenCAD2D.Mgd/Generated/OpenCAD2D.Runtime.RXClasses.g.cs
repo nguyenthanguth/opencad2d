@@ -127,7 +127,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1152,
                 "AcDbObject",
-                null
+                typeof(Field)
             );
             Add(
                 "AcDbFilter",
@@ -307,7 +307,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(BlockReference)
             );
             Add(
                 "AcDbBlockTable",
@@ -487,7 +487,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(MText)
             );
             Add(
                 "AcDbMline",
@@ -640,7 +640,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(TextStyleTable)
             );
             Add(
                 "AcDbTextStyleTableRecord",
@@ -649,7 +649,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(TextStyleTableRecord)
             );
             Add(
                 "AcDbTrace",
@@ -811,7 +811,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeReference)
             );
             Add(
                 "AcDbAttributeDefinition",
@@ -820,7 +820,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeDefinition)
             );
             Add(
                 "AcDbCircle",
@@ -901,7 +901,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbBlockReference",
-                null
+                typeof(MInsertBlock)
             );
             Add(
                 "AcDbOrdinateDimension",

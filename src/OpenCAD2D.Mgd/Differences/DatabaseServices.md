@@ -10,7 +10,6 @@
 | `DatabaseServices.DBObject.Cancelled`, `DatabaseServices.DBObject.Copied`, `DatabaseServices.DBObject.Erased`, `DatabaseServices.DBObject.Goodbye`, `DatabaseServices.DBObject.Modified`, `DatabaseServices.DBObject.ModifiedXData`, `DatabaseServices.DBObject.ModifyUndone`, `DatabaseServices.DBObject.ObjectClosed`, `DatabaseServices.DBObject.OpenedForModify`, `DatabaseServices.DBObject.Reappended`, `DatabaseServices.DBObject.SubObjectModified`, `DatabaseServices.DBObject.Unappended`, `DatabaseServices.DBObject.IsNotifyEnabled`, `DatabaseServices.DBObject.IsNotifying`, `DatabaseServices.DBObject.IsCancelling`, `DatabaseServices.DBObject.IsReallyClosing`, `DatabaseServices.DBObject.IsUndoing`, `DatabaseServices.DBObject.IsObjectIdsInFlux`, `DatabaseServices.DBObject.SetObjectIdsInFlux`, `DatabaseServices.DBObject.DowngradeToNotify`, `DatabaseServices.DBObject.UpgradeFromNotify`, `DatabaseServices.DBObject.GetReactors`, `DatabaseServices.DBObject.GetTransientReactors` | the events of an object, its transient reactors and what says where an event stands | M29 |
 | `DatabaseServices.DBObject.ApplyPartialUndo`, `DatabaseServices.DBObject.Audit`, `DatabaseServices.DBObject.DecomposeForSave`, `DatabaseServices.DBObject.DisableUndoRecording`, `DatabaseServices.DBObject.DwgIn`, `DatabaseServices.DBObject.DwgOut`, `DatabaseServices.DBObject.DxfIn`, `DatabaseServices.DBObject.DxfOut`, `DatabaseServices.DBObject.UndoFiler`, `DatabaseServices.DBObject.GetObjectSaveVersion`, `DatabaseServices.DBObject.HasSaveVersionOverride`, `DatabaseServices.DBObject.ObjectBirthVersion`, `DatabaseServices.DBObject.Drawable`, `DatabaseServices.DBObject.SubSetAttributes`, `DatabaseServices.DBObject.SubViewportDraw`, `DatabaseServices.DBObject.SubViewportDrawLogicalFlags`, `DatabaseServices.DBObject.SubWorldDraw`, `DatabaseServices.DBObject.SupportsCollection` | filers, the drawing of an object's own, versions | M24 |
 | `DatabaseServices.DBObject.AddContext`, `DatabaseServices.DBObject.RemoveContext`, `DatabaseServices.DBObject.HasContext`, `DatabaseServices.DBObject.ResetScaleDependentProperties`, `DatabaseServices.DBObject.ApplyPaperOrientationTransform`, `DatabaseServices.DBObject.PaperOrientation`, `DatabaseServices.DBObject.SetPaperOrientation`, `DatabaseServices.DBObject.SwapReferences` | annotation contexts, paper orientation, translating ids | M14 |
-| `DatabaseServices.DBObject.GetField`, `DatabaseServices.DBObject.SetField`, `DatabaseServices.DBObject.RemoveField`, `DatabaseServices.DBObject.HasFields` | fields | M09 |
 | `DatabaseServices.DBObject.GetParameterInterface` | constraints' parameters | M15 |
 | `DatabaseServices.DBObject.AcadObject`, `DatabaseServices.DBObject.FromAcadObject`, `DatabaseServices.DBObject.ClassID` | COM | M34 |
 | `DatabaseServices.DBObject.CloseAndPage` | paging, which AutoCAD marks obsolete | M24 |
@@ -19,7 +18,6 @@
 | `DatabaseServices.Database.CurrentViewportTableRecordId`, `DatabaseServices.Database.GetViewports`, `DatabaseServices.Database.HomeView`, `DatabaseServices.Database.PaperSpaceVportId`, `DatabaseServices.Database.AddDBObject`, `DatabaseServices.Database.LayerStateManager`, `DatabaseServices.Database.LayerNotify`, `DatabaseServices.Database.SectionManagerId` | viewports, views, layer states, objects of no owner | M10 |
 | `DatabaseServices.Database.LayerFilters` | layer filters | M31 |
 | `DatabaseServices.Database.GetDimRecentStyleList`, `DatabaseServices.Database.GetDimensionStyleChildData`, `DatabaseServices.Database.GetDimensionStyleChildId`, `DatabaseServices.Database.GetDimensionStyleParentId`, `DatabaseServices.Database.GetDimstyleData`, `DatabaseServices.Database.SetDimstyleData` | dimension styles | M11 |
-| `DatabaseServices.Database.EvaluateFields` | fields | M09 |
 | `DatabaseServices.Database.DataLinkManager` | data links | M13 |
 | `DatabaseServices.Database.HpOrigin`, `DatabaseServices.Database.GeoDataObject` | the origin of hatches and the drawing's geographic place, which the library has no member for | M12 |
 | `DatabaseServices.Database.ThumbnailBitmap`, `DatabaseServices.Database.RetainOriginalThumbnailBitmap`, `DatabaseServices.Database.UpdateThumbnail`, `DatabaseServices.Database.PlotStyleNameId` | the preview picture and named plot styles | M30 |
@@ -35,16 +33,25 @@
 | `DatabaseServices.ResultBuffer.*` | what `ResultBuffer` has not: `Create` of a pointer and the rest of its base | M17 |
 | `DatabaseServices.ResultBuffer` | the base `DisposableWrapper` | M17 |
 | `DatabaseServices.AngularConstraint`, `DatabaseServices.Assoc2dConstraintGroup`, `DatabaseServices.AssocArrayPathParameters`, `DatabaseServices.AssocArrayPolarParameters`, `DatabaseServices.DistanceConstraint`, `DatabaseServices.GeometricalConstraint`, `DatabaseServices.RadiusDiameterConstraint` | every member; only the nested enums are made | M15 |
-| `DatabaseServices.BlockPropertiesTable`, `DatabaseServices.TextEditor`, `DatabaseServices.TextEditorParagraph`, `DatabaseServices.TextEditorParagraphTab`, `DatabaseServices.TextEditorSelectionbase`, `DatabaseServices.TextEditorStack` | every member; only the nested enums are made | M09 |
 | `DatabaseServices.CompoundObjectId` | every member; only the nested enum is made | M07 |
 | `DatabaseServices.GripData`, `DatabaseServices.GripMode`, `DatabaseServices.MultiModesGripPE` | every member; only the nested enums are made | M24 |
 | `DatabaseServices.Ole2Frame` | every member; only the nested enum is made | M12 |
-| `DatabaseServices.DBText` | `Justify`, `AlignmentPoint`, `Oblique`, `Thickness`, `TextStyleId`; a block filled before it is added to the block table | M09 |
-| `DatabaseServices.SymbolTable`, `DatabaseServices.SymbolTableRecord`, `DatabaseServices.BlockTable`, `DatabaseServices.BlockTableRecord`, `DatabaseServices.LayerTable`, `DatabaseServices.LayerTableRecord`, `DatabaseServices.SymbolTableEnumerator`, `DatabaseServices.BlockTableRecordEnumerator` | the other tables and records, dictionaries, layouts, viewports; `LayoutId`, `IncludingErased`, the base `DisposableWrapper` of the walkers and the other members not made | M10 |
 | `DatabaseServices.HostApplicationServices`, `DatabaseServices.ObjectId`, `DatabaseServices.Handle`, `DatabaseServices.Transaction`, `DatabaseServices.TransactionManager`, `DatabaseServices.OpenCloseTransaction` | the members not made, the bases `RXObject` and `DisposableWrapper`; an `OpenCloseTransaction` has what it has from `Transaction` and no constructor of its own | M07 |
 | `DatabaseServices.Extents3d.AddBlockExtents` | the box of a block's entities | M07 |
 | `DatabaseServices.Polyline.Reset` | GeometryHelper's polyline keeps two vertices at least, and AutoCAD 2021's `Reset` empties one | M08 |
 | `DatabaseServices.Helix.CreateHelix`, `DatabaseServices.Helix.SetAxisPoint`, `DatabaseServices.Helix.TurnSlope` | the library works the shape of a helix out of its values as they are read, so there is nothing for `CreateHelix` to make; the other two are not written | M08 |
+| `DatabaseServices.Field.ConvertToTextField`, `DatabaseServices.Field.DataType`, `DatabaseServices.Field.EvaluationOption`, `DatabaseServices.Field.EvaluationStatus`, `DatabaseServices.Field.FilingOption`, `DatabaseServices.Field.FindField`, `DatabaseServices.Field.Format`, `DatabaseServices.Field.GetData`, `DatabaseServices.Field.SetData`, `DatabaseServices.Field.GetFieldCodeWithChildren`, `DatabaseServices.Field.SetFieldCodeWithChildren`, `DatabaseServices.Field.SetFieldCode`, `DatabaseServices.Field.GetFieldCode`, `DatabaseServices.Field.HyperLink`, `DatabaseServices.Field.State` | the state, format, options and data of a field, changing its code, and the overload with flags: the library reads a field's code and value only | M09 |
+| `DatabaseServices.MText.ExplodeFragments`, `DatabaseServices.MText.Ascent`, `DatabaseServices.MText.Descent` | the runs of an MText with their fonts and boxes, which the library does not give | M09 |
+| `DatabaseServices.MText.CorrectSpelling`, `DatabaseServices.DBText.CorrectSpelling` | SPELL, which needs its window | M18 |
+| `DatabaseServices.Database.EvaluateFields` | the overload of one property | M09 |
+| `DatabaseServices.BlockTableRecord.GetXrefDatabase`, `DatabaseServices.BlockTableRecord.XrefStatus`, `DatabaseServices.BlockTableRecord.IsUnloaded`, `DatabaseServices.BlockTableRecord.IsFromOverlayReference` | xrefs | M14 |
+| `DatabaseServices.BlockTableRecord.LayoutId`, `DatabaseServices.BlockTableRecord.IncludingErased`, `DatabaseServices.BlockTableRecord.Copy`, `DatabaseServices.BlockTableRecord.IEnumerableGetEnumerator`, `DatabaseServices.BlockTableRecord.SkipDeleted`, `DatabaseServices.BlockTableRecord.BlockBeginId`, `DatabaseServices.BlockTableRecord.BlockEndId`, `DatabaseServices.BlockTableRecord.Hyperlinks` | layouts, walking the erased, the BLOCK and ENDBLK objects and a block's links | M10 |
+| `DatabaseServices.BlockTableRecord.PreviewIcon`, `DatabaseServices.BlockTableRecord.UpdateAnonymousBlocks`, `DatabaseServices.BlockTableRecord.BlockInsertionPoints` | the picture of a block (a System.Drawing bitmap), bringing the anonymous copies of an edited dynamic block up to date, and an event | M14 |
+| `DatabaseServices.BlockTable`, `DatabaseServices.TextStyleTable` | the members not made | M10 |
+| `DatabaseServices.AttributeCollection` | the interface `ISubObject` | M10 |
+| `DatabaseServices.BlockPropertiesTable` | every member; only the nested enums are made | M09 |
+| `DatabaseServices.TextEditor`, `DatabaseServices.TextEditorParagraph`, `DatabaseServices.TextEditorParagraphTab`, `DatabaseServices.TextEditorSelectionbase`, `DatabaseServices.TextEditorStack` | every member; only the nested enums are made: AutoCAD's edits an MTEXT through its in-place editor, which OpenCAD2D shows only in its window | M09 |
+| `DatabaseServices.SymbolTable`, `DatabaseServices.SymbolTableRecord`, `DatabaseServices.LayerTable`, `DatabaseServices.LayerTableRecord`, `DatabaseServices.SymbolTableEnumerator`, `DatabaseServices.BlockTableRecordEnumerator` | the other tables and records, dictionaries, layouts, viewports; `LayoutId`, `IncludingErased`, the base `DisposableWrapper` of the walkers and the other members not made | M10 |
 
 ## Differs
 
@@ -128,3 +135,30 @@
 | `DatabaseServices.Polyline.RemoveVertexAt` | a polyline of two vertices keeps them (eInvalidInput), GeometryHelper's rule; what AutoCAD 2021 does there is not measured | M08 |
 | `DatabaseServices.Curve.GetGeCurve`, `DatabaseServices.Curve.SetFromGeCurve` | a fit spline whose knots are not spaced by the chords, or that is periodic or has a tolerance, comes as its control points, with no fit data; a lightweight polyline set from a composite curve faces up, where AutoCAD 2021 may turn its normal down | M08 |
 | `DatabaseServices.Vertex` | the `BlockId` of a vertex is its polyline's, where AutoCAD 2021 gives the block the polyline is in | M08 |
+| `DatabaseServices.Field.EvaluatorId` | read only; AutoCAD's can be set | M09 |
+| `DatabaseServices.BlockReference.BlockUnit` | read only: the units are the block's; AutoCAD's can be set | M09 |
+| `DatabaseServices.AttributeCollection.Count`, `DatabaseServices.DynamicBlockReferencePropertyCollection.Count` | not virtual: a sealed class of C# has no virtual member | M09 |
+| `DatabaseServices.DynamicBlockReferencePropertyCollection.DeleteUnmanagedObject`, `DatabaseServices.Field.Field`, `DatabaseServices.BlockTableRecord.BlockTableRecord`, `DatabaseServices.TextStyleTableRecord.TextStyleTableRecord` | there is no native object: nothing is deleted and no wrapper is made of a pointer | M09 |
+| `DatabaseServices.BlockReference.ScaleFactors` | a factor of 0 is eInvalidInput; AutoCAD 2021 takes it | M09 |
+| `DatabaseServices.BlockReference.BlockTableRecord` | a block that would come to hold itself is eInvalidInput, and an id that is no block's eNotThatKindOfClass; AutoCAD 2021 takes both | M09 |
+| `DatabaseServices.BlockReference.ConvertToStaticBlock` | only a dynamic block reference is converted (eInvalidInput); AutoCAD 2021 makes an anonymous copy of a static one | M09 |
+| `DatabaseServices.BlockReference.ResetBlock` | the properties then read the block's own values; AutoCAD 2021 still reads those the reference had | M09 |
+| `DatabaseServices.Entity.Explode` | a block that is not explodable is refused, and the pieces of a text are its lines | M09 |
+| `DatabaseServices.AttributeReference.SetAttributeFromBlock` | the attribute also reads the definition's constant, verifiable and preset flags, where AutoCAD 2021 reads false; justified, it is placed at once | M09 |
+| `DatabaseServices.AttributeDefinition.Tag` | a tag with a space is eInvalidInput; AutoCAD 2021 takes it | M09 |
+| `DatabaseServices.AttributeCollection.AppendAttribute` | an attribute of no tag is eInvalidInput | M09 |
+| `DatabaseServices.AttributeCollection.GetEnumerator` | an erased attribute is not walked, and is not brought back by `Erase(false)` | M09 |
+| `DatabaseServices.MInsertBlock.Columns`, `DatabaseServices.MInsertBlock.Rows`, `DatabaseServices.MInsertBlock.MInsertBlock` | 0 and fewer are eInvalidInput, and a new one of no block has one row and column; AutoCAD 2021 takes 0 and reads 0 | M09 |
+| `DatabaseServices.BlockTableRecord.GetBlockReferenceIds` | a reference counts as soon as it is appended; AutoCAD 2021 counts it when its transaction ends | M09 |
+| `DatabaseServices.SymbolTableRecord.Name` | of a block, a name that starts with `*` is eInvalidInput; AutoCAD 2021 takes it | M09 |
+| `DatabaseServices.DynamicBlockReferenceProperty.Value` | what the library does not work out (a hatch that follows the drawing, some constraints and lookups) is eNotApplicable and writes nothing | M09 |
+| `DatabaseServices.DBText.Justify` | an aligned or fitted text is turned along its points at once, where AutoCAD 2021 does at `AdjustAlignment` | M09 |
+| `DatabaseServices.DBText.AdjustAlignment` | in a drawing opened in the background nothing moves | M09 |
+| `DatabaseServices.MText.Width`, `DatabaseServices.MText.Height`, `DatabaseServices.MText.BackgroundScaleFactor` | -1 and a fill margin below 1 are eInvalidInput; AutoCAD 2021 takes them | M09 |
+| `DatabaseServices.MText.Contents` | a line break given as a character is kept as `\\P` | M09 |
+| `DatabaseServices.MText.ActualWidth`, `DatabaseServices.MText.ActualHeight` | 0 for words with a height code or a stacked fraction in a TrueType style | M09 |
+| `DatabaseServices.TextStyleTableRecord.PriorSize` | a new record reads 2.5; AutoCAD 2021 read 0.2 | M09 |
+| `DatabaseServices.SymbolTableRecord.Name` | renaming Standard leaves the texts that name no style without one | M09 |
+| `DatabaseServices.Field.GetStringValue`, `DatabaseServices.DBObject.SetField` | a text is given its field's words at once; AutoCAD 2021 shows them when the field is evaluated | M09 |
+| `DatabaseServices.Field.Evaluate` | in a drawing opened in the background eNotImplementedYet, as `Database.EvaluateFields` there | M09 |
+| `DatabaseServices.ObjectId.OldIdPtr` | the handle, which a field's code names an object by here; AutoCAD's is an address | M09 |
