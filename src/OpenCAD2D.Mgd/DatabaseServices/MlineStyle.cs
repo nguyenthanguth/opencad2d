@@ -512,6 +512,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             DxfMlineStyleSettings settings = Own.GetSettings();
             write(settings);
+            Loadable(settings);
 
             if (elements != null)
             {
@@ -531,12 +532,13 @@ namespace OpenCAD2D.DatabaseServices
             {
                 throw new Exception(
                     ErrorStatus.InvalidInput,
-                    "A multiline style in a drawing has one element or more."
+                    "A multiline style in a drawing has one element or more: add them before DBDictionary.SetAt."
                 );
             }
 
             var settings = new DxfMlineStyleSettings();
             Copy(from, settings);
+            Loadable(settings);
             settings.Elements.Clear();
 
             foreach (MlineStyleElement element in elements)
@@ -553,6 +555,21 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return settings;
+        }
+
+        // A new style's angles are nought, which AutoCAD 2021 refuses a whole DXF for ("Bad mlstyle start angle"): a
+        // style in a drawing has square ends for them.
+        private static void Loadable(DxfMlineStyleSettings settings)
+        {
+            if (settings.StartAngle == 0.0)
+            {
+                settings.StartAngle = Math.PI / 2.0;
+            }
+
+            if (settings.EndAngle == 0.0)
+            {
+                settings.EndAngle = Math.PI / 2.0;
+            }
         }
 
         // All but the elements.

@@ -215,6 +215,7 @@ public enum OpenCAD2D.DatabaseServices.AssocDraggingState : int
     FirstSampleAssocDraggingState = 1
     IntermediateSampleAssocDraggingState = 2
     LastSampleAssocDraggingState = 3
+public abstract class OpenCAD2D.DatabaseServices.AssocEvaluationCallback
 public enum OpenCAD2D.DatabaseServices.AssocEvaluationMode : int
     ModifyObjectsAssocEvaluationMode = 0
     ModifyActionAssocEvaluationMode = 1
@@ -222,6 +223,12 @@ public enum OpenCAD2D.DatabaseServices.AssocEvaluationPriority : int
     CannotBeEvaluatedAssocEvaluationPriority = -1000
     CannotDermineAssocEvaluationPriority = 0
     CanBeEvaluatedAssocEvaluationPriority = 1000
+public static class OpenCAD2D.DatabaseServices.AssocManager
+    public static bool EvaluateTopLevelNetwork(OpenCAD2D.DatabaseServices.Database database, OpenCAD2D.DatabaseServices.AssocEvaluationCallback callback, int callbackOrder)
+public class OpenCAD2D.DatabaseServices.AssocNetwork : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectIdCollection GetActions { get; }
+    public static OpenCAD2D.DatabaseServices.ObjectId GetInstanceFromDatabase(OpenCAD2D.DatabaseServices.Database database, bool createIfDoesNotExist, string dictionaryKey)
+    public static OpenCAD2D.DatabaseServices.ObjectId GetInstanceFromObject(OpenCAD2D.DatabaseServices.ObjectId owningObjectId, bool createIfDoesNotExist, bool addToTopLevelNetwork, string dictionaryKey)
 public enum OpenCAD2D.DatabaseServices.AssocStatus : int
     IsUpToDateAssocStatus = 0
     ChangedDirectlyAssocStatus = 1
@@ -235,6 +242,15 @@ public enum OpenCAD2D.DatabaseServices.AssocTransformationType : int
     Stretch = 1
     Rotate = 2
     Move = 3
+public class OpenCAD2D.DatabaseServices.AssocVariable : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public string EvaluateExpression(ref OpenCAD2D.DatabaseServices.ResultBuffer evaluatedExpressionValue)
+    public string EvaluatorId { get; }
+    public string Expression { get; }
+    public string Name { get; }
+    public void SetExpression(string newExpression, string evaluatorId, bool checkForCyclicalDependencies, bool updateDependenciesOnReferencedSymbols, ref string errorMessage, bool silentMode)
+    public void SetName(string newName, bool updateReferencingExpressions)
+    public void ValidateNameAndExpression(string nameToValidate, string expressionToValidate, ref string errorMessage)
+    public OpenCAD2D.DatabaseServices.ResultBuffer Value { get; }
 public enum OpenCAD2D.DatabaseServices.AttachmentPoint : int
     TopLeft = 1
     TopCenter = 2

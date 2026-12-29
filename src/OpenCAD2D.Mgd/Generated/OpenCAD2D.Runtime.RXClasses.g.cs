@@ -85,6 +85,15 @@ namespace OpenCAD2D.Runtime
                 typeof(DBObject)
             );
             Add(
+                "AcDbAssocAction",
+                "ACDBASSOCACTION",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbObject",
+                null
+            );
+            Add(
                 "AcDbDataLink",
                 "DATALINK",
                 "ObjectDBX Classes",
@@ -299,6 +308,33 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbSymbolTableRecord",
                 typeof(AbstractViewTableRecord)
+            );
+            Add(
+                "AcDbAssoc2dConstraintGroup",
+                "ACDBASSOC2DCONSTRAINTGROUP",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                null
+            );
+            Add(
+                "AcDbAssocNetwork",
+                "ACDBASSOCNETWORK",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                typeof(AssocNetwork)
+            );
+            Add(
+                "AcDbAssocVariable",
+                "ACDBASSOCVARIABLE",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                typeof(AssocVariable)
             );
             Add(
                 "AcDbBlockReference",

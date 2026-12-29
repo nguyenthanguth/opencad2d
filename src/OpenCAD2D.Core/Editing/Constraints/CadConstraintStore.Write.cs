@@ -51,7 +51,13 @@ namespace OpenCAD2D
             Func<DxfDBText, double> widthOf = null
         )
         {
-            Clear(database, space, entityOf);
+            // The group, and a parameter written before, keep their records and so their handles, as AutoCAD 2021 keeps them
+            // through a solve.
+            var kept = new HashSet<string>(
+                set.Parameters.Select(p => p.Source).Where(s => s != null),
+                StringComparer.OrdinalIgnoreCase
+            );
+            Dictionary<string, DxfItem> records = ClearKeeping(database, space, entityOf, set.IsEmpty ? null : kept);
 
             if (set.IsEmpty)
             {
@@ -69,17 +75,28 @@ namespace OpenCAD2D
 
             DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
             set.Network = network.Handle;
-            new Writer(file, network, set, shapes, entityOf) { WidthOf = widthOf }.Run();
+            new Writer(file, network, set, shapes, entityOf) { WidthOf = widthOf, Kept = records }.Run();
         }
 
         /// <summary>Takes every constraint group and variable out of the network of a space, with what they own and the reactors that point at them.</summary>
-        internal static void Clear(DxfDatabase database, DxfBlockTableRecord space, Func<string, DxfEntity> entityOf)
+        internal static void Clear(DxfDatabase database, DxfBlockTableRecord space, Func<string, DxfEntity> entityOf) =>
+            ClearKeeping(database, space, entityOf, null);
+
+        // As Clear, but where keep is given the first group and the variables it names are left and returned by their
+        // handles, to be written again.
+        private static Dictionary<string, DxfItem> ClearKeeping(
+            DxfDatabase database,
+            DxfBlockTableRecord space,
+            Func<string, DxfEntity> entityOf,
+            ISet<string> keep
+        )
         {
+            var left = new Dictionary<string, DxfItem>(StringComparer.OrdinalIgnoreCase);
             DxfItem network = NetworkOf(space);
 
             if (network == null)
             {
-                return;
+                return left;
             }
 
             DxfFile file = database.File;
@@ -106,7 +123,22 @@ namespace OpenCAD2D
                     }
 
                     gone.Add(handle);
-                    records.Add(action);
+
+                    if (
+                        keep != null
+                        && (
+                            action.Type == "ACDBASSOCVARIABLE"
+                                ? keep.Contains(handle)
+                                : !left.Values.Any(i => i.Type == action.Type)
+                        )
+                    )
+                    {
+                        left[handle] = action;
+                    }
+                    else
+                    {
+                        records.Add(action);
+                    }
                 }
             }
 
@@ -116,6 +148,8 @@ namespace OpenCAD2D
             {
                 file.RemoveRecord(record);
             }
+
+            return left;
         }
 
         /// <summary>
@@ -362,6 +396,25 @@ namespace OpenCAD2D
             file.RemoveRecord(dependency);
         }
 
+        /// <summary>Whether a value is kept as a whole number: it is one, and the expression that came to it holds nothing but whole numbers and + - *.</summary>
+        internal static bool IsWhole(double value, string expression)
+        {
+            if (Math.Abs(value - Math.Round(value)) > 1E-12 || Math.Abs(value) > 1E9)
+            {
+                return false;
+            }
+
+            foreach (char c in expression ?? string.Empty)
+            {
+                if (c == '.' || c == '/' || c == '^' || c == '%' || c == '(')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>One node of a constraint group: its class, its id, the ids it is tied to, its flags and its own groups.</summary>
         private sealed class Node
         {
@@ -445,16 +498,26 @@ namespace OpenCAD2D
 
             internal Func<DxfDBText, double> WidthOf { get; set; }
 
+            /// <summary>The records taken out of the network, by their handles, to be written again.</summary>
+            internal Dictionary<string, DxfItem> Kept { get; set; }
+
             internal void Run()
             {
                 // The variables first, empty, so that what depends on them can name them; the group the same.
                 foreach (CadParameter parameter in _set.Parameters)
                 {
-                    DxfItem item = _file.AddObject("ACDBASSOCVARIABLE", null, b =>
+                    // A record kept is written over whole with the others, its reactors put back after.
+                    if (parameter.Source == null || !Kept.TryGetValue(parameter.Source, out DxfItem item))
                     {
-                        b.Group(330, _network.Handle);
-                        b.Group(100, "AcDbAssocAction");
-                    });
+                        item = _file.AddObject("ACDBASSOCVARIABLE", null, b =>
+                        {
+                            b.Group(330, _network.Handle);
+                            b.Group(100, "AcDbAssocAction");
+                        });
+                    }
+
+                    // Of two parameters that say one record only the first writes over it.
+                    Kept.Remove(item.Handle);
                     parameter.Source = item.Handle;
                     _variableItems[parameter.Name] = item;
                     _nameOf[item.Handle] = parameter.Name;
@@ -472,11 +535,13 @@ namespace OpenCAD2D
 
                 if (hasGroup)
                 {
-                    _group = _file.AddObject("ACDBASSOC2DCONSTRAINTGROUP", null, b =>
-                    {
-                        b.Group(330, _network.Handle);
-                        b.Group(100, "AcDbAssocAction");
-                    });
+                    _group = Kept.Values.FirstOrDefault(i => i.Type == "ACDBASSOC2DCONSTRAINTGROUP")
+                        ?? _file.AddObject("ACDBASSOC2DCONSTRAINTGROUP", null, b =>
+                        {
+                            b.Group(330, _network.Handle);
+                            b.Group(100, "AcDbAssocAction");
+                        });
+                    Kept.Remove(_group.Handle);
 
                     foreach (CadGeoConstraint constraint in _set.Geometric)
                     {
@@ -502,6 +567,12 @@ namespace OpenCAD2D
                 }
 
                 CadCenterMarks.List(_file, _network, 360, listed);
+
+                // A group kept where the set has no constraint any more.
+                foreach (DxfItem record in Kept.Values)
+                {
+                    _file.RemoveRecord(record);
+                }
             }
 
             #region Nodes
@@ -1599,25 +1670,6 @@ namespace OpenCAD2D
                 {
                     g.G(40, value);
                 }
-            }
-
-            /// <summary>Whether a value is kept as a whole number: it is one, and the expression that came to it holds nothing but whole numbers and + - *.</summary>
-            internal static bool IsWhole(double value, string expression)
-            {
-                if (Math.Abs(value - Math.Round(value)) > 1E-12 || Math.Abs(value) > 1E9)
-                {
-                    return false;
-                }
-
-                foreach (char c in expression ?? string.Empty)
-                {
-                    if (c == '.' || c == '/' || c == '^' || c == '%' || c == '(')
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
             }
 
             #endregion

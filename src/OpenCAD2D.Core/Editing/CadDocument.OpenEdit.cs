@@ -37,6 +37,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gives a drawing that lacks it the multiline style STANDARD, which every drawing of AutoCAD 2021's holds: no undo
+        /// step is made and the drawing is not marked as changed, as for the list of annotation scales given on opening.
+        /// A drawing of R12 has no dictionary to hold one.
+        /// </summary>
+        internal void HoldStandardMlineStyle()
+        {
+            if (Database.NamedObjectsDictionary != null)
+            {
+                // Nothing may be reading the drawing on another thread while it is written.
+                StopReading();
+                CadCommands.EnsureStandardMlineStyle(Database);
+            }
+        }
+
+        /// <summary>
         /// Why an entity may not be changed where it is: the edit gate, the working set of a reference edited in place, or an
         /// owner that takes the edits of its entities itself, which an open edit cannot hand over. Null where it may.
         /// </summary>

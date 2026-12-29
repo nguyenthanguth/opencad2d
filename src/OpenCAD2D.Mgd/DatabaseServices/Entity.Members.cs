@@ -251,6 +251,13 @@ namespace OpenCAD2D.DatabaseServices
 
             Move(transform);
             Transformed(transform);
+
+            // An associative array takes a scale into its distances and its objects, its INSERT left unscaled, as AutoCAD
+            // 2021 keeps it.
+            if (Home != null && Shape is DxfBlockReference insert && CadArrays.Holds(Home.Drawing))
+            {
+                Home.ArrayMoved(insert, Wrapping.To(transform));
+            }
         }
 
         // What a transformation that scales one way more than another is refused with.

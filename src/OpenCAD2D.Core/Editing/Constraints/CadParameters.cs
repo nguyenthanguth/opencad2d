@@ -228,6 +228,17 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("There is a parameter " + newName + " already.");
             }
 
+            return Renaming(document, work, parameter, newName);
+        }
+
+        // Gives a parameter of the set its new name, wherever it is named, and writes the set.
+        private static CadEditResult Renaming(
+            CadDocument document,
+            CadConstraints.Work work,
+            CadParameter parameter,
+            string newName
+        )
+        {
             string was = parameter.Name;
             parameter.Name = newName;
 

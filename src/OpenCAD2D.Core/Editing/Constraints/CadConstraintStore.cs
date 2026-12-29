@@ -152,6 +152,37 @@ namespace OpenCAD2D
             set.Refusal = set.Refusal ?? set.Unread;
         }
 
+        /// <summary>As <see cref="CadParameters.VariableOf"/>.</summary>
+        internal static (CadParameter Parameter, bool Whole)? VariableOf(DxfDBObject found)
+        {
+            DxfItem item = found?.Item;
+
+            if (
+                item == null
+                || item.IsRemoved
+                || item.Type != "ACDBASSOCVARIABLE"
+                || ReadVariable(item) is not { } read
+            )
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.Groups;
+            int texts = 0;
+
+            for (int i = CadCenterMarks.Start(groups, "AcDbAssocVariable") + 1; i < groups.Count; i++)
+            {
+                if (texts == 4)
+                {
+                    return (read, groups[i].TypeCode == 90);
+                }
+
+                texts += groups[i].TypeCode == 1 ? 1 : 0;
+            }
+
+            return (read, false);
+        }
+
         private static CadParameter ReadVariable(DxfItem item)
         {
             IReadOnlyList<DxfTypedValue> groups = item.Groups;

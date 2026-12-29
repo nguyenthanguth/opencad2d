@@ -937,8 +937,14 @@ namespace OpenCAD2D.DatabaseServices
                     array.BasePoint = GeoPoint3.Origin;
                 }
 
-                // The source block is made from the array's base point: the objects are given it where theirs is.
-                GeoTransform3 to = GeoTransform3.Translation(array.BasePoint - given);
+                // The source block is made from the array's base point: the objects are given it where theirs is. AutoCAD
+                // 2021 turns the objects of a path array made by a tool with the path, the first item too: a line along X on a
+                // path going up stands upright. The app turns them back from the way the path begins, so they are turned
+                // forward here first.
+                GeoTransform3 to =
+                    GeoTransform3.Translation(array.BasePoint - GeoPoint3.Origin)
+                    * GeoTransform3.RotationZ(-array.SourceTurn())
+                    * GeoTransform3.Translation(GeoPoint3.Origin - given);
                 List<DxfEntity> held = sources.Select(e => e.GetTransformedCopy(to)).ToList();
                 DxfBlockReference insert = CadArrays.Make(scope, space, array, held, made =>
                     CadCommands.CurrentIn(database.Drawing, made)
@@ -1119,13 +1125,20 @@ namespace OpenCAD2D.DatabaseServices
             return Wrapping.From(Item(items, index).Placed);
         }
 
-        /// <summary>Moves one item by itself; it stays that far from its place when the parameters change.</summary>
+        /// <summary>
+        /// Moves one item by itself, in world coordinates, as AutoCAD 2021: moved 3 along X it goes 3 along X, however
+        /// the array is turned. It stays that far from its place when the parameters change.
+        /// </summary>
         /// <param name="index">The item.</param>
-        /// <param name="transform">The transformation, in the frame of the array.</param>
-        public void TransformItemBy(ItemLocator index, Matrix3d transform) => Alter(index, item =>
+        /// <param name="transform">The transformation.</param>
+        public void TransformItemBy(ItemLocator index, Matrix3d transform)
+        {
+            (DxfBlockReference insert, _) = Open();
+            GeoTransform3 array = insert.BlockTransform;
+            GeoTransform3 within = array.Inverse(GeometryHelper.Tolerance.Default) * Wrapping.To(transform) * array;
+            Alter(index, item =>
             {
-                GeoTransform3 own =
-                    Wrapping.To(transform) * item.Placed * item.Matrix.Inverse(GeometryHelper.Tolerance.Default);
+                GeoTransform3 own = within * item.Placed * item.Matrix.Inverse(GeometryHelper.Tolerance.Default);
                 var numbers = new double[16];
 
                 for (int i = 0; i < 16; i++)
@@ -1135,6 +1148,7 @@ namespace OpenCAD2D.DatabaseServices
 
                 item.Own = numbers;
             });
+        }
 
         /// <summary>Gets the items, column by column or round or along, then by rows and levels.</summary>
         /// <param name="skipErased">Whether the erased ones are left out.</param>
@@ -1165,7 +1179,6 @@ namespace OpenCAD2D.DatabaseServices
         {
             var common = parameters as AssocArrayCommonParameters;
             CadAssocArray array = parameters.Model;
-            double turn = Parameters().SourceTurn();
             Edit(
                 (document, record, insert, scope) =>
                 {
@@ -1186,7 +1199,8 @@ namespace OpenCAD2D.DatabaseServices
                         common.Held = Point3d.Origin;
                     }
 
-                    CadArrays.Rebuild(document, record, array, insert, turn);
+                    // The objects stay as they are held: AutoCAD 2021 does not turn them where the path or its way changes.
+                    CadArrays.Rebuild(document, record, array, insert, array.SourceTurn());
                 }
             );
         }

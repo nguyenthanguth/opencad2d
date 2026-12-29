@@ -73,19 +73,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the id of the dictionary of table styles.</summary>
         public ObjectId TableStyleDictionaryId => Id(IsEmpty ? null : Drawing.TableStyleDictionary);
 
-        /// <summary>Gets the id of the dictionary of multiline styles, made with STANDARD where the drawing has none.</summary>
-        public ObjectId MLStyleDictionaryId
-        {
-            get
-            {
-                if (!IsEmpty && Drawing.MLStyleDictionary == null)
-                {
-                    CurrentMlineStyle();
-                }
-
-                return Id(IsEmpty ? null : Drawing.MLStyleDictionary);
-            }
-        }
+        /// <summary>Gets the id of the dictionary of multiline styles.</summary>
+        public ObjectId MLStyleDictionaryId => Id(IsEmpty ? null : Drawing.MLStyleDictionary);
 
         /// <summary>Gets the id of the dictionary of materials.</summary>
         public ObjectId MaterialDictionaryId => Id(IsEmpty ? null : Drawing.MaterialDictionary);
@@ -263,10 +252,10 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the style new multilines take; a drawing with none is given STANDARD when asked.</summary>
+        /// <summary>Gets or sets the style new multilines take.</summary>
         public ObjectId CmlstyleID
         {
-            get => IsEmpty ? ObjectId.Null : CurrentMlineStyle();
+            get => Id(IsEmpty ? null : Drawing.CmlstyleID);
             set
             {
                 DxfDBObject found = OrNone<DxfDBObject>(value);
@@ -900,6 +889,14 @@ namespace OpenCAD2D.DatabaseServices
                             TransactionManager.Close(wrapper, true);
                         }
                     }
+
+                    // A copy of an associative array is an array of its own, as AutoCAD 2021 makes it.
+                    CadArrays.ReassociateCopies(
+                        Drawing,
+                        owner,
+                        originals.Select(o => (DxfEntity)o.Entity).ToList(),
+                        copies
+                    );
 
                     // As AutoCAD 2021: what a copy names among the objects copied, it names the copy of.
                     Refusals.Run(() => copies.ForEach(copy => PointAtCopies(copy, renamed)));

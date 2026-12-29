@@ -7,7 +7,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
 rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
 makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
-arrays are degrees, as there. Constraints (`Assoc2dConstraintGroup` and what goes with it) are not made yet.
+arrays are degrees, as there. The parameters of the constraints are read and changed with `AssocNetwork` and
+`AssocVariable` (name, expression, value): `d1` set to `width*2` with `width` 25 makes its line 50 long at once.
+`AssocManager.EvaluateTopLevelNetwork` is there and has nothing left to do. Geometrical constraints
+(`Assoc2dConstraintGroup` and what goes with it) are not made yet.
+
+**CHANGED.** A parameter of the constraints keeps its handle when the constraints are solved or changed, as AutoCAD 2021
+keeps a variable; it was written anew under a new handle each time.
 
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved

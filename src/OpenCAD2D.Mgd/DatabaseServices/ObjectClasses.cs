@@ -63,7 +63,17 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
-            return found is DxfEntity ? new OtherEntity(database, handle) : new OtherObject(database, handle);
+            if (found is DxfEntity)
+            {
+                return new OtherEntity(database, handle);
+            }
+
+            return CadRecordType.Of(found) switch
+            {
+                "ACDBASSOCNETWORK" => new AssocNetwork(database, handle),
+                "ACDBASSOCVARIABLE" => new AssocVariable(database, handle),
+                _ => new OtherObject(database, handle),
+            };
         }
     }
 }

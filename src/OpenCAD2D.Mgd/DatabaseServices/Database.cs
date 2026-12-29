@@ -9,6 +9,7 @@ using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
+using GeoTransform3 = GeometryHelper.Geometry.GeoTransform3;
 
 namespace OpenCAD2D.DatabaseServices
 {
@@ -59,6 +60,17 @@ namespace OpenCAD2D.DatabaseServices
                     Insunits = DxfUnits.Undefined,
                 };
                 CadAnnotationScale.EnsureList(_own);
+                HoldStandardStyle(_own);
+            }
+        }
+
+        // AutoCAD 2021's drawings hold the multiline style STANDARD from the start, so that reading CMLSTYLE or the
+        // dictionary of multiline styles writes nothing. A drawing of R12 has no dictionary to hold one.
+        private static void HoldStandardStyle(DxfDatabase drawing)
+        {
+            if (drawing.NamedObjectsDictionary != null)
+            {
+                CadCommands.EnsureStandardMlineStyle(drawing);
             }
         }
 
@@ -485,7 +497,13 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        internal static Database Of(CadDocument document) => Shown.GetValue(document, d => new Database(d));
+        // A drawing the app shows that has no STANDARD is given it as a tool first reaches it: no step for U, and the
+        // drawing is not marked as changed.
+        internal static Database Of(CadDocument document) => Shown.GetValue(document, d =>
+            {
+                d.HoldStandardMlineStyle();
+                return new Database(d);
+            });
 
         // Told of a document the app let go: a tool that still holds its drawing writes nothing into it.
         internal static void LetGo(CadDocument document)
@@ -967,6 +985,76 @@ namespace OpenCAD2D.DatabaseServices
             });
         }
 
+        // What the app does to an associative array after moving it; nothing for any other INSERT.
+        internal void ArrayMoved(DxfBlockReference insert, GeoTransform3 by)
+        {
+            if (CadArrays.Find(Drawing, insert, collectModifyActions: false) != null)
+            {
+                OnOwner(() => Refusals.Run(() => Drawing.TransformAssociativeArrays(new DxfEntity[] { insert }, by)));
+            }
+        }
+
+        // The network of associative actions of a space, or the drawing's for no block; null where there is none.
+        internal ObjectId NetworkId(DxfBlockTableRecord block)
+        {
+            DxfDBObject owner = block == null ? Drawing.NamedObjectsDictionary : block.ExtensionDictionary;
+            return
+                owner is DxfDBDictionary root
+                && root.Contains("ACAD_ASSOCNETWORK")
+                && root["ACAD_ASSOCNETWORK"] is DxfDBDictionary wrapper
+                && wrapper.Contains("ACAD_ASSOCNETWORK")
+                ? IdOf(wrapper["ACAD_ASSOCNETWORK"])
+                : ObjectId.Null;
+        }
+
+        // Makes the network of a space and lists it in the drawing's, a step U takes back.
+        internal void MakeNetwork(DxfBlockTableRecord block)
+        {
+            RefuseIfOver();
+
+            if (!CadConstraints.CanHold(Drawing))
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "A drawing of before R2010 holds no network.");
+            }
+
+            Write(new CadEditRecord(CadEditRecordKind.TableChanged, null), () =>
+                CadCenterMarks.MakeNetwork(Drawing, block)
+            );
+        }
+
+        internal ObjectIdCollection ActionsOf(DxfDBObject network)
+        {
+            var ids = new ObjectIdCollection();
+
+            foreach (string handle in CadCenterMarks.ActionsOf(Drawing, network))
+            {
+                if (Drawing.TryGetObject(handle, out DxfDBObject found) && !found.IsErased)
+                {
+                    ids.Add(IdOf(found));
+                }
+            }
+
+            return ids;
+        }
+
+        // The parameter a variable holds, with the constraints of its space as they are read.
+        internal (CadSpace Space, CadConstraints.Work Work, CadParameter Parameter) Parameter(string handle) =>
+            CadParameters.Find(_document ?? CadDocument.From(Drawing), handle);
+
+        // An edit of the parameters by the app's own code, part of the open transaction where there is one.
+        internal CadEditResult ParameterEdit(Func<CadDocument, CadEditResult> edit)
+        {
+            RefuseIfOver();
+            CadEditResult made = null;
+            OnOwner(() =>
+            {
+                // A transaction that has written nothing yet takes this edit in, so that its abort takes it back.
+                Edit?.Start();
+                Refusals.Run(() => made = edit(_document ?? CadDocument.From(Drawing)));
+            });
+            return made;
+        }
+
         internal void Append(DxfBlockTableRecord block, Entity entity)
         {
             Admit(entity);
@@ -1167,6 +1255,7 @@ namespace OpenCAD2D.DatabaseServices
             try
             {
                 _own = CadDocument.Open(fileName).Database;
+                HoldStandardStyle(_own);
             }
             catch (System.Exception refused) when (refused is not OutOfMemoryException)
             {
