@@ -10,7 +10,7 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// A tool's command writing through transactions: typed in the window, where it runs on the window's thread, and fed by
     /// a program, where it runs on a thread of its own.
     /// </summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class WiringTests
     {
         private static double[] Drawn(CadCommandSession session) =>

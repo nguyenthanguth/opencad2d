@@ -32,10 +32,17 @@ namespace OpenCAD2D.Runtime
         // AcDbEntity, which an entity of no type of the library has.
         private static readonly RXClass AcDbEntity;
 
+        // What an object of no type of the library has, but a scale.
+        private static readonly RXClass AcDbObject;
+
+        private static readonly RXClass AcDbScale;
+
         static RXClasses()
         {
             Declare();
             AcDbEntity = Named("AcDbEntity");
+            AcDbObject = Named("AcDbObject");
+            AcDbScale = Named("AcDbScale");
         }
 
         internal static IEnumerable<RXClass> All => Declared;
@@ -58,7 +65,8 @@ namespace OpenCAD2D.Runtime
 
         // The class of an object of a drawing; nothing is made at a call but the first of an entity of a class of no name.
         // Asked of every entity a tool walks, so the DXF name is read only where the library has no type for the entity:
-        // what the classes told by their names are read as (DxfUnknownEntity).
+        // what the classes told by their names are read as (DxfUnknownEntity). A scale has a type of the library that the
+        // reader does not give it: a drawing's is an object of no type, told by its record.
         internal static RXClass Of(DxfDBObject found)
         {
             if (found == null)
@@ -70,7 +78,7 @@ namespace OpenCAD2D.Runtime
 
             if (!ReferenceEquals(made, AcDbEntity))
             {
-                return made;
+                return ReferenceEquals(made, AcDbObject) && CadRecordType.Of(found) == "SCALE" ? AcDbScale : made;
             }
 
             string dxfName = ((DxfEntity)found).DxfName;

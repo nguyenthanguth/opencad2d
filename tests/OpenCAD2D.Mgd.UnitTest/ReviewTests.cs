@@ -12,7 +12,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>What a tool does that the first tests did not: awaits, threads of its own, another command meanwhile.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class ReviewTests
     {
         private static int Place(CadCommandSession session, string part) =>

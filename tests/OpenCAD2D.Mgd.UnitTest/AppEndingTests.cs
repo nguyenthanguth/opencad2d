@@ -9,7 +9,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>A tool's command in the app: ended by a click on a layout tab, or by the closing of its drawing.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class AppEndingTests
     {
         // The view model with one drawing open and the sample tool loaded; the folder is taken away afterwards.

@@ -252,8 +252,10 @@ namespace OpenCAD2D.Mgd.UnitTest
             );
         }
 
+        // The colours are refused as AutoCAD 2021 refuses them; it takes an alpha of 0, which the library does not
+        // (Differences).
         [Fact]
-        public void TheCurrentColorAndTransparency_AreReadBack_AndRefusedAsAutoCadRefuses()
+        public void TheCurrentColorAndTransparency_AreReadBack_AndWhatCannotBeKeptIsRefused()
         {
             Assert.Equal("ByLayer 256 BYLAYER C0000000", Said(Db.Cecolor));
             Assert.True(Db.Cetransparency.IsByLayer);
