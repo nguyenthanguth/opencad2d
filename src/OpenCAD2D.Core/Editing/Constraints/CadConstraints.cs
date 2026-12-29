@@ -296,7 +296,7 @@ namespace OpenCAD2D
                 {
                     w *= Start;
                 }
-                else if (shape.Kind == CadShapeKind.Ellipse && (index < 2 || index == 4))
+                else if (shape.Kind == CadShapeKind.Ellipse && (index < 2 || index == 4 || index == 5 || index == 6))
                 {
                     w *= Start;
                 }
@@ -2559,6 +2559,12 @@ namespace OpenCAD2D
                     if (cached.TryGetValue(4, out double ratio) && CadConstraintShapes.Differs(v[4], ratio))
                     {
                         moved.Add(4);
+                    }
+
+                    if (v.Length > 5)
+                    {
+                        TakePoint(5);
+                        TakePoint(7);
                     }
 
                     break;

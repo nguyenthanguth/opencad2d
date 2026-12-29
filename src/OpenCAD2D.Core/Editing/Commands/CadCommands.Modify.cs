@@ -2681,15 +2681,24 @@ namespace OpenCAD2D
                         (a, b) = (b, a);
                     }
 
+                    // A POLYLINE drawn as one is cut at its start vertex too, as AutoCAD 2021 leaves it in two pieces where a
+                    // LWPOLYLINE stays one: the square of side 100 broken from (40, 0) to (60, 0) leaves the run from (0, 0) to
+                    // (40, 0) and the run from (60, 0) round to (0, 0).
+                    bool heavy = curve is DxfPolyline2d;
+                    double pa = curve.GetParameterAtDistance(a);
+                    double pb = curve.GetParameterAtDistance(b);
                     pieces = curve.GetSplitCurves(
-                        new[] { curve.GetParameterAtDistance(a), curve.GetParameterAtDistance(b) }
+                        !heavy ? new[] { pa, pb }
+                        : a > eps ? new[] { curve.StartParam, pa, pb }
+                        : new[] { curve.StartParam, pb }
                     );
 
                     // The piece that runs from the first point to the second goes.
                     GeoPoint3 from = curve.GetPointAtDist(a);
                     kept.AddRange(pieces.Where(p => !p.StartPoint.IsEqualTo(from, c.Session.Tolerance)));
 
-                    if (kept.Count != 1)
+                    // Of a heavy one the start of the curve is also the start of the piece taken out where the cut is there.
+                    if (kept.Count == 0 || kept.Count > (heavy && a > eps ? 2 : 1))
                     {
                         return false;
                     }
@@ -2951,13 +2960,17 @@ namespace OpenCAD2D
                 && !foreign
                 && OnOneCurve(usable.Select(h => (DxfCurve)c.Document.FindEntity(h)).ToList());
 
-            // Concentric coplanar arcs whose combined sweep covers 360 degrees prompt to convert to a CIRCLE,
-            // as AutoCAD 2021 asks before modifying the drawing.
-            List<List<string>> fullCircleArcs;
+            // Arcs of one circle that come round to the start of the first one prompt to convert to a CIRCLE, as AutoCAD
+            // 2021 asks before modifying the drawing. Of objects picked at once it asks only where all are arcs of one
+            // circle: two half circles picked with a line elsewhere become a closed polyline with no question.
+            var fullCircleArcs = new List<List<string>>();
 
-            using (c.LongWork("Joining objects"))
+            if (source != null || oneCurve)
             {
-                fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
+                using (c.LongWork("Joining objects"))
+                {
+                    fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
+                }
             }
             var circleGroups = new List<List<string>>();
             var handledArcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3079,6 +3092,9 @@ namespace OpenCAD2D
                     return;
                 }
 
+                // The ties of light polylines a POLYLINE takes, made on the result once it is what it stays.
+                var handed = new List<KeyValuePair<string, List<CadDimAssociation.BrokenTie>>>();
+
                 if (source != null)
                 {
                     if (remainingSource != null && alive[0] is DxfHelix)
@@ -3087,8 +3103,9 @@ namespace OpenCAD2D
                     }
                     else if (remainingSource != null)
                     {
-                        JoinInto(s, space, 0, alive, sourceOnlyKind, said, joinedAll);
+                        JoinInto(s, space, 0, alive, sourceOnlyKind, said, joinedAll, handed);
                         PolylinesLightweight(c, s, space, joinedAll, false);
+                        TieHanded(s, handed);
                     }
 
                     return;
@@ -3103,7 +3120,7 @@ namespace OpenCAD2D
                     {
                         if (alive.Has(seed))
                         {
-                            JoinInto(s, space, seed, alive, kind, said, joinedAll);
+                            JoinInto(s, space, seed, alive, kind, said, joinedAll, handed);
                         }
                     }
                 }
@@ -3130,7 +3147,7 @@ namespace OpenCAD2D
                     if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
                     {
                         int told = said.Count;
-                        JoinInto(s, space, at, alive, null, said, joinedAll);
+                        JoinInto(s, space, at, alive, null, said, joinedAll, handed);
 
                         // A POLYLINE picked at once is converted: AutoCAD 2021 says "2 objects converted to 1 polyline".
                         if (seed is DxfPolyline2d && said.Count > told)
@@ -3182,6 +3199,7 @@ namespace OpenCAD2D
                 }
 
                 PolylinesLightweight(c, s, space, joinedAll, true);
+                TieHanded(s, handed);
             });
 
             if (!result.Succeeded)
@@ -3259,8 +3277,8 @@ namespace OpenCAD2D
             + " discarded from the operation";
 
         /// <summary>
-        /// Finds groups of two or more coplanar, concentric, equal-radius arcs in <paramref name="usable"/> whose union
-        /// covers a full 360-degree circle within the session's tolerance.
+        /// Finds groups of two or more coplanar, concentric, equal-radius arcs in <paramref name="usable"/> that AutoCAD
+        /// 2021 takes for a full circle (<see cref="ArcsComeRound"/>).
         /// </summary>
         private static List<List<string>> FindFullCircleArcGroups(
             CadCommandContext c,
@@ -3337,7 +3355,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (cluster.Count >= 2 && ArcsCoverFullCircle(seed, cluster, tol))
+                if (cluster.Count >= 2 && ArcsComeRound(seed, cluster, tol))
                 {
                     groups.Add(cluster.Select(p => p.Key).ToList());
                 }
@@ -3346,9 +3364,15 @@ namespace OpenCAD2D
             return groups;
         }
 
-        private static bool ArcsCoverFullCircle(DxfArc seed, List<KeyValuePair<string, DxfArc>> cluster, Tolerance tol)
+        // Whether arcs of one circle come round: AutoCAD 2021 runs counter-clockwise from the start of the first arc to the
+        // farthest end of the others, and where an arc reaches that start again it is a circle. An arc from 1 to 2 rad with one
+        // from 0 to 1 picked after it is a circle, the same two the other way round the arc from 0 to 2. An end within the
+        // point tolerance of the start reaches it, as the library's JOIN takes it for the whole circle: AutoCAD asked at a
+        // gap of 3E-7 rad and made an arc at 1E-6.
+        private static bool ArcsComeRound(DxfArc seed, List<KeyValuePair<string, DxfArc>> cluster, Tolerance tol)
         {
             const double fullTurn = 2.0 * Math.PI;
+            double reach = Math.Max(tol.EqualPoint / seed.Radius, 1E-9);
             GeoVector3 normal = seed.Normal.Normalize();
             GeoVector3 u = seed.Center.GetVectorTo(seed.StartPoint);
             u = u.Subtract(normal.Multiply(u.DotProduct(normal)));
@@ -3360,15 +3384,13 @@ namespace OpenCAD2D
 
             u = u.Normalize();
             GeoVector3 v = normal.CrossProduct(u);
-            double angTol = Math.Max(tol.EqualPoint / seed.Radius, 1E-9);
-            var intervals = new List<KeyValuePair<double, double>>();
 
-            foreach (KeyValuePair<string, DxfArc> entry in cluster)
+            for (int i = 1; i < cluster.Count; i++)
             {
-                DxfArc arc = entry.Value;
+                DxfArc arc = cluster[i].Value;
                 double sweep = arc.TotalAngle;
 
-                if (!(sweep > angTol))
+                if (!(sweep > reach))
                 {
                     continue;
                 }
@@ -3383,47 +3405,19 @@ namespace OpenCAD2D
                     start += fullTurn;
                 }
 
-                double end = start + sweep;
-
-                if (end <= fullTurn)
+                // One that starts where the first does, but for the rounding, starts there.
+                if (start > fullTurn - reach)
                 {
-                    intervals.Add(new KeyValuePair<double, double>(start, end));
-                }
-                else
-                {
-                    intervals.Add(new KeyValuePair<double, double>(start, fullTurn));
-                    intervals.Add(new KeyValuePair<double, double>(0.0, Math.Min(fullTurn, end - fullTurn)));
-                }
-            }
-
-            if (intervals.Count == 0)
-            {
-                return false;
-            }
-
-            intervals.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.CompareTo(b.Value));
-
-            if (intervals[0].Key > angTol)
-            {
-                return false;
-            }
-
-            double covered = intervals[0].Value;
-
-            for (int i = 1; i < intervals.Count; i++)
-            {
-                if (intervals[i].Key > covered + angTol)
-                {
-                    return false;
+                    start = 0.0;
                 }
 
-                if (intervals[i].Value > covered)
+                if (start + sweep >= fullTurn - reach)
                 {
-                    covered = intervals[i].Value;
+                    return true;
                 }
             }
 
-            return covered >= fullTurn - angTol;
+            return false;
         }
 
         /// <summary>
@@ -3470,6 +3464,21 @@ namespace OpenCAD2D
             }
         }
 
+        // Makes the ties handed on by what was taken, on the polyline that took it, whatever it has become.
+        private static void TieHanded(
+            CadEditScope s,
+            List<KeyValuePair<string, List<CadDimAssociation.BrokenTie>>> handed
+        )
+        {
+            foreach (KeyValuePair<string, List<CadDimAssociation.BrokenTie>> one in handed)
+            {
+                if (s.Document.FindEntity(one.Key) is DxfCurve seed && !seed.IsErased)
+                {
+                    CadDimAssociation.TieTaken(s.Document, seed, one.Value);
+                }
+            }
+        }
+
         /// <summary>Joins into a seed what of the others it takes (of one kind where given), erasing them, and says how many.</summary>
         private static void JoinInto(
             CadEditScope s,
@@ -3478,7 +3487,8 @@ namespace OpenCAD2D
             CadJoinPool alive,
             Type kind,
             List<string> said,
-            HashSet<string> joinedAll
+            HashSet<string> joinedAll,
+            List<KeyValuePair<string, List<CadDimAssociation.BrokenTie>>> handed
         )
         {
             CadProgressMeter.Current?.ThrowIfCancelled();
@@ -3507,6 +3517,20 @@ namespace OpenCAD2D
             if (ties != null)
             {
                 CadDimAssociation.TieHeavyJoined(s.Document, (DxfPolyline2d)seed, ties, taken.Select(i => others[i]));
+            }
+
+            // AutoCAD 2021 keeps what was tied to a light polyline a POLYLINE takes, and no other tie of what JOIN takes.
+            if (seed is DxfPolyline2d)
+            {
+                List<CadDimAssociation.BrokenTie> light = CadDimAssociation.CaptureTakenTies(
+                    space.Block,
+                    taken.Select(i => others[i]).OfType<DxfPolyline>()
+                );
+
+                if (light.Count > 0)
+                {
+                    handed.Add(new KeyValuePair<string, List<CadDimAssociation.BrokenTie>>(seed.Handle, light));
+                }
             }
 
             joinedAll.Add(seed.Handle);

@@ -266,6 +266,7 @@ namespace OpenCAD2D
                         {
                             OwnPicture(s.Database, dimension, shares: shares);
                             bool[] points = one.Value;
+                            List<DxfEntity> led = null;
                             AtShownScale(s.Document, dimension, () =>
                             {
                                 // A radius or a diameter stretched off its circle is associative no more, as in AutoCAD 2021: the
@@ -275,7 +276,13 @@ namespace OpenCAD2D
                                     CadDimAssociation.ReleaseBeforeErase(dimension);
                                 }
 
+                                double? out1 = LevelWordsOut(dimension, points, by);
                                 StretchPoints(dimension, points, by);
+
+                                if (out1 is double far)
+                                {
+                                    led = LeadLevelWords(dimension, far);
+                                }
 
                                 if (!HeldByPoints(dimension))
                                 {
@@ -283,6 +290,12 @@ namespace OpenCAD2D
                                 }
                             });
                             Redraw(dimension);
+
+                            // The picture of words led out is drawn from where the leader bends, as the dimension command draws it.
+                            if (led != null)
+                            {
+                                Repicture(s.Database, dimension, led);
+                            }
 
                             // An arc length whose end was taken has its arc point written as a grip of the end writes it: a third
                             // or two thirds along its own arc, between where the extension lines meet it.
@@ -294,7 +307,8 @@ namespace OpenCAD2D
                             // A radius's or a diameter's chord point STRETCH took has its words recorded where they are drawn,
                             // as its grip has.
                             if (
-                                (
+                                led == null
+                                && (
                                     dimension is DxfRadialDimension && points[0]
                                     || dimension is DxfDiametricDimension && (points[0] || points[1])
                                 )
@@ -311,6 +325,118 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        // How far from the centre the level words of a radius or a diameter put outside its circle by hand stand before
+        // STRETCH takes its chord point, under DIMTMOVE 0 with level words (DIMTOH on); null for
+        // every other dimension.
+        private static double? LevelWordsOut(DxfDimension dimension, bool[] points, GeoVector3 by)
+        {
+            bool taken =
+                dimension is DxfRadialDimension && points[0]
+                || dimension is DxfDiametricDimension && (points[0] || points[1]);
+
+            if (
+                !taken
+                || dimension.UsingDefaultTextPosition
+                || by.Length <= GeometryHelper.Tolerance.Default.EqualPoint
+            )
+            {
+                return null;
+            }
+
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+
+            if (data.Dimtmove != 0 || !data.Dimtoh)
+            {
+                return null;
+            }
+
+            RoundOf(dimension, out GeoPoint2 center, out GeoPoint2 chord);
+            double words = (P2(dimension.TextPosition) - center).Length;
+            return words > (chord - center).Length ? words : (double?)null;
+        }
+
+        // Runs the leader of such words to nine tenths of where they stood, along the new radius, and no nearer the circle than
+        // two arrowheads, as AutoCAD 2021 does: a radius of 12 with "R12" 24.67 from its centre has its knee 22.2 out. Gives the
+        // picture so drawn, the words recorded where it has them; null where the circle is nothing.
+        private static List<DxfEntity> LeadLevelWords(DxfDimension dimension, double words)
+        {
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+            RoundOf(dimension, out GeoPoint2 center, out GeoPoint2 chord);
+            double radius = (chord - center).Length;
+
+            if (radius <= GeometryHelper.Tolerance.Default.EqualPoint)
+            {
+                return null;
+            }
+
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double knee = Math.Max(0.9 * words, radius + 2.0 * data.Dimasz * scale);
+            bool diameter = dimension is DxfDiametricDimension;
+            List<DxfEntity> picture = RadialLaidOut(
+                data,
+                data.Dimscale,
+                data.Dimtxt,
+                center,
+                radius,
+                chord,
+                center - (chord - center),
+                center + (chord - center) * (knee / radius),
+                diameter,
+                Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension)),
+                true,
+                false,
+                out bool atPoint,
+                turned: ExplicitTextRotation(dimension)
+            );
+
+            if (!atPoint || !(RecordedPoint(picture) is GeoPoint3 recorded))
+            {
+                return null;
+            }
+
+            dimension.UsingDefaultTextPosition = false;
+            dimension.TextPosition = recorded;
+            return picture;
+        }
+
+        // Puts a picture in the place of the one a dimension has in its own block.
+        private static void Repicture(DxfDatabase database, DxfDimension dimension, List<DxfEntity> picture)
+        {
+            DxfBlockTableRecord block = dimension.DimBlock;
+
+            foreach (DxfEntity entity in block.Where(e => !e.IsErased).ToList())
+            {
+                entity.Erase();
+            }
+
+            DropLineweights(database.File, picture);
+
+            foreach (DxfEntity entity in picture)
+            {
+                if (string.IsNullOrEmpty(entity.Layer))
+                {
+                    entity.Layer = "0";
+                }
+
+                block.AppendEntity(entity);
+            }
+        }
+
+        private static void RoundOf(DxfDimension dimension, out GeoPoint2 center, out GeoPoint2 chord)
+        {
+            if (dimension is DxfRadialDimension radial)
+            {
+                center = P2(radial.Center);
+                chord = P2(radial.ChordPoint);
+                return;
+            }
+
+            var diametric = (DxfDiametricDimension)dimension;
+            chord = P2(diametric.ChordPoint);
+            GeoPoint2 far = P2(diametric.FarChordPoint);
+            center = new GeoPoint2((chord.X + far.X) / 2.0, (chord.Y + far.Y) / 2.0);
         }
 
         /// <summary>

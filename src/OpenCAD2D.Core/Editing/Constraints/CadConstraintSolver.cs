@@ -457,6 +457,14 @@ namespace OpenCAD2D
                     problem.W.Add(Math.Max(1E-12, weight == null ? 1.0 : weight(handle, i)));
                 }
 
+                // The ends of an elliptical arc lie on its ellipse.
+                if (shape.Kind == CadShapeKind.Ellipse && shape.Values.Length > 5)
+                {
+                    int a = problem.At[handle];
+                    AddOnEllipse(problem, a, a + 5);
+                    AddOnEllipse(problem, a, a + 7);
+                }
+
                 // The ends of an arc lie on its circle.
                 if (shape.Kind == CadShapeKind.Arc)
                 {
@@ -823,7 +831,12 @@ namespace OpenCAD2D
                     : index == 2 ? -1
                     : (index - 3) % 2
                 )
-            : shape.Kind == CadShapeKind.Ellipse ? (index < 4 ? index % 2 : -1)
+            : shape.Kind == CadShapeKind.Ellipse
+                ? (
+                    index < 4 ? index % 2
+                    : index == 4 ? -1
+                    : (index - 5) % 2
+                )
             : shape.Bulged && index >= 2 * shape.Vertices ? -1
             : index % 2;
 
@@ -999,6 +1012,24 @@ namespace OpenCAD2D
                         if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7 || x[a + 4] < 1E-6)
                         {
                             return "Constraints cannot be satisfied.";
+                        }
+
+                        // An elliptical arc drawn out to ten times its axes, or flattened to a tenth of the shorter, to pass
+                        // through a point is no answer.
+                        double[] was = shape.Values;
+
+                        if (was.Length > 5)
+                        {
+                            double major = Math.Sqrt(Sq(x[a + 2] - x[a]) + Sq(x[a + 3] - x[a + 1]));
+                            double first = Math.Sqrt(Sq(was[2] - was[0]) + Sq(was[3] - was[1]));
+
+                            if (
+                                major * Math.Max(1.0, x[a + 4]) > 10.0 * first
+                                || major * Math.Min(1.0, x[a + 4]) < first * was[4] / 10.0
+                            )
+                            {
+                                return "Constraints cannot be satisfied.";
+                            }
                         }
 
                         break;
@@ -1223,6 +1254,15 @@ namespace OpenCAD2D
                         int from = problem.Rows.Count;
                         KeepDifference(problem, a, a + 2);
                         KeepNumber(problem, a + 4);
+
+                        // An elliptical arc keeps where its ends are on it, so that it is moved whole to meet a constraint,
+                        // as AutoCAD 2021 moves it.
+                        if (shape.Values.Length > 5)
+                        {
+                            KeepDifference(problem, a, a + 5);
+                            KeepDifference(problem, a, a + 7);
+                        }
+
                         problem.Chosen.UnionWith(problem.Rows.Skip(from));
                     }
 
@@ -1282,6 +1322,18 @@ namespace OpenCAD2D
                         if (rigid)
                         {
                             KeepDifference(problem, a, a + 2);
+                            KeepNumber(problem, a + 4);
+
+                            if (shape.Values.Length > 5)
+                            {
+                                KeepDifference(problem, a, a + 5);
+                                KeepDifference(problem, a, a + 7);
+                            }
+                        }
+                        else if (size && shape.Values.Length > 5)
+                        {
+                            // An arc that cannot go whole keeps its ratio, as a circle keeps its radius: without it an arc
+                            // moved away from a fixed end of it is drawn out without bound.
                             KeepNumber(problem, a + 4);
                         }
 
@@ -1534,6 +1586,20 @@ namespace OpenCAD2D
             );
         }
 
+        // A point on an ellipse, its numbers from c: the centre, the end of the major axis and the ratio; measured as a length.
+        private static void AddOnEllipse(Problem problem, int c, int e) =>
+            AddRow(problem, new[] { c, c + 1, c + 2, c + 3, c + 4, e, e + 1 }, v =>
+            {
+                double ux = v[c + 2] - v[c];
+                double uy = v[c + 3] - v[c + 1];
+                double major = Math.Sqrt(ux * ux + uy * uy);
+                double x = v[e] - v[c];
+                double y = v[e + 1] - v[c + 1];
+                double along = (x * ux + y * uy) / (major * major);
+                double across = (ux * y - uy * x) / (major * major * v[c + 4]);
+                return (Math.Sqrt(along * along + across * across) - 1.0) * major * v[c + 4];
+            });
+
         #region Resolving a reference
 
         private static bool TryPoint(Problem problem, CadRef r, out Pt point)
@@ -1609,8 +1675,16 @@ namespace OpenCAD2D
 
                     return false;
                 case CadShapeKind.Ellipse:
-                    point = new Pt { A = a, B = -1 };
-                    return r.Part == CadPart.Center;
+                    bool arced = shape.Values.Length > 5;
+                    point = new Pt
+                    {
+                        A =
+                            r.Part == CadPart.Start ? a + 5
+                            : r.Part == CadPart.End ? a + 7
+                            : a,
+                        B = -1,
+                    };
+                    return r.Part == CadPart.Center || (arced && (r.Part == CadPart.Start || r.Part == CadPart.End));
                 case CadShapeKind.Text:
                     point = new Pt { A = a, B = -1 };
                     return r.Part == CadPart.Start;

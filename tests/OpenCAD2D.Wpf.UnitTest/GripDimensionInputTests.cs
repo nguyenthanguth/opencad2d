@@ -526,8 +526,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        [Fact]
-        public void ARadiusOfNought_Enter_IsRefusedInAutoCADsWords_TheCircleKeptAndThePromptWaiting()
+        // AutoCAD 2021's window: radius 0 and Enter ends the command and leaves the circle (W1).
+        [Theory]
+        [InlineData("0")]
+        [InlineData("-20 change")]
+        public void ARadiusOfNought_Enter_EndsTheCommand_TheCircleKept(string typed)
         {
             using (var folder = new TestFolder())
             {
@@ -535,26 +538,22 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Circle, 1);
                 Cursor(model, 330, 0);
 
-                model.CommandText = "0";
+                if (typed.EndsWith("change", StringComparison.Ordinal))
+                {
+                    Assert.True(model.TabDynamicInput());
+                }
+
+                model.CommandText = typed.Split(' ')[0];
 
                 // Typed but not held: no lock, and the grip stays with the cursor.
-                Assert.False(model.GripDimensionFields[0].IsLocked);
                 Assert.False(model.HoldDynamicInput(new GeoPoint2(330, 0)).HasValue);
 
                 model.SubmitCommand();
 
-                Assert.True(model.IsCommandRunning);
-                Assert.True(model.Session.IsGripEditing);
-                Assert.StartsWith("Specify stretch point", model.Session.Prompt.Message);
-                Assert.Equal(20.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
-                Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
-
-                // The prompt still takes a good number.
-                model.CommandText = "25";
-                model.SubmitCommand();
-
                 Assert.False(model.IsCommandRunning);
-                Assert.Equal(25.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
+                Assert.False(model.Session.IsGripEditing);
+                Assert.Equal(20.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
+                Assert.DoesNotContain("Value must be positive and nonzero.", model.Session.History);
             }
         }
 

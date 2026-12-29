@@ -604,7 +604,9 @@ short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R4
 words' grip of a jogged radius does the same with DIMTIH off. The words' grip of a radius with level words ends their
 landing at the dragged point, the words past it. DIMTEDIT past an extension line turns the arrowheads out under
 DIMATFIT 0 and 1.
-STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
+STRETCH of the chord point of a radius or a diameter with level words put outside the circle (DIMTMOVE 0, DIMTOH on) bends
+the leader at nine tenths of where the words stood, along the new radius and no nearer than two arrowheads off the circle:
+"R12" 24.67 from the centre has its knee 22.2 out. STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
 grip does; a window holding two of its points moves the dimension whole. The grip of a jogged radius's chord point
 moves the words by their distance from the end of the jog on the radius, off it or on it, a tenth of the way, and then
 turns them with the radius; the grip of its drawn centre, and STRETCH of it, put them on the radius a tenth of the way
@@ -616,8 +618,12 @@ AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it name
 vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex. BREAK, TRIM and JOIN of such a
 polyline with no curve fitted keep the ties of the segments left whole, and of an end of a cut segment that is left,
 on whichever piece has it: broken at a point on its second segment, both ends of that segment stay tied; broken from
-that point up to the next vertex, the end taken away is tied no more. A polyline joined on by JOIN or PEDIT Join drops
-every tie of the one it joins; lines and arcs joined on keep them.
+that point up to the next vertex, the end taken away is tied no more. What JOIN and PEDIT do with the ties of
+dimensions is AutoCAD 2021's (measured on 87 drawings). A LWPOLYLINE that takes others keeps its own ties. PEDIT Join of one
+polyline makes what was tied to a line, an arc or a LWPOLYLINE it takes tied to the result; JOIN and PEDIT Multiple Join drop
+the ties of what they take. A POLYLINE that takes another polyline loses every tie of its own, and so does one JOIN turns
+into a LWPOLYLINE; JOIN keeps, on the result, the ties of a LWPOLYLINE such a POLYLINE takes, and PEDIT Join those of the
+lines and LWPOLYLINEs it takes.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -801,7 +807,9 @@ requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object ca
 BREAK of a closed polyline or spline takes out the stretch between the two points in the order of the object's own parameter,
 whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
 (0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
-(0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
+(0, 0), (200, 0). A POLYLINE drawn as one is cut at its first vertex too and left in two pieces, as AutoCAD 2021 leaves
+it: the square of side 100 broken from (40, 0) to (60, 0) leaves the run from (0, 0) to (40, 0) and the run from (60, 0)
+round to (0, 0), splined or fitted ones as runs of the curve drawn. A circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
 console). BREAK and BREAKATPOINT take each point where the curve is nearest to it as seen from above, whatever height the
 point was typed with: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` or `80,0,20` is cut at (80, 0, 80), and a
 3D polyline and a spline likewise, as AutoCAD 2021 cuts them. EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
@@ -1483,6 +1491,11 @@ spline of control points is closed as AutoCAD closes one, its control points tak
 knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form of 10 control points and the knots 0, 0, 0, 0, 1
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
 (its curve is then the uniform one of those points). Reverse (`R`) says `Spline has been reversed.`; convert to Polyline (`P`) asks `Specify a precision <10>:` (re-prompting on values outside `0..99`, sharing the remembered precision with `PEDIT`, honouring `PLINECONVERTMODE` for arcs vs lines and `PLINETYPE = 0` for heavy 2D `POLYLINE`) and replaces the spline, ending the command.
+
+Edit vertex Add on a spline that is not periodic puts the point picked in as a control point, with a knot at the nearest
+point of the curve, as AutoCAD 2021 does, so the curve moves towards it: the cubic of control points (0, 0), (10, 20),
+(30, 20) and (40, 0) picked at (20, 15) has (20, 15) between its second and third. Next and Previous of Move, Weight and Fit
+data Move stop at the last and the first vertex and do not go round.
 
 Close of a spline of control points keeps its curve and adds one span from its end back to its start, as AutoCAD 2021 does
 (Properties' Closed too): the cubic through (0, 0), (10, 10), (20, 0), (30, 10) and (40, 0), of 7 control points, is closed
@@ -4829,7 +4842,8 @@ polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world'
 AutoCAD 2021 writes: an elliptical arc with its start and end, a text with its point and the line of its words, a spline
 with its knots and a point for each control point. The one point a constraint ties of a text is its alignment point where
 it is justified and its start where it is not, as AutoCAD 2021 ties it, and a text tied by that point alone keeps its angle
-where it is moved. A constraint is applied by moving the objects
+where it is moved. The start and the end of an elliptical arc are points to constrain as its centre is: a coincidence picked
+at a line's end first and then at the arc's end moves the arc whole to the line, and the other way round moves the line. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
 already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
@@ -5340,7 +5354,9 @@ opposite corner INSERT takes for its scale, are measured along the UCS axes. EXP
 `BREAKATPOINT` (and `BREAK` with `@` at the second point) splits a closed `LWPOLYLINE` or 2D heavy `POLYLINE` at the break point and its
 start vertex into two open polylines (leaving it unchanged quietly at vertex 0, and refusing a closed periodic `SPLINE` with
 `Cannot break a closed, periodic curve at only one point.`). `JOIN` asks `Select source object or multiple objects to join at once:` and, once something is picked, `Select objects to join:`, as AutoCAD 2021 does. `JOIN` supports both multi-object selection and single-source mode after picking one object + Enter: unsupported sources re-prompt `Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object:`, `ARC` and open `ELLIPSE` prompt `Select arcs / elliptical arcs to join to source or [cLose]:` (`cLose` converts an arc to a circle with `Arc converted to a circle.` or closes an ellipse while preserving its start parameter with `Ellipse successfully closed.`), `LINE` prompts `Select lines to join to source:` (collinear only), polylines prompt `Select objects to join to source:` (`N segments added to polyline`), and splines prompt `Select any open curves to join to source:`. `JOIN` prompts `Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:`
-when concentric coplanar circular arcs cover 360 degrees (`N arcs joined and converted to circle` on Yes, untouched on No), exits quietly when Enter ends the single-source prompt with nothing selected, combines joined and discarded counts on one line (`..., N object(s) discarded from the operation`), reports `0 objects joined, N object(s) discarded from the operation` when
+when arcs of one circle come round to the start of the first one, counter-clockwise (an arc from 1 to 2 radians with one
+from 0 to 1 picked after it is a circle; the same two the other way round make the arc from 0 to 2), of objects picked at
+once only where all are arcs of one circle (`N arcs joined and converted to circle` on Yes, untouched on No), exits quietly when Enter ends the single-source prompt with nothing selected, combines joined and discarded counts on one line (`..., N object(s) discarded from the operation`), reports `0 objects joined, N object(s) discarded from the operation` when
 nothing joins in multi-object mode, and reports `N elliptical arcs joined into 1 arc` when joining elliptical arcs.
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the
@@ -6595,8 +6611,9 @@ so with END, an aperture of 1.3 and a line from (0, 0) to (100, 0), 60,1 is (100
 the line `No Endpoint found for specified point.` is written (`Midpoint`, `Center`, `Quadrant`, `Node`, `Insert`, `Perpendicular`,
 `Intersection`, and no name for NEArest, TANgent, GCEnter, APParent, EXTension and PARallel: `No found for specified point.`),
 then the words of the prompt, `Invalid point.` or `Point or option keyword required.`, or `*Invalid selection*` and the options
-at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point
-on nothing is refused the same way, as AutoCAD 2021's window refuses it. The corner of a window
+at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point, a distance or an angle
+on nothing is refused the same way, with the words of the prompt (`Requires numeric radius, point on circumference, or "D".`
+at a radius), as AutoCAD 2021 refuses it. The corner of a window
 and the point of a fence or a polygon are snapped the same way, typed or clicked (a click that starts or ends the implied
 window takes the snap `END` or the menu chose); where nothing is found there the words are `Invalid window specification.`
 (the first corner asked again, the opposite corner of the implied window asked as it was) or `Invalid response.` (the same

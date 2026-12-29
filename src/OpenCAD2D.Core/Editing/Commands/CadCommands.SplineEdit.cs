@@ -916,8 +916,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Edit vertex: "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] &lt;eXit&gt;:" until eXit. The
         /// fit data go with the first change (a spline asked and left alone keeps them). Add asks "Specify a point on the
-        /// spline &lt;exit&gt;:" and puts a knot in at the nearest point of the curve, the curve kept and a control point
-        /// more; Delete asks "Specify control vertex to delete:" and takes the vertex picked out (lowering degree by 1 when
+        /// spline &lt;exit&gt;:"; on a spline that is not periodic the point picked becomes a control point and a knot goes
+        /// in at the nearest point of the curve, as AutoCAD 2021 does, so the curve moves towards the point: a cubic with
+        /// control points (0,0) (10,20) (30,20) (40,0) picked at (20,15) on it has (20,15) between the second and the third.
+        /// On a periodic one see <see cref="SplineAddToPeriod"/>. Delete asks "Specify control vertex to delete:" and takes the vertex picked out (lowering degree by 1 when
         /// NumControlPoints == Degree + 1 down to degree 1 / 2 vertices, "Cannot delete beyond this." at the minimum,
         /// "Not a control vertex." for a pick that is none); Elevate order asks "Enter new order &lt;4&gt;:", the degree and
         /// one, up to 26 as in AutoCAD; Move moves control vertices; Weight says "Spline is not rational. Will make it so."
@@ -978,20 +980,8 @@ namespace OpenCAD2D
                         }
 
                         PeditEach(c, new[] { handle }, "Add control vertex", marks, (s, curve) =>
-                        {
-                            var refined = (DxfSpline)curve;
-                            GeoPoint3 near = refined.GetClosestPointTo(
-                                new GeoPoint3(at.X, at.Y, refined.GetControlPointAt(0).Z),
-                                false
-                            );
-                            double param = refined.GetParameterAtPoint(near);
-
-                            if (param > refined.StartParam && param < refined.EndParam)
-                            {
-                                refined.PurgeFitData();
-                                refined.InsertKnot(param);
-                            }
-                        });
+                            SplineAddVertex((DxfSpline)curve, new GeoPoint3(at.X, at.Y, nearCheck.Z), paramCheck)
+                        );
                     }
                 }
                 else if (c.Input.Is("Delete"))
@@ -1166,6 +1156,42 @@ namespace OpenCAD2D
         private static IReadOnlyList<GeoPoint3> SplineControlVertices(DxfSpline spline) =>
             CadGrips.TryPeriod(spline, out _, out List<GeoPoint3> around, out _) ? around : spline.ControlPoints;
 
+        // Edit vertex Add on a spline that is not periodic: the picked point as a control point, the knot at its parameter.
+        private static void SplineAddVertex(DxfSpline spline, GeoPoint3 picked, double parameter)
+        {
+            DxfNurbsData data = spline.NurbsData;
+            int degree = data.Degree;
+            List<double> knots = data.GetKnots().ToList();
+            List<GeoPoint3> points = data.GetControlPoints().ToList();
+            List<double> weights = data.Rational ? data.GetWeights().ToList() : null;
+
+            // The point goes after the control points whose place along the curve, the mean of the knots of each, lies before
+            // the knot put in, as AutoCAD 2021 puts it: the curve does not keep its shape.
+            int index = 0;
+
+            while (index < points.Count && knots.Skip(index + 1).Take(degree).Average() < parameter)
+            {
+                index++;
+            }
+
+            int after = knots.FindIndex(k => k > parameter);
+            knots.Insert(after < 0 ? knots.Count : after, parameter);
+            points.Insert(index, picked);
+            weights?.Insert(index, 1.0);
+            spline.PurgeFitData();
+            spline.NurbsData = new DxfNurbsData(
+                degree,
+                data.Rational,
+                data.Closed,
+                data.Periodic,
+                points,
+                knots,
+                weights,
+                data.ControlPointTolerance,
+                data.KnotTolerance
+            );
+        }
+
         private static void SplineAddToPeriod(DxfSpline spline, GeoPoint2 at)
         {
             CadGrips.TryPeriod(spline, out List<double> period, out List<GeoPoint3> points, out List<double> weights);
@@ -1187,8 +1213,8 @@ namespace OpenCAD2D
         /// [Next/Previous/Select point/eXit] &lt;N&gt;:" for the control vertices or the fit points, a point moving the vertex
         /// (a control vertex of a spline of fit points taking its fit data away), and "Enter new weight (current = 1.0000) or
         /// [Next/Previous/Select point/eXit] &lt;N&gt;:" for the weights, a number setting the weight (the fit data go, and
-        /// "Spline is not rational. Will make it so." is said once for a spline that is not). Next and Previous go round the
-        /// vertices, Select point takes the vertex nearest a point picked ("Not a control vertex." or "Not a fit point." where
+        /// "Spline is not rational. Will make it so." is said once for a spline that is not). Next and Previous stop at the last
+        /// and the first vertex, as AutoCAD 2021's do, Select point takes the vertex nearest a point picked ("Not a control vertex." or "Not a fit point." where
         /// none is within the pick aperture); the vertex stays marked after a change.
         /// </summary>
         private static IEnumerable<CadPrompt> SplineVertices(
@@ -1383,11 +1409,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.IsNone || c.Input.Is("Next"))
                 {
-                    index = (index + 1) % count;
+                    index = Math.Min(index + 1, count - 1);
                 }
                 else if (c.Input.Is("Previous"))
                 {
-                    index = (index + count - 1) % count;
+                    index = Math.Max(index - 1, 0);
                 }
                 else if (c.Input.Is("Select point"))
                 {
