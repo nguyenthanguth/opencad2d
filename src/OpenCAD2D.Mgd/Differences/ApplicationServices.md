@@ -8,7 +8,6 @@
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
 | `ApplicationServices.Application.DocumentWindowCollection`, `ApplicationServices.Application.DoDragDrop` | palettes: tabs of a tool's own and dragging onto the drawing | M25 |
 | `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
-| `ApplicationServices.Core.Application.Publisher` | publishing | M31 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager`, `ShowAlertDialog` and `Invoke` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.Document` | every member but `Name`, `Editor`, `LockDocument()` and `SendStringToExecute`; its base `DisposableWrapper` | M18 |
 

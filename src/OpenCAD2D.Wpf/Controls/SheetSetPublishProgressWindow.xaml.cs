@@ -81,8 +81,13 @@ namespace OpenCAD2D.Wpf
             window.Loaded += (sender, e) =>
             {
                 run = Task.Run(() =>
-                    CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays)
-                );
+                {
+                    // A tool's handlers hear the sheets on this window's thread, while this one waits for them.
+                    using (CadPlotListening.Posting(window.Dispatcher.Invoke))
+                    {
+                        return CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays);
+                    }
+                });
                 run.ContinueWith(
                     done => window.Dispatcher.BeginInvoke(new Action(window.FinishPublish)),
                     TaskScheduler.Default

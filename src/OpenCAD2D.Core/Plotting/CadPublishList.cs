@@ -161,6 +161,9 @@ namespace OpenCAD2D
         /// </summary>
         public string SheetSetName { get; set; }
 
+        /// <summary>Gets or sets the file of the sheet set the sheets are of; null for a list of no sheet set.</summary>
+        internal string SheetSetFile { get; set; }
+
         /// <summary>
         /// Adds the Model and the layouts of the drawing open, as the Publish dialog lists them when it opens: Model first and
         /// the layouts in the order of their tabs, each as the drawing's name and the space's joined by a hyphen
@@ -1088,8 +1091,16 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadDsdFile dsd = CadDsdFile.Read(path);
-            string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
+            return LoadRead(
+                CadDsdFile.Read(path),
+                Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty,
+                append
+            );
+        }
+
+        /// <summary>Loads a list already read, its relative paths taken from a folder.</summary>
+        internal IReadOnlyList<string> LoadRead(CadDsdFile dsd, string folder, bool append)
+        {
             var notes = new List<string>();
 
             if (!append)
@@ -1317,6 +1328,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadDsdFile dsd = ToDsd();
+            dsd.Write(path);
+            _kept = dsd;
+        }
+
+        /// <summary>The sheet list file of the sheets and the options, as <see cref="Save"/> writes it.</summary>
+        internal CadDsdFile ToDsd()
+        {
             var dsd = new CadDsdFile();
             AddSection(dsd, _kept?.Find("DWF6Version"), "DWF6Version", "Ver", "1");
             AddSection(dsd, _kept?.Find("DWF6MinorVersion"), "DWF6MinorVersion", "MinorVer", "1");
@@ -1431,8 +1450,7 @@ namespace OpenCAD2D
             properties.Set("ViewFile", _options.OpenInViewer ? "TRUE" : "FALSE");
             properties.Set("PlotStampOn", PlotStamp != null ? "TRUE" : "FALSE");
             dsd.Sections.Add(properties);
-            dsd.Write(path);
-            _kept = dsd;
+            return dsd;
         }
 
         private static void AddSection(CadDsdFile dsd, CadDsdSection kept, string name, string key, string value)

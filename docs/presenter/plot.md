@@ -1097,6 +1097,23 @@ pages of one sheet size, a PNG or JPG one. Plotting is in the foreground, whatev
 app's window: with none, `BeginDocument` is refused in words. `PlotReactorManager` hears the plots of tools and those of
 PLOT and PUBLISH, a sheet PUBLISH sends to a printer among them.
 
+## Publishing from a tool
+
+`Application.Publisher` publishes as AutoCAD's (`OpenCAD2D.Publishing`). A tool lists its sheets in a `DsdData`, a
+`DsdEntry` for each layout, and calls `PublishExecute`; `PublishDsd` publishes a .dsd file. `WriteDsd` and `ReadDsd` keep
+such a file in AutoCAD 2021's form. The sheets are published as PUBLISH publishes them: `SheetType.SinglePdf` writes a PDF
+of each sheet, named as its `Title`, into `ProjectPath`; `MultiPdf` one PDF, `DestinationName`, a page each at its own
+sheet size; `OriginalDevice` sends a sheet whose page setup names a printer there. DWF and DWFx are refused. A sheet
+that cannot be plotted is passed over and told on the command line, and the others are published.
+
+As in AutoCAD, `PromptForDwfName` is true in a new `DsdData`, and the name of a `MultiPdf` is asked for unless a tool
+sets it to false. Three sheets of two drawings (ISO A4, ISO A3, ISO A4 landscape) make a PDF of three pages of those
+sizes, in the order of the list.
+
+The publisher tells a tool of every publish, its own and PUBLISH's: `AboutToBeginPublishing`, then for each sheet
+`BeginPublishingSheet`, the plot's `BeginPage`, `BeginSheet`, `EndSheet` and `EndPage`, and at the end
+`AboutToEndPublishing` and `EndPublish`, or `CancelledOrFailedPublishing`.
+
 ## See also
 
 - [Editing as AutoCAD does](editing.md): the command line and the undo steps.

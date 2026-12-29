@@ -37,6 +37,23 @@ namespace OpenCAD2D
         internal bool Plot { get; set; }
     }
 
+    /// <summary>
+    /// The payload of the request PUBLISHTOOL: the window publishes the list of a tool's sheets with no dialog but the file's
+    /// name, where <see cref="AskName"/> asks for it.
+    /// </summary>
+    internal sealed class CadToolPublishRequest
+    {
+        internal CadToolPublishRequest(CadPublishList list, bool askName)
+        {
+            List = list;
+            AskName = askName;
+        }
+
+        internal CadPublishList List { get; }
+
+        internal bool AskName { get; }
+    }
+
     /// <summary>What is told of the plots the app itself makes: PLOT, -PLOT, PREVIEW's Plot, EXPORTPDF and PUBLISH.</summary>
     internal interface ICadPlotListener
     {
@@ -51,6 +68,12 @@ namespace OpenCAD2D
         void EndDocument(bool cancelled);
 
         void EndPlot(bool cancelled);
+
+        /// <summary>A publish of a list begins, its steps planned.</summary>
+        void BeginPublish(CadPublishList list, IReadOnlyList<CadPublishStep> steps);
+
+        /// <summary>The publish is over: the files written, and whether it was cancelled or wrote nothing.</summary>
+        void EndPublish(IReadOnlyList<string> files, bool failed);
     }
 
     /// <summary>Tells the plots the app makes to the one listener, that of the tools' library.</summary>
@@ -59,6 +82,10 @@ namespace OpenCAD2D
         [ThreadStatic]
         private static int _quiet;
 
+        // The way back to the window's thread, for a publish that runs on a thread of its own.
+        [ThreadStatic]
+        private static Action<Action> _post;
+
         /// <summary>Gets or sets who is told; null while no tool's library is there.</summary>
         internal static ICadPlotListener Listener { get; set; }
 
@@ -66,12 +93,35 @@ namespace OpenCAD2D
         internal static IDisposable Quiet() => new Silence();
 
         /// <summary>
+        /// Has all that this thread plots told through <paramref name="post"/>, which runs what it is given on the window's
+        /// thread and returns once it has run: a tool's handler runs there and no other.
+        /// </summary>
+        internal static IDisposable Posting(Action<Action> post)
+        {
+            _post = post;
+            return new Unposting();
+        }
+
+        private static ICadPlotListener Heard =>
+            _quiet > 0 || Listener == null ? null
+            : _post == null ? Listener
+            : new Posted(Listener, _post);
+
+        /// <summary>Begins the telling of a publish; null where nobody listens.</summary>
+        internal static Publishing Publish(CadPublishList list, IReadOnlyList<CadPublishStep> steps)
+        {
+            ICadPlotListener listener = Heard;
+            listener?.BeginPublish(list, steps);
+            return listener == null ? null : new Publishing(listener);
+        }
+
+        /// <summary>
         /// Begins the telling of one file of one or several pages; null where nobody listens. <see cref="Told.Page"/> is
         /// called before each page is drawn and <see cref="Told.Dispose"/> once the file is written or given up.
         /// </summary>
         internal static Told File(IReadOnlyList<CadDocument> documents, IReadOnlyList<CadPlotJob> pages, string path)
         {
-            ICadPlotListener listener = _quiet > 0 ? null : Listener;
+            ICadPlotListener listener = Heard;
 
             if (listener == null)
             {
@@ -126,6 +176,59 @@ namespace OpenCAD2D
                 _listener.EndDocument(!Written);
                 _listener.EndPlot(!Written);
             }
+        }
+
+        /// <summary>A publish told: <see cref="Files"/> set says it ran to its end.</summary>
+        internal sealed class Publishing : IDisposable
+        {
+            private readonly ICadPlotListener _listener;
+
+            internal Publishing(ICadPlotListener listener) => _listener = listener;
+
+            /// <summary>Gets or sets the files written; null while the publish is not through.</summary>
+            internal IReadOnlyList<string> Files { get; set; }
+
+            /// <summary>Gets or sets whether it published nothing.</summary>
+            internal bool Failed { get; set; }
+
+            public void Dispose() => _listener.EndPublish(Files ?? new string[0], Failed || Files == null);
+        }
+
+        private sealed class Posted : ICadPlotListener
+        {
+            private readonly ICadPlotListener _to;
+            private readonly Action<Action> _post;
+
+            internal Posted(ICadPlotListener to, Action<Action> post)
+            {
+                _to = to;
+                _post = post;
+            }
+
+            public void BeginPlot() => _post(_to.BeginPlot);
+
+            public void BeginDocument(CadDocument document, CadPlotJob first, string file) =>
+                _post(() => _to.BeginDocument(document, first, file));
+
+            public void BeginPage(CadDocument document, CadPlotJob page, bool last) =>
+                _post(() => _to.BeginPage(document, page, last));
+
+            public void EndPage() => _post(_to.EndPage);
+
+            public void EndDocument(bool cancelled) => _post(() => _to.EndDocument(cancelled));
+
+            public void EndPlot(bool cancelled) => _post(() => _to.EndPlot(cancelled));
+
+            public void BeginPublish(CadPublishList list, IReadOnlyList<CadPublishStep> steps) =>
+                _post(() => _to.BeginPublish(list, steps));
+
+            public void EndPublish(IReadOnlyList<string> files, bool failed) =>
+                _post(() => _to.EndPublish(files, failed));
+        }
+
+        private sealed class Unposting : IDisposable
+        {
+            public void Dispose() => _post = null;
         }
 
         private sealed class Silence : IDisposable

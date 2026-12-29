@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -80,7 +81,8 @@ namespace OpenCAD2D
     /// output folder) and <c>PWD</c>; and <c>[SheetSet Properties]</c>, of which <c>NoOfCopies</c> and <c>ViewFile</c> (Open
     /// in viewer when done) are read. A file of ASCII letters is written as it is, CRLF lines; one with other letters is
     /// written as UTF-16 with its byte order mark. A file is read as UTF-16 or UTF-8 by its byte order mark, else as UTF-8
-    /// where that is valid, else as Latin-1.
+    /// where that is valid, else in the system's ANSI code page, as AutoCAD 2021 writes one; a <c>\U+XXXX</c> of it is read
+    /// as the letter.
     /// </remarks>
     public sealed class CadDsdFile
     {
@@ -113,7 +115,10 @@ namespace OpenCAD2D
         /// <returns>The sections.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the text is null.</exception>
         /// <exception cref="FormatException">Thrown when the text is no sheet list: it has no <c>[DWF6Version]</c> section.</exception>
-        public static CadDsdFile Parse(string text)
+        public static CadDsdFile Parse(string text) => Parse(text, true);
+
+        // What a tool reads need not say its version: AutoCAD 2021 reads a list of a [Target] alone.
+        internal static CadDsdFile Parse(string text, bool versioned)
         {
             if (text == null)
             {
@@ -134,7 +139,7 @@ namespace OpenCAD2D
 
                 if (line[0] == '[' && line[line.Length - 1] == ']')
                 {
-                    current = new CadDsdSection(line.Substring(1, line.Length - 2));
+                    current = new CadDsdSection(LispPrinter.Display(line.Substring(1, line.Length - 2)));
                     file._sections.Add(current);
                     continue;
                 }
@@ -143,11 +148,14 @@ namespace OpenCAD2D
 
                 if (current != null && equals > 0)
                 {
-                    current.Add(line.Substring(0, equals).Trim(), line.Substring(equals + 1).Trim());
+                    current.Add(
+                        line.Substring(0, equals).Trim(),
+                        LispPrinter.Display(line.Substring(equals + 1).Trim())
+                    );
                 }
             }
 
-            if (file.Find("DWF6Version") == null)
+            if (versioned ? file.Find("DWF6Version") == null : file._sections.Count == 0)
             {
                 throw new FormatException("The file is no sheet list: it has no [DWF6Version] section.");
             }
@@ -168,7 +176,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            return Parse(Decode(File.ReadAllBytes(path)));
+            return Parse(LispTextEncoding.DecodeDetected(File.ReadAllBytes(path)));
         }
 
         /// <summary>Gets the text of the list, CRLF lines, the sections in order and a line each.</summary>
@@ -218,32 +226,16 @@ namespace OpenCAD2D
             CadSettingsFile.ReplacingBytes(path, bytes);
         }
 
+        /// <summary>Writes the list as AutoCAD 2021 writes one: in the ANSI code page, a letter it lacks as <c>\U+XXXX</c>.</summary>
+        internal void WriteAsAutoCad(string path) =>
+            CadSettingsFile.ReplacingBytes(path, LispTextEncoding.AnsiWithEscapes().GetBytes(ToText()));
+
         private static byte[] Combine(byte[] first, byte[] second)
         {
             var all = new byte[first.Length + second.Length];
             Buffer.BlockCopy(first, 0, all, 0, first.Length);
             Buffer.BlockCopy(second, 0, all, first.Length, second.Length);
             return all;
-        }
-
-        private static string Decode(byte[] bytes)
-        {
-            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
-            {
-                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-            }
-
-            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
-            {
-                return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
-            }
-
-            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-            {
-                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-            }
-
-            return CadPlotStyleSheet.Decode(bytes, false);
         }
     }
 }

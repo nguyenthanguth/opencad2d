@@ -120,7 +120,12 @@ namespace OpenCAD2D.SheetSets
                 included.Reverse();
             }
 
-            var list = new CadPublishList(current) { Options = options, SheetSetName = set.Name };
+            var list = new CadPublishList(current)
+            {
+                Options = options,
+                SheetSetName = set.Name,
+                SheetSetFile = set.File.Path,
+            };
             foreach (CadSheetSetSheet sheet in included)
             {
                 AddSheet(list, sheet, folder, overrides, pageSetupOverride);
