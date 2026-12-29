@@ -4949,6 +4949,12 @@ namespace OpenCAD2D
                     _builder.TakeNewLayers();
                 }
             }
+            else if (_builder.LayersWritten)
+            {
+                // Layers made with no record of an edit, which the library tells of by the token of its layers: what an edit
+                // puts on one is drawn by it, not as on a layer the drawing has not.
+                _builder.TakeNewLayers();
+            }
 
             Invalidate(records, older, touched, everything, users);
 
