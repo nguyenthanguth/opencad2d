@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
+AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
+where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched
+on in the drawing. -VIEW Restore into a viewport restored the snapshot to the drawing's layers, colours and all; MVIEW
+NAmed and the dialog gave none of the three.
+
+**FIXED.** The words of the sample on the Symbols and Arrows and Text pages of the dimension styles stand clear of one
+another in 100 random styles, where 19 and 2 of them ran together.
+
+**FIXED.** A tool's ribbon panel narrowed to one button shows its first item's picture where that is a vector picture
+(`DrawingImage`), not the icon of the plugins; a picture given after the panel was drawn is shown too.
+
+**FIXED.** Many transient graphics of a tool are drawn faster: those that do not meet are drawn together, the picture the
+same.
+
 **FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
 of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
 its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in

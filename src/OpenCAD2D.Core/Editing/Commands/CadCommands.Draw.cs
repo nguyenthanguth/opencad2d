@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper;
@@ -3783,7 +3784,12 @@ namespace OpenCAD2D
             }
 
             space = space ?? c.Space;
-            c.Apply(null, s =>
+            // The layer snapshot of a named view changes layers of the drawing beside those frozen in the viewport.
+            List<CadEditRecord> snapshots = specs
+                .Where(s => s.Turned != null && CadNamedViews.HasSnapshot(c.Database, s.Turned))
+                .Select(s => CadNamedViews.SnapshotRecord(s.Turned))
+                .ToList();
+            c.Apply(snapshots, s =>
             {
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first of its own.
                 int before = space.Layout.GetViewports().Count;
@@ -3844,6 +3850,10 @@ namespace OpenCAD2D
 
                     // The layers frozen in new viewports (New VP Freeze, VPLAYER Vpvisdflt) were frozen in this one as it was
                     // appended, as AutoCAD freezes them.
+                    if (spec.Turned != null)
+                    {
+                        CadNamedViews.GiveViewport(c, spec.Turned, viewport);
+                    }
                 }
             });
         }

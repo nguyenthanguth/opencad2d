@@ -5412,28 +5412,6 @@ namespace OpenCAD2D.Wpf
             return preview.ShowsBand;
         }
 
-        /// <summary>What tools show over the drawing (transients), the lowest first; a highlighted one in the colour of the selection.</summary>
-        private void DrawTransients(DrawingContext dc, CadView view, double scale)
-        {
-            IReadOnlyList<CadTransient> shown = Document == null ? null : CadTransients.Shown?.Invoke(Document);
-
-            if (shown == null || WorkSpace == null)
-            {
-                return;
-            }
-
-            DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
-
-            foreach (CadTransient transient in shown)
-            {
-                if (transient.Items.Count > 0)
-                {
-                    int? tint = transient.Highlight ? Options.SelectionColor : (int?)null;
-                    DrawLoose(dc, view, scale, transient.Items, grown, false, tint);
-                }
-            }
-        }
-
         /// <summary>Draws items that are in no display list, as a preview's are: each in its colour, or all in <paramref name="tint"/>; faded where a piece is about to be cut away.</summary>
         private void DrawLoose(
             DrawingContext dc,

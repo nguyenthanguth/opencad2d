@@ -849,6 +849,64 @@ namespace OpenCAD2D
             return changed.ToList();
         }
 
+        /// <summary>
+        /// Restores a named view's layer snapshot into a viewport, as AutoCAD 2021 does: the layers the snapshot has off or
+        /// frozen are frozen in the viewport and their own state is left as it is; the layers it has shown are thawed in the
+        /// viewport, and thawed and switched on in the drawing. Colours and linetypes are not restored.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="name">The name of the state, as <c>ACAD_VIEWS_V</c>.</param>
+        /// <param name="viewport">The viewport.</param>
+        internal static void RestoreViewSnapshot(DxfDatabase database, string name, DxfViewport viewport)
+        {
+            DxfXrecord record = Find(database, name);
+
+            if (record == null)
+            {
+                return;
+            }
+
+            var freeze = new List<DxfLayerTableRecord>();
+            var thaw = new List<DxfLayerTableRecord>();
+
+            foreach (KeyValuePair<string, List<DxfTypedValue>> pair in Layers(database, record.Data))
+            {
+                if (pair.Key == null || !database.LayerTable.Has(pair.Key))
+                {
+                    continue;
+                }
+
+                DxfLayerTableRecord layer = database.LayerTable[pair.Key];
+                int flags = Whole(pair.Value, 90);
+                bool hidden = flags != int.MinValue && (flags & (1 | FrozenFlags)) != 0;
+
+                if (hidden != viewport.IsLayerFrozenInViewport(layer))
+                {
+                    (hidden ? freeze : thaw).Add(layer);
+                }
+
+                if (!hidden && layer.IsFrozen)
+                {
+                    layer.IsFrozen = false;
+                }
+
+                if (!hidden && layer.IsOff)
+                {
+                    layer.IsOff = false;
+                }
+            }
+
+            if (freeze.Count > 0)
+            {
+                viewport.FreezeLayersInViewport(freeze);
+            }
+
+            if (thaw.Count > 0)
+            {
+                viewport.ThawLayersInViewport(thaw);
+            }
+        }
+
         private static string PlotStyleOf(DxfDatabase database, List<DxfTypedValue> groups)
         {
             if (database.PlotStyleMode || database.PlotStyleNameDictionary == null)
