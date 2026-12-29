@@ -4911,7 +4911,21 @@ object, the second picked, or the first where the second is fixed: beside a circ
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
 its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
 fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
-console, and the files written here were loaded into it.
+console, and the files written here were loaded into it. What a solve corrects is written however small the correction is
+beside the coordinates: AutoCAD drops a constraint of a DXF that is off by 3E-10 mm or more.
+
+**What follows an edit.** A MOVE, STRETCH or ROTATE keeps what was edited where it was put and moves what is tied to it: an
+arc tangent to a line moved away goes whole after it, its angles kept, and of a symmetry the first object and the axis stay
+where the edit can be met so (of two circles the axis). After a STRETCH of a line a second line with one end joined to it,
+put on it, or level or upright with it keeps its other end and its length where it can: stretch the end (100, 20) of a line
+from (0, 0) by (15, 35), and a line from (150, 20) to (230, 80) whose start is level with that end turns about (230, 80),
+its start going to (133.18, 55). What is not tied to anything edited does not move at all.
+
+Where AutoCAD 2021 is not matched: of two parallel or perpendicular lines it turns the other one about one of its ends after
+a STRETCH, not always the start as OpenCAD2D does; a circle stretched by its whole takes a tangent line with it here, where
+AutoCAD turns the line about its far end; and it may turn or slide another object of a symmetry, of a collinearity or of a
+point on a curve than OpenCAD2D does. Of 200 random drawings 74 differ somewhere after a MOVE of one object; the constraints
+hold in both.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
