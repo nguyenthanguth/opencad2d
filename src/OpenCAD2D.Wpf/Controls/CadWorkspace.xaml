@@ -10912,10 +10912,28 @@ widths are those of the content: no panel has a floor of its own.
                                                                     Value="{StaticResource GhAccent}"
                                                                 />
                                                             </DataTrigger>
+                                                            <!-- A text refused: a frame of 2 in the red of problems, the row as large as before. -->
+                                                            <DataTrigger Binding="{Binding IsRefused}" Value="True">
+                                                                <Setter
+                                                                    Property="BorderBrush"
+                                                                    Value="{StaticResource GhProblem}"
+                                                                />
+                                                                <Setter Property="BorderThickness" Value="2" />
+                                                                <Setter Property="Padding" Value="5,0" />
+                                                            </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
                                                 <StackPanel Orientation="Horizontal">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsRefused}" Value="True">
+                                                                    <Setter Property="Margin" Value="0,-1" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
                                                     <local:IconView
                                                         Size="10"
                                                         StrokeThickness="2.5"
@@ -10930,7 +10948,28 @@ widths are those of the content: no panel has a floor of its own.
                                                         Foreground="{StaticResource GhTextMuted}"
                                                         Margin="0,0,6,0"
                                                     />
-                                                    <TextBlock Foreground="{StaticResource GhText}">
+                                                    <TextBlock x:Name="Value">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter
+                                                                    Property="Foreground"
+                                                                    Value="{StaticResource GhText}"
+                                                                />
+                                                                <Style.Triggers>
+                                                                    <!-- The text refused, selected. -->
+                                                                    <DataTrigger
+                                                                        Binding="{Binding IsRefused}"
+                                                                        Value="True"
+                                                                    >
+                                                                        <Setter
+                                                                            Property="Background"
+                                                                            Value="{StaticResource GhAccent}"
+                                                                        />
+                                                                        <Setter Property="Foreground" Value="White" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
                                                         <Run Text="{Binding Text, Mode=OneWay}" /><Run Text="{Binding Unit, Mode=OneWay}" />
                                                     </TextBlock>
                                                 </StackPanel>

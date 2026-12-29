@@ -4,6 +4,27 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** VPORTS in a layout shows the Viewports dialog, as AutoCAD 2021's: one page with Current name, the eleven standard
+viewports, Viewport Spacing and Change view to, then `Specify first corner or [Fit] <Fit>:`. It asked the prompts of MVIEW,
+which -VPORTS and a run with no window still do.
+
+**NEW.** The previews of the table style dialogs are moved and zoomed as those of the dimension style: drag, wheel, double
+click, arrows, + and - and Home.
+
+**CHANGED.** The previews of the table style dialogs write no chips on the table: the words of the field, as `Horizontal margin
+= 1.5`, stand in a line under each frame.
+
+**CHANGED.** A field of a grip's dynamic input that refuses what was typed is framed in red, 2 pixels, with the text selected,
+until the cursor moves or the next character comes, as AutoCAD 2021's.
+
+**FIXED.** The magnifier of the dimension and multileader style previews cut what it showed, as the "32" of the text height at
+4 times: it now takes the largest of 2, 3, 4 and 8 at which that is wholly inside it.
+
+**FIXED.** A plugin's menu on a file tab was told no selected path while the Drawings list was closed: it is told the tab's own.
+
+**FIXED.** A layer command that changes nothing, as ON of a layer that is on, no longer marks the drawing as modified (DBMOD
+already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD.
+
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
 before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show

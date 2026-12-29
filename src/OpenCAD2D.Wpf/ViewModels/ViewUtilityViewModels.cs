@@ -88,6 +88,37 @@ namespace OpenCAD2D.Wpf
             _visualStyle = VisualStyles.Contains(Wireframe2D) ? Wireframe2D : VisualStyles[0];
         }
 
+        // What a layout's dialog gives back to the command; null in model space.
+        private readonly CadLayoutViewports _layout;
+        private string _spacing = "0.00";
+
+        /// <summary>Makes the dialog VPORTS shows in a layout, AutoCAD's one page: what OK picks is given to the command.</summary>
+        internal ViewportsViewModel(CadDocument document, CadLayoutViewports layout)
+            : this(document)
+        {
+            _layout = layout;
+            _applyTo = "Display";
+
+            // AutoCAD 2021's list in a layout has eleven entries: no Four: Right and no Four: Left.
+            Configurations = Configurations.Where(n => n != "Four: Right" && n != "Four: Left").ToList();
+        }
+
+        /// <summary>Gets whether this is the dialog of a layout: one page, Current name and Viewport Spacing.</summary>
+        public bool IsLayout => _layout != null;
+
+        /// <summary>Gets Current name of a layout's dialog: the configuration picked; empty for *Active Model Configuration*.</summary>
+        public string CurrentName => Configuration == ActiveConfiguration ? string.Empty : Configuration;
+
+        /// <summary>Gets or sets Viewport Spacing of a layout's dialog, the room between two viewports in the units of the paper.</summary>
+        public string Spacing
+        {
+            get => _spacing;
+            set => Set(ref _spacing, value ?? string.Empty);
+        }
+
+        /// <summary>Gets whether Viewport Spacing takes a number: not for *Active Model Configuration*.</summary>
+        public bool HasSpacing => Configuration != ActiveConfiguration;
+
         /// <summary>The first entry of Change view to: the view the tile is split from.</summary>
         public const string CurrentView = "*Current*";
 
@@ -219,7 +250,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the entries of Standard viewports, in AutoCAD's order.</summary>
-        public IReadOnlyList<string> Configurations { get; }
+        public IReadOnlyList<string> Configurations { get; private set; }
 
         /// <summary>Gets or sets the entry picked; the preview follows.</summary>
         public string Configuration
@@ -229,6 +260,8 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _configuration, value))
                 {
+                    Raise(nameof(CurrentName));
+                    Raise(nameof(HasSpacing));
                     PreviewChanged();
                 }
             }
@@ -263,7 +296,7 @@ namespace OpenCAD2D.Wpf
             get => _isNamedTab;
             set
             {
-                if (Set(ref _isNamedTab, value))
+                if (!IsLayout && Set(ref _isNamedTab, value))
                 {
                     Raise(nameof(IsNewTab));
                     PreviewChanged();
@@ -346,11 +379,17 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// OK: Named Viewports restores the configuration picked; New Viewports applies the configuration picked and saves the
-        /// result under the new name where one is typed. The drawing's tiles change, one undo step with the command's.
+        /// result under the new name where one is typed. The drawing's tiles change, one undo step with the command's. In a layout
+        /// the tiles stay and the command is given what was picked.
         /// </summary>
         /// <returns>Whether it was done; false with <see cref="Message"/> set where refused.</returns>
         public bool Apply()
         {
+            if (IsLayout)
+            {
+                return Pick();
+            }
+
             if (IsNamedTab)
             {
                 return Named == null || _tiles.Restore(Named);
@@ -386,6 +425,29 @@ namespace OpenCAD2D.Wpf
                 _tiles.Save(saveName);
             }
 
+            return true;
+        }
+
+        private bool Pick()
+        {
+            double spacing = 0.0;
+
+            if (
+                HasSpacing
+                && !(
+                    double.TryParse(Spacing.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out spacing)
+                    && spacing >= 0.0
+                    && !double.IsInfinity(spacing)
+                )
+            )
+            {
+                Message = "Viewport spacing is a number, 0 or more.";
+                return false;
+            }
+
+            _layout.Views = PreviewLabels.ToList();
+            _layout.Spacing = spacing;
+            _layout.Pieces = Preview;
             return true;
         }
 

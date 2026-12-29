@@ -733,7 +733,7 @@ step a change.
 
 **DRAWINGS and the canvas.** `AddDrawingsButton` puts an icon button first in the header of the list;
 `AddDrawingsMenu` adds items after a separator at the end of a file row's right-click menu, given the row's path, its
-document where it is open and the rows selected; `AddCanvasMenu` adds items to the canvas's menu for the objects
+document where it is open and the rows selected, the row of the menu among them (where it is not, as on a file tab while the list is closed, the row's own path alone); `AddCanvasMenu` adds items to the canvas's menu for the objects
 selected, after the extensions' and before the presenter's own. [`CadPluginMenuItem`](xref:OpenCAD2D.Plugins.CadPluginMenuItem)
 makes an item, a grey or ticked one, a submenu and a separator.
 
