@@ -34,7 +34,6 @@
 | `DatabaseServices.AngularConstraint`, `DatabaseServices.Assoc2dConstraintGroup`, `DatabaseServices.AssocArrayPathParameters`, `DatabaseServices.AssocArrayPolarParameters`, `DatabaseServices.DistanceConstraint`, `DatabaseServices.GeometricalConstraint`, `DatabaseServices.RadiusDiameterConstraint` | every member; only the nested enums are made | M15 |
 | `DatabaseServices.CompoundObjectId` | every member; only the nested enum is made | M07 |
 | `DatabaseServices.GripData`, `DatabaseServices.GripMode`, `DatabaseServices.MultiModesGripPE` | every member; only the nested enums are made | M24 |
-| `DatabaseServices.Ole2Frame` | every member; only the nested enum is made | M12 |
 | `DatabaseServices.Extents3d.AddBlockExtents` | the box of a block's entities | M07 |
 | `DatabaseServices.SequenceEnd` | GeometryHelper has no object of its own for the end of the vertices | M08 |
 | `DatabaseServices.Helix.CreateHelix`, `DatabaseServices.Helix.SetAxisPoint`, `DatabaseServices.Helix.TurnSlope` | the library works the shape of a helix out of its values as they are read, so there is nothing for `CreateHelix` to make; the other two are not written | M08 |
@@ -66,6 +65,15 @@
 | `DatabaseServices.HostApplicationServices.Product`, `DatabaseServices.HostApplicationServices.Program`, `DatabaseServices.HostApplicationServices.CompanyName`, `DatabaseServices.HostApplicationServices.FindFile` | the names are OpenCAD2D's own; `FindFile` looks in the drawing's folder and OpenCAD2D's support folders, so a file of AutoCAD's own (`txt.shx`, `acad.pat`) is eFilerError unless the user has put it there | M18 |
 | `DatabaseServices.HostApplicationServices` | without the base `RXObject`, the addresses of the web (`GetRemoteFile`, `PutRemoteFile`, `GetUrl`), `LoadApplication`, the registry keys, `ColorBookLocation`, `FontMapFileName`, `FatalError`, `UserBreak` and `NotifyCorruptDrawingFoundOnOpen`: OpenCAD2D has no counterpart of them for a tool | M18 |
 | `DatabaseServices.ObjectId`, `DatabaseServices.Handle`, `DatabaseServices.Transaction`, `DatabaseServices.TransactionManager`, `DatabaseServices.OpenCloseTransaction` | the members not made, the bases `RXObject` and `DisposableWrapper`; an `OpenCloseTransaction` has what it has from `Transaction` and no constructor of its own | M07 |
+| `DatabaseServices.MPolygon.DeleteMPolygonTree`, `DatabaseServices.MPolygon.MPolygonTree`, `DatabaseServices.MPolygonNode` | the nodes of a tree of AutoCAD, which have no public member: `GetParentLoop` and `GetChildLoops` say the same | M34 |
+| `DatabaseServices.MPolygon.EvaluateHatch`, `DatabaseServices.MPolygon.GetLoopAtGraphicsMarker`, `DatabaseServices.MPolygon.Hatch` | the lines and the graphics of a polygon that is not drawn | M34 |
+| `DatabaseServices.MPolygonCrossingCollection.IListItem` | the named indexer of IList, which is here the explicit one | M34 |
+| `DatabaseServices.RasterImage.EnableReactors`, `DatabaseServices.RasterImage.ReactorId`, `DatabaseServices.RasterImage.SetClipBoundary` | image reactors, and the clip boundary given by a size | M14 |
+| `DatabaseServices.RasterImageDef.*` | the picture in memory, embedding and what is not read of a file: GeometryHelper keeps none of it | M23 |
+| `DatabaseServices.UnderlayDefinition.*`, `DatabaseServices.UnderlayReference.*`, `DatabaseServices.RasterVariables.RasterVariables` | what needs the file read (UnderlayItem, the layers, width and height, a clip from a polyline) and a new set of raster variables | M30 |
+| `DatabaseServices.DwfDefinition`, `DatabaseServices.DwfReference`, `DatabaseServices.DgnDefinition`, `DatabaseServices.DgnReference`, `DatabaseServices.DgnUnderlayItem`, `DatabaseServices.UnderlayFile`, `DatabaseServices.UnderlayHost`, `DatabaseServices.UnderlayItem`, `DatabaseServices.UnderlayItemCollection`, `DatabaseServices.UnderlayLayer`, `DatabaseServices.UnderlayLayerCollection`, `DatabaseServices.UnderlayLayerState`, `DatabaseServices.GeomapImage` | GeometryHelper has no DWF or DGN underlay, reads no sheets or layers of a file, and there are no maps | M30 |
+| `DatabaseServices.Ole2Frame.*` | the object itself (COM), its rectangle of the screen and of the world, and a new frame | M34 |
+| `DatabaseServices.MPolygonCrossing.DeleteUnmanagedObject`, `DatabaseServices.MPolygonCrossingCollection.DeleteUnmanagedObject` | there is nothing unmanaged to delete | M34 |
 
 ## Differs
 
@@ -209,3 +217,24 @@
 | `DatabaseServices.Group.Transfer` | entities moved towards the end are moved, where AutoCAD 2021 loses them; an erased group leaves no entry | M10 |
 | `DatabaseServices.PlotSettingsValidator.*` | the sheets and devices are those of the built-in PDF plotter; no system printer is listed | M30 |
 | `DatabaseServices.ViewTableRecord.ViewTableRecord`, `DatabaseServices.ViewportTableRecord.*` | a new view is 1 by 1 about the origin, not the view shown; a document writes `*Active` from the canvas when saved | M10 |
+| `DatabaseServices.MPolygonCrossingCollection.BUGG`, `DatabaseServices.MPolygonCrossingCollection.IsFixedSize`, `DatabaseServices.MPolygonCrossingCollection.IsReadOnly`, `DatabaseServices.MPolygonCrossingCollection.IsSynchronized` | not virtual: C# declares no virtual member in a sealed class | M12 |
+| `DatabaseServices.Region.BooleanOperation` | regions of two planes and a region with itself are refused and keep what they have, where AutoCAD 2021 leaves them empty; the other region of a boolean is erased from its drawing where AutoCAD keeps an empty REGION: it reads IsErased true and is opened again only with openErased, and a later boolean on it brings it back; curves meet within 1E-6 | M12 |
+| `DatabaseServices.Region.NumChanges` | counts the booleans and transformations of this session: a copy and a clone start at 1 | M12 |
+| `DatabaseServices.Region.Region` | a region of nothing cannot be appended (eNotImplementedYet): the library writes no empty REGION | M12 |
+| `DatabaseServices.Region.CreateFromCurves` | the box of a region of a spline is that of its curve, where AutoCAD 2021 gives that of its control points | M12 |
+| `DatabaseServices.Hatch.GetLoopAt` | an edge of part of an ellipse is a spline, and a polyline whose last vertex repeats its first loses it | M12 |
+| `DatabaseServices.Hatch.GetHatchLineDataAt`, `DatabaseServices.Hatch.GetHatchLinesData` | each line runs from the start of its dash to its end; the direction AutoCAD 2021 gives points from there towards the origin | M12 |
+| `DatabaseServices.Hatch.HatchStyle` | a number that is no style is eInvalidInput, where AutoCAD 2021 keeps it | M12 |
+| `DatabaseServices.Hatch.Normal` | a normal of no length is left out, as AutoCAD 2021 takes it without a word | M12 |
+| `DatabaseServices.Hatch.GetAssociatedObjectIds` | an erased boundary leaves the list at once, and a copy in no drawing follows nothing | M12 |
+| `DatabaseServices.MPolygon` | answers questions of its loops and is not kept in a drawing: appending one is eNotImplementedYet, since GeometryHelper has no MPOLYGON | M12 |
+| `DatabaseServices.MPolygon.LoopCrossesMPolygon`, `DatabaseServices.MPolygonLoop.LoopCrossesItself` | the crossings listed are the points where edges meet, once each a loop | M12 |
+| `DatabaseServices.MPolygonLoop` | no default member of its own: the indexer is that of BulgeVertexCollection | M12 |
+| `DatabaseServices.RasterImage.DisplayOptions` | the flags the drawing keeps, where AutoCAD 2021 reads 1 for a new image; setting them without Clip turns IsClipped off, where AutoCAD keeps it | M12 |
+| `DatabaseServices.RasterImageDef.Load`, `DatabaseServices.RasterImageDef.Unload` | a definition already in a drawing is left as it is, loaded or not: GeometryHelper writes the flag of a definition in no drawing alone | M12 |
+| `DatabaseServices.RasterImage.ImageDefId` | a piece of an explode that is in no drawing yet reads a null id | M12 |
+| `DatabaseServices.Hatch.LoopTypeAt` | the flags as they were given: AutoCAD 2021 works External and Outermost out again from the loops | M12 |
+| `DatabaseServices.RasterImageDef.CreateImageDictionary` | gives the dictionary there is, where AutoCAD 2021 puts an empty one in its place | M12 |
+| `DatabaseServices.PdfReference` | no extents, width or height: the size of a PDF page is not read; DWF and DGN underlays are not there | M12 |
+| `DatabaseServices.UnderlayReference.Name`, `DatabaseServices.UnderlayReference.NameOfSheet`, `DatabaseServices.UnderlayReference.Transform` | read only: the library renames no definition and takes no matrix | M12 |
+| `DatabaseServices.Ole2Frame.Rotation`, `DatabaseServices.Ole2Frame.AutoOutputQuality` | read only: the library writes neither | M12 |

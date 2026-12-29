@@ -47,18 +47,18 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             using var drawing = new Database(true, true);
             DxfBlockTableRecord space = drawing.Drawing.ModelSpace;
-            var hatch = new DxfHatch();
+            var tolerance = new DxfTolerance();
             var definition = new DxfAttributeDefinition { Tag = "A" };
             space.AppendEntity(definition);
-            space.AppendEntity(hatch);
+            space.AppendEntity(tolerance);
 
             using Transaction tr = drawing.TransactionManager.StartTransaction();
             ObjectId text = drawing.IdOf(definition);
-            ObjectId other = drawing.IdOf(hatch);
+            ObjectId other = drawing.IdOf(tolerance);
             Assert.IsType<AttributeDefinition>(tr.GetObject(text, OpenMode.ForRead));
             Assert.Equal(("AcDbAttributeDefinition", "ATTDEF"), (text.ObjectClass.Name, text.ObjectClass.DxfName));
             Assert.IsType<OtherEntity>(tr.GetObject(other, OpenMode.ForRead));
-            Assert.Equal(("AcDbHatch", "HATCH"), (other.ObjectClass.Name, other.ObjectClass.DxfName));
+            Assert.Equal(("AcDbFcf", "TOLERANCE"), (other.ObjectClass.Name, other.ObjectClass.DxfName));
             Assert.Equal("TABLE", drawing.BlockTableId.ObjectClass.DxfName);
         }
     }

@@ -5440,25 +5440,6 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
-    /// <summary>AutoCAD's <c>Ole2Frame</c>: only the enums nested in it are made yet.</summary>
-    public partial class Ole2Frame
-    {
-        private Ole2Frame() { }
-
-        /// <summary>Whether an OLE object is linked, embedded or a picture.</summary>
-        public enum ItemType
-        {
-            /// <summary>Link.</summary>
-            Link = 1,
-
-            /// <summary>Embedded.</summary>
-            Embedded = 2,
-
-            /// <summary>Static.</summary>
-            Static = 3,
-        }
-    }
-
     /// <summary>AutoCAD's <c>RadiusDiameterConstraint</c>: only the enums nested in it are made yet.</summary>
     public partial class RadiusDiameterConstraint
     {
@@ -5670,6 +5651,22 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Decimal stack.</summary>
             DecimalStack = 3,
+        }
+    }
+
+    public partial class Ole2Frame
+    {
+        /// <summary>Whether an OLE object is linked, embedded or a picture.</summary>
+        public enum ItemType
+        {
+            /// <summary>Link.</summary>
+            Link = 1,
+
+            /// <summary>Embedded.</summary>
+            Embedded = 2,
+
+            /// <summary>Static.</summary>
+            Static = 3,
         }
     }
 }
