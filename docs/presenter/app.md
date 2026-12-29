@@ -1867,6 +1867,13 @@ that as leaves the drawing 400: in less its list of contents has no room. When D
 goes to the other side or is closed) the column has the width it had before again, unless you have resized it since. A width
 you give a column with DesignCenter in it is kept: DesignCenter does not widen that column again.
 
+**Palettes of tools.** A tool of OpenCAD2D.Mgd adds palettes of its own (`PaletteSet`), which float or dock as the app's
+do, with the same menu, title and double click. From the second palette of a set on, their names stand as tabs along its right
+edge. The close cross hides the set until the tool shows it again. A set with a Guid opens where it was left and is part of a
+saved workspace; where the tool gave it a command, the command is run at the next start if the set was left open. A box or a
+list typed in, of WPF or of Windows Forms, keeps its keys; once a button of the palette has drawn or asked for a point, the
+keys are the drawing's again, unless the tool keeps them in the palette (`KeepFocus`).
+
 A floating palette does not take the keyboard when it opens, and letters typed after a click in it go to the command line
 unless a box or a list of choices of the palette is being typed in. Ctrl+1, PROPERTIES, PROPERTIESCLOSE, a double click on
 an object and the toggles of the ribbon act on a palette docked or floating. HIDEPALETTES hides all six, docked and floating,
@@ -1891,7 +1898,7 @@ A workspace is the arrangement of the window kept under a name, as AutoCAD 2021'
 
 It keeps nothing of the drawing, and no option, colour, shortcut key or number of command-line lines. QuickCalc, the
 Parameters Manager, the block authoring palette and the palettes of plugins are not part of one, and a switch leaves them
-as they are.
+as they are; a tool's palette set of OpenCAD2D.Mgd that has a Guid is part of one.
 
 **Drafting & Annotation** is the window as first installed. It is always in the list and cannot be renamed or deleted;
 saving over it is allowed, and Reset in Workspace Settings puts it back.

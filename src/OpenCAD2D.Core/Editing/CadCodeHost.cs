@@ -97,6 +97,17 @@ namespace OpenCAD2D
         /// </summary>
         internal static Plugins.ICadToolRibbon ToolRibbon { get; set; }
 
+        /// <summary>
+        /// Gets or sets the window that shows the tools' sets of palettes; null where there is none.
+        /// </summary>
+        internal static ICadToolPaletteWindow Palettes { get; set; }
+
+        /// <summary>
+        /// Gets or sets what gives the tools' sets of palettes that were opened and not disposed of, open or closed: a window
+        /// attached later shows the open ones. Set by the library of the tools.
+        /// </summary>
+        internal static Func<IReadOnlyList<CadToolPaletteSet>> PaletteSets { get; set; }
+
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
     }

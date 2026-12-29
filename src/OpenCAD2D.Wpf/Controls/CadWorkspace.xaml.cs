@@ -681,6 +681,8 @@ namespace OpenCAD2D.Wpf
             bool inEditor =
                 (Keyboard.FocusedElement is TextBoxBase box && box != CommandBox)
                 || Keyboard.FocusedElement is CadMTextEditBox
+                // A Windows Forms control of a tool's palette takes its keys as a box does.
+                || IsKeyboardInToolControl
                 || CommandBoxKeepsKey(
                     key,
                     modifiers,
@@ -1000,6 +1002,7 @@ namespace OpenCAD2D.Wpf
                 !(Keyboard.FocusedElement is TextBoxBase)
                 && !(Keyboard.FocusedElement is ComboBox)
                 && !(Keyboard.FocusedElement is CadMTextEditBox)
+                && !IsKeyboardInToolControl
                 && !string.IsNullOrEmpty(e.Text)
                 && !char.IsControl(e.Text[0])
                 && e.Text != " "
@@ -1147,6 +1150,7 @@ namespace OpenCAD2D.Wpf
                 || Keyboard.FocusedElement is TextBoxBase
                 || Keyboard.FocusedElement is ButtonBase
                 || Keyboard.FocusedElement is CadMTextEditBox
+                || IsKeyboardInToolControl
             )
             {
                 return;

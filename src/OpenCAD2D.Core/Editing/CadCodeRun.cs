@@ -251,6 +251,8 @@ namespace OpenCAD2D
                 );
             }
 
+            // A question asked from a tool's palette is answered in the drawing.
+            CadCodeHost.Palettes?.GiveKeyboardBack(true);
             CadInput answer = CadInput.Escaped;
             ICadCodeWait wait = loop.BeginWait();
             var carrier = new CadCommand("ASK", c => Carry(prompt.ReturningOnEscape(), wait, c, got => answer = got))
@@ -311,6 +313,9 @@ namespace OpenCAD2D
             {
                 throw new InvalidOperationException("A handler called while a question is asked may not ask one.");
             }
+
+            // As AskOutside: the answer is typed in the drawing, not in a tool's palette.
+            CadCodeHost.Palettes?.GiveKeyboardBack(true);
 
             if (_lisp != null)
             {

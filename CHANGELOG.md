@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
+WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
+`Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
+palettes are tabs along the edge from the second on, and Clean Screen and HIDEPALETTES hide it. With a Guid it opens where
+it was left, workspaces keep it, what the tool writes in `Save` is given back in `Load`, and one made with a command is shown
+by that command at the next start where it was left open and its tool is loaded. A Windows Forms control keeps its keys
+(typing, Delete, Ctrl+Z, Esc) as a box of the app's palettes does; after a button of the palette has drawn or asked for a
+point, the drawing has the keyboard. There is no auto-hide, roll-up, opacity, docking at top or bottom or HTML palette, and
+tool palettes are not dragged onto the drawing (`DoDragDrop`) yet.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows the app's Select Color, Select Linetype, Lineweight and file dialogs and Windows' task
 dialog, adds items to the right-click menu, and puts panes, tray icons and bubbles on the status bar; all of it goes when the
 tool is unloaded.

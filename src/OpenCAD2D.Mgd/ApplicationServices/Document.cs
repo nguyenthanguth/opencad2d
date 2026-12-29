@@ -122,6 +122,9 @@ namespace OpenCAD2D.ApplicationServices
 
             // Asked before the call crosses to the drawing's thread, where no code of the command runs.
             bool outside = CadCodeRun.Current == null;
+
+            // Sent by a button of a tool's palette, the command is answered in the drawing.
+            CadCodeHost.Palettes?.GiveKeyboardBack(false);
             OnOwner(() =>
             {
                 Session.QueueSentCommand(command, echoCommand);

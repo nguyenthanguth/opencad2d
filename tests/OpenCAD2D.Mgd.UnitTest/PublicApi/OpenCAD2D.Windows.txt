@@ -112,6 +112,123 @@ public enum OpenCAD2D.Windows.OpenFileDialog.OpenFileDialogFlags : int
     NoShellExtensions = 1024
     AllowFoldersOnly = 2048
     AllowMultiple = 4096
+public sealed class OpenCAD2D.Windows.Palette
+    public string Name { get; set; }
+    public OpenCAD2D.Windows.PaletteSet PaletteSet { get; }
+public sealed class OpenCAD2D.Windows.PaletteActivatedEventArgs : System.EventArgs
+    public OpenCAD2D.Windows.Palette Activated { get; }
+    public OpenCAD2D.Windows.Palette Deactivated { get; }
+    public PaletteActivatedEventArgs(OpenCAD2D.Windows.Palette activated, OpenCAD2D.Windows.Palette deactivated)
+public delegate OpenCAD2D.Windows.PaletteActivatedEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteActivatedEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteAddContextMenuEventArgs : System.EventArgs
+    public int HitFlag { get; }
+    public System.Collections.Generic.List<OpenCAD2D.Windows.MenuItem> MenuItems { get; }
+    public PaletteAddContextMenuEventArgs(System.Collections.Generic.List<OpenCAD2D.Windows.MenuItem> menuitems, System.Collections.Generic.List<int> removeMenuItems, int nHitFlag, int nRightClkTab)
+    public System.Collections.Generic.List<int> RemoveMenuItems { get; }
+    public int RightClickTab { get; }
+public delegate OpenCAD2D.Windows.PaletteAddContextMenuEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteAddContextMenuEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteEnterSizeMoveEventArgs : System.EventArgs
+    public bool EnterSizeMove { get; }
+    public PaletteEnterSizeMoveEventArgs(bool bEnterSizeMove)
+public delegate OpenCAD2D.Windows.PaletteEnterSizeMoveEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteEnterSizeMoveEventArgs e)
+public sealed class OpenCAD2D.Windows.PalettePersistEventArgs : System.EventArgs
+    public OpenCAD2D.ApplicationServices.IConfigurationSection ConfigurationSection { get; }
+    public PalettePersistEventArgs(OpenCAD2D.ApplicationServices.IConfigurationSection configurationSection)
+public delegate OpenCAD2D.Windows.PalettePersistEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PalettePersistEventArgs e)
+[DefaultMember("Item")]
+public class OpenCAD2D.Windows.PaletteSet : OpenCAD2D.Windows.Window, System.Collections.ICollection, System.Collections.IEnumerable, System.IDisposable, System.Windows.Interop.IWin32Window
+    public void Activate(int index)
+    public OpenCAD2D.Windows.Palette Add(string name, System.Windows.Forms.Control control)
+    public OpenCAD2D.Windows.Palette AddVisual(string name, System.Windows.Media.Visual control)
+    public OpenCAD2D.Windows.Palette AddVisual(string name, System.Windows.Media.Visual control, bool bResizeContentToPaletteSize)
+    public bool Anchored { get; }
+    public bool AutoRollUp { get; set; }
+    public void CopyTo(OpenCAD2D.Windows.Palette[] array, int index)
+    public virtual int Count { get; }
+    public System.Drawing.Icon DarkThemedIcon { get; set; }
+    public virtual System.Windows.Point DeviceIndependentLocation { get; set; }
+    public System.Drawing.Size DeviceIndependentMinimumSize { get; set; }
+    public virtual System.Windows.Size DeviceIndependentSize { get; set; }
+    protected virtual void Dispose(bool A_0)
+    public OpenCAD2D.Windows.DockSides Dock { get; set; }
+    public OpenCAD2D.Windows.DockSides DockEnabled { get; set; }
+    public bool EnableTransparency(bool value)
+    public void FloatControl(System.Windows.Point pointOnScreen)
+    public void FloatControl(System.Windows.Rect value)
+    public event OpenCAD2D.Windows.PaletteSetFocusedEventHandler Focused
+    public System.Collections.IEnumerator GetEnumerator()
+    public System.Drawing.Icon GetThemedIcon(bool bBigIcon)
+    public virtual System.IntPtr Handle { get; }
+    public event OpenCAD2D.Windows.PaletteSetHelpEventHandler Help
+    public System.Drawing.Icon Icon { get; set; }
+    public void InitializeFloatingPosition(System.Windows.Rect value)
+    public OpenCAD2D.Windows.Palette this[int index] { get; }
+    public virtual bool KeepFocus { get; set; }
+    public System.Drawing.Icon LargeDarkThemedIcon { get; set; }
+    public System.Drawing.Icon LargeLightThemedIcon { get; set; }
+    public System.Drawing.Icon LightThemedIcon { get; set; }
+    public event OpenCAD2D.Windows.PalettePersistEventHandler Load
+    public System.Drawing.Point Location { get; set; }
+    public System.Drawing.Size MinimumSize { get; set; }
+    public string Name { get; set; }
+    public int Opacity { get; set; }
+    public event OpenCAD2D.Windows.PaletteActivatedEventHandler PaletteActivated
+    public event OpenCAD2D.Windows.PaletteAddContextMenuEventHandler PaletteAddContextMenu
+    public PaletteSet(string name)
+    public PaletteSet(string name, System.Guid toolID)
+    public PaletteSet(string name, string cmd, System.Guid toolID)
+    public event OpenCAD2D.Windows.PaletteSetDestroyEventHandler PaletteSetDestroy
+    public event OpenCAD2D.Windows.PaletteEnterSizeMoveEventHandler PaletteSetEnterSizeMove
+    public event OpenCAD2D.Windows.PaletteSetMoveEventHandler PaletteSetHostMoved
+    public event OpenCAD2D.Windows.PaletteSetMoveEventHandler PaletteSetMoved
+    public event OpenCAD2D.Windows.PaletteSetTitleBarLocationChangeEventHandler PaletteSetTitleBarLocationChange
+    public System.Windows.Size PaletteSize { get; }
+    public void RecalculateDockSiteLayout()
+    public void Remove(int index)
+    public bool RolledUp { get; set; }
+    public event OpenCAD2D.Windows.PalettePersistEventHandler Save
+    public event OpenCAD2D.Windows.PalettePersistEventHandler Saving
+    public System.Drawing.Size Size { get; set; }
+    public event OpenCAD2D.Windows.PaletteSetSizeEventHandler SizeChanged
+    public event OpenCAD2D.Windows.PaletteSetStateEventHandler StateChanged
+    public OpenCAD2D.Windows.PaletteSetStyles Style { get; set; }
+    public virtual string Text { get; set; }
+    public OpenCAD2D.Windows.PaletteSetTitleBarLocation TitleBarLocation { get; set; }
+    public virtual bool Visible { get; set; }
+    public virtual OpenCAD2D.Windows.Window.State WindowState { get; set; }
+public delegate OpenCAD2D.Windows.PaletteSetDestroyEventHandler
+    void Invoke(object sender, System.EventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteSetFocusedEventArgs : System.EventArgs
+    public PaletteSetFocusedEventArgs()
+public delegate OpenCAD2D.Windows.PaletteSetFocusedEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteSetFocusedEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteSetHelpEventArgs : System.EventArgs
+    public PaletteSetHelpEventArgs()
+public delegate OpenCAD2D.Windows.PaletteSetHelpEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteSetHelpEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteSetMoveEventArgs : System.EventArgs
+    public PaletteSetMoveEventArgs(int x, int y)
+    public int X { get; }
+    public int y { get; }
+public delegate OpenCAD2D.Windows.PaletteSetMoveEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteSetMoveEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteSetSizeEventArgs : System.EventArgs
+    public double DeviceIndependentHeight { get; }
+    public double DeviceIndependentWidth { get; }
+    public int Height { get; }
+    public PaletteSetSizeEventArgs(int cx, int cy, double dx, double dy)
+    public int Width { get; }
+public delegate OpenCAD2D.Windows.PaletteSetSizeEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteSetSizeEventArgs e)
+public sealed class OpenCAD2D.Windows.PaletteSetStateEventArgs : System.EventArgs
+    public OpenCAD2D.Windows.StateEventIndex NewState { get; }
+    public PaletteSetStateEventArgs(OpenCAD2D.Windows.StateEventIndex state)
+public delegate OpenCAD2D.Windows.PaletteSetStateEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.PaletteSetStateEventArgs e)
 [Flags]
 public enum OpenCAD2D.Windows.PaletteSetStyles : int
     ShowAutoHideButton = 2
@@ -130,6 +247,8 @@ public enum OpenCAD2D.Windows.PaletteSetStyles : int
 public enum OpenCAD2D.Windows.PaletteSetTitleBarLocation : int
     Left = 0
     Right = 1
+public delegate OpenCAD2D.Windows.PaletteSetTitleBarLocationChangeEventHandler
+    void Invoke(object sender, System.EventArgs e)
 public sealed class OpenCAD2D.Windows.Pane : OpenCAD2D.Windows.StatusBarItem, System.IDisposable
     public int MaximumWidth { get; set; }
     public int MinimumWidth { get; set; }
