@@ -72,6 +72,7 @@ namespace OpenCAD2D.Wpf
         internal static void Prepare(RibbonPanel panel, ToolRibbonPanelViewModel view, FrameworkElement at)
         {
             Bind(panel, RibbonPanel.TitleProperty, view, nameof(ToolRibbonPanelViewModel.Title));
+            Bind(panel, RibbonStrip.ContentRevisionProperty, view, nameof(ToolRibbonPanelViewModel.Revision));
             Bind(panel, IsEnabledProperty, view, nameof(ToolRibbonPanelViewModel.IsEnabled));
             Bind(panel, RibbonPanel.IconProperty, view, nameof(ToolRibbonPanelViewModel.IconGeometry));
             Bind(panel, RibbonPanel.IconImageProperty, view, nameof(ToolRibbonPanelViewModel.IconImage));

@@ -57,6 +57,10 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether a library's reader made it: a later tool's command of the name replaces it.</summary>
         internal bool IsTool { get; set; }
 
+        // Whether what the command asks is asked by code that is not the app's: a plugin's or a tool's command, a routine of
+        // AutoLISP that waits, a program's pick. Dynamic input shows the length and the angle at its points from a base point.
+        internal bool AsksForCode { get; set; }
+
         /// <summary>
         /// Gets or sets, for a command that only stands for one not loaded yet, what loads it when it is started; the command
         /// of the name is then looked up again.

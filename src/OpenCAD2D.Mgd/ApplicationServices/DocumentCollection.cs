@@ -232,7 +232,10 @@ namespace OpenCAD2D.ApplicationServices
             var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var command = new CadCommand("EXECUTEINCOMMANDCONTEXT", context =>
                 CadCodeRun.Body(context, () => ToolRun.Run(() => Start(session, callback, data, done)))
-            );
+            )
+            {
+                AsksForCode = true,
+            };
             session.Start(command);
             return new ExecutionResult(done.Task);
         }

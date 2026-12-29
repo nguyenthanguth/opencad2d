@@ -60,14 +60,31 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Takes every temporary vector off the screen, as REDRAW, REGEN and <c>(redraw)</c> do.</summary>
+        private readonly HashSet<string> _highlighted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Gets the handles of the objects a tool highlighted, which the window draws over the picture; in no order.</summary>
+        internal IReadOnlyCollection<string> Highlighted => _highlighted;
+
+        /// <summary>Highlights an object on the screen, or takes its highlight away, as a tool asks.</summary>
+        /// <param name="handle">The handle of the object.</param>
+        /// <param name="on">Whether it is highlighted.</param>
+        internal void Highlight(string handle, bool on)
+        {
+            if (on ? _highlighted.Add(handle) : _highlighted.Remove(handle))
+            {
+                TemporaryGraphicsChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>Takes every temporary vector and highlight off the screen, as REDRAW, REGEN and <c>(redraw)</c> do.</summary>
         internal void ClearTemporaryGraphics()
         {
-            if (_temporaryVectors.Count == 0)
+            if (_temporaryVectors.Count == 0 && _highlighted.Count == 0)
             {
                 return;
             }
 
+            _highlighted.Clear();
             _temporaryVectors.Clear();
             TemporaryGraphicsChanged?.Invoke(this, EventArgs.Empty);
         }

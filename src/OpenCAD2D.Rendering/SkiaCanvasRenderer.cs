@@ -608,7 +608,7 @@ namespace OpenCAD2D.Wpf
             DisplayList2 display =
                 settings.EffectivePlotTransparency || plotOrderDiffers
                     ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels, Stop)
-                    : document.GetDisplayUnder(space, Stop);
+                    : document.GetShownDisplayUnder(space, Stop);
             canvas.Save();
 
             try
@@ -936,8 +936,8 @@ namespace OpenCAD2D.Wpf
 
             if (fadedViewports != null)
             {
-                spaceList = document.GetDisplay(space);
-                PickIndex spaceIndex = document.GetPickIndex(space);
+                spaceList = document.GetShownDisplay(space);
+                PickIndex spaceIndex = document.GetShownIndex(space);
                 viewportPads = new float[fadedViewports.Count];
 
                 for (int i = 0; i < fadedViewports.Count; i++)
@@ -1202,8 +1202,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DisplayList2 spaceList = document.GetDisplay(layout);
-            PickIndex index = document.GetPickIndex(layout);
+            DisplayList2 spaceList = document.GetShownDisplay(layout);
+            PickIndex index = document.GetShownIndex(layout);
             DisplayViewport2 vp = null;
 
             if (!string.IsNullOrEmpty(through.Handle))
@@ -1869,10 +1869,10 @@ namespace OpenCAD2D.Wpf
             out List<int> after
         )
         {
-            spaceList = document.GetDisplay(space);
+            spaceList = document.GetShownDisplay(space);
             before = new List<int>();
             after = new List<int>();
-            PickIndex index = document.GetPickIndex(space);
+            PickIndex index = document.GetShownIndex(space);
             var vpBoxes = new DisplayBox[fadedViewports.Count];
             DisplayBox unionBox = DisplayBox.Empty;
             var vpHandles = new List<string>(fadedViewports.Count);
@@ -2207,7 +2207,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
 
             if (list == null || !list.AnnotativeSeen)
             {
@@ -2352,7 +2352,7 @@ namespace OpenCAD2D.Wpf
                 return new List<DisplayItem2>();
             }
 
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
             IReadOnlyList<DisplayItem2> all = list.Items;
             int total = all.Count;
 
@@ -2365,7 +2365,7 @@ namespace OpenCAD2D.Wpf
             // allocating per-handle arrays or sorting every index.
             if (PickIndex.LookUpByHandle(handles.Count, total))
             {
-                List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
+                List<int> places = document.GetShownIndex(space).IndicesOfHandles(handles);
                 var small = new List<DisplayItem2>(places.Count);
 
                 for (int k = 0; k < places.Count; k++)
@@ -2388,7 +2388,7 @@ namespace OpenCAD2D.Wpf
                 && bounds.Width > 0.0
                 && bounds.Height > 0.0
                 && visible.Width * visible.Height * 16.0 < bounds.Width * bounds.Height;
-            IReadOnlyList<int> shown = zoomedIn ? document.GetPickIndex(space).IndicesIn(visible) : null;
+            IReadOnlyList<int> shown = zoomedIn ? document.GetShownIndex(space).IndicesIn(visible) : null;
             var items = new List<DisplayItem2>(
                 shown != null ? shown.Count
                 : visible.Contains(bounds) ? Math.Min(total, handles.Count)
@@ -3012,7 +3012,7 @@ namespace OpenCAD2D.Wpf
                 document.ForgetPreviewDisplay();
             }
 
-            DisplayList2 list = ownList ? document.GetPreviewDisplay(space) : document.GetDisplay(space);
+            DisplayList2 list = ownList ? document.GetPreviewDisplay(space) : document.GetShownDisplay(space);
             Affine2 m = view.DrawingToScreen;
 
             if (!space.IsModel && options.IdOf == null)
@@ -3617,7 +3617,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                index = document.GetPickIndex(space);
+                index = document.GetShownIndex(space);
             }
 
             return ReferenceEquals(index.List, list) ? index : null;
@@ -6468,10 +6468,16 @@ namespace OpenCAD2D.Wpf
             // The typeface matched is not disposed: SkiaSharp may hand back the one the canvas keeps for that family.
             return !string.IsNullOrWhiteSpace(family)
                 && (
-                    SKFontManager.Default.MatchFamily(family.Trim()) != null
+                    Match(family.Trim()) != null
                     || FromFamilyFiles.TryGetValue(DrawnFace(family.Trim(), "Arial", false, false), out _)
                 );
         }
+
+        // The font manager's typeface of a family, none for one the tests hide.
+        private static SKTypeface Match(string family, SKFontStyle style = null) =>
+            CadTrueTypeFonts.Unlisted?.Invoke(family) == true ? null
+            : style == null ? SKFontManager.Default.MatchFamily(family)
+            : SKFontManager.Default.MatchFamily(family, style);
 
         /// <summary>
         /// Gets the family the font manager gives a name, as it names it: <c>Malgun Gothic</c> for the localized <c>맑은 고딕</c>;
@@ -6482,9 +6488,7 @@ namespace OpenCAD2D.Wpf
         internal static string MatchedFamily(string family)
         {
             // The typeface matched is not disposed, for the reason HasFamily gives.
-            return string.IsNullOrWhiteSpace(family)
-                ? null
-                : SKFontManager.Default.MatchFamily(family.Trim())?.FamilyName;
+            return string.IsNullOrWhiteSpace(family) ? null : Match(family.Trim())?.FamilyName;
         }
 
         /// <summary>
@@ -6740,9 +6744,7 @@ namespace OpenCAD2D.Wpf
             );
 
             SKTypeface FallbackFace() =>
-                SKFontManager.Default.MatchFamily(fallbackFamily, style)
-                ?? SKTypeface.FromFamilyName(fallbackFamily)
-                ?? SKTypeface.Default;
+                Match(fallbackFamily, style) ?? SKTypeface.FromFamilyName(fallbackFamily) ?? SKTypeface.Default;
 
             string trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
             string extension = CadTrueTypeFonts.SafeExtension(trimmed);
@@ -6763,7 +6765,7 @@ namespace OpenCAD2D.Wpf
                     // that asks for no bold, is drawn as it is, not as its family's regular face.
                     if ((bold && !fromFile.IsBold) || (italic && !fromFile.IsItalic))
                     {
-                        SKTypeface styled = SKFontManager.Default.MatchFamily(fromFile.FamilyName, style);
+                        SKTypeface styled = Match(fromFile.FamilyName, style);
 
                         if (styled != null)
                         {
@@ -6776,13 +6778,11 @@ namespace OpenCAD2D.Wpf
                 }
 
                 string stem = CadTrueTypeFonts.SafeFileNameWithoutExtension(trimmed);
-                SKTypeface matched = string.IsNullOrEmpty(stem) ? null : SKFontManager.Default.MatchFamily(stem, style);
+                SKTypeface matched = string.IsNullOrEmpty(stem) ? null : Match(stem, style);
                 return matched ?? FallbackFace();
             }
 
-            return SKFontManager.Default.MatchFamily(trimmed, style)
-                ?? FaceOfFamilyFile(trimmed, bold, italic, style)
-                ?? FallbackFace();
+            return Match(trimmed, style) ?? FaceOfFamilyFile(trimmed, bold, italic, style) ?? FallbackFace();
         }
 
         /// <summary>
@@ -6802,7 +6802,7 @@ namespace OpenCAD2D.Wpf
 
             if ((bold && !face.IsBold) || (italic && !face.IsItalic))
             {
-                SKTypeface styled = SKFontManager.Default.MatchFamily(face.FamilyName, style);
+                SKTypeface styled = Match(face.FamilyName, style);
 
                 if (styled != null)
                 {
@@ -6845,7 +6845,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
-                face = SKFontManager.Default.MatchFamily(
+                face = Match(
                     regular.FamilyName,
                     new SKFontStyle(
                         bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace OpenCAD2D.Wpf
 {
@@ -39,6 +40,38 @@ namespace OpenCAD2D.Wpf
             typeof(RibbonStrip),
             new FrameworkPropertyMetadata(null, (d, e) => ((RibbonStrip)d).Take((IEnumerable)e.NewValue))
         );
+
+        /// <summary>
+        /// Identifies the attached <c>RibbonStrip.ContentRevision</c> property: a panel whose content changed, told by a new
+        /// number, is measured again in every size, folded or not.
+        /// </summary>
+        public static readonly DependencyProperty ContentRevisionProperty = DependencyProperty.RegisterAttached(
+            "ContentRevision",
+            typeof(int),
+            typeof(RibbonStrip),
+            new PropertyMetadata(0, OnContentRevisionChanged)
+        );
+
+        /// <summary>Gets the revision of a panel's content.</summary>
+        /// <param name="panel">The panel.</param>
+        /// <returns>The number.</returns>
+        public static int GetContentRevision(DependencyObject panel) => (int)panel.GetValue(ContentRevisionProperty);
+
+        /// <summary>Sets the revision of a panel's content.</summary>
+        /// <param name="panel">The panel.</param>
+        /// <param name="value">The number.</param>
+        public static void SetContentRevision(DependencyObject panel, int value) =>
+            panel.SetValue(ContentRevisionProperty, value);
+
+        private static void OnContentRevisionChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (sender is RibbonPanel panel && VisualTreeHelper.GetParent(panel) is RibbonStrip strip)
+            {
+                strip._widths.Remove(panel);
+                panel.InvalidateMeasure();
+                strip.InvalidateMeasure();
+            }
+        }
 
         // The panels made for AddedPanels, in their order, after the strip's own; _made is looked up only.
         private readonly List<RibbonPanel> _added = new List<RibbonPanel>();

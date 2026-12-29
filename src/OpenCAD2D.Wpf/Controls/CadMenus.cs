@@ -24,6 +24,9 @@ namespace OpenCAD2D.Wpf
         [ThreadStatic]
         private static ResourceDictionary _theme;
 
+        // The dark theme the menus are drawn with, read once.
+        internal static ResourceDictionary Theme => _theme = _theme ?? LoadResourceDictionary("Themes/Dark.xaml");
+
         /// <summary>Loads a component XAML resource dictionary on the calling thread, registering the pack and application URI handlers first.</summary>
         internal static ResourceDictionary LoadResourceDictionary(string componentPath)
         {
@@ -46,8 +49,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(items));
             }
 
-            _theme = _theme ?? LoadResourceDictionary("Themes/Dark.xaml");
-            var menu = new ContextMenu { Style = (Style)_theme["GhContextMenu"] };
+            var menu = new ContextMenu { Style = (Style)Theme["GhContextMenu"] };
             Fill(menu, items);
             return menu;
         }

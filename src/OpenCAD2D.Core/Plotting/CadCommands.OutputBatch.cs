@@ -42,11 +42,15 @@ namespace OpenCAD2D
         /// Gives a plot the session's plot stamp, as a copy, where it is on, and the SHX text of PDFSHX 1, so that the PDF
         /// writer reads them from the settings.
         /// </summary>
-        private static void WithOutputOptions(CadCommandContext c, CadPlotSettings settings)
+        private static void WithOutputOptions(CadCommandContext c, CadPlotSettings settings) =>
+            WithOutputOptions(c.Session, settings);
+
+        /// <summary>As the commands give them, for a plot a tool makes in a session.</summary>
+        internal static void WithOutputOptions(CadCommandSession session, CadPlotSettings settings)
         {
-            settings.PlotStamp = c.Session.PlotStamp.On ? c.Session.PlotStamp.Clone() : null;
-            settings.PdfShx = Kept(c.Session, "pdfshx", 0.0) != 0.0;
-            settings.PlotTransparencyOverride = (int)Kept(c.Session, PlotTransparencyOverrideKey, 1.0);
+            settings.PlotStamp = session.PlotStamp.On ? session.PlotStamp.Clone() : null;
+            settings.PdfShx = Kept(session, "pdfshx", 0.0) != 0.0;
+            settings.PlotTransparencyOverride = (int)Kept(session, PlotTransparencyOverrideKey, 1.0);
         }
 
         /// <summary>

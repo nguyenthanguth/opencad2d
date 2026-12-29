@@ -314,6 +314,59 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Contains("said B", Tool.Type(session, "M19B"));
         }
 
+        private const string Draws =
+            "using OpenCAD2D.DatabaseServices; using OpenCAD2D.Geometry; using OpenCAD2D.GraphicsInterface; "
+            + "using OpenCAD2D.Runtime; using Application = OpenCAD2D.ApplicationServices.Core.Application;\n"
+            + "public class Over : DrawableOverrule { public override bool WorldDraw(Drawable d, WorldDraw w) "
+            + "{ w.Geometry.WorldLine(Point3d.Origin, new Point3d(1, 1, 0)); return base.WorldDraw(d, w); } }\n"
+            + "public class Mark : Drawable { public Mark() : base(System.IntPtr.Zero, false) { } "
+            + "protected override int SubSetAttributes(DrawableTraits t) => 0; "
+            + "protected override bool SubWorldDraw(WorldDraw w) { w.Geometry.WorldLine(Point3d.Origin, new Point3d(2, 2, 0)); return false; } "
+            + "protected override void SubViewportDraw(ViewportDraw v) { } "
+            + "protected override int SubViewportDrawLogicalFlags(ViewportDraw v) => 0; }\n"
+            + "public class Tool_Draws { [CommandMethod(\"M23D\")] public void Run() { "
+            + "var one = new Over(); Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), one, false); one.SetCustomFilter(); "
+            + "var none = new IntegerCollection(); "
+            + "TransientManager.CurrentTransientManager.AddTransient(new Mark(), TransientDrawingMode.Main, 0, none); "
+            + "TransientManager.CurrentTransientManager.AddTransient(new Line(Point3d.Origin, new Point3d(5, 0, 0)), TransientDrawingMode.Highlight, 0, none); "
+            + "} }\n";
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference LoadDrawUnload(CadPluginManager manager, CadCommandSession session, string dll)
+        {
+            var assembly = new WeakReference(manager.Load(dll).Plugin.Assemblies[0]);
+            Tool.Type(session, "M23D");
+            CadDocument document = session.Document;
+            Assert.Equal(2, document.GetShownDisplay(document.ModelSpace).Items.Count);
+            Assert.Equal(2, CadTransients.Shown(document).Count);
+            Assert.True(manager.Unload(Path.GetFileNameWithoutExtension(dll)).Succeeded);
+            Assert.Single(document.GetShownDisplay(document.ModelSpace).Items);
+            Assert.Null(CadTransients.Shown(document));
+            return assembly;
+        }
+
+        [Fact]
+        public void AToolThatDraws_IsTakenOffTheDrawingWhenUnloaded_AndGivesItsMemoryBack_TenTimes()
+        {
+            string dll = _tools.Dll("M23Draws", Draws);
+            using CadPluginManager manager = _tools.Manager();
+            CadCommandSession session = BuiltTool.Session(manager);
+            Tool.Type(session, "LINE", "0,0", "10,0", "");
+
+            for (int load = 0; load < 10; load++)
+            {
+                WeakReference assembly = LoadDrawUnload(manager, session, dll);
+
+                for (int i = 0; assembly.IsAlive && i < 20; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                Assert.False(assembly.IsAlive, "load " + load);
+            }
+        }
+
         [Fact]
         public void WhatAssemblyLoadFromLoaded_IsSaidToStayWhenUnloaded()
         {

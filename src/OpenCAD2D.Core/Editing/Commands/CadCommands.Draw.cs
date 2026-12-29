@@ -3595,7 +3595,7 @@ namespace OpenCAD2D
             double viewWidth = view.Width > 0.0 ? view.Width : viewHeight;
             DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
             DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, viewWidth, viewHeight);
-            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight) });
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight, view) });
         }
 
         private static DisplayBox MapNormalized(DisplayBox area, DisplayBox normalized) =>
