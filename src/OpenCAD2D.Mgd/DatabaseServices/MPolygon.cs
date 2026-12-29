@@ -104,7 +104,10 @@ namespace OpenCAD2D.DatabaseServices
             Add(_rings.Count, ring, excludeCrossing, tolerance);
         }
 
-        /// <summary>Adds a closed polyline's loop.</summary>
+        /// <summary>
+        /// Adds a closed polyline's loop. A corner nearer to the one before than the tolerance is one with it, as in AutoCAD
+        /// 2021: a box whose corner (10, 0) is written twice has four corners.
+        /// </summary>
         /// <param name="polyline">The polyline, closed.</param>
         /// <param name="excludeCrossing">Whether a loop that crosses another is refused.</param>
         /// <param name="tolerance">How near is touching.</param>
@@ -122,7 +125,7 @@ namespace OpenCAD2D.DatabaseServices
                 .Range(0, polyline.NumberOfVertices)
                 .Select(i => (polyline.GetPoint2dAt(i), polyline.GetBulgeAt(i)))
                 .ToList();
-            Add(_rings.Count, PolygonRing.Closing(vertices), excludeCrossing, tolerance);
+            Add(_rings.Count, PolygonRing.Closing(vertices, Near(tolerance)), excludeCrossing, tolerance);
         }
 
         /// <summary>Adds the loop of a closed 2D polyline.</summary>
@@ -142,7 +145,7 @@ namespace OpenCAD2D.DatabaseServices
                 .Cast<DxfVertex2d>()
                 .Select(v => (new Point2d(v.Position.X, v.Position.Y), v.Bulge))
                 .ToList();
-            Add(_rings.Count, PolygonRing.Closing(vertices), excludeCrossing, tolerance);
+            Add(_rings.Count, PolygonRing.Closing(vertices, Near(tolerance)), excludeCrossing, tolerance);
         }
 
         /// <summary>Adds a loop.</summary>
@@ -325,19 +328,23 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Gets the innermost loop that holds a point, its edge counted in; nothing for a point outside all. The height of the
-        /// point is not looked at.
+        /// Gets the innermost loop that holds a point, its edge counted in where the tolerance is above 0; nothing for a point
+        /// outside all. The height of the point is not looked at.
         /// </summary>
         /// <param name="worldPoint">The point.</param>
         /// <param name="tolerance">How near an edge is on it.</param>
         /// <returns>The indices of the loops.</returns>
         public virtual IntegerCollection IsPointInsideMPolygon(Point3d worldPoint, double tolerance)
         {
-            var point = new GeoPoint2(worldPoint.X, worldPoint.Y);
+            GeoPoint2 point = InPlane(worldPoint);
             Tolerance near = Near(tolerance);
             List<int> holding = Enumerable
                 .Range(0, _rings.Count)
-                .Where(i => _rings[i].Shape is { } shape && shape.Locate(point, near) != PointLocation.OutSide)
+                .Where(i =>
+                    _rings[i].Shape is { } shape
+                    && shape.Locate(point, near) is var at
+                    && (at == PointLocation.Inside || (at == PointLocation.OnSide && tolerance > 0.0))
+                )
                 .ToList();
             var result = new IntegerCollection();
 
@@ -356,14 +363,15 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>True where it is.</returns>
         public virtual bool IsPointOnLoopBoundary(Point3d worldPoint, int loopIndex, double tolerance) =>
             _rings[Check(loopIndex)].Shape is { } shape
-            && shape.Locate(new GeoPoint2(worldPoint.X, worldPoint.Y), Near(tolerance)) == PointLocation.OnSide;
+            && tolerance > 0.0
+            && shape.Locate(InPlane(worldPoint), Near(tolerance)) == PointLocation.OnSide;
 
         /// <summary>Gets the loop whose edge is nearest a point.</summary>
         /// <param name="worldPoint">The point.</param>
         /// <returns>Its index, -1 where there is no loop.</returns>
         public virtual int GetClosestLoopTo(Point3d worldPoint)
         {
-            var point = new GeoPoint2(worldPoint.X, worldPoint.Y);
+            GeoPoint2 point = InPlane(worldPoint);
             int best = -1;
             double least = double.MaxValue;
 
@@ -604,47 +612,69 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Moved(Matrix3d by) => Transformed(by);
 
-        // A transformation of the plane moves the loops; a mirrored one turns their arcs the other way.
+        // The point of the loops' plane under a world point, straight along the normal.
+        private GeoPoint2 InPlane(Point3d world)
+        {
+            Point3d flat = world.TransformBy(Matrix3d.WorldToPlane(_normal));
+            return new GeoPoint2(flat.X, flat.Y);
+        }
+
+        // The loops are in the coordinates of their plane, which moves with them. A reflection of the plane in itself runs
+        // the loops the other way round, their arcs as they were: AutoCAD 2021 gives this.
         private protected override void Transformed(Matrix3d by)
         {
-            double sign = Math.Sign(by.GetDeterminant());
+            Vector3d normal = _normal.TransformBy(by).GetNormal();
+            Matrix3d map = Matrix3d.WorldToPlane(normal) * by * Matrix3d.PlaneToWorld(_normal);
+            Point3d origin = new Point3d(0, 0, _elevation).TransformBy(map);
+            Vector3d x = Vector3d.XAxis.TransformBy(map);
+            Vector3d y = Vector3d.YAxis.TransformBy(map);
+            bool reflected = x.X * y.Y - x.Y * y.X < 0.0;
+
+            Point2d At(Point2d p)
+            {
+                Point3d moved = new Point3d(p.X, p.Y, _elevation).TransformBy(map);
+                return new Point2d(moved.X, moved.Y);
+            }
 
             foreach (PolygonRing ring in _rings)
             {
-                ring.Move(
-                    p =>
-                    {
-                        Point3d moved = new Point3d(p.X, p.Y, _elevation).TransformBy(by);
-                        return new Point2d(moved.X, moved.Y);
-                    },
-                    sign
-                );
+                ring.Move(At, reflected);
             }
-
-            _elevation = new Point3d(0, 0, _elevation).TransformBy(by).Z;
 
             if (_offset.Length > 0.0)
             {
-                Point3d moved = new Point3d(_offset.X, _offset.Y, 0).TransformBy(by);
-                _offset = new Vector2d(moved.X, moved.Y);
+                _offset = At(new Point2d(_offset.X, _offset.Y)).GetAsVector();
             }
+
+            _elevation = origin.Z;
+            _normal = normal;
         }
 
         private protected override DBObject Copied(DBObject copy)
         {
             // The library copies the pattern alone; the loops are the wrapper's own.
-            var polygon = new MPolygon
-            {
-                _elevation = _elevation,
-                _normal = _normal,
-                _offset = _offset,
-                _crossed = _crossed,
-                _patternColor = _patternColor,
-                _patterned = _patterned,
-            };
-            polygon._rings.AddRange(_rings.Select(r => r.Copy()));
+            var polygon = new MPolygon();
+            polygon.Took(this);
             polygon.Remake((DxfHatch)copy.Dxf);
             return polygon;
+        }
+
+        private protected override void Took(DBObject source)
+        {
+            if (source is not MPolygon other)
+            {
+                return;
+            }
+
+            _elevation = other._elevation;
+            _normal = other._normal;
+            _offset = other._offset;
+            _crossed = other._crossed;
+            _patternColor = other._patternColor;
+            _patterned = other._patterned;
+            List<PolygonRing> rings = other._rings.Select(r => r.Copy()).ToList();
+            _rings.Clear();
+            _rings.AddRange(rings);
         }
 
         private static Tolerance Near(double tolerance) =>
@@ -739,14 +769,37 @@ namespace OpenCAD2D.DatabaseServices
 
         internal int EdgeCount => Vertices.Count - 1;
 
-        internal static PolygonRing Closing(List<(Point2d Point, double Bulge)> vertices)
+        internal static PolygonRing Closing(List<(Point2d Point, double Bulge)> vertices, Tolerance near)
         {
-            if (vertices.Count > 0 && !vertices[0].Point.IsEqualTo(vertices[^1].Point))
+            // A segment shorter than the tolerance is no segment; one of more than half a turn is long however near its ends.
+            bool Short((Point2d Point, double Bulge) from, Point2d to) =>
+                Math.Abs(from.Bulge) <= 1.0 && from.Point.ToGeo().DistanceTo(to.ToGeo()) <= near.EqualPoint;
+
+            var kept = new List<(Point2d Point, double Bulge)>();
+
+            foreach ((Point2d Point, double Bulge) vertex in vertices)
             {
-                vertices.Add(vertices[0]);
+                if (kept.Count > 0 && Short(kept[^1], vertex.Point))
+                {
+                    kept[^1] = (kept[^1].Point, vertex.Bulge);
+                }
+                else
+                {
+                    kept.Add(vertex);
+                }
             }
 
-            return new PolygonRing(vertices);
+            while (kept.Count > 1 && Short(kept[^1], kept[0].Point))
+            {
+                kept.RemoveAt(kept.Count - 1);
+            }
+
+            if (kept.Count > 0)
+            {
+                kept.Add(kept[0]);
+            }
+
+            return new PolygonRing(kept);
         }
 
         internal static PolygonRing Of(MPolygonLoop loop) =>
@@ -812,6 +865,12 @@ namespace OpenCAD2D.DatabaseServices
         {
             var found = new List<GeoPoint2>();
             int count = EdgeCount;
+            var edges = new (GeoEdge2 Edge, GeoPoint2 Middle, double Reach)[Math.Max(0, count)];
+
+            for (int i = 0; i < count; i++)
+            {
+                edges[i] = Bounded(Edge(i));
+            }
 
             for (int i = 0; i < count; i++)
             {
@@ -823,16 +882,49 @@ namespace OpenCAD2D.DatabaseServices
                         continue;
                     }
 
-                    found.AddRange(Edge(i).GetIntersections(Edge(j), near));
+                    // Edges whose circles stand apart cannot meet: a loop of 5,000 corners is otherwise most of a second.
+                    double apart = edges[i].Reach + edges[j].Reach + near.EqualPoint;
+
+                    if (
+                        Math.Abs(edges[i].Middle.X - edges[j].Middle.X) <= apart
+                        && Math.Abs(edges[i].Middle.Y - edges[j].Middle.Y) <= apart
+                    )
+                    {
+                        found.AddRange(edges[i].Edge.GetIntersections(edges[j].Edge, near));
+                    }
                 }
             }
 
             return found;
         }
 
-        internal void Move(Func<Point2d, Point2d> at, double sign)
+        // The edge with a circle that holds all of it: on the chord up to half a turn, twice the arc's radius beyond.
+        private static (GeoEdge2 Edge, GeoPoint2 Middle, double Reach) Bounded(GeoEdge2 edge)
         {
-            Vertices = Vertices.Select(v => (at(v.Point), v.Bulge * sign)).ToList();
+            GeoPoint2 start = edge.StartPoint;
+            GeoPoint2 end = edge.EndPoint;
+            var middle = new GeoPoint2((start.X + end.X) / 2.0, (start.Y + end.Y) / 2.0);
+            double chord = start.DistanceTo(end);
+            double bulge = Math.Abs(edge.Bulge);
+            double reach = bulge <= 1.0 ? chord / 2.0 : chord * (1.0 + bulge * bulge) / (2.0 * bulge);
+            return (edge, middle, reach);
+        }
+
+        internal void Move(Func<Point2d, Point2d> at, bool reversed)
+        {
+            var moved = Vertices.Select(v => (Point: at(v.Point), v.Bulge)).ToList();
+
+            if (reversed)
+            {
+                // Read backwards, each vertex takes the bulge of the segment that now starts at it.
+                int count = moved.Count;
+                moved = Enumerable
+                    .Range(0, count)
+                    .Select(i => (moved[count - 1 - i].Point, i < count - 1 ? moved[count - 2 - i].Bulge : 0.0))
+                    .ToList();
+            }
+
+            Vertices = moved;
             _shaped = false;
         }
 

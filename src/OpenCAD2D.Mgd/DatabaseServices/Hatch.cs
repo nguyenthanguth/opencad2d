@@ -48,7 +48,7 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Makes a hatch of no loops and no pattern, in no drawing.</summary>
         public Hatch()
-            : base(new DxfHatch()) { }
+            : base(new DxfHatch()) => _blank = true;
 
         internal Hatch(Database database, ulong handle)
             : base(database, handle) { }
@@ -65,9 +65,20 @@ namespace OpenCAD2D.DatabaseServices
             Unnamed || Own.IsGradient ? HatchPatternType.UserDefined : (HatchPatternType)Own.PatternType;
 
         // A new hatch of the library is a solid fill; AutoCAD 2021's names no pattern until it is given one.
-        private bool Unnamed => Home == null && !_patterned && Own.IsSolidFill && !Own.IsGradient;
+        private bool Unnamed => Home == null && _blank && Own.IsSolidFill && !Own.IsGradient;
 
-        private bool _patterned;
+        // True of a hatch made here and given no pattern yet; one of a drawing, or copied from a named one, is not.
+        private bool _blank;
+
+        private protected override DBObject Copied(DBObject copy)
+        {
+            if (copy is Hatch hatch)
+            {
+                hatch._blank = Unnamed;
+            }
+
+            return copy;
+        }
 
         private bool Lineless => Own.IsSolidFill;
 
@@ -352,7 +363,7 @@ namespace OpenCAD2D.DatabaseServices
                     );
                 }
             });
-            _patterned = true;
+            _blank = false;
         }
 
         /// <summary>Gets the box of the loops.</summary>

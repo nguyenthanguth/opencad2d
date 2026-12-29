@@ -810,7 +810,9 @@ namespace OpenCAD2D.DatabaseServices
             edit?.Unerased(home, back);
         }
 
-        internal void Append(DxfBlockTableRecord block, Entity entity)
+        // What a drawing cannot take is refused, and what was made for another drawing is made for this one: before an
+        // entity of no drawing is appended, or takes another's place.
+        internal void Admit(DBObject entity)
         {
             if (entity is Region { IsNull: true })
             {
@@ -825,6 +827,11 @@ namespace OpenCAD2D.DatabaseServices
             (entity as RasterImage)?.RequirePicture();
             (entity as PdfReference)?.RequireSheet();
             (entity as Region)?.MadeFor(Drawing);
+        }
+
+        internal void Append(DxfBlockTableRecord block, Entity entity)
+        {
+            Admit(entity);
             entity.TakeDefaults(this);
             var made = (DxfEntity)entity.Dxf;
             CadDocument.CadOpenEdit edit = Edit;

@@ -178,6 +178,12 @@ namespace OpenCAD2D.DatabaseServices
             }
             else if (!ReferenceEquals(answer, mine))
             {
+                // One a boolean left with nothing is used again, as AutoCAD 2021's empty region is: it was erased here.
+                if (Home != null && Kept.Empty && IsErased)
+                {
+                    Erase(false);
+                }
+
                 Change<DxfUnknownEntity>(e => e.SetRegionShape(answer));
                 Kept.Empty = false;
             }

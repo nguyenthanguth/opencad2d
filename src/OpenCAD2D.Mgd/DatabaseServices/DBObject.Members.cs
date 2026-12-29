@@ -239,10 +239,15 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
+            Home?.Admit(other);
             DxfEntity copy = null;
-            Refusals.Run(() => copy = entity.Clone());
+            Refusals.Run(() => copy = ((DxfEntity)other.Dxf).Clone());
             Replace(copy, false, true);
+            Took(other);
         }
+
+        // What a kind of object keeps beside its data is taken with another's.
+        private protected virtual void Took(DBObject source) { }
 
         /// <summary>
         /// Gives the object's place in the drawing, its id with it, to an object in no drawing; this one is in none from then
@@ -268,6 +273,7 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidContext);
             }
 
+            Home.Admit(newPointer);
             DxfDBObject old = Dxf;
             Database home = Home;
             ulong handle = Number;

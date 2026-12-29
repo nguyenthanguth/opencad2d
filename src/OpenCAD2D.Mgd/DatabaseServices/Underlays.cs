@@ -158,6 +158,17 @@ namespace OpenCAD2D.DatabaseServices
 
         private ObjectId _definition;
 
+        // A copy is in no drawing, where the definition is known by the id alone.
+        private protected override DBObject Copied(DBObject copy)
+        {
+            if (copy is UnderlayReference underlay)
+            {
+                underlay._definition = DefinitionId;
+            }
+
+            return copy;
+        }
+
         /// <summary>Gets or sets the definition; null while there is none.</summary>
         public ObjectId DefinitionId
         {
@@ -303,7 +314,13 @@ namespace OpenCAD2D.DatabaseServices
 
             if (corners.Count == 0)
             {
-                Change<DxfPdfUnderlay>(u => u.ClearClipBoundary());
+                // AutoCAD 2021 leaves what is inverted so; the library takes it away with the boundary.
+                Change<DxfPdfUnderlay>(u =>
+                {
+                    bool inverted = u.IsClipInverted;
+                    u.ClearClipBoundary();
+                    u.IsClipInverted = inverted;
+                });
             }
             else
             {

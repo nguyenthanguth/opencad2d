@@ -88,6 +88,17 @@ namespace OpenCAD2D.DatabaseServices
 
         private ObjectId _definition;
 
+        // A copy is in no drawing, where the definition is known by the id alone.
+        private protected override DBObject Copied(DBObject copy)
+        {
+            if (copy is RasterImage image && copy is not Wipeout)
+            {
+                image._definition = ImageDefId;
+            }
+
+            return copy;
+        }
+
         /// <summary>Has no plane to give, as AutoCAD 2021 gives none of an image.</summary>
         /// <returns>Nothing.</returns>
         /// <exception cref="Runtime.Exception">eNotApplicable.</exception>
@@ -309,7 +320,7 @@ namespace OpenCAD2D.DatabaseServices
             ArgumentNullException.ThrowIfNull(points);
             List<GeoPoint2> corners = points.Cast<Point2d>().Select(p => p.ToGeo()).ToList();
 
-            if (corners.Select(c => (c.X, c.Y)).Distinct().Count() < 3)
+            if (!Encloses(corners))
             {
                 throw new Exception(ErrorStatus.NullExtents);
             }
@@ -321,6 +332,25 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             Change<DxfWipeout>(w => w.SetFrom(corners, Wrapping.To(normal)));
+        }
+
+        // Whether some corner stands off the line from the first to the one farthest from it.
+        private static bool Encloses(List<GeoPoint2> corners)
+        {
+            double close = GeometryHelper.Tolerance.Default.EqualPoint;
+
+            if (corners.Count < 3)
+            {
+                return false;
+            }
+
+            GeoPoint2 first = corners[0];
+            GeoPoint2 far = corners.MaxBy(first.DistanceTo);
+            double length = first.DistanceTo(far);
+            return length > close
+                && corners.Exists(c =>
+                    Math.Abs((far.X - first.X) * (c.Y - first.Y) - (far.Y - first.Y) * (c.X - first.X)) / length > close
+                );
         }
     }
 
@@ -344,7 +374,8 @@ namespace OpenCAD2D.DatabaseServices
         private bool Has => Home != null || _given;
 
         /// <summary>
-        /// Gets or sets the path of the picture file. Setting it reads the picture's pixels and resolution.
+        /// Gets or sets the path of the picture file, kept as it is written. Setting it reads the picture's pixels and
+        /// resolution; ".\\pic.png" is looked for in the folder of the drawing, as AutoCAD 2021 does.
         /// </summary>
         /// <exception cref="Runtime.Exception">eFileAccessErr for a file that is no readable picture.</exception>
         public virtual string SourceFileName
@@ -356,7 +387,7 @@ namespace OpenCAD2D.DatabaseServices
 
                 if (
                     !CadImageFile.TryRead(
-                        value,
+                        Found(value),
                         out int width,
                         out int height,
                         out double millimetresX,
@@ -390,8 +421,18 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets the file the picture is read from: <see cref="SourceFileName"/> where it is there.</summary>
         public virtual string ActiveFileName
         {
-            get => File.Exists(SourceFileName) ? SourceFileName : string.Empty;
+            get => Found(SourceFileName) is var file && File.Exists(file) ? file : string.Empty;
             set => SourceFileName = value;
+        }
+
+        // A path that is not a full one is one from the folder of the drawing, where there is such a file.
+        private string Found(string path)
+        {
+            string folder = (Home ?? HostApplicationServices.WorkingDatabase)?.Filename;
+            string there = Path.IsPathRooted(path)
+                ? null
+                : CadDataSource.Resolve(path, string.IsNullOrEmpty(folder) ? null : Path.GetDirectoryName(folder));
+            return there != null && File.Exists(there) ? there : path;
         }
 
         /// <summary>Gets the pixels across and up.</summary>
@@ -431,7 +472,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             RequireWrite();
 
-            if (!File.Exists(SourceFileName))
+            if (!File.Exists(Found(SourceFileName)))
             {
                 throw new Exception(ErrorStatus.FileAccessErr);
             }

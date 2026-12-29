@@ -78,7 +78,7 @@
 | Name | How it differs, and why | Bundle |
 |---|---|---|
 | `DatabaseServices.MPolygonCrossingCollection.BUGG`, `DatabaseServices.MPolygonCrossingCollection.IsFixedSize`, `DatabaseServices.MPolygonCrossingCollection.IsReadOnly`, `DatabaseServices.MPolygonCrossingCollection.IsSynchronized` | not virtual: C# declares no virtual member in a sealed class | M12 |
-| `DatabaseServices.Region.BooleanOperation` | regions of two planes and a region with itself are refused and keep what they have, where AutoCAD 2021 leaves them empty; the other region of a boolean is erased from its drawing where AutoCAD keeps an empty REGION; curves meet within 1E-6 | M12 |
+| `DatabaseServices.Region.BooleanOperation` | regions of two planes and a region with itself are refused and keep what they have, where AutoCAD 2021 leaves them empty; the other region of a boolean is erased from its drawing where AutoCAD keeps an empty REGION: it reads IsErased true and is opened again only with openErased, and a later boolean on it brings it back; curves meet within 1E-6 | M12 |
 | `DatabaseServices.Region.NumChanges` | counts the booleans and transformations of this session: a copy and a clone start at 1 | M12 |
 | `DatabaseServices.Region.Region` | a region of nothing cannot be appended (eNotImplementedYet): the library writes no empty REGION | M12 |
 | `DatabaseServices.Region.CreateFromCurves` | the box of a region of a spline is that of its curve, where AutoCAD 2021 gives that of its control points | M12 |
@@ -90,7 +90,10 @@
 | `DatabaseServices.MPolygon` | answers questions of its loops and is not kept in a drawing: appending one is eNotImplementedYet, since GeometryHelper has no MPOLYGON | M12 |
 | `DatabaseServices.MPolygon.LoopCrossesMPolygon`, `DatabaseServices.MPolygonLoop.LoopCrossesItself` | the crossings listed are the points where edges meet, once each a loop | M12 |
 | `DatabaseServices.MPolygonLoop` | no default member of its own: the indexer is that of BulgeVertexCollection | M12 |
-| `DatabaseServices.RasterImage.DisplayOptions` | the flags the drawing keeps, where AutoCAD 2021 reads 1 for a new image | M12 |
+| `DatabaseServices.RasterImage.DisplayOptions` | the flags the drawing keeps, where AutoCAD 2021 reads 1 for a new image; setting them without Clip turns IsClipped off, where AutoCAD keeps it | M12 |
+| `DatabaseServices.RasterImageDef.Load`, `DatabaseServices.RasterImageDef.Unload` | a definition already in a drawing is left as it is, loaded or not: GeometryHelper writes the flag of a definition in no drawing alone | M12 |
+| `DatabaseServices.RasterImage.ImageDefId` | a piece of an explode that is in no drawing yet reads a null id | M12 |
+| `DatabaseServices.Hatch.LoopTypeAt` | the flags as they were given: AutoCAD 2021 works External and Outermost out again from the loops | M12 |
 | `DatabaseServices.RasterImageDef.CreateImageDictionary` | gives the dictionary there is, where AutoCAD 2021 puts an empty one in its place | M12 |
 | `DatabaseServices.PdfReference` | no extents, width or height: the size of a PDF page is not read; DWF and DGN underlays are not there | M12 |
 | `DatabaseServices.UnderlayReference.Name`, `DatabaseServices.UnderlayReference.NameOfSheet`, `DatabaseServices.UnderlayReference.Transform` | read only: the library renames no definition and takes no matrix | M12 |
