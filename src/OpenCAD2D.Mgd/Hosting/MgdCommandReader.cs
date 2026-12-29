@@ -81,7 +81,11 @@ namespace OpenCAD2D.Hosting
                             Method = method,
                             UsesSelection = (attribute.Flags & CommandFlags.UsePickSet) != 0,
                             IsTransparent = (attribute.Flags & CommandFlags.Transparent) != 0,
-                            Body = context => CadCodeRun.Body(context, () => Run(type, method, objects, context)),
+                            Body = context =>
+                            {
+                                PickSet(context, (attribute.Flags & CommandFlags.UsePickSet) != 0);
+                                return CadCodeRun.Body(context, () => Run(type, method, objects, context));
+                            },
                         }
                     );
                 }
@@ -161,6 +165,24 @@ namespace OpenCAD2D.Hosting
                 .OrderBy(t => t.MetadataToken)
                 .FirstOrDefault();
             return first == null || first == type;
+        }
+
+        // The objects selected before a command, as AutoCAD 2021 leaves them: a command of UsePickSet takes them and uses
+        // them up, unless PICKFIRST is 0; any other lets them go as it starts. One typed inside another command (a transparent
+        // one) leaves them to that command, and one a program started without them (Remote) to the user.
+        private static void PickSet(CadCommandContext context, bool takes)
+        {
+            if (context.Session.IsTransparent || context.Session.KeepsSelection)
+            {
+                return;
+            }
+
+            if (!takes || context.Document.PickFirst == 0)
+            {
+                context.Document.Selection.Clear();
+            }
+
+            context.ClearsSelection = takes;
         }
 
         // Where the tool throws, what its transactions hold open is aborted before the command's step ends; where the command

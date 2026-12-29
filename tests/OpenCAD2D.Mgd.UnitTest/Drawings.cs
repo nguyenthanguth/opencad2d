@@ -9,8 +9,11 @@ using Xunit;
 
 namespace OpenCAD2D.Mgd.UnitTest
 {
-    /// <summary>The tests that set the hooks of the active document, run one at a time.</summary>
-    [CollectionDefinition(Name)]
+    /// <summary>
+    /// The tests that set the hooks of the active document, run one at a time, and while no other test runs: the tests of
+    /// the choosing set the same hooks from a collection of their own.
+    /// </summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class DrawingCollection
     {
         public const string Name = "Mgd drawings";

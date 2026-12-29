@@ -461,7 +461,7 @@ namespace OpenCAD2D.EditorInput
 
                 _before = Array.Empty<string>();
 
-                if (prompt.Kind == CadPromptKind.Point || prompt.Kind == CadPromptKind.Keyword)
+                if (prompt.Kind != CadPromptKind.String)
                 {
                     prompt = prompt.WithoutOr();
                 }

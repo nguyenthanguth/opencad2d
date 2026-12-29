@@ -61,6 +61,9 @@ namespace OpenCAD2D
         private bool _abandoned;
         private bool _done;
 
+        // How many handlers of RunAs are running: the command line waits for them, so they ask nothing.
+        private int _handling;
+
         private CadCodeRun(CadCommandContext context)
         {
             Session = context.Session;
@@ -70,6 +73,37 @@ namespace OpenCAD2D
 
         /// <summary>Gets the run whose code this thread is running now; null where it runs none, or is waiting in the loop.</summary>
         internal static CadCodeRun Current => _current;
+
+        /// <summary>
+        /// Runs a handler of a tool that is called while the command line works, as that of a keyword typed at "Select
+        /// objects:", as the code of the run that asks: what it does is the run's.
+        /// </summary>
+        /// <param name="run">The run; null for code that runs in no command.</param>
+        /// <param name="handler">The handler.</param>
+        internal static void RunAs(CadCodeRun run, Action handler)
+        {
+            CadCodeRun was = _current;
+            _current = run;
+
+            if (run != null)
+            {
+                run._handling++;
+            }
+
+            try
+            {
+                handler();
+            }
+            finally
+            {
+                _current = was;
+
+                if (run != null)
+                {
+                    run._handling--;
+                }
+            }
+        }
 
         /// <summary>Gets how many threads of tools are alive: 0 once every command has ended.</summary>
         internal static int Threads => Volatile.Read(ref _threads);
@@ -222,6 +256,11 @@ namespace OpenCAD2D
             if (_thread != null && Thread.CurrentThread != _thread)
             {
                 throw new InvalidOperationException("A question is asked on the thread the command runs on.");
+            }
+
+            if (_handling > 0)
+            {
+                throw new InvalidOperationException("A handler called while a question is asked may not ask one.");
             }
 
             // The app is closing: there is no loop to wait in, and a tool that asks again would spin.
