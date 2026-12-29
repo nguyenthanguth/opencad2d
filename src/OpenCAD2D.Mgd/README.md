@@ -11,7 +11,9 @@ is otherwise, is in the files of [Differences](Differences), one a namespace.
 - No body of Autodesk's is decompiled, and no text or file of theirs goes into the repository. The XML documentation is in
   our own words.
 - A type made is made whole, or has a row in Differences. A member that is not made is not there, so the tool's build
-  says so: no member that does nothing.
+  says so: no member that does nothing. The exception is a member that asks for what is true already:
+  `QueueForGraphicsFlush`, `FlushGraphics` and `EnableGraphicsFlush` do nothing, since OpenCAD2D draws a change once it
+  is made, and a tool that calls them means nothing more. Each has its row under Differs.
 - No public member names a type of OpenCAD2D.Core or GeometryHelper (`PublicSurfaceTests`).
 
 ## Where the code is
@@ -40,7 +42,9 @@ dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll genera
 A curve is a `Path` (`Geometry/Curves`): a point and its derivatives for each parameter between two bounds. `Curve3d` holds
 one and writes each behaviour once; `Curve2d` holds the `Curve3d` of the same curve at z = 0 and converts what goes in and
 out. Meetings are `Curves/Meet.cs`, nearest pairs `Curves/Nearest.cs`, offsets of polylines and composite curves
-`Curves/ChainOffset.cs` (GeometryHelper's offset of chains).
+`Curves/ChainOffset.cs` (GeometryHelper's offset of chains), or `Curves/ChainJoin.cs` where an ellipse or a spline is in
+the chain; `Curves/OffsetLoops.cs` cuts the loops off an offset that folds, and `Curves/Touching.cs` finds the tangent
+segments, fillets and circles of the `Set` methods.
 
 ### Enums
 
@@ -56,9 +60,12 @@ conversion of a point, a vector or an enum and one check of what is given (a met
 | Kind | What is made |
 |---|---|
 | `property` | read, and written through `Change`, which refuses an object open for read |
+| `virtual` | as `property`, for a member AutoCAD declares virtual (`Dimension.Dimasz`) |
 | `get` | read only (`Hatch.PatternName`) |
 | `method` of type `void` | a write, through `Change` |
 | `method` with a type | a read; one that writes and answers is written by hand |
+| `variable` | a variable of `Database`: read, and written as a step U takes back. The check cell is the expression of what is stored (`Stored.Range(value, 0, 8, ErrorStatus.MustBe0to8)`), measured in AutoCAD 2021 |
+| `reading` | a variable of `Database` that is only read |
 
 A type written `HatchStyle=DxfHatchStyle` is cast both ways: the numbers of the two enums have to agree, which the
 compiler does not say. A wrong line is refused with its number; a member the `Dxf*` class does not have is an error of
@@ -77,8 +84,8 @@ library and AutoCAD answer alike, measured (below), bit for bit of the refusals.
 
 A new wrapper is found again in a drawing by its line of `Classes.tsv`: put its name in the second cell, in brackets
 where it cannot be made of a handle (an abstract one, `(Entity)`). The line of the
-object's own type is used, else that of the nearest type it derives from that names a wrapper (an attribute definition is
-read as a `DBText`), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
+object's own type is used, else that of the nearest type it derives from that names a wrapper (a kind with no wrapper of its own is
+read as what it derives from), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
 
 - A `class` line makes the constructor `Classes.tsv` calls, so it is for a class that can be made: the members of an
   abstract one (`Entity`, `Curve`, `Dimension`) are written by hand.
@@ -92,6 +99,22 @@ Every class is a row of `Tables/Classes.tsv`, with its name, DXF name, parent, v
 object is named in its row's second cell, and `RuntimeTests` is red for a `DBObject` of ours that has none. A class the
 library has no type for (`3DSOLID`, a proxy) is a row with `-` as its type, told by its DXF name. A type AutoCAD derives from `DisposableWrapper` derives from
 ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
+
+## The object behind a wrapper
+
+A wrapper keeps the drawing's cell of its handle (`Database.Met`, `DBObject.Keep`), with how often the cell had changed,
+the class the object had and the thread that asked. It reads the object in the cell while all of this holds
+(`Database.Still`), and looks the handle up where it does not:
+
+- the cells are of the drawing as it is: U, REDO, an abort, a savepoint and a read give another `DxfDatabase`;
+- the object still stands for its record there (`CadDocument.Stands`): not handed over (`HandOverTo`, `SwapIdWith`, a
+  command such as FILLET), not written anew (AUDIT);
+- the cell holds the object the wrapper saw, and the thread is the one that asked, or runs a command.
+
+Nothing has to be told of a change, so there is nothing to forget: keep no `Dxf*` object in a field of a wrapper
+beside this, read it through `Dxf`. A wrapper a tool holds keeps no `DxfDatabase` of its own alive: after `Dispose`, and
+after U as soon as the drawing is next asked anything, the drawing before is let go. Where the kind under the handle is
+another, the wrapper is eNotThatKindOfClass.
 
 ## Errors
 

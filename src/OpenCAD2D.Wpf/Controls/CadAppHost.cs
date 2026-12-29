@@ -362,6 +362,28 @@ namespace OpenCAD2D.Wpf
                 // A tool's command written as plain code (OpenCAD2D.Mgd) waits for the user in the window's loop.
                 CadCodeHost.Loop = new CadDispatcherLoop(window);
                 CadCodeHost.ActiveSession = () => model.Session;
+                CadCodeHost.Documents = () => model.PluginDocuments;
+                CadCodeHost.MainWindow = new WindowInteropHelper(window).EnsureHandle();
+                bool quitting = false;
+                CadCodeHost.Quit = () =>
+                {
+                    if (quitting)
+                    {
+                        return;
+                    }
+
+                    quitting = true;
+                    QuitLater(
+                        ui,
+                        () => model.Session?.IsRunning == true || model.Session?.IsLispWaiting == true,
+                        () =>
+                        {
+                            quitting = false;
+                            window.Close();
+                        }
+                    );
+                };
+                CadCodeHost.RecentFiles = () => model.Settings.RecentFiles.Select(f => f.Path).ToList();
 
                 // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
                 steps.Plugins();
@@ -370,6 +392,25 @@ namespace OpenCAD2D.Wpf
                 // The question of SECURELOAD 1 is the window's: its workspace took it when the window was made, before the plugins of the start load.
                 plugins.LoadSecurity = model.LoadSecurity;
                 plugins.LoadingAtStart = steps.Plugin;
+
+                // As AutoCAD's ApplicationPlugins: beside the app, for every user of the computer, and for this one.
+                foreach (
+                    string root in new[]
+                    {
+                        CadSupportFolders.Default.ProgramFolder,
+                        Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                            "OpenCAD2D"
+                        ),
+                        PluginFolder,
+                    }
+                )
+                {
+                    if (root != null)
+                    {
+                        plugins.BundleFolders.Add(Path.Combine(root, "ApplicationPlugins"));
+                    }
+                }
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif
@@ -466,6 +507,10 @@ namespace OpenCAD2D.Wpf
                 remote?.Stop();
                 CadCodeHost.Loop = null;
                 CadCodeHost.ActiveSession = null;
+                CadCodeHost.Documents = null;
+                CadCodeHost.MainWindow = IntPtr.Zero;
+                CadCodeHost.Quit = null;
+                CadCodeHost.RecentFiles = null;
                 model?.FlushSettings();
                 model?.DisposePython();
                 plugins?.Dispose();
@@ -474,6 +519,33 @@ namespace OpenCAD2D.Wpf
                 model?.FlushSettings();
             }
         }
+
+        /// <summary>
+        /// Closes the app for a tool that asks it (Application.Quit), once its command has ended and no dialog is up: looked at
+        /// every tenth of a second, as a command waits for its answers in a loop that runs what is posted.
+        /// </summary>
+        /// <param name="ui">The window's dispatcher.</param>
+        /// <param name="busy">Whether a command or an expression of AutoLISP runs.</param>
+        /// <param name="close">Closes the window.</param>
+        internal static void QuitLater(Dispatcher ui, Func<bool> busy, Action close) =>
+            ui.BeginInvoke(
+                new Action(() =>
+                {
+                    var timer = new DispatcherTimer(DispatcherPriority.Background, ui)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(100),
+                    };
+                    timer.Tick += (s, e) =>
+                    {
+                        if (!busy() && !ComponentDispatcher.IsThreadModal)
+                        {
+                            timer.Stop();
+                            close();
+                        }
+                    };
+                    timer.Start();
+                })
+            );
 
         /// <summary>
         /// What the launch channel does with the path a later start hands over: on the window's thread, brings the window to
@@ -1418,6 +1490,12 @@ namespace OpenCAD2D.Wpf
                 }
 
                 run = null;
+                if (string.Equals(dialogName, "drawings-menu", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The menu is of a row of the list, which has rows only while it is shown.
+                    model.IsFileListShown = true;
+                }
+
                 FileRowViewModel row = model.FileRows.FirstOrDefault(r => !r.IsHeader);
 
                 if (row != null)

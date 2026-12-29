@@ -849,6 +849,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             With(host =>
             {
                 host.Width = width;
+                // The DRAWINGS list of 288 is what leaves a window 1 100 wide 412 for the column.
+                host.Model.IsFileListShown = true;
                 host.Model.IsPropertiesPanelShown = false;
                 host.Run("ADCENTER");
 

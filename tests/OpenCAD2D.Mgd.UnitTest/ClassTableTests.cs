@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.DatabaseServices;
 using Xunit;
 
@@ -47,18 +48,18 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             using var drawing = new Database(true, true);
             DxfBlockTableRecord space = drawing.Drawing.ModelSpace;
-            var spline = new DxfSpline();
+            var table = new DxfTable(GeoPoint3.Origin, 2, 2, 9.0, 30.0);
             var definition = new DxfAttributeDefinition { Tag = "A" };
             space.AppendEntity(definition);
-            space.AppendEntity(spline);
+            space.AppendEntity(table);
 
             using Transaction tr = drawing.TransactionManager.StartTransaction();
             ObjectId text = drawing.IdOf(definition);
-            ObjectId curve = drawing.IdOf(spline);
-            Assert.IsType<DBText>(tr.GetObject(text, OpenMode.ForRead));
+            ObjectId other = drawing.IdOf(table);
+            Assert.IsType<AttributeDefinition>(tr.GetObject(text, OpenMode.ForRead));
             Assert.Equal(("AcDbAttributeDefinition", "ATTDEF"), (text.ObjectClass.Name, text.ObjectClass.DxfName));
-            Assert.IsType<OtherEntity>(tr.GetObject(curve, OpenMode.ForRead));
-            Assert.Equal(("AcDbSpline", "SPLINE"), (curve.ObjectClass.Name, curve.ObjectClass.DxfName));
+            Assert.IsType<OtherEntity>(tr.GetObject(other, OpenMode.ForRead));
+            Assert.Equal(("AcDbTable", "ACAD_TABLE"), (other.ObjectClass.Name, other.ObjectClass.DxfName));
             Assert.Equal("TABLE", drawing.BlockTableId.ObjectClass.DxfName);
         }
     }

@@ -122,6 +122,18 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // A tool may refuse the close (BeginDocumentClose) before anything is asked; REVERT closes nothing.
+            if (!discard && CadCodeHost.DocumentClosing?.Invoke(file.Document) == false)
+            {
+                return false;
+            }
+
+            // The tool closed it itself as it was asked.
+            if (file.Document == null)
+            {
+                return true;
+            }
+
             KnownFile shown = _current;
 
             if (file == _current)
@@ -260,6 +272,7 @@ namespace OpenCAD2D.Wpf
                 Release(file);
             }
 
+            CadCodeHost.Quitting?.Invoke(true);
             _sheetSetManager?.ReleaseLocks();
             SaveCommandUse();
             CloseAutosaveSessionMarker();
@@ -273,7 +286,18 @@ namespace OpenCAD2D.Wpf
         /// While a drawing is being saved it is false.
         /// </summary>
         /// <returns>Whether the app may end: nothing is left unsaved that the user wants.</returns>
-        public bool AskSaveBeforeExit() => Closing(AskSaveBeforeExitCore);
+        public bool AskSaveBeforeExit() =>
+            Closing(() =>
+            {
+                bool may = AskSaveBeforeExitCore();
+
+                if (!may)
+                {
+                    CadCodeHost.Quitting?.Invoke(false);
+                }
+
+                return may;
+            });
 
         private bool AskSaveBeforeExitCore()
         {
@@ -288,6 +312,14 @@ namespace OpenCAD2D.Wpf
             if (IsSaving)
             {
                 return false;
+            }
+
+            foreach (CadDocument document in RemoteDocuments())
+            {
+                if (CadCodeHost.DocumentClosing?.Invoke(document) == false)
+                {
+                    return false;
+                }
             }
 
             // The words typed in the MTEXT editor are a change the question has to count.
@@ -349,6 +381,17 @@ namespace OpenCAD2D.Wpf
             {
                 return open.Count == 1 && CloseDocument(open[0].Document);
             }
+
+            foreach (KnownFile file in open)
+            {
+                if (file.Document != null && CadCodeHost.DocumentClosing?.Invoke(file.Document) == false)
+                {
+                    return false;
+                }
+            }
+
+            // Those a tool closed itself as it was asked have nothing left to save or let go.
+            open.RemoveAll(f => f.Document == null);
 
             KnownFile shown = _current;
 

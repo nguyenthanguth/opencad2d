@@ -59,7 +59,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             RoutedEvent routed,
             Point at,
             MouseButton button = MouseButton.Left,
-            int delta = 0
+            int delta = 0,
+            int time = 0
         )
         {
             if (canvas.KeysHeld == null)
@@ -76,11 +77,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
             else if (routed == UIElement.MouseMoveEvent)
             {
-                args = new MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0);
+                args = new MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, time);
             }
             else
             {
-                args = new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, button);
+                args = new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, time, button);
             }
 
             args.RoutedEvent = routed;

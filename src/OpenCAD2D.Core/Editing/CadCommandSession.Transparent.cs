@@ -156,11 +156,12 @@ namespace OpenCAD2D
 
             // The _ and . that menus and routines put in front of the name (<c>'_.ZOOM</c>) are taken off, as for any typed name.
             string named = StripPrefixes(typed.Substring(1), out bool forceBuiltIn);
-            CadCommand command = Registry.Find(named);
+            CadCommand command = CommandNamed(named, forceBuiltIn);
 
-            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            if (command == null && Registry.FindByName(named) == null)
             {
-                command = null;
+                CadCommand byAlias = Demanded(Registry.Find(named));
+                command = byAlias != null && (forceBuiltIn || !Hides(byAlias)) ? byAlias : null;
             }
 
             // A variable's name is a transparent command of its own: it asks its new value, in SETVAR's words.
@@ -574,6 +575,9 @@ namespace OpenCAD2D
             private readonly CadCommand _lispStarted;
             private bool _outerGatheringCleared;
 
+            /// <summary>Gets the context of the command that was running.</summary>
+            internal CadCommandContext Context => _context;
+
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
 
@@ -664,6 +668,9 @@ namespace OpenCAD2D
             internal bool Silent => ForLisp || Nested || ForStack;
 
             /// <summary>Puts the command and its prompt back, the last point (LASTPOINT) as it was before the transparent command.</summary>
+            /// <summary>Ends the command kept, which is not to be taken up again: its body's finally blocks run.</summary>
+            internal void End() => _body?.Dispose();
+
             internal void Restore(CadCommandSession session)
             {
                 session.Current = _command;

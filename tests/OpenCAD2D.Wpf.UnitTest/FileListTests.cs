@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.DrawingsShowOpenOnly = false;
                 CadDocument made = CadDocument.From(TestFiles.Room(out _, out _), "B-101");
                 model.OpenDocument(made, "drawing:B1");
@@ -40,7 +40,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 CadDocument made = CadDocument.From(TestFiles.Room(out _, out _), "B-101");
                 model.OpenDocument(made, "drawing:B1");
                 Assert.True(model.SaveAs(Path.Combine(folder.FullPath, "B-101.dxf")));

@@ -220,6 +220,99 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The boundary round a point as a tool's code asks it (AutoCAD's <c>Editor.TraceBoundary</c>): the polylines BOUNDARY
+        /// would make there, none of them added to the drawing, the islands first, clockwise, and the outline last. Nothing,
+        /// with BOUNDARY's words on the command line, where the point is on an object or in no area, and where the area has an
+        /// ellipse or a spline in it.
+        /// </summary>
+        /// <param name="session">The session.</param>
+        /// <param name="point">The point, in the world.</param>
+        /// <param name="islands">Whether the islands inside are bounded too.</param>
+        internal static IReadOnlyList<DxfPolyline> TracedBoundary(
+            CadCommandSession session,
+            GeoPoint2 point,
+            bool islands
+        )
+        {
+            var none = new List<DxfPolyline>();
+            GeoPoint3? touched = CadCalcSnap.SnapAt3(session, CadSnapModes.Nearest, point, session.LastPoint);
+
+            if (touched.HasValue && (new GeoPoint2(touched.Value.X, touched.Value.Y) - point).Length <= 1E-6)
+            {
+                session.Write("Point is directly on an object.");
+                return none;
+            }
+
+            CadDocument document = session.Document;
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                document,
+                document.CurrentSpace,
+                point,
+                session.Tolerance,
+                session.WorkView?.VisibleBox,
+                null,
+                0.0,
+                0.0,
+                includeText: false,
+                climb: ClimbAllowed(session)
+            );
+
+            if (found == null)
+            {
+                session.Write("Point is outside of boundary.");
+                return none;
+            }
+
+            List<CadBoundaryLoop> loops = found.Where(l => islands || l.Depth == 0).OrderBy(l => l.Depth == 0).ToList();
+
+            if (
+                loops.Any(l =>
+                    l.Curve != null
+                    || (l.Edges != null && l.Edges.Count > 0)
+                    || l.Sources.Any(h => document.FindEntity(h) is DxfEllipse || document.FindEntity(h) is DxfSpline)
+                )
+            )
+            {
+                session.Write("Spline or ellipse detected. Cannot create boundary.");
+                return none;
+            }
+
+            double elevation = DrawingElevation(session);
+            var made = new List<DxfPolyline>(loops.Count);
+
+            foreach (CadBoundaryLoop loop in loops)
+            {
+                DxfPolyline polyline = CurrentIn(document.Database, LoopPolyline(loop, elevation));
+
+                // An island runs clockwise and the outline counter-clockwise, as AutoCAD 2021 gives them.
+                if (IsClockwise(loop) != (loop.Depth > 0))
+                {
+                    polyline.ReverseCurve();
+                }
+
+                made.Add(polyline);
+            }
+
+            return made;
+        }
+
+        // The sense of a loop by its area, the arcs of its bulges counted.
+        private static bool IsClockwise(CadBoundaryLoop loop)
+        {
+            double twice = 0.0;
+
+            for (int i = 0; i < loop.Vertices.Count; i++)
+            {
+                GeoPoint2 a = loop.Vertices[i];
+                GeoPoint2 b = loop.Vertices[(i + 1) % loop.Vertices.Count];
+                double chord = (b - a).Length;
+                twice += (a.X * b.Y) - (b.X * a.Y) + (loop.Bulges[i] * chord * chord);
+            }
+
+            return twice < 0.0;
+        }
+
         /// <summary>Makes a closed polyline of each loop on the current layer, of the kind PLINETYPE asks, as one undo step, and says how many.</summary>
         private static void MakeBoundaryPolylines(CadCommandContext c, IReadOnlyList<CadBoundaryLoop> loops)
         {

@@ -272,7 +272,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanging"/> or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
         internal bool HasSysVarObservers =>
-            AddedReactors.Count > 0 || SystemVariableChanged != null || SystemVariableChanging != null;
+            AddedReactors.Count > 0
+            || SystemVariableChanged != null
+            || SystemVariableChanging != null
+            || CadCodeHost.VariableTold != null;
 
         /// <summary>
         /// Handles supplied by the Hatch Editor ribbon tab so <c>-HATCHEDIT</c> can apply a single-step option (Origin,
@@ -622,7 +625,7 @@ namespace OpenCAD2D
 
                 // AutoCAD 2021 names the command in capitals, as typed in any case: Unknown command "WORLD" (q3, runs/tca).
                 RaiseUnknownCommand(name.ToUpperInvariant());
-                Write(string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant()));
+                Write(string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant()));
                 Changed();
 
                 // What vlr-unknownCommand sent is typed now that the line is done.
@@ -682,6 +685,11 @@ namespace OpenCAD2D
             try
             {
                 Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command), named: true);
+
+                if (command.NoHistory)
+                {
+                    LastCommandName = previousLast;
+                }
             }
             finally
             {
@@ -746,11 +754,68 @@ namespace OpenCAD2D
         /// <summary>A command name without the <c>_</c> (the international prefix) and <c>.</c> (the one that bypasses UNDEFINE) in front of it: <c>_.LINE</c> is <c>LINE</c>.</summary>
         private static string WithoutPrefixes(string name) => StripPrefixes(name, out _);
 
+        // The commands that start undefined (CommandFlags.Undefined) and that REDEFINE has given back.
+        private readonly HashSet<string> _redefined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Marks a built-in command or system variable name undefined in this session (bypassed only with a leading dot).</summary>
-        internal void Undefine(string name) => _undefined.Add(name);
+        internal void Undefine(string name)
+        {
+            _redefined.Remove(name);
+            _undefined.Add(name);
+        }
 
         /// <summary>Restores a previously undefined built-in command or system variable name in this session.</summary>
-        internal void Redefine(string name) => _undefined.Remove(name);
+        internal void Redefine(string name)
+        {
+            _undefined.Remove(name);
+            _redefined.Add(name);
+        }
+
+        // Whether UNDEFINE, or the command itself, keeps its name from running it.
+        private bool Hides(CadCommand command) =>
+            IsUndefined(command.Name) || (command.StartsUndefined && !_redefined.Contains(command.Name));
+
+        // The command a name stands for, aliases aside: a command of the name, else a tool's GROUP.NAME. Where UNDEFINE has
+        // taken the app's command, a tool's of the name runs, as in AutoCAD 2021.
+        private CadCommand CommandNamed(string name, bool forceBuiltIn)
+        {
+            CadCommand command = Demanded(Registry.FindByName(name));
+
+            if (command == null)
+            {
+                CadCommand grouped = Registry.FindGrouped(name);
+
+                // UNDEFINE of the app's command of the name leaves GROUP.NAME.
+                bool appHasName = grouped != null && Registry.FindByName(grouped.Name)?.IsTool == false;
+                return grouped != null && !forceBuiltIn && !appHasName && Hides(grouped) ? null : grouped;
+            }
+
+            if (forceBuiltIn || !Hides(command))
+            {
+                return command;
+            }
+
+            CadCommand tool = command.IsTool ? null : Registry.FindTool(command.Name);
+            return tool == null || tool.StartsUndefined ? null : tool;
+        }
+
+        // A bundle's command loads its .dll at its first start, as AutoCAD's LoadOnCommandInvocation; null where that was
+        // refused, the reason written, so that nothing runs and it is not the command Enter repeats.
+        private CadCommand Demanded(CadCommand command)
+        {
+            if (command?.Demand == null)
+            {
+                return command;
+            }
+
+            command.Demand(this);
+            CadCommand real = Registry.FindByName(command.Name);
+            return real?.Demand == null ? real : null;
+        }
+
+        // What "Unknown command" names: after GROUP. the name alone, where tools have groups.
+        private string UnknownName(string typed) =>
+            Registry.HasGroups ? typed.Substring(typed.LastIndexOf('.') + 1) : typed;
 
         /// <summary>Gets whether the named built-in command or system variable is currently undefined in this session.</summary>
         internal bool IsUndefined(string name) => !string.IsNullOrEmpty(name) && _undefined.Contains(name);
@@ -771,23 +836,18 @@ namespace OpenCAD2D
             runLispCommand = false;
             cannotBeTransparent = false;
 
-            CadCommand command = Registry.FindByName(name);
-
-            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
-            {
-                command = null;
-            }
+            CadCommand command = CommandNamed(name, forceBuiltIn);
 
             if (apostrophe)
             {
                 if (command != null)
                 {
-                    if (IsTransparentName(Registry, name))
+                    if (command.IsTool ? command.IsTransparent : IsTransparentName(Registry, name))
                     {
                         return command;
                     }
 
-                    if (!forceBuiltIn && _lisp != null && _lisp.IsCommand(name))
+                    if (!forceBuiltIn && IsLispCommand(name))
                     {
                         runLispCommand = true;
                         return null;
@@ -797,7 +857,7 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                if (_lisp != null && _lisp.IsCommand(name))
+                if (IsLispCommand(name))
                 {
                     runLispCommand = true;
                     return null;
@@ -805,11 +865,7 @@ namespace OpenCAD2D
 
                 CadCommand byAlias = Registry.Find(name);
 
-                if (
-                    byAlias != null
-                    && (forceBuiltIn || !IsUndefined(byAlias.Name))
-                    && IsTransparentName(Registry, name)
-                )
+                if (byAlias != null && (forceBuiltIn || !Hides(byAlias)) && IsTransparentName(Registry, name))
                 {
                     return byAlias;
                 }
@@ -826,17 +882,17 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (command == null && _lisp != null && _lisp.IsCommand(name))
+            if (command == null && IsLispCommand(name))
             {
                 runLispCommand = true;
                 return null;
             }
 
-            if (command == null)
+            if (command == null && Registry.FindByName(name) == null)
             {
-                CadCommand byAlias = Registry.Find(name);
+                CadCommand byAlias = Demanded(Registry.Find(name));
 
-                if (byAlias != null && (forceBuiltIn || !IsUndefined(byAlias.Name)))
+                if (byAlias != null && (forceBuiltIn || !Hides(byAlias)))
                 {
                     command = byAlias;
                 }
@@ -871,7 +927,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant());
+            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant());
             return false;
         }
 
@@ -888,6 +944,16 @@ namespace OpenCAD2D
 
         /// <summary>Whether the command running was started with no selection implied, and so leaves the selection made before it as the user left it.</summary>
         private bool _keepsSelection;
+
+        /// <summary>
+        /// Gets or sets <see cref="_keepsSelection"/> for a tool's command, which reads the selection by itself; cleared where the
+        /// tool selects objects of its own.
+        /// </summary>
+        internal bool KeepsSelection
+        {
+            get => _keepsSelection;
+            set => _keepsSelection = value;
+        }
 
         /// <summary>
         /// Runs what starts a command, which asks "Select objects:" as with PICKFIRST 0 whatever is selected: a program that types
@@ -1341,7 +1407,7 @@ namespace OpenCAD2D
                     if (
                         Prompt.Kind == CadPromptKind.Selection
                             ? !ProgramSelects
-                            : !ReferenceEquals(Prompt, _lispAskPrompt) && Current?.Name != "CAL"
+                            : !IsAsked(Prompt) && Current?.Name != "CAL"
                     )
                     {
                         SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
@@ -1428,8 +1494,13 @@ namespace OpenCAD2D
                         }
 
                         // entsel gives nil at once for a pick on nothing: the routine goes on, the prompt is not asked again.
-                        if (Prompt.Kind == CadPromptKind.Entity && ReferenceEquals(Prompt, _lispAskPrompt))
+                        if (Prompt.Kind == CadPromptKind.Entity && IsAsked(Prompt))
                         {
+                            if (Asking != null)
+                            {
+                                Asking.Missed = true;
+                            }
+
                             return Answer(CadInput.Nothing, null, null);
                         }
 
@@ -1465,7 +1536,13 @@ namespace OpenCAD2D
                         );
                     }
 
-                    return TakeSelection(new[] { picked[0] }, point, shift, null, false);
+                    return TakeSelection(
+                        Asking?.Aperture == true ? picked : new[] { picked[0] },
+                        point,
+                        shift,
+                        null,
+                        false
+                    );
                 case CadPromptKind.String when Prompt.TakesPointAtText:
                     // TEXT: a click while a line is typed ends it and starts the next line at the point, as AutoCAD 2021's.
                     return Answer(
@@ -1595,6 +1672,19 @@ namespace OpenCAD2D
                 : ReferenceEquals(Prompt, _lispAskPrompt) ? text
                 : LispPrinter.Store(text);
             string echo = _refeeding ? null : Prompt.Echo(typed);
+
+            // A tool's keyword comes before the options of "Select objects:", "al" for Alpha and not for ALL (AutoCAD 2021).
+            if (Prompt.Kind == CadPromptKind.Selection && Asking?.Word is Func<string, bool> word && typed.Length > 0)
+            {
+                _wordEcho = echo;
+
+                if (word(typed))
+                {
+                    return true;
+                }
+
+                _wordEcho = null;
+            }
 
             if (Prompt.Kind != CadPromptKind.String)
             {
@@ -1753,6 +1843,18 @@ namespace OpenCAD2D
                     if (Prompt.Kind == CadPromptKind.Entity && Prompt.EndsOnNumber && TryNumber(typed, out _))
                     {
                         return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                    }
+
+                    if (Prompt.Kind == CadPromptKind.Selection && Asking?.UnknownWord is Func<string, bool> unknown)
+                    {
+                        _wordEcho = echo;
+
+                        if (unknown(typed))
+                        {
+                            return true;
+                        }
+
+                        _wordEcho = null;
                     }
 
                     return Prompt.Kind == CadPromptKind.Selection ? InvalidSelection(echo) : InvalidObject(echo);
@@ -2103,7 +2205,9 @@ namespace OpenCAD2D
             // An ssget of points alone ("+.") takes what is picked, not its group (AutoCAD 2021).
             int groupCount = 0;
             var gathered = new List<string>(PointOnlyAsk ? found : Document.WithGroups(found, out groupCount));
-            List<string> leftOut = _lispFeeding || _fedValue ? LeaveOtherSpaces(gathered) : null;
+            // A tool's question takes an object of another space handed to it (AutoCAD 2021), a routine's ssget does not.
+            List<string> leftOut =
+                (_lispFeeding || _fedValue) && Asking?.AllSpaces != true ? LeaveOtherSpaces(gathered) : null;
 
             if (clicked.HasValue && !ProgramSelects)
             {
@@ -2352,7 +2456,8 @@ namespace OpenCAD2D
             // dropped, and so is the option of the selection (Window's corners) that Esc was pressed in, as AutoCAD 2021 goes back
             // from "Specify first corner:" straight to the option prompt. Not where a routine waits at it with PAUSE, or started
             // the command with command: Esc cancels the routine then, as before.
-            CadPrompt asking = _option != null ? _asked : Prompt;
+            // A tool's selection is still the tool's at "Remove objects:", where the prompt shown is the session's own.
+            CadPrompt asking = _option != null || (_removing && _asked?.CodeRun != null) ? _asked : Prompt;
 
             if (
                 asking != null
@@ -2360,7 +2465,8 @@ namespace OpenCAD2D
                 && !(asking.IsAskedByCode && _ending != null)
                 && _modifiers.Count == 0
                 && !RunsForLisp
-                && !IsLispWaiting
+                // A question of a tool's [LispFunction] is answered too: the function goes on with Cancel.
+                && (!IsLispWaiting || _lispAsk?.Kind == LispAskKind.Code)
             )
             {
                 if (asking.Kind == CadPromptKind.Selection)
@@ -2377,10 +2483,25 @@ namespace OpenCAD2D
             Finish(CadCommandOutcome.Cancelled);
         }
 
+        /// <summary>
+        /// Ends the command running with no line written, as a grip's radius of nought ends it: what AutoCAD 2021 writes there
+        /// is not known.
+        /// </summary>
+        internal void EndQuietly() => Finish(CadCommandOutcome.Cancelled);
+
         /// <summary>Writes a line into the history.</summary>
         /// <param name="line">The line.</param>
         public void Write(string line)
         {
+            // Text sent without echo: the prompt is written, not what answers it, nor the command's name.
+            if (_mutedSent && line != null)
+            {
+                line =
+                    line.StartsWith("Command: ", StringComparison.Ordinal) ? "Command:"
+                    : Prompt != null && line.StartsWith(Prompt.Text + " ", StringComparison.Ordinal) ? Prompt.Text
+                    : line;
+            }
+
             NotePossibleRefusal(line);
 
             if (_watchingStartRefusal && IsStartRefusal(line))
@@ -2873,12 +2994,58 @@ namespace OpenCAD2D
             _pointPicked = false;
         }
 
+        /// <summary>The echo of the word a tool's hook is looking at, written before what the hook makes the line say.</summary>
+        private string _wordEcho;
+
+        /// <summary>Writes the line of the word a tool's hook looks at, once.</summary>
+        internal void EchoWord()
+        {
+            Echo(_wordEcho);
+            _wordEcho = null;
+        }
+
+        /// <summary>Refuses the word a tool's hook looked at, as any word that names nothing.</summary>
+        internal void RefuseWord() => InvalidSelection(null);
+
+        /// <summary>Shows the prompt again after a tool's hook took a word.</summary>
+        internal void WordTaken() => Changed();
+
+        /// <summary>Adds the objects a tool gives at a word typed, and says how many: "8 found".</summary>
+        /// <param name="handles">The objects.</param>
+        /// <param name="how">How each is said to be taken.</param>
+        internal void AddChosen(IReadOnlyList<string> handles, Func<string, CadSelectionHow> how) =>
+            Gather(new List<string>(handles), false, how: how);
+
+        /// <summary>
+        /// Gives up what "Select objects:" gathered, as where a tool's handler throws; the Previous selection stays as it was
+        /// (AutoCAD 2021).
+        /// </summary>
+        internal void LeaveSelection()
+        {
+            ClearGathering();
+            ResetOptions();
+            Answer(CadInput.Nothing, null, null);
+        }
+
         /// <summary>
         /// The end of "Select objects:": the objects gathered answer it, kept for Previous. <paramref name="silent"/> writes no echo
         /// of the end, as the one pick or window of <c>ssget</c> with <c>:S</c> ends the selection with nothing written after it.
         /// </summary>
         private void EndSelection(bool silent = false)
         {
+            // With a tool's duplicates, AutoCAD 2021 gives nothing where Undo left no object selected, else every entry.
+            if (Asking?.Duplicates == true)
+            {
+                if (_gathered.Count == 0)
+                {
+                    _pickOrder.Clear();
+                }
+                else
+                {
+                    _gathered.UnionWith(_pickOrder);
+                }
+            }
+
             var handles = new List<string>(_gathered);
             var pickOrder = new List<string>(_pickOrder);
             List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
@@ -2989,9 +3156,11 @@ namespace OpenCAD2D
             // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
             // objects before "N found", keeping locked-layer objects for AfterFound ("1 was on a locked layer.") as
             // AutoCAD 2021 does.
-            if (!remove && _lispAsk?.Accepts != null)
+            LispAsk asking = Asking;
+
+            if (!remove && asking?.Accepts != null)
             {
-                handles = handles.FindAll(h => _lispAsk.Accepts(h));
+                handles = handles.FindAll(h => asking.Accepts(h));
             }
             else if (!remove && Prompt != null && Prompt.FiltersSelection && Prompt.EntityFilter != null)
             {
@@ -3013,12 +3182,54 @@ namespace OpenCAD2D
             // With :L the objects on a locked layer are found, and said to be, but not taken: AutoCAD 2021 (console, l2p pb).
             int found = handles.Count;
             int locked = 0;
+            int elsewhere = 0;
 
-            if (!remove && _lispAsk?.Locked != null)
+            if (!remove && asking?.Locked != null)
             {
-                List<string> open = handles.FindAll(h => !_lispAsk.Locked(h));
+                List<string> open = handles.FindAll(h => !asking.Locked(h));
                 locked = handles.Count - open.Count;
                 handles = open;
+            }
+
+            if (!remove && asking?.Elsewhere != null)
+            {
+                List<string> here = handles.FindAll(h => !asking.Elsewhere(h));
+                elsewhere = handles.Count - here.Count;
+                handles = here;
+            }
+
+            // A tool's handlers are offered what would change the set, as AutoCAD 2021 offers it: not what is in it already (but
+            // with duplicates), and, taking out, only what is in it. What they take out of what is added is said to be.
+            int filtered = 0;
+
+            if (asking?.Offered != null)
+            {
+                ICollection<string> held = asking.Duplicates
+                    ? new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase)
+                    : (ICollection<string>)_gathered;
+                List<string> offered =
+                    remove ? handles.FindAll(held.Contains)
+                    : asking.Duplicates ? handles
+                    : handles.FindAll(h => !held.Contains(h));
+                List<string> kept = asking.Offered(remove, offered, _pickOrder.ToArray(), h =>
+                    how?.Invoke(h) ?? HowOf(_how, h)
+                );
+
+                if (asking.Abandoned)
+                {
+                    LeaveSelection();
+                    return true;
+                }
+
+                // Most handlers change nothing, and then nothing is to be worked out.
+                if (!kept.SequenceEqual(offered))
+                {
+                    var keeps = new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase);
+                    var offers = new HashSet<string>(offered, StringComparer.OrdinalIgnoreCase);
+                    filtered = remove ? 0 : offered.FindAll(h => !keeps.Contains(h)).Count;
+                    handles = handles.FindAll(h => !offers.Contains(h) || keeps.Contains(h));
+                    handles.AddRange(kept.Where(h => !offers.Contains(h)));
+                }
             }
 
             List<string> beforeFilter = !remove && Prompt?.FilterFound != null ? new List<string>(handles) : null;
@@ -3042,7 +3253,7 @@ namespace OpenCAD2D
 
             // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end; an object the
             // filter refuses, or a window that finds nothing, is the one all the same, and the end is nil (AutoCAD 2021, fp3 a9).
-            bool asksSingle = !remove && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
+            bool asksSingle = !remove && IsAsked(Prompt) && asking != null && asking.Single;
             bool quiet = asksSingle;
 
             // With PICKADD 0 an option that finds nothing counts too: the next says ", N total" (AutoCAD 2021, ss3).
@@ -3074,7 +3285,20 @@ namespace OpenCAD2D
                 onLocked?.Count > 0 ? new HashSet<string>(onLocked, StringComparer.OrdinalIgnoreCase) : null;
             HashSet<string> met = leftOut == null ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string handle in handles)
+            // With duplicates the set is a list: the entries added to it or taken out of it are what Undo takes back.
+            List<string> entries = asking?.Duplicates == true ? new List<string>() : null;
+
+            bool takingEntries = remove && entries != null;
+
+            if (takingEntries)
+            {
+                // One of an object's entries goes, and the object stays while another is left (AutoCAD 2021).
+                entries.AddRange(TakeEntries(handles));
+                var left = new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase);
+                changed.AddRange(entries.Where(h => !left.Contains(h) && _gathered.Remove(h)));
+            }
+
+            foreach (string handle in takingEntries ? new List<string>() : handles)
             {
                 if (addingToGroup && Prompt.GroupMembers.Contains(handle))
                 {
@@ -3100,11 +3324,18 @@ namespace OpenCAD2D
                     {
                         _pickOrder.Add(handle);
                         RecordHow(handle, how?.Invoke(handle));
+                        entries?.Add(handle);
                     }
                 }
                 else if (!remove)
                 {
                     duplicates++;
+
+                    if (entries != null)
+                    {
+                        _pickOrder.Add(handle);
+                        entries.Add(handle);
+                    }
                 }
             }
 
@@ -3113,21 +3344,23 @@ namespace OpenCAD2D
                 ForgetGathered(changed);
             }
 
+            List<string> stepped = entries ?? changed;
+
             List<string> replaced = _pickAdd0Replaced;
             _pickAdd0Replaced = null;
 
             // A pick of duplicates alone is a step of Undo too, one that changes nothing, and so is taking out what is not in
             // the set (AutoCAD 2021, c52).
             if (
-                changed.Count > 0
+                stepped.Count > 0
                 || (replaced != null && replaced.Count > 0)
                 || (remove ? handles.Count > 0 : duplicates > 0)
             )
             {
                 _steps.Add(
                     new KeyValuePair<List<string>, List<string>>(
-                        remove ? new List<string>() : changed,
-                        remove ? changed : (replaced ?? new List<string>())
+                        remove ? new List<string>() : stepped,
+                        remove ? stepped : (replaced ?? new List<string>())
                     )
                 );
             }
@@ -3135,6 +3368,7 @@ namespace OpenCAD2D
             // Multiple says how many points it took only where they found something: two points on nothing are "0 found"
             // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4); with
             // PICKADD 0 the points are said all the same (c52).
+            string filteredText = null;
             string foundText =
                 (
                     selectedPrefix > 0 && (found > 0 || Document.PickAdd == 0)
@@ -3183,9 +3417,9 @@ namespace OpenCAD2D
             }
             else if (remove)
             {
-                if (changed.Count > 0)
+                if (stepped.Count > 0)
                 {
-                    foundText += ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed";
+                    foundText += ", " + stepped.Count.ToString(CultureInfo.InvariantCulture) + " removed";
                 }
 
                 if (groupCount > 0)
@@ -3198,7 +3432,12 @@ namespace OpenCAD2D
 
                 if (totalled)
                 {
-                    foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
+                    foundText +=
+                        ", "
+                        + (asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count).ToString(
+                            CultureInfo.InvariantCulture
+                        )
+                        + " total";
                 }
             }
             else
@@ -3208,9 +3447,11 @@ namespace OpenCAD2D
                     foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
                 }
 
+                string tail = string.Empty;
+
                 if (groupCount > 0)
                 {
-                    foundText +=
+                    tail +=
                         ", "
                         + groupCount.ToString(CultureInfo.InvariantCulture)
                         + (groupCount == 1 ? " group" : " groups");
@@ -3218,7 +3459,23 @@ namespace OpenCAD2D
 
                 if (totalled)
                 {
-                    foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
+                    // Duplicates that are kept count too: "11 found (1 duplicate), 12 total".
+                    int total = asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count;
+                    tail += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
+                }
+
+                // Where a tool's handler took some out, the groups and the total are said after that, on a line of its own.
+                if (filtered > 0)
+                {
+                    filteredText =
+                        filtered.ToString(CultureInfo.InvariantCulture)
+                        + (filtered == 1 ? " was" : " were")
+                        + " filtered out"
+                        + tail;
+                }
+                else
+                {
+                    foundText += tail;
                 }
             }
 
@@ -3228,12 +3485,26 @@ namespace OpenCAD2D
                 Write(foundText);
             }
 
+            if (filteredText != null)
+            {
+                Write(filteredText);
+            }
+
             if (locked > 0)
             {
                 Write(
                     locked.ToString(CultureInfo.InvariantCulture)
                         + (locked == 1 ? " was" : " were")
                         + " on a locked layer."
+                );
+            }
+
+            if (elsewhere > 0)
+            {
+                Write(
+                    elsewhere.ToString(CultureInfo.InvariantCulture)
+                        + (elsewhere == 1 ? " was" : " were")
+                        + " not in current space."
                 );
             }
 
@@ -3563,6 +3834,9 @@ namespace OpenCAD2D
             }
         }
 
+        // Whether the point asked for is a tool's, whose question may take any text.
+        private bool AsksToolsPoint => Prompt.IsAskedByCode && Prompt.Kind == CadPromptKind.Point;
+
         /// <summary>
         /// Whether <paramref name="typed"/> is a direct-distance length at the active point prompt, returning the origin
         /// it is measured from (<see cref="CadPrompt.BasePoint"/> or <see cref="LastPoint"/> when
@@ -3574,14 +3848,14 @@ namespace OpenCAD2D
             // as AutoCAD 2021 does. A number AutoLISP's command gives is a distance too where there is a cursor, at the
             // first point as well; with none it is no point (q2: a console where nothing was zoomed), and where it may be a
             // value of the prompt's own (a scale, a height) it stays one. initget bit 128 on getpoint/getcorner also takes
-            // a plain number as arbitrary text.
+            // a plain number as arbitrary text, and so does a tool's point question that takes any.
             bool argument = _lispFeeding && (Cursor == null || Prompt.AcceptsText);
             GeoPoint2? measured = Prompt.BasePoint
                 ?? (Prompt.FromLastPoint || _lispFeeding ? LastPoint : (GeoPoint2?)null);
 
             if (
                 !argument
-                && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                && !(Prompt.AcceptsText && (ReferenceEquals(Prompt, _lispAskPrompt) || AsksToolsPoint))
                 && measured != null
                 && TryLength(typed, out distance)
             )
@@ -3844,7 +4118,7 @@ namespace OpenCAD2D
                 }
 
                 // ssget with ":S": one pick or one window ends the selection.
-                _single = Prompt.OneSelection || (ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single);
+                _single = Prompt.OneSelection || (IsAsked(Prompt) && Asking.Single);
             }
 
             RaisePrompting(Prompt);
@@ -3860,6 +4134,11 @@ namespace OpenCAD2D
             if (MacroWaitsAt(Current))
             {
                 ResumeMacro();
+            }
+
+            if (_sentCommands.Count > 0)
+            {
+                TypeSentAtQuestion();
             }
         }
 
@@ -3984,6 +4263,17 @@ namespace OpenCAD2D
                 Document.CommitEmptyStep(emptyStep);
             }
 
+            // A tool's command of NoUndoMarker is taken back with the step before it, as in AutoCAD 2021.
+            if (
+                Current?.NoUndoMarker == true
+                && _stepBeforeCommand != null
+                && Document.LastStep != null
+                && !ReferenceEquals(Document.LastStep, _stepBeforeCommand)
+            )
+            {
+                Document.LastStep.JoinsPrevious = true;
+            }
+
             // A stopped work leaves a typed form's group open as it was, as it leaves the undo.
             if (!stopped)
             {
@@ -4058,7 +4348,12 @@ namespace OpenCAD2D
 
             if (repeat != null)
             {
-                if (outcome == CadCommandOutcome.Completed && _repeatAsked && Current == null)
+                if (
+                    outcome == CadCommandOutcome.Completed
+                    && _repeatAsked
+                    && Current == null
+                    && ended?.NoMultiple != true
+                )
                 {
                     _repeatAsked = false;
 
@@ -5037,7 +5332,7 @@ namespace OpenCAD2D
         /// for plain angles, <c>getorient</c>, and <c>&lt;&lt;</c>/<c>&lt;&lt;&lt;</c> angle overrides, or counter-clockwise
         /// from <c>ANGBASE</c> in <c>[0, 2π)</c> for <c>getangle</c>.
         /// </summary>
-        private double MeasuredAngle(CadPrompt prompt, double direction, string typed = null) =>
+        internal double MeasuredAngle(CadPrompt prompt, double direction, string typed = null) =>
             (prompt != null && (prompt.AsksPlainAngle || prompt.MeasuresFromEast))
             || (typed != null && typed.TrimStart().StartsWith("<<", StringComparison.Ordinal))
                 ? CadUnits.FromDirection(direction, 0.0, false)

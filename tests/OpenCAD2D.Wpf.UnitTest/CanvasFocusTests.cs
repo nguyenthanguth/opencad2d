@@ -546,7 +546,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         private MainViewModel Model() =>
-            new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            new MainViewModel
+            {
+                IsFileListShown = true,
+                SettingsPath = Path.Combine(_folder.FullPath, "settings.json"),
+            };
 
         /// <summary>Types a letter as the keyboard would, to the element that holds it.</summary>
         private static void Type(CadWorkspace workspace, string text)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper;
+using OpenCAD2D.ApplicationServices;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.DatabaseServices
 {
@@ -23,17 +25,37 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the command of the run was ended under the code that runs.</summary>
         internal bool IsOver { get; private set; }
 
+        /// <summary>Gets whether the command runs in the application, not in a drawing (<c>CommandFlags.Session</c>).</summary>
+        internal bool IsSession => (_flags & CommandFlags.Session) != 0;
+
+        private CommandFlags _flags;
+
+        /// <summary>Gets how the flags of the command say the drawing is locked where the tool holds no lock; null for as usual.</summary>
+        internal DocumentLockMode? Lock =>
+            (_flags & CommandFlags.DocExclusiveLock) != 0 ? DocumentLockMode.ExclusiveWrite
+            : (_flags & (CommandFlags.Session | CommandFlags.DocReadLock)) != 0 ? DocumentLockMode.NotLocked
+            : null;
+
+        /// <summary>Gets or sets the commands the code asked to be run and has not waited for.</summary>
+        internal List<Action> Pending { get; } = new List<Action>();
+
         /// <summary>Runs the code of the command this thread runs.</summary>
-        internal static void Run(Action code)
+        internal static void Run(Action code, CommandFlags flags = CommandFlags.Modal)
         {
             CadCodeRun command = CadCodeRun.Current;
-            var run = new ToolRun();
+            var run = new ToolRun { _flags = flags };
             command.Kept = run;
             command.Ended = run.End;
 
             try
             {
                 code();
+
+                // A command run with CommandAsync and not awaited runs once the code has returned.
+                for (int i = 0; i < run.Pending.Count && !run.IsOver; i++)
+                {
+                    run.Pending[i]();
+                }
             }
             catch
             {
@@ -72,7 +94,7 @@ namespace OpenCAD2D.DatabaseServices
                 {
                     open[i].Stop("The command has ended.");
                 }
-                catch (Exception exception)
+                catch (System.Exception exception)
                 {
                     // What the tool threw is what is told; a transaction that cannot be aborted any more is left.
                     GeometryHelperLog.Warn("ToolRun: a transaction left open was not aborted.", exception);

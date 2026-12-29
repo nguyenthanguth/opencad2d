@@ -269,6 +269,10 @@ namespace OpenCAD2D.Geometry
         public LineSegment3d(Point3d point1, Point3d point2)
             : this(point1, point2 - point1) { }
 
+        // A segment of a line, with the parameters it has there: a piece of a trimmed offset runs from 0 to 0.9.
+        internal LineSegment3d(LinePath line)
+            : base(line.Origin, line.Vector, line.Start, line.End) { }
+
         /// <summary>Gets the length.</summary>
         public double Length => Path.Length(Path.Start, Path.End);
 
@@ -299,5 +303,31 @@ namespace OpenCAD2D.Geometry
         /// <param name="point1">The start.</param>
         /// <param name="point2">The end.</param>
         public void Set(Point3d point1, Point3d point2) => Set(point1, point2 - point1);
+
+        /// <summary>
+        /// Makes it the segment from a point to where it touches a curve: from (10, 0) to the circle of radius 5 about the
+        /// origin, to (2.5, 4.330) for a parameter of 1.
+        /// </summary>
+        /// <param name="curve">A curve that bends, in one plane with the point.</param>
+        /// <param name="point">Where it starts; on the curve, the segment has no length.</param>
+        /// <param name="parameter">Near which parameter of the curve it shall touch, where it can at several.</param>
+        /// <exception cref="InvalidOperationException">No segment touches it: a straight curve, or a point inside.</exception>
+        public void Set(Curve3d curve, Point3d point, double parameter)
+        {
+            (Point3d from, Point3d to) = Touching.FromPoint(curve, point, parameter);
+            Set(from, to);
+        }
+
+        /// <summary>Makes it the segment that touches two curves, from the first to the second.</summary>
+        /// <param name="curve1">A curve that bends.</param>
+        /// <param name="curve2">Another, in one plane with it.</param>
+        /// <param name="parameter1">Near which parameter of the first it shall touch.</param>
+        /// <param name="parameter2">Near which parameter of the second.</param>
+        /// <exception cref="InvalidOperationException">No segment touches both: a straight curve, or one inside the other.</exception>
+        public void Set(Curve3d curve1, Curve3d curve2, double parameter1, double parameter2)
+        {
+            (Point3d from, Point3d to) = Touching.Between(curve1, curve2, parameter1, parameter2);
+            Set(from, to);
+        }
     }
 }

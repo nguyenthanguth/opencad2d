@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -51,34 +51,18 @@ namespace OpenCAD2D
             "UCSNAME",
         };
 
-        // The angles of the list are compared by the number they hold, in radians, and not by the text they are shown as: the text follows
-        // the angle units, so that -UNITS to radians would make every angle seem to change.
-        private static readonly string[] AngleVariables = { "ANGBASE", "HPANG" };
-
         // The variables told of while a step is watched, in the order they were told; a step reads the list from where it began.
         private readonly List<string> _toldNames = new List<string>();
         private int _watching;
 
-        /// <summary>The value of a watched variable as text, to compare: what it is edited as, and for an angle the number of radians it holds.</summary>
-        private string WatchedText(CadSystemVariable variable)
-        {
-            if (Array.IndexOf(AngleVariables, variable.Name) >= 0)
-            {
-                double[] numbers = variable.GetNumbers(this);
-
-                if (numbers != null && numbers.Length > 0)
-                {
-                    return numbers[0].ToString("R", CultureInfo.InvariantCulture);
-                }
-            }
-
-            return variable.GetEditText(this, variable.GetValue(this));
-        }
+        // Whether two values of a variable are the very same, a point coordinate by coordinate: any change is a change.
+        private static bool SameValue(object now, object was) =>
+            now is double[] point && was is double[] old ? point.SequenceEqual(old) : Equals(now, was);
 
         /// <summary>Runs one step of a command body, and tells the variables it changed.</summary>
         private bool MoveNextWatched(IEnumerator<CadPrompt> body)
         {
-            Dictionary<string, string> watched = WatchTake(out int told);
+            Dictionary<string, object> watched = WatchTake(out int told);
 
             try
             {
@@ -94,10 +78,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads the watched variables, as the text they are edited as, for a step that is about to run; null where nothing listens
-        /// to variables (the usual case, which then costs nothing).
+        /// Reads the watched variables, as AutoLISP's getvar gives them (the number itself, which is not formatted, so that an
+        /// angle is compared in radians whatever the angle units are), for a step that is about to run; null where nothing
+        /// listens to variables (the usual case, which then costs nothing).
         /// </summary>
-        private Dictionary<string, string> WatchTake(out int told)
+        private Dictionary<string, object> WatchTake(out int told)
         {
             told = _toldNames.Count;
 
@@ -106,7 +91,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var taken = new Dictionary<string, string>(WatchedVariables.Length, StringComparer.Ordinal);
+            var taken = new Dictionary<string, object>(WatchedVariables.Length, StringComparer.Ordinal);
 
             foreach (string name in WatchedVariables)
             {
@@ -114,7 +99,7 @@ namespace OpenCAD2D
 
                 if (variable != null)
                 {
-                    taken[name] = WatchedText(variable);
+                    taken[name] = variable.ValueForLisp(this);
                 }
             }
 
@@ -125,9 +110,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Tells the watched variables whose value is not what <see cref="WatchTake"/> read, in the order of the list, as
         /// <see cref="SystemVariableChanging"/> then <see cref="SystemVariableChanged"/> for each, once the step has written them:
-        /// a handler reads the new value in both. A variable the step already told of (SETVAR, its name typed) is left out.
+        /// a handler of the events or of a reactor reads the new value in both; <see cref="CadCodeHost.VariableTold"/> is given the
+        /// one it had. A variable the step already told of (SETVAR, its name typed) is left out.
         /// </summary>
-        private void WatchGive(Dictionary<string, string> before, int told)
+        private void WatchGive(Dictionary<string, object> before, int told)
         {
             _watching--;
             List<string> already = _toldNames.GetRange(told, _toldNames.Count - told);
@@ -139,16 +125,16 @@ namespace OpenCAD2D
 
             foreach (string name in WatchedVariables)
             {
-                if (!before.TryGetValue(name, out string was) || already.Contains(name))
+                if (!before.TryGetValue(name, out object was) || already.Contains(name))
                 {
                     continue;
                 }
 
                 CadSystemVariable variable = Registry.FindVariableByName(name);
 
-                if (variable != null && !string.Equals(WatchedText(variable), was, StringComparison.Ordinal))
+                if (variable != null && !SameValue(variable.ValueForLisp(this), was))
                 {
-                    RaiseSysVarChanging(name);
+                    RaiseSysVarChanging(name, was);
                     RaiseSysVarChanged(name);
                 }
             }

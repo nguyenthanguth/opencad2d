@@ -212,6 +212,9 @@ namespace OpenCAD2D
             internal GeoPoint3 To;
             internal bool AtStart;
             internal bool AtEnd;
+
+            /// <summary>The reference as it was, of a tie that goes to another object.</summary>
+            internal DxfOsnapPointRef Reference;
         }
 
         /// <summary>The ties of the dimensions of a space to a 3D polyline, before BREAK cuts it.</summary>
@@ -424,6 +427,7 @@ namespace OpenCAD2D
                             Point = point,
                             From = segment.GetPoint3dAt(segment.NumberOfVertices - 2),
                             To = segment.GetPoint3dAt(segment.NumberOfVertices - 1),
+                            Reference = reference,
                         }
                     );
                 }
@@ -432,18 +436,9 @@ namespace OpenCAD2D
             return ties;
         }
 
-        /// <summary>
-        /// Ties the dimensions to the POLYLINEs drawn as one that BREAK, TRIM or JOIN left, as AutoCAD 2021 does: a point
-        /// stays tied where the segment it named is whole, and a point on one end of a segment that was cut where that end is
-        /// left, on whichever piece has it; else it is tied no more. The points are left where they are. Of a polyline through
-        /// (0,0), (20,30), (50,10), ...: broken at the point (35,20), both (20,30) and (50,10) stay tied, the second to the
-        /// piece that starts at (35,20); broken from (35,20) to (50,10), the point at (50,10) on the second segment is tied no
-        /// more, though the second piece starts there.
-        /// </summary>
-        internal static void TieHeavyPieces(
-            CadDocument document,
-            IReadOnlyList<DxfPolyline2d> pieces,
-            IReadOnlyList<BrokenTie> ties
+        // The segments drawn of some POLYLINEs, each with the vertex that starts it and the number written beside it.
+        private static List<(DxfPolyline2d Path, string Vertex, int Marker, GeoPoint3 A, GeoPoint3 B)> HeavySegments(
+            IReadOnlyList<DxfPolyline2d> pieces
         )
         {
             var segments = new List<(DxfPolyline2d Path, string Vertex, int Marker, GeoPoint3 A, GeoPoint3 B)>();
@@ -462,6 +457,216 @@ namespace OpenCAD2D
                     }
                 }
             }
+
+            return segments;
+        }
+
+        /// <summary>
+        /// The ties of the dimensions of a space to lines, arcs and light polylines, before a polyline takes them: each with its
+        /// point and the ends of the segment it named. Objects with no reactor are not looked for, so nothing is walked where
+        /// none is tied.
+        /// </summary>
+        internal static List<BrokenTie> CaptureTakenTies(DxfBlockTableRecord space, IEnumerable<DxfEntity> taken)
+        {
+            var ties = new List<BrokenTie>();
+            var tied = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in taken)
+            {
+                if (
+                    (entity is DxfLine || entity is DxfArc || entity is DxfPolyline)
+                    && entity.GetPersistentReactorIds().Any()
+                )
+                {
+                    tied[entity.Handle] = entity;
+                }
+            }
+
+            if (tied.Count == 0)
+            {
+                return ties;
+            }
+
+            foreach (DxfDimension dimension in space.OfType<DxfDimension>())
+            {
+                if (dimension.IsErased || dimension.DimAssoc == null)
+                {
+                    continue;
+                }
+
+                foreach (DxfOsnapPointRef reference in dimension.DimAssoc.PointReferences)
+                {
+                    if (
+                        reference.ObjectHandle == null
+                        || reference.ViewportHandle != null
+                        || !tied.TryGetValue(reference.ObjectHandle, out DxfEntity entity)
+                        || PointOf(dimension, reference.PointIndex) is not GeoPoint3 point
+                    )
+                    {
+                        continue;
+                    }
+
+                    GeoPoint3 from = point,
+                        to = point;
+
+                    if (entity is DxfPolyline light)
+                    {
+                        int count = light.NumberOfVertices;
+
+                        if (reference.GsMarker >= 1 && reference.GsMarker <= count)
+                        {
+                            from = light.GetPoint3dAt(reference.GsMarker - 1);
+                            to = light.GetPoint3dAt(reference.GsMarker % count);
+                        }
+                    }
+                    else
+                    {
+                        var curve = (DxfCurve)entity;
+                        (from, to) = (curve.StartPoint, curve.EndPoint);
+                    }
+
+                    ties.Add(
+                        new BrokenTie
+                        {
+                            Dimension = dimension.Handle,
+                            Index = reference.PointIndex,
+                            Point = point,
+                            From = from,
+                            To = to,
+                            Reference = reference,
+                        }
+                    );
+                }
+            }
+
+            return ties;
+        }
+
+        /// <summary>
+        /// Ties to a polyline what was tied to the objects it took (<see cref="CaptureTakenTies"/>), the points left where they
+        /// are: of a polyline through (0,0), (10,0), (10,10) that takes the line from (10,10) to (20,10), the point of a
+        /// dimension at (20,10) is tied to the end of the polyline's third segment. A point the polyline has no place for is
+        /// tied no more.
+        /// </summary>
+        internal static void TieTaken(CadDocument document, DxfCurve seed, IReadOnlyList<BrokenTie> ties)
+        {
+            if (ties.Count == 0)
+            {
+                return;
+            }
+
+            var segments = seed is DxfPolyline2d heavy ? HeavySegments(new[] { heavy }) : null;
+
+            foreach (IGrouping<string, BrokenTie> one in ties.GroupBy(t => t.Dimension))
+            {
+                if (!(document.FindEntity(one.Key) is DxfDimension dimension))
+                {
+                    continue;
+                }
+
+                var references = new List<DxfOsnapPointRef>(
+                    dimension.DimAssoc?.PointReferences ?? Array.Empty<DxfOsnapPointRef>()
+                );
+
+                foreach (BrokenTie tie in one)
+                {
+                    DxfOsnapPointRef reference = tie.Reference;
+                    DxfOsnapPointRef onto = null;
+
+                    if (seed is DxfPolyline light)
+                    {
+                        CadSnapKind? kind =
+                            reference.OsnapType == DxfOsnapType.StartPoint ? CadSnapKind.Endpoint
+                            : reference.OsnapType == DxfOsnapType.Endpoint ? CadSnapKind.Endpoint
+                            : reference.OsnapType == DxfOsnapType.Midpoint ? CadSnapKind.Midpoint
+                            : reference.OsnapType == DxfOsnapType.Center ? CadSnapKind.Center
+                            : reference.OsnapType == DxfOsnapType.Nearest ? CadSnapKind.Nearest
+                            : reference.OsnapType == DxfOsnapType.Quadrant ? CadSnapKind.Quadrant
+                            : (CadSnapKind?)null;
+
+                        if (kind != null)
+                        {
+                            var at = new GeoPoint2(tie.Point.X, tie.Point.Y);
+                            onto = OnPolyline(
+                                reference.PointIndex,
+                                new CadSnapResult(kind.Value, at, light.Handle),
+                                light,
+                                tie.Point
+                            );
+                        }
+                    }
+                    else if (segments != null)
+                    {
+                        int found = segments.FindIndex(s => Same(s.A, tie.From) && Same(s.B, tie.To));
+
+                        if (found < 0)
+                        {
+                            found = segments.FindIndex(s => Same(s.A, tie.To) && Same(s.B, tie.From));
+                        }
+
+                        if (found >= 0)
+                        {
+                            var at = segments[found];
+                            DxfOsnapType type = reference.OsnapType;
+                            double share = reference.NearParameter;
+
+                            // A vertex's reference says how far along its segment the point is, and which of its ends: a line
+                            // drawn (30,0) to (0,0) and taken as the segment (0,0) to (30,0) has its start at that one's end.
+                            // What the line's own reference says (nought, or an angle of an arc) is not that.
+                            if (type != DxfOsnapType.Center && type != DxfOsnapType.Quadrant)
+                            {
+                                FromSegment(new GeoPoint2(tie.Point.X, tie.Point.Y), at.A, at.B, out share);
+
+                                if (type == DxfOsnapType.StartPoint || type == DxfOsnapType.Endpoint)
+                                {
+                                    type = share < 0.5 ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint;
+                                    share = share < 0.5 ? 0.0 : 1.0;
+                                }
+                            }
+
+                            onto = OnVertex(
+                                reference.PointIndex,
+                                type,
+                                at.Path.Handle,
+                                at.Vertex,
+                                at.Marker,
+                                share,
+                                tie.Point
+                            );
+                        }
+                    }
+
+                    references.RemoveAll(r => r.PointIndex == reference.PointIndex);
+
+                    if (onto != null)
+                    {
+                        references.Add(
+                            reference.LastPointReference != null
+                                ? WithLast(onto, reference.LastPointReference, null)
+                                : onto
+                        );
+                    }
+                }
+
+                SetAssoc(dimension, references.OrderBy(r => r.PointIndex).ToList());
+            }
+        }
+
+        /// <summary>
+        /// Ties the dimensions to the POLYLINEs drawn as one that BREAK, TRIM or JOIN left, as AutoCAD 2021 does: a point
+        /// stays tied where the segment it named is whole, and a point on one end of a segment that was cut where that end is
+        /// left, on whichever piece has it; else it is tied no more. The points are left where they are. Of a polyline through
+        /// (0,0), (20,30), (50,10), ...: broken at the point (35,20), both (20,30) and (50,10) stay tied, the second to the
+        /// piece that starts at (35,20); broken from (35,20) to (50,10), the point at (50,10) on the second segment is tied no
+        /// more, though the second piece starts there.
+        /// </summary>
+        internal static void TieHeavyPieces(
+            CadDocument document,
+            IReadOnlyList<DxfPolyline2d> pieces,
+            IReadOnlyList<BrokenTie> ties
+        )
+        {
+            var segments = HeavySegments(pieces);
 
             foreach (IGrouping<string, BrokenTie> one in ties.GroupBy(t => t.Dimension))
             {

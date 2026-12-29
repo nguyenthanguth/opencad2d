@@ -20,7 +20,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             _folder.Write("a.dwg", TestFiles.Room(out _, out _));
             _folder.Write("b.dxf", TestFiles.Room(out _, out _));
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
 
             model.ShowFolder(_folder.FullPath);
@@ -35,7 +35,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void AFolderOfDwgFilesOnly_IsHeadedDwg()
         {
             _folder.Write("a.dwg", TestFiles.Room(out _, out _));
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
 
             model.ShowFolder(_folder.FullPath);
@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             string a = _folder.Write("a.dwg", TestFiles.Room(out _, out _));
             _folder.Write("b.dwg", TestFiles.Room(out _, out _));
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
             model.AddExtension(new ByPath(Path.GetFullPath(a)));
 

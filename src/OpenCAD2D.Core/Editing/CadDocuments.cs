@@ -267,6 +267,9 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gets or sets whether a tool holds the drawing shown: a click does not show another.</summary>
+        internal bool IsActivationLocked { get; set; }
+
         /// <summary>
         /// Gets whether the app's window holds the drawings: false in a test and in the Remote test server, where the list is
         /// the session's own drawing and the calls that change what is open say there is no window.
@@ -312,6 +315,11 @@ namespace OpenCAD2D
                 if (ReferenceEquals(value, _host.ActiveDocument))
                 {
                     return;
+                }
+
+                if (IsActivationLocked)
+                {
+                    throw new InvalidOperationException("Cannot show another drawing: a tool holds the one shown.");
                 }
 
                 RequireNotBusy("show another drawing", "show the drawing again");

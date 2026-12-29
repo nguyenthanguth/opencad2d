@@ -23,11 +23,18 @@ namespace OpenCAD2D.Wpf.Plugins
     /// </summary>
     internal sealed class CadPluginProject
     {
+        /// <summary>
+        /// The library of tools written for AutoCAD, the app's own too: compiled against only where the project names it, so
+        /// that its names (<c>OpenCAD2D.Geometry</c> and the rest) stand beside no other plugin's.
+        /// </summary>
+        internal const string Mgd = "OpenCAD2D.Mgd";
+
         /// <summary>The assemblies of the app a plugin is built against: its own, never taken from a plugin's folder.</summary>
         private static readonly string[] Host =
         {
             "GeometryHelper",
             "OpenCAD2D.Core",
+            Mgd,
             "OpenCAD2D.Remote",
             "OpenCAD2D.Rendering",
             "OpenCAD2D.Wpf",
@@ -107,6 +114,10 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <summary>Gets the full paths of the .dll files its references name, sorted ignoring case, each once.</summary>
         internal IReadOnlyList<string> Libraries { get; private set; }
 
+        /// <summary>Gets whether the project names <see cref="Mgd"/>, as a package or as a reference.</summary>
+        internal bool UsesMgd =>
+            _mgdReference || _hostPackages.Exists(p => string.Equals(p.Id, Mgd, StringComparison.OrdinalIgnoreCase));
+
         /// <summary>Gets the packages the project names that are restored: not the app's own, and not those for the build alone, in the order the project gives them.</summary>
         internal IReadOnlyList<CadPackageRequest> Packages => _packages;
 
@@ -181,6 +192,7 @@ namespace OpenCAD2D.Wpf.Plugins
         private readonly List<string> _removes = new List<string>();
         private readonly List<string> _includes = new List<string>();
         private bool _implicitUsings;
+        private bool _mgdReference;
         private bool _wpf;
         private bool _forms;
         private XElement _noDefaultItems;
@@ -667,6 +679,8 @@ namespace OpenCAD2D.Wpf.Plugins
         {
             string include = item.Attribute("Include")?.Value.Trim() ?? string.Empty;
             string name = include.Split(',')[0].Trim();
+
+            _mgdReference |= string.Equals(name, Mgd, StringComparison.OrdinalIgnoreCase);
 
             if (
                 Array.Exists(Host, h => string.Equals(h, name, StringComparison.OrdinalIgnoreCase)) || InFramework(name)

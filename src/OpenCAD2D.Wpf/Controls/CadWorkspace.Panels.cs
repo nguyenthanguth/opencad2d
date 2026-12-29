@@ -142,6 +142,15 @@ namespace OpenCAD2D.Wpf
                 _model.Settings.PropertiesOnLeft
             );
 
+        /// <summary>The x in the title of DRAWINGS: the list is closed.</summary>
+        private void OnFileListClose(object sender, RoutedEventArgs e)
+        {
+            if (_model != null)
+            {
+                _model.IsFileListShown = false;
+            }
+        }
+
         /// <summary>A panel's title pressed: held, to be dragged to a side (or dragged away to float the Layer Properties Manager).</summary>
         private void OnPanelTitleDown(object sender, MouseButtonEventArgs e)
         {

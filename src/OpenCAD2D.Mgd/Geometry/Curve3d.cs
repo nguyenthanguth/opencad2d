@@ -11,7 +11,7 @@ namespace OpenCAD2D.Geometry
     /// from (1, 1) to (4, 5) is at (4, 5) at parameter 1), of an arc or an ellipse it is the angle from the reference axis,
     /// of a spline its knots, of a composite curve the length from its start.
     /// </remarks>
-    public abstract class Curve3d : Entity3d
+    public abstract partial class Curve3d : Entity3d
     {
         // A line's box and samples stop somewhere: AutoCAD 2021's at these parameters.
         private const double BoxEnd = 1e12;
@@ -55,30 +55,8 @@ namespace OpenCAD2D.Geometry
         /// Gets a box round the curve: for a straight one the box that lies along it, else the one of
         /// <see cref="OrthoBoundBlock"/>.
         /// </summary>
-        public BoundBlock3d BoundBlock
-        {
-            get
-            {
-                if (Path is not LinePath line || !(line.Vector.LengthSqrd > 0.0))
-                {
-                    return OrthoBoundBlock;
-                }
-
-                Point3d from = line.Point(double.IsFinite(line.Start) ? line.Start : -BoxEnd);
-                Point3d to = line.Point(double.IsFinite(line.End) ? line.End : BoxEnd);
-                Vector3d u = line.Vector.GetNormal();
-                Vector3d v = (Vector3d.ZAxis.CrossProduct(u).Length > 1e-10 ? Vector3d.ZAxis : Vector3d.XAxis)
-                    .CrossProduct(u)
-                    .GetNormal();
-                Vector3d w = u.CrossProduct(v);
-                return new BoundBlock3d(
-                    from - (u * Pad) - (v * Pad) - (w * Pad),
-                    u * (from.DistanceTo(to) + (2.0 * Pad)),
-                    v * (2.0 * Pad),
-                    w * (2.0 * Pad)
-                );
-            }
-        }
+        public BoundBlock3d BoundBlock =>
+            Path is LinePath line && line.Vector.LengthSqrd > 0.0 ? Along(line, line.Start, line.End) : OrthoBoundBlock;
 
         /// <summary>The bounds of the parameter, with a tolerance of nought.</summary>
         /// <returns>A new interval.</returns>
@@ -472,13 +450,12 @@ namespace OpenCAD2D.Geometry
         /// A straight curve for a straight one, an arc for an arc, an <see cref="OffsetCurve3d"/> for an ellipse or a spline.
         /// A polyline or composite curve of segments and circular arcs gives chains, each a <see cref="CompositeCurve3d"/>
         /// or a single curve: corners that open are filled as <paramref name="extensionType"/> says and corners that close
-        /// trimmed, so that the polyline (0, 0), (10, 0), (10, 10) offset by 1 is two segments that meet at (9, 1). None
-        /// where nothing is left, where the curve has a gap, or does not lie square to the normal.
+        /// trimmed, so that the polyline (0, 0), (10, 0), (10, 10) offset by 1 is two segments that meet at (9, 1), each
+        /// keeping the parameters of the segment moved: the first runs from 0 to 0.9. An ellipse or a spline offset further
+        /// to the inside than it bends has its loops cut off: an ellipse 6 by 3 offset 2 to the inside is one composite
+        /// curve of two <see cref="OffsetCurve3d"/>. None where nothing is left, where the curve has a gap, or does not lie
+        /// square to the normal.
         /// </returns>
-        /// <exception cref="Runtime.Exception">
-        /// eNotImplementedYet for a composite curve with an ellipse, a spline or an offset curve in it, and for an ellipse or
-        /// a spline offset further to the inside than it bends there, whose loops AutoCAD cuts off.
-        /// </exception>
         public Curve3d[] GetTrimmedOffset(
             double distance,
             Vector3d planeNormal,
@@ -556,10 +533,18 @@ namespace OpenCAD2D.Geometry
             return Unfolded(further);
         }
 
+        // An offset of an ellipse or a spline with its loops cut off: one curve for each run of pieces left.
         private static Curve3d[] Unfolded(OffsetPath path) =>
-            path.Base is not LinePath && path.Folds()
-                ? throw new Runtime.Exception(Runtime.ErrorStatus.NotImplementedYet)
-                : new Curve3d[] { new OffsetCurve3d(path) };
+            path.Base is LinePath
+                ? new Curve3d[] { new OffsetCurve3d(path) }
+                : OffsetLoops
+                    .Of(path)
+                    .ConvertAll(run =>
+                        run.Count == 1
+                            ? (Curve3d)new OffsetCurve3d(run[0])
+                            : new CompositeCurve3d(new ChainPath(new List<Path>(run)))
+                    )
+                    .ToArray();
 
         /// <summary>Whether the curve is straight, by <see cref="Tolerance.Global"/>.</summary>
         /// <param name="line">The line it lies on, or null.</param>
@@ -710,7 +695,7 @@ namespace OpenCAD2D.Geometry
                 OffsetPath offset => new OffsetCurve3d(offset),
                 LinePath line when !double.IsFinite(line.Start) => new Line3d(line.Origin, line.Vector),
                 LinePath line when !double.IsFinite(line.End) => new Ray3d(line.Origin, line.Vector),
-                LinePath line => new LineSegment3d(line.Point(line.Start), line.Point(line.End)),
+                LinePath line => new LineSegment3d(line),
                 _ => throw new InvalidOperationException(),
             };
 
@@ -906,6 +891,24 @@ namespace OpenCAD2D.Geometry
             }
         }
 
+        // The box that lies along a stretch of a straight curve, its base at the end asked first.
+        private static BoundBlock3d Along(LinePath line, double start, double end)
+        {
+            Point3d from = line.Point(double.IsFinite(start) ? start : -BoxEnd);
+            Point3d to = line.Point(double.IsFinite(end) ? end : BoxEnd);
+            Vector3d u = start > end ? -line.Vector.GetNormal() : line.Vector.GetNormal();
+            Vector3d v = (Vector3d.ZAxis.CrossProduct(u).Length > 1e-10 ? Vector3d.ZAxis : Vector3d.XAxis)
+                .CrossProduct(u)
+                .GetNormal();
+            Vector3d w = u.CrossProduct(v);
+            return new BoundBlock3d(
+                from - (u * Pad) - (v * Pad) - (w * Pad),
+                u * (from.DistanceTo(to) + (2.0 * Pad)),
+                v * (2.0 * Pad),
+                w * (2.0 * Pad)
+            );
+        }
+
         private BoundBlock3d Box(double from, double to)
         {
             Path path = Path;
@@ -933,11 +936,19 @@ namespace OpenCAD2D.Geometry
                 List<double> breaks = path.Breaks();
                 for (int i = 0; i + 1 < breaks.Count; i++)
                 {
-                    at.Add(breaks[i]);
+                    // Of a stretch of the curve, only what lies on it.
+                    double start = Math.Max(breaks[i], from);
+                    double end = Math.Min(breaks[i + 1], to);
+                    if (!(end > start))
+                    {
+                        continue;
+                    }
+
+                    at.Add(start);
                     for (int axis = 0; axis < 3; axis++)
                     {
-                        double low = breaks[i];
-                        double high = breaks[i + 1];
+                        double low = start;
+                        double high = end;
                         double rise = path.Derivative(low + ((high - low) * 1e-9), 1)[axis];
                         if (rise * path.Derivative(high - ((high - low) * 1e-9), 1)[axis] < 0.0)
                         {

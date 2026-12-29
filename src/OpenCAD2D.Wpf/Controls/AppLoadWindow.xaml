@@ -327,6 +327,7 @@
                                             <CheckBox
                                                 Style="{StaticResource GhCheckBox}"
                                                 IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                                IsEnabled="{Binding CanChangeOn}"
                                                 Margin="10,0,0,0"
                                                 VerticalAlignment="Center"
                                                 ToolTip="{Binding OnToolTip}"
@@ -430,6 +431,19 @@
                                                     TargetName="Kind"
                                                     Property="Foreground"
                                                     Value="{StaticResource KindPlugin}"
+                                                />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Badge}" Value="Bundle">
+                                                <Setter TargetName="Badge" Property="Visibility" Value="Visible" />
+                                                <Setter
+                                                    TargetName="Badge"
+                                                    Property="BorderBrush"
+                                                    Value="{StaticResource GhTextMuted}"
+                                                />
+                                                <Setter
+                                                    TargetName="BadgeLabel"
+                                                    Property="Foreground"
+                                                    Value="{StaticResource GhTextMuted}"
                                                 />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Badge}" Value="NeedsPackages">

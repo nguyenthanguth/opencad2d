@@ -39,7 +39,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 string set = folder.Write("set.dxf", SetRoom());
                 string plain = folder.Write("plain.dxf", TestFiles.Room(out _, out _));
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
 
                 model.Open(set);
                 Assert.True(On(model, "SNAP"));
@@ -89,7 +89,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 string first = folder.Write("first.dxf", TestFiles.Room(out _, out _));
                 string second = folder.Write("second.dxf", TestFiles.Room(out _, out _));
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.Open(first);
                 CadDocument firstDocument = model.Document;
                 model.Open(second);
@@ -126,7 +126,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string saved = Path.Combine(folder.FullPath, "saved.dxf");
                 Assert.True(model.SaveAs(saved));
 
-                var again = new MainViewModel();
+                var again = new MainViewModel { IsFileListShown = true };
                 again.Open(saved);
                 Assert.True(On(again, "GRID"));
                 Assert.True(On(again, "SNAP"));

@@ -22,8 +22,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether Properties is shown, as the window was left.</summary>
         internal bool PropertiesShown { get; set; } = true;
 
-        /// <summary>Gets or sets whether the DRAWINGS list is shown, as the window was left.</summary>
-        internal bool DrawingsShown { get; set; } = true;
+        /// <summary>
+        /// Gets or sets whether the DRAWINGS list is shown, as the window was left: closed until asked for. Kept as
+        /// <c>window.drawingsPanel</c>; the <c>window.drawings</c> of files written before, true for everybody who never
+        /// touched it, counts only inside a saved workspace.
+        /// </summary>
+        internal bool DrawingsShown { get; set; }
 
         /// <summary>Gets or sets whether the command line is shown, as the window was left.</summary>
         internal bool CommandLineShown { get; set; } = true;
@@ -209,7 +213,7 @@ namespace OpenCAD2D
             w.Open("window");
             w.Value("ribbon", RibbonShown);
             w.Value("properties", PropertiesShown);
-            w.Value("drawings", DrawingsShown);
+            w.Value("drawingsPanel", DrawingsShown);
             w.Value("commandLine", CommandLineShown);
             w.OpenList("palettes");
 
@@ -337,6 +341,8 @@ namespace OpenCAD2D
                     var arrangement = new GlobalSettings();
                     var reader = new Reader(kept, _path, arrangement);
                     reader.ReadArrangement();
+                    // A workspace saved before the list was closed by default keeps what it says.
+                    reader.Flag("window", "drawings", v => arrangement.DrawingsShown = v);
                     reader.ReadWindowState();
                     return new CadSavedWorkspace(name, inMenu, arrangement);
                 }
@@ -348,7 +354,7 @@ namespace OpenCAD2D
             {
                 Flag("window", "ribbon", v => _s.RibbonShown = v);
                 Flag("window", "properties", v => _s.PropertiesShown = v);
-                Flag("window", "drawings", v => _s.DrawingsShown = v);
+                Flag("window", "drawingsPanel", v => _s.DrawingsShown = v);
                 Flag("window", "commandLine", v => _s.CommandLineShown = v);
                 Strings("window", "palettes", v => _s.OpenPalettes = v);
             }

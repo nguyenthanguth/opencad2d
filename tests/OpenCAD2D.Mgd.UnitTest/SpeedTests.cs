@@ -13,7 +13,7 @@ namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>
     /// 10 000 lines made and changed in one transaction against the same written by <see cref="CadDocument.ApplyEdit"/>, run
-    /// in turns. Measured: made 1.2 times as long, changed 1.3 to 1.4 times; the limits are wide, against a regression.
+    /// in turns. Measured: made 1.1 to 1.4 times as long, changed 1.3 to 1.6 times (2.0 with other work beside it).
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class SpeedTests
@@ -40,8 +40,8 @@ namespace OpenCAD2D.Mgd.UnitTest
                 changed.Transaction.Add(Time(() => ChangeByTransaction(drawing, ids)));
             }
 
-            Within(2.0, made.Apply, made.Transaction, "made");
-            Within(2.3, changed.Apply, changed.Transaction, "changed");
+            Within(1.6, made.Apply, made.Transaction, "made");
+            Within(2.1, changed.Apply, changed.Transaction, "changed");
         }
 
         private static void Within(double times, List<double> apply, List<double> transaction, string what)

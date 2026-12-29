@@ -1,5 +1,6 @@
 using System;
 using GeometryHelper.Dxf;
+using OpenCAD2D.GraphicsInterface;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -10,10 +11,21 @@ namespace OpenCAD2D.DatabaseServices
     /// transaction ends it still reads what the drawing has of the object, and a write is refused with eNotOpenForWrite,
     /// where AutoCAD 2021 stops with a fatal error.
     /// </summary>
-    public abstract class DBObject : IDisposable
+    public abstract partial class DBObject : Drawable
     {
-        // The object while it is in no drawing; null once it is, when it is found by its handle each time.
+        // The object while it is in no drawing; null once it is, when it is found by its handle.
         private DxfDBObject _own;
+
+        // The drawing's cell of the handle, how often it had changed when this wrapper last looked, the class of the library
+        // the object was first found as and the thread that asked. The cell's object is read again while it is the one seen,
+        // the drawing is the one the cells are of (U, REDO, an abort and a read give another) and the object still stands for
+        // its record there (CadDocument.Stands), so that nothing has to be told of a change: what is kept answers for
+        // itself. A cell is kept and not an object, so that a wrapper a tool holds keeps no state of a drawing that the
+        // drawing itself has let go.
+        private Database.Met _kept;
+        private int _seen;
+        private Type _kind;
+        private int _keptOn;
 
         private protected DBObject(DxfDBObject own)
         {
@@ -33,7 +45,10 @@ namespace OpenCAD2D.DatabaseServices
         public ObjectId ObjectId => Home == null ? ObjectId.Null : new ObjectId(Home, Number);
 
         /// <summary>Gets <see cref="ObjectId"/>.</summary>
-        public virtual ObjectId Id => ObjectId;
+        public override ObjectId Id => ObjectId;
+
+        /// <summary>Gets whether the object is one a drawing keeps: true of every object of a drawing's classes.</summary>
+        public override bool IsPersistent => true;
 
         /// <summary>Gets the handle of the object, 0 while it is in no drawing.</summary>
         public Handle Handle => new Handle((long)Number);
@@ -42,7 +57,17 @@ namespace OpenCAD2D.DatabaseServices
         public Database Database => Home;
 
         /// <summary>Gets the id of what holds the object: the block of an entity, the table of a record.</summary>
-        public virtual ObjectId OwnerId => Home == null ? ObjectId.Null : Home.IdOfHandle(Dxf.OwnerHandle);
+        public virtual ObjectId OwnerId
+        {
+            get => Home == null ? ObjectId.Null : Home.IdOfHandle(Dxf.OwnerHandle);
+            set
+            {
+                if (value != OwnerId)
+                {
+                    throw new Exception(ErrorStatus.NotImplementedYet, "An object is not given another owner yet.");
+                }
+            }
+        }
 
         /// <summary>Gets whether the object is erased, or no longer in the drawing.</summary>
         public bool IsErased => Home != null && Home.IsErased(Number);
@@ -56,9 +81,6 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the object was made and not yet closed.</summary>
         public bool IsNewObject { get; internal set; }
 
-        /// <summary>Gets whether the wrapper was closed (<see cref="Close"/>) or disposed while in no drawing.</summary>
-        public bool IsDisposed { get; internal set; }
-
         internal Database Home { get; private set; }
 
         internal ulong Number { get; private set; }
@@ -67,6 +89,9 @@ namespace OpenCAD2D.DatabaseServices
         internal bool OpenedByItself { get; set; }
 
         internal CadDocument.CadOpenLevel Level { get; set; }
+
+        // The wrapper is closed: what was changed while it was open is forgotten.
+        internal void Closed() => Settle();
 
         internal DxfDBObject Dxf
         {
@@ -78,13 +103,56 @@ namespace OpenCAD2D.DatabaseServices
                     throw new NullReferenceException("The object is closed.");
                 }
 
-                return Home == null ? _own : Home.Find(Number) ?? throw new Exception(ErrorStatus.NotInDatabase);
+                if (Home == null)
+                {
+                    return _own;
+                }
+
+                Database.Met kept = _kept;
+                return kept != null && Home.Still(kept, _seen, _keptOn) ? kept.Object : LookUp();
+            }
+        }
+
+        // Keeps what a look-up or an open just found.
+        internal void Keep(DxfDBObject found)
+        {
+            _kept = Home.MetOf(Number, found);
+            _kind ??= found.GetType();
+            // Where the cell holds something else than what was found, it is looked up each time.
+            _seen = ReferenceEquals(_kept.Object, found) ? _kept.Changes : -1;
+            _keptOn = Environment.CurrentManagedThreadId;
+        }
+
+        private DxfDBObject LookUp()
+        {
+            DxfDBObject found = Home.Find(Number) ?? throw new Exception(ErrorStatus.NotInDatabase);
+            RequireSameKind(found);
+            Keep(found);
+            return found;
+        }
+
+        // A command may put an object of another kind under the handle (a 2D polyline made a lightweight one): this wrapper
+        // is of the kind before and reads nothing of it, until U brings the kind back.
+        private void RequireSameKind(DxfDBObject found)
+        {
+            if (_kind != null && !_kind.IsInstanceOfType(found))
+            {
+                throw new Exception(
+                    ErrorStatus.NotThatKindOfClass,
+                    "The object under the handle is of another kind now: open it again."
+                );
             }
         }
 
         /// <summary>Opens an object opened for read so that it can be changed.</summary>
         public void UpgradeOpen()
         {
+            // AutoCAD 2021: an object of no drawing is open for write as it is.
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.WasOpenForWrite);
+            }
+
             if (!IsReadEnabled)
             {
                 throw new Exception(ErrorStatus.NotOpenForRead);
@@ -102,15 +170,17 @@ namespace OpenCAD2D.DatabaseServices
         /// </summary>
         public void DowngradeOpen()
         {
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NoDatabase);
+            }
+
             if (!IsWriteEnabled)
             {
                 throw new Exception(ErrorStatus.WasNotOpenForWrite);
             }
 
-            if (Home != null)
-            {
-                Home.TransactionManager.Downgrade(this);
-            }
+            Home.TransactionManager.Downgrade(this);
         }
 
         /// <summary>Erases the object; an abort of its transaction brings it back.</summary>
@@ -133,10 +203,16 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.WasErased);
             }
 
+            bool was = IsErased;
             Home.OnOwner(() => Home.Erase(Dxf, erasing));
+            _eraseToggled ^= was != erasing;
+            _modified = true;
         }
 
-        /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written kept.</summary>
+        /// <summary>
+        /// Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written kept; eNoDatabase for one in no
+        /// drawing, which is disposed of instead.
+        /// </summary>
         public void Close()
         {
             if (IsDisposed)
@@ -146,17 +222,27 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Home == null)
             {
-                IsDisposed = true;
+                throw new Exception(ErrorStatus.NoDatabase);
             }
-            else if (OpenedByItself)
+
+            if (OpenedByItself)
             {
                 Home.TransactionManager.Close(this, true);
+            }
+            else if (Home.TransactionManager.TopTransaction == null)
+            {
+                Closing();
             }
         }
 
         /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written since taken back.</summary>
         public void Cancel()
         {
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NoDatabase);
+            }
+
             if (!OpenedByItself || IsDisposed)
             {
                 throw new Exception(
@@ -168,20 +254,50 @@ namespace OpenCAD2D.DatabaseServices
             Home.TransactionManager.Close(this, false);
         }
 
-        /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened; an object of a transaction is the transaction's to close.</summary>
-        public void Dispose()
+        // What Dispose does: an object ObjectId.Open opened is closed; one of a transaction is the transaction's to close.
+        /// <inheritdoc/>
+        protected override void Dispose(bool A_0)
         {
             if (OpenedByItself)
             {
                 Close();
             }
+            else if (Home == null)
+            {
+                IsDisposed = true;
+            }
         }
+
+        private protected override RXClass Kind => Home?.ClassOf(Number) ?? RXClasses.Of(Dxf);
+
+        // A wrapper of an object in no drawing that the library made: a copy, a piece of an explode.
+        internal static DBObject Detached(DxfDBObject own)
+        {
+            DBObject made = ObjectClasses.Wrap(null, 0, own);
+            made._own = own;
+            made.IsReadEnabled = true;
+            made.IsWriteEnabled = true;
+            made.IsNewObject = true;
+            (made as Entity)?.KeepsAll();
+            return made;
+        }
+
+        // The data of an object in no drawing, made anew where the library cannot turn it into the drawing's own.
+        private protected void Remake(DxfDBObject own) => _own = own;
 
         internal void Bind(Database database, ulong handle)
         {
             Home = database;
             Number = handle;
-            _own = null;
+            // What was of no drawing is what the handle names now. A wrapper moved to another handle looks it up, and keeps
+            // of the other only of what kind it is.
+            _kept = null;
+
+            if (_own != null)
+            {
+                Keep(_own);
+                _own = null;
+            }
         }
 
         private protected void RequireWrite()
@@ -210,6 +326,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 T made = (T)Dxf;
                 Refusals.Run(() => write(made));
+                _modified = true;
                 return;
             }
 
@@ -220,12 +337,14 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.WasErased);
             }
 
+            RequireSameKind(found);
             T dxf = (T)found;
             Home.OnOwner(() =>
             {
                 Home.Changing(dxf);
                 Refusals.Run(() => write(dxf));
             });
+            _modified = true;
         }
     }
 
@@ -252,6 +371,10 @@ namespace OpenCAD2D.DatabaseServices
             catch (InvalidOperationException refused)
             {
                 throw new Exception(ErrorStatus.InvalidInput, refused.Message);
+            }
+            catch (NotSupportedException refused)
+            {
+                throw new Exception(ErrorStatus.NotApplicable, refused.Message);
             }
         }
     }

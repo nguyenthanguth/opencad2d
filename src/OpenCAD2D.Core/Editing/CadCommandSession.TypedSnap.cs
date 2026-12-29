@@ -303,15 +303,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A click after an object snap override where the snap found nothing, refused as AutoCAD 2021 refuses it: "No
-        /// Endpoint found for specified point.", "Point or option keyword required.", and the prompt asks again. The click
-        /// is taken as it is after NONe, at a prompt that is not for a point and where no override is set.
+        /// Endpoint found for specified point.", then the words of the prompt ("Point or option keyword required.", at a
+        /// radius "Requires numeric radius, point on circumference, or \"D\"."), and the prompt asks again. A distance or an
+        /// angle given by a click is refused as a point is. The click is taken as it is after NONe, at a prompt that takes no
+        /// point and where no override is set.
         /// </summary>
         /// <returns>Whether the click was refused.</returns>
         internal bool RefuseSnapClick()
         {
             if (
                 Prompt == null
-                || Prompt.Kind != CadPromptKind.Point
+                || (
+                    Prompt.Kind != CadPromptKind.Point
+                    && Prompt.Kind != CadPromptKind.Distance
+                    && Prompt.Kind != CadPromptKind.Angle
+                )
                 || !SnapOverride.HasValue
                 || !TryTypedKind(SnapOverride.Value, out _, out string name)
             )
@@ -321,7 +327,7 @@ namespace OpenCAD2D
 
             SnapOverride = null;
             Write(NotFound(name));
-            Invalid(PointRefusal());
+            Invalid(RefusalFor());
             return true;
         }
 

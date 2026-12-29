@@ -104,7 +104,18 @@ public enum OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason : int
     TimedOut = 4
     HyperlinkClicked = 5
     DocumentDeactivated = 7
-public class OpenCAD2D.Windows.Window
+public class OpenCAD2D.Windows.Window : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable, System.Windows.Interop.IWin32Window
+    public void Close()
+    public virtual System.Windows.Point DeviceIndependentLocation { get; set; }
+    public virtual System.Windows.Size DeviceIndependentSize { get; set; }
+    public bool Focus()
+    public static OpenCAD2D.Windows.Window FromHandle(System.IntPtr handle)
+    public static System.Windows.Vector GetDeviceIndependentScale(System.IntPtr hWnd)
+    public virtual System.IntPtr Handle { get; }
+    public virtual string Text { get; set; }
+    public virtual System.IntPtr UnmanagedWindow { get; }
+    public virtual bool Visible { get; set; }
+    public virtual OpenCAD2D.Windows.Window.State WindowState { get; set; }
 public enum OpenCAD2D.Windows.Window.State : int
     Normal = 0
     Minimized = 1

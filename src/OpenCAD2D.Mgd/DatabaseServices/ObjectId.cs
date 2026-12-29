@@ -9,7 +9,7 @@ namespace OpenCAD2D.DatabaseServices
     /// read back. An object erased, undone or appended in a transaction aborted stays valid and is erased
     /// (<see cref="IsErased"/>); the ids of a drawing disposed are not valid.
     /// </summary>
-    public readonly struct ObjectId : IEquatable<ObjectId>, IComparable<ObjectId>
+    public readonly partial struct ObjectId : IEquatable<ObjectId>, IComparable<ObjectId>
     {
         private readonly Database _database;
         private readonly ulong _handle;

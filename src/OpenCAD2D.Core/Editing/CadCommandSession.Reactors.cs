@@ -488,10 +488,19 @@ namespace OpenCAD2D
             return forms;
         }
 
+        /// <summary>
+        /// Gets or sets whether the answer a variable's prompt has just taken gave it the value it has: SETVAR LTSCALE 1 where
+        /// LTSCALE is 1 changes nothing, and AutoCAD 2021 raises its events all the same.
+        /// </summary>
+        internal bool IsVariableGiven { get; set; }
+
         /// <summary>Raises <see cref="SystemVariableChanging"/> and <c>vlr-sysVarWillChange</c> for a variable about to be set.</summary>
         /// <param name="name">The variable's name.</param>
-        internal void RaiseSysVarChanging(string name)
+        /// <param name="was">The value it had, where it is written already; else null.</param>
+        internal void RaiseSysVarChanging(string name, object was = null)
         {
+            CadCodeHost.VariableTold?.Invoke(this, name, true, was);
+
             if (SystemVariableChanging != null)
             {
                 RaiseEvent(SystemVariableChanging, new CadSystemVariableEventArgs(name));
@@ -523,6 +532,8 @@ namespace OpenCAD2D
             {
                 _toldNames.Add(name);
             }
+
+            CadCodeHost.VariableTold?.Invoke(this, name, false, null);
 
             if (SystemVariableChanged != null)
             {
@@ -577,6 +588,8 @@ namespace OpenCAD2D
             _changingRaised = false;
             bool taken;
             bool raised;
+            // A setter that checks and writes in one step says nothing before it: the old value is read here for who asks it.
+            object was = CadCodeHost.VariableTold == null ? null : variable.ValueForLisp(this);
 
             try
             {
@@ -593,7 +606,7 @@ namespace OpenCAD2D
             {
                 if (!raised)
                 {
-                    RaiseSysVarChanging(variable.Name);
+                    RaiseSysVarChanging(variable.Name, was);
                 }
 
                 RaiseSysVarChanged(variable.Name);

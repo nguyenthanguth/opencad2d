@@ -496,7 +496,7 @@ How each entity is drawn:
 |---|---|
 | LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc; a wide LWPOLYLINE fills each joined straight run as one polygon ring and joins corners as AutoCAD 2021 does (mitering straight corners at or above about 29 degrees, leaving sharper turns square-cut, and trimming straight segments against an adjacent non-tangent arc's radial cap) |
 | ELLIPSE, SPLINE | sampled: a spline into 128 segments |
-| POINT | a polyline of one point when `PDMODE` is 0, nothing when `PDMODE` is 1; otherwise the marker shape for `PDMODE` and `PDSIZE` as AutoCAD 2021 sizes it: for `PDSIZE > 0`, `+` and `×` arms have length `PDSIZE` (`±PDSIZE/√2` in X/Y for `×`), while circle radius, square half-side and tick height are `0.5 × PDSIZE`; for `PDSIZE <= 0`, `+` spans `|PDSIZE|%` (`5%` at `0`) of the view height (`PointViewHeight`, else extents/limits height), circle and square span half that, and the tick is a quarter of the plus |
+| POINT | a polyline of one point when `PDMODE` is 0 or the point's own layer is Defpoints (see [the point style](#where-the-point-style-reaches)), else nothing when `PDMODE` is 1; otherwise the marker shape for `PDMODE` and `PDSIZE` as AutoCAD 2021 sizes it: for `PDSIZE > 0`, `+` and `×` arms have length `PDSIZE` (`±PDSIZE/√2` in X/Y for `×`), while circle radius, square half-side and tick height are `0.5 × PDSIZE`; for `PDSIZE <= 0`, `+` spans `|PDSIZE|%` (`5%` at `0`) of the view height (`PointViewHeight`, else extents/limits height), circle and square span half that, and the tick is a quarter of the plus |
 | 3DFACE | its edges |
 | SOLID, WIPEOUT | a fill; a wipeout is a mask |
 | HATCH | a solid fill, a real gradient (`DisplayGradient2` in all nine AutoCAD shapes with angle, shift, one-colour/two-colour stops, keeping TrueColors under `.ctb` plot styles), or the lines of its pattern cut by its loops (with its background fill underneath when a background colour is set); when FILLMODE is 0 any hatch (solid, gradient or patterned) draws nothing, as in AutoCAD 2021, and still counts in ZOOM Extents and ZOOM Object (AutoCAD 2021 is not consistent there); a pattern the drawing holds no lines of, with zero spacing or dash period, or whose lines miss every loop likewise draws nothing (a spacing within 1e-12 of the offset length counts as zero and draws nothing, where AutoCAD 2021 fills a DXF hatch of such a tiny or rounded spacing solid), and one that would draw more than OpenCAD2D's 250 000-line limit is filled solid when FILLMODE is 1 and draws nothing when FILLMODE is 0, as in AutoCAD 2021 |
@@ -898,6 +898,26 @@ A display list and its index are kept until an edit touches the space, when its 
 they are asked for; `Changed` says which spaces and which handles. `Regen()` drops every list, as REGEN does. A change
 to the layer table, a layer switched off or given a colour, makes the builder read the table again. GROUP, UNGROUP, GROUPEDIT, the Group Manager and data link edits change a table (`TablesChanged` is true) but drop no list and no index (`Spaces` is empty), and leave the builder as it is: nothing drawn reads a group or a data link. DRAWORDER and TEXTTOFRONT change a table (`TablesChanged` is true) but keep the builder and the handle index, and touch only their own space (`Spaces` holds it; for model space, model space and every layout, as a viewport draws it): its list is kept and put in its new order by one walk of its runs, no entity drawn again. A block made under a name no block had changes a table and drops no list (`Spaces` is empty), unless an INSERT, a DIMENSION or a table already names the block, which then draws it and touches every space; the handle index is dropped, as for any change of a table. DIMSTYLE Modify (a dimension style written, also through `-DIMSTYLE` Save of a style the drawing has, and so from a LISP, MCP or Python command) changes a table (`TablesChanged` is true) but keeps the builder and the handle index, and touches only the spaces of what reads the style: the dimensions drawn in it or in one of its child styles (`ISO-25$0`), the leaders and tolerances that name it, and the INSERTs and dimensions that draw a block that holds such a dimension, through the blocks that hold an INSERT of that block or a dimension whose picture holds one, however deep, and in the Block Editor's block too. `Spaces` holds those spaces and `Handles` those entities; those entities are drawn again and every other keeps its items, so that a style no entity reads drops no list (`Spaces` is empty). An `entmod` of a dimension style's record, and a rename of a style (RENAME, the Dimension Style Manager's Rename, the ActiveX `Name`), do the same for the leaders and tolerances that name the style or a child style of it, and the INSERTs that draw a block that holds one (the Block Editor's block too): no dimension is drawn again, since AutoCAD leaves the picture of a dimension as it was after an `entmod`, a REGEN and a DIMREGEN. A dimension style added (DIMSTYLE New, `-DIMSTYLE` Save of a new name, an `entmake` of a DIMSTYLE, the ActiveX `DimStyles.Add`, the MCP tool add_dim_style, a Remote commit that adds one) or deleted (the Manager's Delete, PURGE and -PURGE of an unused style) draws again only a leader or a tolerance that names it (a leader of a style the drawing had none of is drawn from the new one), so that a style nothing names drops no list (a new style that makes an arrowhead block, Dimblk Dot, which an INSERT of the drawing already names draws every space again, as a Modify does; a purge of a style leaves the entities of its child styles `ISO-25$0` alone); making a style current changes no list either. Where a table names a block that holds such a dimension, an item belongs to no file, or the style written makes an arrowhead block that an INSERT already names, every space is drawn again, as before. REFEDIT and REFCLOSE (ARRAYEDIT Source and ARRAYCLOSE too) of a block of this drawing change a table (`TablesChanged` is true) but keep the builder and the handle index, and touch only the spaces that hold an INSERT, a DIMENSION, a table, a leader or a multileader that draws the block (a leader draws the blocks of its arrowheads and content), directly or through the blocks that place it, and the space of the copies of the working set (`Spaces` holds them, and every layout where model space is among them): only those entities, the copies made or erased and the entities of the layouts' viewports are drawn again, not the other objects of the space; the external reference's edit still draws every space again. REFSET changes a table (`TablesChanged` is true) but drops no list (`Spaces` is empty), as nothing drawn reads the working set's pairs, for the edit of an external reference too. The draw order of a hatch sent to the back (HATCHTOBACK) or set in the hatch editor still drops every list.
 
+## Where the point style reaches
+
+A POINT follows PDMODE and PDSIZE wherever it stands, except on the layer Defpoints: a point whose own layer is named
+Defpoints (any case, a referenced drawing's `GRID|Defpoints` too, not the `GRID$0$Defpoints` a bound reference leaves)
+is always the dot of PDMODE 0, as AutoCAD 2021 draws it. The definition
+points of a dimension are such points, so that a drawing at PDMODE 35 marks its points and keeps its dimensions clean.
+It is picked at the dot alone, snaps with Node, adds only its place to ZOOM Extents, and, as everything on Defpoints, does
+not plot.
+
+| Where the POINT is (PDMODE 35) | Drawn as |
+|---|---|
+| in model or paper space, on any layer but Defpoints, a layer that does not plot among them | the mark |
+| in model or paper space on Defpoints | a dot, at PDMODE 1 too |
+| in a block, a nested block, an array or a referenced drawing, on its own layer 0, also in a block inserted on Defpoints | the mark of the drawing that shows it |
+| in a block, a multileader's or a table cell's block or a referenced drawing, its own layer Defpoints | a dot |
+| a definition point of a linear, aligned, angular, radius, diameter, ordinate, arc length, jogged or annotative dimension | a dot, also in the preview of a dimension moved |
+| a definition point moved to another layer, or after Defpoints is renamed | the mark, and it plots |
+| in the custom arrow block of a dimension or a leader, on layer 0 | the mark, scaled with the arrow |
+| after EXPLODE of a dimension | no point is left |
+
 ## Where things are drawn
 
 A program that lays a drawing out, or scores a layout, asks where things are on the sheet, not where they were put: the insertion
@@ -1142,6 +1162,29 @@ A referenced drawing is drawn as the drawing that shows it says, as AutoCAD 2021
 that drawing's annotation scale: with CANNOSCALE 1:2 a TEXT of the reference 5 high at 1:1, shown at 1:2 too, is drawn
 10 high, and one shown at 1:1 alone is not drawn while ANNOALLVISIBLE is off. Its points, fills, words and frames follow
 that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME, as its linetypes follow its LTSCALE.
+
+An object marked annotative whose context data holds no annotation scale is drawn nowhere, whatever ANNOALLVISIBLE and
+CANNOSCALE say, in a space or in a block, as AutoCAD 2021 draws it: it is not plotted, not picked by a click or a window
+and not counted by ZOOM Extents, and it stays in the drawing as it was (ALL and `ssget "X"` take it, as AutoCAD's do).
+Such an object has `AcadAnnotative` data that says annotative and, in its extension dictionary, a context data manager
+(`AcDbContextDataManager`) with no entry under `ACDB_ANNOTATIONSCALES`: no list, an empty one, or the view contexts of a
+hatch alone. The rule is for a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition and dimension; an
+INSERT of an annotative block that holds no scale is shown at 1:1.
+
+Two kinds of object are drawn though AutoCAD 2021 may not draw them, since an object too many is a smaller fault than one
+lost from sight:
+
+- One flagged annotative with no context data manager at all, which AutoCAD does not draw. A copy into a drawing of R2000
+  or R2004 leaves this, for such a copy cannot take the scales along, and so did copies made by earlier versions of
+  OpenCAD2D. Saving writes it without the flag, so that AutoCAD draws it too.
+- A dimension whose list of scales is there and empty. Of 1,589 such dimensions of one drawing AutoCAD 2021 draws 1,003,
+  taking the flag off them as it opens the file, and leaves 586 out.
+
+To bring back an object that is not drawn, set Annotative to No (`CHPROP`, or the Properties palette), or give a TEXT,
+MTEXT, attribute definition, hatch or multileader a scale with `-OBJECTSCALE` Add: what it holds is taken for its size at
+1:1, so a text 200 high is 400 high once 1:2 is added. ANNORESET does not bring one back, in AutoCAD either.
+
+A DXF of R12 is written with no annotative flag, as AutoCAD 2021 writes one.
 
 A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
 out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. Where the

@@ -501,7 +501,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             Refused(ErrorStatus.KeyNotFound, () => new Line().Layer = "nothere");
             Refused(ErrorStatus.InvalidIndex, () => new Line().ColorIndex = 300);
             Refused(ErrorStatus.DegenerateGeometry, () => new Circle().Radius = 0);
-            Refused(ErrorStatus.DegenerateGeometry, () => new Circle(Point3d.Origin, Vector3d.ZAxis, -1));
+            // AutoCAD 2021 makes a circle of radius 0 of one below 0 (measured in accoreconsole).
+            Assert.Equal(0.0, new Circle(Point3d.Origin, Vector3d.ZAxis, -1).Radius);
             Refused(ErrorStatus.InvalidInput, () => new DBText().Height = 0);
             Refused(ErrorStatus.InvalidInput, () => new DBText().WidthFactor = 0);
             Assert.Equal(257, new Line().ColorIndex);
@@ -602,6 +603,37 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.True(Document.Undo());
             Assert.False(Document.Database.BlockTable.Has("B1"));
             Assert.False(Document.Database.LayerTable.Has("A"));
+        }
+
+        // AutoCAD 2021 (accoreconsole, 2026-12-29): only disabling the flush is refused outside a Transaction of the drawing,
+        // where an OpenCloseTransaction does not count.
+        [Fact]
+        public void GraphicsFlush_IsTakenAndDoesNothing_DisablingItNeedsATransaction()
+        {
+            Append(Db, NewLine(0));
+            byte[] before = State();
+            var manager = (OpenCAD2D.ApplicationServices.TransactionManager)Db.TransactionManager;
+
+            Db.TransactionManager.QueueForGraphicsFlush();
+            manager.FlushGraphics();
+            manager.EnableGraphicsFlush(true);
+            Refused(ErrorStatus.NoActiveTransactions, () => manager.EnableGraphicsFlush(false));
+            using (Db.TransactionManager.StartOpenCloseTransaction())
+            {
+                Refused(ErrorStatus.NoActiveTransactions, () => manager.EnableGraphicsFlush(false));
+            }
+
+            using (var tr = Db.TransactionManager.StartTransaction())
+            {
+                manager.EnableGraphicsFlush(false);
+                manager.FlushGraphics();
+                Db.TransactionManager.QueueForGraphicsFlush();
+                manager.EnableGraphicsFlush(true);
+                tr.Commit();
+            }
+
+            Assert.Equal(0, Db.TransactionManager.NumberOfActiveTransactions);
+            Assert.Equal(before, State());
         }
 
         [Fact]

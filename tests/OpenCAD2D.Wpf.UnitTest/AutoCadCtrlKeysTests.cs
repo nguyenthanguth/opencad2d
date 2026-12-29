@@ -28,7 +28,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private MainViewModel Opened()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(_folder.Write("room.dxf", TestFiles.Room(out _, out _))));
             return model;
         }
@@ -136,7 +136,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheDrawingsListAndTheRibbon_HaveNoKeyAtFirst_AndTakeOneTheUserGivesThem()
         {
             Assert.DoesNotContain(CadShortcuts.Default.Keys, p => p.Value == "DRAWINGS" || p.Value == "RIBBON");
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.False(model.RunKey("Ctrl+Shift+D"));
 
             GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");

@@ -100,7 +100,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DBDictionary)
             );
             Add(
                 "AcDbDimAssoc",
@@ -127,7 +127,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1152,
                 "AcDbObject",
-                null
+                typeof(Field)
             );
             Add(
                 "AcDbFilter",
@@ -154,7 +154,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(Group)
             );
             Add(
                 "AcDbMLeaderStyle",
@@ -163,7 +163,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 4095,
                 "AcDbObject",
-                null
+                typeof(MLeaderStyle)
             );
             Add(
                 "AcDbMlineStyle",
@@ -181,7 +181,7 @@ namespace OpenCAD2D.Runtime
                 "22.42.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(PlotSettings)
             );
             Add(
                 "AcDbRasterImageDef",
@@ -190,7 +190,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(RasterImageDef)
             );
             Add(
                 "AcDbRasterVariables",
@@ -199,7 +199,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(RasterVariables)
             );
             Add(
                 "AcDbScale",
@@ -217,7 +217,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DrawOrderTable)
             );
             Add(
                 "AcDbSun",
@@ -262,7 +262,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(UnderlayDefinition)
             );
             Add(
                 "AcDbWipeoutVariables",
@@ -280,7 +280,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(Xrecord)
             );
             Add(
                 "AcDb3dSolid",
@@ -298,7 +298,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(AbstractViewTableRecord)
             );
             Add(
                 "AcDbBlockReference",
@@ -307,7 +307,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(BlockReference)
             );
             Add(
                 "AcDbBlockTable",
@@ -346,13 +346,22 @@ namespace OpenCAD2D.Runtime
                 typeof(Curve)
             );
             Add(
+                "AcDbDictionaryWithDefault",
+                "ACDBDICTIONARYWDFLT",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbDictionary",
+                typeof(DictionaryWithDefaultDictionary)
+            );
+            Add(
                 "AcDbDimStyleTable",
                 "TABLE",
                 "ObjectDBX Classes",
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(DimStyleTable)
             );
             Add(
                 "AcDbDimStyleTableRecord",
@@ -361,7 +370,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(DimStyleTableRecord)
             );
             Add(
                 "AcDbDimension",
@@ -370,7 +379,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Dimension)
             );
             Add(
                 "AcDbFace",
@@ -379,7 +388,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Face)
             );
             Add(
                 "AcDbFcf",
@@ -388,7 +397,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(FeatureControlFrame)
             );
             Add(
                 "AcDbHatch",
@@ -397,7 +406,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Hatch)
             );
             Add(
                 "AcDbImage",
@@ -406,7 +415,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Image)
             );
             Add(
                 "AcDbLayerTable",
@@ -433,7 +442,7 @@ namespace OpenCAD2D.Runtime
                 "22.42.0.0",
                 0,
                 "AcDbPlotSettings",
-                null
+                typeof(Layout)
             );
             Add(
                 "AcDbLinetypeTable",
@@ -442,7 +451,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(LinetypeTable)
             );
             Add(
                 "AcDbLinetypeTableRecord",
@@ -451,7 +460,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(LinetypeTableRecord)
             );
             Add(
                 "AcDbMLeader",
@@ -460,7 +469,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 1025,
                 "AcDbEntity",
-                null
+                typeof(MLeader)
             );
             Add(
                 "AcDbMPolygon",
@@ -469,7 +478,7 @@ namespace OpenCAD2D.Runtime
                 "23.12.0.0",
                 3071,
                 "AcDbEntity",
-                null
+                typeof(MPolygon)
             );
             Add(
                 "AcDbMText",
@@ -478,7 +487,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(MText)
             );
             Add(
                 "AcDbMline",
@@ -496,7 +505,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Ole2Frame)
             );
             Add(
                 "AcDbPdfDefinition",
@@ -505,7 +514,7 @@ namespace OpenCAD2D.Runtime
                 "26.0.0.0",
                 1153,
                 "AcDbUnderlayDefinition",
-                null
+                typeof(PdfDefinition)
             );
             Add(
                 "AcDbPoint",
@@ -523,7 +532,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(PolyFaceMesh)
             );
             Add(
                 "AcDbPolygonMesh",
@@ -532,7 +541,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(PolygonMesh)
             );
             Add(
                 "AcDbProxyEntity",
@@ -544,13 +553,31 @@ namespace OpenCAD2D.Runtime
                 null
             );
             Add(
+                "AcDbRegAppTable",
+                "TABLE",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbSymbolTable",
+                typeof(RegAppTable)
+            );
+            Add(
+                "AcDbRegAppTableRecord",
+                "APPID",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbSymbolTableRecord",
+                typeof(RegAppTableRecord)
+            );
+            Add(
                 "AcDbRegion",
                 "REGION",
                 "ObjectDBX Classes",
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Region)
             );
             Add(
                 "AcDbSequenceEnd",
@@ -613,7 +640,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(TextStyleTable)
             );
             Add(
                 "AcDbTextStyleTableRecord",
@@ -622,7 +649,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(TextStyleTableRecord)
             );
             Add(
                 "AcDbTrace",
@@ -640,7 +667,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(UcsTable)
             );
             Add(
                 "AcDbUCSTableRecord",
@@ -649,7 +676,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(UcsTableRecord)
             );
             Add(
                 "AcDbUnderlayReference",
@@ -658,7 +685,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(UnderlayReference)
             );
             Add(
                 "AcDbVertex",
@@ -667,7 +694,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Vertex)
             );
             Add(
                 "AcDbViewTable",
@@ -676,7 +703,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(ViewTable)
             );
             Add(
                 "AcDbViewport",
@@ -685,7 +712,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Viewport)
             );
             Add(
                 "AcDbViewportTable",
@@ -694,7 +721,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(ViewportTable)
             );
             Add(
                 "AcDb2LineAngularDimension",
@@ -703,7 +730,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(LineAngularDimension2)
             );
             Add(
                 "AcDb2dPolyline",
@@ -712,7 +739,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Polyline2d)
             );
             Add(
                 "AcDb2dVertex",
@@ -721,7 +748,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbVertex",
-                null
+                typeof(Vertex2d)
             );
             Add(
                 "AcDb3PointAngularDimension",
@@ -730,7 +757,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(Point3AngularDimension)
             );
             Add(
                 "AcDb3dPolyline",
@@ -739,7 +766,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Polyline3d)
             );
             Add(
                 "AcDb3dPolylineVertex",
@@ -748,7 +775,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbVertex",
-                null
+                typeof(PolylineVertex3d)
             );
             Add(
                 "AcDbAlignedDimension",
@@ -757,7 +784,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(AlignedDimension)
             );
             Add(
                 "AcDbArc",
@@ -766,7 +793,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Arc)
             );
             Add(
                 "AcDbArcDimension",
@@ -775,7 +802,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1025,
                 "AcDbDimension",
-                null
+                typeof(ArcDimension)
             );
             Add(
                 "AcDbAttribute",
@@ -784,7 +811,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeReference)
             );
             Add(
                 "AcDbAttributeDefinition",
@@ -793,7 +820,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeDefinition)
             );
             Add(
                 "AcDbCircle",
@@ -820,7 +847,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(DiametricDimension)
             );
             Add(
                 "AcDbDwfReference",
@@ -838,7 +865,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Ellipse)
             );
             Add(
                 "AcDbFaceRecord",
@@ -847,7 +874,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbVertex",
-                null
+                typeof(FaceRecord)
             );
             Add(
                 "AcDbLeader",
@@ -856,7 +883,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Leader)
             );
             Add(
                 "AcDbLine",
@@ -874,7 +901,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbBlockReference",
-                null
+                typeof(MInsertBlock)
             );
             Add(
                 "AcDbOrdinateDimension",
@@ -883,7 +910,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(OrdinateDimension)
             );
             Add(
                 "AcDbPdfReference",
@@ -892,7 +919,7 @@ namespace OpenCAD2D.Runtime
                 "26.0.0.0",
                 4095,
                 "AcDbUnderlayReference",
-                null
+                typeof(PdfReference)
             );
             Add(
                 "AcDbPolyFaceMeshVertex",
@@ -901,7 +928,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbVertex",
-                null
+                typeof(PolyFaceMeshVertex)
             );
             Add(
                 "AcDbPolygonMeshVertex",
@@ -910,7 +937,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbVertex",
-                null
+                typeof(PolygonMeshVertex)
             );
             Add(
                 "AcDbPolyline",
@@ -919,7 +946,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Polyline)
             );
             Add(
                 "AcDbRadialDimension",
@@ -928,7 +955,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(RadialDimension)
             );
             Add(
                 "AcDbRadialDimensionLarge",
@@ -937,7 +964,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1025,
                 "AcDbDimension",
-                null
+                typeof(RadialDimensionLarge)
             );
             Add(
                 "AcDbRasterImage",
@@ -946,7 +973,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 2175,
                 "AcDbImage",
-                null
+                typeof(RasterImage)
             );
             Add(
                 "AcDbRay",
@@ -964,7 +991,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(RotatedDimension)
             );
             Add(
                 "AcDbSpline",
@@ -973,7 +1000,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Spline)
             );
             Add(
                 "AcDbTable",
@@ -991,7 +1018,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbAbstractViewTableRecord",
-                null
+                typeof(ViewTableRecord)
             );
             Add(
                 "AcDbViewportTableRecord",
@@ -1000,7 +1027,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbAbstractViewTableRecord",
-                null
+                typeof(ViewportTableRecord)
             );
             Add(
                 "AcDbXline",
@@ -1009,7 +1036,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Xline)
             );
             Add(
                 "AcDbZombieEntity",
@@ -1027,7 +1054,7 @@ namespace OpenCAD2D.Runtime
                 "26.0.0.0",
                 4095,
                 "AcDbSpline",
-                null
+                typeof(Helix)
             );
             Add(
                 "AcDbWipeout",
@@ -1036,7 +1063,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 2175,
                 "AcDbRasterImage",
-                null
+                typeof(Wipeout)
             );
             ToldByDxfName.Add("3DSOLID", Named("AcDb3dSolid"));
             ToldByDxfName.Add("ACAD_PROXY_ENTITY", Named("AcDbZombieEntity"));

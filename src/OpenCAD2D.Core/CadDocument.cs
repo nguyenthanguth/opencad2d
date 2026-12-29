@@ -361,6 +361,12 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class CadDocument
     {
+        /// <summary>USERS1 to USERS5: words programs keep while the drawing is open, saved in no file; null where none were set.</summary>
+        internal string[] UserTexts { get; } = new string[5];
+
+        /// <summary>The reals a program set that the drawing holds less of.</summary>
+        internal CadKeptReals KeptReals { get; } = new CadKeptReals();
+
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
 
@@ -1671,6 +1677,20 @@ namespace OpenCAD2D
                 && FindEntity(owner.Handle) != null
                 ? attribute
                 : null;
+        }
+
+        /// <summary>
+        /// Whether an object of the library still stands for its record in a file, so that one kept of a handle is the one a
+        /// look-up of the handle gives: false once its place was handed over (FILLET, FLATTEN, <c>HandOverTo</c>), once the
+        /// record was written anew as another kind (AUDIT puts a TEXT where an INSERT was), and for a copy in no file. An
+        /// object erased stands still. The check is three fields, for one asked at each member of a wrapper.
+        /// </summary>
+        /// <param name="found">The object.</param>
+        /// <returns>True where it stands.</returns>
+        internal static bool Stands(DxfDBObject found)
+        {
+            DxfItem item = found.Item;
+            return item != null && !item.File.IsDetached && ReferenceEquals(item.Wrapper, found);
         }
 
         /// <summary>

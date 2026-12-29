@@ -1552,98 +1552,147 @@
                 </local:PluginPanelsControl>
             </DataTemplate>
 
-            <!-- The groups of the Settings tab: Options, opened on the tab that holds a category. -->
+            <!--
+            The Settings tab: the panel Options, a button for each tab of the Options dialog in its order, made from the dialog's
+            own list, and the panel Tools. Where the panels do not fit, as the design's picture of a narrow window shows them,
+            Tools is drawn as small buttons with their labels, then Options as three rows of them; then Tools as one button with
+            a list, and Options last.
+            -->
             <DataTemplate DataType="{x:Type local:SettingsRibbonViewModel}">
-                <StackPanel Orientation="Horizontal">
-                    <Border Style="{StaticResource GroupBorder}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource GroupTitle}" Text="Options" />
-                            <StackPanel Orientation="Horizontal">
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconGear.Color}"
-                                    Content="Options"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    ToolTip="Options (OPTIONS)"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconPalette.Color}"
-                                    Content="Appearance"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Appearance"
-                                    ToolTip="Options › Display"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconExtents.Color}"
-                                    Content="Canvas"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Canvas and cursor"
-                                    ToolTip="Options › Drafting"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconRuler.Color}"
-                                    Content="Units"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Units and rounding"
-                                    ToolTip="Options › OpenCAD2D"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconTextFonts.Color}"
-                                    Content="Text and fonts"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Text and fonts"
-                                    ToolTip="Options › OpenCAD2D"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconOpen.Color}"
-                                    Content="Folders"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Folder preference"
-                                    ToolTip="Options › Files"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconShield.Color}"
-                                    Content="Security"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Security"
-                                    ToolTip="Options › System › Security Options"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconKeyboard.Color}"
-                                    Content="Shortcuts"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Shortcuts"
-                                    ToolTip="Options › User Preferences › Command Aliases and Keys"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconSave.Color}"
-                                    Content="Save and export"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Save and export"
-                                    Margin="0"
-                                    ToolTip="Options › Open and Save"
-                                />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
+                <local:RibbonStrip Steps="Tools:Medium; Options:Medium; Tools:Collapsed; Options:Collapsed">
+                    <local:RibbonStrip.Resources>
+                        <!-- A big button that in a medium panel is a small one with its label, not its icon alone. -->
+                        <Style x:Key="SettingsButton" TargetType="Button" BasedOn="{StaticResource BigButton}">
+                            <Style.Triggers>
+                                <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
+                                    <Setter Property="Height" Value="22" />
+                                    <Setter Property="Padding" Value="4,0,5,0" />
+                                    <Setter Property="Margin" Value="0,0,6,2" />
+                                    <Setter Property="HorizontalAlignment" Value="Left" />
+                                    <Setter Property="ContentTemplate">
+                                        <Setter.Value>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <local:IconView
+                                                        Size="16"
+                                                        Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                    />
+                                                    <TextBlock
+                                                        Text="{Binding}"
+                                                        Margin="4,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                    />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                        <!-- The button of a tab of Options: its icon goes by the tab's name. -->
+                        <Style x:Key="OptionsTabButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Key}" Value="Files">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOpen.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Display">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconPalette.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Open and Save">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconSave.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Plot and Publish">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconPlot.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="System">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconGear.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="User Preferences">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconUserPreferences.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Drafting">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOsnap.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Selection">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconSelectionOptions.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Profiles">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconProfiles.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="OpenCAD2D">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOpenCad.Color}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </local:RibbonStrip.Resources>
+                    <local:RibbonPanel
+                        Title="Options"
+                        RibbonIcon="{StaticResource GhIconGear.Color}"
+                        Launcher="{Binding LauncherCommand}"
+                        LauncherToolTip="Options (OPTIONS)"
+                    >
+                        <ItemsControl ItemsSource="{Binding OptionsButtons}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <!-- A column of its own for a big button, three small ones to a column. -->
+                                    <WrapPanel Style="{StaticResource SmallColumn}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Style="{StaticResource OptionsTabButton}"
+                                        Content="{Binding Key}"
+                                        IsEnabled="True"
+                                        Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding Key}"
+                                        ToolTip="{Binding Value}"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Tools" RibbonIcon="{StaticResource GhIconRuler.Color}">
+                        <WrapPanel Style="{StaticResource SmallColumn}">
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconRuler.Color}"
+                                Content="Units"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="UNITS"
+                                ToolTip="Drawing Units (UNITS)"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconTextFonts.Color}"
+                                Content="Text Style"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="STYLE"
+                                ToolTip="Text Style (STYLE)"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconKeyboard.Color}"
+                                Content="Shortcuts"
+                                IsEnabled="True"
+                                Command="{Binding OpenCommand}"
+                                CommandParameter="Shortcuts"
+                                ToolTip="Options › User Preferences › Command Aliases and Keys"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconShield.Color}"
+                                Content="Security"
+                                IsEnabled="True"
+                                Command="{Binding OpenCommand}"
+                                CommandParameter="Security"
+                                ToolTip="Options › System › Security Options"
+                            />
+                        </WrapPanel>
+                    </local:RibbonPanel>
+                </local:RibbonStrip>
             </DataTemplate>
 
             <!-- The contextual Table Cell tab while cells of a table are selected: its own control (TableCellRibbon). -->
@@ -9602,6 +9651,19 @@ widths are those of the content: no panel has a floor of its own.
                                 Tag="FileList"
                             >
                                 <DockPanel>
+                                    <!-- As the Properties panel's: View, Interface, Drawings shows the list again. -->
+                                    <Button
+                                        x:Name="FileListClose"
+                                        Focusable="False"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource GhTitleCloseButton}"
+                                        Width="20"
+                                        Height="18"
+                                        Margin="8,0,0,0"
+                                        AutomationProperties.Name="Close"
+                                        Click="OnFileListClose"
+                                        ToolTip="Close (QVDRAWINGCLOSE)"
+                                    />
                                     <Button
                                         Focusable="False"
                                         DockPanel.Dock="Right"
@@ -9825,180 +9887,193 @@ widths are those of the content: no panel has a floor of its own.
                                 Visibility="{Binding HasDocument, Converter={StaticResource Hidden}}"
                                 Text="No drawing open.&#x0a;Pick a file here, or open one."
                             />
-                            <ScrollViewer
-                                VerticalScrollBarVisibility="Auto"
-                                HorizontalScrollBarVisibility="Disabled"
-                                Focusable="False"
-                                Background="Transparent"
+                            <!-- A click selects a row (Ctrl and Shift add), a double click or Enter opens it, a right click shows its menu (C5); a right click on the empty part of the list shows New, Open, Save All and Close All. -->
+                            <!-- Only the rows in view are made: a folder of 2 000 drawings has 2 000 rows. -->
+                            <ItemsControl
+                                x:Name="FileList"
+                                ItemsSource="{Binding FileRows}"
+                                Focusable="True"
+                                FocusVisualStyle="{x:Null}"
                                 MouseRightButtonUp="OnFileListRightUp"
+                                VirtualizingPanel.IsVirtualizing="True"
+                                VirtualizingPanel.ScrollUnit="Pixel"
                             >
-                                <!-- A click selects a row (Ctrl and Shift add), a double click or Enter opens it, a right click shows its menu (C5); a right click on the empty part of the list shows New, Open, Save All and Close All. -->
-                                <ItemsControl
-                                    x:Name="FileList"
-                                    ItemsSource="{Binding FileRows}"
-                                    Margin="0,0,0,6"
-                                    Focusable="True"
-                                    FocusVisualStyle="{x:Null}"
-                                >
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type local:FileRowViewModel}">
-                                            <Grid>
-                                                <TextBlock
-                                                    x:Name="Header"
-                                                    Text="{Binding Label}"
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                    FontSize="11"
-                                                    FontWeight="Medium"
-                                                    Margin="12,8,12,2"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    Visibility="Collapsed"
-                                                />
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer
+                                            VerticalScrollBarVisibility="Auto"
+                                            HorizontalScrollBarVisibility="Disabled"
+                                            CanContentScroll="True"
+                                            Focusable="False"
+                                            Background="Transparent"
+                                        >
+                                            <ItemsPresenter Margin="0,0,0,6" />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:FileRowViewModel}">
+                                        <Grid>
+                                            <TextBlock
+                                                x:Name="Header"
+                                                Text="{Binding Label}"
+                                                Foreground="{StaticResource GhTextMuted}"
+                                                FontSize="11"
+                                                FontWeight="Medium"
+                                                Margin="12,8,12,2"
+                                                TextTrimming="CharacterEllipsis"
+                                                Visibility="Collapsed"
+                                            />
+                                            <Border
+                                                x:Name="File"
+                                                Background="Transparent"
+                                                ToolTip="{Binding Tip}"
+                                                MouseLeftButtonDown="OnFileRowDown"
+                                                MouseRightButtonUp="OnFileRowRightUp"
+                                            >
                                                 <Border
-                                                    x:Name="File"
+                                                    x:Name="Row"
+                                                    Padding="13,5,12,5"
                                                     Background="Transparent"
-                                                    ToolTip="{Binding Tip}"
-                                                    MouseLeftButtonDown="OnFileRowDown"
-                                                    MouseRightButtonUp="OnFileRowRightUp"
+                                                    BorderBrush="Transparent"
+                                                    BorderThickness="3,0,0,0"
                                                 >
-                                                    <Border
-                                                        x:Name="Row"
-                                                        Padding="13,5,12,5"
-                                                        Background="Transparent"
-                                                        BorderBrush="Transparent"
-                                                        BorderThickness="3,0,0,0"
-                                                    >
-                                                        <DockPanel>
-                                                            <Ellipse
-                                                                x:Name="Dot"
-                                                                Width="8"
-                                                                Height="8"
-                                                                Fill="{StaticResource GhAccent}"
-                                                                Margin="0,0,8,0"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="Collapsed"
-                                                            />
-                                                            <Button
-                                                                Focusable="False"
-                                                                DockPanel.Dock="Right"
-                                                                Style="{StaticResource GhFlatButton}"
-                                                                Width="18"
-                                                                Height="18"
-                                                                Margin="6,0,0,0"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{Binding IsOpen, Converter={StaticResource Shown}}"
-                                                                ToolTip="Close (CLOSE)"
-                                                                Command="{Binding DataContext.CloseFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"
-                                                            >
-                                                                <local:IconView
-                                                                    x:Name="CloseCross"
-                                                                    Size="10"
-                                                                    StrokeThickness="2.4"
-                                                                    Stroke="{StaticResource GhCloseCross}"
-                                                                    Data="{StaticResource GhIconClose}"
-                                                                />
-                                                            </Button>
+                                                    <DockPanel>
+                                                        <Ellipse
+                                                            x:Name="Dot"
+                                                            Width="8"
+                                                            Height="8"
+                                                            Fill="{StaticResource GhAccent}"
+                                                            Margin="0,0,8,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="Collapsed"
+                                                        />
+                                                        <Button
+                                                            Focusable="False"
+                                                            DockPanel.Dock="Right"
+                                                            Style="{StaticResource GhFlatButton}"
+                                                            Width="18"
+                                                            Height="18"
+                                                            Margin="6,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsOpen, Converter={StaticResource Shown}}"
+                                                            ToolTip="Close (CLOSE)"
+                                                            Command="{Binding DataContext.CloseFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}"
+                                                        >
                                                             <local:IconView
-                                                                DockPanel.Dock="Right"
-                                                                Size="12"
-                                                                StrokeThickness="2"
-                                                                Stroke="{StaticResource GhWarn}"
-                                                                Data="{StaticResource GhIconLock}"
-                                                                Margin="6,0,0,0"
-                                                                VerticalAlignment="Center"
-                                                                AutomationProperties.Name="Read-only"
-                                                                Visibility="{Binding IsReadOnly, Converter={StaticResource Shown}}"
+                                                                x:Name="CloseCross"
+                                                                Size="10"
+                                                                StrokeThickness="2.4"
+                                                                Stroke="{StaticResource GhCloseCross}"
+                                                                Data="{StaticResource GhIconClose}"
+                                                            />
+                                                        </Button>
+                                                        <local:IconView
+                                                            DockPanel.Dock="Right"
+                                                            Size="12"
+                                                            StrokeThickness="2"
+                                                            Stroke="{StaticResource GhWarn}"
+                                                            Data="{StaticResource GhIconLock}"
+                                                            Margin="6,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            AutomationProperties.Name="Read-only"
+                                                            Visibility="{Binding IsReadOnly, Converter={StaticResource Shown}}"
+                                                        />
+                                                        <TextBlock
+                                                            DockPanel.Dock="Right"
+                                                            Text="{Binding Right}"
+                                                            FontSize="11"
+                                                            FontWeight="Medium"
+                                                            Margin="8,0,0,0"
+                                                            Foreground="{StaticResource GhTextMuted}"
+                                                            VerticalAlignment="Center"
+                                                        />
+                                                        <StackPanel>
+                                                            <TextBlock
+                                                                Text="{Binding Label}"
+                                                                FontWeight="SemiBold"
+                                                                FontSize="12"
+                                                                Foreground="{StaticResource GhText}"
+                                                                TextTrimming="CharacterEllipsis"
                                                             />
                                                             <TextBlock
-                                                                DockPanel.Dock="Right"
-                                                                Text="{Binding Right}"
-                                                                FontSize="11"
+                                                                Text="{Binding Detail}"
                                                                 FontWeight="Medium"
-                                                                Margin="8,0,0,0"
+                                                                FontSize="11"
                                                                 Foreground="{StaticResource GhTextMuted}"
-                                                                VerticalAlignment="Center"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                Visibility="{Binding HasDetail, Converter={StaticResource Shown}}"
                                                             />
-                                                            <StackPanel>
-                                                                <TextBlock
-                                                                    Text="{Binding Label}"
-                                                                    FontWeight="SemiBold"
-                                                                    FontSize="12"
-                                                                    Foreground="{StaticResource GhText}"
-                                                                    TextTrimming="CharacterEllipsis"
-                                                                />
-                                                                <TextBlock
-                                                                    Text="{Binding Detail}"
-                                                                    FontWeight="Medium"
-                                                                    FontSize="11"
-                                                                    Foreground="{StaticResource GhTextMuted}"
-                                                                    TextTrimming="CharacterEllipsis"
-                                                                    Visibility="{Binding HasDetail, Converter={StaticResource Shown}}"
-                                                                />
-                                                            </StackPanel>
-                                                        </DockPanel>
-                                                    </Border>
+                                                        </StackPanel>
+                                                    </DockPanel>
                                                 </Border>
-                                            </Grid>
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
-                                                    <Setter TargetName="Header" Property="Visibility" Value="Visible" />
-                                                    <Setter TargetName="File" Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                                <Trigger SourceName="File" Property="IsMouseOver" Value="True">
-                                                    <Setter
-                                                        TargetName="Row"
-                                                        Property="Background"
-                                                        Value="{StaticResource GhHover}"
-                                                    />
-                                                </Trigger>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                    <Setter
-                                                        TargetName="Row"
-                                                        Property="Background"
-                                                        Value="{StaticResource GhHover}"
-                                                    />
-                                                    <Setter
-                                                        TargetName="Row"
-                                                        Property="BorderBrush"
-                                                        Value="{StaticResource GhAccent}"
-                                                    />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                    <Setter
-                                                        TargetName="Row"
-                                                        Property="Background"
-                                                        Value="{StaticResource GhSelected}"
-                                                    />
-                                                    <Setter
-                                                        TargetName="CloseCross"
-                                                        Property="Stroke"
-                                                        Value="{StaticResource GhCloseCrossOnSelected}"
-                                                    />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding State}" Value="Edited">
-                                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding State}" Value="OutOfDate">
-                                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                                    <Setter
-                                                        TargetName="Dot"
-                                                        Property="Fill"
-                                                        Value="{StaticResource GhWarn}"
-                                                    />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding State}" Value="UpToDate">
-                                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                                    <Setter
-                                                        TargetName="Dot"
-                                                        Property="Fill"
-                                                        Value="{StaticResource GhOk}"
-                                                    />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                            </Border>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                                <Setter TargetName="Header" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="File" Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="File" Property="IsMouseOver" Value="True">
+                                                <Setter
+                                                    TargetName="Row"
+                                                    Property="Background"
+                                                    Value="{StaticResource GhHover}"
+                                                />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter
+                                                    TargetName="Row"
+                                                    Property="Background"
+                                                    Value="{StaticResource GhHover}"
+                                                />
+                                                <Setter
+                                                    TargetName="Row"
+                                                    Property="BorderBrush"
+                                                    Value="{StaticResource GhAccent}"
+                                                />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                <Setter
+                                                    TargetName="Row"
+                                                    Property="Background"
+                                                    Value="{StaticResource GhSelected}"
+                                                />
+                                                <Setter
+                                                    TargetName="CloseCross"
+                                                    Property="Stroke"
+                                                    Value="{StaticResource GhCloseCrossOnSelected}"
+                                                />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="Edited">
+                                                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="OutOfDate">
+                                                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                                <Setter
+                                                    TargetName="Dot"
+                                                    Property="Fill"
+                                                    Value="{StaticResource GhWarn}"
+                                                />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="UpToDate">
+                                                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                                <Setter
+                                                    TargetName="Dot"
+                                                    Property="Fill"
+                                                    Value="{StaticResource GhOk}"
+                                                />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </DockPanel>
                     </Border>
                     <!-- The inner edge of DRAWINGS, dragged to make the list wider or narrower. -->

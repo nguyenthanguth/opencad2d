@@ -42,6 +42,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void WithTheDrawingsListClosed_ThePanelOfAnExtensionStandsAtTheLeftEdge()
+        {
+            OnWorkspace(true, (model, extension, workspace) =>
+            {
+                model.IsFileListShown = false;
+                Layout(workspace);
+
+                var content = (Border)extension.SidePanelContent;
+                Assert.Equal(0.0, content.TranslatePoint(new Point(0, 0), workspace).X, 0.5);
+                Assert.Equal(320.0, CanvasLeft(workspace), 0.5);
+            });
+        }
+
+        [Fact]
         public void AnExtensionWithAPanel_IsShownRightOfTheDrawingsList_320Wide_WithTheCanvasPushedRightBy320()
         {
             OnWorkspace(true, (model, extension, workspace) =>
@@ -263,7 +277,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     // Registers the pack scheme, which the XAML of the controls is loaded through, with no Application running.
                     _ = PackUriHelper.UriSchemePack;
-                    var model = new MainViewModel();
+                    // The DRAWINGS list, closed until asked for, shown: the panel stands beside it.
+                    var model = new MainViewModel { IsFileListShown = true };
                     var extension = new PanelExtension();
 
                     if (panel)

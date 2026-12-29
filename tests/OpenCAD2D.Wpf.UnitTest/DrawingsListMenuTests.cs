@@ -185,7 +185,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             a = _folder.Write("a.dxf", TestFiles.Room(out _, out _));
             b = _folder.Write("b.dxf", TestFiles.Room(out _, out _));
             c = _folder.Write("c.dxf", TestFiles.Room(out _, out _));
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.DrawingsShowOpenOnly = false;
             return model;
         }

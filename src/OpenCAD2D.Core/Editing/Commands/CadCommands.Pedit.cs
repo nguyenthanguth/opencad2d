@@ -78,6 +78,9 @@ namespace OpenCAD2D
         {
             string handle = null;
 
+            // Whether the polyline edited was made of the line, arc or spline picked.
+            bool made = false;
+
             while (handle == null)
             {
                 foreach (
@@ -187,11 +190,13 @@ namespace OpenCAD2D
                     }
 
                     handle = PeditMakePolylines(c, new[] { picked }, precision.Value).FirstOrDefault();
+                    made = true;
                 }
             }
 
             var marks = new List<CadGroupMark>();
             var pendingTangents = new Dictionary<int, double>();
+            bool joined = false;
 
             while (true)
             {
@@ -234,8 +239,12 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
-                        PeditJoin(c, handle, c.Input.Handles, marks);
+                        // AutoCAD 2021 gives a POLYLINE made of a line or an arc and left one (PLINETYPE 0) no tie of what it
+                        // takes.
+                        bool handOn = !made || c.Remembered("plinetype", 2.0) != 0.0;
+                        PeditJoin(c, handle, c.Input.Handles, marks, handOn);
                         pendingTangents.Clear();
+                        joined = true;
                     }
                 }
                 else if (c.Input.Is("Width"))
@@ -279,7 +288,7 @@ namespace OpenCAD2D
                 }
             }
 
-            PeditToLightweight(c, handle);
+            PeditToLightweight(c, handle, joined);
         }
 
         /// <summary>PEDIT Multiple: the objects selected, lines and arcs among them made polylines where asked, edited together.</summary>
@@ -1022,7 +1031,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string handle,
             IReadOnlyList<string> picked,
-            List<CadGroupMark> marks
+            List<CadGroupMark> marks,
+            bool handOn
         )
         {
             var others = picked
@@ -1070,7 +1080,14 @@ namespace OpenCAD2D
                 List<CadDimAssociation.BrokenTie> ties = seed is DxfPolyline2d heavy
                     ? CadDimAssociation.CaptureHeavyTies(s.Document.FindSpace(handle).Block, heavy)
                     : null;
+                // AutoCAD 2021 makes what was tied to a line, an arc or a light polyline taken tied to the one that took it.
+                List<CadDimAssociation.BrokenTie> handed = CadDimAssociation.CaptureTakenTies(
+                    s.Document.FindSpace(handle).Block,
+                    handOn ? curves : Enumerable.Empty<DxfEntity>()
+                );
                 IReadOnlyList<int> taken = seed.JoinEntities(curves);
+                var gone = new HashSet<string>(taken.Select(i => curves[i].Handle), StringComparer.OrdinalIgnoreCase);
+                handed.RemoveAll(t => !gone.Contains(t.Reference.ObjectHandle));
 
                 if (ties != null)
                 {
@@ -1081,6 +1098,8 @@ namespace OpenCAD2D
                         taken.Select(i => curves[i])
                     );
                 }
+
+                CadDimAssociation.TieTaken(s.Document, seed, handed);
 
                 foreach (int i in taken)
                 {
@@ -1318,12 +1337,19 @@ namespace OpenCAD2D
                 foreach (PeditChain chain in changed)
                 {
                     meter.ThrowIfCancelled();
-                    PeditWrite(
-                        (DxfCurve)s.Document.FindEntity(chain.Handle),
-                        chain.Points,
-                        chain.Closed,
-                        DxfPoly2dType.SimplePoly
-                    );
+                    var written = (DxfCurve)s.Document.FindEntity(chain.Handle);
+
+                    // AutoCAD 2021 unties every dimension of a POLYLINE that Multiple's Join gives another polyline.
+                    if (written is DxfPolyline2d heavy)
+                    {
+                        List<CadDimAssociation.BrokenTie> ties = CadDimAssociation.CaptureHeavyTies(
+                            s.Document.FindSpace(chain.Handle).Block,
+                            heavy
+                        );
+                        CadDimAssociation.TieHeavyPieces(s.Document, Array.Empty<DxfPolyline2d>(), ties);
+                    }
+
+                    PeditWrite(written, chain.Points, chain.Closed, DxfPoly2dType.SimplePoly);
                 }
 
                 foreach (string handle in gone)
@@ -1633,9 +1659,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a POLYLINE a LWPOLYLINE in its own place at the end of the single PEDIT, as AutoCAD 2021's PLINETYPE 1 and 2 do
         /// to one edited and left straight; one fitted with a curve or a spline stays a POLYLINE, as one in a drawing of R12
-        /// does, and PLINETYPE 0 leaves every POLYLINE one.
+        /// does, and PLINETYPE 0 leaves every POLYLINE one. The ties of its dimensions go with the old form, as AutoCAD 2021
+        /// drops them, but after a Join the ones the Join kept or made stay.
         /// </summary>
-        private static void PeditToLightweight(CadCommandContext c, string handle)
+        private static void PeditToLightweight(CadCommandContext c, string handle, bool joined)
         {
             if (
                 c.Remembered("plinetype", 2.0) == 0.0
@@ -1651,8 +1678,17 @@ namespace OpenCAD2D
             string space = c.Document.FindSpace(handle)?.Name;
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Lightweight") }, s =>
             {
-                new DxfPolyline().ConvertFrom(s.Document.FindEntity(handle), true);
+                List<CadDimAssociation.BrokenTie> ties = joined
+                    ? CadDimAssociation.CaptureHeavyTies(s.Document.FindSpace(handle).Block, heavy)
+                    : null;
+                var light = new DxfPolyline();
+                light.ConvertFrom(s.Document.FindEntity(handle), true);
                 s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space, ReplacesObject = true });
+
+                if (ties != null)
+                {
+                    CadDimAssociation.TieTaken(s.Document, light, ties);
+                }
             });
         }
 

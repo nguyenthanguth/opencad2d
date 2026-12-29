@@ -45,15 +45,16 @@ namespace OpenCAD2D.EditorInput
         public bool IsReadOnly => false;
 
         /// <summary>Gets or sets the global name of the keyword Enter takes; empty for none.</summary>
-        /// <exception cref="ArgumentException">Thrown when set to a name that is no keyword of the list.</exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when set to anything but the global name, in its own case, of a keyword that can be typed.
+        /// </exception>
         public string Default
         {
             get => _default?.GlobalName ?? string.Empty;
             set =>
-                _default = string.IsNullOrEmpty(value)
-                    ? null
-                    : _keywords.Find(k => string.Equals(k.GlobalName, value, StringComparison.OrdinalIgnoreCase))
-                        ?? throw new ArgumentException("Value does not fall within the expected range.");
+                _default = _keywords.Find(k =>
+                    k.Enabled && string.Equals(k.GlobalName, value, StringComparison.Ordinal)
+                ) ?? throw new ArgumentException("Value does not fall within the expected range.");
         }
 
         /// <summary>Gets a keyword by its place.</summary>
@@ -88,14 +89,13 @@ namespace OpenCAD2D.EditorInput
         /// <param name="displayName">The name written.</param>
         /// <param name="visible">Whether it is written.</param>
         /// <param name="enabled">Whether it can be typed.</param>
-        /// <exception cref="ArgumentNullException">Thrown when a name is null.</exception>
         public void Add(string globalName, string localName, string displayName, bool visible, bool enabled) =>
             _keywords.Add(
                 new Keyword
                 {
-                    GlobalName = globalName ?? throw new ArgumentNullException(nameof(globalName)),
-                    LocalName = localName ?? throw new ArgumentNullException(nameof(localName)),
-                    DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName)),
+                    GlobalName = globalName,
+                    LocalName = localName,
+                    DisplayName = displayName,
                     Visible = visible,
                     Enabled = enabled,
                 }
@@ -124,6 +124,11 @@ namespace OpenCAD2D.EditorInput
         /// <returns>The text.</returns>
         public string GetDisplayString(bool showNoDefault)
         {
+            if (!Shown.Any())
+            {
+                return string.Empty;
+            }
+
             string shown = "[" + string.Join("/", Shown.Select(k => k.DisplayName)) + "]";
             return showNoDefault || _default == null ? shown : shown + " <" + _default.DisplayName + ">";
         }

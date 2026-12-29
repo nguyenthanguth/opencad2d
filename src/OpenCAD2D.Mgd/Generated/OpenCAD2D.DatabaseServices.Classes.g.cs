@@ -15,7 +15,7 @@ namespace OpenCAD2D.DatabaseServices
         private static readonly Dictionary<Type, ObjectClass> ByType = new Dictionary<Type, ObjectClass>
         {
             [typeof(DxfAlignedDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new AlignedDimension(database, handle),
                 RXClasses.Named("AcDbAlignedDimension")
             ),
             [typeof(DxfAnnotationScale)] = new ObjectClass(
@@ -23,23 +23,23 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbScale")
             ),
             [typeof(DxfArc)] = new ObjectClass(
-                null,
+                (database, handle) => new Arc(database, handle),
                 RXClasses.Named("AcDbArc")
             ),
             [typeof(DxfArcDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new ArcDimension(database, handle),
                 RXClasses.Named("AcDbArcDimension")
             ),
             [typeof(DxfAttributeDefinition)] = new ObjectClass(
-                null,
+                (database, handle) => new AttributeDefinition(database, handle),
                 RXClasses.Named("AcDbAttributeDefinition")
             ),
             [typeof(DxfAttributeReference)] = new ObjectClass(
-                null,
+                (database, handle) => new AttributeReference(database, handle),
                 RXClasses.Named("AcDbAttribute")
             ),
             [typeof(DxfBlockReference)] = new ObjectClass(
-                null,
+                (database, handle) => new BlockReference(database, handle),
                 RXClasses.Named("AcDbBlockReference")
             ),
             [typeof(DxfBlockTable)] = new ObjectClass(
@@ -59,7 +59,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbCurve")
             ),
             [typeof(DxfDBDictionary)] = new ObjectClass(
-                null,
+                (database, handle) => new DBDictionary(database, handle),
                 RXClasses.Named("AcDbDictionary")
             ),
             [typeof(DxfDBObject)] = new ObjectClass(
@@ -79,7 +79,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbDataLink")
             ),
             [typeof(DxfDiametricDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new DiametricDimension(database, handle),
                 RXClasses.Named("AcDbDiametricDimension")
             ),
             [typeof(DxfDimAssoc)] = new ObjectClass(
@@ -87,11 +87,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbDimAssoc")
             ),
             [typeof(DxfDimStyleTable)] = new ObjectClass(
-                null,
+                (database, handle) => new DimStyleTable(database, handle),
                 RXClasses.Named("AcDbDimStyleTable")
             ),
             [typeof(DxfDimStyleTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new DimStyleTableRecord(database, handle),
                 RXClasses.Named("AcDbDimStyleTableRecord")
             ),
             [typeof(DxfDimension)] = new ObjectClass(
@@ -99,11 +99,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbDimension")
             ),
             [typeof(DxfDrawOrderTable)] = new ObjectClass(
-                null,
+                (database, handle) => new DrawOrderTable(database, handle),
                 RXClasses.Named("AcDbSortentsTable")
             ),
             [typeof(DxfEllipse)] = new ObjectClass(
-                null,
+                (database, handle) => new Ellipse(database, handle),
                 RXClasses.Named("AcDbEllipse")
             ),
             [typeof(DxfEntity)] = new ObjectClass(
@@ -111,15 +111,15 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbEntity")
             ),
             [typeof(DxfFace)] = new ObjectClass(
-                null,
+                (database, handle) => new Face(database, handle),
                 RXClasses.Named("AcDbFace")
             ),
             [typeof(DxfFaceRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new FaceRecord(database, handle),
                 RXClasses.Named("AcDbFaceRecord")
             ),
             [typeof(DxfField)] = new ObjectClass(
-                null,
+                (database, handle) => new Field(database, handle),
                 RXClasses.Named("AcDbField")
             ),
             [typeof(DxfGeoData)] = new ObjectClass(
@@ -127,15 +127,15 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbGeoData")
             ),
             [typeof(DxfGroup)] = new ObjectClass(
-                null,
+                (database, handle) => new Group(database, handle),
                 RXClasses.Named("AcDbGroup")
             ),
             [typeof(DxfHatch)] = new ObjectClass(
-                null,
+                (database, handle) => new Hatch(database, handle),
                 RXClasses.Named("AcDbHatch")
             ),
             [typeof(DxfHelix)] = new ObjectClass(
-                null,
+                (database, handle) => new Helix(database, handle),
                 RXClasses.Named("AcDbHelix")
             ),
             [typeof(DxfLayerTable)] = new ObjectClass(
@@ -147,11 +147,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbLayerTableRecord")
             ),
             [typeof(DxfLayout)] = new ObjectClass(
-                null,
+                (database, handle) => new Layout(database, handle),
                 RXClasses.Named("AcDbLayout")
             ),
             [typeof(DxfLeader)] = new ObjectClass(
-                null,
+                (database, handle) => new Leader(database, handle),
                 RXClasses.Named("AcDbLeader")
             ),
             [typeof(DxfLine)] = new ObjectClass(
@@ -159,31 +159,31 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbLine")
             ),
             [typeof(DxfLineAngularDimension2)] = new ObjectClass(
-                null,
+                (database, handle) => new LineAngularDimension2(database, handle),
                 RXClasses.Named("AcDb2LineAngularDimension")
             ),
             [typeof(DxfLinetypeTable)] = new ObjectClass(
-                null,
+                (database, handle) => new LinetypeTable(database, handle),
                 RXClasses.Named("AcDbLinetypeTable")
             ),
             [typeof(DxfLinetypeTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new LinetypeTableRecord(database, handle),
                 RXClasses.Named("AcDbLinetypeTableRecord")
             ),
             [typeof(DxfMInsertBlock)] = new ObjectClass(
-                null,
+                (database, handle) => new MInsertBlock(database, handle),
                 RXClasses.Named("AcDbMInsertBlock")
             ),
             [typeof(DxfMLeader)] = new ObjectClass(
-                null,
+                (database, handle) => new MLeader(database, handle),
                 RXClasses.Named("AcDbMLeader")
             ),
             [typeof(DxfMLeaderStyle)] = new ObjectClass(
-                null,
+                (database, handle) => new MLeaderStyle(database, handle),
                 RXClasses.Named("AcDbMLeaderStyle")
             ),
             [typeof(DxfMText)] = new ObjectClass(
-                null,
+                (database, handle) => new MText(database, handle),
                 RXClasses.Named("AcDbMText")
             ),
             [typeof(DxfMlineStyle)] = new ObjectClass(
@@ -191,79 +191,79 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbMlineStyle")
             ),
             [typeof(DxfOle2Frame)] = new ObjectClass(
-                null,
+                (database, handle) => new Ole2Frame(database, handle),
                 RXClasses.Named("AcDbOle2Frame")
             ),
             [typeof(DxfOrdinateDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new OrdinateDimension(database, handle),
                 RXClasses.Named("AcDbOrdinateDimension")
             ),
             [typeof(DxfPdfDefinition)] = new ObjectClass(
-                null,
+                (database, handle) => new PdfDefinition(database, handle),
                 RXClasses.Named("AcDbPdfDefinition")
             ),
             [typeof(DxfPdfUnderlay)] = new ObjectClass(
-                null,
+                (database, handle) => new PdfReference(database, handle),
                 RXClasses.Named("AcDbPdfReference")
             ),
             [typeof(DxfPlotSettings)] = new ObjectClass(
-                null,
+                (database, handle) => new PlotSettings(database, handle),
                 RXClasses.Named("AcDbPlotSettings")
             ),
             [typeof(DxfPoint3AngularDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new Point3AngularDimension(database, handle),
                 RXClasses.Named("AcDb3PointAngularDimension")
             ),
             [typeof(DxfPolyFaceMesh)] = new ObjectClass(
-                null,
+                (database, handle) => new PolyFaceMesh(database, handle),
                 RXClasses.Named("AcDbPolyFaceMesh")
             ),
             [typeof(DxfPolyFaceMeshVertex)] = new ObjectClass(
-                null,
+                (database, handle) => new PolyFaceMeshVertex(database, handle),
                 RXClasses.Named("AcDbPolyFaceMeshVertex")
             ),
             [typeof(DxfPolygonMesh)] = new ObjectClass(
-                null,
+                (database, handle) => new PolygonMesh(database, handle),
                 RXClasses.Named("AcDbPolygonMesh")
             ),
             [typeof(DxfPolygonMeshVertex)] = new ObjectClass(
-                null,
+                (database, handle) => new PolygonMeshVertex(database, handle),
                 RXClasses.Named("AcDbPolygonMeshVertex")
             ),
             [typeof(DxfPolyline)] = new ObjectClass(
-                null,
+                (database, handle) => new Polyline(database, handle),
                 RXClasses.Named("AcDbPolyline")
             ),
             [typeof(DxfPolyline2d)] = new ObjectClass(
-                null,
+                (database, handle) => new Polyline2d(database, handle),
                 RXClasses.Named("AcDb2dPolyline")
             ),
             [typeof(DxfPolyline3d)] = new ObjectClass(
-                null,
+                (database, handle) => new Polyline3d(database, handle),
                 RXClasses.Named("AcDb3dPolyline")
             ),
             [typeof(DxfPolylineVertex3d)] = new ObjectClass(
-                null,
+                (database, handle) => new PolylineVertex3d(database, handle),
                 RXClasses.Named("AcDb3dPolylineVertex")
             ),
             [typeof(DxfRadialDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new RadialDimension(database, handle),
                 RXClasses.Named("AcDbRadialDimension")
             ),
             [typeof(DxfRadialDimensionLarge)] = new ObjectClass(
-                null,
+                (database, handle) => new RadialDimensionLarge(database, handle),
                 RXClasses.Named("AcDbRadialDimensionLarge")
             ),
             [typeof(DxfRasterImage)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterImage(database, handle),
                 RXClasses.Named("AcDbRasterImage")
             ),
             [typeof(DxfRasterImageDef)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterImageDef(database, handle),
                 RXClasses.Named("AcDbRasterImageDef")
             ),
             [typeof(DxfRasterVariables)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterVariables(database, handle),
                 RXClasses.Named("AcDbRasterVariables")
             ),
             [typeof(DxfRay)] = new ObjectClass(
@@ -271,7 +271,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbRay")
             ),
             [typeof(DxfRotatedDimension)] = new ObjectClass(
-                null,
+                (database, handle) => new RotatedDimension(database, handle),
                 RXClasses.Named("AcDbRotatedDimension")
             ),
             [typeof(DxfSolid)] = new ObjectClass(
@@ -283,7 +283,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbSpatialFilter")
             ),
             [typeof(DxfSpline)] = new ObjectClass(
-                null,
+                (database, handle) => new Spline(database, handle),
                 RXClasses.Named("AcDbSpline")
             ),
             [typeof(DxfSun)] = new ObjectClass(
@@ -307,23 +307,23 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbTableStyle")
             ),
             [typeof(DxfTextStyleTable)] = new ObjectClass(
-                null,
+                (database, handle) => new TextStyleTable(database, handle),
                 RXClasses.Named("AcDbTextStyleTable")
             ),
             [typeof(DxfTextStyleTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new TextStyleTableRecord(database, handle),
                 RXClasses.Named("AcDbTextStyleTableRecord")
             ),
             [typeof(DxfTolerance)] = new ObjectClass(
-                null,
+                (database, handle) => new FeatureControlFrame(database, handle),
                 RXClasses.Named("AcDbFcf")
             ),
             [typeof(DxfUcsTable)] = new ObjectClass(
-                null,
+                (database, handle) => new UcsTable(database, handle),
                 RXClasses.Named("AcDbUCSTable")
             ),
             [typeof(DxfUcsTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new UcsTableRecord(database, handle),
                 RXClasses.Named("AcDbUCSTableRecord")
             ),
             [typeof(DxfVertex)] = new ObjectClass(
@@ -331,31 +331,31 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbVertex")
             ),
             [typeof(DxfVertex2d)] = new ObjectClass(
-                null,
+                (database, handle) => new Vertex2d(database, handle),
                 RXClasses.Named("AcDb2dVertex")
             ),
             [typeof(DxfViewTable)] = new ObjectClass(
-                null,
+                (database, handle) => new ViewTable(database, handle),
                 RXClasses.Named("AcDbViewTable")
             ),
             [typeof(DxfViewTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new ViewTableRecord(database, handle),
                 RXClasses.Named("AcDbViewTableRecord")
             ),
             [typeof(DxfViewport)] = new ObjectClass(
-                null,
+                (database, handle) => new Viewport(database, handle),
                 RXClasses.Named("AcDbViewport")
             ),
             [typeof(DxfViewportTable)] = new ObjectClass(
-                null,
+                (database, handle) => new ViewportTable(database, handle),
                 RXClasses.Named("AcDbViewportTable")
             ),
             [typeof(DxfViewportTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new ViewportTableRecord(database, handle),
                 RXClasses.Named("AcDbViewportTableRecord")
             ),
             [typeof(DxfWipeout)] = new ObjectClass(
-                null,
+                (database, handle) => new Wipeout(database, handle),
                 RXClasses.Named("AcDbWipeout")
             ),
             [typeof(DxfWipeoutVariables)] = new ObjectClass(
@@ -363,11 +363,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbWipeoutVariables")
             ),
             [typeof(DxfXline)] = new ObjectClass(
-                null,
+                (database, handle) => new Xline(database, handle),
                 RXClasses.Named("AcDbXline")
             ),
             [typeof(DxfXrecord)] = new ObjectClass(
-                null,
+                (database, handle) => new Xrecord(database, handle),
                 RXClasses.Named("AcDbXrecord")
             ),
         };

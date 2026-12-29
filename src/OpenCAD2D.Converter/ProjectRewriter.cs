@@ -45,7 +45,37 @@ namespace OpenCAD2D.Converter
             "ErrorLog",
             "AssemblyName",
             "TargetName",
+            "TargetDir",
+            "TargetPath",
+            "RestorePackagesPath",
+            "ProjectAssetsFile",
+            "ProjectAssetsCacheFile",
+            "GeneratedAssemblyInfoFile",
+            "GeneratedGlobalUsingsFile",
+            "GeneratedMSBuildEditorConfigFile",
+            "TargetFrameworkMonikerAssemblyAttributesPath",
+            "AppHostIntermediatePath",
+            "ProjectDepsFilePath",
+            "ProjectRuntimeConfigFilePath",
         };
+
+        /// <summary>The items a build copies into the output folder only where they say so, and those it always copies.</summary>
+        internal static readonly string[] CopiedWhereAsked =
+        {
+            "None",
+            "Content",
+            "EmbeddedResource",
+            "Compile",
+            "ContentWithTargetPath",
+        };
+
+        internal static readonly string[] CopiedAlways = { "ReferenceCopyLocalPaths", "Reference" };
+
+        // A property that names a program or a task the build runs in place of the SDK's own.
+        private static readonly Regex Program = new Regex(
+            "(ToolPath|ToolExe)$|^(DOTNET_HOST_PATH|RoslynTargetsPath|CSharpCoreTargetsPath|RoslynTasksAssembly)$",
+            RegexOptions.IgnoreCase
+        );
 
         // What a target may hold that writes nothing and runs nothing.
         private static readonly string[] Harmless =
@@ -80,8 +110,9 @@ namespace OpenCAD2D.Converter
         );
 
         /// <summary>
-        /// Takes out the build events and every target that runs a task, whenever it runs: a task may write anywhere, and
-        /// the copy is never to write outside itself. Of a project that is not converted only the steps that name a place
+        /// Takes out the build events, every target that runs a task or redirects what the SDK's own write, whenever it
+        /// runs, and what puts a task or a program of the tool's in the SDK's place: any of them may write anywhere, and the
+        /// copy is never to write outside itself. Of a project that is not converted only the steps that name a place
         /// outside are taken out.
         /// </summary>
         public static void TakeOutBuildSteps(ProjectFile file, bool onlyAway, List<string> changes)
@@ -97,6 +128,18 @@ namespace OpenCAD2D.Converter
                 }
 
                 changes.Add($"{element.Name.LocalName} taken out, not run: {OneLine(command)}");
+                ProjectFile.TakeOut(element);
+            }
+
+            foreach (XElement element in Tasks(file).ToList())
+            {
+                string text = element.Name.LocalName + " " + (element.Attribute("TaskName")?.Value ?? element.Value);
+                if (onlyAway && !Away.IsMatch(element.ToString()))
+                {
+                    continue;
+                }
+
+                changes.Add($"{OneLine(text.Trim())} taken out, not run.");
                 ProjectFile.TakeOut(element);
             }
 
@@ -140,11 +183,26 @@ namespace OpenCAD2D.Converter
             }
         }
 
-        /// <summary>The first thing of an imported file that runs or writes during a build; null where there is none.</summary>
+        // The tasks a file declares, and the properties outside a target that name a program to run (one in a target is
+        // taken out with it).
+        private static IEnumerable<XElement> Tasks(ProjectFile file) =>
+            file.Elements("UsingTask")
+                .Concat(
+                    file.Document.Descendants()
+                        .Where(e =>
+                            Program.IsMatch(e.Name.LocalName)
+                            && e.Parent?.Name.LocalName == "PropertyGroup"
+                            && e.Parent.Parent?.Name.LocalName != "Target"
+                            && e.Value.Trim().Length > 0
+                        )
+                );
+
+        /// <summary>The first thing of a file that runs or writes during a build; null where there is none.</summary>
         internal static string Acting(ProjectFile file)
         {
             XElement target = file.Elements("Target").FirstOrDefault(t => What(t) != null);
             return target != null ? "target " + target.Attribute("Name")?.Value
+                : Tasks(file).FirstOrDefault() is XElement task ? task.Name.LocalName
                 : file.Elements("PreBuildEvent").Any(e => e.Value.Trim().Length > 0) ? "PreBuildEvent"
                 : null;
         }
@@ -161,12 +219,28 @@ namespace OpenCAD2D.Converter
                         .Elements()
                         .Where(e => e.Name.LocalName == "PropertyGroup")
                         .Elements()
-                        .Where(e => Writes.Contains(e.Name.LocalName))
+                        .Where(e => Writes.Contains(e.Name.LocalName) || Program.IsMatch(e.Name.LocalName))
                         .Select(e => e.Name.LocalName + " " + e.Value)
+                )
+                .Concat(
+                    target
+                        .Elements()
+                        .Where(e => e.Name.LocalName == "ItemGroup")
+                        .Elements()
+                        .Where(Redirects)
+                        .Select(e => e.Name.LocalName + " " + string.Join(" ", e.Attributes().Select(a => a.Value)))
                 )
                 .ToList();
             return what.Count == 0 ? null : OneLine(string.Join("; ", what));
         }
+
+        // An item a target makes that says where the SDK's own tasks are to copy.
+        private static bool Redirects(XElement item) =>
+            CopiedAlways.Concat(CopiedWhereAsked).Contains(item.Name.LocalName)
+            && new[] { "Link", "TargetPath", "DestinationSubDirectory", "DestinationSubPath" }.Any(n =>
+                ((string)item.Attribute(n) ?? ProjectFile.Child(item, n)) is string to
+                && (n.StartsWith("Destination", StringComparison.Ordinal) || Away.IsMatch(to) || to.Contains("$("))
+            );
 
         private static string OneLine(string text)
         {

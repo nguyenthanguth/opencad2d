@@ -604,7 +604,9 @@ short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R4
 words' grip of a jogged radius does the same with DIMTIH off. The words' grip of a radius with level words ends their
 landing at the dragged point, the words past it. DIMTEDIT past an extension line turns the arrowheads out under
 DIMATFIT 0 and 1.
-STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
+STRETCH of the chord point of a radius or a diameter with level words put outside the circle (DIMTMOVE 0, DIMTOH on) bends
+the leader at nine tenths of where the words stood, along the new radius and no nearer than two arrowheads off the circle:
+"R12" 24.67 from the centre has its knee 22.2 out. STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
 grip does; a window holding two of its points moves the dimension whole. The grip of a jogged radius's chord point
 moves the words by their distance from the end of the jog on the radius, off it or on it, a tenth of the way, and then
 turns them with the radius; the grip of its drawn centre, and STRETCH of it, put them on the radius a tenth of the way
@@ -616,8 +618,13 @@ AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it name
 vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex. BREAK, TRIM and JOIN of such a
 polyline with no curve fitted keep the ties of the segments left whole, and of an end of a cut segment that is left,
 on whichever piece has it: broken at a point on its second segment, both ends of that segment stay tied; broken from
-that point up to the next vertex, the end taken away is tied no more. A polyline joined on by JOIN or PEDIT Join drops
-every tie of the one it joins; lines and arcs joined on keep them.
+that point up to the next vertex, the end taken away is tied no more. What JOIN and PEDIT do with the ties of
+dimensions is AutoCAD 2021's (measured on 87 drawings). A LWPOLYLINE that takes others keeps its own ties. PEDIT Join of one
+polyline makes what was tied to a line, an arc or a LWPOLYLINE it takes tied to the result; JOIN and PEDIT Multiple Join drop
+the ties of what they take. A POLYLINE that takes another polyline loses every tie of its own, and so does one JOIN turns
+into a LWPOLYLINE; JOIN keeps, on the result, the ties of a LWPOLYLINE such a POLYLINE takes, and PEDIT Join those of the
+lines and LWPOLYLINEs it takes. Where the result stays a POLYLINE (PLINETYPE 0), JOIN keeps none of
+these, and PEDIT Join keeps none where it made the POLYLINE itself of the line or arc picked.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -801,7 +808,9 @@ requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object ca
 BREAK of a closed polyline or spline takes out the stretch between the two points in the order of the object's own parameter,
 whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
 (0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
-(0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
+(0, 0), (200, 0). A POLYLINE drawn as one is cut at its first vertex too and left in two pieces, as AutoCAD 2021 leaves
+it: the square of side 100 broken from (40, 0) to (60, 0) leaves the run from (0, 0) to (40, 0) and the run from (60, 0)
+round to (0, 0), splined or fitted ones as runs of the curve drawn. A circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
 console). BREAK and BREAKATPOINT take each point where the curve is nearest to it as seen from above, whatever height the
 point was typed with: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` or `80,0,20` is cut at (80, 0, 80), and a
 3D polyline and a spline likewise, as AutoCAD 2021 cuts them. EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
@@ -1483,6 +1492,12 @@ spline of control points is closed as AutoCAD closes one, its control points tak
 knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form of 10 control points and the knots 0, 0, 0, 0, 1
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
 (its curve is then the uniform one of those points). Reverse (`R`) says `Spline has been reversed.`; convert to Polyline (`P`) asks `Specify a precision <10>:` (re-prompting on values outside `0..99`, sharing the remembered precision with `PEDIT`, honouring `PLINECONVERTMODE` for arcs vs lines and `PLINETYPE = 0` for heavy 2D `POLYLINE`) and replaces the spline, ending the command.
+
+Edit vertex Add on a spline that is not periodic puts the point picked in as a control point, with a knot at the nearest
+point of the curve, as AutoCAD 2021 does, so the curve moves towards it: the cubic of control points (0, 0), (10, 20),
+(30, 20) and (40, 0) picked at (20, 15) has (20, 15) between its second and third. Nothing is added at an end, or where a knot stands as
+many times as the degree already, as at a corner of a spline of degree 1. Next and Previous of Move, Weight and Fit
+data Move stop at the last and the first vertex and do not go round.
 
 Close of a spline of control points keeps its curve and adds one span from its end back to its start, as AutoCAD 2021 does
 (Properties' Closed too): the cubic through (0, 0), (10, 10), (20, 0), (30, 10) and (40, 0), of 7 control points, is closed
@@ -4829,7 +4844,8 @@ polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world'
 AutoCAD 2021 writes: an elliptical arc with its start and end, a text with its point and the line of its words, a spline
 with its knots and a point for each control point. The one point a constraint ties of a text is its alignment point where
 it is justified and its start where it is not, as AutoCAD 2021 ties it, and a text tied by that point alone keeps its angle
-where it is moved. A constraint is applied by moving the objects
+where it is moved. The start and the end of an elliptical arc are points to constrain as its centre is: a coincidence picked
+at a line's end first and then at the arc's end moves the arc whole to the line, and the other way round moves the line. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
 already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
@@ -5340,7 +5356,9 @@ opposite corner INSERT takes for its scale, are measured along the UCS axes. EXP
 `BREAKATPOINT` (and `BREAK` with `@` at the second point) splits a closed `LWPOLYLINE` or 2D heavy `POLYLINE` at the break point and its
 start vertex into two open polylines (leaving it unchanged quietly at vertex 0, and refusing a closed periodic `SPLINE` with
 `Cannot break a closed, periodic curve at only one point.`). `JOIN` asks `Select source object or multiple objects to join at once:` and, once something is picked, `Select objects to join:`, as AutoCAD 2021 does. `JOIN` supports both multi-object selection and single-source mode after picking one object + Enter: unsupported sources re-prompt `Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object:`, `ARC` and open `ELLIPSE` prompt `Select arcs / elliptical arcs to join to source or [cLose]:` (`cLose` converts an arc to a circle with `Arc converted to a circle.` or closes an ellipse while preserving its start parameter with `Ellipse successfully closed.`), `LINE` prompts `Select lines to join to source:` (collinear only), polylines prompt `Select objects to join to source:` (`N segments added to polyline`), and splines prompt `Select any open curves to join to source:`. `JOIN` prompts `Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:`
-when concentric coplanar circular arcs cover 360 degrees (`N arcs joined and converted to circle` on Yes, untouched on No), exits quietly when Enter ends the single-source prompt with nothing selected, combines joined and discarded counts on one line (`..., N object(s) discarded from the operation`), reports `0 objects joined, N object(s) discarded from the operation` when
+when arcs of one circle come round to the start of the first one, counter-clockwise (an arc from 1 to 2 radians with one
+from 0 to 1 picked after it is a circle; the same two the other way round make the arc from 0 to 2), of objects picked at
+once only where all are arcs of one circle (`N arcs joined and converted to circle` on Yes, untouched on No), exits quietly when Enter ends the single-source prompt with nothing selected, combines joined and discarded counts on one line (`..., N object(s) discarded from the operation`), reports `0 objects joined, N object(s) discarded from the operation` when
 nothing joins in multi-object mode, and reports `N elliptical arcs joined into 1 arc` when joining elliptical arcs.
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the
@@ -5494,8 +5512,16 @@ multileader style dialogs are drawn at the real size of their frame and the real
 Override dialog is 860 by 660 and the Modify Multileader Style dialog 960 by 660 (they were 800 by 640); both can be resized from
 the grip at the corner and never get smaller. The multileader dialog's preview is 432 wide and about 300 high at that size and grows
 with the window; the dimension style dialog's is 300 wide and about 190 high, at the top right, and stays that size (see below). A toolbar in the preview's title row has Fit (a double click on the preview does the same), the zoom in percent of Fit
-and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, and
-a change of a value keeps the zoom you chose unless what the sample draws grows or shrinks by more than a fifth, or the tab changes.
+and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, from
+a quarter of Fit to 40 times it.
+
+A drag of the left button or of the wheel button moves the sample under the pointer, the cursor a hand meanwhile; a left button let
+go within the system's drag distance is still the click that goes to the part's field. A double click of either button, or Fit,
+shows the whole sample again. With the keyboard focus in the preview (Tab, or a click where there is no part) the arrows move the
+sample 32 pixels, + and - zoom and Home shows it whole. Some of the sample always stays in the frame, however far it is dragged or
+zoomed. Esc while the button is held puts the sample back and leaves the dialog open. The tooltip, and a magnifier in a corner of
+the frame, are put away while the sample moves. A change of a value keeps the view you moved or zoomed to; while you have done neither, and on another
+tab, the whole sample is shown.
 
 The New, Modify and Override dimension style dialog sets each tab in group boxes as AutoCAD 2021 does, each a 1 px bordered box with
 its title in the top line: the left column's boxes beside the preview, the right column's boxes under it (Arc length symbol, Radius jog
@@ -5510,11 +5536,16 @@ title before its fields.
 The preview is linked to the fields. The field under the pointer, else the one with the keyboard focus, is the field active: the
 parts it sets are drawn in the accent (#3D9BFF on black, #0A6BD6 on white) and the rest faded to a third, and a distance it sets
 is measured on the sample as a callout 18 pixels off the part: DIMEXE reads DIMEXE = 1.25 along the first extension line, and
-where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom in the
-corner with least drawn under it. A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so in a chip, as
-Every part · DIMSCALE = 1; a formatting field of the units and tolerance tabs puts a chip over the words it sets with the value
-and the result (DIMDEC = 0.00 · 28,38); a part the style leaves out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost
-of where it would be with the chip Suppressed. The multileader's callouts are labelled in the field's own words (Landing gap = 2).
+nothing is written on the drawing. One line under the frame says the field and its value (Text height  DIMTXT = 2.5, Landing
+gap = 2). A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so there, as Every part · DIMSCALE = 1; a
+formatting field of the units and tolerance tabs says the value and the result (DIMDEC = 0.00 · 28,38); a part the style leaves
+out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost of where it would be and the line says Suppressed. A line too
+long for the preview leaves out the field's name, then the variable's, and its tooltip says it whole.
+
+Where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom: in the
+Modify Multileader Style dialog in a frame of its own under the line; in the dimension style dialog, which has no room for that,
+in the corner of the frame that holds no lit part, the callout nor the region shown, with least drawn under it, at 100 by 76
+pixels, or 80 by 60 where only that fits, and not at all where no corner is free. It goes once you have zoomed to twice Fit.
 It works the other way too: the part under the pointer (within 6 pixels) lights with a halo and a tooltip names it and the
 variables that set it (Arrowhead 2 · DIMBLK2, DIMASZ, DIMCLRD, DIMLWD, DIMATFIT · click to edit, those of the tab shown first),
 the rows of the tab that set it get an accent bar and a ground, and a tab that holds others shows a dot on its chip; a click goes
@@ -6595,8 +6626,9 @@ so with END, an aperture of 1.3 and a line from (0, 0) to (100, 0), 60,1 is (100
 the line `No Endpoint found for specified point.` is written (`Midpoint`, `Center`, `Quadrant`, `Node`, `Insert`, `Perpendicular`,
 `Intersection`, and no name for NEArest, TANgent, GCEnter, APParent, EXTension and PARallel: `No found for specified point.`),
 then the words of the prompt, `Invalid point.` or `Point or option keyword required.`, or `*Invalid selection*` and the options
-at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point
-on nothing is refused the same way, as AutoCAD 2021's window refuses it. The corner of a window
+at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point, a distance or an angle
+on nothing is refused the same way, with the words of the prompt (`Requires numeric radius, point on circumference, or "D".`
+at a radius), as AutoCAD 2021 refuses it. The corner of a window
 and the point of a fence or a polygon are snapped the same way, typed or clicked (a click that starts or ends the implied
 window takes the snap `END` or the menu chose); where nothing is found there the words are `Invalid window specification.`
 (the first corner asked again, the opposite corner of the implied window asked as it was) or `Invalid response.` (the same

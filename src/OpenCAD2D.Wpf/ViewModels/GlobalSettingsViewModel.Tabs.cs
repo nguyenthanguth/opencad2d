@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
     // button opens, and the old category names kept as aliases of the tab that holds what they held.
     public sealed partial class GlobalSettingsViewModel
     {
-        private static readonly string[] TabNames =
+        internal static readonly string[] TabNames =
         {
             "Files",
             "Display",
@@ -152,6 +152,8 @@ namespace OpenCAD2D.Wpf
                     {
                         tab.IsSelected = tab == value;
                     }
+
+                    _model.LastOptionsTab = value.Name;
                 }
             }
         }

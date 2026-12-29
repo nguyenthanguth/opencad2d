@@ -41,7 +41,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         /// <summary>A window with a.dxf of the temporary folder open, and FILEDIA 0 where asked.</summary>
         private MainViewModel Shown(bool typed)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(Drawing("a.dxf")));
 
             if (typed)

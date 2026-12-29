@@ -38,7 +38,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private static MainViewModel ModelWithTemplateFolder(TestFolder folder, string qnew = null)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.ApplySettings(
                 new GlobalSettings { TemplateFolder = folder.FullPath, QnewTemplate = qnew ?? string.Empty }
             );
@@ -393,7 +393,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.NewDrawing();
                 string path = Path.Combine(folder.FullPath, "workshop.dwt");
                 TemplateOptionsViewModel asked = null;
@@ -472,7 +472,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.NewDrawing();
                 model.Execute("FILEDIA");
                 model.Execute("0");

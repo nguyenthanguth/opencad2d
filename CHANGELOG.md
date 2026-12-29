@@ -4,12 +4,102 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
+the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
+before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show
+and hide it. Closed, no folder is listed for it and `MainViewModel.FileRows` is empty. The settings key is
+`window.drawingsPanel`; `window.drawings` is read only inside saved workspaces.
+Shown, it makes only the rows in view: a drawing in a folder of 2 000 files opens with the list shown in 0.17 s (3.5 s
+before) and the search box answers in 0.2 s (4 s before).
+
+**CHANGED.** The ribbon's **Settings** tab follows Options: a button for each of its ten tabs, by name and order, and a panel
+Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the buttons Appearance, Canvas, Text and fonts, Folders
+and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last, kept in the
+settings file as AutoCAD 2021 keeps its own (`options.lastTab`); it opened Files.
+**CHANGED.** With Window selection method on Both (PICKDRAG 2), a press on empty space begins as click and click and becomes a
+press and drag only after the button has been held, as in AutoCAD 2021: let go within half a second, the box waits for its
+second click however far the pointer went; held for half a second it drags past 30 pixels, for a second past 5. It drew a lasso
+as soon as the pointer moved 4 pixels, so a click by a hand still moving selected with a lasso.
+
+**NEW.** The preview of the dimension and multileader style windows is moved with a drag of the left or the wheel button, and
+with the focus by the arrows, + and - and Home; some of the sample always stays in sight. A change of a value now keeps the view
+you moved or zoomed to, also when the sample grows by more than a fifth.
+
+**CHANGED.** The preview of the dimension and multileader style windows writes nothing on the drawing: the field and its value,
+as `Text height  DIMTXT = 2.5`, stand in one line under the frame. The magnifier covers no lit part (it stands under the line in
+the Modify Multileader Style window) and goes once the preview is zoomed to twice Fit.
+**NEW.** `.bundle` folders, as AutoCAD's autoloader reads them: the `.dll` and `.lsp` parts that `PackageContents.xml`
+gives for Windows and AutoCAD R24.0 load at start from an `ApplicationPlugins` folder beside the app, in
+`%ProgramData%\OpenCAD2D` or in `%AppData%\OpenCAD2D`, a `LoadOnCommandInvocation` part at the first start of its command.
+CUIX, ARX and compiled LISP parts are named as left out. The trusted folders and SECURELOAD hold for them as for any
+plugin, and Load/Unload Applications names each part's bundle and state.
+
+**NEW.** A tool of OpenCAD2D.Mgd loaded as AutoCAD loads it: `Assembly.LoadFrom` and `Runtime.ExtensionLoader` give its
+commands and LISP functions at once, and a C# source plugin whose `.csproj` names `OpenCAD2D.Mgd`, as the converter's
+copy does, is compiled against it.
+
+**FIXED.** A plugin's libraries under `runtimes\win*` are found, ahead of the stub of the same name beside it, and a
+native file beside a `.dll` loaded by itself is found. A call of a tool's `[LispFunction]` with numbers and words costs 8
+microseconds instead of 12.
+**FIXED.** An object marked annotative whose context data holds no annotation scale is not shown, as AutoCAD 2021 shows
+none: a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition or dimension, in a space or in a block,
+whatever ANNOALLVISIBLE and CANNOSCALE say. Such objects were drawn, plotted, picked and counted in the extents; they are
+now left out of all four and stay in the drawing as they were. `-OBJECTSCALE` Add or Annotative No shows one again. By our
+own choice, two that AutoCAD may not show are still drawn, so that nothing is lost from sight: a flagged object with no
+context data manager at all (copies made by earlier versions are such), and a dimension whose list of scales is empty
+(AutoCAD draws some of those and not others).
+
+**FIXED.** A copy that could not take its annotation scales along (into a drawing of R2000 or R2004) was saved with the
+annotative flag and no scale, and AutoCAD 2021 showed nothing of it: it is now saved as not annotative. COPYCLIP from a
+drawing of R2000 or R2004 takes the scales along. A DXF of R12 is written with no annotative flag, as AutoCAD 2021's.
+
+**NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
+session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
+
+**NEW.** `DBMOD`, `DWGTITLED`, `SAVENAME`, `SAVEFILE`, `TEMPPREFIX` and `LOGINNAME`, read only, as AutoCAD 2021:
+`(= (getvar "DBMOD") 0)` tells a routine that nothing is to be saved.
+
+**FIXED.** `INSBASE` set by SETVAR or a program kept the old Z; it keeps the Z given. A real variable set by a program is
+read back as it was set, as AutoCAD 2021: `HPANG` and `GFANG` 0.5 read 0.50000000000801, `ANGBASE` and `CHAMFERD` were
+turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once, and `DIMJOGANG` 123456789 was taken.
+
+**FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
+`SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
+**FIXED.** The definition points of dimensions, and every other point on the layer Defpoints, are drawn as dots whatever
+PDMODE and PDSIZE are, as AutoCAD 2021 draws them; they showed the mark of the point style. Such a point is picked at the
+dot alone and adds only its place to ZOOM Extents.
+
+**FIXED.** A layer the drawing got with no LAYER command, as Defpoints under its first dimension, and then renamed: what
+was on it was not drawn again, and kept its old layer name on the screen until the next change of a layer redrew it.
+
+**CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
+knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
+
+**CHANGED.** BREAK of a closed POLYLINE drawn as one leaves two pieces, cut at its first vertex too, as AutoCAD 2021 does; it
+left one.
+
+**CHANGED.** JOIN asks "Convert to circle?" where the arcs come round to the start of the first one, as AutoCAD 2021 does:
+an arc from 1 to 2 radians with one from 0 to 1 picked after it is a circle. Of objects picked at once it asks only where all
+are arcs of one circle.
+
+**FIXED.** JOIN, PEDIT Join and PEDIT Multiple Join keep and drop the ties of dimensions as AutoCAD 2021 does in most
+cases; some of lines and arcs picked together, and of polylines left drawn as one (PLINETYPE 0), still differ.
+
+**NEW.** The start and end of an elliptical arc take geometric constraints.
+
+**FIXED.** Level words of a radius or a diameter after STRETCH bend their leader where AutoCAD 2021 bends it.
+
+**FIXED.** A radius of 0 typed at a circle's grip ends the command and leaves the circle, as in AutoCAD 2021; a click on
+nothing after an object snap override is refused at a distance or an angle prompt as at a point prompt.
+
 **NEW.** `OpenCAD2D.Converter`, a command line that makes a copy of a C# tool written for AutoCAD (a solution, a project,
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
 built. What is missing is listed by file and line, told apart from what is outside the plan, gone in .NET 8 or an error
-of the source. The original is never written to. It is built from the repository; the installed app does not carry it
-yet. See [the page](docs/presenter/converter.md).
+of the source. The original is never written to: a project that would write outside the copy is not built, and what led
+out is taken out of the copy, as are a tool's own build programs and tasks. A `using` of what `OpenCAD2D.Mgd` does not have, with nothing of it used, is taken out
+with a note. A converted tool whose start or event handler throws says the class, the file and the line. It is built from
+the repository; the installed app does not carry it yet. See [the page](docs/presenter/converter.md).
 
 **FIXED.** JOIN and PEDIT Multiple Join of many objects grew with the square of their count: 20,000 lines in zigzags took
 133 s to JOIN, now 1.1 s; PEDIT Multiple of 20,000 lines turned into polylines and joined 15 s, now 1.3 s. What they make
@@ -102,6 +192,8 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+**CHANGED.** `(ssget "X")` and `(ssget "A")` give the objects of paper space first, then those of model space, each newest
+first, as AutoCAD 2021.
 
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
@@ -109,12 +201,23 @@ and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prom
 runs. `Database`, `Transaction`, `ObjectId`, `Line`, `Circle`, `DBText` and the layer and block tables draw, inside a
 transaction that U takes back as one step, and drawings are opened in the background. `Runtime` has `Exception` with
 AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dictionary, `TypedValue`, `Interop`,
-`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction` (a tool that names its
-classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
+`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction`, and `Converter`, which writes 15.5 in architectural
 units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
-the name of its colour book (there are no colour books to choose from). More is to come; the files of
+the name of its colour book (there are no colour books to choose from). `Application` shows a tool's forms and WPF
+windows (where a program drives the app, or there is no window, it says so), reads and sets the system variables in the
+types AutoCAD 2021 gives (`LUPREC` a `short`, `MATCHMODE` an `int`), and raises its events; `DocumentCollection` opens,
+makes, shows and closes drawings, `Document` has the command, LISP and close events, and a tool keeps its settings in
+`%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
+`Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+**NEW.** A tool's `[LispFunction]` is called from AutoLISP, takes and returns values as in AutoCAD 2021 (a whole number
+returned keeps 16 bits: 100000 is -31072), may ask the user, run commands with `Editor.Command` and call other
+functions. `Application.Invoke` calls it, `c:` commands and what `vl-acad-defun` now offers (one that fails writes its
+error and gives Void, and the tool goes on), and `Document.GetLispSymbol` and `SetLispSymbol` read and set symbols.
+`CommandFlags` `Session`, `DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`,
+`NoUndoMarker`, `NoMultiple`, `NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools'
+commands of one name the later runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
 lines meet the dimension's arc, as AutoCAD 2021.

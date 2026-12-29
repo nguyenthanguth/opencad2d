@@ -170,6 +170,7 @@ namespace OpenCAD2D
             internal void Changing(DxfEntity entity)
             {
                 Start();
+                entity = Holder(entity);
 
                 if (_noted.Add(entity.Handle))
                 {
@@ -181,9 +182,21 @@ namespace OpenCAD2D
             internal void Erasing(DxfEntity entity)
             {
                 Start();
+
+                // A vertex erased is its polyline reshaped.
+                if (Holder(entity) != entity)
+                {
+                    Changing(entity);
+                    return;
+                }
+
                 _noted.Add(entity.Handle);
                 Note(CadEditRecordKind.Erased, entity);
             }
+
+            // A vertex is recorded with the polyline or mesh that holds it: it has no place of its own in a space.
+            private static DxfEntity Holder(DxfEntity entity) =>
+                entity is DxfVertex && entity.Owner is DxfEntity holder ? holder : entity;
 
             private void Note(CadEditRecordKind kind, DxfEntity entity)
             {
@@ -244,6 +257,34 @@ namespace OpenCAD2D
                 Start();
                 _document.BeginLayerCapture(new[] { record });
                 _planned.Add(record);
+            }
+
+            // The record TableWritten added last.
+            private CadEditRecord[] _written;
+
+            /// <summary>
+            /// Notes that an object of the tables or the dictionaries is about to be written. The record names nothing, so one
+            /// right after another of its kind would say no more: 5000 layers locked one by one in a transaction are one
+            /// record, where they were 5000.
+            /// </summary>
+            internal void TableWritten()
+            {
+                Start();
+
+                if (
+                    _written != null
+                    && _planned.Count > 0
+                    && ReferenceEquals(_planned[_planned.Count - 1], _written[0])
+                )
+                {
+                    // A layer set kept while the group is open is taken at the first of them.
+                    _document.BeginLayerCapture(_written);
+                    return;
+                }
+
+                _written = new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null) };
+                _document.BeginLayerCapture(_written);
+                _planned.Add(_written[0]);
             }
 
             private void BlockChanging(string block)

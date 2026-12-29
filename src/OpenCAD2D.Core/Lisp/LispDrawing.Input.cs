@@ -383,7 +383,7 @@ namespace OpenCAD2D.Lisp
         /// attribute's, which has no ATTRIB. An erased attribute is out, and so is an invisible one under ATTMODE 1 and every one
         /// under ATTMODE 0, as the display leaves them out (AutoCAD 2021, GUI: an invisible attribute is not picked).
         /// </summary>
-        private static DxfAttributeReference AttributePicked(
+        internal static DxfAttributeReference AttributePicked(
             CadCommandSession session,
             DxfBlockReference reference,
             GeoPoint2 at

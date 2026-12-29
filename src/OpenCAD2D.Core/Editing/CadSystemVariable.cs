@@ -55,6 +55,8 @@ namespace OpenCAD2D
         private bool _noUndo;
         private bool _selfRecorded;
         private bool _setsSameValue;
+        private bool _anglesAsGiven;
+        private bool _keepsItsWords;
         private Func<CadCommandSession, bool> _absent;
 
         private bool IsAbsent(CadCommandSession session) => _absent != null && _absent(session);
@@ -121,6 +123,24 @@ namespace OpenCAD2D
         {
             _noUndo = true;
             _selfRecorded = selfRecorded;
+            return this;
+        }
+
+        /// <summary>
+        /// Marks an angle that <c>setvar</c> keeps as it is given, a whole turn or more and below nought too, as AutoCAD 2021
+        /// reads ANGBASE set to 100 back as 100; one typed at SETVAR is still kept from nought up to a whole turn. Its check is
+        /// given the angle as it is.
+        /// </summary>
+        internal CadSystemVariable TakingAnglesAsGiven()
+        {
+            _anglesAsGiven = true;
+            return this;
+        }
+
+        /// <summary>Marks a text of any words, in which the word "none" is a word and not the prompt's name for an empty text, as USERS1.</summary>
+        internal CadSystemVariable KeepingItsWords()
+        {
+            _keepsItsWords = true;
             return this;
         }
 
@@ -1114,7 +1134,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double value = CadUnits.NormalizeAngle(radians);
+            double value = variable._anglesAsGiven ? radians : CadUnits.NormalizeAngle(radians);
 
             if (check?.Invoke(value) != null)
             {
@@ -1250,7 +1270,9 @@ namespace OpenCAD2D
             GeoPoint3 old = get(c.Session);
 
             // A point within the tolerance of the one kept is the same point, and changes nothing.
-            if ((value - new GeoPoint2(old.X, old.Y)).Length > c.Session.Tolerance.EqualPoint)
+            c.Session.IsVariableGiven = (value - new GeoPoint2(old.X, old.Y)).Length <= c.Session.Tolerance.EqualPoint;
+
+            if (!c.Session.IsVariableGiven)
             {
                 return variable.Store(
                     c,
@@ -1361,7 +1383,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The prompts of the variable, with the Changing and Changed events (and the reactors' sysVarWillChange and sysVarChanged)
         /// raised once the value an answer gave is set: told by the value read before and after the answer is taken, so the two come
-        /// one after the other and only for a value that changed, both after it was written.
+        /// one after the other, both after it was written. An answer that gives the value the variable has raises both too, as
+        /// AutoCAD 2021 does (<see cref="CadCommandSession.IsVariableGiven"/>); Enter raises neither.
         /// </summary>
         internal IEnumerable<CadPrompt> Observe(CadCommandContext c, IEnumerable<CadPrompt> prompts)
         {
@@ -1370,11 +1393,18 @@ namespace OpenCAD2D
                 while (true)
                 {
                     string was = GetEditText(c.Session, GetValue(c.Session));
+                    object had = CadCodeHost.VariableTold == null ? null : ValueForLisp(c.Session);
+                    c.Session.IsVariableGiven = false;
                     bool more = asking.MoveNext();
+                    bool given = c.Session.IsVariableGiven;
+                    c.Session.IsVariableGiven = false;
 
-                    if (!string.Equals(GetEditText(c.Session, GetValue(c.Session)), was, StringComparison.Ordinal))
+                    if (
+                        given
+                        || !string.Equals(GetEditText(c.Session, GetValue(c.Session)), was, StringComparison.Ordinal)
+                    )
                     {
-                        c.Session.RaiseSysVarChanging(Name);
+                        c.Session.RaiseSysVarChanging(Name, had);
                         c.Session.RaiseSysVarChanged(Name);
                     }
 
@@ -1753,6 +1783,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                c.Session.IsVariableGiven = value == old;
+
                 if (value != old || variable._setsSameValue || variable.IsAbsent(c.Session))
                 {
                     if (
@@ -1838,6 +1870,8 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                c.Session.IsVariableGiven = value == old;
+
                 if (value != old)
                 {
                     variable.Store(
@@ -1893,6 +1927,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            c.Session.IsVariableGiven = value == old;
+
             if (value != old)
             {
                 variable.Store(
@@ -1942,6 +1978,8 @@ namespace OpenCAD2D
                 string typed = variable._spaces ? c.Input.Text : c.Input.Text.Trim().Trim('"');
                 string refused = variable.TakeWithUndo(c, typed, null, take);
 
+                c.Session.IsVariableGiven = string.IsNullOrEmpty(refused);
+
                 // An edit refused has said why already; the reason given is written where there is one.
                 if (!string.IsNullOrEmpty(refused))
                 {
@@ -1981,6 +2019,7 @@ namespace OpenCAD2D
                 string trimmed = raw.Trim();
                 string value = trimmed == "." ? string.Empty : (variable._spaces ? raw : trimmed.Trim('"'));
                 string refused = variable.TakeWithUndo(c, value, none, take);
+                c.Session.IsVariableGiven = string.IsNullOrEmpty(refused);
 
                 if (!string.IsNullOrEmpty(refused))
                 {
@@ -2012,7 +2051,11 @@ namespace OpenCAD2D
 
             string typed = c.Input.Text.Trim();
 
-            if (!variable.TakeBoolWithUndo(c, typed == "." ? string.Empty : typed, get, take))
+            if (variable.TakeBoolWithUndo(c, typed == "." ? string.Empty : typed, get, take))
+            {
+                c.Session.IsVariableGiven = true;
+            }
+            else
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
             }
@@ -2059,6 +2102,8 @@ namespace OpenCAD2D
                 {
                     yield break;
                 }
+
+                c.Session.IsVariableGiven = value == old;
 
                 if (value != old)
                 {
@@ -2116,6 +2161,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                c.Session.IsVariableGiven = value == old;
+
                 bool store =
                     shouldStore != null ? shouldStore(c.Session, value) : value != old || variable.IsAbsent(c.Session);
 
@@ -2155,7 +2202,16 @@ namespace OpenCAD2D
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
             c.Session.SetLastPoint(last);
 
-            if (c.Input.IsPoint && !variable.TakePointWithUndo(c, c.Input.Point, get, take))
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            if (variable.TakePointWithUndo(c, c.Input.Point, get, take))
+            {
+                c.Session.IsVariableGiven = true;
+            }
+            else
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
             }
@@ -2197,6 +2253,8 @@ namespace OpenCAD2D
 
             GeoPoint3 world = CadCommands.InputPoint3(c);
             GeoPoint3 value = inUcs ? c.Session.Ucs.ToUcs(world) : world;
+
+            c.Session.IsVariableGiven = (value - old).Length <= c.Session.Tolerance.EqualPoint;
 
             if ((value - old).Length > c.Session.Tolerance.EqualPoint)
             {
@@ -2365,7 +2423,9 @@ namespace OpenCAD2D
 
             string oldText = Unquoted(GetValue(c.Session));
             string oldTyped =
-                none != null && string.Equals(oldText, none, StringComparison.Ordinal) ? string.Empty : oldText;
+                none != null && !_keepsItsWords && string.Equals(oldText, none, StringComparison.Ordinal)
+                    ? string.Empty
+                    : oldText;
             string refused = null;
 
             if (c.Session.IsRunning)
