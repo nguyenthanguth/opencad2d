@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
+(now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
+row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's
+launcher and slide-out. A change of a property is drawn at once; a click gives the handler the item, on the window's thread,
+and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
+when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
+rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
 before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show

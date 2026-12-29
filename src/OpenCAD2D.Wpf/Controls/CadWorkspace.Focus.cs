@@ -60,6 +60,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // A box of a tool's ribbon tab is done with: Enter took its words or Esc put the old ones back.
+        private void OnToolBoxFinished(object sender, RoutedEventArgs e) => QueueRibbonFocusReturn();
+
         private void OnRibbonComboClosed(object sender, EventArgs e)
         {
             // Only where the keyboard was in the ribbon as the list closed: a click on the command line closes the list too.

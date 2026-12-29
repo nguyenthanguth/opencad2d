@@ -760,6 +760,53 @@ Two plugins that add a tab of the same id, or snaps of the same keyword, keep th
 with a line in its `Problems`. After PLUGINUNLOAD the window shows Home where the plugin's tab was shown, and its panels,
 rows, buttons, items and snaps are gone; on .NET 8 the plugin's code is freed with them.
 
+## The ribbon of a tool written for AutoCAD
+
+A tool built over OpenCAD2D.Mgd makes its ribbon with the objects it used in AutoCAD, `Autodesk.Windows` renamed to
+`OpenCAD2D.UI` and `Autodesk.AutoCAD.Ribbon` to `OpenCAD2D.Ribbon`:
+
+```csharp
+public void Initialize()
+{
+    if (ComponentManager.Ribbon == null)
+    {
+        ComponentManager.ItemInitialized += OnItemInitialized;   // at the app's start, before the window has its ribbon
+    }
+    else
+    {
+        MakeTab();                                               // NETLOAD while the app runs
+    }
+}
+
+private void MakeTab()
+{
+    var source = new RibbonPanelSource { Title = "Draw" };
+    source.Items.Add(new RibbonButton
+    {
+        Text = "Holes", ShowText = true, Size = RibbonItemSize.Large, Orientation = Orientation.Vertical,
+        CommandHandler = new SendCommand(), CommandParameter = "HOLES ",
+    });
+    var tab = new RibbonTab { Title = "My tools", Id = "MYTOOLS" };
+    tab.Panels.Add(new RibbonPanel { Source = source });
+    ComponentManager.Ribbon.Tabs.Add(tab);
+}
+```
+
+`SendCommand` is the tool's `ICommand`: its `Execute` is given the button, reads `CommandParameter` and calls
+`SendStringToExecute`, as in AutoCAD. Start the text with `\x03\x03` to cancel a command that runs first.
+
+- `Ribbon.Tabs` lists the app's own tabs first, as `ID_TabHome`, `ID_TabInsert`, `ID_TabAnnotate`, `ID_TabParametric`,
+  `ID_TabView`, `ID_TabManage`, `ID_TabOutput`, `ID_TabExpressTools`, `ID_TabSettings` and `ID_TabLayout`. A tool may add a
+  panel to one: `ComponentManager.Ribbon.FindTab("ID_TabHome").Panels.Add(panel)` puts it after View, and in a narrow
+  window it gives way before the app's panels do. What the app made is read only, and an attempt to change it throws.
+  AutoCAD's Add-ins tab is not there (`FindTab("ID_ADDINSTAB")` is null): make a tab of your own.
+- A button shows no words until `ShowText` is true, as in AutoCAD. Items of a panel stand side by side; put them in a
+  `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
+- In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
+  one button.
+- Two tools may share a tab by its `Id` (`FindTab`). Unloading a tool takes away what it added and leaves what the other did.
+- What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
+
 ## The editor: the view, selection and variables
 
 A command, a ribbon callback and a plugin test reach the drawing's [`CadEditor`](xref:OpenCAD2D.CadEditor) the way an AutoCAD
