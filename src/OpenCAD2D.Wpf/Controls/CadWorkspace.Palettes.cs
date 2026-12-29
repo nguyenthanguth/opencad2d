@@ -31,6 +31,9 @@ namespace OpenCAD2D.Wpf
             public bool HiddenByCommand;
             public Action Refresh;
 
+            // The strip side a tool asked for its set; null to go by where the window is.
+            public string AskedSide;
+
             // The strip side and left edge a drop gave the window, kept until the window moves.
             public string DroppedSide;
             public double DroppedLeft;
@@ -284,6 +287,7 @@ namespace OpenCAD2D.Wpf
                 || Keyboard.FocusedElement is TextBoxBase
                 || Keyboard.FocusedElement is ComboBox
                 || Keyboard.FocusedElement is CadMTextEditBox
+                || IsKeyboardInToolControl
             )
             {
                 return false;
@@ -328,8 +332,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The palettes a side shows, from the top, before its height is looked at.</summary>
         private List<PaletteSlot> DockedAt(string side) =>
-            GlobalSettings
-                .PaletteNames.Select((name, index) => new { Slot = _slots[name], Index = index })
+            AllPaletteNames()
+                .Select((name, index) => new { Slot = _slots[name], Index = index })
                 .Where(p => IsOpen(p.Slot) && !p.Slot.Hidden && _model.Settings.PaletteState(p.Slot.Name).Dock == side)
                 .OrderBy(p => _model.Settings.PaletteState(p.Slot.Name).Order)
                 .ThenBy(p => p.Index)
@@ -410,7 +414,7 @@ namespace OpenCAD2D.Wpf
             Face(LeftPalettes.Panel, LeftPalettes.Edge, onLeft: true);
             Face(RightPalettes.Panel, RightPalettes.Edge, onLeft: false);
 
-            foreach (string name in GlobalSettings.PaletteNames)
+            foreach (string name in AllPaletteNames().ToList())
             {
                 PaletteSlot slot = _slots[name];
 
@@ -433,6 +437,7 @@ namespace OpenCAD2D.Wpf
 
             // What left a column may have held the keyboard.
             QueueCanvasFocus(false);
+            TellToolPalettes();
         }
 
         private List<double> Shares(List<PaletteSlot> slots) =>
@@ -538,7 +543,7 @@ namespace OpenCAD2D.Wpf
                 slot.DroppedSide = null;
             }
 
-            string side = slot.DroppedSide ?? StripSideAt(slot.Window.Left + slot.Window.Width / 2.0);
+            string side = slot.DroppedSide ?? slot.AskedSide ?? StripSideAt(slot.Window.Left + slot.Window.Width / 2.0);
 
             if (!slot.Frame.IsStrip || slot.Frame.StripSide != side)
             {
@@ -711,6 +716,8 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
+            FollowToolPalettesSwitch();
+
             if (settings.LayerManagerBounds != null)
             {
                 _model.LayerManagerHiddenPlace = null;
@@ -737,6 +744,8 @@ namespace OpenCAD2D.Wpf
                     return settings.SheetSetWindow;
                 case "Blocks":
                     return settings.BlocksPaletteWindow;
+                case string tool when CadToolPaletteSet.IsToolKey(tool):
+                    return settings.ToolPalette(tool)?.Window;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(name), name, "No such palette.");
             }
@@ -764,6 +773,13 @@ namespace OpenCAD2D.Wpf
                 case "Blocks":
                     settings.BlocksPaletteWindow = placement;
                     break;
+                case string tool when CadToolPaletteSet.IsToolKey(tool):
+                    CadToolPaletteKept kept = settings.ToolPalette(tool);
+                    settings.KeepToolPalette(
+                        tool,
+                        kept?.WithWindow(placement) ?? new CadToolPaletteKept(true, string.Empty, placement)
+                    );
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(name), name, "No such palette.");
             }
@@ -778,7 +794,11 @@ namespace OpenCAD2D.Wpf
             }
 
             Dispatcher.BeginInvoke(
-                new Action(() => _model?.OpenParkedPalettes()),
+                new Action(() =>
+                {
+                    _model?.OpenParkedPalettes();
+                    OpenToolPalettes();
+                }),
                 System.Windows.Threading.DispatcherPriority.Loaded
             );
         }
@@ -915,14 +935,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    int order = GlobalSettings
-                        .PaletteNames.Where(n => n != name)
-                        .Select(n => _model.Settings.PaletteState(n))
-                        .Where(s => s.Dock == dock)
-                        .Select(s => s.Order + 1)
-                        .DefaultIfEmpty(0)
-                        .Max();
-                    _model.KeepPaletteState(name, state.WithDock(dock, order));
+                    _model.KeepPaletteState(name, state.WithDock(dock, NextOrder(name, dock)));
                 }
             }
 
@@ -1002,13 +1015,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private string PaletteSideAt(string name, Point at, bool ctrlHeld) =>
-            CadPaletteLayout.SideAt(
+        private string PaletteSideAt(string name, Point at, bool ctrlHeld)
+        {
+            string side = CadPaletteLayout.SideAt(
                 at,
                 new Size(DockArea.ActualWidth, DockArea.ActualHeight),
                 _model.Settings.PaletteState(name).AllowDocking,
                 ctrlHeld
             );
+            return side != null && MayDockAt(name, side) ? side : null;
+        }
 
         /// <summary>A title dragged to a point of the dock area: the room the palette would take is shown.</summary>
         internal void DragPalette(string name, Point at, bool ctrlHeld)
@@ -1085,6 +1101,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (!_paletteDragging)
+            {
+                Find(slot.Name)?.Set.Owner?.Moving(true);
+            }
+
             _paletteDragging = true;
 
             if (slot.Frame.IsStrip)
@@ -1131,6 +1152,11 @@ namespace OpenCAD2D.Wpf
 
         private void EndPaletteDrag()
         {
+            if (_paletteDragging)
+            {
+                Find(_dragged?.Name)?.Set.Owner?.Moving(false);
+            }
+
             _dragged = null;
             _paletteDragging = false;
             DockHint.Visibility = Visibility.Collapsed;
@@ -1176,15 +1202,16 @@ namespace OpenCAD2D.Wpf
             Item(
                 "Dock Left",
                 () => DockPalette(name, CadPaletteState.Left),
-                state.AllowDocking && where != CadPaletteState.Left
+                state.AllowDocking && where != CadPaletteState.Left && MayDockAt(name, CadPaletteState.Left)
             );
             Item(
                 "Dock Right",
                 () => DockPalette(name, CadPaletteState.Right),
-                state.AllowDocking && where != CadPaletteState.Right
+                state.AllowDocking && where != CadPaletteState.Right && MayDockAt(name, CadPaletteState.Right)
             );
             Item("Float", () => DockPalette(name, CadPaletteState.Float), !floating);
             Item("Close", () => ClosePaletteByTitle(name));
+            AddToolItems(menu, name);
             return menu;
         }
 

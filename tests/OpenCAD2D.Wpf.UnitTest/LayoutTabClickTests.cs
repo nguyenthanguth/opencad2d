@@ -19,6 +19,8 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>
     /// The layout tabs clicked as the mouse clicks them: the Button takes the mouse as it is pressed and raises its Click
     /// only where it still holds it at the release. A test that calls the view model, or raises the Click, passes over that.
+    /// Windows gives the mouse only to a thread of the desktop that takes input: run on a desktop of its own, hidden, the
+    /// tab does not take the press and every click test here fails; they are run on the user's desktop, where no window shows.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class LayoutTabClickTests

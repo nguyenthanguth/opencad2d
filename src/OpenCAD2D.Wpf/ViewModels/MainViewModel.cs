@@ -3634,6 +3634,10 @@ namespace OpenCAD2D.Wpf
                 case "PLOTPRINTERS":
                     OnPlotPrintersRequested(e);
                     break;
+                case "PLOTOUTPUT":
+                case "PLOTPREVIEW":
+                    OnPlotPagesRequested(e);
+                    break;
                 case "PNGOUT":
                 case "JPGOUT":
                 case "BMPOUT":

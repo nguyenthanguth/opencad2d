@@ -117,9 +117,23 @@ namespace OpenCAD2D.Wpf
             }
 
             // A viewport VPMAX has maximized is plotted as the layout was before it: the maximizing is a view.
+            using CadPlotListening.Told told = CadPlotListening.File(
+                new[] { document },
+                new[] { new CadPlotJob(space, settings, display, path) },
+                path
+            );
+            told?.Page(0);
+
             using (document.MinimizedForOutput())
             {
-                return WritePlotHeld(path, document, space, settings, display);
+                CadPlotPage page = WritePlotHeld(path, document, space, settings, display);
+
+                if (told != null)
+                {
+                    told.Written = true;
+                }
+
+                return page;
             }
         }
 

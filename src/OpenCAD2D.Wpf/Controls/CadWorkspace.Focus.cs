@@ -210,7 +210,12 @@ namespace OpenCAD2D.Wpf
         }
 
         private static bool IsTypedIn(IInputElement element) =>
-            element is TextBoxBase || element is ComboBox || element is PasswordBox || element is CadMTextEditBox;
+            element is TextBoxBase
+            || element is ComboBox
+            || element is PasswordBox
+            || element is CadMTextEditBox
+            // A control of a tool's palette that is a window of its own (Windows Forms): it keeps its keys.
+            || element is System.Windows.Interop.HwndHost;
 
         /// <summary>
         /// Says what holds the keyboard once the application menu is left out: where the menu is closed and the element holding it
@@ -252,7 +257,8 @@ namespace OpenCAD2D.Wpf
 
         private void FocusCanvas(bool drawingShown)
         {
-            if (_model == null || !_model.HasDocument || !CanvasView.IsVisible)
+            // With a control of a tool's palette typed in, WPF has no focused element: the keyboard stays there.
+            if (_model == null || !_model.HasDocument || !CanvasView.IsVisible || IsKeyboardInToolControl)
             {
                 return;
             }

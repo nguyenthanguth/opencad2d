@@ -304,7 +304,8 @@ namespace OpenCAD2D.EditorInput
 
         internal EditorUserInteraction(IntPtr window)
         {
-            if (window != IntPtr.Zero && Native.IsWindowVisible(window))
+            // Not the app's own window, which the drawing area is in: a docked palette set gives it as its handle.
+            if (window != IntPtr.Zero && window != CadCodeHost.MainWindow && Native.IsWindowVisible(window))
             {
                 _hidden = window;
                 Native.ShowWindow(window, Native.Hide);

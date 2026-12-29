@@ -4,6 +4,40 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
+WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
+`Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
+palettes are tabs along the edge from the second on, and Clean Screen and HIDEPALETTES hide it. With a Guid it opens where
+it was left, workspaces keep it, what the tool writes in `Save` is given back in `Load`, and one made with a command is shown
+by that command at the next start where it was left open and its tool is loaded. A Windows Forms control keeps its keys
+(typing, Delete, Ctrl+Z, Esc) as a box of the app's palettes does; after a button of the palette has drawn or asked for a
+point, the drawing has the keyboard. `Application.DoDragDrop` with a `DropTarget` drags a block or a row from a palette onto
+the drawing. There is no auto-hide, roll-up, opacity, docking at top or bottom or HTML palette.
+
+**NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
+`PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
+app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the
+PDF -PLOT writes of the same page setup. `PlotSettingsValidator` lists the printers of Windows and the PNG and JPG writers;
+`PlotSettings` has `PlotTransparency`, `SetShadePlot`, `PlotAsRaster`, `PlotWireframe` and `ShadePlotId`,
+`BlockTableRecord.LayoutId` and `Database.ThumbnailBitmap` are read. A model space page setup a tool adds to the drawing
+stays one of model space, and a page setup in no drawing takes a view of the working one.
+
+**FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
+of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
+its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in
+2,000 rows takes 1.5 s in place of 2.2 s. The block drawn is the same.
+
+**FIXED.** A script, a Remote client, a Python tool, MCP and a command nested in a tool's are shown no dialog by PURGE,
+LAYER, INSERT, VPORTS and the other commands that have a way on the command line: they ask there, as AutoCAD 2021's scripts
+do and as `(command ...)` did. A tool's nested command showed a file dialog at its first prompt (PNGOUT, SAVEAS).
+
+**FIXED.** MVIEW NAmed gives its viewport the view's target and twist.
+
+**NEW.** The launcher of Layout Viewports, in the Layout tab of the ribbon, opens the Viewports dialog (VPORTS).
+
+**FIXED.** The words of the sample in the dimension style previews ran into one another with two tolerances one over the
+other (Deviation, Limits) and with alternate units beside a tolerance.
+
 **NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
 `PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
 so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and

@@ -107,7 +107,10 @@ namespace OpenCAD2D.Windows
         public static Window FromHandle(IntPtr handle) => handle == IntPtr.Zero ? null : new Window(handle);
 
         /// <summary>Asks the window to close, as its cross does.</summary>
-        public void Close() => PostMessage(Need(), 0x0010, IntPtr.Zero, IntPtr.Zero);
+        public void Close() => Shut();
+
+        // A palette set closes itself: docked, its handle is the app's window's.
+        private protected virtual void Shut() => PostMessage(Need(), 0x0010, IntPtr.Zero, IntPtr.Zero);
 
         /// <summary>Gives the window the keyboard.</summary>
         /// <returns>Whether it took it.</returns>

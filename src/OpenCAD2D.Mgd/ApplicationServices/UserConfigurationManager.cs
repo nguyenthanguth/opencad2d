@@ -102,9 +102,12 @@ namespace OpenCAD2D.ApplicationServices
             return section;
         }
 
-        private static IConfigurationSection Open(string root)
+        private static IConfigurationSection Open(string root) => SectionAt(root);
+
+        // A section by its path, made where it is not there: what a palette set reads and writes its settings in.
+        internal static IConfigurationSection SectionAt(params string[] path)
         {
-            var section = new ConfigurationSection(new[] { root });
+            var section = new ConfigurationSection(path);
             MakeIfItCan(section.Path);
             return section;
         }

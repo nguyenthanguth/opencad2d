@@ -248,12 +248,57 @@ namespace OpenCAD2D.DatabaseServices
             set => Write(s => s.PrintLineweights = value);
         }
 
-        /// <summary>Gets or sets how viewports are shaded.</summary>
+        /// <summary>
+        /// Gets or sets how viewports are shaded: hidden turns <see cref="PlotHidden"/> on, the others off. A visual style
+        /// or a render preset is eInvalidInput, as it needs the object it shades by (<see cref="SetShadePlot"/>).
+        /// </summary>
         public PlotSettingsShadePlotType ShadePlot
         {
             get => (PlotSettingsShadePlotType)Settings.ShadePlot;
-            set => Group(76, (int)value);
+            set => SetShadePlot(value, ObjectId.Null);
         }
+
+        /// <summary>
+        /// Sets how viewports are shaded. As displayed, as wires, hidden or rendered, with no id; a visual style and a render
+        /// preset are not written by OpenCAD2D (eInvalidInput).
+        /// </summary>
+        /// <param name="type">How they are shaded.</param>
+        /// <param name="shadePlotId">Null.</param>
+        public void SetShadePlot(PlotSettingsShadePlotType type, ObjectId shadePlotId)
+        {
+            if (
+                !shadePlotId.IsNull
+                || type < PlotSettingsShadePlotType.AsDisplayed
+                || type > PlotSettingsShadePlotType.Rendered
+            )
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+
+            Write(s => s.ShadePlot = (DxfPlotSettingsShadePlotType)type);
+        }
+
+        /// <summary>Gets the visual style or render preset shaded by; null for none.</summary>
+        public ObjectId ShadePlotId =>
+            Home != null && CadViewRecordGroups.Get(Settings, 333) is string handle
+                ? Home.IdOfHandle(handle)
+                : ObjectId.Null;
+
+        /// <summary>Gets or sets whether objects are plotted with their transparency.</summary>
+        public bool PlotTransparency
+        {
+            get => Settings.PlotTransparency;
+            set => Write(s => s.PlotTransparency = value);
+        }
+
+        /// <summary>Gets whether viewports are plotted as a picture: rendered ones are.</summary>
+        public bool PlotAsRaster =>
+            Settings.ShadePlot is DxfPlotSettingsShadePlotType.Rendered or DxfPlotSettingsShadePlotType.RenderPreset;
+
+        /// <summary>Gets whether viewports are plotted as wires: as displayed, or wireframe, with no hidden lines removed.</summary>
+        public bool PlotWireframe =>
+            Settings.ShadePlot == DxfPlotSettingsShadePlotType.Wireframe
+            || (Settings.ShadePlot == DxfPlotSettingsShadePlotType.AsDisplayed && !Settings.PlotHidden);
 
         /// <summary>Gets or sets the quality of a shaded plot.</summary>
         public ShadePlotResLevel ShadePlotResLevel

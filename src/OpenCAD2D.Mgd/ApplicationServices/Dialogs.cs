@@ -123,7 +123,7 @@ namespace OpenCAD2D.ApplicationServices
         private static extern uint GetCurrentThreadId();
 
         // A handler of a form that throws would open Windows Forms' own box, which offers to quit the app.
-        private static void Guard()
+        internal static void Guard()
         {
             if (!_guarded)
             {
