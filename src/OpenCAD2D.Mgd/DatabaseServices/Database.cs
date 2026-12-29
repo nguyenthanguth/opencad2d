@@ -58,6 +58,7 @@ namespace OpenCAD2D.DatabaseServices
                     Measurement = DxfMeasurementValue.English,
                     Insunits = DxfUnits.Undefined,
                 };
+                ListUnitScale(_own);
             }
         }
 
@@ -239,6 +240,9 @@ namespace OpenCAD2D.DatabaseServices
 
         private bool IsEmpty => _document == null && _own == null && !IsDisposed;
 
+        // Whether the drawing is a document's.
+        internal bool IsShown => InDocument;
+
         // Whether the drawing is one the app shows, and not one a tool opened in the background.
         private bool InDocument => _document != null && !_recording;
 
@@ -280,11 +284,22 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
         /// <param name="fileName">The file.</param>
-        /// <param name="mode">How it is shared while read.</param>
+        /// <param name="mode">
+        /// Whether another program writing the file refuses the read (eFileSharingViolation), as AutoCAD's modes do; the file
+        /// is not held afterwards.
+        /// </param>
         /// <param name="allowCPConversion">Ignored: a DWG says its own code page.</param>
         /// <param name="password">Ignored: a drawing with a password is not read.</param>
-        public void ReadDwgFile(string fileName, FileOpenMode mode, bool allowCPConversion, string password) =>
+        public void ReadDwgFile(string fileName, FileOpenMode mode, bool allowCPConversion, string password)
+        {
+            RequireShare(
+                fileName,
+                mode == FileOpenMode.OpenForReadAndReadShare || mode == FileOpenMode.OpenForReadAndWriteNoShare
+                    ? FileShare.Read
+                    : FileShare.ReadWrite | FileShare.Delete
+            );
             Read(fileName, true);
+        }
 
         /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
         /// <param name="fileName">The file.</param>
@@ -893,6 +908,27 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        private static void RequireShare(string fileName, FileShare share)
+        {
+            if (!File.Exists(fileName))
+            {
+                return;
+            }
+
+            try
+            {
+                using (new FileStream(fileName, FileMode.Open, FileAccess.Read, share)) { }
+            }
+            catch (IOException refused)
+            {
+                throw new Exception(ErrorStatus.FileSharingViolation, refused.Message);
+            }
+            catch (UnauthorizedAccessException refused)
+            {
+                throw new Exception(ErrorStatus.FileAccessErr, refused.Message);
+            }
+        }
+
         private void Read(string fileName, bool dwg)
         {
             ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -900,6 +936,11 @@ namespace OpenCAD2D.DatabaseServices
             if (_read)
             {
                 throw new Exception(ErrorStatus.RepeatedDwgRead);
+            }
+
+            if (Directory.Exists(fileName))
+            {
+                throw new Exception(ErrorStatus.FileAccessErr);
             }
 
             if (!File.Exists(fileName))

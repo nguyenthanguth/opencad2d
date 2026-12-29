@@ -66,7 +66,8 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             using var other = first.TransactionManager.StartTransaction();
             var held = (Line)other.GetObject(mine, OpenMode.ForWrite);
-            Refused(ErrorStatus.NotFromThisDocument, () => other.GetObject(theirs, OpenMode.ForRead));
+            // As AutoCAD 2021 (accoreconsole): a background drawing's transaction opens another background drawing's object.
+            Assert.Equal(2.0, ((Line)other.GetObject(theirs, OpenMode.ForRead)).StartPoint.Y);
             Refused(ErrorStatus.NotFromThisDocument, () => Space(tr, Db, OpenMode.ForWrite).AppendEntity(held));
             Assert.Equal(1.0, Line(first, mine).StartPoint.Y);
         }

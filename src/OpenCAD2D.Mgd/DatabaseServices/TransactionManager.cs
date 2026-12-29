@@ -126,6 +126,9 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Hold(DBObject wrapper) => _held[wrapper.Number] = wrapper;
 
+        // Whether a transaction of this drawing, or of another that opened the object here, still holds it.
+        internal bool Kept(DBObject wrapper) => _stack.Any(t => t.Holds(wrapper));
+
         internal void Release(DBObject wrapper)
         {
             wrapper.IsReadEnabled = false;
@@ -188,7 +191,11 @@ namespace OpenCAD2D.DatabaseServices
 
             if (!ReferenceEquals(id.Database, _database))
             {
-                throw new Exception(ErrorStatus.NotFromThisDocument);
+                // As AutoCAD 2021: a drawing in the background opens the objects of another in the background, never
+                // those of a drawing the app shows, and a document none of either.
+                return Opens(id.Database)
+                    ? id.Database.TransactionManager.Check(id, mode, openErased, force)
+                    : throw new Exception(ErrorStatus.NotFromThisDocument);
             }
 
             DxfDBObject found = _database.Find(id.Number, out bool gone);
@@ -205,6 +212,10 @@ namespace OpenCAD2D.DatabaseServices
 
             return found;
         }
+
+        internal bool Opens(Database other) =>
+            !other.IsDisposed
+            && (ReferenceEquals(other.ReferencedBy, _database) || (!_database.IsShown && !other.IsShown));
 
         private void CheckWrite(DxfDBObject found, bool force)
         {
@@ -483,14 +494,18 @@ namespace OpenCAD2D.DatabaseServices
         {
             RequireActive();
             // As AutoCAD 2021, one a transaction holds already is given again though it was erased since.
-            DBObject wrapper = ReferenceEquals(id.Database, _manager.Database) ? _manager.Held(id.Number) : null;
+            TransactionManager home =
+                !ReferenceEquals(id.Database, _manager.Database) && id.Database != null && _manager.Opens(id.Database)
+                    ? id.Database.TransactionManager
+                    : _manager;
+            DBObject wrapper = ReferenceEquals(id.Database, home.Database) ? home.Held(id.Number) : null;
             DxfDBObject found = _manager.Check(id, mode, openErased || wrapper != null, forceOpenOnLockedLayer);
 
             if (wrapper == null)
             {
                 wrapper = id.Database.Wrap(id.Number, found);
                 wrapper.IsReadEnabled = true;
-                _manager.Hold(wrapper);
+                home.Hold(wrapper);
             }
 
             bool write = mode == OpenMode.ForWrite;
@@ -662,7 +677,12 @@ namespace OpenCAD2D.DatabaseServices
                     }
                     else if (!below.Any(t => t._opened.Contains(wrapper)))
                     {
-                        _manager.Release(wrapper);
+                        TransactionManager home = wrapper.Home?.TransactionManager ?? _manager;
+
+                        if (ReferenceEquals(home, _manager) || !home.Kept(wrapper))
+                        {
+                            home.Release(wrapper);
+                        }
                     }
                     else if (_written.Contains(wrapper) && !below.Any(t => t._written.Contains(wrapper)))
                     {

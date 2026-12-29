@@ -14,6 +14,23 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
+        /// Copies entities of a drawing into the model space of a new one with what WBLOCK brings: the drawing's records and
+        /// text and dimension styles, names bound from external references made plain; the entities stay where they stand.
+        /// </summary>
+        internal static void CopyAsWblock(DxfDatabase target, DxfDatabase source, IReadOnlyList<DxfEntity> entities)
+        {
+            TakeDrawingRecords(target, source, StylesNamed.Of(entities));
+
+            if (entities.Count > 0)
+            {
+                source.WblockCloneObjects(entities, target.ModelSpace);
+            }
+
+            TakeDrawingStyles(target, source);
+            NameAsBound(target);
+        }
+
+        /// <summary>
         /// Before the objects are copied, which keeps a record the new drawing has of a name: layer 0 and the text style
         /// Standard take the drawing's values in their own records, so that they keep their handles and their plot style;
         /// the current layer is the drawing's; the text style Annotative comes only where an object is in it or it is
