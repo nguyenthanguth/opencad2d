@@ -55,13 +55,12 @@ namespace OpenCAD2D.DatabaseServices
 
             var made = (DxfField)field.Dxf;
             string codes = field.Marked();
-            CadDocument document = Home.Document;
+            CadDocument document = Home.Scratch;
             Change<DxfDBObject>(holder =>
             {
                 // A text is given its field as FIELD gives one, worked out at once.
                 if (
-                    document == null
-                    || propertyName != TextProperty
+                    propertyName != TextProperty
                     || !(holder is DxfDBText || holder is DxfMText)
                     || !codes.Contains("%<", StringComparison.Ordinal)
                     || !CadFields.Set(

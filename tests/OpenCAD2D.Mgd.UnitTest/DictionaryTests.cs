@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Geometry;
 using OpenCAD2D.Runtime;
@@ -39,6 +40,29 @@ namespace OpenCAD2D.Mgd.UnitTest
             ObjectId id = dictionary.SetAt(name, record);
             tr.AddNewlyCreatedDBObject(record, true);
             return id;
+        }
+
+        [Fact]
+        public void AnXrecordsPointerAtNothing_IsReadAsANullId_AndWrittenBack()
+        {
+            var groups = new[]
+            {
+                new DxfTypedValue(1, "A"),
+                new DxfTypedValue(330, "0"),
+                new DxfTypedValue(340, "0"),
+                new DxfTypedValue(70, "3"),
+            };
+
+            using var db = new Database(true, true);
+            using Transaction tr = db.TransactionManager.StartTransaction();
+            ResultBuffer read = Groups.Read(groups, db);
+            Assert.Equal(new short[] { 1, 330, 340, 70 }, read.AsArray().Select(v => v.TypeCode));
+            Assert.Equal(ObjectId.Null, read.AsArray()[1].Value);
+
+            ObjectId id = Put(tr, Make(tr, db, "HELD"), "A");
+            var record = (Xrecord)tr.GetObject(id, OpenMode.ForWrite);
+            record.Data = read;
+            Assert.Equal(read.AsArray(), record.Data.AsArray());
         }
 
         [Fact]

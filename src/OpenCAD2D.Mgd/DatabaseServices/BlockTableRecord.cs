@@ -17,7 +17,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 // The blocks of the layouts keep their names, and no other takes one of theirs.
                 if (
-                    value.Length == 0
+                    (Home != null && value.Length == 0)
                     || IsLayout
                     || string.Equals(value, ModelSpace, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(value, PaperSpace, StringComparison.OrdinalIgnoreCase)
@@ -123,13 +123,19 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Moves entities of the drawing into this block.</summary>
         /// <param name="entitiesToMove">The entities.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eNotAnEntity, eIllegalEntityType for an attribute or a vertex, eWasErased, eInvalidInput for a reference that would
+        /// make the block insert itself; nothing is moved then.
+        /// </exception>
         public void AssumeOwnershipOf(ObjectIdCollection entitiesToMove)
         {
             ArgumentNullException.ThrowIfNull(entitiesToMove);
             Database drawing = Home ?? throw new Exception(ErrorStatus.NotInDatabase);
             RequireWrite();
             var moved = new List<DxfEntity>();
+            var met = new HashSet<DxfEntity>();
 
+            // Everything the library would refuse is refused here, before the open edit is told of any entity.
             foreach (ObjectId id in entitiesToMove)
             {
                 if (!ReferenceEquals(id.Database, drawing))
@@ -137,10 +143,28 @@ namespace OpenCAD2D.DatabaseServices
                     throw new Exception(ErrorStatus.WrongDatabase);
                 }
 
-                DxfEntity entity =
-                    drawing.Find(id.Number) as DxfEntity ?? throw new Exception(ErrorStatus.NotThatKindOfClass);
+                DxfEntity entity = drawing.Find(id.Number) as DxfEntity ?? throw new Exception(ErrorStatus.NotAnEntity);
 
-                if (!ReferenceEquals(entity.Owner, Block))
+                if (entity is DxfVertex || entity is DxfAttributeReference { Owner: DxfBlockReference })
+                {
+                    throw new Exception(ErrorStatus.IllegalEntityType);
+                }
+
+                if (entity.IsErased)
+                {
+                    throw new Exception(ErrorStatus.WasErased);
+                }
+
+                if (
+                    !Block.IsLayout
+                    && entity is DxfBlockReference reference
+                    && Inserts(reference.BlockTableRecord, Block, new HashSet<DxfBlockTableRecord>())
+                )
+                {
+                    throw new Exception(ErrorStatus.InvalidInput);
+                }
+
+                if (!ReferenceEquals(entity.Owner, Block) && met.Add(entity))
                 {
                     moved.Add(entity);
                 }
@@ -151,6 +175,23 @@ namespace OpenCAD2D.DatabaseServices
                 drawing.Move(Block, moved);
             }
         }
+
+        // Whether a block is another, or holds a reference that leads to it.
+        private static bool Inserts(
+            DxfBlockTableRecord block,
+            DxfBlockTableRecord target,
+            HashSet<DxfBlockTableRecord> seen
+        ) =>
+            block != null
+            && (
+                ReferenceEquals(block, target)
+                || (
+                    seen.Add(block)
+                    && block
+                        .OfType<DxfBlockReference>()
+                        .Any(r => !r.IsErased && Inserts(r.BlockTableRecord, target, seen))
+                )
+            );
 
         private ObjectIdCollection Ids(IEnumerable<DxfDBObject> found)
         {

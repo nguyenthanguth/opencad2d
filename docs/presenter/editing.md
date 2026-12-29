@@ -605,11 +605,19 @@ words' grip of a jogged radius does the same with DIMTIH off. The words' grip of
 landing at the dragged point, the words past it. DIMTEDIT past an extension line turns the arrowheads out under
 DIMATFIT 0 and 1.
 STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
-grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
+grip does; a window holding two of its points moves the dimension whole. The grip of a jogged radius's chord point
+moves the words by their distance from the end of the jog on the radius, off it or on it, a tenth of the way, and then
+turns them with the radius; the grip of its drawn centre, and STRETCH of it, put them on the radius a tenth of the way
+to the jog's end where it now is, whatever DIMTMOVE says: with the jog ending 13.37 from the chord point, words 7.98
+from it go to 8.52. After PEDIT Spline a dimension tied to corner k
 of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of
 the first vertex stay (a closed one takes the others to the start of the curve). Decurve gives the corners back. A dimension
 AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it names instead: moved, stretched or edited
-vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex.
+vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex. BREAK, TRIM and JOIN of such a
+polyline with no curve fitted keep the ties of the segments left whole, and of an end of a cut segment that is left,
+on whichever piece has it: broken at a point on its second segment, both ends of that segment stay tied; broken from
+that point up to the next vertex, the end taken away is tied no more. A polyline joined on by JOIN or PEDIT Join drops
+every tie of the one it joins; lines and arcs joined on keep them.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -1948,7 +1956,8 @@ grip of a chord point or of the centre the words are recorded where they are dra
 put under DIMTMOVE 2 break its line where their box and the gap reach it ("R40" 2.5 high: 1.9 off, not 1.92). A jogged radius's jog stays on
 the middle line, as far along from half the centre drawn, under the grips of its chord point and words; words put by hand
 come a tenth of the way to the jog's end on the radius under the chord point's grip, and its words' grip dragged outside
-the circle changes nothing. Under DIMJUST 3 and 4 an arc length's words stand over an extension line as an angle's do,
+the circle changes nothing. Words of DIMTAD 0 put clear of a jogged radius's line leave the line whole. An arc length
+below 90 degrees turns words that follow its arc with the bisector of its ends. Under DIMJUST 3 and 4 an arc length's words stand over an extension line as an angle's do,
 on the ray from the centre through that end of the dimension's arc. DIMROTATED asks the angle of the dimension line
 first (a number or two points, 0 on Enter), then the two origins or `<select object>` and the location with
 [Mtext/Text/Angle]. DIMTEDIT Angle moves words on a level line out again
@@ -2157,7 +2166,10 @@ degrees with its arc 30 from the vertex has its arc from the back of one arrowhe
 its first ray, the arc run on and a line along it to the words, or under DIMTMOVE 1 and 2 over the arc, out along the
 middle of its sweep: under 1 past a leader from the arc to two arrowheads beyond it (beyond the farthest point where
 that is further), under 2 their middle there, or where the points lie beyond the arc where the words first fit between
-the extension lines. DIMJUST 1 puts an angle's words next to its second ray, 2 next to its first; 3 puts them over the
+the extension lines, at least two arrowheads past the arc. Level words (DIMTOH) stand over the arc the same way: under
+1 beside a landing at the leader's end, the leader leaning a quarter of the arc's sweep toward that side where the arc
+is no nearer the vertex than the points; under 2 clear of the arc by what their box takes of the middle. DIMJUST 1 puts
+an angle's words next to its second ray, 2 next to its first; 3 puts them over the
 extension line of the first ray, 4 over that of the second, as over a linear dimension's (the chord between the
 arrowhead tips being its line), past the arc by DIMEXE, DIMGAP and half their width, the extension line run on to their
 far end: "90°" over an angle of 90 degrees with its arc 30 out stands at (25.67, 1.90) under DIMTAD 1. Where the arc of
@@ -2796,6 +2808,14 @@ POLYLINE whose second vertex has widths 2 and 4. RECTANG and REVCLOUD make LWPOL
 A routine's `(command "_.JOIN" ...)` is asked `Select source object` and nothing else first, as AutoCAD 2021's is, so its
 first object is the source whatever its kind: `(command "_.JOIN" line helix "")` joins nothing, a line taking lines only,
 and `(command "_.JOIN" set "")` joins nothing either; `(command "_.JOIN" first set "")` joins the set to the first.
+Of objects picked at once, JOIN fills the gaps only where every one of them is a line of one line, an arc of one circle
+or an elliptical arc of one ellipse: the lines from (0, 0) to (10, 0) and from (20, 0) to (30, 0) make one line, and with
+a third line, a circle or a text picked beside them nothing is joined, as AutoCAD 2021 joins nothing. Beside other
+objects only what meets end to end is joined, into a polyline or a spline: collinear lines that touch make a polyline
+with a vertex where they meet. A line of no length takes no others in: JOIN goes on with the rest, and such a line picked
+as the source is refused with `Source line has zero length.` and asked for again, as AutoCAD 2021 refuses it. An arc of
+no radius takes only others of no radius about its centre. Another object may
+still take one: a line one lying on it, a polyline one at its end.
 JOIN takes a POLYLINE as it takes a LWPOLYLINE, and what it does to one is what AutoCAD 2021's console did: a line joined
 into the POLYLINE PLINE drew at PLINETYPE 0 leaves it a POLYLINE at 0 and makes it a LWPOLYLINE of its handle at 1 and 2,
 and a LWPOLYLINE stays one at 0. Objects picked at once are joined into a LWPOLYLINE at every PLINETYPE, as AutoCAD's console
@@ -6656,7 +6676,7 @@ toggles hover grip tips.
 | angular and arc-length DIMENSION | the vertex/centre and the two line/arc points (an angle between two lines: the ends of both lines), the arc point, the words | a point measures anew; the arc runs through the point |
 | ordinate DIMENSION | the feature, the leader's end, the datum origin, the words | moves that point (dragging the origin re-measures the ordinate; dragging the words moves the leader end with them when `DIMTMOVE` is not `2`) |
 | dynamic INSERT | its custom grips, then the insertion point (and clip boundary grips when clipped with `XCLIP`) | a linear arrow sets the distance along its parameter, a rotation circle the angle about its base, a point, polar or XY square its values (an XY corner the one of its axes the end gives); a flip arrow clicked flips; a visibility, lookup or block table triangle clicked lists its values |
-| SPLINE | each fit point where it has fit data, else each control point, plus a method-switch triangle at 4 grip sizes right of and below the first point | moves the point and refits or bends the spline (hover menu stretches, adds, removes, sets start/end fit tangent direction, or refines control vertices; clicking or hovering the method triangle switches between fit points and control vertices) |
+| SPLINE | each fit point where it has fit data, else each control point (of a periodic spline those of one period), plus a method-switch triangle at 4 grip sizes right of and below the first point | moves the point and refits or bends the spline (hover menu stretches, adds, removes, sets start/end fit tangent direction, or refines control vertices; clicking or hovering the method triangle switches between fit points and control vertices) |
 | HATCH | the centre of its loops' box, plus the vertices and segment midpoint bars (`SegmentMiddle`) (or circle/ellipse quadrants or spline control points) of non-associative boundaries | the centre moves the hatch (hover menu changes scale/spacing, angle or origin); a boundary grip reshapes the loop (polyline/edge boundaries offer polyline hover menus) |
 | TOLERANCE | its location | moves it |
 | TABLE | the move grip at the top left, column boundary grips on the top edge, stretch grips at top right (width), bottom left (height) and bottom right (both), and the table-breaking grip at bottom middle; of a broken table these on its first piece and one at each later piece | moves the table, adjusts a column width or stretches the table width, height or both |
@@ -7357,6 +7377,16 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   method-switch triangle beside the first point (at 4 grip sizes right of and below it, probed) lists Show Fit Points and Show
   Control Vertices when hovered or clicked; refitting a CV spline into fit points is the presenter's reading, not checked in
   AutoCAD's console.
+- A closed spline whose seam has no corner stays so, as AutoCAD 2021 moves one by grips, STRETCH and SPLINEDIT's Move
+  vertex. SPLINE's closed cubic of six control vertices has 8 control points, the first and the last at the seam, half way
+  between the second and the seventh: the second moved to (33, 33) takes the seam to the middle of the two again, and the
+  seam moved takes the second and the seventh along by the same step. A periodic spline, whose curvature passes the seam
+  too, has the grips of one period and stays periodic whichever is moved, added, removed or refined. SPLINEDIT's Move
+  vertex, Add, Delete and Weight walk those points, as AutoCAD 2021's: Add puts the point picked in as a new control point
+  with a knot where the curve is nearest it, and Delete and Remove Vertex take the knot of the point's own index, down to
+  one point more than the degree (AutoCAD goes down to the degree). A closed spline with a corner at its seam, or one of
+  fit points, whose one end at the seam is moved alone is open, as AutoCAD 2021 has it. A periodic fit spline whose fit points are moved, not all of them
+  by STRETCH, is closed and no longer periodic, as AutoCAD leaves it.
 - A hatch has a grip at the middle of the box its loops fill; a hatch that follows no objects (not associative) has the grips
   of its boundary after it, as AutoCAD 2021's `GetGripPoints` gives them (probed on a rectangle 100 by 60, with an arc
   segment, with edges and with a circle): for each loop a vertex and a `SegmentMiddle` bar along the chord at the middle of

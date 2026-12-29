@@ -11,6 +11,7 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>
     /// The applications a drawing knows, as AutoCAD's <c>RegAppTable</c>: extended data is kept under a name of this table.
     /// </summary>
+    [System.Reflection.DefaultMember("Item")]
     public sealed class RegAppTable : SymbolTable
     {
         internal RegAppTable(Database database, ulong handle)
@@ -21,7 +22,7 @@ namespace OpenCAD2D.DatabaseServices
         private protected override bool Holds(string name) => Applications.Any(a => Same(a.Key, name));
 
         private protected override ObjectId IdNamed(string name) =>
-            Home.IdOf(Applications.First(a => Same(a.Key, name)).Value);
+            Home.IdOf(Applications.FirstOrDefault(a => Same(a.Key, name)).Value);
 
         private protected override bool HoldsRecord(ulong handle) => Applications.Any(a => Is(a.Value, handle));
 
@@ -36,8 +37,6 @@ namespace OpenCAD2D.DatabaseServices
 
             Home.Register(added);
         }
-
-        private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         internal static bool Is(DxfDBObject record, ulong handle) =>
             ulong.TryParse(record.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong number)

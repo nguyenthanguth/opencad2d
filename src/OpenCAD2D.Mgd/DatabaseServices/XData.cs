@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Runtime;
@@ -33,6 +34,41 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return groups;
+        }
+
+        /// <summary>
+        /// What an object would hold after it is given these groups: those of the applications not named stay, so the room
+        /// is that of them all.
+        /// </summary>
+        internal static long SizeWith(IEnumerable<DxfTypedValue> held, List<DxfTypedValue> given)
+        {
+            var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfTypedValue group in given)
+            {
+                if (group.TypeCode == 1001)
+                {
+                    named.Add(group.Value);
+                }
+            }
+
+            var stays = new List<DxfTypedValue>();
+            bool replaced = false;
+
+            foreach (DxfTypedValue group in held ?? Array.Empty<DxfTypedValue>())
+            {
+                if (group.TypeCode == 1001)
+                {
+                    replaced = named.Contains(group.Value);
+                }
+
+                if (!replaced)
+                {
+                    stays.Add(group);
+                }
+            }
+
+            return Size(stays) + Size(given);
         }
 
         /// <summary>The units the data takes, as AutoCAD 2021 counts them.</summary>

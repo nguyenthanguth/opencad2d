@@ -67,13 +67,8 @@ namespace OpenCAD2D.DatabaseServices
                 }
                 else if (IsId(code))
                 {
-                    // A pointer at nothing has no id a ResultBuffer holds.
-                    ObjectId id = drawing?.IdOfHandle(text.Trim()) ?? ObjectId.Null;
-
-                    if (!id.IsNull)
-                    {
-                        read.Add(new TypedValue(code, id));
-                    }
+                    // A pointer at nothing is kept, so that what is read and written back loses no group.
+                    read.AddRead(new TypedValue(code, drawing?.IdOfHandle(text.Trim()) ?? ObjectId.Null));
                 }
                 else if (IsReal(code))
                 {
@@ -148,7 +143,7 @@ namespace OpenCAD2D.DatabaseServices
 
                     break;
                 case ObjectId id:
-                    if (drawing != null && !ReferenceEquals(id.Database, drawing))
+                    if (drawing != null && !id.IsNull && !ReferenceEquals(id.Database, drawing))
                     {
                         throw new Exception(ErrorStatus.WrongDatabase);
                     }

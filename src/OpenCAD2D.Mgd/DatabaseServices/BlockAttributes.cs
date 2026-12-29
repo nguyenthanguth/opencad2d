@@ -1,5 +1,6 @@
 using System;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Geometry;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
@@ -115,13 +116,55 @@ namespace OpenCAD2D.DatabaseServices
             {
                 ArgumentNullException.ThrowIfNull(value);
                 var words = (DxfMText)value.Dxf;
-                Change<DxfAttributeDefinition>(definition => definition.MTextAttributeDefinition = words);
+                Change<DxfAttributeDefinition>(definition =>
+                {
+                    GeoPoint3 start = definition.Position;
+                    definition.MTextAttributeDefinition = Laid(words, definition);
+                    definition.Position = start;
+                });
             }
         }
 
         /// <summary>Writes the MTEXT's words into the definition's text again.</summary>
         public void UpdateMTextAttributeDefinition() =>
             Change<DxfAttributeDefinition>(definition => definition.UpdateMTextAttributeDefinition());
+
+        // The MTEXT of an attribute of several lines as AutoCAD 2021 keeps it, whatever the one given says: its words and
+        // width kept, standing where the attribute's text does. A text on its baseline has the top of its first line a
+        // height above it.
+        internal static DxfMText Laid(DxfMText words, DxfDBText text)
+        {
+            DxfMText laid = null;
+            Refusals.Run(() => laid = (DxfMText)words.Clone());
+            DxfTextHorizontalMode along = text.HorizontalMode;
+            bool onBase = text.VerticalMode == DxfTextVerticalMode.TextBase;
+            bool fromStart =
+                onBase
+                && (
+                    along == DxfTextHorizontalMode.TextLeft
+                    || along == DxfTextHorizontalMode.TextAlign
+                    || along == DxfTextHorizontalMode.TextFit
+                );
+            laid.Normal = text.Normal;
+            laid.Rotation = text.Rotation;
+            laid.TextHeight = text.Height;
+            laid.TextStyleName = text.TextStyleName;
+            laid.Attachment =
+                !onBase ? (DxfAttachmentPoint)text.Justify
+                : fromStart ? DxfAttachmentPoint.TopLeft
+                : along == DxfTextHorizontalMode.TextRight ? DxfAttachmentPoint.TopRight
+                : DxfAttachmentPoint.TopCenter;
+            GeoPoint3 at = fromStart ? text.Position : text.AlignmentPoint;
+
+            if (onBase)
+            {
+                Vector3d up = Wrapping.From(laid.Normal).CrossProduct(Wrapping.From(laid.Direction)).GetNormal();
+                at = Wrapping.To(Wrapping.From(at) + (up * text.Height));
+            }
+
+            laid.Location = at;
+            return laid;
+        }
 
         private static DxfAttributeDefinition Make(
             Point3d position,
@@ -167,6 +210,21 @@ namespace OpenCAD2D.DatabaseServices
             : base(database, handle) { }
 
         private DxfAttributeReference Attribute => (DxfAttributeReference)Dxf;
+
+        // The definition whose field the attribute takes once it is in a drawing; null once other words are given.
+        private DxfAttributeDefinition _fieldOf;
+
+        private protected override void Retyped() => _fieldOf = null;
+
+        // The definition's field, as AutoCAD 2021's SetAttributeFromBlock brings it, given to the attribute in a drawing.
+        internal void TakeField()
+        {
+            if (_fieldOf != null)
+            {
+                CadFields.Copy(_fieldOf, Attribute);
+                _fieldOf = null;
+            }
+        }
 
         /// <summary>Gets or sets the name it is found by.</summary>
         public string Tag
@@ -224,7 +282,12 @@ namespace OpenCAD2D.DatabaseServices
             {
                 ArgumentNullException.ThrowIfNull(value);
                 var words = (DxfMText)value.Dxf;
-                Change<DxfAttributeReference>(attribute => attribute.MTextAttribute = words);
+                Change<DxfAttributeReference>(attribute =>
+                {
+                    GeoPoint3 start = attribute.Position;
+                    attribute.MTextAttribute = AttributeDefinition.Laid(words, attribute);
+                    attribute.Position = start;
+                });
             }
         }
 
@@ -245,6 +308,13 @@ namespace OpenCAD2D.DatabaseServices
             Change<DxfAttributeReference>(attribute =>
                 attribute.SetAttributeFromBlock(from, Wrapping.To(blockTransform))
             );
+            _fieldOf = from;
+
+            if (Home != null)
+            {
+                Home.OnOwner(TakeField);
+            }
+
             KeepsAll();
             (Home ?? definition.Database ?? HostApplicationServices.WorkingDatabase)?.Place(Attribute);
         }

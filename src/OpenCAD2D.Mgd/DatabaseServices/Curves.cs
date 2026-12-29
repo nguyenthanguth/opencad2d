@@ -122,6 +122,17 @@ namespace OpenCAD2D.DatabaseServices
                     throw new Exception(ErrorStatus.NotApplicable);
                 }
 
+                if (Way is DxfCircle { Radius: <= 0.0 } || Way is DxfArc { Radius: <= 0.0 })
+                {
+                    throw new Exception(ErrorStatus.InvalidInput);
+                }
+
+                // A spline's own is itself again, fit points and all.
+                if (Way is DxfSpline own)
+                {
+                    return (Spline)Detached((DxfSpline)own.Clone());
+                }
+
                 if (Way is DxfLine line && !(line.Length > 0.0))
                 {
                     throw new Exception(ErrorStatus.DegenerateGeometry);
@@ -174,7 +185,7 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    Below(value, EndParam, Slack());
+                    OnChain(value);
                     break;
             }
 
@@ -218,7 +229,7 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    Below(value, EndParam, Slack());
+                    OnChain(value);
                     return Ask(c => c.GetDistanceAtParameter(value));
                 default:
                     return Ask(c => c.GetDistanceAtParameter(value));
@@ -248,13 +259,21 @@ namespace OpenCAD2D.DatabaseServices
                     return OnEllipse(oval, dist);
                 case DxfSpline spline:
                     // Past either end of a spline AutoCAD 2021 gives the start.
-                    return dist < 0.0 || dist > spline.GetDistanceAtParameter(spline.EndParam)
+                    double whole = spline.GetDistanceAtParameter(spline.EndParam);
+                    return dist < 0.0 || dist > whole + PastSpline
                         ? spline.StartParam
-                        : Ask(c => c.GetParameterAtDistance(dist));
+                        : Ask(c => c.GetParameterAtDistance(Math.Min(dist, whole)));
                 case DxfPolyline _:
                 case DxfPolyline2d _:
-                    Within(dist, Ask(c => c.GetDistanceAtParameter(c.EndParam)), 1e-12);
-                    return Ask(c => c.GetParameterAtDistance(dist));
+                    double along = AlongChain(dist);
+                    return Ask(c => c.GetParameterAtDistance(along));
+                case DxfPolyline3d _ when dist < 0.0:
+                    // Below the start of a 3D polyline AutoCAD 2021 runs on along its first segment.
+                    double first = Ask(c => c.GetDistanceAtParameter(Math.Min(1.0, c.EndParam)));
+                    return first > 0.0 ? dist / first : throw new Exception(ErrorStatus.InvalidInput);
+                case DxfPolyline3d _:
+                    double on3 = AlongChain(dist);
+                    return Ask(c => c.GetParameterAtDistance(on3));
                 default:
                     return Ask(c => c.GetParameterAtDistance(dist));
             }
@@ -291,20 +310,28 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfEllipse oval:
                     return Wrapping.From(oval.Center) + At(oval, OnEllipse(oval, value), 0);
                 case DxfSpline spline:
-                    return value < 0.0 || value > spline.GetDistanceAtParameter(spline.EndParam)
+                    double length = spline.GetDistanceAtParameter(spline.EndParam);
+                    return value < 0.0 || value > length + PastSpline
                         ? StartPoint
-                        : Point(c => c.GetPointAtDist(value));
+                        : Point(c => c.GetPointAtDist(Math.Min(value, length)));
                 case DxfLine line:
                     Within(value, line.Length, 1e-14 * (1.0 + line.Length));
                     break;
                 case DxfArc arc:
-                    Within(value, arc.Radius * (Whole(arc) ? 0.0 : arc.TotalAngle), 1e-10);
+                    // Past an end AutoCAD 2021 takes the angle round the circle, and refuses one off the arc.
+                    double sweep = arc.Radius * (Whole(arc) ? 0.0 : arc.TotalAngle);
+
+                    if (value < -1e-10 || value > sweep + 1e-10)
+                    {
+                        return GetPointAtParameter(arc.StartAngle + (value / arc.Radius));
+                    }
+
                     break;
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    Within(value, Ask(c => c.GetDistanceAtParameter(c.EndParam)), 1e-10);
-                    break;
+                    double along = AlongChain(value);
+                    return Point(c => c.GetPointAtDist(along));
             }
 
             return Point(c => c.GetPointAtDist(value));
@@ -334,7 +361,7 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    Below(value, EndParam, Slack());
+                    OnChain(value);
                     break;
             }
 
@@ -374,7 +401,7 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    Below(value, EndParam, Slack());
+                    OnChain(value);
                     break;
             }
 
@@ -430,6 +457,11 @@ namespace OpenCAD2D.DatabaseServices
             if (Way is DxfRay || Way is DxfXline)
             {
                 return Shifted(AsLine(offsetDist));
+            }
+
+            if (Way is DxfPolyline3d)
+            {
+                throw new Exception(ErrorStatus.NotApplicable);
             }
 
             if (offsetDist == 0.0 && (Way is DxfEllipse || Way is DxfSpline))
@@ -502,7 +534,8 @@ namespace OpenCAD2D.DatabaseServices
                 at.Add(Wrapping.To(point));
             }
 
-            if (at.Count == 0)
+            // AutoCAD 2021 cuts a circle at one point nowhere, though at one parameter it does.
+            if (at.Count == 0 || (at.Count == 1 && Way is DxfCircle))
             {
                 Modelled<int>(() => throw new Exception(ErrorStatus.InvalidInput));
             }
@@ -576,6 +609,8 @@ namespace OpenCAD2D.DatabaseServices
                     break;
                 case DxfRay _:
                 case DxfXline _:
+                case DxfPolyline2d _:
+                case DxfPolyline3d _:
                     throw new Exception(ErrorStatus.NotApplicable);
                 default:
                     Modelled(() =>
@@ -651,12 +686,20 @@ namespace OpenCAD2D.DatabaseServices
             return curves;
         }
 
-        // A lightweight polyline of no vertices is nowhere.
+        // A lightweight polyline of no vertices and a spline of no points are nowhere; so is a 2D polyline of none, which
+        // AutoCAD 2021 refuses with another status.
         private void Started()
         {
-            if (Dxf is DxfPolyline { NumberOfVertices: 0 })
+            DxfDBObject own = Dxf;
+
+            if (own is DxfPolyline { NumberOfVertices: 0 } || own is DxfSpline { IsNull: true })
             {
                 throw new Exception(ErrorStatus.DegenerateGeometry);
+            }
+
+            if (own is DxfPolyline2d old && !old.GetEnumerator().MoveNext())
+            {
+                throw new Exception(ErrorStatus.NotApplicable);
             }
         }
 
@@ -677,12 +720,17 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        // As AutoCAD 2021: one parameter cuts a whole ellipse nowhere, and a closed polyline at it and at its start.
+        // As AutoCAD 2021: one place cuts a whole ellipse nowhere, and a closed polyline at it and at its start.
         private DBObjectCollection Split(IReadOnlyList<double> parameters)
         {
-            if (Dxf is DxfEllipse { Closed: true } && parameters.Count == 1)
+            if (Dxf is DxfCircle circle)
             {
-                throw new Exception(ErrorStatus.GeneralModelingFailure);
+                return Cut(circle, parameters);
+            }
+
+            if (Dxf is DxfEllipse { Closed: true } oval)
+            {
+                parameters = Round(oval, parameters);
             }
 
             if (
@@ -702,6 +750,59 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return Modelled(() => Curves(Ask(c => c.GetSplitCurves(parameters))));
+        }
+
+        // A circle cut at parameters, any turn of them: an arc from each to the next, round to the first. Of one place alone
+        // the arc goes from it to itself, which AutoCAD 2021 reads as an arc of no length.
+        private static DBObjectCollection Cut(DxfCircle circle, IReadOnlyList<double> parameters)
+        {
+            var at = new List<double>(parameters);
+            at.Sort();
+
+            for (int i = at.Count - 1; i > 0; i--)
+            {
+                if (at[i] == at[i - 1])
+                {
+                    at.RemoveAt(i);
+                }
+            }
+
+            var pieces = new List<DxfCurve>();
+
+            for (int i = 0; i < at.Count; i++)
+            {
+                double from = InTurn(at[i]);
+                var piece = (DxfArc)
+                    Wrapping.Made(() => circle.GetSplitCurves(new[] { from, InTurn(from + Math.PI) }))[0];
+                double to = InTurn(at[(i + 1) % at.Count]);
+                Refusals.Run(() =>
+                {
+                    piece.StartAngle = from;
+                    piece.EndAngle = to;
+                });
+                pieces.Add(piece);
+            }
+
+            return Curves(pieces);
+        }
+
+        // The parameters of a whole ellipse taken round to its own turn; two places of it at least, or nothing is cut.
+        private static List<double> Round(DxfEllipse oval, IReadOnlyList<double> parameters)
+        {
+            double start = oval.StartParam;
+            double end = oval.EndParam;
+            var at = new List<double>();
+            bool two = false;
+
+            foreach (double parameter in parameters)
+            {
+                double value = parameter >= start && parameter <= end ? parameter : start + InTurn(parameter - start);
+                at.Add(value);
+                double apart = InTurn(value - at[0]);
+                two |= apart > 1e-10 && apart < (2.0 * Math.PI) - 1e-10;
+            }
+
+            return two ? at : throw new Exception(ErrorStatus.GeneralModelingFailure);
         }
 
         // An ellipse and a spline answer eGeneralModelingFailure where the other kinds answer eInvalidInput.
@@ -744,6 +845,33 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // AutoCAD 2021 takes a distance 3e-11 past the end of a spline as the end, and 1e-10 past it as nowhere.
+        private const double PastSpline = 5e-11;
+
+        // A parameter of a polyline: no further than the end; below the start a lightweight one takes 1e-7 and not 1e-6, a
+        // 3D one nothing.
+        private void OnChain(double value)
+        {
+            Below(value, EndParam, Slack());
+            DxfDBObject own = Dxf;
+
+            if ((own is DxfPolyline && value < -5e-7) || (own is DxfPolyline3d && value < -1e-14))
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+        }
+
+        // A distance along a polyline, on it: none below 0; past the end a lightweight one takes up to 1e-6 as the end, a 2D
+        // or 3D one the rounding only, as AutoCAD 2021.
+        private double AlongChain(double dist)
+        {
+            double length = Ask(c => c.GetDistanceAtParameter(c.EndParam));
+            double slack = Dxf is DxfPolyline ? 1e-6 : 1e-14 * (1.0 + length);
+            return dist >= 0.0 && dist <= length + slack
+                ? Math.Min(dist, length)
+                : throw new Exception(ErrorStatus.InvalidInput);
+        }
+
         // A 2D polyline takes a parameter a little past its end, a lightweight one does not.
         private double Slack() => Dxf is DxfPolyline2d ? 1e-10 : 1e-14 * (1.0 + EndParam);
 
@@ -784,7 +912,8 @@ namespace OpenCAD2D.DatabaseServices
             return (Wrapping.From(oval.MajorAxis) * Math.Cos(at)) + (Wrapping.From(oval.MinorAxis) * Math.Sin(at));
         }
 
-        // The parameter a length along the whole ellipse from the start, on round past either end.
+        // The parameter a length along the whole ellipse from the start. As AutoCAD 2021, a length past a whole turn wraps to
+        // the first turn, and one below 0 to the turn before it.
         private static double OnEllipse(DxfEllipse oval, double dist)
         {
             double start = oval.StartParam;
@@ -795,8 +924,15 @@ namespace OpenCAD2D.DatabaseServices
                 whole.StartParam = start;
                 whole.EndParam = start + (2.0 * Math.PI);
                 double round = whole.GetDistanceAtParameter(whole.EndParam);
-                double turns = dist >= 0.0 && dist <= round ? 0.0 : Math.Floor(dist / round);
-                return whole.GetParameterAtDistance(Math.Min(dist - (turns * round), round)) + (turns * 2.0 * Math.PI);
+
+                if (dist >= 0.0 && dist <= round)
+                {
+                    return whole.GetParameterAtDistance(dist);
+                }
+
+                double rest = dist - (round * Math.Floor(dist / round));
+                double on = whole.GetParameterAtDistance(Math.Min(rest, round));
+                return dist < 0.0 ? on - (2.0 * Math.PI) : on;
             });
         }
 

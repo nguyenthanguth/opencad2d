@@ -1,3 +1,4 @@
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -10,6 +11,59 @@ namespace OpenCAD2D
     {
         // The default entry of an ACDBDICTIONARYWDFLT.
         private const int DefaultGroup = 340;
+
+        /// <summary>
+        /// Erases a dictionary a tool made, with the dictionaries and records it holds, as AutoCAD erases one; the library's
+        /// own Erase takes none. False for one the drawing lives by: the root and its ACAD entries.
+        /// </summary>
+        internal static bool EraseDictionary(DxfDatabase drawing, DxfDBDictionary dictionary)
+        {
+            DxfDBDictionary root = drawing.NamedObjectsDictionary;
+
+            if (
+                ReferenceEquals(dictionary, root)
+                || root.Handle == dictionary.Handle
+                || root.Any(e =>
+                    e.Value?.Handle == dictionary.Handle
+                    && e.Key.StartsWith("ACAD", System.StringComparison.OrdinalIgnoreCase)
+                )
+            )
+            {
+                return false;
+            }
+
+            EraseHeld(dictionary);
+
+            if (
+                drawing.TryGetObject(dictionary.OwnerHandle, out DxfDBObject owner)
+                && owner.ExtensionDictionary?.Handle == dictionary.Handle
+            )
+            {
+                owner.ReleaseExtensionDictionary();
+            }
+            else
+            {
+                DxfDBDictionary.EraseFromOwner(dictionary, dictionary.Item.File);
+            }
+
+            return true;
+        }
+
+        private static void EraseHeld(DxfDBDictionary dictionary)
+        {
+            foreach (DxfDBDictionaryEntry entry in dictionary.ToList())
+            {
+                if (entry.Value is DxfDBDictionary held)
+                {
+                    EraseHeld(held);
+                }
+
+                if (entry.Value != null)
+                {
+                    DxfDBDictionary.EraseFromOwner(entry.Value, dictionary.Item.File);
+                }
+            }
+        }
 
         /// <summary>The type the record is written under, as <c>ACDBDICTIONARYWDFLT</c>; null for an object in no file.</summary>
         internal static string TypeOf(DxfDBObject found) => found.Item?.Type;

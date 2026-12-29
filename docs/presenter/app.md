@@ -636,8 +636,11 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
 | CHPROP, CHANGE, MATCHPROP and the other edits of a property of many objects, FIND's Find and Replace All | the drawing as before; no edit |
-| COPYCLIP, CUTCLIP, COPYBASE | nothing put on the Clipboard, nothing cut; CUTCLIP stopped while it erases keeps the copy on the Clipboard and cuts nothing |
-| WBLOCK, -WBLOCK and EXPORT to a block | no file written, the drawing as before; the copy of 100,000 objects itself takes 1.5 to 2.5 s before Esc is heard |
+| COPYCLIP, CUTCLIP, COPYBASE | nothing put on the Clipboard, nothing cut; CUTCLIP stopped while it erases keeps the copy on the Clipboard and cuts nothing. The percent follows the copy of the objects, up to 70 |
+| WBLOCK, -WBLOCK and EXPORT to a block | no file written, the drawing as before. The percent follows the copy of the objects, up to 50 |
+| INSERT and -INSERT of a drawing file, as the block is defined | the drawing as before; no edit |
+| -XREF Bind | nothing bound; one reference's bind is not stopped within, and is taken back after it |
+| REFEDIT of an external reference | nothing opened |
 | EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT, TXT2MTXT | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
@@ -647,6 +650,11 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | opening a drawing | the drawing shown before |
 
 SAVE cannot be stopped and shows no panel. STLOUT, -ETRANSMIT and PDFIMPORT show one while their work runs.
+
+The copy of the objects that COPYCLIP, CUTCLIP, COPYBASE, WBLOCK, INSERT and REFEDIT make hears Esc while it checks
+them, about the first 0.4 of it; what it writes after that runs to its end, its percent shown, and an Esc pressed
+meanwhile is answered then: nothing reaches the Clipboard, the file or the drawing. Where an object copied is under a 2D
+constraint the copy is one piece: Esc is answered after it and its percent does not move.
 
 A command whose long work Esc stops ends as cancelled, with one `*Cancel*`, and makes no undo step: the undo and the redo
 are as they were before it. A routine of AutoLISP that called it gets `Function cancelled` there and goes no further, and a script ends at that

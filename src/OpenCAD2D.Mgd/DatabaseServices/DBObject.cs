@@ -99,6 +99,12 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Opens an object opened for read so that it can be changed.</summary>
         public void UpgradeOpen()
         {
+            // AutoCAD 2021: an object of no drawing is open for write as it is.
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.WasOpenForWrite);
+            }
+
             if (!IsReadEnabled)
             {
                 throw new Exception(ErrorStatus.NotOpenForRead);
@@ -116,15 +122,17 @@ namespace OpenCAD2D.DatabaseServices
         /// </summary>
         public void DowngradeOpen()
         {
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NoDatabase);
+            }
+
             if (!IsWriteEnabled)
             {
                 throw new Exception(ErrorStatus.WasNotOpenForWrite);
             }
 
-            if (Home != null)
-            {
-                Home.TransactionManager.Downgrade(this);
-            }
+            Home.TransactionManager.Downgrade(this);
         }
 
         /// <summary>Erases the object; an abort of its transaction brings it back.</summary>
@@ -153,7 +161,10 @@ namespace OpenCAD2D.DatabaseServices
             _modified = true;
         }
 
-        /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written kept.</summary>
+        /// <summary>
+        /// Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written kept; eNoDatabase for one in no
+        /// drawing, which is disposed of instead.
+        /// </summary>
         public void Close()
         {
             if (IsDisposed)
@@ -163,9 +174,10 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Home == null)
             {
-                IsDisposed = true;
+                throw new Exception(ErrorStatus.NoDatabase);
             }
-            else if (OpenedByItself)
+
+            if (OpenedByItself)
             {
                 Home.TransactionManager.Close(this, true);
             }
@@ -174,6 +186,11 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written since taken back.</summary>
         public void Cancel()
         {
+            if (Home == null && !IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NoDatabase);
+            }
+
             if (!OpenedByItself || IsDisposed)
             {
                 throw new Exception(

@@ -1873,7 +1873,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Copies the objects of the drawing an external reference names into this drawing's space where the reference draws
-        /// them (<see cref="DxfDatabase.WblockCloneObjects"/>, with their layers, linetypes, styles and blocks, and the drawing
+        /// them (<see cref="DxfDatabase.WblockCloneObjects(IEnumerable{DxfEntity}, DxfBlockTableRecord)"/>, with their layers, linetypes, styles and blocks, and the drawing
         /// they come from left as it is), each put through the placing of the chain; with unique names the layers the copies
         /// stand on are copies of their own, <c>$0$WALL</c> for WALL. An object the placing cannot hold is not copied, and
         /// counted.
@@ -1902,7 +1902,7 @@ namespace OpenCAD2D
             // The definitions of the block go into the space, and back when the edit is saved.
             using (CadDefinitionWords.Measuring(s.Document, hostDatabase, taken))
             {
-                copies = from.CloneWithConstraints(taken, host.Block, placing, out _);
+                copies = CadBodies.Clone(from, taken, host.Block, placing, false, 1.0, out _);
             }
             var kept = new List<DxfEntity>(copies.Count);
 

@@ -10,5 +10,30 @@ namespace OpenCAD2D
     {
         /// <summary>Gives a copy the data its original keeps in its extension dictionary, as AutoCAD's COPY does.</summary>
         internal static void KeepExtension(DxfEntity copy, DxfEntity original) => copy.KeepExtensionOf(original);
+
+        /// <summary>
+        /// Exchanges the extension dictionaries of two objects of one drawing, each with what it holds, for
+        /// OpenCAD2D.Mgd's SwapIdWith.
+        /// </summary>
+        internal static void SwapExtensions(DxfDBObject one, DxfDBObject two)
+        {
+            DxfFile file = one.Item.File;
+            string first = file.ExtensionDictionaryOf(one.Item);
+            string second = file.ExtensionDictionaryOf(two.Item);
+            DxfItem mine = first == null ? null : file.ObjectItem(first);
+            DxfItem theirs = second == null ? null : file.ObjectItem(second);
+            file.SetExtensionDictionary(one.Item, second);
+            file.SetExtensionDictionary(two.Item, first);
+
+            if (mine != null)
+            {
+                DxfField.Reown(file, mine, one.Handle, two.Handle);
+            }
+
+            if (theirs != null)
+            {
+                DxfField.Reown(file, theirs, two.Handle, one.Handle);
+            }
+        }
     }
 }

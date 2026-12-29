@@ -60,7 +60,7 @@ namespace OpenCAD2D
         internal static DisplayBox Box(GeoPoint2 a, GeoPoint2 b) => CadZoom.Window(a, b);
 
         /// <summary>The group order of AcDbViewTableRecord in AutoCAD 2021 DXF, used to read and write UCS groups 72/110-112/79/146/345.</summary>
-        private static readonly IReadOnlyList<int> ViewRecordOrder = Array.AsReadOnly(
+        internal static readonly IReadOnlyList<int> ViewRecordOrder = Array.AsReadOnly(
             new[]
             {
                 100,

@@ -1888,17 +1888,6 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the drawing's <c>PSLTSCALE</c>.</summary>
-        public bool Psltscale
-        {
-            get => Drawing.Psltscale;
-            set
-            {
-                var stored = value;
-                Variable(() => Drawing.Psltscale = stored);
-            }
-        }
-
         /// <summary>Gets or sets the drawing's <c>PSOLHEIGHT</c>.</summary>
         public double PsolHeight
         {
@@ -2223,17 +2212,6 @@ namespace OpenCAD2D.DatabaseServices
             {
                 var stored = value;
                 Variable(() => Drawing.Thickness = stored);
-            }
-        }
-
-        /// <summary>Gets or sets the drawing's <c>TILEMODE</c>.</summary>
-        public bool TileMode
-        {
-            get => Drawing.TileMode;
-            set
-            {
-                var stored = value;
-                Variable(() => Drawing.TileMode = stored);
             }
         }
 

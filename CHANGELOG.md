@@ -17,8 +17,33 @@ is as before.
 
 **FIXED.** Esc is heard during CHPROP, CHANGE, MATCHPROP and the other property edits of many objects, FIND's Find and
 Replace All, COPYCLIP, CUTCLIP and WBLOCK, which leave the drawing as it was and write nothing; of 100,000 objects they
-ran up to 3.7 s without looking. The library's copy of the objects (1.5 to 2.5 s of WBLOCK and COPYCLIP) is still not
-stopped.
+ran up to 3.7 s without looking.
+
+**NEW.** COPYCLIP, CUTCLIP, COPYBASE, WBLOCK, INSERT of a drawing file, -XREF Bind and REFEDIT of an external reference
+show their progress and are stopped by Esc while the objects are checked, before anything is written. A copy of objects
+under 2D constraints, and one reference's bind, are answered once they have ended.
+
+**FIXED.** A closed spline with no corner at its seam got one, or came open, where a grip, STRETCH or SPLINEDIT moved the
+seam or a point beside it: it stays smooth, as AutoCAD 2021. A periodic spline has the grips of one period and stays
+periodic.
+
+**CHANGED.** JOIN of objects picked at once fills the gaps between lines, arcs or elliptical arcs only where all of
+them are of one line, circle or ellipse, as AutoCAD 2021; with anything else picked beside them, a line elsewhere, a
+circle or a text, only what meets end to end is joined, into a polyline or a spline. It joined the collinear ones
+before. An arc of no radius picked as the source takes the others of no radius about its centre.
+
+**FIXED.** SPLINEDIT's Move vertex, Add, Delete and Weight of a periodic spline took its periodicity away: they work on
+the points of one period, as AutoCAD 2021, and Add puts the point picked in as a control point; Remove Vertex takes the
+knot AutoCAD's Delete takes. A closed spline with a corner at its seam stayed flagged closed with its ends apart, and
+STRETCH of one end of a closed spline of fit points made it periodic: both are open, as AutoCAD 2021 has them.
+
+**FIXED.** JOIN ended with `*Error*` where a line of no length or an arc of no radius was among the objects: it joins the
+rest, and a line of no length picked as the source is refused with `Source line has zero length.`
+
+**FIXED.** A step of undo in a drawing of 200,000 objects cost a walk of every record: twenty edits of one object each
+take 6 ms, 27 before (.NET Framework 4.8; 7 and 33 on .NET 8).
+
+**FIXED.** Python type checkers reported three unknown types in `opencad2d` with numpy 2.6.
 
 **FIXED.** A layout tab being dragged is let go by Esc, as a drawing's tab is; a tab let go just off its own place, the
 order unchanged, shows its layout as a click does.
@@ -77,6 +102,8 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+**CHANGED.** `(ssget "X")` and `(ssget "A")` give the objects of paper space first, then those of model space, each newest
+first, as AutoCAD 2021.
 
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
@@ -90,6 +117,25 @@ units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
 the name of its colour book (there are no colour books to choose from). More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+**FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
+their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
+lines meet the dimension's arc, as AutoCAD 2021.
+
+**FIXED.** Jogged radius dimensions after grips, as AutoCAD 2021: the grip of the drawn centre (and STRETCH of it) brings
+the words to the radius a tenth of the way to the jog's end; the grip of the chord point does so for words off the line
+and default words too; words put clear of the line under DIMTAD 0 no longer break it; and DIMJOGGED under DIMTMOVE 1 or
+2 leaves words where they are put.
+
+**FIXED.** BREAK, TRIM and JOIN of a POLYLINE drawn as one (PLINETYPE 0), and PEDIT Join, dropped every dimension tie
+to it; the ties of the segments left whole, and of an end of a cut segment that is left, are kept, as AutoCAD 2021. A
+polyline joined on drops them all, as there.
+
+**FIXED.** Angle and arc length dimensions under DIMTMOVE 1 or 2 whose words do not fit: level words (DIMTOH) stand over
+the arc, with a leader and a landing under 1, as AutoCAD 2021, not beside the first extension line; turned words under 2
+stand at least two arrowheads past the arc, and an arc length's leader reaches past the ends it measures.
+
+**FIXED.** Angles too narrow for their arrowheads keep their arc under DIMTIX with DIMSD1 or DIMSD2 alone, as AutoCAD
+2021.
 
 ## 6.0.0 (2026-12-29)
 

@@ -264,61 +264,18 @@ namespace OpenCAD2D.Lisp
         private static object TakeImplied(LispInterpreter lisp, CadCommandSession session, Request request)
         {
             var taken = new List<string>();
-            int locked = 0;
 
             bool any = (bool)
                 lisp.OnOwner(() =>
                 {
-                    if (session.Document.PickFirst == 0)
-                    {
-                        return false;
-                    }
-
-                    List<string> selected = PickFirstHandles(session);
-
-                    if (selected.Count == 0)
-                    {
-                        return false;
-                    }
-
-                    foreach (string handle in selected)
-                    {
-                        if (request.Filter != null && !Accepted(session, request.Filter, handle))
-                        {
-                            continue;
-                        }
-
-                        if (request.Locked && OnLockedLayer(session, handle))
-                        {
-                            locked++;
-                        }
-                        else
-                        {
-                            taken.Add(handle);
-                        }
-                    }
-
-                    session.Document.Selection.Clear();
-                    session.RememberSelection(taken);
-
-                    var said = new List<string>();
-
-                    if (!request.Single)
-                    {
-                        said.Add((taken.Count + locked).ToString(CultureInfo.InvariantCulture) + " found");
-                    }
-
-                    if (locked > 0)
-                    {
-                        said.Add(
-                            locked.ToString(CultureInfo.InvariantCulture)
-                                + (locked == 1 ? " was" : " were")
-                                + " on a locked layer."
-                        );
-                    }
-
-                    session.WriteLispLines(said);
-                    return true;
+                    Func<string, bool> accepts =
+                        request.Filter == null ? (Func<string, bool>)null : h => Accepted(session, request.Filter, h);
+                    Func<string, bool> locked = request.Locked
+                        ? h => OnLockedLayer(session, h)
+                        : (Func<string, bool>)null;
+                    List<string> found = TakeImplied(session, accepts, locked, request.Single);
+                    taken.AddRange(found ?? new List<string>());
+                    return found != null;
                 });
 
             if (!any)
@@ -341,6 +298,72 @@ namespace OpenCAD2D.Lisp
             return new LispSelectionSet(taken) { How = given };
         }
 
+        /// <summary>
+        /// Takes the pick-first selection as a question for objects does while PICKFIRST is not 0: those <paramref name="accepts"/>
+        /// takes and <paramref name="locked"/> does not leave out, "N found" written (not for one object or window,
+        /// <paramref name="single"/>), the selection cleared and the set remembered as Previous. Owner thread only.
+        /// </summary>
+        /// <returns>The objects, none where the filter or the locked layers left none; null where nothing was selected.</returns>
+        internal static List<string> TakeImplied(
+            CadCommandSession session,
+            Func<string, bool> accepts,
+            Func<string, bool> locked,
+            bool single
+        )
+        {
+            if (session.Document.PickFirst == 0)
+            {
+                return null;
+            }
+
+            List<string> selected = PickFirstHandles(session);
+
+            if (selected.Count == 0)
+            {
+                return null;
+            }
+
+            var taken = new List<string>();
+            int left = 0;
+
+            foreach (string handle in selected)
+            {
+                if (accepts != null && !accepts(handle))
+                {
+                    continue;
+                }
+
+                if (locked != null && locked(handle))
+                {
+                    left++;
+                }
+                else
+                {
+                    taken.Add(handle);
+                }
+            }
+
+            session.Document.Selection.Clear();
+            session.RememberSelection(taken);
+
+            var said = new List<string>();
+
+            if (!single)
+            {
+                said.Add((taken.Count + left).ToString(CultureInfo.InvariantCulture) + " found");
+            }
+
+            if (left > 0)
+            {
+                said.Add(
+                    left.ToString(CultureInfo.InvariantCulture) + (left == 1 ? " was" : " were") + " on a locked layer."
+                );
+            }
+
+            session.WriteLispLines(said);
+            return taken;
+        }
+
         private static Dictionary<string, CadSelectionHow> GivenHow(IEnumerable<string> handles) =>
             handles.ToDictionary(h => h, _ => CadSelectionHow.Given, StringComparer.OrdinalIgnoreCase);
 
@@ -350,7 +373,7 @@ namespace OpenCAD2D.Lisp
         /// each object, or the point of a pick, all in the world as AutoCAD 2021 lists them: under a UCS turned 90 degrees the
         /// pick (0,-5) is (5,0). The Previous set is as it was taken.
         /// </summary>
-        private static Dictionary<string, CadSelectionHow> HowTaken(
+        internal static Dictionary<string, CadSelectionHow> HowTaken(
             CadCommandSession session,
             Request request,
             List<string> handles
@@ -1512,11 +1535,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// The handles <c>ssget "A"</c> finds: every entity of every space, the viewport of each sheet among them, as AutoCAD
         /// 2021's, but those of frozen layers and, in model space through a viewport, those of the layers frozen in that
-        /// viewport, the newest first. In the Block Editor, the objects of its space with the parameters and actions.
+        /// viewport: those of the paper spaces first, then the rest, each the newest first. In the Block Editor, the objects of
+        /// its space with the parameters and actions.
         /// </summary>
-        private static List<string> AllUnfrozen(CadDocument document)
+        internal static List<string> AllUnfrozen(CadDocument document)
         {
             var all = new List<string>();
+            var paper = new List<string>();
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
             HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
             bool editingBlock = ReferenceEquals(document.BlockEditor?.Space, document.WorkingSpace);
@@ -1533,7 +1558,7 @@ namespace OpenCAD2D.Lisp
                         )
                     )
                     {
-                        all.Add(item.Handle);
+                        (space.IsModel || editingBlock ? all : paper).Add(item.Handle);
                     }
                 }
             }
@@ -1544,13 +1569,25 @@ namespace OpenCAD2D.Lisp
                 all.AddRange(document.BlockEditor.Elements.Select(e => e.Handle));
             }
 
-            return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);
+            return PaperSpaceFirst(paper, all);
         }
 
-        /// <summary>The handles of every entity of every space, the newest first.</summary>
+        /// <summary>
+        /// The order of the set of <c>ssget</c> "X" and "A" (AutoCAD 2021, console): the objects of the paper spaces, the
+        /// newest first whichever layout they are on, then those of model space, the newest first.
+        /// </summary>
+        private static List<string> PaperSpaceFirst(List<string> paper, List<string> others)
+        {
+            List<string> ordered = CadCommandSession.SortHandlesByNumber(paper, newestFirst: true);
+            ordered.AddRange(CadCommandSession.SortHandlesByNumber(others, newestFirst: true));
+            return ordered;
+        }
+
+        /// <summary>The handles of every entity of every space, those of paper space first, each the newest first.</summary>
         private static List<string> Everything(CadDocument document)
         {
             var all = new List<string>();
+            var paper = new List<string>();
             HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
 
             foreach (CadSpace space in document.Spaces)
@@ -1559,12 +1596,12 @@ namespace OpenCAD2D.Lisp
                 {
                     if (!borders.Contains(item.Handle))
                     {
-                        all.Add(item.Handle);
+                        (space.IsModel ? all : paper).Add(item.Handle);
                     }
                 }
             }
 
-            return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);
+            return PaperSpaceFirst(paper, all);
         }
 
         /// <summary>The object made last of those the current space can select (skipping off/frozen/VP-frozen layers and paper viewport 1, keeping hidden objects); null for none.</summary>

@@ -103,9 +103,29 @@ namespace OpenCAD2D.DatabaseServices
         public string Material
         {
             get => Home == null ? string.Empty : Home.MaterialName((DxfEntity)Dxf);
-            set =>
-                MaterialId = (Home ?? HostApplicationServices.WorkingDatabase)?.MaterialNamed(value)
+            set
+            {
+                Database drawing = Home
+                    ?? HostApplicationServices.WorkingDatabase
                     ?? throw new Exception(ErrorStatus.NoDatabase);
+
+                if (value == null)
+                {
+                    throw new Exception(ErrorStatus.InvalidKey);
+                }
+
+                ObjectId found = drawing.MaterialNamed(value);
+
+                // A drawing with no dictionary of materials has every entity by layer already.
+                if (found.IsNull)
+                {
+                    Change<DxfEntity>(e => CadEntityMaterial.Set(e, null));
+                }
+                else
+                {
+                    MaterialId = found;
+                }
+            }
         }
 
         /// <summary>Gets or sets the material by id; <see cref="ObjectId.Null"/> for an entity in no drawing.</summary>
@@ -256,7 +276,17 @@ namespace OpenCAD2D.DatabaseServices
                 from = AsEllipse(from);
             }
 
-            Refusals.Run(() => copy = from.GetTransformedCopy(by));
+            DxfEntity source = Shape;
+            Refusals.Run(() =>
+            {
+                copy = from.GetTransformedCopy(by);
+
+                // AutoCAD 2021 gives the copy the extended data as it was: TransformBy alone moves its points.
+                if (source.XData is { Count: > 0 } data)
+                {
+                    copy.XData = data;
+                }
+            });
             var made = (Entity)Copied(Detached(copy));
             (made as MPolygon)?.Moved(transform);
             return made;
@@ -488,7 +518,7 @@ namespace OpenCAD2D.DatabaseServices
                     : first.IntersectWith(second, (DxfIntersect)how);
 
                 // AutoCAD 2021 gives the points on this entity, not on the plane it is seen along.
-                foreach (GeoPoint3 point in met)
+                foreach (GeoPoint3 point in InOrder(first, second, met, how))
                 {
                     found.Add(plane == null ? point : OnSelf(mine, point, Wrapping.To(plane.Normal)));
                 }

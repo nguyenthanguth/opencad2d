@@ -36,8 +36,7 @@ namespace OpenCAD2D.DatabaseServices
         public bool IsEraseStatusToggled => _eraseToggled;
 
         /// <summary>Gets whether a transaction holds the object open.</summary>
-        public bool IsTransactionResident =>
-            Home != null && ReferenceEquals(Home.TransactionManager.Held(Number), this);
+        public bool IsTransactionResident => Home != null && Home.TransactionManager.Resides(this);
 
         /// <summary>Gets whether the object stands for one of an application that is not loaded.</summary>
         public bool IsAProxy => Dxf is DxfEntity entity && entity.DxfName == "ACAD_PROXY_ENTITY";
@@ -123,16 +122,14 @@ namespace OpenCAD2D.DatabaseServices
                 // An object in no drawing is held to the applications of the drawing in hand.
                 (Home ?? HostApplicationServices.WorkingDatabase)?.RequireRegistered(groups);
 
-                try
+                if (XDataGroups.SizeWith(Dxf.XData, groups) > XDataGroups.Room)
                 {
-                    Change<DxfDBObject>(o => o.XData = groups);
+                    // An object closed to writing is told that first.
+                    RequireWrite();
+                    throw new Exception(ErrorStatus.ExternalDataSizeExceeded);
                 }
-                catch (Exception refused)
-                    when (refused.ErrorStatus == ErrorStatus.InvalidInput && XDataGroups.Size(groups) > XDataGroups.Room
-                    )
-                {
-                    throw new Exception(ErrorStatus.ExternalDataSizeExceeded, refused.Message);
-                }
+
+                Change<DxfDBObject>(o => o.XData = groups);
 
                 _modifiedXData = true;
             }
@@ -258,14 +255,10 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(newPointer);
 
-            if (Home == null)
+            // AutoCAD 2021 gives this both for an object of no drawing and for a newcomer that is in one.
+            if (Home == null || newPointer.Home != null)
             {
-                throw new Exception(ErrorStatus.NotInDatabase);
-            }
-
-            if (newPointer.Home != null)
-            {
-                throw new Exception(ErrorStatus.AlreadyInDB);
+                throw new Exception(ErrorStatus.IllegalReplacement);
             }
 
             RequireWrite();
@@ -286,6 +279,8 @@ namespace OpenCAD2D.DatabaseServices
             Home = null;
             Number = 0;
             IsNewObject = true;
+            Settle();
+            newPointer.Appended();
         }
 
         // Puts an entity of no drawing in this one's place.
@@ -312,14 +307,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="swapExtensionDictionary">Whether the extension dictionary goes with it.</param>
         public void SwapIdWith(ObjectId otherId, bool swapExtendedData, bool swapExtensionDictionary)
         {
-            if (Home == null)
+            // AutoCAD 2021 gives eNoDatabase for a null id too.
+            if (Home == null || otherId.IsNull)
             {
-                throw new Exception(ErrorStatus.NotInDatabase);
-            }
-
-            if (otherId.IsNull)
-            {
-                throw new Exception(ErrorStatus.NullObjectId);
+                throw new Exception(ErrorStatus.NoDatabase);
             }
 
             if (!ReferenceEquals(otherId.Database, Home))
@@ -327,12 +318,31 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.WrongDatabase);
             }
 
-            if (!(Dxf is DxfEntity mine) || !(Home.Find(otherId.Number) is DxfEntity theirs))
+            RequireWrite();
+
+            if (otherId.Number == Number)
             {
-                throw new Exception(ErrorStatus.NotImplementedYet, "Only entities exchange their ids yet.");
+                return;
             }
 
-            RequireWrite();
+            DxfDBObject named = Home.Find(otherId.Number);
+
+            if (!(Dxf is DxfEntity mine) || !(named is DxfEntity theirs))
+            {
+                throw new Exception(
+                    Dxf is DxfEntity || named is DxfEntity
+                        ? ErrorStatus.IllegalReplacement
+                        : ErrorStatus.NotImplementedYet,
+                    "Only entities exchange their ids yet."
+                );
+            }
+
+            if (mine.IsErased || theirs.IsErased)
+            {
+                throw new Exception(ErrorStatus.WasErased, "An erased entity does not exchange its id yet.");
+            }
+
+            Home.TransactionManager.RequireFree(otherId.Number);
             DxfEntity first = null;
             DxfEntity second = null;
             Refusals.Run(() =>
@@ -346,14 +356,20 @@ namespace OpenCAD2D.DatabaseServices
             {
                 home.Changing(mine);
                 home.Changing(theirs);
+                // As AutoCAD 2021: what is not swapped goes with what the object holds; "swap" leaves it with the id.
                 Refusals.Run(() =>
                 {
-                    mine.HandOverTo(second, !swapExtendedData, !swapExtensionDictionary);
-                    theirs.HandOverTo(first, !swapExtendedData, !swapExtensionDictionary);
+                    mine.HandOverTo(second, swapExtendedData, true);
+                    theirs.HandOverTo(first, swapExtendedData, true);
+
+                    if (!swapExtensionDictionary)
+                    {
+                        CadEntityCopy.SwapExtensions(second, first);
+                    }
                 });
                 home.Replaced(Number, second);
                 home.Replaced(otherId.Number, first);
-                home.TransactionManager.Swap(this, otherId.Number);
+                home.TransactionManager.Swapped(this, otherId.Number);
             });
         }
 

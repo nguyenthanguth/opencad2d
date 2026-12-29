@@ -297,6 +297,7 @@ namespace OpenCAD2D
                     Math.Abs(_style.Dimgap) * _k,
                     width,
                     _style.Dimtad,
+                    _style.Dimtmove,
                     _style.Dimtih,
                     tall,
                     1E-9,

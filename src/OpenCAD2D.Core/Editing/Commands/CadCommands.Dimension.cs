@@ -1790,7 +1790,7 @@ namespace OpenCAD2D
                 if (style.Dimjust != 0 && laid?.OfType<DxfMText>().FirstOrDefault() is DxfMText justified)
                 {
                     double around = Math.Atan2(justified.Location.Y - vertex.Y, justified.Location.X - vertex.X);
-                    twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
+                    twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep) - 1E-9;
                 }
 
                 if (!twoThirds && lockedQuadrant.HasValue)

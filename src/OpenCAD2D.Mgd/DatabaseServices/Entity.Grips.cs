@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Geometry;
@@ -61,10 +62,12 @@ namespace OpenCAD2D.DatabaseServices
         private void Drag(IntegerCollection indices, Vector3d offset, bool stretch)
         {
             ArgumentNullException.ThrowIfNull(indices);
+            var given = new List<int>();
             var moved = new SortedSet<int>();
 
             foreach (int index in indices)
             {
+                given.Add(index);
                 moved.Add(index);
             }
 
@@ -80,7 +83,7 @@ namespace OpenCAD2D.DatabaseServices
 
             if (moved.Count > 0)
             {
-                Change<DxfEntity>(entity => Refusals.Run(() => Move(entity, moved, offset, stretch)));
+                Change<DxfEntity>(entity => Refusals.Run(() => Move(entity, given, moved, offset, stretch)));
             }
         }
 
@@ -141,6 +144,11 @@ namespace OpenCAD2D.DatabaseServices
             return Middle(a, b) + (right * (0.5 * bulge * chord.Length));
         }
 
+        private static Point3d OnEllipse(DxfEllipse ellipse, double parameter) =>
+            At(ellipse.Center)
+            + (Wrapping.From(ellipse.MajorAxis) * Math.Cos(parameter))
+            + (Wrapping.From(ellipse.MinorAxis) * Math.Sin(parameter));
+
         private static List<Point3d> Grips(DxfEntity entity)
         {
             var points = new List<Point3d>();
@@ -176,6 +184,14 @@ namespace OpenCAD2D.DatabaseServices
                         }
                     }
 
+                    break;
+                case DxfEllipse ellipse when !ellipse.Closed:
+                    // AutoCAD 2021 gives an elliptical arc its centre, start, middle and end.
+                    double turn = Turned(ellipse.StartParam, ellipse.EndParam);
+                    points.Add(At(ellipse.Center));
+                    points.Add(OnEllipse(ellipse, ellipse.StartParam));
+                    points.Add(OnEllipse(ellipse, ellipse.StartParam + (0.5 * turn)));
+                    points.Add(OnEllipse(ellipse, ellipse.StartParam + turn));
                     break;
                 case DxfEllipse ellipse:
                     Point3d center = At(ellipse.Center);
@@ -249,12 +265,14 @@ namespace OpenCAD2D.DatabaseServices
             return points;
         }
 
-        private static void Move(DxfEntity entity, SortedSet<int> moved, Vector3d by, bool stretch)
+        // As AutoCAD 2021 moves them. The order of the indices and one given twice count for a circle and an arc alone.
+        private static void Move(DxfEntity entity, List<int> given, SortedSet<int> moved, Vector3d by, bool stretch)
         {
             // Every point moved is the whole entity moved.
             var shift = GeoTransform3.Translation(Wrapping.To(by));
+            int count = (stretch ? Stretches(entity) : Grips(entity)).Count;
 
-            if (moved.Count == (stretch ? Stretches(entity) : Grips(entity)).Count)
+            if (moved.Count == count && !(entity is DxfCircle))
             {
                 entity.TransformBy(shift);
                 return;
@@ -283,23 +301,34 @@ namespace OpenCAD2D.DatabaseServices
                 case DxfArc arc:
                     if (!stretch && moved.Contains(3))
                     {
-                        arc.TransformBy(shift);
+                        arc.TransformBy(GeoTransform3.Translation(Wrapping.To(CentreGrip(arc, by))));
                         return;
                     }
 
-                    DragArc(arc, moved, by, stretch);
+                    // STRETCH moves a point once however often it is named.
+                    DragArc(arc, stretch ? moved.ToList() : given, by, stretch);
                     return;
                 case DxfCircle circle:
-                    if (moved.Contains(0))
+                    // The centre moves it as often as it is named; of the quadrants the last one gives the radius.
+                    if (stretch)
                     {
                         circle.TransformBy(shift);
                         return;
                     }
 
-                    foreach (int index in moved)
+                    List<Point3d> was = Grips(circle);
+
+                    foreach (int index in given)
                     {
-                        circle.Radius = (Grips(circle)[index] + by - At(circle.Center)).Length;
-                        return;
+                        if (index == 0)
+                        {
+                            circle.TransformBy(shift);
+                        }
+                        else
+                        {
+                            // From where the centre is by then: named first it moves before the radius is taken.
+                            circle.Radius = (was[index] + by - At(circle.Center)).Length;
+                        }
                     }
 
                     return;
@@ -316,59 +345,104 @@ namespace OpenCAD2D.DatabaseServices
 
                     return;
                 case DxfRay ray:
-                    Direct(
-                        at => ray.BasePoint = at,
-                        to => ray.UnitDir = to,
-                        At(ray.BasePoint),
-                        Wrapping.From(ray.UnitDir),
-                        moved,
-                        by
-                    );
+                    if (moved.Contains(0))
+                    {
+                        ray.BasePoint = Wrapping.To(At(ray.BasePoint) + by);
+                    }
+                    else
+                    {
+                        ray.UnitDir = Wrapping.To((Wrapping.From(ray.UnitDir) + by).GetNormal());
+                    }
+
                     return;
                 case DxfXline xline:
-                    Direct(
-                        at => xline.BasePoint = at,
-                        to => xline.UnitDir = to,
-                        At(xline.BasePoint),
-                        Wrapping.From(xline.UnitDir),
-                        moved,
-                        by
-                    );
+                    if (moved.Contains(0) || moved.Count > 1)
+                    {
+                        xline.TransformBy(shift);
+                    }
+                    else
+                    {
+                        // The point dragged, on either side of the base, is where the line then goes.
+                        Vector3d along = Wrapping.From(xline.UnitDir);
+                        xline.UnitDir = Wrapping.To(((moved.Min == 2 ? -along : along) + by).GetNormal());
+                    }
+
                     return;
-                case DxfEllipse ellipse when moved.Contains(0):
-                    ellipse.TransformBy(shift);
+                case DxfEllipse ellipse:
+                    DragEllipse(ellipse, moved, given.Count, shift, by, stretch);
                     return;
                 default:
                     throw new Exception(ErrorStatus.NotImplementedYet, "These grips of this kind are not moved yet.");
             }
         }
 
-        // A ray or an xline: the base point moves it whole, a point along it turns it about the base.
-        private static void Direct(
-            Action<GeoPoint3> place,
-            Action<GeoVector3> turn,
-            Point3d origin,
-            Vector3d direction,
+        // AutoCAD 2021 moves an arc by its centre grip as if the offset, laid on the arc's plane, were in the arc's own
+        // coordinates: an arc turned over goes left where the drag goes right.
+        private static Vector3d CentreGrip(DxfArc arc, Vector3d by)
+        {
+            (Vector3d x, Vector3d y, Vector3d z) = Axes(arc.Normal);
+            double outward = by.DotProduct(z);
+            Vector3d flat = by - (z * outward);
+            return (x * flat.X) + (y * flat.Y) + (z * outward);
+        }
+
+        // STRETCH moves an ellipse by its centre alone. A grip moves it whole, or sets the length of its axis where one end
+        // of an axis is dragged. An elliptical arc dragged by some of its points is not made.
+        private static void DragEllipse(
+            DxfEllipse ellipse,
             SortedSet<int> moved,
-            Vector3d by
+            int named,
+            GeoTransform3 shift,
+            Vector3d by,
+            bool stretch
         )
         {
-            if (moved.Contains(0))
+            if (!ellipse.Closed)
             {
-                place(Wrapping.To(origin + by));
+                if (stretch && !moved.Contains(1) && !moved.Contains(3))
+                {
+                    return;
+                }
+
+                throw new Exception(
+                    ErrorStatus.NotImplementedYet,
+                    "These grips of an elliptical arc are not moved yet."
+                );
+            }
+
+            if (moved.Contains(0) || (!stretch && named > 1))
+            {
+                ellipse.TransformBy(shift);
                 return;
             }
 
-            foreach (int index in moved)
+            if (stretch)
             {
-                Vector3d along = (index == 2 ? -direction : direction) + by;
-                turn(Wrapping.To((index == 2 ? -along : along).GetNormal()));
                 return;
             }
+
+            Vector3d major = Wrapping.From(ellipse.MajorAxis);
+            Vector3d minor = Wrapping.From(ellipse.MinorAxis);
+            bool first = moved.Min < 3;
+            Vector3d axis = first ? major : minor;
+            Vector3d other = first ? minor : major;
+            Vector3d dragged = (moved.Min % 2 == 0 ? -axis : axis) + by;
+            double length = Math.Abs(dragged.DotProduct(axis.GetNormal()));
+
+            // The longer of the two is the major axis from then on.
+            bool longer = length >= other.Length;
+            ellipse.Set(
+                ellipse.Center,
+                ellipse.Normal,
+                Wrapping.To(longer ? axis.GetNormal() * length : other),
+                longer ? other.Length / length : length / other.Length,
+                0.0,
+                2.0 * Math.PI
+            );
         }
 
         // A grip of an arc takes it through the three points anew; STRETCH keeps the height of the arc over its chord.
-        private static void DragArc(DxfArc arc, SortedSet<int> moved, Vector3d by, bool stretch)
+        private static void DragArc(DxfArc arc, List<int> moved, Vector3d by, bool stretch)
         {
             (Point3d a, Point3d m, Point3d b) = Three(arc);
             (Vector3d x, Vector3d y, Vector3d z) = Axes(arc.Normal);
@@ -376,16 +450,16 @@ namespace OpenCAD2D.DatabaseServices
             if (stretch)
             {
                 double height = arc.Radius * (1.0 - Math.Cos(0.5 * Turned(arc.StartAngle, arc.EndAngle)));
-                a = moved.Contains(0) ? a + by : a;
-                b = moved.Contains(1) ? b + by : b;
+                a += by * moved.Count(i => i == 0);
+                b += by * moved.Count(i => i == 1);
                 Vector3d chord = b - a;
                 m = Middle(a, b) + (chord.CrossProduct(z).GetNormal() * height);
             }
             else
             {
-                a = moved.Contains(0) ? a + by : a;
-                m = moved.Contains(1) ? m + by : m;
-                b = moved.Contains(2) ? b + by : b;
+                a += by * moved.Count(i => i == 0);
+                m += by * moved.Count(i => i == 1);
+                b += by * moved.Count(i => i == 2);
             }
 
             // The circle through the three, in the arc's own plane.
@@ -423,6 +497,7 @@ namespace OpenCAD2D.DatabaseServices
             int segments = polyline.Closed ? count : count - 1;
             var vertices = new HashSet<int>();
             var dragged = new HashSet<int>();
+            bool closing = false;
 
             foreach (int index in moved)
             {
@@ -439,6 +514,7 @@ namespace OpenCAD2D.DatabaseServices
                     // The middle of a straight segment moves its two ends.
                     vertices.Add(index / 2);
                     vertices.Add(((index / 2) + 1) % count);
+                    closing |= index / 2 == count - 1;
                 }
                 else
                 {
@@ -459,6 +535,8 @@ namespace OpenCAD2D.DatabaseServices
 
                 if (
                     bulge == 0.0
+                    // AutoCAD 2021: the first arc keeps its bulge where the closing straight segment is dragged.
+                    || (closing && segment == 0 && !moved.Contains(0) && !dragged.Contains(0))
                     || !(vertices.Contains(segment) || vertices.Contains(next) || dragged.Contains(segment))
                 )
                 {

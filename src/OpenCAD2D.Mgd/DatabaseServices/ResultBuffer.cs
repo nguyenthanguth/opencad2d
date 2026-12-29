@@ -91,7 +91,7 @@ namespace OpenCAD2D.DatabaseServices
     /// as it is added: a "12" at code 70 is read back as the short 12, and code 18, which has no type, is
     /// eInvalidResultBuffer. Disposing empties it.
     /// </summary>
-    public sealed class ResultBuffer : IEnumerable, IDisposable, IFormattable
+    public sealed class ResultBuffer : DisposableWrapper, IEnumerable, IFormattable
     {
         private readonly List<TypedValue> _values = new List<TypedValue>();
 
@@ -113,6 +113,9 @@ namespace OpenCAD2D.DatabaseServices
         public void Add(TypedValue value) =>
             _values.Add(new TypedValue(value.TypeCode, Convert(value.TypeCode, value.Value)));
 
+        // A value read from a drawing, kept as it is: a null id among them, which AutoCAD 2021 reads and refuses from a tool.
+        internal void AddRead(TypedValue value) => _values.Add(value);
+
         /// <summary>Adds a <see cref="TypedValue"/> given as an object; anything else throws as AutoCAD does.</summary>
         /// <param name="value">The value.</param>
         public void Add(object value) =>
@@ -131,9 +134,6 @@ namespace OpenCAD2D.DatabaseServices
         public ResultBufferEnumerator GetEnumerator() => new ResultBufferEnumerator(_values);
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-        /// <summary>Empties the list; values can be added again.</summary>
-        public void Dispose() => _values.Clear();
 
         /// <summary>Whether two lists hold equal values in the same order.</summary>
         /// <param name="a">A list.</param>
@@ -174,6 +174,14 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The words.</returns>
         public string ToString(string format, IFormatProvider provider) =>
             "(" + string.Concat(_values.Select(v => TypedValue.Pair(v.TypeCode, v.Value, format, provider))) + ")";
+
+        /// <summary>Empties the list; values can be added again.</summary>
+        /// <param name="A_0">True when <see cref="DisposableWrapper.Dispose()"/> was called.</param>
+        protected override void Dispose(bool A_0)
+        {
+            _values.Clear();
+            base.Dispose(A_0);
+        }
 
         // The value as the type of its group code, as AutoCAD 2021 gives it back from a buffer: by the Convert class, with
         // the invariant culture ("1,5" at code 40 is 15). Measured for every code from -6 to 5023.

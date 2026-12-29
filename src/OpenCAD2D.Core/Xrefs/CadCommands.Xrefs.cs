@@ -789,6 +789,8 @@ namespace OpenCAD2D
             }
 
             var leftOut = new List<string>();
+            // Esc stops it between two references and after the last, and the edit is taken back; one bind cannot be stopped.
+            using CadProgressMeter meter = c.LongWork("Binding xrefs", "xrefs");
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -801,9 +803,11 @@ namespace OpenCAD2D
                 {
                     // The write may run more than once: what is said is that of the last run.
                     leftOut.Clear();
+                    meter.SetLimit(plan.Count);
 
                     foreach (KeyValuePair<string, DxfDatabase> step in plan)
                     {
+                        meter.ThrowIfCancelled();
                         DxfBlockTable table = s.Database.BlockTable;
 
                         // A reference two of them place is bound once.
@@ -812,11 +816,18 @@ namespace OpenCAD2D
                             s.Database.BindXref(table[step.Key], step.Value, insert);
                             leftOut.AddRange(s.Database.CopyWarnings);
                         }
+
+                        meter.MeterProgress();
                     }
                 }
             );
             c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
             told.Finish(result.Succeeded);
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             if (result.Succeeded)
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using GeometryHelper.Dxf;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Geometry;
@@ -9,8 +10,11 @@ using Xunit;
 
 namespace OpenCAD2D.Mgd.UnitTest
 {
-    /// <summary>The tests that set the hooks of the active document, run one at a time.</summary>
-    [CollectionDefinition(Name)]
+    /// <summary>
+    /// The tests that set the hooks of the active document, run one at a time, and while no other test runs: the tests of
+    /// the choosing set the same hooks from a collection of their own.
+    /// </summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class DrawingCollection
     {
         public const string Name = "Mgd drawings";
@@ -110,10 +114,24 @@ namespace OpenCAD2D.Mgd.UnitTest
         protected List<string> Entities() =>
             Document.Database.ModelSpace.Where(e => !e.IsErased).Select(e => e.DxfName).ToList();
 
-        // Runs code as a command of the drawing does.
+        // Runs code as a command of the drawing does. The command keeps what is thrown to itself, so a failed assertion is
+        // thrown again here; without this such a test cannot fail.
         protected void Command(Action code)
         {
-            Session.Start(new CadCommand("TOOL", _ => Run(code)));
+            ExceptionDispatchInfo thrown = null;
+            Session.Start(new CadCommand("TOOL", _ => Run(() =>
+                    {
+                        try
+                        {
+                            code();
+                        }
+                        catch (Exception e)
+                        {
+                            thrown = ExceptionDispatchInfo.Capture(e);
+                            throw;
+                        }
+                    })));
+            thrown?.Throw();
         }
 
         private static IEnumerable<CadPrompt> Run(Action code)

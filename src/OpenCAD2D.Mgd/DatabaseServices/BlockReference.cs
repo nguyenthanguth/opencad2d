@@ -179,6 +179,14 @@ namespace OpenCAD2D.DatabaseServices
 
             RequireWrite();
             var owner = (DxfBlockTableRecord)Insert.Owner;
+
+            // An array of blocks is not exploded, but gives its first cell here, as in AutoCAD 2021.
+            if (Insert is DxfMInsertBlock array)
+            {
+                Home.ExplodeFirstCell(owner, array);
+                return;
+            }
+
             IReadOnlyList<DxfEntity> pieces = null;
             Refusals.Run(() => pieces = Insert.Explode());
             Home.OnOwner(() =>
@@ -328,7 +336,8 @@ namespace OpenCAD2D.DatabaseServices
                             a.IsMirroredInX,
                             a.IsMirroredInY,
                             a.Position,
-                            Second: a.IsDefaultAlignment ? (GeoPoint3?)null : a.AlignmentPoint
+                            Second: a.IsDefaultAlignment ? (GeoPoint3?)null : a.AlignmentPoint,
+                            Lines: a.IsMTextAttribute ? a.MTextAttribute : null
                         )
                     )
                     .ToList();
@@ -336,6 +345,11 @@ namespace OpenCAD2D.DatabaseServices
 
                 foreach (var was in held)
                 {
+                    if (was.Lines != null)
+                    {
+                        was.Attribute.MTextAttribute = was.Lines;
+                    }
+
                     was.Attribute.Height = was.Height;
                     was.Attribute.WidthFactor = was.WidthFactor;
                     was.Attribute.SetPlacement(
@@ -391,6 +405,7 @@ namespace OpenCAD2D.DatabaseServices
                 Refusals.Run(() => insert.AttributeCollection.AppendAttribute(made));
                 Home.Adopt(attribute, made);
                 Home.Place(made);
+                attribute.TakeField();
             });
         }
 

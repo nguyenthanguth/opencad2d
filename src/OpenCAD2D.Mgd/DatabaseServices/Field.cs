@@ -127,22 +127,16 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Works the field out again, with the words of the text that holds it where one does.</summary>
         /// <param name="evaluationOptions">What it is worked out for, a <see cref="FieldEvaluationContext"/>.</param>
         /// <param name="database">The drawing.</param>
-        /// <exception cref="Runtime.Exception">eNotImplementedYet in a drawing opened in the background.</exception>
+        /// <exception cref="Runtime.Exception">eNoDatabase where there is no drawing to work it out in.</exception>
         public void Evaluate(int evaluationOptions, Database database)
         {
             Database drawing = Home ?? database ?? HostApplicationServices.WorkingDatabase;
 
-            if (drawing?.Document is not CadDocument document)
-            {
-                throw new Exception(
-                    ErrorStatus.NotImplementedYet,
-                    "A field is worked out in the drawing of a document."
-                );
-            }
+            CadDocument document = drawing?.Scratch ?? throw new Exception(ErrorStatus.NoDatabase);
 
             if (Holder() is DxfEntity holder)
             {
-                Home.UpdateFields(new[] { holder }, evaluationOptions);
+                Home.UpdateFields(document, new[] { holder }, evaluationOptions);
             }
             else
             {
