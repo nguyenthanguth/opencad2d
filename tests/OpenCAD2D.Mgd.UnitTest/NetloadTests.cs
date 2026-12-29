@@ -209,5 +209,131 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Contains("built against AutoCAD's libraries (acmgd)", result.Message);
             Assert.Contains("OpenCAD2D.Converter", result.Message);
         }
+
+        [Fact]
+        public void AssemblyLoadFrom_FromALispFunctionAndTwice_RegistersOnce()
+        {
+            string second = _tools.Dll("M19FromLisp", Second);
+            string first = _tools.Dll(
+                "M19LispHost",
+                Head
+                    + "public class F { [LispFunction(\"m19hostload\")] public object Fun(ResultBuffer a) { "
+                    + "System.Reflection.Assembly.LoadFrom(@\""
+                    + second
+                    + "\"); System.Reflection.Assembly.LoadFrom(@\""
+                    + second
+                    + "\"); return 1; } }"
+            );
+            using CadPluginManager manager = _tools.Manager();
+            CadCommandSession session = BuiltTool.Session(manager);
+            manager.Load(first);
+
+            // The function of the loaded library is there within the same expression.
+            Assert.Contains("7", Tool.Type(session, "(progn (m19hostload) (m19bfun))"));
+            Assert.Single(manager.Plugins, p => p.Name == "M19FromLisp");
+            Tool.AssertEnded(session);
+        }
+
+        [Fact]
+        public void AssemblyLoadFrom_FromInitialize_RegistersToo()
+        {
+            string second = _tools.Dll("M19FromInit", Second);
+            string first = _tools.Dll(
+                "M19InitHost",
+                Head
+                    + "[assembly: ExtensionApplication(typeof(App))]\n"
+                    + "public class App : IExtensionApplication { public void Initialize() => "
+                    + "System.Reflection.Assembly.LoadFrom(@\""
+                    + second
+                    + "\"); public void Terminate() { } }"
+            );
+            using CadPluginManager manager = _tools.Manager();
+            CadCommandSession session = BuiltTool.Session(manager);
+
+            manager.Load(first);
+
+            Assert.Contains("said B", Tool.Type(session, "M19B"));
+            Assert.Equal(2, manager.Plugins.Count(p => p.IsLoaded));
+        }
+
+        [Fact]
+        public void ALibraryUnderRuntimesThatRunsForAFolderPlugin_StandsBehindTheSameGate()
+        {
+            // TRUSTEDPATHS names the folder alone: what lies below it is not trusted.
+            string stub = _tools.Dll(
+                "M19Gate",
+                "public static class Dep { public static string V() => \"stub\"; }",
+                "gate"
+            );
+            string real = _tools.Dll(
+                "M19Gate",
+                "public static class Dep { public static string V() => \"windows\"; }",
+                "gatereal"
+            );
+            string tool = _tools.Dll("M19UseGate", Says("M19GATE", "Dep.V()"), "gate", stub);
+            string below = _tools.At("out", "gate", "runtimes", "win", "lib", "net8.0", "M19Gate.dll");
+            File.Copy(real, below);
+            using CadPluginManager manager = _tools.Manager();
+            manager.LoadSecurity = new CadLoadSecurity { SecureLoad = 2, TrustedPaths = Path.GetDirectoryName(tool) };
+
+            CadPluginResult result = manager.Load(Path.GetDirectoryName(tool));
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("SECURELOAD 2", result.Message);
+            manager.LoadSecurity.TrustedPaths = Path.GetDirectoryName(tool) + "\\...";
+            Assert.True(manager.Load(Path.GetDirectoryName(tool)).Succeeded);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference LoadRunUnload(CadPluginManager manager, CadCommandSession session, string dll)
+        {
+            var assembly = new WeakReference(manager.Load(dll).Plugin.Assemblies[0]);
+            Assert.Contains("said B", Tool.Type(session, "M19B"));
+            Assert.Contains("7", Tool.Type(session, "(m19bfun)"));
+            Assert.True(manager.Unload(Path.GetFileNameWithoutExtension(dll)).Succeeded);
+            return assembly;
+        }
+
+        [Fact]
+        public void AToolUnloaded_GivesItsMemoryBack_AndLoadsAgain()
+        {
+            string dll = _tools.Dll("M19Weak", Second);
+            using CadPluginManager manager = _tools.Manager();
+            CadCommandSession session = BuiltTool.Session(manager);
+
+            WeakReference assembly = LoadRunUnload(manager, session, dll);
+
+            for (int i = 0; assembly.IsAlive && i < 20; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.False(assembly.IsAlive);
+            Assert.True(manager.Load(dll).Succeeded);
+            Assert.Contains("said B", Tool.Type(session, "M19B"));
+        }
+
+        [Fact]
+        public void WhatAssemblyLoadFromLoaded_IsSaidToStayWhenUnloaded()
+        {
+            string second = _tools.Dll("M19Stays", Second);
+            string first = _tools.Dll(
+                "M19StaysHost",
+                Says("M19A", "System.Reflection.Assembly.LoadFrom(@\"" + second + "\").GetName().Name")
+            );
+            using CadPluginManager manager = _tools.Manager();
+            CadCommandSession session = BuiltTool.Session(manager);
+            manager.Load(first);
+            Tool.Type(session, "M19A");
+
+            CadPluginResult result = manager.Unload("M19Stays");
+
+            // .NET frees no assembly a tool loaded itself: the line says so, and PLUGINRELOAD reads it anew.
+            Assert.Contains("stays loaded", result.Message);
+            CadPluginResult again = manager.Reload("M19Stays");
+            Assert.True(again.Succeeded, again.Message);
+            Assert.Contains("said B", Tool.Type(session, "M19B"));
+        }
     }
 }

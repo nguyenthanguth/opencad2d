@@ -94,6 +94,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether it is a Python file.</summary>
         public bool IsPython => Kind == "Python";
 
+        /// <summary>Gets whether the box of On can be changed: not on a part of a bundle that is left out (Kind <c>Bundle</c>).</summary>
+        public bool CanChangeOn => Kind != "Bundle";
+
+        /// <summary>The name of the bundle the row is a part of, and its state in words; null for a row of no bundle.</summary>
+        internal string BundleName { get; set; }
+
+        internal string BundleState { get; set; }
+
+        internal string BundleDetail { get; set; }
+
         /// <summary>Gets the file's name for an AutoLISP file, the plugin's name for a plugin.</summary>
         public string Name { get; }
 
@@ -152,6 +162,7 @@ namespace OpenCAD2D.Wpf
             Badge == AppLoadBadge.NeedsPackages ? "needs packages"
             : Badge == AppLoadBadge.Installing ? "installing…"
             : Badge == AppLoadBadge.InstallFailed ? "install failed"
+            : Badge == AppLoadBadge.Bundle ? BundleName + ": " + BundleState
             : string.Empty;
 
         /// <summary>
@@ -167,10 +178,14 @@ namespace OpenCAD2D.Wpf
                 )
             : Badge == AppLoadBadge.Installing ? "pip is installing its packages; the window stays free"
             : Badge == AppLoadBadge.InstallFailed ? "The install failed; the line below says why"
+            : Badge == AppLoadBadge.Bundle ? BundleDetail
             : string.Empty;
 
         /// <summary>Gets the tooltip of the On box, which says what a click does to this row: unload it where it is on, load it where it is off.</summary>
-        public string OnToolTip => _isOn ? "Loaded: untick to unload it" : "Not loaded: tick to load it again";
+        public string OnToolTip =>
+            !CanChangeOn ? "OpenCAD2D does not load it"
+            : _isOn ? "Loaded: untick to unload it"
+            : "Not loaded: tick to load it again";
 
         internal void ShowAtStart(bool value)
         {
@@ -227,6 +242,7 @@ namespace OpenCAD2D.Wpf
         private const string PythonKind = "Python";
         private const string PluginKind = "Plugin";
         private const string SourceKind = "C# source";
+        private const string BundleKind = "Bundle";
         private const string DidNotCompile = " did not compile: ";
         private const string NotInstalled = " was not installed: ";
 
@@ -301,7 +317,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the chip of the AutoLISP files, with their number: <c>Lisp 3</c>.</summary>
         public string LispChipText =>
-            "Lisp " + _all.Count(r => !r.IsPlugin && !r.IsPython).ToString(CultureInfo.InvariantCulture);
+            "Lisp " + _all.Count(r => r.Kind == LispKind).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Gets the chip of the Python files, with their number: <c>Python 2</c>.</summary>
         public string PythonChipText => "Python " + _all.Count(r => r.IsPython).ToString(CultureInfo.InvariantCulture);
@@ -577,7 +593,7 @@ namespace OpenCAD2D.Wpf
                         managed != null ? _model.ReloadPlugin(managed.Name) : _model.LoadPlugin(row.File)
                     );
                 }
-                else
+                else if (row.CanChangeOn)
                 {
                     LoadScript(row.File);
                 }
@@ -602,7 +618,7 @@ namespace OpenCAD2D.Wpf
                     UnloadRow(row);
                 }
 
-                if (!row.IsPlugin)
+                if (!row.IsPlugin && row.CanChangeOn)
                 {
                     _off.Add(Normal(row.File));
                 }
@@ -681,7 +697,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Unticking On is Unload of the row, ticking it loads the file again.</summary>
         internal void SetOn(AppLoadRow row, bool on)
         {
-            if (row.IsOn == on)
+            if (row.IsOn == on || !row.CanChangeOn)
             {
                 return;
             }
@@ -1018,6 +1034,11 @@ namespace OpenCAD2D.Wpf
                 remembered[Normal(pair.Key)] = pair.Value;
             }
 
+            var bundled = new HashSet<string>(
+                _model.Plugins?.BundleLisps.Select(Normal) ?? Enumerable.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase
+            );
+
             foreach (
                 string file in loaded
                     .Concat(failed)
@@ -1028,7 +1049,7 @@ namespace OpenCAD2D.Wpf
                     .Distinct(StringComparer.OrdinalIgnoreCase)
             )
             {
-                bool fixedOn = lisps.Any(folder => IsUnder(file, folder));
+                bool fixedOn = bundled.Contains(file) || lisps.Any(folder => IsUnder(file, folder));
 
                 // A file not loaded shows the commands it last defined.
                 string commands =
@@ -1140,6 +1161,8 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
+            AddBundles(rows);
+
             foreach (AppLoadRow row in rows)
             {
                 row.HasSettings = SettingsOf(row).Count > 0;
@@ -1153,6 +1176,78 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(PluginChipText));
             Raise(nameof(SourceChipText));
             ApplyFilter();
+        }
+
+        // Each part of each .bundle read at start has its row, the one it has already or one made here, named with the bundle
+        // and its state in words; what is left out has a row of Kind Bundle that cannot be ticked.
+        private void AddBundles(List<AppLoadRow> rows)
+        {
+            foreach (CadBundle bundle in _model.Plugins?.Bundles ?? new List<CadBundle>())
+            {
+                foreach (CadBundlePart part in bundle.Parts)
+                {
+                    AppLoadRow row = rows.FirstOrDefault(r => SameFile(r.File, part.Path));
+                    bool waiting = _model.Plugins.IsWaiting(part.Path);
+
+                    if (row == null)
+                    {
+                        string name = part.IsLisp
+                            ? Path.GetFileName(part.Path)
+                            : Path.GetFileNameWithoutExtension(part.Path);
+                        row = new AppLoadRow(
+                            this,
+                            part.IsLisp ? LispKind : PluginKind,
+                            name,
+                            string.Join(", ", part.Commands),
+                            part.Path,
+                            false,
+                            true,
+                            true,
+                            part.IsLisp ? null : name
+                        );
+                        rows.Add(row);
+                    }
+
+                    if (row.Badge != AppLoadBadge.None)
+                    {
+                        continue;
+                    }
+
+                    row.Badge = AppLoadBadge.Bundle;
+                    row.BundleName = bundle.Name;
+                    row.BundleState =
+                        row.IsOn ? "loaded"
+                        : waiting ? "loads with its command"
+                        : "not loaded";
+                    row.BundleDetail =
+                        "A part of "
+                        + bundle.Folder
+                        + (waiting ? ": " + string.Join(", ", part.Commands) : string.Empty);
+                }
+
+                foreach (KeyValuePair<string, string> left in bundle.LeftOut)
+                {
+                    rows.Add(
+                        new AppLoadRow(
+                            this,
+                            BundleKind,
+                            left.Key,
+                            string.Empty,
+                            bundle.Folder,
+                            false,
+                            false,
+                            true,
+                            null
+                        )
+                        {
+                            Badge = AppLoadBadge.Bundle,
+                            BundleName = bundle.Name,
+                            BundleState = "left out",
+                            BundleDetail = left.Key + " is left out: " + left.Value,
+                        }
+                    );
+                }
+            }
         }
 
         /// <summary>The badge of a plugin that is not loaded: what its last load said of its packages, none where it said nothing.</summary>
@@ -1175,7 +1270,10 @@ namespace OpenCAD2D.Wpf
             ChooseRows(_rows.Where(r => keep.Contains(KeyOf(r))));
         }
 
-        private static string KeyOf(AppLoadRow row) => row.IsPlugin ? "P|" + row.PluginName : "L|" + Normal(row.File);
+        private static string KeyOf(AppLoadRow row) =>
+            row.IsPlugin ? "P|" + row.PluginName
+            : row.CanChangeOn ? "L|" + Normal(row.File)
+            : "B|" + row.File + "|" + row.Name;
 
         private static int Compare(AppLoadRow a, AppLoadRow b)
         {

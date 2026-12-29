@@ -160,7 +160,7 @@ namespace OpenCAD2D
 
             if (command == null && Registry.FindByName(named) == null)
             {
-                CadCommand byAlias = Registry.Find(named);
+                CadCommand byAlias = Demanded(Registry.Find(named));
                 command = byAlias != null && (forceBuiltIn || !Hides(byAlias)) ? byAlias : null;
             }
 

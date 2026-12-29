@@ -149,6 +149,12 @@ namespace OpenCAD2D.Plugins
         // bundle's files stand behind the same trusted folders and SECURELOAD as any other.
         internal List<string> BundleFolders { get; } = new List<string>();
 
+        // The bundles read at start, which Load/Unload Applications lists.
+        internal List<CadBundle> Bundles { get; } = new List<CadBundle>();
+
+        // Whether a part of a bundle waits for the first of its commands.
+        internal bool IsWaiting(string path) => _waiting.Exists(w => SamePath(w.Key.Path, path));
+
         // The AutoLISP files of the bundles, which every drawing opened loads.
         internal IReadOnlyList<string> BundleLisps => _bundleLisps.ToArray();
 
@@ -396,6 +402,7 @@ namespace OpenCAD2D.Plugins
             }
 
             bool trusted = IsTrusted(path);
+            _plugins.RemoveAll(p => !p.IsLoaded && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
             _plugins.Add(
                 new CadLoadedPlugin(name, path, null, IsInThePluginFolder(path), trusted, false)
                 {
@@ -403,6 +410,7 @@ namespace OpenCAD2D.Plugins
                     Assemblies = new[] { assembly },
                     ShadowFolder = Path.Combine(ShadowFolder, "adopted"),
                     LoadSequence = ++_loads,
+                    Adopted = assembly,
                 }
             );
             _plugins.Sort(Compare);
@@ -470,8 +478,9 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
+            bool freed = CanUnload && plugin.Adopted == null;
             UnloadQuietly(plugin);
-            string message = CanUnload
+            string message = freed
                 ? "Unloaded " + plugin.Name + "."
                 : "Switched "
                     + plugin.Name
@@ -747,6 +756,8 @@ namespace OpenCAD2D.Plugins
                 return;
             }
 
+            Bundles.Add(bundle);
+
             foreach (CadBundlePart part in bundle.Parts)
             {
                 if (part.IsLisp)
@@ -768,7 +779,7 @@ namespace OpenCAD2D.Plugins
 
             if (bundle.LeftOut.Count > 0)
             {
-                string message = "Bundle " + bundle.Name + ", left out: " + string.Join(", ", bundle.LeftOut) + ".";
+                string message = "Bundle " + bundle.Name + ", left out: " + bundle.LeftOutLine + ".";
                 Record(CadPluginAction.Load, bundle.Name, folder, IsTrusted(folder), true, message);
                 results.Add(new CadPluginResult(true, message, null, null));
             }
@@ -820,7 +831,8 @@ namespace OpenCAD2D.Plugins
         }
 
         // A command of a bundle part not loaded yet is started: the part is loaded, its commands taking the stubs' place. Where
-        // it is refused the reason is written and the stubs stay, so that the next start tries again.
+        // it is refused the reason is written and the stubs stay, so that the next start tries again. A name another part
+        // that waits lists too is that part's from here on, where the one loaded has no command of it.
         private void Demanded(CadBundlePart part, CadCommandSession session)
         {
             int at = _waiting.FindIndex(w => ReferenceEquals(w.Key, part));
@@ -846,6 +858,14 @@ namespace OpenCAD2D.Plugins
             {
                 session.Write(result.Message);
                 Wait(part);
+            }
+
+            foreach (CadCommandRegistry registry in _registries)
+            {
+                foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting)
+                {
+                    AddStubs(registry, waiting.Value);
+                }
             }
         }
 
@@ -898,6 +918,20 @@ namespace OpenCAD2D.Plugins
                 )
             {
                 return Refuse(action, path, path, false, "\"" + path + "\" is not a path: " + exception.Message);
+            }
+
+            Assembly adopted = _plugins.Find(p => !p.IsLoaded && p.Adopted != null && SamePath(p.Path, full))?.Adopted;
+
+            if (adopted != null)
+            {
+                Adopt(adopted);
+                CadLoadedPlugin again = _plugins.Find(p => p.IsLoaded && SamePath(p.Path, full));
+
+                if (again != null)
+                {
+                    string said = "Loaded " + again.Name + " as a tool loaded it: a new build is read after a restart.";
+                    return new CadPluginResult(true, said, again, null);
+                }
             }
 
             string extension = Path.GetExtension(full);
@@ -977,6 +1011,13 @@ namespace OpenCAD2D.Plugins
 
             List<string> sources = null;
             List<string> code = LoadSecurity == null ? null : CodeFilesOf(full, isFolder, projects, out sources);
+
+            // A library of a plugin's folder may run another file, below the folder: that one is asked about as well.
+            if (code != null && isFolder && projects.Count == 0)
+            {
+                code.AddRange(code.Select(_loader.RunsInstead).Where(f => f != null).ToList());
+            }
+
             bool trusted =
                 IsTrusted(full) || (code != null && code.Count > 0 && code.TrueForAll(LoadSecurity.IsTrusted));
             CadPluginManifest manifest = null;
@@ -1154,6 +1195,20 @@ namespace OpenCAD2D.Plugins
                         + name
                         + " loaded first in this session runs: .NET Framework takes a new build when the presenter restarts."
                 );
+            }
+
+            // A part of a bundle loaded some other way, as by NETLOAD, waits no more: its commands take their names.
+            foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting.ToArray())
+            {
+                if (SamePath(waiting.Key.Path, full))
+                {
+                    _waiting.Remove(waiting);
+
+                    foreach (CadCommandRegistry registry in _registries)
+                    {
+                        RemoveStubs(registry, waiting.Value);
+                    }
+                }
             }
 
             foreach (CadCommandRegistry registry in _registries)

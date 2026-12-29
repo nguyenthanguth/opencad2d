@@ -8,7 +8,7 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 gives for Windows and AutoCAD R24.0 load at start from an `ApplicationPlugins` folder beside the app, in
 `%ProgramData%\OpenCAD2D` or in `%AppData%\OpenCAD2D`, a `LoadOnCommandInvocation` part at the first start of its command.
 CUIX, ARX and compiled LISP parts are named as left out. The trusted folders and SECURELOAD hold for them as for any
-plugin.
+plugin, and Load/Unload Applications names each part's bundle and state.
 
 **NEW.** A tool of OpenCAD2D.Mgd loaded as AutoCAD loads it: `Assembly.LoadFrom` and `Runtime.ExtensionLoader` give its
 commands and LISP functions at once, and a C# source plugin whose `.csproj` names `OpenCAD2D.Mgd`, as the converter's

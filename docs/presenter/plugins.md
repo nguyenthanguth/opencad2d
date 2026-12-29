@@ -223,9 +223,14 @@ the plugin, which in a NuGet package built for several systems is a stub. The `.
 exception names the source file and line, and the file you built is not held.
 
 A plugin that calls `Assembly.LoadFrom` on a tool built over OpenCAD2D.Mgd has that tool's commands and LISP functions when
-the call returns, as in AutoCAD 2021; `OpenCAD2D.Runtime.ExtensionLoader.Load(path)` loads as `NETLOAD` does, behind the
-trusted folders. A tool still built against AutoCAD's libraries is refused, and told to use
-[the converter](converter.md).
+the call returns, as in AutoCAD 2021. That is the plugin's own code loading a file, so SECURELOAD and the trusted folders
+are not asked: trust a plugin only as far as you trust what it loads. .NET frees nothing loaded this way: `PLUGINUNLOAD`
+takes its commands away, and `PLUGINRELOAD` gives back the same build until the app restarts. A call on a thread of the
+plugin's own registers nothing. `OpenCAD2D.Runtime.ExtensionLoader.Load(path)` loads as `NETLOAD` does, behind the trusted
+folders. A tool still built against AutoCAD's libraries is refused, and told to use [the converter](converter.md).
+
+For the folder of a plugin, a library under `runtimes` that runs in the place of one beside the plugin is asked about too,
+so TRUSTEDPATHS needs `D:\Tools\Stairs\...`, not `D:\Tools\Stairs`, to load it without a question.
 
 A command run by a program (Remote, the MCP server, the Python package) takes its answers from what is sent with it
 (`SendCommand("STAIRS\n3000\n")`); one that waits for more returns at the timeout with its prompt, and a tool's dialog is
@@ -255,6 +260,12 @@ user) and `%AppData%\OpenCAD2D\ApplicationPlugins`. AutoCAD's own folders are no
   the commands it lists. Those names are known from the start, and a name the app has already is left to the app.
 - A `.lsp` loads into every drawing opened, after the `Lisps` folder.
 - CUIX menus, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
+- A bundle is trusted no more than any other folder: only one beside `OpenCAD2D.exe` loads without SECURELOAD's question.
+  Where the answer is no, a command that waits writes why, runs nothing and asks again the next time.
+- A `ModuleName` that leads out of the bundle's folder is not looked for. A `PackageContents.xml` with a DTD, or larger
+  than 4 MB, is not read.
+- [Load/Unload Applications](lisp.md#appload) names each part's bundle and state: `Stairs: loaded`,
+  `Stairs: loads with its command`, `Stairs: not loaded` or `Stairs: left out`.
 - The trusted folders and SECURELOAD hold as for any plugin: unlike AutoCAD, which trusts its own `ApplicationPlugins`
   folders, only the one beside the app is trusted without a question, unless `TRUSTEDPATHS` lists the others.
 

@@ -401,33 +401,48 @@ namespace OpenCAD2D.Wpf.Plugins
             .Concat(new[] { "netcoreapp3.1", "netstandard2.1", "netstandard2.0" })
             .ToArray();
 
+        internal override string RunsInstead(string file)
+        {
+            string folder = Path.GetDirectoryName(file);
+            string below = ForWindows(folder, Path.GetFileNameWithoutExtension(file));
+            return below == null ? null : Path.Combine(folder, below);
+        }
+
         /// <summary>A library for Windows under <c>runtimes\win*\lib</c>, of the nearest target this app runs; null where there is none.</summary>
         private static string LocateForWindows(string folder, string probeFolder, string name)
         {
             foreach (string root in new[] { folder, probeFolder })
             {
-                if (root == null)
+                string below = root == null ? null : ForWindows(root, name);
+
+                if (below != null)
+                {
+                    return InCopies(folder, root, below);
+                }
+            }
+
+            return null;
+        }
+
+        // The path below a folder of the build for Windows of a library; null where there is none.
+        private static string ForWindows(string root, string name)
+        {
+            foreach (string runtime in Runtimes)
+            {
+                string lib = Path.Combine(root, "runtimes", runtime, "lib");
+
+                if (!Directory.Exists(lib))
                 {
                     continue;
                 }
 
-                foreach (string runtime in Runtimes)
+                foreach (string target in Targets)
                 {
-                    string lib = Path.Combine(root, "runtimes", runtime, "lib");
+                    string below = Path.Combine("runtimes", runtime, "lib", target, name + ".dll");
 
-                    if (!Directory.Exists(lib))
+                    if (File.Exists(Path.Combine(root, below)))
                     {
-                        continue;
-                    }
-
-                    foreach (string target in Targets)
-                    {
-                        string below = Path.Combine("runtimes", runtime, "lib", target, name + ".dll");
-
-                        if (File.Exists(Path.Combine(root, below)))
-                        {
-                            return InCopies(folder, root, below);
-                        }
+                        return below;
                     }
                 }
             }

@@ -55,6 +55,10 @@ namespace OpenCAD2D.Plugins
         /// packages has nothing to do with it.
         /// </summary>
         internal CadDownloadMode Download { get; set; }
+
+        // The file of a plugin's folder that runs in the place of one of its .dll files, which the trusted folders are asked
+        // about too; null where the file itself runs.
+        internal virtual string RunsInstead(string file) => null;
     }
 
     /// <summary>What a compile does where the packages of a plugin are not on this computer yet.</summary>

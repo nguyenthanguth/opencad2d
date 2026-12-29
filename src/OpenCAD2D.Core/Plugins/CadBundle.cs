@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace OpenCAD2D.Plugins
@@ -16,6 +17,15 @@ namespace OpenCAD2D.Plugins
 
         private const string FileName = "PackageContents.xml";
 
+        // A real one is a few KB; 4 MB is some 30,000 components, and a larger file would hold the start.
+        private const int MostBytes = 4 * 1024 * 1024;
+
+        // A line of the command history names no more of them than this.
+        private const int MostNamed = 20;
+
+        // What the file has named already, so that a part is loaded, or asked about, once.
+        private readonly HashSet<string> _named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         private CadBundle() { }
 
         /// <summary>Gets the name the file gives, else the folder's without <c>.bundle</c>.</summary>
@@ -27,8 +37,17 @@ namespace OpenCAD2D.Plugins
         /// <summary>Gets the parts to load, in the order the file gives them.</summary>
         internal List<CadBundlePart> Parts { get; } = new List<CadBundlePart>();
 
-        /// <summary>Gets what is left out, a line each.</summary>
-        internal List<string> LeftOut { get; } = new List<string>();
+        /// <summary>Gets what is left out, each module with why.</summary>
+        internal List<KeyValuePair<string, string>> LeftOut { get; } = new List<KeyValuePair<string, string>>();
+
+        /// <summary><see cref="LeftOut"/> in one line, the first 20 named and the rest counted.</summary>
+        internal string LeftOutLine =>
+            string.Join(", ", LeftOut.Take(MostNamed).Select(l => l.Key + " (" + l.Value + ")"))
+            + (
+                LeftOut.Count > MostNamed
+                    ? " and " + (LeftOut.Count - MostNamed).ToString(CultureInfo.InvariantCulture) + " more"
+                    : string.Empty
+            );
 
         /// <summary>The bundles directly in a folder, in name order; none where it is not there or cannot be read.</summary>
         internal static List<string> In(string folder)
@@ -57,10 +76,10 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>Reads a bundle's PackageContents.xml.</summary>
-        /// <exception cref="System.Xml.XmlException">Thrown where it is not XML.</exception>
+        /// <exception cref="XmlException">Thrown where it is not XML, has a DTD, or is larger than 4 MB.</exception>
         internal static CadBundle Read(string folder)
         {
-            XElement root = XDocument.Load(Path.Combine(folder, FileName)).Root;
+            XElement root = Parse(Path.Combine(folder, FileName));
             var bundle = new CadBundle
             {
                 Folder = folder,
@@ -87,10 +106,32 @@ namespace OpenCAD2D.Plugins
 
             if (any && !matched)
             {
-                bundle.LeftOut.Add("nothing in it is for this program, AutoCAD R24.0 on Windows");
+                bundle.LeftOut.Add(
+                    new KeyValuePair<string, string>("every part", "none is for AutoCAD R24.0 on Windows")
+                );
             }
 
             return bundle;
+        }
+
+        // Opened as a file, since a path given to XDocument is read as a URI, in which a folder "A %41" is "A A"; a DTD is
+        // refused, which has the entities that reach other files or grow without end.
+        private static XElement Parse(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                if (stream.Length > MostBytes)
+                {
+                    throw new XmlException(FileName + " is larger than 4 MB.");
+                }
+
+                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+
+                using (XmlReader reader = XmlReader.Create(stream, settings))
+                {
+                    return XDocument.Load(reader).Root;
+                }
+            }
         }
 
         private static string Of(XElement element, string attribute)
@@ -137,7 +178,7 @@ namespace OpenCAD2D.Plugins
         {
             string module = Of(entry, "ModuleName");
 
-            if (module == null)
+            if (module == null || !_named.Add(module))
             {
                 return;
             }
@@ -146,7 +187,7 @@ namespace OpenCAD2D.Plugins
 
             if (!CadPluginManager.IsIn(path, Folder) || !File.Exists(path))
             {
-                LeftOut.Add(module + " (there is no such file in the bundle)");
+                LeftOut.Add(new KeyValuePair<string, string>(module, "there is no such file in the bundle"));
                 return;
             }
 
@@ -162,7 +203,7 @@ namespace OpenCAD2D.Plugins
                         ? "a native module of AutoCAD does not run"
                     : extension == ".fas" || extension == ".vlx" ? "compiled AutoLISP does not run"
                     : "not a file OpenCAD2D loads";
-                LeftOut.Add(module + " (" + why + ")");
+                LeftOut.Add(new KeyValuePair<string, string>(module, why));
                 return;
             }
 
@@ -178,7 +219,12 @@ namespace OpenCAD2D.Plugins
                 && commands.Count > 0
                 && Says(entry, "LoadOnCommandInvocation")
                 && !Says(entry, "LoadOnAutoCADStartup");
-            Parts.Add(new CadBundlePart(path, lisp, onDemand, commands));
+
+            // The same file written another way.
+            if (!Parts.Exists(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                Parts.Add(new CadBundlePart(path, lisp, onDemand, commands));
+            }
         }
     }
 

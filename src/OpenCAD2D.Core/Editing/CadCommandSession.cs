@@ -779,14 +779,7 @@ namespace OpenCAD2D
         // taken the app's command, a tool's of the name runs, as in AutoCAD 2021.
         private CadCommand CommandNamed(string name, bool forceBuiltIn)
         {
-            CadCommand command = Registry.FindByName(name);
-
-            // A bundle's command loads its .dll at its first start, as AutoCAD's LoadOnCommandInvocation.
-            if (command?.Demand != null)
-            {
-                command.Demand(this);
-                command = Registry.FindByName(name);
-            }
+            CadCommand command = Demanded(Registry.FindByName(name));
 
             if (command == null)
             {
@@ -804,6 +797,20 @@ namespace OpenCAD2D
 
             CadCommand tool = command.IsTool ? null : Registry.FindTool(command.Name);
             return tool == null || tool.StartsUndefined ? null : tool;
+        }
+
+        // A bundle's command loads its .dll at its first start, as AutoCAD's LoadOnCommandInvocation; null where that was
+        // refused, the reason written, so that nothing runs and it is not the command Enter repeats.
+        private CadCommand Demanded(CadCommand command)
+        {
+            if (command?.Demand == null)
+            {
+                return command;
+            }
+
+            command.Demand(this);
+            CadCommand real = Registry.FindByName(command.Name);
+            return real?.Demand == null ? real : null;
         }
 
         // What "Unknown command" names: after GROUP. the name alone, where tools have groups.
@@ -881,9 +888,9 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (command == null)
+            if (command == null && Registry.FindByName(name) == null)
             {
-                CadCommand byAlias = Registry.Find(name);
+                CadCommand byAlias = Demanded(Registry.Find(name));
 
                 if (byAlias != null && (forceBuiltIn || !Hides(byAlias)))
                 {

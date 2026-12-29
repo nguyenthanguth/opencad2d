@@ -17,6 +17,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary><c>installing…</c> (blue): pip is installing a Python tool's packages, off the window's thread; the row clears or turns to <see cref="InstallFailed"/> when it ends.</summary>
         Installing,
+
+        /// <summary>The bundle the row is a part of, and its state in words: <c>Stairs: loads with its command</c>.</summary>
+        Bundle,
     }
 
     /// <summary>
