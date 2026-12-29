@@ -26,7 +26,7 @@ namespace OpenCAD2D.Runtime
         public bool AutoDelete { get; private set; }
 
         /// <summary>Gets whether <see cref="Dispose()"/> was called.</summary>
-        public bool IsDisposed { get; private set; }
+        public bool IsDisposed { get; internal set; }
 
         /// <summary>Gets whether two are both null, or one object.</summary>
         /// <param name="a">One.</param>

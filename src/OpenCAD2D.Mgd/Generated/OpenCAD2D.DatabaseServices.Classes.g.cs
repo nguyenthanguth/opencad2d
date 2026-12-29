@@ -59,7 +59,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbCurve")
             ),
             [typeof(DxfDBDictionary)] = new ObjectClass(
-                null,
+                (database, handle) => new DBDictionary(database, handle),
                 RXClasses.Named("AcDbDictionary")
             ),
             [typeof(DxfDBObject)] = new ObjectClass(
@@ -367,7 +367,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbXline")
             ),
             [typeof(DxfXrecord)] = new ObjectClass(
-                null,
+                (database, handle) => new Xrecord(database, handle),
                 RXClasses.Named("AcDbXrecord")
             ),
         };

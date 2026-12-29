@@ -84,6 +84,7 @@ namespace OpenCAD2D.DatabaseServices
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
             wrapper.IsNewObject = false;
+            wrapper.Closed();
 
             if (_held.TryGetValue(wrapper.Number, out DBObject held) && ReferenceEquals(held, wrapper))
             {
@@ -115,6 +116,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             wrapper.IsReadEnabled = true;
             wrapper.IsWriteEnabled = true;
+            wrapper.Appended();
 
             if (_stack.Count > 0)
             {
@@ -215,6 +217,51 @@ namespace OpenCAD2D.DatabaseServices
             return wrapper;
         }
 
+        // An object of no drawing takes the id of one ObjectId.Open opened, and its open with it.
+        internal void HandOver(DBObject old, DBObject made, ulong handle)
+        {
+            made.Bind(_database, handle);
+            made.IsReadEnabled = true;
+            made.IsWriteEnabled = true;
+            made.IsNewObject = false;
+            made.OpenedByItself = old.OpenedByItself;
+            made.Level = old.Level;
+            old.OpenedByItself = false;
+            old.Level = null;
+            int at = _byThemselves.IndexOf(old);
+
+            if (at >= 0)
+            {
+                _byThemselves[at] = made;
+            }
+        }
+
+        // The wrappers of two ids that changed places take each other's.
+        internal void Swap(DBObject one, ulong second)
+        {
+            ulong first = one.Number;
+            DBObject held = Held(first);
+            DBObject other = Held(second) ?? _byThemselves.Find(w => w.Number == second);
+            _held.Remove(first);
+            _held.Remove(second);
+            one.Bind(_database, second);
+
+            if (ReferenceEquals(held, one))
+            {
+                Hold(one);
+            }
+
+            if (other != null)
+            {
+                other.Bind(_database, first);
+
+                if (!other.OpenedByItself)
+                {
+                    Hold(other);
+                }
+            }
+        }
+
         internal void Close(DBObject wrapper, bool keep)
         {
             _byThemselves.Remove(wrapper);
@@ -224,6 +271,7 @@ namespace OpenCAD2D.DatabaseServices
             wrapper.IsWriteEnabled = false;
             wrapper.IsNewObject = false;
             wrapper.IsDisposed = true;
+            wrapper.Closed();
 
             End(level, keep);
         }
@@ -415,6 +463,7 @@ namespace OpenCAD2D.DatabaseServices
 
             _manager.Hold(obj);
             Opened(obj, true);
+            obj.IsNewObject = false;
         }
 
         /// <summary>Keeps what was changed and closes the objects.</summary>

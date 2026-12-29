@@ -127,8 +127,8 @@ public enum OpenCAD2D.DatabaseServices.BlockPropertiesTable.AuditErrorType : int
 public enum OpenCAD2D.DatabaseServices.BlockScaling : int
     Any = 0
     Uniform = 1
-public sealed class OpenCAD2D.DatabaseServices.BlockTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.IDisposable
-public class OpenCAD2D.DatabaseServices.BlockTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.Collections.IEnumerable, System.IDisposable
+public sealed class OpenCAD2D.DatabaseServices.BlockTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.BlockTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectId AppendEntity(OpenCAD2D.DatabaseServices.Entity entity)
     public BlockTableRecord()
     public OpenCAD2D.DatabaseServices.BlockTableRecordEnumerator GetEnumerator()
@@ -231,7 +231,7 @@ public enum OpenCAD2D.DatabaseServices.CellType : int
     SoftPtrId = 9
     Bool = 10
     Vector = 11
-public class OpenCAD2D.DatabaseServices.Circle : OpenCAD2D.DatabaseServices.Curve, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Circle : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d Center { get; set; }
     public Circle()
     public Circle(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, double radius)
@@ -265,33 +265,99 @@ public enum OpenCAD2D.DatabaseServices.ContentType : int
     BlockContent = 1
     MTextContent = 2
     ToleranceContent = 3
-public abstract class OpenCAD2D.DatabaseServices.Curve : OpenCAD2D.DatabaseServices.Entity, System.IDisposable
-public abstract class OpenCAD2D.DatabaseServices.DBObject : System.IDisposable
+public abstract class OpenCAD2D.DatabaseServices.Curve : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
+[DefaultMember("Item")]
+public class OpenCAD2D.DatabaseServices.DBDictionary : OpenCAD2D.DatabaseServices.DBObject, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public bool Contains(OpenCAD2D.DatabaseServices.ObjectId objId)
+    public bool Contains(string entryName)
+    public void CopyTo(OpenCAD2D.DatabaseServices.DBDictionaryEntry[] array, int index)
+    public virtual int Count { get; }
+    public DBDictionary()
+    public virtual OpenCAD2D.DatabaseServices.ObjectId GetAt(string entryName)
+    public OpenCAD2D.DatabaseServices.DbDictionaryEnumerator GetEnumerator()
+    public OpenCAD2D.DatabaseServices.DBDictionary IncludingErased { get; }
+    public object this[string key] { get; set; }
+    public virtual OpenCAD2D.DatabaseServices.DuplicateRecordCloning MergeStyle { get; set; }
+    public virtual string NameAt(OpenCAD2D.DatabaseServices.ObjectId objId)
+    public OpenCAD2D.DatabaseServices.ObjectId Remove(string key)
+    public void Remove(OpenCAD2D.DatabaseServices.ObjectId objId)
+    public OpenCAD2D.DatabaseServices.ObjectId SetAt(string searchKey, OpenCAD2D.DatabaseServices.DBObject newValue)
+    public void SetName(string oldName, string newName)
+    public bool TreatElementsAsHard { get; set; }
+public struct OpenCAD2D.DatabaseServices.DBDictionaryEntry
+    public DBDictionaryEntry(string key, OpenCAD2D.DatabaseServices.ObjectId value)
+    public string Key { get; set; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public OpenCAD2D.DatabaseServices.ObjectId Value { get; set; }
+    public static OpenCAD2D.DatabaseServices.DBDictionaryEntry op_Explicit(System.Collections.DictionaryEntry entry)
+    public static System.Collections.DictionaryEntry op_Explicit(OpenCAD2D.DatabaseServices.DBDictionaryEntry entry)
+public abstract class OpenCAD2D.DatabaseServices.DBObject : OpenCAD2D.GraphicsInterface.Drawable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.AnnotativeStates Annotative { get; set; }
     public void Cancel()
+    public virtual object Clone()
     public void Close()
+    public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
+    public void CreateExtensionDictionary()
     public OpenCAD2D.DatabaseServices.Database Database { get; }
-    public void Dispose()
+    public OpenCAD2D.DatabaseServices.DBObject DeepClone(OpenCAD2D.DatabaseServices.DBObject ownerPointer, OpenCAD2D.DatabaseServices.IdMapping idMap, bool isPrimary)
+    protected virtual void Dispose(bool A_0)
     public void DowngradeOpen()
     public void Erase()
     public void Erase(bool erasing)
+    public OpenCAD2D.DatabaseServices.ObjectId ExtensionDictionary { get; }
+    public byte[] GetBinaryDataForKey(string key)
+    public OpenCAD2D.DatabaseServices.ObjectIdCollection GetPersistentReactorIds()
+    public OpenCAD2D.DatabaseServices.ResultBuffer GetXDataForApplication(string applicationName)
+    public void HandOverTo(OpenCAD2D.DatabaseServices.DBObject newPointer, bool keepXData, bool keepExtensionDictionary)
     public OpenCAD2D.DatabaseServices.Handle Handle { get; }
+    public bool HasPersistentReactor(OpenCAD2D.DatabaseServices.ObjectId objId)
     public virtual OpenCAD2D.DatabaseServices.ObjectId Id { get; }
-    public bool IsDisposed { get; }
+    public bool IsAProxy { get; }
+    public static bool IsCustomObject(OpenCAD2D.DatabaseServices.ObjectId id)
+    public bool IsEraseStatusToggled { get; }
     public bool IsErased { get; }
+    public bool IsModified { get; }
+    public bool IsModifiedGraphics { get; }
+    public bool IsModifiedXData { get; }
     public bool IsNewObject { get; }
+    public virtual bool IsPersistent { get; }
     public bool IsReadEnabled { get; }
+    public bool IsTransactionResident { get; }
     public bool IsWriteEnabled { get; }
+    public virtual OpenCAD2D.DatabaseServices.DuplicateRecordCloning MergeStyle { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId ObjectId { get; }
-    public virtual OpenCAD2D.DatabaseServices.ObjectId OwnerId { get; }
+    public virtual OpenCAD2D.DatabaseServices.ObjectId OwnerId { get; set; }
+    public void ReleaseExtensionDictionary()
+    public void SetBinaryDataForKey(string key, byte[] chunk)
+    public bool SetFromStyle()
+    public void SwapIdWith(OpenCAD2D.DatabaseServices.ObjectId otherId, bool swapExtendedData, bool swapExtensionDictionary)
     public void UpgradeOpen()
-public class OpenCAD2D.DatabaseServices.DBPoint : OpenCAD2D.DatabaseServices.Entity, System.IDisposable
+    public OpenCAD2D.DatabaseServices.DBObject WblockClone(OpenCAD2D.Runtime.RXObject ownerPointer, OpenCAD2D.DatabaseServices.IdMapping idMap, bool isPrimary)
+    public virtual OpenCAD2D.DatabaseServices.ResultBuffer XData { get; set; }
+    public void XDataTransformBy(OpenCAD2D.Geometry.Matrix3d transform)
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.DBObjectCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+    public int Add(OpenCAD2D.DatabaseServices.DBObject value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.DBObject value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.DBObject[] array, int index)
+    public int Count { get; }
+    public DBObjectCollection()
+    public System.Collections.IEnumerator GetEnumerator()
+    public int IndexOf(OpenCAD2D.DatabaseServices.DBObject value)
+    public void Insert(int index, OpenCAD2D.DatabaseServices.DBObject value)
+    public OpenCAD2D.DatabaseServices.DBObject this[int index] { get; set; }
+    public void Remove(OpenCAD2D.DatabaseServices.DBObject value)
+    public void RemoveAt(int index)
+public class OpenCAD2D.DatabaseServices.DBPoint : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
     public DBPoint()
     public DBPoint(OpenCAD2D.Geometry.Point3d position)
     public double EcsRotation { get; set; }
     public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
     public OpenCAD2D.Geometry.Point3d Position { get; set; }
     public double Thickness { get; set; }
-public class OpenCAD2D.DatabaseServices.DBText : OpenCAD2D.DatabaseServices.Entity, System.IDisposable
+public class OpenCAD2D.DatabaseServices.DBText : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
     public DBText()
     public double Height { get; set; }
     public OpenCAD2D.Geometry.Point3d Position { get; set; }
@@ -322,26 +388,373 @@ public enum OpenCAD2D.DatabaseServices.DataType : int
     Buffer = 128
     Resbuf = 256
     General = 512
-public sealed class OpenCAD2D.DatabaseServices.Database : System.IDisposable
+public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public bool AllowExtendedNames { get; set; }
+    public double Angbase { get; set; }
+    public bool Angdir { get; set; }
+    public bool AnnoAllVisible { get; set; }
+    public int ApproxNumObjects { get; }
+    public int Attmode { get; set; }
+    public int Aunits { get; set; }
+    public int Auprec { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId BlockTableId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId ByBlockLinetype { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId ByLayerLinetype { get; }
+    public bool CameraDisplay { get; set; }
+    public double CameraHeight { get; set; }
     public OpenCAD2D.Colors.Color Cecolor { get; set; }
+    public double Celtscale { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Celtype { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight Celweight { get; set; }
     public OpenCAD2D.Colors.Transparency Cetransparency { get; set; }
+    public double Chamfera { get; set; }
+    public double Chamferb { get; set; }
+    public double Chamferc { get; set; }
+    public double Chamferd { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId Clayer { get; set; }
     public void CloseInput(bool closeFile)
+    public OpenCAD2D.DatabaseServices.ObjectId Cmaterial { get; set; }
+    public int Cmljust { get; set; }
+    public double Cmlscale { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId CmlstyleID { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId ColorDictionaryId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId ContinuousLinetype { get; }
+    public int CountEmptyObjects(int flags)
+    public void CountHardReferences(OpenCAD2D.DatabaseServices.ObjectIdCollection ids, int[] count)
+    public int Cshadow { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId CurrentSpaceId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId DataLinkDictionaryId { get; }
     public Database()
     public Database(bool buildDefaultDrawing, bool noDocument)
-    public void Dispose()
+    public void DeepCloneObjects(OpenCAD2D.DatabaseServices.ObjectIdCollection identifiers, OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.DatabaseServices.IdMapping mapping, bool deferTranslation)
+    public OpenCAD2D.DatabaseServices.ObjectId DetailViewStyle { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId DetailViewStyleDictionaryId { get; }
+    public int DgnFrame { get; set; }
+    public int DimAssoc { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId DimStyleTableId { get; }
+    public int Dimadec { get; set; }
+    public bool Dimalt { get; set; }
+    public int Dimaltd { get; set; }
+    public double Dimaltf { get; set; }
+    public double Dimaltrnd { get; set; }
+    public int Dimalttd { get; set; }
+    public int Dimalttz { get; set; }
+    public int Dimaltu { get; set; }
+    public int Dimaltz { get; set; }
+    public string Dimapost { get; set; }
+    public int Dimarcsym { get; set; }
+    public bool Dimaso { get; set; }
+    public double Dimasz { get; set; }
+    public int Dimatfit { get; set; }
+    public int Dimaunit { get; set; }
+    public int Dimazin { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimblk { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimblk1 { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimblk2 { get; set; }
+    public double Dimcen { get; set; }
+    public OpenCAD2D.Colors.Color Dimclrd { get; set; }
+    public OpenCAD2D.Colors.Color Dimclre { get; set; }
+    public OpenCAD2D.Colors.Color Dimclrt { get; set; }
+    public int Dimdec { get; set; }
+    public double Dimdle { get; set; }
+    public double Dimdli { get; set; }
+    public char Dimdsep { get; set; }
+    public double Dimexe { get; set; }
+    public double Dimexo { get; set; }
+    public int Dimfrac { get; set; }
+    public double Dimfxlen { get; set; }
+    public bool DimfxlenOn { get; set; }
+    public double Dimgap { get; set; }
+    public double Dimjogang { get; set; }
+    public int Dimjust { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimldrblk { get; set; }
+    public double Dimlfac { get; set; }
+    public bool Dimlim { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimltex1 { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimltex2 { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimltype { get; set; }
+    public int Dimlunit { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight Dimlwd { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight Dimlwe { get; set; }
+    public string Dimpost { get; set; }
+    public double Dimrnd { get; set; }
+    public bool Dimsah { get; set; }
+    public double Dimscale { get; set; }
+    public bool Dimsd1 { get; set; }
+    public bool Dimsd2 { get; set; }
+    public bool Dimse1 { get; set; }
+    public bool Dimse2 { get; set; }
+    public bool Dimsho { get; set; }
+    public bool Dimsoxd { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimstyle { get; set; }
+    public int Dimtad { get; set; }
+    public int Dimtdec { get; set; }
+    public double Dimtfac { get; set; }
+    public int Dimtfill { get; set; }
+    public OpenCAD2D.Colors.Color Dimtfillclr { get; set; }
+    public bool Dimtih { get; set; }
+    public bool Dimtix { get; set; }
+    public double Dimtm { get; set; }
+    public int Dimtmove { get; set; }
+    public bool Dimtofl { get; set; }
+    public bool Dimtoh { get; set; }
+    public bool Dimtol { get; set; }
+    public int Dimtolj { get; set; }
+    public double Dimtp { get; set; }
+    public double Dimtsz { get; set; }
+    public double Dimtvp { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Dimtxsty { get; set; }
+    public double Dimtxt { get; set; }
+    public bool Dimtxtdirection { get; set; }
+    public int Dimtzin { get; set; }
+    public bool Dimupt { get; set; }
+    public int Dimzin { get; set; }
+    public void DisableUndoRecording(bool disable)
+    public bool DispSilh { get; set; }
+    protected virtual void Dispose(bool A_0)
+    public int DwfFrame { get; set; }
     public void DxfIn(string fileName, string logFilename)
+    public void DxfOut(string fileName, int precision, OpenCAD2D.DatabaseServices.DwgVersion version)
+    public void DxfOut(string fileName, int precision, bool saveThumbnailImage)
+    public double Elevation { get; set; }
+    public OpenCAD2D.DatabaseServices.EndCap EndCaps { get; set; }
+    public int EraseEmptyObjects(int flags)
+    public OpenCAD2D.Geometry.Point3d Extmax { get; set; }
+    public OpenCAD2D.Geometry.Point3d Extmin { get; set; }
+    public double Facetres { get; set; }
     public string Filename { get; }
+    public double Filletrad { get; set; }
+    public bool Fillmode { get; set; }
+    public string FingerprintGuid { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight GetNearestLineWeight(int weight)
     public OpenCAD2D.DatabaseServices.ObjectId GetObjectId(bool createIfNotFound, OpenCAD2D.DatabaseServices.Handle objHandle, int identifier)
-    public bool IsDisposed { get; }
+    public OpenCAD2D.DatabaseServices.DwgVersion[] GetSupportedDxfOutVersions()
+    public OpenCAD2D.DatabaseServices.DwgVersion[] GetSupportedSaveVersions()
+    public System.Collections.Specialized.StringCollection GetVisualStyleList()
+    public OpenCAD2D.DatabaseServices.ObjectId GroupDictionaryId { get; }
+    public int HaloGap { get; set; }
+    public OpenCAD2D.DatabaseServices.Handle Handseed { get; }
+    public int HideText { get; set; }
+    public bool HpInherit { get; set; }
+    public string HyperlinkBase { get; set; }
+    public int Indexctl { get; set; }
+    public OpenCAD2D.Geometry.Point3d Insbase { get; set; }
+    public OpenCAD2D.DatabaseServices.UnitsValue Insunits { get; set; }
+    public OpenCAD2D.Colors.Color Interferecolor { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Interfereobjvs { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Interferevpvs { get; set; }
+    public int IntersectColor { get; set; }
+    public int IntersectDisplay { get; set; }
+    public bool IsValidLineWeight(int weight)
+    public int Isolines { get; set; }
+    public OpenCAD2D.DatabaseServices.JoinStyle JoinStyle { get; set; }
+    public OpenCAD2D.DatabaseServices.MaintenanceReleaseVersion LastSavedAsMaintenanceVersion { get; }
+    public OpenCAD2D.DatabaseServices.DwgVersion LastSavedAsVersion { get; }
+    public double Latitude { get; set; }
+    public int LayerEval { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerTableId { get; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerZero { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId LayoutDictionaryId { get; }
+    public double LensLength { get; set; }
+    public int LightGlyphDisplay { get; set; }
+    public byte LightingUnits { get; set; }
+    public bool LightsInBlocks { get; set; }
+    public bool Limcheck { get; set; }
+    public OpenCAD2D.Geometry.Point2d Limmax { get; set; }
+    public OpenCAD2D.Geometry.Point2d Limmin { get; set; }
+    public bool LineWeightDisplay { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId LinetypeTableId { get; }
+    public void LoadLineTypeFile(string lineTypeName, string filename)
+    public void LoadMlineStyleFile(string mlineStyleName, string fileName)
+    public double LoftAng1 { get; set; }
+    public double LoftAng2 { get; set; }
+    public double LoftMag1 { get; set; }
+    public double LoftMag2 { get; set; }
+    public int LoftNormals { get; set; }
+    public int LoftParam { get; set; }
+    public double Longitude { get; set; }
+    public double Ltscale { get; set; }
+    public int Lunits { get; set; }
+    public int Luprec { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId MLStyleDictionaryId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId MLeaderStyleDictionaryId { get; }
+    public double MLeaderscale { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId MLeaderstyle { get; set; }
+    public int MaintenanceReleaseVersion { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId MaterialDictionaryId { get; }
+    public int Maxactvp { get; set; }
+    public OpenCAD2D.DatabaseServices.MeasurementValue Measurement { get; set; }
+    public string Menu { get; }
+    public bool Mirrtext { get; set; }
+    public bool MsLtScale { get; set; }
+    public double MsOleScale { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId NamedObjectsDictionaryId { get; }
+    public double NorthDirection { get; set; }
+    public int ObscuredColor { get; set; }
+    public int ObscuredLineType { get; set; }
+    public bool OleStartUp { get; set; }
+    public OpenCAD2D.DatabaseServices.MaintenanceReleaseVersion OriginalFileMaintenanceVersion { get; }
+    public string OriginalFileName { get; }
+    public OpenCAD2D.DatabaseServices.DwgVersion OriginalFileSavedByVersion { get; }
+    public OpenCAD2D.DatabaseServices.DwgVersion OriginalFileVersion { get; }
+    public bool Orthomode { get; set; }
+    public int PdfFrame { get; set; }
+    public int Pdmode { get; set; }
+    public double Pdsize { get; set; }
+    public double Pelevation { get; set; }
+    public OpenCAD2D.Geometry.Point3d Pextmax { get; set; }
+    public OpenCAD2D.Geometry.Point3d Pextmin { get; set; }
+    public OpenCAD2D.Geometry.Point3d Pinsbase { get; set; }
+    public bool Plimcheck { get; set; }
+    public OpenCAD2D.Geometry.Point2d Plimmax { get; set; }
+    public OpenCAD2D.Geometry.Point2d Plimmin { get; set; }
+    public bool PlineEllipse { get; set; }
+    public bool Plinegen { get; set; }
+    public double Plinewid { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId PlotSettingsDictionaryId { get; }
+    public bool PlotStyleMode { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId PlotStyleNameDictionaryId { get; }
+    public string ProjectName { get; set; }
+    public bool Psltscale { get; set; }
+    public double PsolHeight { get; set; }
+    public double PsolWidth { get; set; }
+    public OpenCAD2D.Geometry.CoordinateSystem3d Pucs { set; }
+    public OpenCAD2D.DatabaseServices.ObjectId PucsBase { get; set; }
+    public OpenCAD2D.DatabaseServices.OrthographicView PucsOrthographic { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId Pucsname { get; set; }
+    public OpenCAD2D.Geometry.Point3d Pucsorg { get; }
+    public OpenCAD2D.Geometry.Vector3d Pucsxdir { get; }
+    public OpenCAD2D.Geometry.Vector3d Pucsydir { get; }
+    public void Purge(OpenCAD2D.DatabaseServices.ObjectIdCollection ids)
+    public bool Qtextmode { get; set; }
     public void ReadDwgFile(string fileName, OpenCAD2D.DatabaseServices.FileOpenMode mode, bool allowCPConversion, string password)
     public void ReadDwgFile(string fileName, System.IO.FileShare fileSharing, bool allowCPConversion, string password)
+    public OpenCAD2D.DatabaseServices.ObjectId RegAppTableId { get; }
+    public bool Regenmode { get; set; }
+    public void ResetTimes()
+    public void Save()
     public void SaveAs(string fileName, OpenCAD2D.DatabaseServices.DwgVersion version)
+    public void SaveAs(string fileName, OpenCAD2D.DatabaseServices.SecurityParameters security)
+    public void SaveAs(string fileName, bool bBakAndRename, OpenCAD2D.DatabaseServices.DwgVersion version, OpenCAD2D.DatabaseServices.SecurityParameters security)
+    public int Saveproxygraphics { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId SectionViewStyle { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId SectionViewStyleDictionaryId { get; }
+    public OpenCAD2D.DatabaseServices.SecurityParameters SecurityParameters { get; set; }
+    public OpenCAD2D.DatabaseServices.TimeZone SetTimeZoneAsUtcOffset(double offset)
+    public void SetWorldPaperspaceUcsBaseOrigin(OpenCAD2D.Geometry.Point3d origin, OpenCAD2D.DatabaseServices.OrthographicView orthoView)
+    public void SetWorldUcsBaseOrigin(OpenCAD2D.Geometry.Point3d origin, OpenCAD2D.DatabaseServices.OrthographicView orthoView)
+    public int Shadedge { get; set; }
+    public int Shadedif { get; set; }
+    public double ShadowPlaneLocation { get; set; }
+    public int ShowHist { get; set; }
+    public double Sketchinc { get; set; }
+    public bool Skpoly { get; set; }
+    public int SolidHist { get; set; }
+    public int SortEnts { get; set; }
+    public bool Splframe { get; set; }
+    public int Splinesegs { get; set; }
+    public int Splinetype { get; set; }
+    public double StepSize { get; set; }
+    public double StepsPerSec { get; set; }
+    public string StyleSheet { get; set; }
+    public OpenCAD2D.DatabaseServices.DatabaseSummaryInfo SummaryInfo { get; set; }
+    public int Surftab1 { get; set; }
+    public int Surftab2 { get; set; }
+    public int Surftype { get; set; }
+    public int Surfu { get; set; }
+    public int Surfv { get; set; }
+    public int TStackAlign { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId TableStyleDictionaryId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId Tablestyle { get; set; }
+    public System.DateTime Tdcreate { get; }
+    public System.TimeSpan Tdindwg { get; }
+    public System.DateTime Tducreate { get; }
+    public System.DateTime Tdupdate { get; }
+    public System.TimeSpan Tdusrtimer { get; }
+    public System.DateTime Tduupdate { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId TextStyleTableId { get; }
+    public double Textsize { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Textstyle { get; set; }
+    public double Thickness { get; set; }
+    public bool TileMode { get; set; }
+    public int TileModeLightSynch { get; set; }
+    public OpenCAD2D.DatabaseServices.TimeZone TimeZone { get; set; }
+    public string TimeZoneDescription(OpenCAD2D.DatabaseServices.TimeZone tz)
+    public double TimeZoneOffset(OpenCAD2D.DatabaseServices.TimeZone tz)
+    public double Tracewid { get; set; }
     public OpenCAD2D.DatabaseServices.TransactionManager TransactionManager { get; }
+    public int Treedepth { get; set; }
     public bool TryGetObjectId(OpenCAD2D.DatabaseServices.Handle objHandle, out OpenCAD2D.DatabaseServices.ObjectId id)
+    public int TstackSize { get; set; }
+    public OpenCAD2D.Geometry.CoordinateSystem3d Ucs { set; }
+    public OpenCAD2D.DatabaseServices.ObjectId UcsBase { get; set; }
+    public OpenCAD2D.DatabaseServices.OrthographicView UcsOrthographic { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId UcsTableId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId Ucsname { get; set; }
+    public OpenCAD2D.Geometry.Point3d Ucsorg { get; }
+    public OpenCAD2D.Geometry.Vector3d Ucsxdir { get; }
+    public OpenCAD2D.Geometry.Vector3d Ucsydir { get; }
+    public bool UndoRecording { get; }
+    public int Unitmode { get; set; }
+    public void UpdateExt(bool doBestFit)
+    public int Useri1 { get; set; }
+    public int Useri2 { get; set; }
+    public int Useri3 { get; set; }
+    public int Useri4 { get; set; }
+    public int Useri5 { get; set; }
+    public double Userr1 { get; set; }
+    public double Userr2 { get; set; }
+    public double Userr3 { get; set; }
+    public double Userr4 { get; set; }
+    public double Userr5 { get; set; }
+    public bool Usrtimer { get; set; }
+    public string VersionGuid { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId ViewTableId { get; }
+    public double ViewportScaleDefault { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId ViewportTableId { get; }
+    public bool Visretain { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId VisualStyleDictionaryId { get; }
+    public OpenCAD2D.Geometry.Point3d WorldPaperspaceUcsBaseOrigin(OpenCAD2D.DatabaseServices.OrthographicView orthoView)
+    public OpenCAD2D.Geometry.Point3d WorldUcsBaseOrigin(OpenCAD2D.DatabaseServices.OrthographicView orthoView)
+    public bool Worldview { get; set; }
+    public int XclipFrame { get; set; }
+    public bool XrefEditEnabled { get; set; }
+public struct OpenCAD2D.DatabaseServices.DatabaseSummaryInfo
+    public string Author { get; }
+    public string Comments { get; }
+    public System.Collections.IDictionaryEnumerator CustomProperties { get; }
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public string HyperlinkBase { get; }
+    public string Keywords { get; }
+    public string LastSavedBy { get; }
+    public string RevisionNumber { get; }
+    public string Subject { get; }
+    public string Title { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.DatabaseSummaryInfo a, OpenCAD2D.DatabaseServices.DatabaseSummaryInfo b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.DatabaseSummaryInfo a, OpenCAD2D.DatabaseServices.DatabaseSummaryInfo b)
+public class OpenCAD2D.DatabaseServices.DatabaseSummaryInfoBuilder
+    public string Author { get; set; }
+    public string Comments { get; set; }
+    public System.Collections.IDictionary CustomPropertyTable { get; }
+    public DatabaseSummaryInfoBuilder()
+    public DatabaseSummaryInfoBuilder(OpenCAD2D.DatabaseServices.DatabaseSummaryInfo value)
+    public string HyperlinkBase { get; set; }
+    public string Keywords { get; set; }
+    public string LastSavedBy { get; set; }
+    public string RevisionNumber { get; set; }
+    public string Subject { get; set; }
+    public string Title { get; set; }
+    public OpenCAD2D.DatabaseServices.DatabaseSummaryInfo ToDatabaseSummaryInfo()
+public class OpenCAD2D.DatabaseServices.DbDictionaryEnumerator : OpenCAD2D.Runtime.RXObject, System.Collections.IDictionaryEnumerator, System.Collections.IEnumerator, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.DBDictionaryEntry Current { get; }
+    public OpenCAD2D.DatabaseServices.DBDictionaryEntry Entry { get; }
+    public string Key { get; }
+    public virtual bool MoveNext()
+    public virtual void Reset()
+    public OpenCAD2D.DatabaseServices.ObjectId Value { get; }
 public enum OpenCAD2D.DatabaseServices.DeepCloneType : int
     Copy = 0
     Explode = 1
@@ -366,6 +779,9 @@ public enum OpenCAD2D.DatabaseServices.DetailViewIdentifierPlacement : int
     OutsideBoundaryWithLeader = 1
     OnBoundary = 2
     OnBoundaryWithLeader = 3
+public class OpenCAD2D.DatabaseServices.DictionaryWithDefaultDictionary : OpenCAD2D.DatabaseServices.DBDictionary, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectId DefaultId { get; set; }
+    public virtual OpenCAD2D.DatabaseServices.ObjectId GetAt(string entryName)
 public enum OpenCAD2D.DatabaseServices.DimArrowFlag : int
     FirstArrow = 0
     SecondArrow = 1
@@ -596,15 +1012,51 @@ public enum OpenCAD2D.DatabaseServices.EndCap : int
     Round = 1
     Angle = 2
     Square = 3
-public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServices.DBObject, System.IDisposable
+public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectId BlockId { get; }
+    public string BlockName { get; }
+    [Obsolete] public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
+    [Obsolete] public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
+    public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
+    public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
+    public virtual System.Nullable<OpenCAD2D.DatabaseServices.Extents3d> Bounds { get; }
+    public virtual OpenCAD2D.DatabaseServices.CollisionType CollisionType { get; }
     public OpenCAD2D.Colors.Color Color { get; set; }
     public int ColorIndex { get; set; }
+    public virtual OpenCAD2D.Geometry.Matrix3d CompoundObjectTransform { get; }
+    public virtual OpenCAD2D.Geometry.Matrix3d Ecs { get; }
     public OpenCAD2D.Colors.EntityColor EntityColor { get; }
+    public void Explode(OpenCAD2D.DatabaseServices.DBObjectCollection entitySet)
+    public virtual OpenCAD2D.DatabaseServices.Extents3d GeometricExtents { get; }
+    public void GetGripPoints(OpenCAD2D.Geometry.Point3dCollection gripPoints, OpenCAD2D.Geometry.IntegerCollection snapModes, OpenCAD2D.Geometry.IntegerCollection geometryIds)
+    public virtual OpenCAD2D.Geometry.Plane GetPlane()
+    public void GetStretchPoints(OpenCAD2D.Geometry.Point3dCollection stretchPoints)
+    public OpenCAD2D.DatabaseServices.Entity GetTransformedCopy(OpenCAD2D.Geometry.Matrix3d transform)
+    public OpenCAD2D.DatabaseServices.HyperLinkCollection Hyperlinks { get; }
+    [Obsolete] public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
+    [Obsolete] public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
+    public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
+    public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
+    public virtual bool IsPlanar { get; }
+    public OpenCAD2D.Geometry.IntegerCollection JoinEntities(OpenCAD2D.DatabaseServices.Entity[] otherEntities)
+    public void JoinEntity(OpenCAD2D.DatabaseServices.Entity secondaryEntity)
     public string Layer { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerId { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight LineWeight { get; set; }
     public string Linetype { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId LinetypeId { get; set; }
     public double LinetypeScale { get; set; }
+    public string Material { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId MaterialId { get; set; }
+    public void MoveGripPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
+    public void MoveStretchPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
+    public string PlotStyleName { get; set; }
+    public void RecordGraphicsModified(bool setModified)
+    public void SetDatabaseDefaults()
+    public void SetDatabaseDefaults(OpenCAD2D.DatabaseServices.Database sourceDatabase)
+    public virtual void SetLayerId(OpenCAD2D.DatabaseServices.ObjectId newValue, bool allowHidden)
+    public void SetPropertiesFrom(OpenCAD2D.DatabaseServices.Entity entityPointer)
+    public void TransformBy(OpenCAD2D.Geometry.Matrix3d transform)
     public OpenCAD2D.Colors.Transparency Transparency { get; set; }
     public bool Visible { get; set; }
 [Flags]
@@ -893,6 +1345,56 @@ public enum OpenCAD2D.DatabaseServices.HatchStyle : int
 public abstract class OpenCAD2D.DatabaseServices.HostApplicationServices
     protected HostApplicationServices()
     public static OpenCAD2D.DatabaseServices.Database WorkingDatabase { get; set; }
+public sealed class OpenCAD2D.DatabaseServices.HyperLink : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public string Description { get; set; }
+    public string DisplayString { get; }
+    public virtual bool Equals(object other)
+    public virtual int GetHashCode()
+    public HyperLink()
+    public bool IsOutermostContainer { get; }
+    public string Name { get; set; }
+    public int NestedLevel { get; }
+    public string SubLocation { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.HyperLinkCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+    public int Add(OpenCAD2D.DatabaseServices.HyperLink value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.HyperLink value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.HyperLink[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public int IndexOf(OpenCAD2D.DatabaseServices.HyperLink value)
+    public void Insert(int index, OpenCAD2D.DatabaseServices.HyperLink value)
+    public OpenCAD2D.DatabaseServices.HyperLink this[int index] { get; set; }
+    public void Remove(OpenCAD2D.DatabaseServices.HyperLink value)
+    public void RemoveAt(int index)
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.IdMapping : OpenCAD2D.Runtime.RXObject, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public void Add(OpenCAD2D.DatabaseServices.IdPair pairToAdd)
+    public void Change(OpenCAD2D.DatabaseServices.IdPair pairToChange)
+    public bool Contains(OpenCAD2D.DatabaseServices.ObjectId key)
+    public OpenCAD2D.DatabaseServices.DeepCloneType DeepCloneContext { get; }
+    public void Delete(OpenCAD2D.DatabaseServices.ObjectId key)
+    public OpenCAD2D.DatabaseServices.Database DestinationDatabase { get; set; }
+    public OpenCAD2D.DatabaseServices.DuplicateRecordCloning DuplicateRecordCloning { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public IdMapping()
+    public OpenCAD2D.DatabaseServices.IdPair this[OpenCAD2D.DatabaseServices.ObjectId key] { get; set; }
+    public OpenCAD2D.DatabaseServices.IdPair Lookup(OpenCAD2D.DatabaseServices.ObjectId key)
+    public OpenCAD2D.DatabaseServices.Database OriginalDatabase { get; }
+public struct OpenCAD2D.DatabaseServices.IdPair
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public IdPair(OpenCAD2D.DatabaseServices.ObjectId key, OpenCAD2D.DatabaseServices.ObjectId value, bool isCloned, bool isPrimary, bool isOwnerTranslated)
+    public bool IsCloned { get; }
+    public bool IsOwnerTranslated { get; }
+    public bool IsPrimary { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId Key { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public OpenCAD2D.DatabaseServices.ObjectId Value { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.IdPair a, OpenCAD2D.DatabaseServices.IdPair b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.IdPair a, OpenCAD2D.DatabaseServices.IdPair b)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.ImageDisplayOptions : int
     Show = 1
@@ -944,8 +1446,8 @@ public enum OpenCAD2D.DatabaseServices.LayerStateMasks : int
     CurrentViewport = 512
     Transparency = 1024
     LastRestored = 65536
-public sealed class OpenCAD2D.DatabaseServices.LayerTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.IDisposable
-public class OpenCAD2D.DatabaseServices.LayerTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.IDisposable
+public sealed class OpenCAD2D.DatabaseServices.LayerTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.LayerTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.ICloneable, System.IDisposable
     public OpenCAD2D.Colors.Color Color { get; set; }
     public string Description { get; set; }
     public OpenCAD2D.Colors.EntityColor EntityColor { get; }
@@ -965,7 +1467,7 @@ public enum OpenCAD2D.DatabaseServices.LeaderType : int
     InVisibleLeader = 0
     StraightLeader = 1
     SplineLeader = 2
-public class OpenCAD2D.DatabaseServices.Line : OpenCAD2D.DatabaseServices.Curve, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Line : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
     public virtual OpenCAD2D.Geometry.Point3d EndPoint { get; set; }
     public double Length { get; }
     public Line()
@@ -1245,6 +1747,21 @@ public readonly struct OpenCAD2D.DatabaseServices.ObjectId : System.IComparable<
     public static bool op_GreaterThan(OpenCAD2D.DatabaseServices.ObjectId value1, OpenCAD2D.DatabaseServices.ObjectId value2)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.ObjectId a, OpenCAD2D.DatabaseServices.ObjectId b)
     public static bool op_LessThan(OpenCAD2D.DatabaseServices.ObjectId value1, OpenCAD2D.DatabaseServices.ObjectId value2)
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.ObjectIdCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+    public int Add(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.ObjectId[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public int IndexOf(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void Insert(int index, OpenCAD2D.DatabaseServices.ObjectId value)
+    public OpenCAD2D.DatabaseServices.ObjectId this[int index] { get; set; }
+    public ObjectIdCollection()
+    public ObjectIdCollection(OpenCAD2D.DatabaseServices.ObjectId[] values)
+    public void Remove(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void RemoveAt(int index)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.ObjectSnapModes : int
     ModeEnd = 1
@@ -1344,11 +1861,14 @@ public enum OpenCAD2D.DatabaseServices.RadiusDiameterConstraint.RadDiaConstrType
     CircleDiameter = 1
     MinorRadius = 2
     MajorRadius = 3
-public class OpenCAD2D.DatabaseServices.Ray : OpenCAD2D.DatabaseServices.Curve, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Ray : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
     public Ray()
     public OpenCAD2D.Geometry.Point3d SecondPoint { get; set; }
     public OpenCAD2D.Geometry.Vector3d UnitDir { get; set; }
+public sealed class OpenCAD2D.DatabaseServices.RegAppTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.RegAppTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.ICloneable, System.IDisposable
+    public RegAppTableRecord()
 public enum OpenCAD2D.DatabaseServices.ReservedStringEnumType : int
     ByLayer = 0
     ByBlock = 1
@@ -1375,6 +1895,25 @@ public enum OpenCAD2D.DatabaseServices.ReservedStringEnumType : int
     VSXRay = 22
     VSShadedWithEdges = 23
     VSShaded = 24
+public sealed class OpenCAD2D.DatabaseServices.ResultBuffer : System.Collections.IEnumerable, System.IDisposable, System.IFormattable
+    public void Add(OpenCAD2D.DatabaseServices.TypedValue value)
+    public void Add(object value)
+    public OpenCAD2D.DatabaseServices.TypedValue[] AsArray()
+    public void Dispose()
+    public virtual bool Equals(object obj)
+    public OpenCAD2D.DatabaseServices.ResultBufferEnumerator GetEnumerator()
+    public virtual int GetHashCode()
+    public ResultBuffer()
+    public ResultBuffer(params OpenCAD2D.DatabaseServices.TypedValue[] values)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.ResultBuffer a, OpenCAD2D.DatabaseServices.ResultBuffer b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.ResultBuffer a, OpenCAD2D.DatabaseServices.ResultBuffer b)
+public sealed class OpenCAD2D.DatabaseServices.ResultBufferEnumerator : System.Collections.IEnumerator
+    public OpenCAD2D.DatabaseServices.TypedValue Current { get; }
+    public bool MoveNext()
+    public void Reset()
 public enum OpenCAD2D.DatabaseServices.RigidSetTypeInfo : int
     NotRigidSet = 0
     ScalableRigidSet = 1
@@ -1423,6 +1962,26 @@ public enum OpenCAD2D.DatabaseServices.SecurityActions : int
     AddTimeStamp = 32
 public enum OpenCAD2D.DatabaseServices.SecurityAlgorithm : int
     RC4 = 26625
+public sealed class OpenCAD2D.DatabaseServices.SecurityParameters
+    public OpenCAD2D.DatabaseServices.SecurityActions Action { get; set; }
+    public OpenCAD2D.DatabaseServices.SecurityAlgorithm Algorithm { get; set; }
+    public string Comment { get; set; }
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public string Issuer { get; set; }
+    public int KeyLength { get; set; }
+    public string Password { get; set; }
+    public string ProviderName { get; set; }
+    public int ProviderType { get; set; }
+    [Obsolete(error)] public SecurityParameters()
+    public SecurityParameters(string password, string providerName, string subject, string issuer, string serialNumber, string comment, string timeServer, OpenCAD2D.DatabaseServices.SecurityActions actions, OpenCAD2D.DatabaseServices.SecurityAlgorithm algorithm, uint keyLength, uint providerType)
+    public string SerialNumber { get; set; }
+    public string Subject { get; set; }
+    public string TimeServer { get; set; }
+    public string ToString(System.IFormatProvider provider)
+    public virtual string ToString()
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.SecurityParameters a, OpenCAD2D.DatabaseServices.SecurityParameters b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.SecurityParameters a, OpenCAD2D.DatabaseServices.SecurityParameters b)
 public enum OpenCAD2D.DatabaseServices.SegmentType : int
     Line = 0
     Arc = 1
@@ -1446,7 +2005,7 @@ public enum OpenCAD2D.DatabaseServices.ShadePlotType : int
     Rendered = 3
     VisualStyle = 4
     RenderPreset = 5
-public class OpenCAD2D.DatabaseServices.Solid : OpenCAD2D.DatabaseServices.Entity, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Solid : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d GetPointAt(short index)
     public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
     public void SetPointAt(short index, OpenCAD2D.Geometry.Point3d pointValue)
@@ -1540,7 +2099,7 @@ public enum OpenCAD2D.DatabaseServices.SubentityType : int
     MlineCache = 4
     Class = 5
 [DefaultMember("Item")]
-public abstract class OpenCAD2D.DatabaseServices.SymbolTable : OpenCAD2D.DatabaseServices.DBObject, System.Collections.IEnumerable, System.IDisposable
+public abstract class OpenCAD2D.DatabaseServices.SymbolTable : OpenCAD2D.DatabaseServices.DBObject, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectId Add(OpenCAD2D.DatabaseServices.SymbolTableRecord value)
     public virtual OpenCAD2D.DatabaseServices.SymbolTableEnumerator GetEnumerator()
     public bool Has(OpenCAD2D.DatabaseServices.ObjectId id)
@@ -1551,7 +2110,7 @@ public class OpenCAD2D.DatabaseServices.SymbolTableEnumerator : System.Collectio
     public void Dispose()
     public virtual bool MoveNext()
     public virtual void Reset()
-public abstract class OpenCAD2D.DatabaseServices.SymbolTableRecord : OpenCAD2D.DatabaseServices.DBObject, System.IDisposable
+public abstract class OpenCAD2D.DatabaseServices.SymbolTableRecord : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
     public string Name { get; set; }
 public enum OpenCAD2D.DatabaseServices.TableBreakFlowDirection : int
     Right = 1
@@ -1925,7 +2484,7 @@ public enum OpenCAD2D.DatabaseServices.TypeOfCoordinates : int
     CoordinateTypeLocal = 1
     CoordinateTypeGrid = 2
     CoordinateTypeGeographic = 3
-public readonly struct OpenCAD2D.DatabaseServices.TypedValue
+public struct OpenCAD2D.DatabaseServices.TypedValue
     public bool Equals(object obj)
     public int GetHashCode()
     public string ToString()
@@ -2034,6 +2593,23 @@ public enum OpenCAD2D.DatabaseServices.ViewStyleType : int
 public enum OpenCAD2D.DatabaseServices.Visibility : int
     Invisible = 1
     Visible = 0
+public class OpenCAD2D.DatabaseServices.Xrecord : OpenCAD2D.DatabaseServices.DBObject, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.TypedValue>, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public void Append(OpenCAD2D.DatabaseServices.ResultBuffer data)
+    public OpenCAD2D.DatabaseServices.ResultBuffer Data { get; set; }
+    public OpenCAD2D.DatabaseServices.XrecordEnumerator GetEnumerator()
+    public virtual System.Collections.IEnumerator IEnumerableGetEnumerator()
+    public virtual System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.TypedValue> IEnumerableTypedValueGetEnumerator()
+    public virtual OpenCAD2D.DatabaseServices.DuplicateRecordCloning MergeStyle { get; set; }
+    public bool XlateReferences { get; set; }
+    public Xrecord()
+public sealed class OpenCAD2D.DatabaseServices.XrecordEnumerator : OpenCAD2D.Runtime.RXObject, System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.TypedValue>, System.Collections.IEnumerator, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.TypedValue Current { get; set; }
+    public short CurrentTypeCode { get; }
+    public object IEnumeratorCurrent { get; }
+    public void InsertAtCurrent(OpenCAD2D.DatabaseServices.ResultBuffer data)
+    public bool MoveNext()
+    public void RemoveCurrent()
+    public void Reset()
 public enum OpenCAD2D.DatabaseServices.XrefNotificationStatus : int
     None = 0
     ResolvedMatch = 1

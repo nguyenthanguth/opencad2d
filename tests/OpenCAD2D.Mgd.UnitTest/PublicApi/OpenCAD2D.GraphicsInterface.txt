@@ -24,6 +24,10 @@ public enum OpenCAD2D.GraphicsInterface.DrawFlags : int
     DrawNoLineWeight = 32
     DrawFillTextBoundaryStart = 256
     DrawFillTextBoundaryEnd = 512
+public abstract class OpenCAD2D.GraphicsInterface.Drawable : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public virtual System.Nullable<OpenCAD2D.DatabaseServices.Extents3d> Bounds { get; }
+    public virtual OpenCAD2D.DatabaseServices.ObjectId Id { get; }
+    public virtual bool IsPersistent { get; }
 [Flags]
 public enum OpenCAD2D.GraphicsInterface.DrawableAttributes : int
     None = 0

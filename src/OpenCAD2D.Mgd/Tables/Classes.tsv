@@ -17,7 +17,7 @@ DxfBlockTable	BlockTable	AcDbBlockTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Cla
 DxfBlockTableRecord	BlockTableRecord	AcDbBlockTableRecord	BLOCK_RECORD	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfCircle	Circle	AcDbCircle	CIRCLE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfCurve	(Curve)	AcDbCurve	-	AcDbEntity	-	-	0
-DxfDBDictionary	-	AcDbDictionary	DICTIONARY	AcDbObject	19.0	ObjectDBX Classes	0
+DxfDBDictionary	DBDictionary	AcDbDictionary	DICTIONARY	AcDbObject	19.0	ObjectDBX Classes	0
 DxfDBObject	(DBObject)	AcDbObject	-	AcGiDrawable	-	-	0
 DxfDBPoint	DBPoint	AcDbPoint	POINT	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfDBText	DBText	AcDbText	TEXT	AcDbEntity	19.0	ObjectDBX Classes	0
@@ -94,7 +94,7 @@ DxfViewportTableRecord	-	AcDbViewportTableRecord	VPORT	AcDbAbstractViewTableReco
 DxfWipeout	-	AcDbWipeout	WIPEOUT	AcDbRasterImage	33.174	WipeOut	2175
 DxfWipeoutVariables	-	AcDbWipeoutVariables	WIPEOUTVARIABLES	AcDbObject	25.0	WipeOut	0
 DxfXline	-	AcDbXline	XLINE	AcDbCurve	19.0	ObjectDBX Classes	0
-DxfXrecord	-	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
+DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDb3dSolid	3DSOLID	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbAbstractViewTableRecord	-	AcDbSymbolTableRecord	-	-	0
 -	-	AcDbBody	BODY	AcDbEntity	19.0	ObjectDBX Classes	0
@@ -105,6 +105,9 @@ DxfXrecord	-	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDbMPolygon	MPOLYGON	AcDbEntity	23.12	AcMPolygonObj15	3071
 -	-	AcDbMline	MLINE	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbProxyEntity	-	AcDbEntity	-	-	0
+-	(RegAppTable)	AcDbRegAppTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+-	(RegAppTableRecord)	AcDbRegAppTableRecord	APPID	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
+-	(DictionaryWithDefaultDictionary)	AcDbDictionaryWithDefault	ACDBDICTIONARYWDFLT	AcDbDictionary	19.0	ObjectDBX Classes	0
 -	-	AcDbRegion	REGION	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbSequenceEnd	SEQEND	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbShape	SHAPE	AcDbEntity	19.0	ObjectDBX Classes	0

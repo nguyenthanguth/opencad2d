@@ -100,7 +100,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DBDictionary)
             );
             Add(
                 "AcDbDimAssoc",
@@ -280,7 +280,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(Xrecord)
             );
             Add(
                 "AcDb3dSolid",
@@ -344,6 +344,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbEntity",
                 typeof(Curve)
+            );
+            Add(
+                "AcDbDictionaryWithDefault",
+                "ACDBDICTIONARYWDFLT",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbDictionary",
+                typeof(DictionaryWithDefaultDictionary)
             );
             Add(
                 "AcDbDimStyleTable",
@@ -542,6 +551,24 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbEntity",
                 null
+            );
+            Add(
+                "AcDbRegAppTable",
+                "TABLE",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbSymbolTable",
+                typeof(RegAppTable)
+            );
+            Add(
+                "AcDbRegAppTableRecord",
+                "APPID",
+                "ObjectDBX Classes",
+                "19.0.0.0",
+                0,
+                "AcDbSymbolTableRecord",
+                typeof(RegAppTableRecord)
             );
             Add(
                 "AcDbRegion",
