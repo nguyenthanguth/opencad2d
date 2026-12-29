@@ -605,6 +605,37 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.False(Document.Database.LayerTable.Has("A"));
         }
 
+        // AutoCAD 2021 (accoreconsole, 2026-12-29): only disabling the flush is refused outside a Transaction of the drawing,
+        // where an OpenCloseTransaction does not count.
+        [Fact]
+        public void GraphicsFlush_IsTakenAndDoesNothing_DisablingItNeedsATransaction()
+        {
+            Append(Db, NewLine(0));
+            byte[] before = State();
+            var manager = (OpenCAD2D.ApplicationServices.TransactionManager)Db.TransactionManager;
+
+            Db.TransactionManager.QueueForGraphicsFlush();
+            manager.FlushGraphics();
+            manager.EnableGraphicsFlush(true);
+            Refused(ErrorStatus.NoActiveTransactions, () => manager.EnableGraphicsFlush(false));
+            using (Db.TransactionManager.StartOpenCloseTransaction())
+            {
+                Refused(ErrorStatus.NoActiveTransactions, () => manager.EnableGraphicsFlush(false));
+            }
+
+            using (var tr = Db.TransactionManager.StartTransaction())
+            {
+                manager.EnableGraphicsFlush(false);
+                manager.FlushGraphics();
+                Db.TransactionManager.QueueForGraphicsFlush();
+                manager.EnableGraphicsFlush(true);
+                tr.Commit();
+            }
+
+            Assert.Equal(0, Db.TransactionManager.NumberOfActiveTransactions);
+            Assert.Equal(before, State());
+        }
+
         [Fact]
         public void AnOpenCloseTransaction_IsNotCounted_AndAbortsAsAnother()
         {

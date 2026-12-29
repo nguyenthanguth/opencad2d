@@ -80,6 +80,12 @@ namespace OpenCAD2D.DatabaseServices
         public virtual void AddNewlyCreatedDBObject(DBObject obj, bool add) =>
             (TopTransaction ?? throw new Exception(ErrorStatus.NotInDatabase)).AddNewlyCreatedDBObject(obj, add);
 
+        /// <summary>
+        /// Asks for what the transaction changes to be drawn at the next flush, as AutoCAD's does. It does nothing:
+        /// OpenCAD2D draws a change once it is made.
+        /// </summary>
+        public virtual void QueueForGraphicsFlush() { }
+
         internal DBObject Held(ulong handle) => _held.GetValueOrDefault(handle);
 
         // Whether a Transaction, not an OpenCloseTransaction, holds the wrapper: what AutoCAD 2021 calls resident.

@@ -48,6 +48,17 @@ copy does, is compiled against it.
 **FIXED.** A plugin's libraries under `runtimes\win*` are found, ahead of the stub of the same name beside it, and a
 native file beside a `.dll` loaded by itself is found. A call of a tool's `[LispFunction]` with numbers and words costs 8
 microseconds instead of 12.
+**FIXED.** An object marked annotative whose context data holds no annotation scale is not shown, as AutoCAD 2021 shows
+none: a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition or dimension, in a space or in a block,
+whatever ANNOALLVISIBLE and CANNOSCALE say. Such objects were drawn, plotted, picked and counted in the extents; they are
+now left out of all four and stay in the drawing as they were. `-OBJECTSCALE` Add or Annotative No shows one again. By our
+own choice, two that AutoCAD may not show are still drawn, so that nothing is lost from sight: a flagged object with no
+context data manager at all (copies made by earlier versions are such), and a dimension whose list of scales is empty
+(AutoCAD draws some of those and not others).
+
+**FIXED.** A copy that could not take its annotation scales along (into a drawing of R2000 or R2004) was saved with the
+annotative flag and no scale, and AutoCAD 2021 showed nothing of it: it is now saved as not annotative. COPYCLIP from a
+drawing of R2000 or R2004 takes the scales along. A DXF of R12 is written with no annotative flag, as AutoCAD 2021's.
 
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
@@ -92,8 +103,10 @@ nothing after an object snap override is refused at a distance or an angle promp
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
 built. What is missing is listed by file and line, told apart from what is outside the plan, gone in .NET 8 or an error
-of the source. The original is never written to. It is built from the repository; the installed app does not carry it
-yet. See [the page](docs/presenter/converter.md).
+of the source. The original is never written to: a project that would write outside the copy is not built, and what led
+out is taken out of the copy, as are a tool's own build programs and tasks. A `using` of what `OpenCAD2D.Mgd` does not have, with nothing of it used, is taken out
+with a note. A converted tool whose start or event handler throws says the class, the file and the line. It is built from
+the repository; the installed app does not carry it yet. See [the page](docs/presenter/converter.md).
 
 **FIXED.** JOIN and PEDIT Multiple Join of many objects grew with the square of their count: 20,000 lines in zigzags took
 133 s to JOIN, now 1.1 s; PEDIT Multiple of 20,000 lines turned into polylines and joined 15 s, now 1.3 s. What they make

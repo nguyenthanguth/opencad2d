@@ -46,6 +46,9 @@ namespace OpenCAD2D.Converter
         FailsOnNet8,
     }
 
+    /// <summary>A word or a sign of the code, outside comments; a literal is the sign of a quote.</summary>
+    internal readonly record struct CodeToken(string Text, int Start, int End, int Line);
+
     /// <summary>The result of rewriting one source file.</summary>
     internal sealed class Rewritten
     {
@@ -82,6 +85,8 @@ namespace OpenCAD2D.Converter
         private readonly List<CodeNote> _notes = new List<CodeNote>();
         private readonly bool _imports;
         private readonly int _codePage;
+        private List<CodeToken> _tokens;
+        private List<CodeToken> _crefs;
         private int _copied;
         private int _changes;
         private int _lineAt;
@@ -104,6 +109,17 @@ namespace OpenCAD2D.Converter
             var rewriter = new CodeRewriter(text, codePage);
             rewriter.Code(0, false);
             return rewriter.Result();
+        }
+
+        /// <summary>
+        /// The words and signs of a C# file, read as <see cref="CSharp"/> reads it. What a <c>cref</c> of a documentation
+        /// comment names goes to <paramref name="crefs"/>, each word with a dot before it where it has one.
+        /// </summary>
+        public static List<CodeToken> Tokens(string text, int codePage = 0, List<CodeToken> crefs = null)
+        {
+            var rewriter = new CodeRewriter(text, codePage) { _tokens = new List<CodeToken>(), _crefs = crefs };
+            rewriter.Code(0, false);
+            return rewriter._tokens;
         }
 
         /// <summary>Rewrites a XAML file: the <c>clr-namespace</c> declarations and their assemblies.</summary>
@@ -194,6 +210,9 @@ namespace OpenCAD2D.Converter
 
         private char At(int index) => index < _text.Length ? _text[index] : '\0';
 
+        private void Token(string text, int start, int end) =>
+            _tokens?.Add(new CodeToken(text, start, end, LineOf(start)));
+
         /// <summary>
         /// Scans code from a position. In a hole of an interpolated string (<paramref name="hole"/>) it returns at the brace
         /// that closes the hole.
@@ -212,15 +231,15 @@ namespace OpenCAD2D.Converter
                     continue;
                 }
 
-                if (c == '/' && At(i + 1) == '/')
+                if (c == '/' && (At(i + 1) == '/' || At(i + 1) == '*'))
                 {
-                    i = LineComment(i);
-                    continue;
-                }
+                    int after = At(i + 1) == '/' ? LineComment(i) : BlockComment(i);
+                    if (At(i + 2) == At(i + 1))
+                    {
+                        Crefs(i, after);
+                    }
 
-                if (c == '/' && At(i + 1) == '*')
-                {
-                    i = BlockComment(i);
+                    i = after;
                     continue;
                 }
 
@@ -232,6 +251,7 @@ namespace OpenCAD2D.Converter
 
                 if (c == '"' || c == '$' || (c == '@' && (At(i + 1) == '"' || At(i + 1) == '$')))
                 {
+                    Token("\"", i, i + 1);
                     i = Literal(i);
                     previous = '"';
                     continue;
@@ -247,6 +267,11 @@ namespace OpenCAD2D.Converter
                 if (char.IsLetter(c) || c == '_' || c == '@')
                 {
                     int end = Identifier(i);
+                    if (_tokens != null)
+                    {
+                        Token(_text.Substring(c == '@' ? i + 1 : i, end - (c == '@' ? i + 1 : i)), i, end);
+                    }
+
                     if (
                         previous != '.'
                         && _text.AsSpan(c == '@' ? i + 1 : i, end - (c == '@' ? i + 1 : i)).SequenceEqual("Autodesk")
@@ -266,6 +291,7 @@ namespace OpenCAD2D.Converter
 
                 if (c == ':' && At(i + 1) == ':')
                 {
+                    Token("::", i, i + 2);
                     previous = ':';
                     i += 2;
                     continue;
@@ -304,6 +330,11 @@ namespace OpenCAD2D.Converter
 
                         return i;
                     }
+                }
+
+                if (_tokens != null)
+                {
+                    Token(c.ToString(), i, i + 1);
                 }
 
                 previous = c;
@@ -432,6 +463,37 @@ namespace OpenCAD2D.Converter
             }
 
             return end;
+        }
+
+        // The words of the crefs of a documentation comment: the compiler binds them where it writes the documentation. One
+        // with a prefix ("T:...") is taken as it stands and binds nothing.
+        private void Crefs(int start, int end)
+        {
+            if (_crefs == null)
+            {
+                return;
+            }
+
+            foreach (
+                Match cref in Regex.Matches(
+                    _text.Substring(start, end - start),
+                    @"cref\s*=\s*(?<quote>[""'])(?![A-Za-z]:)(?<value>.*?)\k<quote>"
+                )
+            )
+            {
+                Group value = cref.Groups["value"];
+                foreach (Match word in Regex.Matches(value.Value, @"(?<dot>\.\s*)?(?<![\w])(?<name>[^\W\d]\w*)"))
+                {
+                    int at = start + value.Index + word.Groups["name"].Index;
+                    int line = LineOf(at);
+                    if (word.Groups["dot"].Success)
+                    {
+                        _crefs.Add(new CodeToken(".", at, at, line));
+                    }
+
+                    _crefs.Add(new CodeToken(word.Groups["name"].Value, at, at + word.Groups["name"].Length, line));
+                }
+            }
         }
 
         private int BlockComment(int i)
