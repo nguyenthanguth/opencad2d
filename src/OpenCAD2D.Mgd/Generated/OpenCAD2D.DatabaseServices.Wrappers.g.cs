@@ -93,6 +93,34 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
+    /// <summary>A line that runs without end both ways, as AutoCAD's <c>Xline</c>.</summary>
+    public partial class Xline : Curve
+    {
+        /// <summary>Makes an xline through the origin along the Z axis, in no drawing.</summary>
+        public Xline()
+            : base(Wrapping.Made(() => new DxfXline { UnitDir = new GeoVector3(0.0, 0.0, 1.0) })) { }
+
+        internal Xline(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets a point the xline goes through; its direction stays.</summary>
+        /// <remarks>World coordinates, drawing units.</remarks>
+        public Point3d BasePoint
+        {
+            get => Wrapping.From(((DxfXline)Dxf).BasePoint);
+            set => Change<DxfXline>(o => o.BasePoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the direction the xline runs.</summary>
+        /// <remarks>World coordinates, length 1.</remarks>
+        /// <exception cref="Runtime.Exception">eInvalidInput for the zero vector.</exception>
+        public Vector3d UnitDir
+        {
+            get => Wrapping.From(((DxfXline)Dxf).UnitDir);
+            set => Change<DxfXline>(o => o.UnitDir = Wrapping.To(value));
+        }
+    }
+
     /// <summary>
     /// A filled triangle or quadrilateral, as AutoCAD's <c>Solid</c>. Its corners have one elevation in its plane, and
     /// its third and fourth are across from the first and second.

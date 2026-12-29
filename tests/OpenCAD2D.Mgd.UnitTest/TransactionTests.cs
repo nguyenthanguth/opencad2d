@@ -501,7 +501,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             Refused(ErrorStatus.KeyNotFound, () => new Line().Layer = "nothere");
             Refused(ErrorStatus.InvalidIndex, () => new Line().ColorIndex = 300);
             Refused(ErrorStatus.DegenerateGeometry, () => new Circle().Radius = 0);
-            Refused(ErrorStatus.DegenerateGeometry, () => new Circle(Point3d.Origin, Vector3d.ZAxis, -1));
+            // AutoCAD 2021 makes a circle of radius 0 of one below 0 (measured in accoreconsole).
+            Assert.Equal(0.0, new Circle(Point3d.Origin, Vector3d.ZAxis, -1).Radius);
             Refused(ErrorStatus.InvalidInput, () => new DBText().Height = 0);
             Refused(ErrorStatus.InvalidInput, () => new DBText().WidthFactor = 0);
             Assert.Equal(257, new Line().ColorIndex);
