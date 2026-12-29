@@ -84,6 +84,7 @@ namespace OpenCAD2D.Lisp
             RegisterAutoCadOnly();
             RegisterAutoload();
             RegisterMenus();
+            DefineToolFunctions();
             LispApplication.Register(this);
         }
 
@@ -242,20 +243,26 @@ namespace OpenCAD2D.Lisp
             }
 
             EntryGuard?.Invoke("Lisp.Run");
-
-            return Execute(() =>
-            {
-                var reader = new LispReader(text, Intern, _quote);
-                object last = null;
-
-                while (reader.TryRead(out object form))
-                {
-                    last = Eval(form);
-                }
-
-                return last;
-            });
+            return RunText(text, echo: true);
         }
+
+        /// <summary>Runs forms as <see cref="Run(string)"/> does, the value written after the output only where asked.</summary>
+        internal LispResult RunText(string text, bool echo) =>
+            Execute(
+                () =>
+                {
+                    var reader = new LispReader(text, Intern, _quote);
+                    object last = null;
+
+                    while (reader.TryRead(out object form))
+                    {
+                        last = Eval(form);
+                    }
+
+                    return last;
+                },
+                echo
+            );
 
         /// <summary>
         /// Runs the command <c>C:NAME</c> with no arguments, as the command line does when its name is typed. A function that

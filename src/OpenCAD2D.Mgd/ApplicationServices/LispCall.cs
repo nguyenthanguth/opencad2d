@@ -17,24 +17,28 @@ namespace OpenCAD2D.ApplicationServices
         {
             string name = args != null && args.Length > 0 ? args[0].Value as string : null;
 
-            if (name == null || !name.StartsWith("c:", System.StringComparison.OrdinalIgnoreCase))
+            // A name that is no symbol as it stands is no function, so that no text of it is read as AutoLISP.
+            if (name == null || name.Any(c => char.IsWhiteSpace(c) || "()'\";.".IndexOf(c) >= 0))
             {
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
             LispInterpreter lisp = session.Lisp;
 
-            // A name that is no symbol as it stands is no command either, so that no text of it is read as AutoLISP.
-            if (!lisp.IsCommand(name.Substring(2)))
+            // A c: command of defun, a tool's [LispFunction] by its name, and what vl-acad-defun offers, as AutoCAD 2021.
+            bool command =
+                name.StartsWith("c:", System.StringComparison.OrdinalIgnoreCase) && lisp.IsCommand(name.Substring(2));
+
+            if (!command && !lisp.IsExposed(name))
             {
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
-            lisp.SetValue(
-                Arguments,
-                LispInterpreter.ListOf(args.Skip(1).Select(a => Editor.LispValue(a.Value)).ToList())
+            lisp.SetValue(Arguments, LispInterpreter.ListOf(LispValues.Items(lisp, args.Skip(1), out _)));
+            // The value is the caller's: nothing of it is written.
+            LispResult result = session.RunHosted(() =>
+                lisp.RunText("(apply (function " + name + ") " + Arguments + ")", echo: false)
             );
-            LispResult result = session.RunHosted(() => lisp.Run("(apply (function " + name + ") " + Arguments + ")"));
 
             if (result.IsWaiting)
             {
@@ -57,6 +61,7 @@ namespace OpenCAD2D.ApplicationServices
             switch (value)
             {
                 case null:
+                case LispSymbol when ReferenceEquals(value, session.Lisp.Nothing):
                     return;
                 case int number:
                     values.Add(

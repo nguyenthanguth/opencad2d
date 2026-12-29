@@ -6,7 +6,7 @@
 |---|---|---|
 | `Runtime.Variable` | every member; only the nested enums are made | M18 |
 | `Runtime.Variable` | every member; only the nested enums are made | M18 |
-| `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used | M19 |
+| `Runtime.CommandMethodAttribute` | `LocalizedNameId`, the shortcut menu and the help are kept and not used | M19 |
 | `Runtime.Dictionary.AtKeyAndIdPut`, `Runtime.Dictionary.AtPut`, `Runtime.Dictionary.Remove`, `Runtime.Dictionary.ResetKey` | a tool's own classes and services are not registered: the class dictionary is read only | M19 |
 | `Runtime.SystemObjects.ServiceDictionary`, `Runtime.DynamicLinker.ModuleLoadAborted`, `Runtime.DynamicLinker.ModuleLoaded`, `Runtime.DynamicLinker.ModuleLoading`, `Runtime.DynamicLinker.ModuleUnloadAborted`, `Runtime.DynamicLinker.ModuleUnloaded`, `Runtime.DynamicLinker.ModuleUnloading`, `Runtime.DynamicLinkerEventArgs`, `Runtime.ModuleLoadAbortedEventHandler`, `Runtime.ModuleLoadedEventHandler`, `Runtime.ModuleLoadingEventHandler`, `Runtime.ModuleUnloadAbortedEventHandler`, `Runtime.ModuleUnloadedEventHandler`, `Runtime.ModuleUnloadingEventHandler`, `Runtime.ExtensionLoader`, `Runtime.Factory`, `Runtime.ICondition`, `Runtime.EnvVarExistsConditionAttribute`, `Runtime.FileExistsConditionAttribute`, `Runtime.PerDocumentClassAttribute`, `Runtime.LenientResourceManager`, `Runtime.SynchronizationContext` | not made: loading, the conditions of a bundle and their events | M19 |
 | `Runtime.SystemObjects.Variables`, `Runtime.Variables`, `Runtime.Variable.RangeInfo`, `Runtime.SystemVariableEnumerator`, `Runtime.VariableChangedEventArgs`, `Runtime.VariableChangedEventHandler`, `Runtime.VariableChangingEventArgs`, `Runtime.VariableChangingEventHandler`, `Runtime.ExceptionFilter`, `Runtime.UnhandledExceptionFilter`, `Runtime.ShowExceptionDialogHandler`, `Runtime.ProgressMeter.DeleteUnmanagedObject` | not made: variables of a tool's own, and the dialog of an unhandled exception | M19 |
@@ -33,7 +33,7 @@
 | `Runtime.RXClass.Create` | answers `object`, as `DBObject` is not an `RXObject` here yet, and so has no `GetRXClass`: `ObjectId.ObjectClass` gives the class | M07 |
 | `Runtime.Dictionary.Item` | read only | M19 |
 | `Runtime.Dictionary` | the members of `IDictionary` are explicit ones; only the classes OpenCAD2D knows are in the class dictionary (AutoCAD 2021 has some 1,450) | M19 |
-| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the method is not yet a function of AutoLISP; the properties are not virtual | M19 |
+| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the properties are not virtual; a function runs no command (`Editor.Command` in it is eInvalidInput) | none |
 | `Runtime.Utilities.GetRedirectedRegistryValue`, `Runtime.Utilities.GetRedirectedRegistryValueMap` | there is no product key in the registry | M18 |
 | `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | without the COM interface `_Attribute` | M04 |
 

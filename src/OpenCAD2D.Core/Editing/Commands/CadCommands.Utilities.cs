@@ -1100,7 +1100,7 @@ namespace OpenCAD2D
             }
 
             string stripped = CadCommandSession.StripPrefixes(typed, out _);
-            CadCommand command = c.Session.Registry.FindByName(stripped);
+            CadCommand command = c.Session.Registry.FindByName(stripped) ?? c.Session.Registry.FindGrouped(stripped);
             CadSystemVariable variable = command == null ? c.Session.Registry.FindVariableByName(stripped) : null;
 
             if (command == null && variable == null)

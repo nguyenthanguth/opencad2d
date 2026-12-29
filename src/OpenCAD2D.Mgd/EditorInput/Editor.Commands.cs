@@ -118,7 +118,8 @@ namespace OpenCAD2D.EditorInput
             CadCodeRun run = CadCodeRun.Current;
             ToolRun tool = ToolRun.Current;
 
-            if (run == null || tool == null || tool.IsSession || !ReferenceEquals(run.Session, Session))
+            // A [LispFunction] is no command: it runs none.
+            if (run == null || run.IsInLisp || tool == null || tool.IsSession || !ReferenceEquals(run.Session, Session))
             {
                 throw new Runtime.Exception(ErrorStatus.InvalidInput);
             }

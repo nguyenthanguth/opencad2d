@@ -17,9 +17,9 @@ namespace OpenCAD2D.ApplicationServices
             protected Application() { }
 
             /// <summary>
-            /// Calls a command of AutoLISP of the drawing in front, "c:name", with the values after its name, and gives its
-            /// value. A function that <c>defun</c> makes with another name is not called, nor one of AutoLISP's own, as in
-            /// AutoCAD 2021; <c>[LispFunction]</c> is not there yet.
+            /// Calls a function of AutoLISP of the drawing in front with the values after its name, and gives its value: a
+            /// command "c:name", a tool's <c>[LispFunction]</c> by its name, or one <c>vl-acad-defun</c> offers. A function
+            /// that <c>defun</c> makes with another name is not called, nor one of AutoLISP's own, as in AutoCAD 2021.
             /// </summary>
             /// <param name="args">The name, then the values.</param>
             /// <returns>The value; null for nil.</returns>

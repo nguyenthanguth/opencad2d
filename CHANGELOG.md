@@ -131,8 +131,7 @@ and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prom
 runs. `Database`, `Transaction`, `ObjectId`, `Line`, `Circle`, `DBText` and the layer and block tables draw, inside a
 transaction that U takes back as one step, and drawings are opened in the background. `Runtime` has `Exception` with
 AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dictionary, `TypedValue`, `Interop`,
-`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction` (a tool that names its
-classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
+`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction`, and `Converter`, which writes 15.5 in architectural
 units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
 the name of its colour book (there are no colour books to choose from). `Application` shows a tool's forms and WPF
@@ -142,6 +141,12 @@ makes, shows and closes drawings, `Document` has the command, LISP and close eve
 `%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
 `Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+**NEW.** A tool's `[LispFunction]` is called from AutoLISP, takes and returns values as in AutoCAD 2021 (a whole number
+returned keeps 16 bits: 100000 is -31072) and may ask the user. `Application.Invoke` calls it, `c:` commands and what
+`vl-acad-defun` now offers, and `Document.GetLispSymbol` and `SetLispSymbol` read and set symbols. `CommandFlags` `Session`,
+`DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`, `NoUndoMarker`, `NoMultiple`,
+`NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools' commands of one name the later
+runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
 lines meet the dimension's arc, as AutoCAD 2021.

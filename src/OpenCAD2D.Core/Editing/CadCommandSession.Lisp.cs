@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using GeometryHelper;
 using OpenCAD2D.Lisp;
+using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D
 {
@@ -44,6 +45,12 @@ namespace OpenCAD2D
                         IsTrusted = path => LoadSecurity.SecureLoad == 0 || LoadSecurity.IsTrusted(path),
                     };
                     LispDrawing.Register(_lisp, this);
+                    Registry.LispExportChanged += TakeLispExport;
+
+                    foreach (CadLispExport export in Registry.LispExports)
+                    {
+                        TakeLispExport(export, true);
+                    }
                 }
 
                 _lisp.SupportFolders = LispSearchFolders();
@@ -84,6 +91,37 @@ namespace OpenCAD2D
             {
                 return false;
             }
+        }
+
+        // A function of a tool came or went: the interpreter that is there binds its name, or gives it back.
+        private void TakeLispExport(CadLispExport export, bool added)
+        {
+            if (added)
+            {
+                _lisp.AddToolFunction(export, args => export.Body(this, args));
+            }
+            else
+            {
+                _lisp.RemoveToolFunction(export, Registry.LispExports);
+            }
+        }
+
+        // Whether a name typed runs a c: command. One a tool gives is there before the interpreter has been asked for.
+        private bool IsLispCommand(string name)
+        {
+            if (_lisp == null)
+            {
+                foreach (CadLispExport export in Registry.LispExports)
+                {
+                    if (string.Equals(export.Name, "c:" + name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _ = Lisp;
+                        break;
+                    }
+                }
+            }
+
+            return _lisp != null && _lisp.IsCommand(name);
         }
 
         private string RefuseLispWritePath(string path)

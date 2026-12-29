@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -57,6 +58,9 @@ namespace OpenCAD2D
         private Exception _workFailure;
         private ExceptionDispatchInfo _failure;
         private int _cancelled;
+
+        // The interpreter whose thread the code runs on, for a tool's [LispFunction]; null for a command.
+        private readonly LispInterpreter _lisp;
         private bool _ending;
         private bool _abandoned;
         private bool _done;
@@ -69,6 +73,12 @@ namespace OpenCAD2D
             Session = context.Session;
             _context = context;
             _command = context.Command;
+        }
+
+        private CadCodeRun(CadCommandSession session, LispInterpreter lisp)
+        {
+            Session = session;
+            _lisp = lisp;
         }
 
         /// <summary>Gets the run whose code this thread is running now; null where it runs none, or is waiting in the loop.</summary>
@@ -184,6 +194,29 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Runs the code of a tool's <c>[LispFunction]</c>, called on the thread that evaluates: what it reads and writes is
+        /// done on the interpreter's owner thread, and what it asks is asked as a get function asks. What it changes is part of
+        /// the evaluation's undo step.
+        /// </summary>
+        /// <typeparam name="T">What the code gives.</typeparam>
+        /// <param name="session">The session.</param>
+        /// <param name="code">The code.</param>
+        /// <returns>What it gave; what it threw is thrown.</returns>
+        internal static T InLisp<T>(CadCommandSession session, Func<T> code)
+        {
+            var run = new CadCodeRun(session, session.Lisp);
+            T result = default;
+            run.OnOwner(() =>
+            {
+                session.OpenLispStep();
+                return true;
+            });
+            run.Run(() => result = code());
+            run._failure?.Throw();
+            return result;
+        }
+
+        /// <summary>
         /// Asks a question of code that runs in no command, as the click of a button of a tool's own window does: the prompt
         /// is a command of its own, which interrupts a command running, and the call returns when it is answered.
         /// </summary>
@@ -261,6 +294,26 @@ namespace OpenCAD2D
             if (_handling > 0)
             {
                 throw new InvalidOperationException("A handler called while a question is asked may not ask one.");
+            }
+
+            if (_lisp != null)
+            {
+                var ask = new LispAsk
+                {
+                    Kind = LispAskKind.Code,
+                    Prompt = prompt.ReturningOnEscape().AskedByCode(this),
+                };
+                CadCodeRun asking = _current;
+                _current = null;
+
+                try
+                {
+                    return (CadInput)_lisp.Ask(ask);
+                }
+                finally
+                {
+                    _current = asking;
+                }
             }
 
             // The app is closing: there is no loop to wait in, and a tool that asks again would spin.
@@ -345,6 +398,11 @@ namespace OpenCAD2D
         /// <returns>What it gave.</returns>
         internal T OnOwner<T>(Func<T> work)
         {
+            if (_lisp != null)
+            {
+                return (T)_lisp.OnOwner(() => work());
+            }
+
             if (_thread == null || Thread.CurrentThread != _thread)
             {
                 return work();
@@ -370,8 +428,11 @@ namespace OpenCAD2D
             return result;
         }
 
+        /// <summary>Gets whether the code is a tool's <c>[LispFunction]</c>, in an evaluation and no command.</summary>
+        internal bool IsInLisp => _lisp != null;
+
         /// <summary>Gets whether the code runs on the window's thread and waits in its loop.</summary>
-        internal bool IsInLoop => _thread == null;
+        internal bool IsInLoop => _thread == null && _lisp == null;
 
         /// <summary>Answers every question from now on with Esc: the command is to end once its code has returned.</summary>
         internal void End() => _ending = true;

@@ -504,11 +504,12 @@ namespace OpenCAD2D
                 name = afterQuote;
             }
 
-            CadCommand command = Registry.FindByName(name) ?? Registry.Find(name);
+            CadCommand command = CommandNamed(name, forceBuiltIn);
 
-            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            if (command == null && Registry.FindByName(name) == null)
             {
-                command = null;
+                CadCommand byAlias = Registry.Find(name);
+                command = byAlias != null && (forceBuiltIn || !Hides(byAlias)) ? byAlias : null;
             }
 
             if (command == null && Registry.FindVariable(name) is CadSystemVariable variable)
