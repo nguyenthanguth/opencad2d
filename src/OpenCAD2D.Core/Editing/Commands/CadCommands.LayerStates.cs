@@ -179,6 +179,7 @@ namespace OpenCAD2D
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, typed)
                             {
                                 IsLayerLook = true,
+                                IsViewOrState = true,
                             },
                         },
                         s => CadLayerStates.Rename(s.Database, chosen, typed)
@@ -193,6 +194,7 @@ namespace OpenCAD2D
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, null)
                             {
                                 IsLayerLook = true,
+                                IsViewOrState = true,
                             },
                         },
                         s => CadLayerStates.Delete(s.Database, chosen)
@@ -219,6 +221,7 @@ namespace OpenCAD2D
                                 )
                                 {
                                     IsLayerLook = true,
+                                    IsViewOrState = true,
                                 },
                             },
                             s => CadLayerStates.SetMask(CadLayerStates.Find(s.Database, chosen), written)
@@ -262,6 +265,7 @@ namespace OpenCAD2D
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Edit layer state", name, name)
                     {
                         IsLayerLook = true,
+                        IsViewOrState = true,
                     },
                 },
                 s => CadLayerStates.Find(s.Database, name).Data = data
@@ -422,6 +426,7 @@ namespace OpenCAD2D
                                     )
                                     {
                                         IsLayerLook = true,
+                                        IsViewOrState = true,
                                     },
                                 },
                                 s => CadLayerStates.SetMask(CadLayerStates.Find(s.Database, state), edited.Value)
@@ -459,6 +464,7 @@ namespace OpenCAD2D
                                         )
                                         {
                                             IsLayerLook = true,
+                                            IsViewOrState = true,
                                         },
                                     },
                                     s => CadLayerStates.Rename(s.Database, state, typed)
@@ -475,6 +481,7 @@ namespace OpenCAD2D
                                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", state, null)
                                 {
                                     IsLayerLook = true,
+                                    IsViewOrState = true,
                                 },
                             },
                             s => CadLayerStates.Delete(s.Database, state)
@@ -596,6 +603,7 @@ namespace OpenCAD2D
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", null, name)
                     {
                         IsLayerLook = true,
+                        IsViewOrState = true,
                     },
                 },
                 s =>
@@ -617,6 +625,7 @@ namespace OpenCAD2D
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, name)
                 {
                     IsLayerLook = true,
+                    IsViewOrState = true,
                 },
             };
             c.OpenUndoStep();
