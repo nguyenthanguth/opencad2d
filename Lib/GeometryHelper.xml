@@ -53857,6 +53857,15 @@
         <member name="P:GeometryHelper.Dxf.AcisFace.Normal">
             <summary>The unit normal of the plane, the outer loop running counter-clockwise about it.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.AcisFace.Corner">
+            <summary>The corner of the face's outline in a plane of the normal <see cref="P:GeometryHelper.Dxf.AcisFace.CornerNormal"/>, kept for the order of a union.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFace.CornerNormal">
+            <summary>The normal <see cref="P:GeometryHelper.Dxf.AcisFace.Corner"/> was worked out for; none of length before it is.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisFace.Box">
+            <summary>The box of the face, no smaller than it: of an arc its whole ellipse, of a spline its control points.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.AcisBody">
             <summary>
             The planar body of a REGION: its faces, each in a plane with its loops; made from the curves of closed loops, and turned
@@ -53935,13 +53944,14 @@
             the last stopped, until the loop returns to its first point. A whole ellipse is a loop of itself.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Records(GeometryHelper.Dxf.AcisFormat)">
+        <member name="M:GeometryHelper.Dxf.AcisBody.NoRecords(GeometryHelper.Dxf.AcisFormat)">
             <summary>
             The records of the body as AutoCAD writes a region: a header (from R2004), the body, and for each face a lump and a
             shell of its own (AutoCAD keeps two separate faces, as the two pieces of a union of regions far apart, each in a lump)
             holding the face on its plane, and for each loop its coedges, their edges and curves, and the vertices and points,
             numbered as ASM numbers them.
             </summary>
+            <summary>The records of the data of no body, as AutoCAD 2021 keeps an empty region: its header's alone.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBody.SplineText(GeometryHelper.Dxf.AcisCurve)">
             <summary>
@@ -53980,6 +53990,13 @@
             An edge that lies on no chord (the booleans moved a point further than the tolerance) is kept straight.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Unite(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisBody},GeometryHelper.Tolerance)">
+            <summary>
+            The union of bodies in one plane; null where nothing is left. A face whose box comes to no other's is left as it is,
+            as AutoCAD leaves it, and the booleans run on those that meet: 500 boxes united one by one ran them on 125,000 faces.
+            </summary>
+            <exception cref="T:System.ArgumentException">Thrown when the bodies do not lie in one plane.</exception>
         </member>
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Meeting">
             <summary>A meeting of the curves of two bodies: the curves, its parameter on each, and the point.</summary>
@@ -54029,10 +54046,6 @@
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Sources.Find(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double,System.Boolean@)">
             <summary>The chord an edge lies on: the one whose farther end is nearest it, within the tolerance; -1 where none.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.AcisBoolean.Unite(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisBody},GeometryHelper.Tolerance)">
-            <summary>The union of bodies in one plane; null where nothing is left.</summary>
-            <exception cref="T:System.ArgumentException">Thrown when the bodies do not lie in one plane.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Subtract(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisBody},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisBody},GeometryHelper.Tolerance)">
             <summary>The bodies less the tools, the bodies taken as their union first; null where nothing is left.</summary>
@@ -54417,6 +54430,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.AcisReader.FromSab(System.Byte[])">
             <summary>The body in SAB bytes; null where they hold no planar body or are not SAB as AutoCAD writes it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisReader.HasNoBody(System.Byte[])">
+            <summary>Whether bytes are SAB of no body: the records of an empty region, its header's alone.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisReader.WiresFromSab(System.Byte[])">
             <summary>The wires of the body in SAB bytes, as <see cref="M:GeometryHelper.Dxf.AcisReader.WiresFromSat(System.Collections.Generic.IReadOnlyList{System.String})"/> gives them; null where the bytes are not SAB as AutoCAD writes it.</summary>
@@ -62562,6 +62578,42 @@
             <returns>The reason, in a sentence; null where it can be brought back.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the entity is null.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfDBObject})">
+            <summary>
+            Brings erased objects of this drawing back: entities as <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> does,
+            and XRECORDs and dictionaries as AutoCAD 2021's <c>Erase(false)</c> brings one back within the transaction that
+            erased it: each with its handle, its data and its entry, under its name in the dictionary it was erased from.
+            </summary>
+            <remarks>
+            <para>
+            An XRECORD <c>K</c> of the named objects dictionary, erased and brought back, is <c>K</c> again with the handle it
+            had. A dictionary comes back empty, as AutoCAD 2021 gives it back: the objects erased with it stay erased, and are
+            not brought back; an object erased from it before, by itself, can still be.
+            </para>
+            <para>
+            AutoCAD 2021 also brings an object back once the transaction that erased it is committed, and one whose name was
+            taken since, but leaves it in no dictionary then, so that it is not saved: the library refuses a name taken, and a
+            caller that wants an object in no dictionary takes its entry out again. An object erased some other way than from
+            its dictionary (<see cref="M:GeometryHelper.Dxf.DxfDBObject.Erase"/>, <see cref="M:GeometryHelper.Dxf.DxfDBDictionary.Remove(System.String)"/>), a symbol table
+            record and every other kind of object are refused.
+            </para>
+            </remarks>
+            <param name="objects">The objects, each once; a dictionary before what was erased from it.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the objects are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when an object is null, given twice, or <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseRefusal(GeometryHelper.Dxf.DxfDBObject)"/>
+            names a reason; nothing is brought back then.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UneraseRefusal(GeometryHelper.Dxf.DxfDBObject)">
+            <summary>
+            Says why <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfDBObject})"/> would refuse an object: it is an entity
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseRefusal(GeometryHelper.Dxf.DxfEntity)"/> refuses; it is not an XRECORD or a dictionary of this drawing erased from its
+            dictionary by itself; that dictionary is erased; its name was taken since; or its extension dictionary was left out
+            by a save.
+            </summary>
+            <param name="value">The object.</param>
+            <returns>The reason, in a sentence; null where it can be brought back.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the object is null.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ForgetUnerase(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
             <summary>
             Lets go of what is kept to bring erased entities back with their groups, reactors and objects, but for the entities
@@ -63047,6 +63099,13 @@
             The names of the dimension styles <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> made that a dimension, leader or tolerance of
             the drawing names, in the order of the table: AutoCAD 2021 opens no DXF with a record of one, so what writes the
             drawing binds them first.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.KeepConstraintNodes">
+            <summary>
+            Keeps the nodes of the drawing's constraint groups as they stand while the scope given is open, on this thread, for
+            a caller that solves the constraints itself and reads the nodes as they were before its edit: <c>TransformBy</c>
+            then moves the entities alone and neither reads nor writes a group. No other drawing and no other thread is held.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabaseSummaryInfo">
@@ -63586,6 +63645,9 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the name is null.</exception>
             <exception cref="T:System.Collections.Generic.KeyNotFoundException">Thrown when the dictionary has no entry of the name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dictionary is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBDictionary.DropErased">
+            <summary>Takes out the entries of objects that were erased with the dictionary, for one brought back: AutoCAD 2021 gives it back empty.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBDictionary.Remove(GeometryHelper.Dxf.DxfDBObject)">
             <summary>Takes out the entry that names an object, as AutoCAD's <c>Remove</c> of an id, and erases the object.</summary>
@@ -78449,6 +78511,59 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.TransformArrays(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoTransform3)">
             <summary>See <see cref="M:GeometryHelper.Dxf.DxfDatabase.TransformAssociativeArrays(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Geometry.GeoTransform3)"/>.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingSab">
+            <summary>The SAB of an entity still to be made, kept in the piece of its record of the data store.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSab.At">
+            <inheritdoc/>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSab.Base">
+            <inheritdoc/>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSab.Make">
+            <summary>Makes the record that is to stand there.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSab.Settled">
+            <summary>Called with the record once it is made.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingSab.Settle(GeometryHelper.Dxf.DxfFile.Rec)">
+            <inheritdoc/>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingSat">
+            <summary>The lines of a modeler's data of text still to be made, kept in the piece of the entity's own record.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSat.Base">
+            <inheritdoc/>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSat.Lines">
+            <summary>Makes the groups 1 and 3 that are to stand in the record's place of them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSat.Settled">
+            <summary>Called with the record once it is made.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingSat.Settle(GeometryHelper.Dxf.DxfFile.Rec)">
+            <inheritdoc/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AcisStamp(GeometryHelper.Dxf.DxfItem,System.String)">
+            <summary>
+            What stands for the data of ACIS of an entity as it is now, for a reader that keeps what it read of it: what is
+            still to be made of it, else the record it stands in, of the data store for a SAB and the entity's own for lines of
+            text; null where there is none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DeferAcisData(GeometryHelper.Dxf.DxfItem,System.String,System.Func{System.Byte[]},System.Action{GeometryHelper.Dxf.DxfFile.Rec})">
+            <summary>
+            Leaves the SAB of an entity to be made when its record of the data store is next read, as <see cref="M:GeometryHelper.Dxf.DxfFile.SetAcisData(System.String,System.Byte[])"/>
+            would write it now. False, nothing written, where the file has no record of its own piece for it, as one read from a
+            file and not yet written over has none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DeferAcisLines(GeometryHelper.Dxf.DxfItem,System.Func{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Action{GeometryHelper.Dxf.DxfFile.Rec})">
+            <summary>
+            Leaves the lines of an entity's data of text to be made when its record is next read. False, nothing written, where
+            its records cannot be kept apart (<see cref="M:GeometryHelper.Dxf.DxfFile.CanDefer(GeometryHelper.Dxf.DxfItem)"/>).
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.JoinedTable">
             <summary>A broken table as it was read and as it was joined.</summary>
         </member>
@@ -78703,6 +78818,12 @@
             Takes the name of the picture out of each dimension of constraints in an anonymous block of the drawing that shares
             it with another dimension, or out of one exploded into a space, as a file written before
             <see cref="M:GeometryHelper.Dxf.DxfFile.SettlePictures(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.Queue{GeometryHelper.Dxf.DxfBlockTableRecord})"/> holds them; whether any was.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.KeepConstraintNodes">
+            <summary>
+            Keeps the nodes of the drawing's constraint groups as they stand, on this thread, until what is given is disposed:
+            <c>TransformBy</c> then moves the entities alone.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WriteMovedNodes(GeometryHelper.Dxf.DxfItem)">
@@ -81159,13 +81280,16 @@
             <summary>How many records there are, none of them put together to be counted.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Piece.Pending">
-            <summary>What is written into the first record and not yet put in it; null where there is nothing.</summary>
+            <summary>What is written into a record of the piece and not yet put in it; null where there is nothing.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Piece.Defer(GeometryHelper.Dxf.DxfFile.PendingRecord)">
             <summary>Keeps what is to be put into the first record when it is next read, the record as it stands now being the one it was counted from.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.PendingRecord">
             <summary>What is written into the first record of an entity and put in it when the record is next read.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingRecord.At">
+            <summary>The place among its piece's records of the record written into: the first, but for data of ACIS.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.PendingRecord.Base">
             <summary>The record that was written into, as it stood before.</summary>
@@ -82384,7 +82508,10 @@
             <summary>Gives a count of a network the value given, in the letters given of it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ObjectHead(GeometryHelper.Dxf.DxfItem)">
-            <summary>The first record of an entity for its handle and look: that of an object whose lists are kept apart without them.</summary>
+            <summary>
+            The first record of an entity for its handle and look: that of an object whose lists are kept apart without them, and
+            that of a table whose cells are kept apart as it stood before them, which write neither.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddHandle(GeometryHelper.Dxf.DxfFile.PendingList,System.String)">
             <summary>Adds a handle at the end of a list of a network, as a group 330.</summary>
@@ -83040,6 +83167,21 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.NoteHandles(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.HashSet{System.UInt64})">
             <summary>Adds the handles of the records of a removed entity to a set.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NoteErasedEntry(GeometryHelper.Dxf.DxfItem,System.String,System.String)">
+            <summary>Notes the entry an object is erased from, for it to be brought back under.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TryErasedEntry(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.KeyValuePair{System.String,System.String}@)">
+            <summary>The dictionary's handle and the name an erased object stood under; false for one that did not go from an entry.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsErasedObject(System.String)">
+            <summary>Whether a handle is that of an object of the OBJECTS section that was erased.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UneraseObject(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Puts an erased object back into the OBJECTS section with its handle, the item of it given; the entry of its
+            dictionary is the caller's to add.
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfFile._roots">
             <summary>The handles of the records of entities taken out of a space, whose cleaning is kept to be put back.</summary>
@@ -84154,6 +84296,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfItem.Changed(System.String)">
             <summary>The entity's record has been written anew: its type is that of the new record, and its look, width and shapes are read again.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfItem.FollowerLook">
+            <summary>
+            The look of a record that follows an entity, its handle left in <see cref="F:GeometryHelper.Dxf.DxfItem._handle"/>: kept while the record is the
+            same bytes, as every writing gives a record new ones, where 30 000 reads of an attribute's handle each walked its
+            record.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfItem.ReadLook(System.Boolean)">
             <summary>
@@ -95930,7 +96079,8 @@
             The values the 2D constraints of model or paper space hold of an entity moved, turned, mirrored or scaled alike in
             their plane move with it, as AutoCAD 2021 writes them. The library solves no constraint: an object moved without
             the others it is tied to leaves the constraints unmet, which AutoCAD drops when it opens such a DXF and keeps of
-            a DWG.
+            a DWG. A Fix goes with its entity, so that it stays met; AutoCAD 2021 keeps the point a Fix holds where it was,
+            even when all the objects are moved through its API.
             </para>
             </summary>
             <param name="transform">The transformation.</param>
@@ -110135,6 +110285,23 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.BreakPieces">
             <summary>The pieces the table is broken into as its rows stand; one of every row where it is not broken.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Keep(GeometryHelper.Dxf.DxfTable.Layout,GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>Keeps a layout as that of the record as it stands.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Outside">
+            <summary>
+            The layout for what it holds outside its cells (the numbers of rows and columns, their sizes, the point, the style and
+            the table's own part), which the writing of a cell does not change: not read anew for cells written since, nor are
+            the cells kept apart put into the record. Its cells may be those of before; else as <see cref="M:GeometryHelper.Dxf.DxfTable.Read"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ReadCells">
+            <summary>
+            The cells for a read of one or two of them: the layout's where it is of the record as it stands; else each read from
+            its own bytes where those are known (<see cref="M:GeometryHelper.Dxf.DxfTable.AloneCells(GeometryHelper.Dxf.DxfFile.PendingCells@)"/>), so that a read after a write costs one cell, not the
+            table.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfTable.CellBytes">
             <summary>
             The places of the cells in the bytes of a record: where each cell begins, counted from the record's start, the next
@@ -110259,7 +110426,7 @@
             layout read before is still held by whoever read it.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.Settled(GeometryHelper.Dxf.DxfTable.CellBytes,GeometryHelper.Dxf.DxfFile.Rec,System.Int32[])">
+        <member name="M:GeometryHelper.Dxf.DxfTable.Settled(GeometryHelper.Dxf.DxfTable.CellBytes,GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.Rec,System.Int32[])">
             <summary>The cells written are put in the record: the places of the cells, and the record, are those they now stand in.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTable.Cells">
@@ -111420,6 +111587,13 @@
             emptied it (D33c r04). Nothing where the table has no TABLECONTENT, or it holds no such cell.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ContentToRead">
+            <summary>
+            The TABLECONTENT as rows of cells, to be read and not changed: the grid kept for its record as it stands
+            (<see cref="M:GeometryHelper.Dxf.DxfTable.ContentBytesOf(GeometryHelper.Dxf.DxfItem)"/>), so that the state of one cell costs that cell and not a look over every one; null
+            where the table has no TABLECONTENT, or one not in the form AutoCAD writes.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.EditContent(System.Boolean,System.Func{System.Int32,System.Int32,System.Int32[]},System.Action{GeometryHelper.Dxf.DxfTable.ContentGrid},System.Func{System.Int32[],System.Int32[]})">
             <summary>
             Edits the TABLECONTENT of the table, read as rows of cells: the edit given made, then each merged range and each link
@@ -112476,6 +112650,9 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.ReadToWrite">
             <summary>The table's layout read anew, to be changed and written, the rows AutoCAD merges on load merged first (<see cref="M:GeometryHelper.Dxf.DxfTable.MergeAsLoaded"/>).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Cell(System.Int32,System.Int32)">
+            <summary>A cell to be read: of the layout where that is of the record as it stands, else read from its own bytes where they are known (<see cref="M:GeometryHelper.Dxf.DxfTable.ReadCells"/>).</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.TableWhole(System.Int32,System.Int32)">
             <summary>A whole number of the table's own after its cells; the fallback where it has none.</summary>
         </member>
@@ -113396,11 +113573,11 @@
             it, each property of the edge that holds the line, null for one it does not give.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.ICells,System.Int32,System.Int32,System.Int32,System.Int32)">
             <summary>A property of a line of a cell as <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(System.Int32,System.Int32,System.Int32,System.Int32)"/> reads it, from the layout given.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.EdgeColour(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32)">
-            <summary>The true colour and the name of the colour <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.Layout,System.Int32,System.Int32,System.Int32,System.Int32)"/> reads; null for none.</summary>
+            <summary>The true colour and the name of the colour <see cref="M:GeometryHelper.Dxf.DxfTable.EdgeOverride(GeometryHelper.Dxf.DxfTable.ICells,System.Int32,System.Int32,System.Int32,System.Int32)"/> reads; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Beside(GeometryHelper.Dxf.DxfTable.ICells,System.Int32,System.Int32,System.Int32)">
             <summary>The cell across an edge of a cell, top (0), right, bottom or left, from the cells given; null at the table's rim.</summary>
@@ -116357,8 +116534,10 @@
             leaves the first region of a union: the ACIS data is written anew for the drawing's version, in the SAT groups or in
             the record of the data store the region already has.
             </summary>
-            <param name="shape">The shape: a box 40 by 30 united with a circle of radius 10 on its right edge, area 1 357.08.</param>
-            <exception cref="T:System.ArgumentNullException">Thrown when the shape is null.</exception>
+            <param name="shape">The shape: a box 40 by 30 united with a circle of radius 10 on its right edge, area 1 357.08.
+            Null leaves the region empty, as AutoCAD 2021 leaves the region a union has taken in: a REGION still, with no body,
+            whose <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetRegionShape"/> is null. A save of a drawing before R2013, which keeps no record of the data store
+            for it, leaves such a region out, as it does every body of no data.</param>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is not a REGION.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the region's drawing is of a version before R2000, whose regions are not written.</exception>
         </member>
