@@ -247,14 +247,20 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "CHAMFERD",
-                    true,
-                    s => s.Document.Database.Chamferd,
-                    (c, v) => c.Database.Chamferd = v,
-                    "$CHAMFERD",
-                    true
-                )
+                CadSystemVariable
+                    .Angle(
+                        "CHAMFERD",
+                        true,
+                        s => KeptRealsOf(s.Document).Chamferd.Read(s.Document.Database.Chamferd),
+                        (c, v) =>
+                        {
+                            c.Database.Chamferd = CadUnits.NormalizeAngle(v);
+                            KeptRealsOf(c.Document).Chamferd.Keep(v, c.Database.Chamferd);
+                        },
+                        "$CHAMFERD",
+                        true
+                    )
+                    .TakingAnglesAsGiven()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -1035,11 +1041,11 @@ namespace OpenCAD2D
 
             // The limits, the base point and the extents.
             registry.AddVariable(
-                CadSystemVariable.Point(
+                CadSystemVariable.Point3(
                     "INSBASE",
                     true,
                     s => s.Document.Database.Insbase,
-                    (c, v) => c.Database.Insbase = new GeoPoint3(v.X, v.Y, c.Database.Insbase.Z),
+                    (c, v) => c.Database.Insbase = v,
                     "$INSBASE"
                 )
             );

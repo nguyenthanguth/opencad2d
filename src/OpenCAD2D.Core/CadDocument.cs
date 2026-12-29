@@ -361,6 +361,9 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class CadDocument
     {
+        /// <summary>USERS1 to USERS5: words programs keep while the drawing is open, saved in no file; null where none were set.</summary>
+        internal string[] UserTexts { get; } = new string[5];
+
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
 

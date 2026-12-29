@@ -158,17 +158,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(118, lines.Length);
             var wrong = new StringBuilder();
 
-            // What Core has not: USERS1 to USERS5, the Z of INSBASE, a real that is no number. DWGNAME is the drawing's own.
-            var known = new[]
-            {
-                "set c USERS1 String hello",
-                "set c USERS1 String",
-                "set c USERS1 null",
-                "set c USERS1 Int32 5",
-                "set d INSBASE Point3d (1,2,3)",
-                "set e DWGNAME String x",
-                "set f USERR1 Double NaN",
-            };
+            // What OpenCAD2D keeps otherwise: a real that is no number, which no DXF holds. DWGNAME is the drawing's own.
+            var known = new[] { "set e DWGNAME String x", "set f USERR1 Double NaN" };
             var met = new List<string>();
 
             Command(() =>

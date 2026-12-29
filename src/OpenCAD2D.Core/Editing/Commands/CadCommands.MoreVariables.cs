@@ -62,14 +62,24 @@ namespace OpenCAD2D
             registry.AddVariable(HeaderWhole("AUNITS", 0, 4, d => d.Aunits, (d, v) => d.Aunits = v));
             registry.AddVariable(HeaderWhole("AUPREC", 0, 8, d => d.Auprec, (d, v) => d.Auprec = v));
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "ANGBASE",
-                    true,
-                    s => s.Document.Database.Angbase,
-                    (c, v) => c.Database.Angbase = v,
-                    "$ANGBASE",
-                    true
-                )
+                CadSystemVariable
+                    .Angle(
+                        "ANGBASE",
+                        true,
+                        s => KeptRealsOf(s.Document).Angbase.Read(s.Document.Database.Angbase),
+                        (c, v) =>
+                        {
+                            double turned = CadUnits.NormalizeAngle(v);
+                            c.Database.Angbase = turned;
+
+                            // An angle within one turn is read as the drawing holds it (in degrees), as it was.
+                            double held = c.Database.Angbase;
+                            KeptRealsOf(c.Document).Angbase.Keep(turned.Equals(v) ? held : v, held);
+                        },
+                        "$ANGBASE",
+                        true
+                    )
+                    .TakingAnglesAsGiven()
             );
             registry.AddVariable(
                 Flag("ANGDIR", s => s.Document.Database.Angdir, (c, v) => c.Database.Angdir = v, "$ANGDIR")
@@ -251,8 +261,13 @@ namespace OpenCAD2D
                 )
             );
 
-            // The five whole numbers and the five reals the drawing keeps for programs.
+            // The five whole numbers and the five reals the drawing keeps for programs, and the five texts kept while it is open.
             AddUserVariablesTo(registry);
+            AddUserTextsTo(registry);
+
+            // The drafting aids programs save and put back, as a session with no window keeps them; a window puts its own
+            // settings under these names.
+            AddDraftingAidsTo(registry);
 
             // What CIRCLE, POLYGON, TRIM, EXTEND and the array commands start with, kept by the session as the commands keep it.
             registry.AddVariable(
@@ -422,14 +437,16 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "HPANG",
-                    false,
-                    s => s.Document.HatchSettings.Angle * Math.PI / 180.0,
-                    (c, v) => c.Document.HatchSettings.Angle = Math.Round(v * 180.0 / Math.PI, 9),
-                    null,
-                    true
-                )
+                CadSystemVariable
+                    .Angle(
+                        "HPANG",
+                        false,
+                        s => s.Document.HatchSettings.AngleKept,
+                        (c, v) => c.Document.HatchSettings.AngleKept = v,
+                        null,
+                        true
+                    )
+                    .TakingAnglesAsGiven()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -676,14 +693,16 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("HPISLANDDETECTIONMODE", 0, 1, HatchIslandsKey, 1));
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "GFANG",
-                    false,
-                    s => s.Document.HatchSettings.GradientAngle * Math.PI / 180.0,
-                    (c, v) => c.Document.HatchSettings.GradientAngle = Math.Round(v * 180.0 / Math.PI, 9),
-                    null,
-                    true
-                )
+                CadSystemVariable
+                    .Angle(
+                        "GFANG",
+                        false,
+                        s => s.Document.HatchSettings.GradientAngleKept,
+                        (c, v) => c.Document.HatchSettings.GradientAngleKept = v,
+                        null,
+                        true
+                    )
+                    .TakingAnglesAsGiven()
             );
             registry.AddVariable(
                 CadSystemVariable.Text(
@@ -1385,6 +1404,71 @@ namespace OpenCAD2D
                     )
                 );
             }
+        }
+
+        /// <summary>
+        /// USERS1 to USERS5, any words, spaces and all, a period for none: kept by the drawing while it is open and saved in no
+        /// file, as AutoCAD 2021's.
+        /// </summary>
+        private static void AddUserTextsTo(CadCommandRegistry registry)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                int index = i;
+                registry.AddVariable(
+                    CadSystemVariable
+                        .Optional(
+                            "USERS" + (index + 1).ToString(CultureInfo.InvariantCulture),
+                            "none",
+                            s => s.Document.UserTexts[index] ?? string.Empty,
+                            (c, typed) =>
+                            {
+                                c.Document.UserTexts[index] = typed;
+                                return null;
+                            }
+                        )
+                        .AllowingSpaces()
+                        .KeepingItsWords()
+                );
+            }
+        }
+
+        /// <summary>
+        /// AUTOSNAP, PICKBOX, APERTURE, CURSORSIZE, POLARANG, POLARMODE and DYNMODE, with the ranges and from the values of
+        /// AutoCAD 2021. A window has them of its settings and replaces these (one setting, two names).
+        /// </summary>
+        private static void AddDraftingAidsTo(CadCommandRegistry registry)
+        {
+            (string Name, int Least, int Most, int Start)[] aids =
+            {
+                ("APERTURE", 1, 50, 10),
+                ("AUTOSNAP", short.MinValue, short.MaxValue, 63),
+                ("CURSORSIZE", 1, 100, 5),
+                ("DYNMODE", -3, 3, 3),
+                ("PICKBOX", 0, 50, 3),
+                ("POLARMODE", 0, 15, 0),
+            };
+
+            foreach ((string name, int least, int most, int start) in aids)
+            {
+                registry.AddVariable(
+                    KeptWhole(name, least, most, name.ToLowerInvariant(), start).KeptIn(CadVariableStorage.App)
+                );
+            }
+
+            registry.AddVariable(
+                CadSystemVariable
+                    .Angle(
+                        "POLARANG",
+                        false,
+                        s => Kept(s, "polarang", Math.PI / 2.0),
+                        (c, v) => c.Remember("polarang", v),
+                        null,
+                        true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .TakingAnglesAsGiven()
+            );
         }
 
         /// <summary>Writes a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) into <c>AcDbVariableDictionary</c> as one drawing undo step, or into session memory on drawings without <c>DICTIONARYVAR</c>.</summary>

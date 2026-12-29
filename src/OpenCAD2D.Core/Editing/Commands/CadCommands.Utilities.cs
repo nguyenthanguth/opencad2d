@@ -895,6 +895,7 @@ namespace OpenCAD2D
 
             if (color.Equals(old))
             {
+                c.Session.IsVariableGiven = true;
                 return null;
             }
 

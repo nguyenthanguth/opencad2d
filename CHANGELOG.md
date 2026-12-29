@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
+session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
+
+**FIXED.** `INSBASE` set by SETVAR or a program kept the old Z; it keeps the Z given. A real variable set by a program is
+read back as it was set, as AutoCAD 2021: `HPANG` and `GFANG` 0.5 read 0.50000000000801, `ANGBASE` and `CHAMFERD` were
+turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once, and `DIMJOGANG` 123456789 was taken.
+
+**FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
+`SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
+
 **NEW.** `OpenCAD2D.Converter`, a command line that makes a copy of a C# tool written for AutoCAD (a solution, a project,
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is

@@ -141,10 +141,63 @@ namespace OpenCAD2D
         public string PatternFile { get; set; }
 
         /// <summary>Gets or sets the angle of a pattern or user-defined hatch (<c>HPANG</c>), in degrees; a gradient fill uses <see cref="GradientAngle"/>.</summary>
-        public double Angle { get; set; }
+        public double Angle
+        {
+            get => _angle;
+            set => SetAngle(ref _angle, ref _angleKept, value);
+        }
 
         /// <summary>Gets or sets the angle of a gradient fill (<c>GFANG</c>), in degrees, kept apart from <see cref="Angle"/>.</summary>
-        public double GradientAngle { get; set; }
+        public double GradientAngle
+        {
+            get => _gradientAngle;
+            set => SetAngle(ref _gradientAngle, ref _gradientAngleKept, value);
+        }
+
+        private double _angle;
+        private double _gradientAngle;
+
+        // The radians a program set HPANG or GFANG to, which they read back bit for bit; null once the angle is another.
+        private double? _angleKept;
+        private double? _gradientAngleKept;
+
+        private static void SetAngle(ref double degrees, ref double? kept, double value)
+        {
+            // Any other angle, however close: what was set is read back only while it is the angle.
+            if (!value.Equals(degrees))
+            {
+                degrees = value;
+                kept = null;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets <see cref="Angle"/> as HPANG holds it, in radians: 0.5 set reads 0.5, where the degrees, from nought up
+        /// to 360 to nine places, would give 0.50000000000801.
+        /// </summary>
+        internal double AngleKept
+        {
+            get => _angleKept ?? _angle * Math.PI / 180.0;
+            set
+            {
+                Angle = Degrees(value);
+                _angleKept = value;
+            }
+        }
+
+        /// <summary>Gets or sets <see cref="GradientAngle"/> as GFANG holds it, in radians, as <see cref="AngleKept"/>.</summary>
+        internal double GradientAngleKept
+        {
+            get => _gradientAngleKept ?? _gradientAngle * Math.PI / 180.0;
+            set
+            {
+                GradientAngle = Degrees(value);
+                _gradientAngleKept = value;
+            }
+        }
+
+        private static double Degrees(double radians) =>
+            Math.Round(CadUnits.NormalizeAngle(radians) * 180.0 / Math.PI, 9);
 
         /// <summary>Gets or sets the scale of a pattern of a file: 2 draws its lines twice as far apart.</summary>
         public double Scale { get; set; } = 1.0;

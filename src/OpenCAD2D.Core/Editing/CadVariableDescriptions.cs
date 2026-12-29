@@ -206,6 +206,11 @@ namespace OpenCAD2D
             ["ZOOMWHEEL"] = "0 zooms in when the wheel turns forward, 1 reverses it.",
 
             // Picking, selecting and grips.
+            ["USERS1"] = "A text kept for programs while the drawing is open; it is not saved.",
+            ["USERS2"] = "A text kept for programs while the drawing is open; it is not saved.",
+            ["USERS3"] = "A text kept for programs while the drawing is open; it is not saved.",
+            ["USERS4"] = "A text kept for programs while the drawing is open; it is not saved.",
+            ["USERS5"] = "A text kept for programs while the drawing is open; it is not saved.",
             ["PICKBOX"] = "The size of the pick box, the square on the cursor that picks objects, in pixels.",
             ["PICKADD"] = "1 adds what you pick to the selection, 0 replaces the selection with it.",
             ["PICKAUTO"] =
