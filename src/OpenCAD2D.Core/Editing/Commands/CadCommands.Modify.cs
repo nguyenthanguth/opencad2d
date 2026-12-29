@@ -2909,9 +2909,13 @@ namespace OpenCAD2D
                     ? sourceEntity.GetType()
                     : null;
 
+            // Objects picked at once that no curve could take in: among them JOIN fills no gap (see OnOneCurve).
+            bool foreign = false;
+
             foreach (string handle in picked)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+                foreign |= !Joinable(entity);
                 bool matchesKind = sourceOnlyKind == null || (entity != null && entity.GetType() == sourceOnlyKind);
 
                 if (CanChange(c, handle, "joined") && Joinable(entity) && matchesKind)
@@ -2941,6 +2945,11 @@ namespace OpenCAD2D
 
                 yield break;
             }
+
+            bool oneCurve =
+                source == null
+                && !foreign
+                && OnOneCurve(usable.Select(h => (DxfCurve)c.Document.FindEntity(h)).ToList());
 
             // Concentric coplanar arcs whose combined sweep covers 360 degrees prompt to convert to a CIRCLE,
             // as AutoCAD 2021 asks before modifying the drawing.
@@ -2990,7 +2999,7 @@ namespace OpenCAD2D
 
             List<CadEditRecord> planned =
                 remainingUsable.Count >= 2 && (source == null || remainingSource != null)
-                    ? PlanJoinEdits(c, remainingUsable, remainingSource)
+                    ? PlanJoinEdits(c, remainingUsable, remainingSource, oneCurve)
                     : new List<CadEditRecord>();
 
             foreach (List<string> group in circleGroups)
@@ -3085,7 +3094,10 @@ namespace OpenCAD2D
                     return;
                 }
 
-                foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
+                // Gaps are filled only where all picked are of one line, circle or ellipse, as AutoCAD 2021's JOIN fills them.
+                foreach (
+                    Type kind in oneCurve ? new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) } : new Type[0]
+                )
                 {
                     foreach (int seed in alive.Where(e => e.GetType() == kind))
                     {
@@ -3473,14 +3485,14 @@ namespace OpenCAD2D
 
             DxfCurve seed = alive[at];
 
-            if (!CanTakeOthers(seed) || !alive.Others(at, kind))
+            if (!(CanTakeOthers(seed) || seed is DxfArc) || !alive.Others(at, kind))
             {
                 return;
             }
 
             List<int> near = alive.Candidates(at, kind);
             var others = near.Select(i => (DxfEntity)alive[i]).ToList();
-            IReadOnlyList<int> taken = seed.JoinEntities(others);
+            IReadOnlyList<int> taken = JoinCurves(seed, others);
 
             if (taken.Count == 0)
             {
@@ -3511,7 +3523,12 @@ namespace OpenCAD2D
             }
         }
 
-        private static List<CadEditRecord> PlanJoinEdits(CadCommandContext c, List<string> usable, string source)
+        private static List<CadEditRecord> PlanJoinEdits(
+            CadCommandContext c,
+            List<string> usable,
+            string source,
+            bool oneCurve
+        )
         {
             var records = new List<CadEditRecord>();
             var handles = new List<string>();
@@ -3549,13 +3566,13 @@ namespace OpenCAD2D
             {
                 CadProgressMeter.Current?.ThrowIfCancelled();
 
-                if (!CanTakeOthers(clones[seed]) || !clones.Others(seed, kind))
+                if (!(CanTakeOthers(clones[seed]) || clones[seed] is DxfArc) || !clones.Others(seed, kind))
                 {
                     return;
                 }
 
                 List<int> others = clones.Candidates(seed, kind);
-                IReadOnlyList<int> taken = clones[seed].JoinEntities(others.Select(o => (DxfEntity)clones[o]).ToList());
+                IReadOnlyList<int> taken = JoinCurves(clones[seed], others.Select(o => (DxfEntity)clones[o]).ToList());
 
                 if (taken.Count == 0)
                 {
@@ -3604,7 +3621,9 @@ namespace OpenCAD2D
                 return records;
             }
 
-            foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
+            foreach (
+                Type kind in oneCurve ? new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) } : new Type[0]
+            )
             {
                 foreach (int seed in clones.Where(e => e.GetType() == kind))
                 {
@@ -3717,9 +3736,125 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether others can be joined into a curve: not a line of no length, which has no direction for them to run along,
-        /// nor an arc or an elliptical arc of no radius, which has no curve. Such an object is no source; another may still
-        /// take it, as a line one lying on it.
+        /// Whether all of some curves are lines of one line, arcs of one circle or elliptical arcs of one ellipse, the only
+        /// case in which AutoCAD 2021's JOIN of objects picked at once fills the gaps between them: two lines from (0, 0) to
+        /// (10, 0) and from (20, 0) to (30, 0) make one line, and with any other object picked beside them, another line,
+        /// circle or text, they stay two, only what meets end to end being joined. A line of no length on the line is of it,
+        /// and an arc of no radius is of the circle of others of no radius about its centre.
+        /// </summary>
+        private static bool OnOneCurve(IReadOnlyList<DxfCurve> curves)
+        {
+            if (curves.Count == 0 || curves.Any(c => c.GetType() != curves[0].GetType()))
+            {
+                return false;
+            }
+
+            double near = Tolerance.Default.EqualPoint;
+
+            switch (curves[0])
+            {
+                case DxfLine _:
+                {
+                    // The longest says the direction best.
+                    var longest = (DxfLine)curves[0];
+                    GeoVector3 along = longest.StartPoint.GetVectorTo(longest.EndPoint);
+
+                    foreach (DxfCurve curve in curves)
+                    {
+                        var line = (DxfLine)curve;
+                        GeoVector3 run = line.StartPoint.GetVectorTo(line.EndPoint);
+
+                        if (run.Length > along.Length)
+                        {
+                            longest = line;
+                            along = run;
+                        }
+                    }
+
+                    if (!(along.Length > near))
+                    {
+                        return false;
+                    }
+
+                    GeoVector3 unit = along.Divide(along.Length);
+                    GeoPoint3 origin = longest.StartPoint;
+
+                    bool Off(GeoPoint3 point)
+                    {
+                        GeoVector3 d = origin.GetVectorTo(point);
+                        return d.Subtract(unit.Multiply(d.DotProduct(unit))).Length > near;
+                    }
+
+                    return curves.All(c => !Off(((DxfLine)c).StartPoint) && !Off(((DxfLine)c).EndPoint));
+                }
+                case DxfArc first:
+                    return curves
+                        .Cast<DxfArc>()
+                        .All(arc =>
+                            arc.Center.IsEqualTo(first.Center, Tolerance.Default)
+                            && Math.Abs(arc.Radius - first.Radius) <= near
+                            && SameAxis(arc.Normal, first.Normal)
+                        );
+                case DxfEllipse first:
+                    return curves
+                        .Cast<DxfEllipse>()
+                        .All(e =>
+                            e.Center.IsEqualTo(first.Center, Tolerance.Default)
+                            && Math.Abs(e.MajorAxis.Length - first.MajorAxis.Length) <= near
+                            && Math.Abs(e.MinorAxis.Length - first.MinorAxis.Length) <= near
+                            && SameAxis(e.Normal, first.Normal)
+                            && SameAxis(e.MajorAxis, first.MajorAxis)
+                        );
+                default:
+                    return false;
+            }
+        }
+
+        private static bool SameAxis(GeoVector3 a, GeoVector3 b) =>
+            a.CrossProduct(b).Length <= Tolerance.Default.EqualVector * a.Length * b.Length;
+
+        /// <summary>
+        /// What of the others a curve takes in, as <see cref="DxfEntity.JoinEntities"/>; an arc of no radius, which the
+        /// library refuses, takes the others of no radius about its centre, as AutoCAD 2021's JOIN does: the arc from 0 to 1
+        /// and the one from 2 to 3 make the arc from 0 to 3.
+        /// </summary>
+        private static IReadOnlyList<int> JoinCurves(DxfCurve seed, IReadOnlyList<DxfEntity> others)
+        {
+            if (!(seed is DxfArc speck) || CanTakeOthers(speck))
+            {
+                return seed.JoinEntities(others);
+            }
+
+            // The same arcs of radius 1, which the library joins by their angles.
+            var at = new List<int>();
+            var round = new List<DxfEntity>();
+
+            for (int i = 0; i < others.Count; i++)
+            {
+                if (others[i] is DxfArc arc && !CanTakeOthers(arc))
+                {
+                    at.Add(i);
+                    round.Add(new DxfArc(arc.Center, arc.Normal, 1.0, arc.StartAngle, arc.EndAngle));
+                }
+            }
+
+            var unit = new DxfArc(speck.Center, speck.Normal, 1.0, speck.StartAngle, speck.EndAngle);
+            List<int> taken = unit.JoinEntities(round).Select(i => at[i]).ToList();
+
+            if (taken.Count > 0)
+            {
+                speck.StartAngle = unit.StartAngle;
+                speck.EndAngle = unit.EndAngle;
+            }
+
+            return taken;
+        }
+
+        /// <summary>
+        /// Whether a curve has a length for the library to join others along: not a line of no length, which has no direction
+        /// for them to run along, nor an arc or an elliptical arc of no radius, which has no curve. A line of no length is no
+        /// source; another may still take it, as a line one lying on it. An arc of no radius takes others of no radius (see
+        /// JoinCurves).
         /// </summary>
         private static bool CanTakeOthers(DxfCurve curve)
         {

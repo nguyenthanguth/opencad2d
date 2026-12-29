@@ -101,11 +101,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a spline's grips are moved by the library's <see cref="DxfSpline.MoveGripPointsAt"/>: a periodic spline of
-        /// fit points, or one by control points whose grips are those of one period, which are not its control points.
+        /// Whether a spline's grips are moved by the library's <see cref="DxfSpline.MoveGripPointsAt"/>: a closed or periodic
+        /// spline of fit points, or a periodic one by control points, whose grips are those of one period and not its control
+        /// points. A closed fit spline whose seam moves alone is opened, as AutoCAD 2021 opens it.
         /// </summary>
         internal static bool MovesByTheLibrary(DxfSpline spline, IReadOnlyList<GeoPoint3> grips) =>
-            spline.IsPeriodic && (spline.HasFitData || grips.Count != spline.NumControlPoints);
+            spline.HasFitData
+                ? spline.Closed || spline.IsPeriodic
+                : spline.IsPeriodic && grips.Count != spline.NumControlPoints;
 
         /// <summary>
         /// Moves some control points of a spline by one step, each in turn from where it was, the lowest first, as AutoCAD
@@ -114,11 +117,14 @@ namespace OpenCAD2D
         internal static void MoveControlVertices(DxfSpline spline, IEnumerable<int> indices, GeoVector3 step)
         {
             IReadOnlyList<GeoPoint3> was = spline.ControlPoints;
+            bool met = EndsMeet(spline, Tolerance.Default);
 
             foreach (int index in indices.OrderBy(i => i))
             {
-                MoveControlVertex(spline, index, was[index] + step, Tolerance.Default);
+                MoveTied(spline, index, was[index] + step, Tolerance.Default);
             }
+
+            OpenWhereEndsPart(spline, met, Tolerance.Default);
         }
 
         /// <summary>
@@ -126,9 +132,47 @@ namespace OpenCAD2D
         /// SPLINEDIT and by SetControlPointAt. SPLINE's closed cubic of control vertices has 8 control points, the first and
         /// the last at the seam, half way between the second and the seventh: the second moved to (33, 33) takes the seam to
         /// the middle again, and the seam moved takes the second and the seventh along by the same step. A spline whose ends
-        /// meet at a corner, or do not meet, has only the point given moved.
+        /// meet at a corner, or do not meet, has only the point given moved; one of the two ends moved alone opens it.
         /// </summary>
         internal static void MoveControlVertex(DxfSpline spline, int index, GeoPoint3 target, Tolerance tolerance)
+        {
+            bool met = EndsMeet(spline, tolerance);
+            MoveTied(spline, index, target, tolerance);
+            OpenWhereEndsPart(spline, met, tolerance);
+        }
+
+        private static bool EndsMeet(DxfSpline spline, Tolerance tolerance) =>
+            spline.NumControlPoints > 1
+            && spline.GetControlPointAt(0).IsEqualTo(spline.GetControlPointAt(spline.NumControlPoints - 1), tolerance);
+
+        // AutoCAD 2021 calls a spline closed where its ends meet: one end of a corner at the seam moved by its grip left it
+        // open (Closed False), both moved left it closed. The library reads the flag, which is taken off here.
+        private static void OpenWhereEndsPart(DxfSpline spline, bool met, Tolerance tolerance)
+        {
+            if (!met || !spline.Closed || EndsMeet(spline, tolerance))
+            {
+                return;
+            }
+
+            List<double> weights = null;
+
+            if (spline.IsRational)
+            {
+                weights = Enumerable.Range(0, spline.NumControlPoints).Select(spline.WeightAt).ToList();
+            }
+
+            spline.SetNurbsData(
+                spline.Degree,
+                weights != null,
+                false,
+                false,
+                new List<GeoPoint3>(spline.ControlPoints),
+                new List<double>(spline.Knots),
+                weights
+            );
+        }
+
+        private static void MoveTied(DxfSpline spline, int index, GeoPoint3 target, Tolerance tolerance)
         {
             int n = spline.NumControlPoints;
 
@@ -656,7 +700,7 @@ namespace OpenCAD2D
         /// The knots, control points and weights of one period of a periodic spline by control points, the points being its
         /// grips; false for a spline of another kind.
         /// </summary>
-        private static bool TryPeriod(
+        internal static bool TryPeriod(
             DxfSpline spline,
             out List<double> period,
             out List<GeoPoint3> points,
@@ -702,7 +746,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Writes a periodic spline anew from one period, clamped at both ends as AutoCAD keeps one.</summary>
-        private static void SetPeriod(
+        internal static void SetPeriod(
             DxfSpline spline,
             List<double> period,
             List<GeoPoint3> points,
@@ -812,8 +856,42 @@ namespace OpenCAD2D
             SetPeriod(spline, period, points, weights);
         }
 
-        /// <summary>A point taken out of the period, with the knot in the middle of those it works over.</summary>
-        private static void RemoveFromPeriod(
+        /// <summary>
+        /// A point put into a periodic spline where a parameter of the curve is, as SPLINEDIT's Add of AutoCAD 2021 does: the
+        /// point itself is the new control point, a knot at the parameter, between the two points that work most about it. On
+        /// the periodic cubic of six points and the knots 0 to 6 a point picked where the parameter is 3.58 stands third, and
+        /// the knots are 0, 1, 2, 3, 3.58, 4, 5 and 6.
+        /// </summary>
+        internal static void AddToPeriodAt(
+            DxfSpline spline,
+            List<double> period,
+            List<GeoPoint3> points,
+            List<double> weights,
+            double parameter,
+            GeoPoint3 at
+        )
+        {
+            int m = points.Count;
+            double knot = Within(period, parameter);
+            int span = 0;
+
+            while (span < m - 1 && period[span + 1] <= knot)
+            {
+                span++;
+            }
+
+            int place = (span - 1 + m) % m;
+            period.Insert(span + 1, knot);
+            points.Insert(place, at);
+            weights?.Insert(place, 1.0);
+            SetPeriod(spline, period, points, weights);
+        }
+
+        /// <summary>
+        /// A point taken out of the period with the knot of its own index, as SPLINEDIT's Delete of AutoCAD 2021 does: the
+        /// third point of the knots 0, 1, 3, 4, 6, 7 and 10 takes the knot 3 with it.
+        /// </summary>
+        internal static void RemoveFromPeriod(
             DxfSpline spline,
             List<double> period,
             List<GeoPoint3> points,
@@ -821,8 +899,7 @@ namespace OpenCAD2D
             int index
         )
         {
-            int knot = (index + (spline.Degree + 1) / 2) % (period.Count - 1);
-            period.RemoveAt(knot == 0 ? 1 : knot);
+            period.RemoveAt(index);
             points.RemoveAt(index);
             weights?.RemoveAt(index);
             SetPeriod(spline, period, points, weights);
