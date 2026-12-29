@@ -184,7 +184,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="index">The place.</param>
         public void RemoveAt(int index) => _objects.RemoveAt(index);
 
-        int IList.Add(object value) => Add((DBObject)value) - 1;
+        // As AutoCAD 2021, the count and not the place, here too.
+        int IList.Add(object value) => Add((DBObject)value);
 
         bool IList.Contains(object value) => value is DBObject o && Contains(o);
 

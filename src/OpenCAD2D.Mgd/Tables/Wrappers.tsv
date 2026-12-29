@@ -178,7 +178,6 @@ variable	Plinegen	bool	-	Plinegen	-	-	Gets or sets the drawing's <c>PLINEGEN</c>
 variable	Plinewid	double	-	Plinewid	-	-	Gets or sets the drawing's <c>PLINEWID</c>.	-
 reading	PlotStyleMode	bool	-	PlotStyleMode	-	-	Gets the drawing's <c>PLOTSTYLEMODE</c>.	-
 variable	ProjectName	string	-	ProjectName	-	-	Gets or sets the drawing's <c>PROJECTNAME</c>.	-
-variable	Psltscale	bool	-	Psltscale	-	-	Gets or sets the drawing's <c>PSLTSCALE</c>.	-
 variable	PsolHeight	double	-	PsolHeight	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLHEIGHT</c>.	-
 variable	PsolWidth	double	-	PsolWidth	Stored.Positive(value, ErrorStatus.InvalidInput)	-	Gets or sets the drawing's <c>PSOLWIDTH</c>.	-
 reading	PucsOrthographic	OrthographicView=DxfOrthographicView	-	PucsOrthographic	-	-	Gets the drawing's <c>PUCSORTHOGRAPHIC</c>.	-
@@ -216,7 +215,6 @@ reading	Tdusrtimer	TimeSpan	-	Tdusrtimer	-	-	Gets the drawing's <c>TDUSRTIMER</c
 reading	Tduupdate	DateTime	-	Tduupdate	-	-	Gets the drawing's <c>TDUUPDATE</c>.	-
 variable	Textsize	double	-	Textsize	Stored.Height(value)	-	Gets or sets the drawing's <c>TEXTSIZE</c>.	-
 variable	Thickness	double	-	Thickness	-	-	Gets or sets the drawing's <c>THICKNESS</c>.	-
-variable	TileMode	bool	-	TileMode	-	-	Gets or sets the drawing's <c>TILEMODE</c>.	-
 variable	TileModeLightSynch	int	-	TileModeLightSynch	Stored.Byte(value, 1, ErrorStatus.OutOfRange)	-	Gets or sets the drawing's <c>TILEMODELIGHTSYNCH</c>.	-
 variable	TimeZone	TimeZone=DxfTimeZone	-	TimeZone	Stored.Known(value)	-	Gets or sets the drawing's <c>TIMEZONE</c>.	-
 variable	Tracewid	double	-	Tracewid	-	-	Gets or sets the drawing's <c>TRACEWID</c>.	-

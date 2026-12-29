@@ -260,7 +260,8 @@ namespace OpenCAD2D.DatabaseServices
                 ? Entries.FirstOrDefault(e => e.Value != null && IdOfValue(e.Value) == id).Key
                 : null;
 
-        // The object a name stood for is erased, or where the library erases none of its kind, taken out.
+        // The object a name stood for is erased, a dictionary with what it holds, as AutoCAD 2021 does; one of another kind
+        // is taken out.
         private void Discard(DxfDBDictionary entries, string key)
         {
             DxfDBObject old = entries.GetAt(key);
@@ -269,7 +270,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 Refusals.Run(old.Erase);
             }
-            else
+            else if (!(old is DxfDBDictionary held) || !CadObjectRecords.EraseDictionary(Home.Drawing, held))
             {
                 entries.Remove(key);
             }

@@ -19,6 +19,8 @@ namespace OpenCAD2D.DatabaseServices
 
         internal TransactionManager(Database database) => _database = database;
 
+        internal Database Database => _database;
+
         /// <summary>Gets the innermost transaction, an <see cref="OpenCloseTransaction"/> not counted; null with none.</summary>
         public virtual Transaction TopTransaction => _stack.LastOrDefault(t => !(t is OpenCloseTransaction));
 
@@ -76,6 +78,51 @@ namespace OpenCAD2D.DatabaseServices
             (TopTransaction ?? throw new Exception(ErrorStatus.NotInDatabase)).AddNewlyCreatedDBObject(obj, add);
 
         internal DBObject Held(ulong handle) => _held.GetValueOrDefault(handle);
+
+        // Whether a Transaction, not an OpenCloseTransaction, holds the wrapper: what AutoCAD 2021 calls resident.
+        internal bool Resides(DBObject wrapper) =>
+            ReferenceEquals(Held(wrapper.Number), wrapper)
+            && _stack.Any(t => !(t is OpenCloseTransaction) && t.Holds(wrapper));
+
+        // An object another Open holds is not exchanged under it.
+        internal void RequireFree(ulong handle)
+        {
+            DBObject other = _byThemselves.Find(w => w.Number == handle);
+
+            if (other != null)
+            {
+                throw new Exception(other.IsWriteEnabled ? ErrorStatus.WasOpenForWrite : ErrorStatus.WasOpenForRead);
+            }
+        }
+
+        // The ids of two objects were exchanged: their wrappers change places, and back where the transaction is aborted.
+        internal void Swapped(DBObject one, ulong second)
+        {
+            ulong first = one.Number;
+            DBObject other = Held(second);
+            Swap(one, second);
+
+            if (_stack.Count > 0 && _database.RecordsUndo)
+            {
+                Innermost.OnAbort(() =>
+                {
+                    _held.Remove(first);
+                    _held.Remove(second);
+                    Rebind(one, first);
+
+                    if (other != null)
+                    {
+                        Rebind(other, second);
+                    }
+                });
+            }
+        }
+
+        private void Rebind(DBObject wrapper, ulong handle)
+        {
+            wrapper.Bind(_database, handle);
+            Hold(wrapper);
+        }
 
         internal void Hold(DBObject wrapper) => _held[wrapper.Number] = wrapper;
 
@@ -224,7 +271,7 @@ namespace OpenCAD2D.DatabaseServices
             made.IsReadEnabled = true;
             made.IsWriteEnabled = true;
             made.IsNewObject = false;
-            made.OpenedByItself = old.OpenedByItself;
+            made.OpenedByItself = true;
             made.Level = old.Level;
             old.OpenedByItself = false;
             old.Level = null;
@@ -233,7 +280,19 @@ namespace OpenCAD2D.DatabaseServices
             if (at >= 0)
             {
                 _byThemselves[at] = made;
+                return;
             }
+
+            // Held by an OpenCloseTransaction: as AutoCAD 2021, the newcomer is open on its own, for the tool to close.
+            _held.Remove(handle);
+
+            foreach (Transaction transaction in _stack)
+            {
+                transaction.Forget(old);
+            }
+
+            _database.OnOwner(() => made.Level = _database.Document?.OpenForEdit("Open"));
+            _byThemselves.Add(made);
         }
 
         // The wrappers of two ids that changed places take each other's.
@@ -383,6 +442,7 @@ namespace OpenCAD2D.DatabaseServices
         private readonly HashSet<DBObject> _opened = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
         private readonly HashSet<DBObject> _written = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
         private bool _done;
+        private List<Action> _onAbort;
 
         // Why the transaction is over, where its command or its drawing ended it and not the tool; null otherwise.
         private string _over;
@@ -422,8 +482,9 @@ namespace OpenCAD2D.DatabaseServices
         public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
         {
             RequireActive();
-            DxfDBObject found = _manager.Check(id, mode, openErased, forceOpenOnLockedLayer);
-            DBObject wrapper = _manager.Held(id.Number);
+            // As AutoCAD 2021, one a transaction holds already is given again though it was erased since.
+            DBObject wrapper = ReferenceEquals(id.Database, _manager.Database) ? _manager.Held(id.Number) : null;
+            DxfDBObject found = _manager.Check(id, mode, openErased || wrapper != null, forceOpenOnLockedLayer);
 
             if (wrapper == null)
             {
@@ -463,7 +524,12 @@ namespace OpenCAD2D.DatabaseServices
 
             _manager.Hold(obj);
             Opened(obj, true);
-            obj.IsNewObject = false;
+
+            // As AutoCAD 2021, what an OpenCloseTransaction is told of stays new until it is closed.
+            if (!(this is OpenCloseTransaction))
+            {
+                obj.IsNewObject = false;
+            }
         }
 
         /// <summary>Keeps what was changed and closes the objects.</summary>
@@ -497,6 +563,17 @@ namespace OpenCAD2D.DatabaseServices
 
             GC.SuppressFinalize(this);
         }
+
+        internal bool Holds(DBObject wrapper) => _opened.Contains(wrapper);
+
+        internal void Forget(DBObject wrapper)
+        {
+            _opened.Remove(wrapper);
+            _written.Remove(wrapper);
+        }
+
+        // What to do where this transaction, or the one it is committed into, is aborted; the latest first.
+        internal void OnAbort(Action undo) => (_onAbort ??= new List<Action>()).Add(undo);
 
         internal void Opened(DBObject wrapper, bool written)
         {
@@ -564,6 +641,18 @@ namespace OpenCAD2D.DatabaseServices
             {
                 // The objects of an OpenCloseTransaction are closed with it; those of a Transaction go to the one around it.
                 Transaction parent = this is OpenCloseTransaction || below.Length == 0 ? null : below[below.Length - 1];
+
+                if (!keep)
+                {
+                    for (int i = (_onAbort?.Count ?? 0) - 1; i >= 0; i--)
+                    {
+                        _onAbort[i]();
+                    }
+                }
+                else if (parent != null && _onAbort != null)
+                {
+                    _onAbort.ForEach(parent.OnAbort);
+                }
 
                 foreach (DBObject wrapper in _opened)
                 {

@@ -108,7 +108,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 if (groups[i].TypeCode == 1001)
                 {
-                    string given = groups[i].Value.Trim();
+                    string given = groups[i].Value;
                     string found = applications
                         .Select(a => a.Key)
                         .FirstOrDefault(n => string.Equals(n, given, StringComparison.OrdinalIgnoreCase));
@@ -117,9 +117,14 @@ namespace OpenCAD2D.DatabaseServices
                         found ?? throw new Exception(ErrorStatus.RegisteredApplicationIdNotFound)
                     );
                 }
-                else if (groups[i].TypeCode == 1003 && !Drawing.LayerTable.Has(groups[i].Value))
+                else if (groups[i].TypeCode == 1003)
                 {
-                    throw new Exception(ErrorStatus.InvalidInput, "Extended data names a layer the drawing has not.");
+                    groups[i] = Drawing.LayerTable.Has(groups[i].Value)
+                        ? new DxfTypedValue(1003, Drawing.LayerTable[groups[i].Value].Name)
+                        : throw new Exception(
+                            ErrorStatus.InvalidInput,
+                            "Extended data names a layer the drawing has not."
+                        );
                 }
             }
         }
@@ -438,6 +443,9 @@ namespace OpenCAD2D.DatabaseServices
             TransactionManager.Abandon("The drawing is closed.");
         }
 
+        // Whether an abort gives the drawing back: a background drawing has no undo.
+        internal bool RecordsUndo => _document != null;
+
         // Refuses a write where there is no drawing to write into any more.
         internal void RefuseIfOver()
         {
@@ -637,10 +645,12 @@ namespace OpenCAD2D.DatabaseServices
             return "ByLayer";
         }
 
+        // Null for ByLayer in a drawing that has no materials at all.
         internal ObjectId MaterialNamed(string name) =>
-            Material(name ?? throw new NullReferenceException()) is { IsNull: false } found
-                ? found
-                : throw new Exception(ErrorStatus.KeyNotFound);
+            Material(name) is { IsNull: false } found ? found
+            : Drawing.MaterialDictionary == null && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                ? ObjectId.Null
+            : throw new Exception(ErrorStatus.KeyNotFound);
 
         // The handle an entity is to write for a material; none for by layer.
         internal string MaterialHandle(ObjectId id)
@@ -733,7 +743,17 @@ namespace OpenCAD2D.DatabaseServices
 
                     try
                     {
-                        target.Erase();
+                        if (target is DxfDBDictionary dictionary)
+                        {
+                            if (!CadObjectRecords.EraseDictionary(Drawing, dictionary))
+                            {
+                                throw new Exception(ErrorStatus.CannotBeErasedByCaller);
+                            }
+                        }
+                        else
+                        {
+                            target.Erase();
+                        }
                     }
                     catch (System.Exception refused)
                         when (refused is InvalidOperationException || refused is NotSupportedException)

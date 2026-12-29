@@ -477,6 +477,58 @@ namespace OpenCAD2D.DatabaseServices
                 Drawing.SetWorldPaperspaceUcsBaseOrigin(Wrapping.To(origin), (DxfOrthographicView)orthoView)
             );
 
+        // ---- Variables the app keeps in more than the header ----
+
+        /// <summary>
+        /// Gets or sets the drawing's <c>PSLTSCALE</c>, which each layout keeps: set for the layout shown, as SETVAR writes
+        /// it, and for every layout of a drawing opened in the background, which shows none.
+        /// </summary>
+        public bool Psltscale
+        {
+            get => Drawing.Psltscale;
+            set =>
+                Variable(() =>
+                {
+                    IEnumerable<DxfLayout> layouts = InDocument
+                        ? new[] { CadPlotSettings.LayoutOf(_document, _document.CurrentSpace) }
+                        : Drawing.Layouts;
+
+                    foreach (DxfLayout layout in layouts.Where(l => l != null))
+                    {
+                        CadLayouts.SetPaperSpaceLinetypeScale(layout, value);
+                    }
+
+                    Drawing.Psltscale = value;
+                });
+        }
+
+        /// <summary>
+        /// Gets or sets the drawing's <c>TILEMODE</c>: true shows model space, false a layout, in the window too.
+        /// </summary>
+        public bool TileMode
+        {
+            get => InDocument ? _document.CurrentSpace.IsModel : Drawing.TileMode;
+            set
+            {
+                if (!InDocument)
+                {
+                    Variable(() => Drawing.TileMode = value);
+                    return;
+                }
+
+                RefuseIfOver();
+                OnOwner(() =>
+                {
+                    CadSpace space = value ? _document.ModelSpace : _document.DefaultPaperSpace();
+
+                    if (space != null && !ReferenceEquals(space.Block, _document.CurrentSpace.Block))
+                    {
+                        Refusals.Run(() => _document.ShowSpace(space, "TILEMODE"));
+                    }
+                });
+            }
+        }
+
         // ---- Time ----
 
         /// <summary>Gets the hours a time zone is ahead of UTC.</summary>
@@ -674,19 +726,98 @@ namespace OpenCAD2D.DatabaseServices
 
             mapping.OriginalDatabase = this;
             mapping.DestinationDatabase = this;
+            var copies = new List<DxfEntity>(originals.Count);
+            var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach ((ObjectId one, DxfEntity original) in originals)
+            OnOwner(() =>
             {
-                DxfEntity copy = null;
-                Refusals.Run(() => copy = original.Clone());
-                var wrapper = (Entity)DBObject.Detached(copy);
-                OnOwner(() =>
+                // One step for them all, also where no transaction is open: the copies are then closed, as AutoCAD's are.
+                CadDocument.CadOpenLevel together = _document?.OpenForEdit("Database");
+
+                try
                 {
-                    Append(owner, wrapper);
-                    CadEntityCopy.KeepExtension(copy, original);
-                });
-                mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+                    foreach ((ObjectId one, DxfEntity original) in originals)
+                    {
+                        DxfEntity copy = null;
+                        Refusals.Run(() => copy = original.Clone());
+                        var wrapper = (Entity)DBObject.Detached(copy);
+                        Append(owner, wrapper);
+                        CadEntityCopy.KeepExtension(copy, original);
+                        mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+                        copies.Add(copy);
+                        renamed[original.Handle] = copy.Handle;
+
+                        if (wrapper.OpenedByItself)
+                        {
+                            TransactionManager.Close(wrapper, true);
+                        }
+                    }
+
+                    // As AutoCAD 2021: what a copy names among the objects copied, it names the copy of.
+                    Refusals.Run(() => copies.ForEach(copy => PointAtCopies(copy, renamed)));
+                    together?.Commit();
+                    together = null;
+                }
+                finally
+                {
+                    together?.Abort();
+                }
+            });
+        }
+
+        private static void PointAtCopies(DxfEntity copy, Dictionary<string, string> renamed)
+        {
+            if (Renamed(copy.XData, renamed, code => code == 1005) is List<DxfTypedValue> data)
+            {
+                copy.XData = data;
             }
+
+            var dictionaries = new Stack<DxfDBDictionary>();
+
+            if (copy.ExtensionDictionary is DxfDBDictionary extension)
+            {
+                dictionaries.Push(extension);
+            }
+
+            while (dictionaries.Count > 0)
+            {
+                foreach (DxfDBDictionaryEntry entry in dictionaries.Pop())
+                {
+                    if (entry.Value is DxfDBDictionary held)
+                    {
+                        dictionaries.Push(held);
+                    }
+                    else if (
+                        entry.Value is DxfXrecord record
+                        && Renamed(record.Data, renamed, code => code is (>= 330 and <= 369) or 1005)
+                            is List<DxfTypedValue> values
+                    )
+                    {
+                        record.Data = values;
+                    }
+                }
+            }
+        }
+
+        // The groups with the handles of the copied objects put for those of the originals; null where none is named.
+        private static List<DxfTypedValue> Renamed(
+            IReadOnlyList<DxfTypedValue> groups,
+            Dictionary<string, string> renamed,
+            Func<int, bool> holds
+        )
+        {
+            List<DxfTypedValue> changed = null;
+
+            for (int i = 0; i < (groups?.Count ?? 0); i++)
+            {
+                if (holds(groups[i].TypeCode) && renamed.TryGetValue(groups[i].Value.Trim(), out string to))
+                {
+                    changed ??= groups.ToList();
+                    changed[i] = new DxfTypedValue(groups[i].TypeCode, to);
+                }
+            }
+
+            return changed;
         }
 
         // ---- Undo ----
