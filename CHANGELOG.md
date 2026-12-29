@@ -90,6 +90,25 @@ units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
 the name of its colour book (there are no colour books to choose from). More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+**FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
+their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
+lines meet the dimension's arc, as AutoCAD 2021.
+
+**FIXED.** Jogged radius dimensions after grips, as AutoCAD 2021: the grip of the drawn centre (and STRETCH of it) brings
+the words to the radius a tenth of the way to the jog's end; the grip of the chord point does so for words off the line
+and default words too; words put clear of the line under DIMTAD 0 no longer break it; and DIMJOGGED under DIMTMOVE 1 or
+2 leaves words where they are put.
+
+**FIXED.** BREAK, TRIM and JOIN of a POLYLINE drawn as one (PLINETYPE 0), and PEDIT Join, dropped every dimension tie
+to it; the ties of the segments left whole, and of an end of a cut segment that is left, are kept, as AutoCAD 2021. A
+polyline joined on drops them all, as there.
+
+**FIXED.** Angle and arc length dimensions under DIMTMOVE 1 or 2 whose words do not fit: level words (DIMTOH) stand over
+the arc, with a leader and a landing under 1, as AutoCAD 2021, not beside the first extension line; turned words under 2
+stand at least two arrowheads past the arc, and an arc length's leader reaches past the ends it measures.
+
+**FIXED.** Angles too narrow for their arrowheads keep their arc under DIMTIX with DIMSD1 or DIMSD2 alone, as AutoCAD
+2021.
 
 ## 6.0.0 (2026-12-29)
 

@@ -1067,8 +1067,22 @@ namespace OpenCAD2D
             {
                 var seed = (DxfCurve)s.Document.FindEntity(handle);
                 var curves = joinHandles.Select(h => s.Document.FindEntity(h)).ToList();
+                List<CadDimAssociation.BrokenTie> ties = seed is DxfPolyline2d heavy
+                    ? CadDimAssociation.CaptureHeavyTies(s.Document.FindSpace(handle).Block, heavy)
+                    : null;
+                IReadOnlyList<int> taken = seed.JoinEntities(curves);
 
-                foreach (int i in seed.JoinEntities(curves))
+                if (ties != null)
+                {
+                    CadDimAssociation.TieHeavyJoined(
+                        s.Document,
+                        (DxfPolyline2d)seed,
+                        ties,
+                        taken.Select(i => curves[i])
+                    );
+                }
+
+                foreach (int i in taken)
                 {
                     s.Record(new CadEditRecord(CadEditRecordKind.Erased, curves[i].Handle));
                     curves[i].Erase();
