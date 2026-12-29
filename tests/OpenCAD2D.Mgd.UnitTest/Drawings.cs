@@ -19,10 +19,16 @@ namespace OpenCAD2D.Mgd.UnitTest
     {
         public const string Name = "Mgd drawings";
 
-        /// <summary>Hides AutoCAD's fonts before the first drawing, where the run asks for it.</summary>
+        /// <summary>
+        /// Before the first drawing: AutoCAD's fonts are hidden where the run asks for it, and no window shows on the screen.
+        /// </summary>
         public sealed class Fonts
         {
-            public Fonts() => OpenCAD2D.UnitTest.AutoCadFontsHidden.Register();
+            public Fonts()
+            {
+                OpenCAD2D.UnitTest.AutoCadFontsHidden.Register();
+                NoWindowsGuard.Install();
+            }
         }
     }
 

@@ -94,7 +94,19 @@ namespace OpenCAD2D
 
         private void CopyPalettesTo(GlobalSettings copy)
         {
-            copy._palettes = new Dictionary<string, CadPaletteState>(_palettes, StringComparer.Ordinal);
+            var states = new Dictionary<string, CadPaletteState>(_palettes, StringComparer.Ordinal);
+
+            // As the entries of the tools' sets: what the other settings never heard of stays.
+            foreach (KeyValuePair<string, CadPaletteState> own in copy._palettes)
+            {
+                if (CadToolPaletteSet.IsToolKey(own.Key) && !states.ContainsKey(own.Key))
+                {
+                    states.Add(own.Key, own.Value);
+                }
+            }
+
+            copy._palettes = states;
+            CopyToolPalettesTo(copy);
             copy.DesignCenterWidened = DesignCenterWidened;
             copy.PropertiesWidthSetWithDesignCenter = PropertiesWidthSetWithDesignCenter;
             copy.PaletteColumnWidthSetWithDesignCenter = PaletteColumnWidthSetWithDesignCenter;
@@ -167,6 +179,17 @@ namespace OpenCAD2D
             }
         }
 
+        private static void WritePalette(JsonText w, string name, CadPaletteState state)
+        {
+            w.Open(StateGroup + name);
+            w.Value("dock", state.Dock);
+            w.Value("side", state.Side);
+            w.Value("order", state.Order);
+            w.Value("share", state.Share);
+            w.Value("allowDocking", state.AllowDocking);
+            w.Close();
+        }
+
         /// <summary>Writes a group for each palette that was moved, in the order of <see cref="PaletteNames"/>.</summary>
         private void WritePalettes(JsonText w)
         {
@@ -174,15 +197,11 @@ namespace OpenCAD2D
             {
                 if (_palettes.TryGetValue(name, out CadPaletteState state))
                 {
-                    w.Open("palette" + name);
-                    w.Value("dock", state.Dock);
-                    w.Value("side", state.Side);
-                    w.Value("order", state.Order);
-                    w.Value("share", state.Share);
-                    w.Value("allowDocking", state.AllowDocking);
-                    w.Close();
+                    WritePalette(w, name, state);
                 }
             }
+
+            WriteToolPalettes(w);
 
             if (DesignCenterWidened is (double from, bool ofProperties))
             {
