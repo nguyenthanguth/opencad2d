@@ -901,7 +901,8 @@ to the layer table, a layer switched off or given a colour, makes the builder re
 ## Where the point style reaches
 
 A POINT follows PDMODE and PDSIZE wherever it stands, except on the layer Defpoints: a point whose own layer is named
-Defpoints (any case, a referenced drawing's too) is always the dot of PDMODE 0, as AutoCAD 2021 draws it. The definition
+Defpoints (any case, a referenced drawing's `GRID|Defpoints` too, not the `GRID$0$Defpoints` a bound reference leaves)
+is always the dot of PDMODE 0, as AutoCAD 2021 draws it. The definition
 points of a dimension are such points, so that a drawing at PDMODE 35 marks its points and keeps its dimensions clean.
 It is picked at the dot alone, snaps with Node, adds only its place to ZOOM Extents, and, as everything on Defpoints, does
 not plot.
