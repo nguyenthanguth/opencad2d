@@ -1,4 +1,36 @@
 public abstract class OpenCAD2D.ApplicationServices.Core.Application
     protected Application()
+    public static event OpenCAD2D.ApplicationServices.BeginQuitEventHandler BeginQuit
     public static OpenCAD2D.ApplicationServices.DocumentCollection DocumentManager { get; }
+    public static event System.EventHandler EnterModal
+    public static string EvaluateDiesel(string dieselCmd)
+    public static object GetSystemVariable(string name)
+    public static bool HasPickFirst { get; }
+    public static event System.EventHandler Idle
+    public static bool IsFileLocked(string pathname)
+    public static bool IsInBackgroundMode { get; }
+    public static bool IsInPlaceServer { get; }
+    public static bool IsQuiescent { get; }
+    public static event System.EventHandler LeaveModal
+    public static OpenCAD2D.Windows.Window MainWindow { get; }
+    public static void Quit()
+    public static event System.EventHandler QuitAborted
+    public static event System.EventHandler QuitWillStart
+    public static OpenCAD2D.ApplicationServices.RecentDocumentCollection RecentDocuments { get; }
+    public static void SetSystemVariable(string name, object value)
     public static void ShowAlertDialog(string message)
+    public static System.Nullable<bool> ShowModalWindow(System.IntPtr owner, System.Windows.Window formToShow)
+    public static System.Nullable<bool> ShowModalWindow(System.IntPtr owner, System.Windows.Window formToShow, bool persistSizeAndPosition)
+    public static System.Nullable<bool> ShowModalWindow(System.Windows.Window formToShow)
+    public static System.Nullable<bool> ShowModalWindow(System.Windows.Window owner, System.Windows.Window formToShow)
+    public static System.Nullable<bool> ShowModalWindow(System.Windows.Window owner, System.Windows.Window formToShow, bool persistSizeAndPosition)
+    public static void ShowModelessWindow(System.IntPtr owner, System.Windows.Window formToShow)
+    public static void ShowModelessWindow(System.IntPtr owner, System.Windows.Window formToShow, bool persistSizeAndPosition)
+    public static void ShowModelessWindow(System.Windows.Window formToShow)
+    public static void ShowModelessWindow(System.Windows.Window owner, System.Windows.Window formToShow)
+    public static void ShowModelessWindow(System.Windows.Window owner, System.Windows.Window formToShow, bool persistSizeAndPosition)
+    public static event OpenCAD2D.ApplicationServices.SystemVariableChangedEventHandler SystemVariableChanged
+    public static event OpenCAD2D.ApplicationServices.SystemVariableChangingEventHandler SystemVariableChanging
+    public static object TryGetSystemVariable(string name)
+    public static OpenCAD2D.ApplicationServices.UserConfigurationManager UserConfigurationManager { get; }
+    public static System.Version Version { get; }

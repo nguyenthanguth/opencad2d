@@ -272,7 +272,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanging"/> or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
         internal bool HasSysVarObservers =>
-            AddedReactors.Count > 0 || SystemVariableChanged != null || SystemVariableChanging != null;
+            AddedReactors.Count > 0
+            || SystemVariableChanged != null
+            || SystemVariableChanging != null
+            || CadCodeHost.VariableTold != null;
 
         /// <summary>
         /// Handles supplied by the Hatch Editor ribbon tab so <c>-HATCHEDIT</c> can apply a single-step option (Origin,

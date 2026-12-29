@@ -362,6 +362,10 @@ namespace OpenCAD2D.Wpf
                 // A tool's command written as plain code (OpenCAD2D.Mgd) waits for the user in the window's loop.
                 CadCodeHost.Loop = new CadDispatcherLoop(window);
                 CadCodeHost.ActiveSession = () => model.Session;
+                CadCodeHost.Documents = () => model.PluginDocuments;
+                CadCodeHost.MainWindow = new WindowInteropHelper(window).EnsureHandle();
+                CadCodeHost.Quit = () => ui.BeginInvoke(DispatcherPriority.Background, new Action(window.Close));
+                CadCodeHost.RecentFiles = () => model.Settings.RecentFiles.Select(f => f.Path).ToList();
 
                 // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
                 steps.Plugins();
@@ -466,6 +470,10 @@ namespace OpenCAD2D.Wpf
                 remote?.Stop();
                 CadCodeHost.Loop = null;
                 CadCodeHost.ActiveSession = null;
+                CadCodeHost.Documents = null;
+                CadCodeHost.MainWindow = IntPtr.Zero;
+                CadCodeHost.Quit = null;
+                CadCodeHost.RecentFiles = null;
                 model?.FlushSettings();
                 model?.DisposePython();
                 plugins?.Dispose();

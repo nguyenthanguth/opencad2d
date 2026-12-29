@@ -1,12 +1,111 @@
 public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.ApplicationServices.Core.Application
-public sealed class OpenCAD2D.ApplicationServices.Document
+    public static System.Windows.Forms.DialogResult ShowModalDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow)
+    public static System.Windows.Forms.DialogResult ShowModalDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
+    public static System.Windows.Forms.DialogResult ShowModalDialog(System.Windows.Forms.Form formToShow)
+    public static System.Windows.Forms.DialogResult ShowModalDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow)
+    public static System.Windows.Forms.DialogResult ShowModalDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
+    public static void ShowModelessDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow)
+    public static void ShowModelessDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
+    public static void ShowModelessDialog(System.Windows.Forms.Form formToShow)
+    public static void ShowModelessDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow)
+    public static void ShowModelessDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
+    public static System.Drawing.Point ToSystemDrawingPoint(System.Windows.Point point)
+    public static System.Drawing.Size ToSystemDrawingSize(System.Windows.Size point)
+    public static System.Windows.Point ToSystemWindowsPoint(System.Drawing.Point point)
+    public static System.Windows.Size ToSystemWindowsSize(System.Drawing.Size point)
+public sealed class OpenCAD2D.ApplicationServices.BeginQuitEventArgs : System.EventArgs
+    public bool IsVetoed { get; set; }
+public delegate OpenCAD2D.ApplicationServices.BeginQuitEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.BeginQuitEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.CommandEventArgs : System.EventArgs
+    public CommandEventArgs()
+    public string GlobalCommandName { get; }
+public delegate OpenCAD2D.ApplicationServices.CommandEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.CommandEventArgs e)
+[AttributeUsage(4, AllowMultiple = false, Inherited = false)]
+public sealed class OpenCAD2D.ApplicationServices.ConfigurationSectionNameAttribute : System.Attribute
+    public ConfigurationSectionNameAttribute(string name)
+    public string Name { get; }
+public sealed class OpenCAD2D.ApplicationServices.Document : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public event OpenCAD2D.ApplicationServices.DocumentBeginCloseEventHandler BeginDocumentClose
+    public event System.EventHandler CloseAborted
+    public event System.EventHandler CloseWillStart
+    public event OpenCAD2D.ApplicationServices.CommandEventHandler CommandCancelled
+    public event OpenCAD2D.ApplicationServices.CommandEventHandler CommandEnded
+    public event OpenCAD2D.ApplicationServices.CommandEventHandler CommandFailed
+    public string CommandInProgress { get; }
+    public event OpenCAD2D.ApplicationServices.CommandEventHandler CommandWillStart
     public OpenCAD2D.DatabaseServices.Database Database { get; }
     public OpenCAD2D.EditorInput.Editor Editor { get; }
+    public event System.EventHandler ImpliedSelectionChanged
+    public bool IsActive { get; }
+    public bool IsNamedDrawing { get; }
+    public bool IsReadOnly { get; }
+    public event System.EventHandler LispCancelled
+    public event System.EventHandler LispEnded
+    public event OpenCAD2D.ApplicationServices.LispWillStartEventHandler LispWillStart
     public OpenCAD2D.ApplicationServices.DocumentLock LockDocument()
+    public OpenCAD2D.ApplicationServices.DocumentLock LockDocument(OpenCAD2D.ApplicationServices.DocumentLockMode lockMode, string globalCommandName, string localCommandName, bool promptIfFails)
+    public OpenCAD2D.ApplicationServices.DocumentLockMode LockMode()
+    public OpenCAD2D.ApplicationServices.DocumentLockMode LockMode(bool bIncludeMyLocks)
     public string Name { get; }
     public OpenCAD2D.ApplicationServices.TransactionManager TransactionManager { get; }
-public sealed class OpenCAD2D.ApplicationServices.DocumentCollection : System.MarshalByRefObject
-    public OpenCAD2D.ApplicationServices.Document MdiActiveDocument { get; }
+    public OpenCAD2D.DatabaseServices.Database TryGetDatabase()
+    public event OpenCAD2D.ApplicationServices.UnknownCommandEventHandler UnknownCommand
+    public System.Collections.Hashtable UserData { get; }
+    public OpenCAD2D.Windows.Window Window { get; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentActivationChangedEventArgs : System.EventArgs
+    public bool NewValue { get; }
+public delegate OpenCAD2D.ApplicationServices.DocumentActivationChangedEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.DocumentActivationChangedEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.DocumentBeginCloseEventArgs : System.EventArgs
+    public DocumentBeginCloseEventArgs()
+    public void Veto()
+public delegate OpenCAD2D.ApplicationServices.DocumentBeginCloseEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.DocumentBeginCloseEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.DocumentCollection : System.MarshalByRefObject, System.Collections.ICollection, System.Collections.IEnumerable
+    public void AppContextNewDocument(string templateFileName)
+    public void AppContextOpenDocument(string fileName)
+    public void CopyTo(OpenCAD2D.ApplicationServices.Document[] array, int index)
+    public int Count { get; }
+    public OpenCAD2D.ApplicationServices.Document CurrentDocument { get; set; }
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentActivated
+    public event OpenCAD2D.ApplicationServices.DocumentActivationChangedEventHandler DocumentActivationChanged
+    public bool DocumentActivationEnabled { get; set; }
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentBecameCurrent
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentCreated
+    public event OpenCAD2D.ApplicationServices.DocumentDestroyedEventHandler DocumentDestroyed
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentToBeActivated
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentToBeDeactivated
+    public event OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler DocumentToBeDestroyed
+    public void ExecuteInApplicationContext(OpenCAD2D.ApplicationServices.ExecuteInApplicationContextCallback callback, object data)
+    public OpenCAD2D.ApplicationServices.DocumentCollection.ExecutionResult ExecuteInCommandContextAsync(System.Func<object, System.Threading.Tasks.Task> callback, object data)
+    public OpenCAD2D.ApplicationServices.Document GetDocument(OpenCAD2D.DatabaseServices.Database db)
+    public System.Collections.IEnumerator GetEnumerator()
+    public bool IsApplicationContext { get; }
+    public OpenCAD2D.ApplicationServices.Document MdiActiveDocument { get; set; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentCollection.ExecutionResult : System.Runtime.CompilerServices.INotifyCompletion
+    public OpenCAD2D.ApplicationServices.DocumentCollection.ExecutionResult GetAwaiter()
+    public void GetResult()
+    public bool IsCompleted { get; }
+    public void OnCompleted(System.Action continuation)
+public sealed class OpenCAD2D.ApplicationServices.DocumentCollectionEventArgs : System.EventArgs
+    public OpenCAD2D.ApplicationServices.Document Document { get; }
+public delegate OpenCAD2D.ApplicationServices.DocumentCollectionEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.DocumentCollectionEventArgs e)
+public static class OpenCAD2D.ApplicationServices.DocumentCollectionExtension
+    public static OpenCAD2D.ApplicationServices.Document Add(this OpenCAD2D.ApplicationServices.DocumentCollection docCol, string templateFileName)
+    public static void CloseAll(this OpenCAD2D.ApplicationServices.DocumentCollection docCol)
+    public static OpenCAD2D.ApplicationServices.Document Open(this OpenCAD2D.ApplicationServices.DocumentCollection docCol, string fileName)
+    public static OpenCAD2D.ApplicationServices.Document Open(this OpenCAD2D.ApplicationServices.DocumentCollection docCol, string fileName, bool forReadOnly)
+    public static OpenCAD2D.ApplicationServices.Document Open(this OpenCAD2D.ApplicationServices.DocumentCollection docCol, string fileName, bool forReadOnly, string password)
+public sealed class OpenCAD2D.ApplicationServices.DocumentDestroyedEventArgs : System.EventArgs
+    public string FileName { get; }
+public delegate OpenCAD2D.ApplicationServices.DocumentDestroyedEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.DocumentDestroyedEventArgs e)
+public static class OpenCAD2D.ApplicationServices.DocumentExtension
+    public static void CloseAndDiscard(this OpenCAD2D.ApplicationServices.Document doc)
+    public static void CloseAndSave(this OpenCAD2D.ApplicationServices.Document doc, string fileName)
 public sealed class OpenCAD2D.ApplicationServices.DocumentLock : System.IDisposable
     public void Dispose()
 public enum OpenCAD2D.ApplicationServices.DocumentLockMode : int
@@ -50,6 +149,19 @@ public enum OpenCAD2D.ApplicationServices.DocumentSaveFormat : int
     R2018Template = 66
     R2018Standard = 67
     Native = 64
+public delegate OpenCAD2D.ApplicationServices.ExecuteInApplicationContextCallback
+    void Invoke(object userData)
+public interface OpenCAD2D.ApplicationServices.IConfigurationSection : System.IDisposable
+    public void Close()
+    public bool Contains(string name)
+    public bool ContainsSubsection(string name)
+    public OpenCAD2D.ApplicationServices.IConfigurationSection CreateSubsection(string name)
+    public void Delete(string name)
+    public void DeleteSubsection(string name)
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.ApplicationServices.IConfigurationSection OpenSubsection(string name)
+    public object ReadProperty(string name, object defaultValue)
+    public void WriteProperty(string name, object value)
 public class OpenCAD2D.ApplicationServices.InplaceTextEditor
 public enum OpenCAD2D.ApplicationServices.InplaceTextEditor.TextUndoType : int
     UndoTyping = 1
@@ -123,6 +235,33 @@ public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EntityType :
     Default = 0
     TableCell = 1
     MultiAttribute = 2
+public sealed class OpenCAD2D.ApplicationServices.LispWillStartEventArgs : System.EventArgs
+    public string FirstLine { get; }
+public delegate OpenCAD2D.ApplicationServices.LispWillStartEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.LispWillStartEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.RecentDocument
+    public bool IsClosed { get; }
+    public string Path { get; }
+public sealed class OpenCAD2D.ApplicationServices.RecentDocumentCollection : System.Collections.ObjectModel.ReadOnlyObservableCollection<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.Generic.ICollection<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.Generic.IEnumerable<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.Generic.IList<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.Generic.IReadOnlyCollection<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.Generic.IReadOnlyList<OpenCAD2D.ApplicationServices.RecentDocument>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged, System.ComponentModel.INotifyPropertyChanged, System.IDisposable
+    public void Dispose()
+    public static OpenCAD2D.ApplicationServices.RecentDocumentCollection Instance { get; }
+public sealed class OpenCAD2D.ApplicationServices.SystemVariableChangedEventArgs : System.EventArgs
+    public bool Changed { get; }
+    public string Name { get; }
+public delegate OpenCAD2D.ApplicationServices.SystemVariableChangedEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.SystemVariableChangedEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.SystemVariableChangingEventArgs : System.EventArgs
+    public string Name { get; }
+public delegate OpenCAD2D.ApplicationServices.SystemVariableChangingEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.SystemVariableChangingEventArgs e)
 public sealed class OpenCAD2D.ApplicationServices.TransactionManager : OpenCAD2D.DatabaseServices.TransactionManager
     public OpenCAD2D.DatabaseServices.Transaction StartTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }
+public sealed class OpenCAD2D.ApplicationServices.UnknownCommandEventArgs : System.EventArgs
+    public string GlobalCommandName { get; }
+public delegate OpenCAD2D.ApplicationServices.UnknownCommandEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.UnknownCommandEventArgs e)
+public sealed class OpenCAD2D.ApplicationServices.UserConfigurationManager : System.MarshalByRefObject
+    public OpenCAD2D.ApplicationServices.IConfigurationSection OpenCurrentProfile()
+    public OpenCAD2D.ApplicationServices.IConfigurationSection OpenDialogSection(object dialog)
+    public OpenCAD2D.ApplicationServices.IConfigurationSection OpenGlobalSection()

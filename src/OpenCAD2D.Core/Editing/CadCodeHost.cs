@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 
 namespace OpenCAD2D
 {
@@ -26,6 +28,40 @@ namespace OpenCAD2D
         /// One for the process, set by the library of the tools.
         /// </summary>
         internal static Action<CadDocument> DocumentClosed { get; set; }
+
+        /// <summary>
+        /// Gets or sets what gives the drawings of the window, where the tools' library hears of their coming and going; null
+        /// where there is no window.
+        /// </summary>
+        [field: ThreadStatic]
+        internal static Func<CadDocuments> Documents { get; set; }
+
+        /// <summary>Gets or sets the handle of the app's main window, which a tool's dialogs belong to; 0 where there is none.</summary>
+        internal static IntPtr MainWindow { get; set; }
+
+        /// <summary>Gets or sets what closes the app, as QUIT does, once what runs now has returned; null where there is no window.</summary>
+        internal static Action Quit { get; set; }
+
+        /// <summary>Gets or sets what gives the files opened last, the latest first; null where there is no window.</summary>
+        internal static Func<IReadOnlyList<string>> RecentFiles { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is asked before the user closes a drawing: false keeps it open. One for the process, set by the
+        /// library of the tools.
+        /// </summary>
+        internal static Func<CadDocument, bool> DocumentClosing { get; set; }
+
+        /// <summary>Gets or sets what is told as the app is about to end (true) or stays open after all (false).</summary>
+        internal static Action<bool> Quitting { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is told before (true) and after (false) a system variable of any drawing changes, with its name. A
+        /// session watches its variables while this is set.
+        /// </summary>
+        internal static Action<CadCommandSession, string, bool> VariableTold { get; set; }
+
+        /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
+        internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
     }
 
     /// <summary>A message loop that can be run inside a call, as WPF's dispatcher runs a frame.</summary>

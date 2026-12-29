@@ -331,11 +331,8 @@ namespace OpenCAD2D.Windows
         }
     }
 
-    /// <summary>AutoCAD's <c>Window</c>: only the enums nested in it are made yet.</summary>
     public partial class Window
     {
-        private Window() { }
-
         /// <summary>Whether a window is minimized or maximized.</summary>
         public enum State
         {

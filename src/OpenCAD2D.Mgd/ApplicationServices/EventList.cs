@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using GeometryHelper;
+using OpenCAD2D.DatabaseServices;
+
+namespace OpenCAD2D.ApplicationServices
+{
+    // The handlers a tool added to one event of the app or a drawing. Each is called by itself, so that one that throws stops
+    // neither the others nor the app, and they are called from a copy, so that one may take itself or another away, as AutoCAD
+    // 2021 does (measured: both of two handlers run although the first takes both away).
+    internal sealed class EventList
+    {
+        // As deep as the command line lets its own handlers call one another.
+        private const int MaxDepth = 100;
+
+        private static readonly List<WeakReference<EventList>> All = new List<WeakReference<EventList>>();
+
+        private Delegate _handlers;
+        private int _depth;
+
+        internal EventList()
+        {
+            lock (All)
+            {
+                All.Add(new WeakReference<EventList>(this));
+            }
+        }
+
+        internal bool IsEmpty => _handlers == null;
+
+        // True where this was the first handler: the caller hooks the source then.
+        internal bool Add(Delegate handler)
+        {
+            bool first = _handlers == null;
+            _handlers = Delegate.Combine(_handlers, handler);
+            return first && _handlers != null;
+        }
+
+        internal void Remove(Delegate handler) => _handlers = Delegate.Remove(_handlers, handler);
+
+        internal void Invoke(Action<Delegate> call)
+        {
+            if (_handlers == null || _depth >= MaxDepth)
+            {
+                return;
+            }
+
+            _depth++;
+
+            try
+            {
+                foreach (Delegate handler in _handlers.GetInvocationList())
+                {
+                    try
+                    {
+                        call(handler);
+                    }
+                    catch (Exception exception)
+                    {
+                        Report(exception);
+                    }
+                }
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
+
+        internal static void Report(Exception exception)
+        {
+            GeometryHelperLog.Warn("OpenCAD2D.Mgd: a handler of an event threw.", exception);
+            HostApplicationServices.Here()?.WriteCode("\n; error in event handler: " + exception.Message + "\n");
+        }
+
+        // A plugin that ends is let go: its handlers would hold its assemblies, and run code that was terminated.
+        internal static void Forget(IReadOnlyList<Assembly> assemblies)
+        {
+            lock (All)
+            {
+                All.RemoveAll(reference => !reference.TryGetTarget(out _));
+
+                foreach (WeakReference<EventList> reference in All)
+                {
+                    if (!reference.TryGetTarget(out EventList list) || list._handlers == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (Delegate handler in list._handlers.GetInvocationList())
+                    {
+                        if (assemblies.Contains(handler.Method.Module.Assembly))
+                        {
+                            list.Remove(handler);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

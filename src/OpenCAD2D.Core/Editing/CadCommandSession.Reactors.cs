@@ -492,6 +492,8 @@ namespace OpenCAD2D
         /// <param name="name">The variable's name.</param>
         internal void RaiseSysVarChanging(string name)
         {
+            CadCodeHost.VariableTold?.Invoke(this, name, true);
+
             if (SystemVariableChanging != null)
             {
                 RaiseEvent(SystemVariableChanging, new CadSystemVariableEventArgs(name));
@@ -523,6 +525,8 @@ namespace OpenCAD2D
             {
                 _toldNames.Add(name);
             }
+
+            CadCodeHost.VariableTold?.Invoke(this, name, false);
 
             if (SystemVariableChanged != null)
             {

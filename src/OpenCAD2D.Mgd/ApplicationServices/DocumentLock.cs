@@ -1,13 +1,22 @@
 using System;
+using System.Collections.Generic;
 
 namespace OpenCAD2D.ApplicationServices
 {
-    /// <summary>A drawing locked by <see cref="Document.LockDocument"/>; disposing of it lets go.</summary>
+    /// <summary>A drawing locked by <see cref="Document.LockDocument()"/>; disposing of it lets go.</summary>
     public sealed class DocumentLock : IDisposable
     {
-        internal DocumentLock() { }
+        private readonly List<DocumentLock> _held;
 
-        /// <summary>Lets go of the drawing.</summary>
-        public void Dispose() { }
+        internal DocumentLock(List<DocumentLock> held, DocumentLockMode mode)
+        {
+            _held = held;
+            Mode = mode;
+        }
+
+        internal DocumentLockMode Mode { get; }
+
+        /// <summary>Lets go of the drawing; a second call does nothing.</summary>
+        public void Dispose() => _held.Remove(this);
     }
 }

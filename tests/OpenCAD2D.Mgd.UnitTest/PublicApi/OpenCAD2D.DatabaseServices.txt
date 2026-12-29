@@ -891,8 +891,21 @@ public enum OpenCAD2D.DatabaseServices.HatchStyle : int
     Outer = 1
     Ignore = 2
 public abstract class OpenCAD2D.DatabaseServices.HostApplicationServices
+    public virtual string AllUsersRootFolder { get; }
+    public virtual string AlternateFontName { get; }
+    public virtual string CompanyName { get; }
+    public static OpenCAD2D.DatabaseServices.HostApplicationServices Current { get; set; }
+    public abstract string FindFile(string fileName, OpenCAD2D.DatabaseServices.Database database, OpenCAD2D.DatabaseServices.FindFileHint hint)
+    public virtual string GetEnvironmentVariable(string name)
+    public virtual string GetPassword(string dwgName, OpenCAD2D.DatabaseServices.PasswordOptions options)
     protected HostApplicationServices()
+    public virtual bool IsUrl(string filePath)
+    public virtual string LocalRootFolder { get; }
+    public virtual string Product { get; }
+    public virtual string Program { get; }
+    public virtual string RoamableRootFolder { get; }
     public static OpenCAD2D.DatabaseServices.Database WorkingDatabase { get; set; }
+    public virtual string releaseMarketVersion { get; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.ImageDisplayOptions : int
     Show = 1
