@@ -726,6 +726,19 @@ namespace OpenCAD2D.DatabaseServices
                 : throw new Exception(ErrorStatus.KeyNotFound);
         }
 
+        // What a block holds is about to be drawn anew.
+        internal void Redrawing(DxfBlockTableRecord block)
+        {
+            if (block != null)
+            {
+                var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: block.Name)
+                {
+                    RedrawsUsersOfBlock = true,
+                };
+                Edit?.Table(change);
+            }
+        }
+
         // An object of the drawing is about to be written.
         internal void Changing(DxfDBObject changed)
         {
@@ -851,6 +864,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             Admit(entity);
             entity.TakeDefaults(this);
+            entity.Appending(this);
             var made = (DxfEntity)entity.Dxf;
             CadDocument.CadOpenEdit edit = Edit;
             edit?.Start();

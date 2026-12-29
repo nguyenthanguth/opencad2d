@@ -181,6 +181,10 @@ namespace OpenCAD2D.DatabaseServices
             {
                 Home.TransactionManager.Close(this, true);
             }
+            else if (Home.TransactionManager.TopTransaction == null)
+            {
+                Closing();
+            }
         }
 
         /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written since taken back.</summary>

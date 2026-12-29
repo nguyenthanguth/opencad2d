@@ -362,6 +362,11 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Close(DBObject wrapper, bool keep)
         {
+            if (keep)
+            {
+                wrapper.BeforeClose();
+            }
+
             _byThemselves.Remove(wrapper);
             CadDocument.CadOpenLevel level = wrapper.Level;
             wrapper.Level = null;
@@ -674,6 +679,16 @@ namespace OpenCAD2D.DatabaseServices
 
         private void Finish(bool keep)
         {
+            // The objects are closed by the outermost commit (and by that of an OpenCloseTransaction), before the edit ends;
+            // in the order of their handles, so that what closing draws takes its handles the same way each time.
+            if (keep && (this is OpenCloseTransaction || !_manager.Below(this).Any()))
+            {
+                foreach (DBObject wrapper in _written.Where(w => w.Database != null).OrderBy(w => w.Number).ToArray())
+                {
+                    wrapper.BeforeClose();
+                }
+            }
+
             _done = true;
             Run?.Finished(this);
             Transaction[] below = _manager.Below(this).ToArray();

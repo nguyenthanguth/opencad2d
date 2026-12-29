@@ -1,6 +1,6 @@
 # kind, name, type, parameters, what is under it, check, units and coordinates, summary, what it throws.
 # A class line has the base in the third cell and the Dxf type in the fifth. A check is a method of Wrapping.
-# kind is class, ctor, property (read and written), get (only read) or method. A method of type void writes; one with a
+# kind is class, ctor, property (read and written), virtual (a property AutoCAD declares virtual), get (only read) or method. A method of type void writes; one with a
 # type only reads. A type written "Ours=Theirs" is an enum cast both ways: HatchStyle=DxfHatchStyle.
 class	DatabaseServices.DBPoint	Entity	-	DxfDBPoint	-	-	A point object, as AutoCAD's <c>DBPoint</c>.	-
 ctor	DBPoint	-	-	new DxfDBPoint()	-	-	Makes a point at the origin, in no drawing.	-
@@ -240,3 +240,204 @@ variable	Visretain	bool	-	Visretain	-	-	Gets or sets the drawing's <c>VISRETAIN<
 variable	Worldview	bool	-	Worldview	-	-	Gets or sets the drawing's <c>WORLDVIEW</c>.	-
 variable	XclipFrame	int	-	XclipFrame	value & 3	-	Gets or sets the drawing's <c>XCLIPFRAME</c>.	-
 variable	XrefEditEnabled	bool	-	XrefEditEnabled	-	-	Gets or sets the drawing's <c>XREFEDITENABLED</c>.	-
+class	DatabaseServices.Dimension	Entity	-	DxfDimension	-	-	A dimension, as AutoCAD's <c>Dimension</c>: its variables are its overrides, else its style's.	-
+virtual	Dimadec	int	-	Dimadec	From0To8	-	Gets or sets the decimals of angles (DIMADEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimalt	bool	-	Dimalt	-	-	Gets or sets the whether the measurement is shown in other units too (DIMALT).	-
+virtual	Dimaltd	int	-	Dimaltd	From0To8	-	Gets or sets the decimals of the other units (DIMALTD).	eMustBe0to8 outside 0 to 8.
+virtual	Dimaltf	double	-	Dimaltf	Above0	-	Gets or sets the factor of the other units (DIMALTF).	eMustBePositive for a value of 0 or less.
+virtual	Dimaltmzf	double	-	Dimaltmzf	NotBelow0	-	Gets or sets the factor of the metres of the other units (DIMALTMZF).	eMustBeNonNegative for a value below 0.
+virtual	Dimaltrnd	double	-	Dimaltrnd	NotBelow0	-	Gets or sets the rounding of the other units (DIMALTRND).	eMustBeNonNegative for a value below 0.
+virtual	Dimalttd	int	-	Dimalttd	From0To8	-	Gets or sets the decimals of the tolerances in other units (DIMALTTD).	eMustBe0to8 outside 0 to 8.
+virtual	Dimalttz	int	-	Dimalttz	Zeros	-	Gets or sets the zeros left out of the tolerances in other units (DIMALTTZ).	eMustBe1to15 outside 0 to 15.
+virtual	Dimaltu	int	-	Dimaltu	From1To8	-	Gets or sets the units format of the other units (DIMALTU).	eMustBe1to8 outside 1 to 8.
+virtual	Dimaltz	int	-	Dimaltz	Zeros	-	Gets or sets the zeros left out of the other units (DIMALTZ).	eMustBe1to15 outside 0 to 15.
+virtual	Dimarcsym	int	-	Dimarcsym	From0To2	-	Gets or sets the where the arc symbol of an arc length stands (DIMARCSYM).	eMustBe0to2 outside 0 to 2.
+virtual	Dimasz	double	-	Dimasz	NotBelow0	-	Gets or sets the size of the arrowheads (DIMASZ).	eMustBeNonNegative for a value below 0.
+virtual	Dimatfit	int	-	Dimatfit	-	-	Gets or sets the what goes outside where words and arrows do not fit (DIMATFIT).	-
+virtual	Dimaunit	int	-	Dimaunit	From0To4	-	Gets or sets the units format of angles (DIMAUNIT).	eMustBe0to4 outside 0 to 4.
+virtual	Dimazin	int	-	Dimazin	Zeros	-	Gets or sets the zeros left out of angles (DIMAZIN).	eMustBe1to15 outside 0 to 15.
+virtual	Dimcen	double	-	Dimcen	-	-	Gets or sets the size of the centre mark, below 0 with lines (DIMCEN).	-
+virtual	Dimdec	int	-	Dimdec	From0To8	-	Gets or sets the decimals of the measurement (DIMDEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimdle	double	-	Dimdle	NotBelow0	-	Gets or sets the how far the dimension line runs past ticks (DIMDLE).	eMustBeNonNegative for a value below 0.
+virtual	Dimdli	double	-	Dimdli	NotBelow0	-	Gets or sets the spacing of baseline dimensions (DIMDLI).	eMustBeNonNegative for a value below 0.
+virtual	Dimdsep	char	-	Dimdsep	-	-	Gets or sets the decimal separator (DIMDSEP).	-
+virtual	Dimexe	double	-	Dimexe	NotBelow0	-	Gets or sets the how far the extension lines run past the dimension line (DIMEXE).	eMustBeNonNegative for a value below 0.
+virtual	Dimexo	double	-	Dimexo	NotBelow0	-	Gets or sets the gap between a point and its extension line (DIMEXO).	eMustBeNonNegative for a value below 0.
+virtual	Dimfrac	int	-	Dimfrac	From0To2	-	Gets or sets the form of fractions (DIMFRAC).	eMustBe0to2 outside 0 to 2.
+virtual	Dimfxlen	double	-	Dimfxlen	-	-	Gets or sets the fixed length of the extension lines (DIMFXL).	-
+virtual	DimfxlenOn	bool	-	DimfxlenOn	-	-	Gets or sets the whether the extension lines have a fixed length (DIMFXLON).	-
+virtual	Dimgap	double	-	Dimgap	-	-	Gets or sets the gap round the words, below 0 for a frame (DIMGAP).	-
+virtual	Dimjogang	double	-	Dimjogang	-	-	Gets or sets the angle of a jogged radius (DIMJOGANG).	-
+virtual	Dimjust	int	-	Dimjust	From0To4	-	Gets or sets the where the words stand along the dimension line (DIMJUST).	eMustBe0to4 outside 0 to 4.
+virtual	Dimlfac	double	-	Dimlfac	NotNought	-	Gets or sets the factor of the measurement (DIMLFAC).	eMustBeNonZero for 0.
+virtual	Dimlim	bool	-	Dimlim	-	-	Gets or sets the whether limits are shown (DIMLIM).	-
+virtual	Dimlunit	int	-	Dimlunit	From1To6	-	Gets or sets the units format of lengths (DIMLUNIT).	eMustBe1to6 outside 1 to 6.
+virtual	Dimlwd	LineWeight=DxfLineWeight	-	Dimlwd	Weight	-	Gets or sets the lineweight of the dimension lines (DIMLWD).	eBadLineWeightValue for a value that is no lineweight.
+virtual	Dimlwe	LineWeight=DxfLineWeight	-	Dimlwe	Weight	-	Gets or sets the lineweight of the extension lines (DIMLWE).	eBadLineWeightValue for a value that is no lineweight.
+virtual	Dimmzf	double	-	Dimmzf	NotBelow0	-	Gets or sets the factor of the metres (DIMMZF).	eMustBeNonNegative for a value below 0.
+virtual	Dimrnd	double	-	Dimrnd	NotBelow0	-	Gets or sets the rounding of the measurement (DIMRND).	eMustBeNonNegative for a value below 0.
+virtual	Dimsah	bool	-	Dimsah	-	-	Gets or sets the whether each arrowhead has a block of its own (DIMSAH).	-
+virtual	Dimscale	double	-	Dimscale	NotBelow0	-	Gets or sets the overall scale of the sizes (DIMSCALE).	eMustBeNonNegative for a value below 0.
+virtual	Dimsd1	bool	-	Dimsd1	-	-	Gets or sets the whether the first dimension line is left out (DIMSD1).	-
+virtual	Dimsd2	bool	-	Dimsd2	-	-	Gets or sets the whether the second dimension line is left out (DIMSD2).	-
+virtual	Dimse1	bool	-	Dimse1	-	-	Gets or sets the whether the first extension line is left out (DIMSE1).	-
+virtual	Dimse2	bool	-	Dimse2	-	-	Gets or sets the whether the second extension line is left out (DIMSE2).	-
+virtual	Dimsoxd	bool	-	Dimsoxd	-	-	Gets or sets the whether dimension lines outside the extension lines are left out (DIMSOXD).	-
+virtual	Dimtad	int	-	Dimtad	From0To4	-	Gets or sets the where the words stand across the dimension line (DIMTAD).	eMustBe0to4 outside 0 to 4.
+virtual	Dimtdec	int	-	Dimtdec	From0To8	-	Gets or sets the decimals of the tolerances (DIMTDEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimtfac	double	-	Dimtfac	Above0	-	Gets or sets the height of the tolerances against the words (DIMTFAC).	eMustBePositive for a value of 0 or less.
+virtual	Dimtfill	int	-	Dimtfill	From0To2	-	Gets or sets the what is filled behind the words (DIMTFILL).	eMustBe0to2 outside 0 to 2.
+virtual	Dimtih	bool	-	Dimtih	-	-	Gets or sets the whether words between the extension lines are level (DIMTIH).	-
+virtual	Dimtix	bool	-	Dimtix	-	-	Gets or sets the whether words are forced between the extension lines (DIMTIX).	-
+virtual	Dimtm	double	-	Dimtm	-	-	Gets or sets the lower tolerance (DIMTM).	-
+virtual	Dimtmove	int	-	Dimtmove	-	-	Gets or sets the what moves with the words (DIMTMOVE).	-
+virtual	Dimtofl	bool	-	Dimtofl	-	-	Gets or sets the whether a line is drawn between the extension lines where the arrows are outside (DIMTOFL).	-
+virtual	Dimtoh	bool	-	Dimtoh	-	-	Gets or sets the whether words outside the extension lines are level (DIMTOH).	-
+virtual	Dimtol	bool	-	Dimtol	-	-	Gets or sets the whether tolerances are shown (DIMTOL).	-
+virtual	Dimtolj	int	-	Dimtolj	From0To2	-	Gets or sets the how tolerances stand beside the words (DIMTOLJ).	eMustBe0to2 outside 0 to 2.
+virtual	Dimtp	double	-	Dimtp	-	-	Gets or sets the upper tolerance (DIMTP).	-
+virtual	Dimtsz	double	-	Dimtsz	NotBelow0	-	Gets or sets the size of ticks, 0 for arrowheads (DIMTSZ).	eMustBeNonNegative for a value below 0.
+virtual	Dimtvp	double	-	Dimtvp	-	-	Gets or sets the height of the words above or below the dimension line, in text heights (DIMTVP).	-
+virtual	Dimtxt	double	-	Dimtxt	Above0	-	Gets or sets the height of the words (DIMTXT).	eMustBePositive for a value of 0 or less.
+virtual	Dimtxtdirection	bool	-	Dimtxtdirection	-	-	Gets or sets the whether the words read right to left (DIMTXTDIRECTION).	-
+virtual	Dimtzin	int	-	Dimtzin	Zeros	-	Gets or sets the zeros left out of the tolerances (DIMTZIN).	eMustBe1to15 outside 0 to 15.
+virtual	Dimupt	bool	-	Dimupt	-	-	Gets or sets the whether the words stay where they were put (DIMUPT).	-
+virtual	Dimzin	int	-	Dimzin	Zeros	-	Gets or sets the zeros left out of the measurement (DIMZIN).	eMustBe1to15 outside 0 to 15.
+virtual	AltSuppressLeadingZeros	bool	-	AltSuppressLeadingZeros	-	-	Gets or sets whether zeros are left out: other units, SuppressLeadingZeros.	-
+virtual	AltSuppressTrailingZeros	bool	-	AltSuppressTrailingZeros	-	-	Gets or sets whether zeros are left out: other units, SuppressTrailingZeros.	-
+virtual	AltSuppressZeroFeet	bool	-	AltSuppressZeroFeet	-	-	Gets or sets whether zeros are left out: other units, SuppressZeroFeet.	-
+virtual	AltSuppressZeroInches	bool	-	AltSuppressZeroInches	-	-	Gets or sets whether zeros are left out: other units, SuppressZeroInches.	-
+virtual	AltToleranceSuppressLeadingZeros	bool	-	AltToleranceSuppressLeadingZeros	-	-	Gets or sets whether zeros are left out: tolerances in other units, SuppressLeadingZeros.	-
+virtual	AltToleranceSuppressTrailingZeros	bool	-	AltToleranceSuppressTrailingZeros	-	-	Gets or sets whether zeros are left out: tolerances in other units, SuppressTrailingZeros.	-
+virtual	AltToleranceSuppressZeroFeet	bool	-	AltToleranceSuppressZeroFeet	-	-	Gets or sets whether zeros are left out: tolerances in other units, SuppressZeroFeet.	-
+virtual	AltToleranceSuppressZeroInches	bool	-	AltToleranceSuppressZeroInches	-	-	Gets or sets whether zeros are left out: tolerances in other units, SuppressZeroInches.	-
+virtual	SuppressAngularLeadingZeros	bool	-	SuppressAngularLeadingZeros	-	-	Gets or sets whether zeros are left out: Suppressangles, LeadingZeros.	-
+virtual	SuppressAngularTrailingZeros	bool	-	SuppressAngularTrailingZeros	-	-	Gets or sets whether zeros are left out: Suppressangles, TrailingZeros.	-
+virtual	SuppressLeadingZeros	bool	-	SuppressLeadingZeros	-	-	Gets or sets whether zeros are left out: SuppressLeadingZeros.	-
+virtual	SuppressTrailingZeros	bool	-	SuppressTrailingZeros	-	-	Gets or sets whether zeros are left out: SuppressTrailingZeros.	-
+virtual	SuppressZeroFeet	bool	-	SuppressZeroFeet	-	-	Gets or sets whether zeros are left out: SuppressZeroFeet.	-
+virtual	SuppressZeroInches	bool	-	SuppressZeroInches	-	-	Gets or sets whether zeros are left out: SuppressZeroInches.	-
+virtual	ToleranceSuppressLeadingZeros	bool	-	ToleranceSuppressLeadingZeros	-	-	Gets or sets whether zeros are left out: tolerances, SuppressLeadingZeros.	-
+virtual	ToleranceSuppressTrailingZeros	bool	-	ToleranceSuppressTrailingZeros	-	-	Gets or sets whether zeros are left out: tolerances, SuppressTrailingZeros.	-
+virtual	ToleranceSuppressZeroFeet	bool	-	ToleranceSuppressZeroFeet	-	-	Gets or sets whether zeros are left out: tolerances, SuppressZeroFeet.	-
+virtual	ToleranceSuppressZeroInches	bool	-	ToleranceSuppressZeroInches	-	-	Gets or sets whether zeros are left out: tolerances, SuppressZeroInches.	-
+class	DatabaseServices.DimStyleTableRecord	SymbolTableRecord	-	DxfDimStyleTableRecord	-	-	A dimension style, as AutoCAD's <c>DimStyleTableRecord</c>. A new one has the values of AutoCAD's imperial template.	-
+ctor	DimStyleTableRecord	-	-	new DxfDimStyleTableRecord()	-	-	Makes a dimension style, in no drawing.	-
+virtual	Dimadec	int	-	Dimadec	From0To8	-	Gets or sets the decimals of angles (DIMADEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimalt	bool	-	Dimalt	-	-	Gets or sets the whether the measurement is shown in other units too (DIMALT).	-
+virtual	Dimaltd	int	-	Dimaltd	From0To8	-	Gets or sets the decimals of the other units (DIMALTD).	eMustBe0to8 outside 0 to 8.
+virtual	Dimaltf	double	-	Dimaltf	Above0	-	Gets or sets the factor of the other units (DIMALTF).	eMustBePositive for a value of 0 or less.
+virtual	Dimaltrnd	double	-	Dimaltrnd	NotBelow0	-	Gets or sets the rounding of the other units (DIMALTRND).	eMustBeNonNegative for a value below 0.
+virtual	Dimalttd	int	-	Dimalttd	From0To8	-	Gets or sets the decimals of the tolerances in other units (DIMALTTD).	eMustBe0to8 outside 0 to 8.
+virtual	Dimalttz	int	-	Dimalttz	Zeros	-	Gets or sets the zeros left out of the tolerances in other units (DIMALTTZ).	eMustBe1to15 outside 0 to 15.
+virtual	Dimaltu	int	-	Dimaltu	From1To8	-	Gets or sets the units format of the other units (DIMALTU).	eMustBe1to8 outside 1 to 8.
+virtual	Dimaltz	int	-	Dimaltz	Zeros	-	Gets or sets the zeros left out of the other units (DIMALTZ).	eMustBe1to15 outside 0 to 15.
+virtual	Dimarcsym	int	-	Dimarcsym	From0To2	-	Gets or sets the where the arc symbol of an arc length stands (DIMARCSYM).	eMustBe0to2 outside 0 to 2.
+virtual	Dimasz	double	-	Dimasz	NotBelow0	-	Gets or sets the size of the arrowheads (DIMASZ).	eMustBeNonNegative for a value below 0.
+virtual	Dimatfit	int	-	Dimatfit	From0To3	-	Gets or sets the what goes outside where words and arrows do not fit (DIMATFIT).	eMustBe0to3 outside 0 to 3.
+virtual	Dimaunit	int	-	Dimaunit	From0To4	-	Gets or sets the units format of angles (DIMAUNIT).	eMustBe0to4 outside 0 to 4.
+virtual	Dimazin	int	-	Dimazin	Zeros	-	Gets or sets the zeros left out of angles (DIMAZIN).	eMustBe1to15 outside 0 to 15.
+virtual	Dimcen	double	-	Dimcen	-	-	Gets or sets the size of the centre mark, below 0 with lines (DIMCEN).	-
+virtual	Dimclrd	Color	-	Dimclrd	-	-	Gets or sets the colour of the dimension lines (DIMCLRD).	-
+virtual	Dimclre	Color	-	Dimclre	-	-	Gets or sets the colour of the extension lines (DIMCLRE).	-
+virtual	Dimclrt	Color	-	Dimclrt	-	-	Gets or sets the colour of the words (DIMCLRT).	-
+virtual	Dimdec	int	-	Dimdec	From0To8	-	Gets or sets the decimals of the measurement (DIMDEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimdle	double	-	Dimdle	NotBelow0	-	Gets or sets the how far the dimension line runs past ticks (DIMDLE).	eMustBeNonNegative for a value below 0.
+virtual	Dimdli	double	-	Dimdli	NotBelow0	-	Gets or sets the spacing of baseline dimensions (DIMDLI).	eMustBeNonNegative for a value below 0.
+virtual	Dimdsep	char	-	Dimdsep	-	-	Gets or sets the decimal separator (DIMDSEP).	-
+virtual	Dimexe	double	-	Dimexe	NotBelow0	-	Gets or sets the how far the extension lines run past the dimension line (DIMEXE).	eMustBeNonNegative for a value below 0.
+virtual	Dimexo	double	-	Dimexo	NotBelow0	-	Gets or sets the gap between a point and its extension line (DIMEXO).	eMustBeNonNegative for a value below 0.
+virtual	Dimfrac	int	-	Dimfrac	From0To2	-	Gets or sets the form of fractions (DIMFRAC).	eMustBe0to2 outside 0 to 2.
+virtual	Dimfxlen	double	-	Dimfxlen	-	-	Gets or sets the fixed length of the extension lines (DIMFXL).	-
+virtual	DimfxlenOn	bool	-	DimfxlenOn	-	-	Gets or sets the whether the extension lines have a fixed length (DIMFXLON).	-
+virtual	Dimgap	double	-	Dimgap	-	-	Gets or sets the gap round the words, below 0 for a frame (DIMGAP).	-
+virtual	Dimjogang	double	-	Dimjogang	-	-	Gets or sets the angle of a jogged radius (DIMJOGANG).	-
+virtual	Dimjust	int	-	Dimjust	From0To4	-	Gets or sets the where the words stand along the dimension line (DIMJUST).	eMustBe0to4 outside 0 to 4.
+virtual	Dimlfac	double	-	Dimlfac	NotNought	-	Gets or sets the factor of the measurement (DIMLFAC).	eMustBeNonZero for 0.
+virtual	Dimlim	bool	-	Dimlim	-	-	Gets or sets the whether limits are shown (DIMLIM).	-
+virtual	Dimlunit	int	-	Dimlunit	From1To6	-	Gets or sets the units format of lengths (DIMLUNIT).	eMustBe1to6 outside 1 to 6.
+virtual	Dimlwd	LineWeight=DxfLineWeight	-	Dimlwd	Weight	-	Gets or sets the lineweight of the dimension lines (DIMLWD).	eBadLineWeightValue for a value that is no lineweight.
+virtual	Dimlwe	LineWeight=DxfLineWeight	-	Dimlwe	Weight	-	Gets or sets the lineweight of the extension lines (DIMLWE).	eBadLineWeightValue for a value that is no lineweight.
+virtual	Dimrnd	double	-	Dimrnd	NotBelow0	-	Gets or sets the rounding of the measurement (DIMRND).	eMustBeNonNegative for a value below 0.
+virtual	Dimsah	bool	-	Dimsah	-	-	Gets or sets the whether each arrowhead has a block of its own (DIMSAH).	-
+virtual	Dimscale	double	-	Dimscale	NotBelow0	-	Gets or sets the overall scale of the sizes (DIMSCALE).	eMustBeNonNegative for a value below 0.
+virtual	Dimsd1	bool	-	Dimsd1	-	-	Gets or sets the whether the first dimension line is left out (DIMSD1).	-
+virtual	Dimsd2	bool	-	Dimsd2	-	-	Gets or sets the whether the second dimension line is left out (DIMSD2).	-
+virtual	Dimse1	bool	-	Dimse1	-	-	Gets or sets the whether the first extension line is left out (DIMSE1).	-
+virtual	Dimse2	bool	-	Dimse2	-	-	Gets or sets the whether the second extension line is left out (DIMSE2).	-
+virtual	Dimsoxd	bool	-	Dimsoxd	-	-	Gets or sets the whether dimension lines outside the extension lines are left out (DIMSOXD).	-
+virtual	Dimtad	int	-	Dimtad	From0To4	-	Gets or sets the where the words stand across the dimension line (DIMTAD).	eMustBe0to4 outside 0 to 4.
+virtual	Dimtdec	int	-	Dimtdec	From0To8	-	Gets or sets the decimals of the tolerances (DIMTDEC).	eMustBe0to8 outside 0 to 8.
+virtual	Dimtfac	double	-	Dimtfac	Above0	-	Gets or sets the height of the tolerances against the words (DIMTFAC).	eMustBePositive for a value of 0 or less.
+virtual	Dimtfill	int	-	Dimtfill	From0To2	-	Gets or sets the what is filled behind the words (DIMTFILL).	eMustBe0to2 outside 0 to 2.
+virtual	Dimtfillclr	Color	-	Dimtfillclr	-	-	Gets or sets the colour behind the words (DIMTFILLCLR).	-
+virtual	Dimtih	bool	-	Dimtih	-	-	Gets or sets the whether words between the extension lines are level (DIMTIH).	-
+virtual	Dimtix	bool	-	Dimtix	-	-	Gets or sets the whether words are forced between the extension lines (DIMTIX).	-
+virtual	Dimtm	double	-	Dimtm	-	-	Gets or sets the lower tolerance (DIMTM).	-
+virtual	Dimtmove	int	-	Dimtmove	From0To2	-	Gets or sets the what moves with the words (DIMTMOVE).	eMustBe0to2 outside 0 to 2.
+virtual	Dimtofl	bool	-	Dimtofl	-	-	Gets or sets the whether a line is drawn between the extension lines where the arrows are outside (DIMTOFL).	-
+virtual	Dimtoh	bool	-	Dimtoh	-	-	Gets or sets the whether words outside the extension lines are level (DIMTOH).	-
+virtual	Dimtol	bool	-	Dimtol	-	-	Gets or sets the whether tolerances are shown (DIMTOL).	-
+virtual	Dimtolj	int	-	Dimtolj	From0To2	-	Gets or sets the how tolerances stand beside the words (DIMTOLJ).	eMustBe0to2 outside 0 to 2.
+virtual	Dimtp	double	-	Dimtp	-	-	Gets or sets the upper tolerance (DIMTP).	-
+virtual	Dimtsz	double	-	Dimtsz	NotBelow0	-	Gets or sets the size of ticks, 0 for arrowheads (DIMTSZ).	eMustBeNonNegative for a value below 0.
+virtual	Dimtvp	double	-	Dimtvp	-	-	Gets or sets the height of the words above or below the dimension line, in text heights (DIMTVP).	-
+virtual	Dimtxt	double	-	Dimtxt	Above0	-	Gets or sets the height of the words (DIMTXT).	eMustBePositive for a value of 0 or less.
+virtual	Dimtxtdirection	bool	-	Dimtxtdirection	-	-	Gets or sets the whether the words read right to left (DIMTXTDIRECTION).	-
+virtual	Dimtzin	int	-	Dimtzin	Zeros	-	Gets or sets the zeros left out of the tolerances (DIMTZIN).	eMustBe1to15 outside 0 to 15.
+virtual	Dimupt	bool	-	Dimupt	-	-	Gets or sets the whether the words stay where they were put (DIMUPT).	-
+virtual	Dimzin	int	-	Dimzin	Zeros	-	Gets or sets the zeros left out of the measurement (DIMZIN).	eMustBe1to15 outside 0 to 15.
+class	DatabaseServices.AlignedDimension	Dimension	-	DxfAlignedDimension	-	-	A linear dimension along its two points, as AutoCAD's <c>AlignedDimension</c>.	-
+property	XLine1Point	Point3d	-	XLine1Point	-	-	Gets or sets where the first extension line starts.	-
+property	XLine2Point	Point3d	-	XLine2Point	-	-	Gets or sets where the second extension line starts.	-
+property	DimLinePoint	Point3d	-	DimLinePoint	-	-	Gets or sets a point of the dimension line.	-
+property	Oblique	double	-	Oblique	-	-	Gets or sets the slant of the extension lines, in radians.	-
+class	DatabaseServices.RotatedDimension	Dimension	-	DxfRotatedDimension	-	-	A linear dimension measured in a direction of its own, as AutoCAD's <c>RotatedDimension</c>.	-
+property	XLine1Point	Point3d	-	XLine1Point	-	-	Gets or sets where the first extension line starts.	-
+property	XLine2Point	Point3d	-	XLine2Point	-	-	Gets or sets where the second extension line starts.	-
+property	DimLinePoint	Point3d	-	DimLinePoint	-	-	Gets or sets a point of the dimension line.	-
+property	Rotation	double	-	Rotation	-	-	Gets or sets the direction measured, in radians.	-
+property	Oblique	double	-	Oblique	-	-	Gets or sets the slant of the extension lines, in radians.	-
+class	DatabaseServices.ArcDimension	Dimension	-	DxfArcDimension	-	-	The length of an arc, as AutoCAD's <c>ArcDimension</c>.	-
+property	CenterPoint	Point3d	-	CenterPoint	-	-	Gets or sets the centre of the arc.	-
+property	XLine1Point	Point3d	-	XLine1Point	-	-	Gets or sets the start of the arc.	-
+property	XLine2Point	Point3d	-	XLine2Point	-	-	Gets or sets the end of the arc.	-
+property	ArcPoint	Point3d	-	ArcPoint	-	-	Gets or sets a point of the dimension arc.	-
+property	ArcStartParam	double	-	ArcStartParam	-	-	Gets or sets where a partial dimension starts.	-
+property	ArcEndParam	double	-	ArcEndParam	-	-	Gets or sets where a partial dimension ends.	-
+property	IsPartial	bool	-	IsPartial	-	-	Gets or sets whether only a part of the arc is measured.	-
+property	HasLeader	bool	-	HasLeader	-	-	Gets or sets whether a leader points to the arc.	-
+property	Leader1Point	Point3d	-	Leader1Point	-	-	Gets or sets the start of the leader.	-
+property	Leader2Point	Point3d	-	Leader2Point	-	-	Gets or sets the end of the leader.	-
+property	ArcSymbolType	int	-	ArcSymbolType	-	-	Gets or sets where the arc symbol stands.	-
+class	DatabaseServices.RadialDimension	Dimension	-	DxfRadialDimension	-	-	A radius, as AutoCAD's <c>RadialDimension</c>.	-
+property	Center	Point3d	-	Center	-	-	Gets or sets the centre.	-
+property	ChordPoint	Point3d	-	ChordPoint	-	-	Gets or sets the point of the circle measured.	-
+property	LeaderLength	double	-	LeaderLength	-	-	Gets or sets how far the leader runs past that point.	-
+class	DatabaseServices.RadialDimensionLarge	Dimension	-	DxfRadialDimensionLarge	-	-	A jogged radius of a far centre, as AutoCAD's <c>RadialDimensionLarge</c>.	-
+property	Center	Point3d	-	Center	-	-	Gets or sets the centre of the arc.	-
+property	ChordPoint	Point3d	-	ChordPoint	-	-	Gets or sets the point of the arc measured.	-
+property	OverrideCenter	Point3d	-	OverrideCenter	-	-	Gets or sets where the line starts in place of the centre.	-
+property	JogPoint	Point3d	-	JogPoint	-	-	Gets or sets the middle of the jog.	-
+class	DatabaseServices.DiametricDimension	Dimension	-	DxfDiametricDimension	-	-	A diameter, as AutoCAD's <c>DiametricDimension</c>.	-
+property	ChordPoint	Point3d	-	ChordPoint	-	-	Gets or sets one end of the diameter.	-
+property	FarChordPoint	Point3d	-	FarChordPoint	-	-	Gets or sets the other end of the diameter.	-
+property	LeaderLength	double	-	LeaderLength	-	-	Gets or sets how far the leader runs past the chord point.	-
+class	DatabaseServices.LineAngularDimension2	Dimension	-	DxfLineAngularDimension2	-	-	The angle between two lines, as AutoCAD's <c>LineAngularDimension2</c>.	-
+property	XLine1Start	Point3d	-	XLine1Start	-	-	Gets or sets the start of the first line.	-
+property	XLine1End	Point3d	-	XLine1End	-	-	Gets or sets the end of the first line.	-
+property	XLine2Start	Point3d	-	XLine2Start	-	-	Gets or sets the start of the second line.	-
+property	XLine2End	Point3d	-	XLine2End	-	-	Gets or sets the end of the second line.	-
+property	ArcPoint	Point3d	-	ArcPoint	-	-	Gets or sets a point of the dimension arc.	-
+class	DatabaseServices.Point3AngularDimension	Dimension	-	DxfPoint3AngularDimension	-	-	An angle of a vertex and two points, as AutoCAD's <c>Point3AngularDimension</c>.	-
+property	CenterPoint	Point3d	-	CenterPoint	-	-	Gets or sets the vertex.	-
+property	XLine1Point	Point3d	-	XLine1Point	-	-	Gets or sets a point of the first side.	-
+property	XLine2Point	Point3d	-	XLine2Point	-	-	Gets or sets a point of the second side.	-
+property	ArcPoint	Point3d	-	ArcPoint	-	-	Gets or sets a point of the dimension arc.	-
+class	DatabaseServices.DimStyleTable	SymbolTable	-	DxfDimStyleTable	-	-	The table of dimension styles, as AutoCAD's <c>DimStyleTable</c>.	-
+class	DatabaseServices.OrdinateDimension	Dimension	-	DxfOrdinateDimension	-	-	The x or y of a point from an origin, as AutoCAD's <c>OrdinateDimension</c>.	-
+property	Origin	Point3d	-	Origin	-	-	Gets or sets the point measured from.	-
+property	DefiningPoint	Point3d	-	DefiningPoint	-	-	Gets or sets the point measured.	-
+property	LeaderEndPoint	Point3d	-	LeaderEndPoint	-	-	Gets or sets where the leader ends.	-
+property	UsingXAxis	bool	-	UsingXAxis	-	-	Gets or sets whether the x is shown rather than the y.	-
+get	UsingYAxis	bool	-	UsingYAxis	-	-	Gets whether the y is shown.	-

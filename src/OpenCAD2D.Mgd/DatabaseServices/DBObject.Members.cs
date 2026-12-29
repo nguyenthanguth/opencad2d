@@ -243,11 +243,16 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfEntity copy = null;
             Refusals.Run(() => copy = entity.Clone());
-            return Copied(Detached(copy));
+            DBObject made = Copied(Detached(copy));
+            made.ClonedFrom(this);
+            return made;
         }
 
         // What a kind of object keeps beside its data goes with a copy of it.
         private protected virtual DBObject Copied(DBObject copy) => copy;
+
+        // What a copy in no drawing needs beyond the library's.
+        private protected virtual void ClonedFrom(DBObject source) { }
 
         /// <summary>
         /// Takes what another object of the same class holds; the object keeps its handle and its extension dictionary.
@@ -446,6 +451,16 @@ namespace OpenCAD2D.DatabaseServices
             map.Add(new IdPair(ObjectId, copy.ObjectId, true, primary, true));
             return copy;
         }
+
+        internal bool IsChanged => _modified;
+
+        // A new object whose constructor set its values is not changed yet.
+        private protected void AsMade() => _modified = false;
+
+        // Called as a changed object is closed with its changes kept, while the edit is open: a dimension draws its picture.
+        private protected virtual void Closing() { }
+
+        internal void BeforeClose() => Closing();
 
         // An object just appended counts as changed.
         internal void Appended() => _modified = true;
