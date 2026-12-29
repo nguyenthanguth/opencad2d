@@ -3054,26 +3054,10 @@ namespace OpenCAD2D
             {
                 foreach (string name in PaletteNames)
                 {
-                    string group = "palette" + name;
-
-                    if (!_root.ContainsKey(group))
-                    {
-                        continue;
-                    }
-
-                    CadPaletteState was = _s.PaletteState(name);
-                    string dock = was.Dock;
-                    string side = was.Side;
-                    int order = was.Order;
-                    double share = was.Share;
-                    bool allow = was.AllowDocking;
-                    Text(group, "dock", v => dock = v);
-                    Text(group, "side", v => side = v);
-                    Number(group, "order", v => order = Whole(v));
-                    Number(group, "share", v => share = v);
-                    Flag(group, "allowDocking", v => allow = v);
-                    _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
+                    ReadPalette(name);
                 }
+
+                ReadToolPalettes();
 
                 double from = 0.0;
                 bool ofProperties = false;
@@ -3084,6 +3068,29 @@ namespace OpenCAD2D
                     from >= 180.0 && from <= 600.0 ? ((double, bool)?)(from, ofProperties) : _s.DesignCenterWidened;
                 Flag("designCenterWidthSet", "properties", v => _s.PropertiesWidthSetWithDesignCenter = v);
                 Flag("designCenterWidthSet", "column", v => _s.PaletteColumnWidthSetWithDesignCenter = v);
+            }
+
+            private void ReadPalette(string name)
+            {
+                string group = StateGroup + name;
+
+                if (!_root.ContainsKey(group))
+                {
+                    return;
+                }
+
+                CadPaletteState was = _s.PaletteState(name);
+                string dock = was.Dock;
+                string side = was.Side;
+                int order = was.Order;
+                double share = was.Share;
+                bool allow = was.AllowDocking;
+                Text(group, "dock", v => dock = v);
+                Text(group, "side", v => side = v);
+                Number(group, "order", v => order = Whole(v));
+                Number(group, "share", v => share = v);
+                Flag(group, "allowDocking", v => allow = v);
+                _s.KeepPaletteState(name, new CadPaletteState(dock, side, order, share, allow));
             }
 
             // Each value of the command line is taken alone; its place is taken where the group says where it is docked.

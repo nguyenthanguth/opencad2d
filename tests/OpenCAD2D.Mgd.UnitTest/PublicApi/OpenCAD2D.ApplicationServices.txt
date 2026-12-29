@@ -1,6 +1,8 @@
 public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.ApplicationServices.Core.Application
     public static void AddDefaultContextMenuExtension(OpenCAD2D.Windows.ContextMenuExtension menuExtension)
     public static void AddObjectContextMenuExtension(OpenCAD2D.Runtime.RXClass runtimeClass, OpenCAD2D.Windows.ContextMenuExtension menuExtension)
+    public static void DoDragDrop(System.Windows.DependencyObject dragSource, object data, System.Windows.DragDropEffects allowedEffects, OpenCAD2D.Windows.DropTarget target)
+    public static void DoDragDrop(System.Windows.Forms.Control control, object data, System.Windows.Forms.DragDropEffects allowedEffects, OpenCAD2D.Windows.DropTarget target)
     public static void RemoveDefaultContextMenuExtension(OpenCAD2D.Windows.ContextMenuExtension menuExtension)
     public static void RemoveObjectContextMenuExtension(OpenCAD2D.Runtime.RXClass runtimeClass, OpenCAD2D.Windows.ContextMenuExtension menuExtension)
     public static System.Windows.Forms.DialogResult ShowModalDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow)

@@ -6,7 +6,6 @@
 |---|---|---|
 | `ApplicationServices.Document.SendStringToExecute` | text sent to the command line | M16 |
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
-| `ApplicationServices.Application.DocumentWindowCollection`, `ApplicationServices.Application.DoDragDrop` | palettes: tabs of a tool's own and dragging onto the drawing | M25 |
 | `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager`, `ShowAlertDialog` and `Invoke` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.Document` | every member but `Name`, `Editor`, `LockDocument()` and `SendStringToExecute`; its base `DisposableWrapper` | M18 |
@@ -62,3 +61,9 @@
 | `ApplicationServices.Application.StatusBar`, `ApplicationServices.DocumentExtension.GetStatusBar` | the app has one status bar, so every drawing gives it; with no window the panes and tray items are kept and not shown | M28 |
 | `ApplicationServices.Application.AddDefaultContextMenuExtension`, `ApplicationServices.Application.AddObjectContextMenuExtension` | the items stand in the menu of nothing selected, before Options, and in the menu of selected objects with the other items of the objects; a set added twice for the same class is there once | M28 |
 | `ApplicationServices.Core.Application.BeginDoubleClick` | told of a double click in the drawing; the location is the point of the space shown | M28 |
+
+## Not made
+
+| Name | What is not there | Why |
+|---|---|---|
+| `ApplicationServices.Application.DocumentWindowCollection` | tabs of a tool's own among the drawings' | the tabs along the drawing are the drawings' alone |

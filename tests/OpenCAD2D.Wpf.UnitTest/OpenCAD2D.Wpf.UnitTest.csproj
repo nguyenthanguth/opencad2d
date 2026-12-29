@@ -23,6 +23,7 @@
         <Compile Include="..\Shared\TrueTypeFile.cs" Link="TrueTypeFile.cs" />
         <Compile Include="..\Shared\DamagedDwg.cs" Link="DamagedDwg.cs" />
         <Compile Include="..\Shared\LostDwgMap.cs" Link="LostDwgMap.cs" />
+        <Compile Include="..\Shared\NoWindowsGuard.cs" Link="NoWindowsGuard.cs" />
         <Compile Include="..\Shared\UnreadMeshPanel.cs" Link="UnreadMeshPanel.cs" />
         <Compile Include="..\Shared\ViewerSpeedCollection.cs" Link="ViewerSpeedCollection.cs" />
         <Compile Include="..\Shared\OwnThread.cs" Link="OwnThread.cs" />

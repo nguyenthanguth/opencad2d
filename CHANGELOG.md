@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
+WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
+`Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
+palettes are tabs along the edge from the second on, and Clean Screen and HIDEPALETTES hide it. With a Guid it opens where
+it was left, workspaces keep it, what the tool writes in `Save` is given back in `Load`, and one made with a command is shown
+by that command at the next start where it was left open and its tool is loaded. A Windows Forms control keeps its keys
+(typing, Delete, Ctrl+Z, Esc) as a box of the app's palettes does; after a button of the palette has drawn or asked for a
+point, the drawing has the keyboard. `Application.DoDragDrop` with a `DropTarget` drags a block or a row from a palette onto
+the drawing. There is no auto-hide, roll-up, opacity, docking at top or bottom or HTML palette.
+
 **NEW.** A tool of OpenCAD2D.Mgd publishes as one of AutoCAD: `Application.Publisher` with `PublishExecute` and `PublishDsd`,
 `DsdData`, `DsdEntry` and `DsdEntryCollection`, read and written as AutoCAD 2021 writes a .dsd file, and the events of a
 publish (`AboutToBeginPublishing`, `BeginPublishingSheet`, `BeginSheet`, `EndSheet`, `EndPublish`,
