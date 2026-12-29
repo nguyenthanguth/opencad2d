@@ -1143,12 +1143,28 @@ that drawing's annotation scale: with CANNOSCALE 1:2 a TEXT of the reference 5 h
 10 high, and one shown at 1:1 alone is not drawn while ANNOALLVISIBLE is off. Its points, fills, words and frames follow
 that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME, as its linetypes follow its LTSCALE.
 
-An object marked annotative that holds no annotation scale at all is drawn nowhere, whatever ANNOALLVISIBLE and CANNOSCALE
-say, in a space or in a block, as AutoCAD 2021 draws it: it is not plotted, not picked and not counted by ZOOM Extents, and
-it stays in the drawing as it was. A file holds such an object where its `AcadAnnotative` data says annotative and its
-extension dictionary has no entry under `ACDB_ANNOTATIONSCALES` (no dictionary, or the view contexts of a hatch alone).
-The rule is for a HATCH, TEXT, MTEXT, dimension, leader, multileader, tolerance and attribute definition; an INSERT of an
-annotative block that holds no scale is shown at 1:1. To show one again, set Annotative to No with `CHPROP`.
+An object marked annotative whose context data holds no annotation scale is drawn nowhere, whatever ANNOALLVISIBLE and
+CANNOSCALE say, in a space or in a block, as AutoCAD 2021 draws it: it is not plotted, not picked by a click or a window
+and not counted by ZOOM Extents, and it stays in the drawing as it was (ALL and `ssget "X"` take it, as AutoCAD's do).
+Such an object has `AcadAnnotative` data that says annotative and, in its extension dictionary, a context data manager
+(`AcDbContextDataManager`) with no entry under `ACDB_ANNOTATIONSCALES`: no list, an empty one, or the view contexts of a
+hatch alone. The rule is for a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition and dimension; an
+INSERT of an annotative block that holds no scale is shown at 1:1.
+
+Two kinds of object are drawn though AutoCAD 2021 may not draw them, since an object too many is a smaller fault than one
+lost from sight:
+
+- One flagged annotative with no context data manager at all, which AutoCAD does not draw. A copy into a drawing of R2000
+  or R2004 leaves this, for such a copy cannot take the scales along, and so did copies made by earlier versions of
+  OpenCAD2D. Saving writes it without the flag, so that AutoCAD draws it too.
+- A dimension whose list of scales is there and empty. Of 1,589 such dimensions of one drawing AutoCAD 2021 draws 1,003,
+  taking the flag off them as it opens the file, and leaves 586 out.
+
+To bring back an object that is not drawn, set Annotative to No (`CHPROP`, or the Properties palette), or give a TEXT,
+MTEXT, attribute definition, hatch or multileader a scale with `-OBJECTSCALE` Add: what it holds is taken for its size at
+1:1, so a text 200 high is 400 high once 1:2 is added. ANNORESET does not bring one back, in AutoCAD either.
+
+A DXF of R12 is written with no annotative flag, as AutoCAD 2021 writes one.
 
 A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
 out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. Where the

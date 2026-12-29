@@ -228,11 +228,32 @@ namespace OpenCAD2D
             return null;
         }
 
-        // An object of the drawing that is marked annotative and holds no context of a scale is shown at none, so AutoCAD 2021
-        // draws it nowhere, in a space or a block, whatever ANNOALLVISIBLE and CANNOSCALE say (C68). An INSERT and its
-        // ATTRIBs are shown at 1:1 then, as their block makes them annotative; an entity in no block, as a preview draws one, is
-        // not yet in the drawing.
-        private static bool HasNoAnnotationScale(DxfEntity entity) =>
+        // An object of the drawing that is marked annotative and whose context data manager holds no context of a scale is shown
+        // at none, so AutoCAD 2021 draws it nowhere, in a space or a block, whatever ANNOALLVISIBLE and CANNOSCALE say (C68).
+        // An INSERT and its ATTRIBs are shown at 1:1 then, as their block makes them annotative; an entity in no block, as a
+        // preview draws one, is not yet in the drawing. One with no manager at all AutoCAD does not draw either, but it is
+        // drawn here: a copy into a drawing older than R2007 leaves the flag and no manager, as copies made by older versions
+        // of this program did, and the object would be lost from sight. A save writes it without the flag
+        // (HasLostItsScales), so that AutoCAD draws it too. A dimension whose list of scales is there and empty is drawn as well:
+        // of 1,589 such in one drawing AutoCAD 2021 took the flag off 1,003 as it opened it and drew them, and what tells
+        // those from the 586 it left out is not known.
+        // The cheap questions first: nearly every object of a drawing has no extension dictionary.
+        internal static bool HasNoAnnotationScale(DxfEntity entity) =>
+            HoldsScalesOfItsOwn(entity)
+            && entity.Item.File.ExtensionDictionaryOf(entity.Item) != null
+            && SaysAnnotative(entity)
+            && entity.Owner is DxfBlockTableRecord
+            && HasContextManager(entity)
+            && HoldsNoScale(entity, ScaleContextsOf(entity));
+
+        private static bool HoldsNoScale(DxfEntity entity, DxfDBDictionary scales) =>
+            scales == null || (!(entity is DxfDimension) && scales.Count == 0);
+
+        // An object marked annotative that holds no context data manager: what a copy that could not take its scales leaves.
+        internal static bool HasLostItsScales(DxfEntity entity) =>
+            HoldsScalesOfItsOwn(entity) && SaysAnnotative(entity) && !HasContextManager(entity);
+
+        private static bool HoldsScalesOfItsOwn(DxfEntity entity) =>
             (
                 entity is DxfDBText
                 || entity is DxfMText
@@ -241,27 +262,34 @@ namespace OpenCAD2D
                 || entity is DxfMLeader
                 || entity is DxfLeader
                 || entity is DxfTolerance
-            )
-            && !(entity is DxfAttributeReference)
-            && MayBeAnnotative(entity)
-            && entity.Owner is DxfBlockTableRecord
-            && entity.Annotative == DxfAnnotativeStates.True
-            && !(entity.Item.CopiedContexts?.Count > 0)
-            && !(ScaleContextsOf(entity)?.Count > 0);
+            ) && !(entity is DxfAttributeReference);
+
+        private static bool SaysAnnotative(DxfEntity entity) =>
+            MayBeAnnotative(entity.Item) && entity.Annotative == DxfAnnotativeStates.True;
+
+        private static bool HasContextManager(DxfEntity entity)
+        {
+            if (entity.Item.File.ExtensionDictionaryOf(entity.Item) == null)
+            {
+                return false;
+            }
+
+            return entity.ExtensionDictionary?.Contains(ContextManagerName) == true;
+        }
 
         private static readonly byte[] AnnotativeMark = System.Text.Encoding.ASCII.GetBytes("AcadAnnotative");
 
         // Whether the record of an entity can say it is annotative: it names the application of the flag, or it is a
         // multileader, whose own groups say so too. Looked for in the record's bytes, which makes nothing: reading the extended
         // data of every text of a drawing made more than the budget of a cold display allows.
-        private static bool MayBeAnnotative(DxfEntity entity)
+        internal static bool MayBeAnnotative(DxfItem item)
         {
-            if (entity is DxfMLeader)
+            if (item.Type == "MULTILEADER")
             {
                 return true;
             }
 
-            DxfFile.Rec record = entity.Item.File.RecordAt(entity.Item, 0);
+            DxfFile.Rec record = item.File.RecordAt(item, 0);
             byte[] bytes = record.Bytes;
             byte[] mark = AnnotativeMark;
             int last = record.End - mark.Length;

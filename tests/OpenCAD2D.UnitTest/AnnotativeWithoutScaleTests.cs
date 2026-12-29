@@ -10,9 +10,11 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// An object marked annotative that holds no annotation scale (no entry in ACDB_ANNOTATIONSCALES) is not drawn, as
-    /// AutoCAD 2021 draws none: probed in accoreconsole with 30 cases, ANNOALLVISIBLE 0 and 1, any CANNOSCALE, in model
-    /// space, paper space and blocks, in drawings of R2000 to R2018; AUDIT neither erases nor repairs one.
+    /// An object marked annotative whose context data manager holds no annotation scale (no entry in
+    /// ACDB_ANNOTATIONSCALES) is not drawn, as AutoCAD 2021 draws none: probed in accoreconsole with 30 cases,
+    /// ANNOALLVISIBLE 0 and 1, any CANNOSCALE, in model space, paper space and blocks, in drawings of R2000 to R2018; AUDIT
+    /// neither erases nor repairs one. One with no manager at all AutoCAD 2021 does not draw either; it is drawn here,
+    /// because a copy into a drawing older than R2007 and a save as R12 leave the flag and no manager.
     /// </summary>
     public class AnnotativeWithoutScaleTests
     {
@@ -31,11 +33,18 @@ namespace OpenCAD2D.UnitTest
 
         // What the object holds: nothing at all, an extension dictionary alone, an empty context manager, an empty collection
         // of scales, the view contexts alone (the hatches of a drawing met in the field).
-        private static readonly string[] Holds = { "none", "dictionary", "manager", "scales", "views" };
+        private static readonly string[] Holds = { "manager", "scales", "views" };
 
+        public static IEnumerable<object[]> NoManager() =>
+            from kind in Kinds
+            from holds in new[] { "none", "dictionary" }
+            select new object[] { kind, holds };
+
+        // A dimension of an empty list is drawn: see the last test of it below.
         public static IEnumerable<object[]> Cases() =>
             from kind in Kinds
             from holds in Holds
+            where kind != "dimension" || holds != "scales"
             select new object[] { kind, holds };
 
         public static IEnumerable<object[]> AllKinds() => Kinds.Select(kind => new object[] { kind });
@@ -183,6 +192,27 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // The state the lossy copies of the next tests leave.
+        [Theory]
+        [MemberData(nameof(NoManager))]
+        public void An_annotative_object_with_no_context_manager_is_drawn(string kind, string holds)
+        {
+            CadDocument document = Metric();
+            DxfEntity entity = Make(document, kind);
+            Mark(entity, holds);
+            Assert.True(Drawn(document, entity));
+        }
+
+        // AutoCAD 2021 draws some of these and leaves others out, by no rule found: 1,003 and 586 of one drawing.
+        [Fact]
+        public void A_dimension_whose_list_of_scales_is_empty_is_drawn()
+        {
+            CadDocument document = Metric();
+            DxfEntity entity = Make(document, "dimension");
+            Mark(entity, "scales");
+            Assert.True(Drawn(document, entity));
+        }
+
         [Theory]
         [MemberData(nameof(Cases))]
         public void An_object_whose_flag_says_not_annotative_is_drawn(string kind, string holds)
@@ -264,6 +294,181 @@ namespace OpenCAD2D.UnitTest
                     File.Delete(path);
                 }
             }
+        }
+
+        // A hatch and a text made annotative at 1:1 in a drawing of R2018.
+        private static CadDocument Annotated(out string[] handles)
+        {
+            CadDocument document = Metric();
+            DxfEntity hatch = Make(document, "hatch");
+            DxfEntity text = Make(document, "text");
+            hatch.Annotative = DxfAnnotativeStates.True;
+            text.Annotative = DxfAnnotativeStates.True;
+            handles = new[] { hatch.Handle, text.Handle };
+            return document;
+        }
+
+        private static void ShowsBoth(CadDocument document, string what)
+        {
+            document.Regen();
+            DxfEntity[] made = document.Database.ModelSpace.Where(e => e is DxfHatch || e is DxfDBText).ToArray();
+            Assert.Equal(2, made.Length);
+
+            foreach (DxfEntity entity in made)
+            {
+                Assert.True(Shows(document, entity), what + ": " + entity.DxfName);
+            }
+        }
+
+        [Theory]
+        [InlineData("AC1015")]
+        [InlineData("AC1018")]
+        public void A_copy_pasted_into_an_older_drawing_is_drawn(string version)
+        {
+            CadDocument source = Annotated(out string[] handles);
+            CadDocument target = CadDocument.From(new DxfDatabase(version), "older.dxf");
+            var clipboard = new CadMemoryClipboard();
+            CadCommandSession from = Session(source);
+            from.Clipboard = clipboard;
+            Run(from, "COPYCLIP", handles, Enter);
+            CadCommandSession to = Session(target);
+            to.Clipboard = clipboard;
+            Run(to, "PASTECLIP", P(0, 0));
+            ShowsBoth(target, version);
+        }
+
+        [Fact]
+        public void A_copy_pasted_from_an_older_drawing_is_drawn()
+        {
+            CadDocument made = Annotated(out _);
+            string path = Path.Combine(Path.GetTempPath(), "c68-" + Guid.NewGuid().ToString("N") + ".dwg");
+
+            try
+            {
+                made.SaveAs(path, "AC1018", null);
+                CadDocument source = CadDocument.Open(path);
+                CadDocument target = Metric();
+                var clipboard = new CadMemoryClipboard();
+                CadCommandSession from = Session(source);
+                from.Clipboard = clipboard;
+                Run(from, "COPYCLIP", source.Database.ModelSpace.Select(e => e.Handle).ToArray(), Enter);
+                CadCommandSession to = Session(target);
+                to.Clipboard = clipboard;
+                Run(to, "PASTECLIP", P(0, 0));
+                ShowsBoth(target, "from AC1018");
+
+                foreach (DxfEntity entity in target.Database.ModelSpace.Where(e => e is DxfHatch || e is DxfDBText))
+                {
+                    Assert.Equal(DxfAnnotativeStates.True, entity.Annotative);
+                    Assert.Equal("1:1", Assert.Single(entity.GetContexts()).Name);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // AutoCAD 2021 writes a DXF of R12 with no AcadAnnotative at all.
+        [Fact]
+        public void A_DXF_of_R12_is_written_with_no_annotative_flag()
+        {
+            CadDocument document = Annotated(out _);
+            string path = Path.Combine(Path.GetTempPath(), "c68-" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                document.SaveAs(path, "AC1009", null);
+                Assert.DoesNotContain("AnnotativeData", File.ReadAllText(path));
+                CadDocument again = CadDocument.Open(path);
+                Assert.True(Drawn(again, again.Database.ModelSpace.OfType<DxfDBText>().Single()));
+
+                // The drawing saved is as it was.
+                Assert.All(document.Database.ModelSpace, e => Assert.Equal(DxfAnnotativeStates.True, e.Annotative));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // The flag with no context manager hides an object in AutoCAD 2021, so none is written that way.
+        [Theory]
+        [InlineData(".dxf", "AC1018")]
+        [InlineData(".dwg", "AC1018")]
+        [InlineData(".dxf", "AC1032")]
+        [InlineData(".dwg", "AC1032")]
+        public void An_object_that_lost_its_scales_is_saved_as_not_annotative(string extension, string version)
+        {
+            CadDocument document = Metric();
+            DxfEntity hatch = Make(document, "hatch");
+            Mark(hatch, "none");
+            DxfEntity hidden = Make(document, "text");
+            Mark(hidden, "views");
+            string path = Path.Combine(Path.GetTempPath(), "c68-" + Guid.NewGuid().ToString("N") + extension);
+
+            try
+            {
+                document.SaveAs(path, version, null);
+                Assert.Equal(DxfAnnotativeStates.True, hatch.Annotative);
+                CadDocument again = CadDocument.Open(path);
+                DxfHatch read = again.Database.ModelSpace.OfType<DxfHatch>().Single();
+                Assert.Equal(DxfAnnotativeStates.False, read.Annotative);
+                Assert.True(Drawn(again, read));
+
+                // One AutoCAD 2021 wrote so, its manager there, is written as it was.
+                DxfDBText text = again.Database.ModelSpace.OfType<DxfDBText>().Single();
+                Assert.Equal(DxfAnnotativeStates.True, text.Annotative);
+                Assert.False(Drawn(again, text));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // AutoCAD 2021 brings such an object back by OBJECTSCALE Add; ERASE ALL takes it, seen or not, as AutoCAD's does.
+        [Theory]
+        [InlineData("hatch")]
+        [InlineData("text")]
+        public void OBJECTSCALE_Add_shows_it_again_and_ALL_takes_it(string kind)
+        {
+            CadDocument document = Metric();
+            DxfEntity entity = Make(document, kind);
+            Mark(entity, "views");
+            Assert.False(Drawn(document, entity));
+
+            CadCommandSession session = Session(document);
+            Run(session, "-OBJECTSCALE", "ALL", Enter, "Add", "1:1", Enter);
+            Assert.True(Shows(document, entity), string.Join("\n", session.History));
+            Run(session, "U");
+            Assert.False(Shows(document, entity));
+            string handle = entity.Handle;
+            Run(session, "ERASE", "ALL", Enter);
+            Assert.True(document.FindEntity(handle)?.IsErased != false, string.Join("\n", session.History));
+        }
+
+        // AutoCAD 2021 takes the record of such an object for that of 1:1, whatever CANNOSCALE says.
+        [Theory]
+        [InlineData("1:1", "1:1", 20.0)]
+        [InlineData("1:1", "1:2", 40.0)]
+        [InlineData("1:50", "1:50", 1000.0)]
+        public void OBJECTSCALE_Add_takes_the_height_it_holds_for_that_of_1_to_1(
+            string current,
+            string added,
+            double height
+        )
+        {
+            CadDocument document = Metric();
+            var text = (DxfDBText)Make(document, "text");
+            Mark(text, "views");
+            CadCommandSession session = Session(document);
+            Run(session, "CANNOSCALE", current);
+            Run(session, "-OBJECTSCALE", "ALL", Enter, "Add", added, Enter);
+            Assert.True(Shows(document, text), string.Join("\n", session.History));
+            Assert.Equal(height, text.Height, 6);
+            Assert.Equal(added, Assert.Single(text.GetContexts()).Name);
+            Assert.Equal(current, document.Database.Cannoscale);
         }
 
         [Fact]
