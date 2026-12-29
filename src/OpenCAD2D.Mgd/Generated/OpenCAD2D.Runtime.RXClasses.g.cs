@@ -163,7 +163,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 4095,
                 "AcDbObject",
-                null
+                typeof(MLeaderStyle)
             );
             Add(
                 "AcDbMlineStyle",
@@ -361,7 +361,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(DimStyleTable)
             );
             Add(
                 "AcDbDimStyleTableRecord",
@@ -370,7 +370,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(DimStyleTableRecord)
             );
             Add(
                 "AcDbDimension",
@@ -379,7 +379,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Dimension)
             );
             Add(
                 "AcDbFace",
@@ -397,7 +397,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(FeatureControlFrame)
             );
             Add(
                 "AcDbHatch",
@@ -469,7 +469,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 1025,
                 "AcDbEntity",
-                null
+                typeof(MLeader)
             );
             Add(
                 "AcDbMPolygon",
@@ -730,7 +730,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(LineAngularDimension2)
             );
             Add(
                 "AcDb2dPolyline",
@@ -757,7 +757,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(Point3AngularDimension)
             );
             Add(
                 "AcDb3dPolyline",
@@ -784,7 +784,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(AlignedDimension)
             );
             Add(
                 "AcDbArc",
@@ -802,7 +802,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1025,
                 "AcDbDimension",
-                null
+                typeof(ArcDimension)
             );
             Add(
                 "AcDbAttribute",
@@ -847,7 +847,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(DiametricDimension)
             );
             Add(
                 "AcDbDwfReference",
@@ -883,7 +883,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbCurve",
-                null
+                typeof(Leader)
             );
             Add(
                 "AcDbLine",
@@ -910,7 +910,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(OrdinateDimension)
             );
             Add(
                 "AcDbPdfReference",
@@ -955,7 +955,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(RadialDimension)
             );
             Add(
                 "AcDbRadialDimensionLarge",
@@ -964,7 +964,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1025,
                 "AcDbDimension",
-                null
+                typeof(RadialDimensionLarge)
             );
             Add(
                 "AcDbRasterImage",
@@ -991,7 +991,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbDimension",
-                null
+                typeof(RotatedDimension)
             );
             Add(
                 "AcDbSpline",

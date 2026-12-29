@@ -410,6 +410,16 @@ namespace OpenCAD2D.DatabaseServices
             return copy;
         }
 
+        internal bool IsChanged => _modified;
+
+        // A new object whose constructor set its values is not changed yet.
+        private protected void AsMade() => _modified = false;
+
+        // Called as a changed object is closed with its changes kept, while the edit is open: a dimension draws its picture.
+        private protected virtual void Closing() { }
+
+        internal void BeforeClose() => Closing();
+
         // An object just appended counts as changed.
         internal void Appended() => _modified = true;
 

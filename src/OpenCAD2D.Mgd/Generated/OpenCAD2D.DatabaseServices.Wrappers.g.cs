@@ -2480,4 +2480,1790 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
     }
+
+    /// <summary>
+    /// A dimension, as AutoCAD's <c>Dimension</c>: its variables are its overrides, else its style's.
+    /// </summary>
+    public partial class Dimension : Entity
+    {
+        internal Dimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the decimals of angles (DIMADEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimadec
+        {
+            get => ((DxfDimension)Dxf).Dimadec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimension>(o => o.Dimadec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the measurement is shown in other units too (DIMALT).</summary>
+        public virtual bool Dimalt
+        {
+            get => ((DxfDimension)Dxf).Dimalt;
+            set => Change<DxfDimension>(o => o.Dimalt = value);
+        }
+
+        /// <summary>Gets or sets the decimals of the other units (DIMALTD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimaltd
+        {
+            get => ((DxfDimension)Dxf).Dimaltd;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimension>(o => o.Dimaltd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the other units (DIMALTF).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimaltf
+        {
+            get => ((DxfDimension)Dxf).Dimaltf;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimension>(o => o.Dimaltf = value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the metres of the other units (DIMALTMZF).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimaltmzf
+        {
+            get => ((DxfDimension)Dxf).Dimaltmzf;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimaltmzf = value);
+            }
+        }
+
+        /// <summary>Gets or sets the rounding of the other units (DIMALTRND).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimaltrnd
+        {
+            get => ((DxfDimension)Dxf).Dimaltrnd;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimaltrnd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimals of the tolerances in other units (DIMALTTD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimalttd
+        {
+            get => ((DxfDimension)Dxf).Dimalttd;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimension>(o => o.Dimalttd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of the tolerances in other units (DIMALTTZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimalttz
+        {
+            get => ((DxfDimension)Dxf).Dimalttz;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimension>(o => o.Dimalttz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the units format of the other units (DIMALTU).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to8 outside 1 to 8.</exception>
+        public virtual int Dimaltu
+        {
+            get => ((DxfDimension)Dxf).Dimaltu;
+            set
+            {
+                Wrapping.From1To8(value);
+                Change<DxfDimension>(o => o.Dimaltu = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of the other units (DIMALTZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimaltz
+        {
+            get => ((DxfDimension)Dxf).Dimaltz;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimension>(o => o.Dimaltz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the where the arc symbol of an arc length stands (DIMARCSYM).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimarcsym
+        {
+            get => ((DxfDimension)Dxf).Dimarcsym;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimension>(o => o.Dimarcsym = value);
+            }
+        }
+
+        /// <summary>Gets or sets the size of the arrowheads (DIMASZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimasz
+        {
+            get => ((DxfDimension)Dxf).Dimasz;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimasz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the what goes outside where words and arrows do not fit (DIMATFIT).</summary>
+        public virtual int Dimatfit
+        {
+            get => ((DxfDimension)Dxf).Dimatfit;
+            set => Change<DxfDimension>(o => o.Dimatfit = value);
+        }
+
+        /// <summary>Gets or sets the units format of angles (DIMAUNIT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimaunit
+        {
+            get => ((DxfDimension)Dxf).Dimaunit;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimension>(o => o.Dimaunit = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of angles (DIMAZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimazin
+        {
+            get => ((DxfDimension)Dxf).Dimazin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimension>(o => o.Dimazin = value);
+            }
+        }
+
+        /// <summary>Gets or sets the size of the centre mark, below 0 with lines (DIMCEN).</summary>
+        public virtual double Dimcen
+        {
+            get => ((DxfDimension)Dxf).Dimcen;
+            set => Change<DxfDimension>(o => o.Dimcen = value);
+        }
+
+        /// <summary>Gets or sets the decimals of the measurement (DIMDEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimdec
+        {
+            get => ((DxfDimension)Dxf).Dimdec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimension>(o => o.Dimdec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the how far the dimension line runs past ticks (DIMDLE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimdle
+        {
+            get => ((DxfDimension)Dxf).Dimdle;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimdle = value);
+            }
+        }
+
+        /// <summary>Gets or sets the spacing of baseline dimensions (DIMDLI).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimdli
+        {
+            get => ((DxfDimension)Dxf).Dimdli;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimdli = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimal separator (DIMDSEP).</summary>
+        public virtual char Dimdsep
+        {
+            get => ((DxfDimension)Dxf).Dimdsep;
+            set => Change<DxfDimension>(o => o.Dimdsep = value);
+        }
+
+        /// <summary>Gets or sets the how far the extension lines run past the dimension line (DIMEXE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimexe
+        {
+            get => ((DxfDimension)Dxf).Dimexe;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimexe = value);
+            }
+        }
+
+        /// <summary>Gets or sets the gap between a point and its extension line (DIMEXO).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimexo
+        {
+            get => ((DxfDimension)Dxf).Dimexo;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimexo = value);
+            }
+        }
+
+        /// <summary>Gets or sets the form of fractions (DIMFRAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimfrac
+        {
+            get => ((DxfDimension)Dxf).Dimfrac;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimension>(o => o.Dimfrac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the fixed length of the extension lines (DIMFXL).</summary>
+        public virtual double Dimfxlen
+        {
+            get => ((DxfDimension)Dxf).Dimfxlen;
+            set => Change<DxfDimension>(o => o.Dimfxlen = value);
+        }
+
+        /// <summary>Gets or sets the whether the extension lines have a fixed length (DIMFXLON).</summary>
+        public virtual bool DimfxlenOn
+        {
+            get => ((DxfDimension)Dxf).DimfxlenOn;
+            set => Change<DxfDimension>(o => o.DimfxlenOn = value);
+        }
+
+        /// <summary>Gets or sets the gap round the words, below 0 for a frame (DIMGAP).</summary>
+        public virtual double Dimgap
+        {
+            get => ((DxfDimension)Dxf).Dimgap;
+            set => Change<DxfDimension>(o => o.Dimgap = value);
+        }
+
+        /// <summary>Gets or sets the angle of a jogged radius (DIMJOGANG).</summary>
+        public virtual double Dimjogang
+        {
+            get => ((DxfDimension)Dxf).Dimjogang;
+            set => Change<DxfDimension>(o => o.Dimjogang = value);
+        }
+
+        /// <summary>Gets or sets the where the words stand along the dimension line (DIMJUST).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimjust
+        {
+            get => ((DxfDimension)Dxf).Dimjust;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimension>(o => o.Dimjust = value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the measurement (DIMLFAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonZero for 0.</exception>
+        public virtual double Dimlfac
+        {
+            get => ((DxfDimension)Dxf).Dimlfac;
+            set
+            {
+                Wrapping.NotNought(value);
+                Change<DxfDimension>(o => o.Dimlfac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether limits are shown (DIMLIM).</summary>
+        public virtual bool Dimlim
+        {
+            get => ((DxfDimension)Dxf).Dimlim;
+            set => Change<DxfDimension>(o => o.Dimlim = value);
+        }
+
+        /// <summary>Gets or sets the units format of lengths (DIMLUNIT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to6 outside 1 to 6.</exception>
+        public virtual int Dimlunit
+        {
+            get => ((DxfDimension)Dxf).Dimlunit;
+            set
+            {
+                Wrapping.From1To6(value);
+                Change<DxfDimension>(o => o.Dimlunit = value);
+            }
+        }
+
+        /// <summary>Gets or sets the lineweight of the dimension lines (DIMLWD).</summary>
+        /// <exception cref="Runtime.Exception">eBadLineWeightValue for a value that is no lineweight.</exception>
+        public virtual LineWeight Dimlwd
+        {
+            get => (LineWeight)((DxfDimension)Dxf).Dimlwd;
+            set
+            {
+                Wrapping.Weight(value);
+                Change<DxfDimension>(o => o.Dimlwd = (DxfLineWeight)value);
+            }
+        }
+
+        /// <summary>Gets or sets the lineweight of the extension lines (DIMLWE).</summary>
+        /// <exception cref="Runtime.Exception">eBadLineWeightValue for a value that is no lineweight.</exception>
+        public virtual LineWeight Dimlwe
+        {
+            get => (LineWeight)((DxfDimension)Dxf).Dimlwe;
+            set
+            {
+                Wrapping.Weight(value);
+                Change<DxfDimension>(o => o.Dimlwe = (DxfLineWeight)value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the metres (DIMMZF).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimmzf
+        {
+            get => ((DxfDimension)Dxf).Dimmzf;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimmzf = value);
+            }
+        }
+
+        /// <summary>Gets or sets the rounding of the measurement (DIMRND).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimrnd
+        {
+            get => ((DxfDimension)Dxf).Dimrnd;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimrnd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether each arrowhead has a block of its own (DIMSAH).</summary>
+        public virtual bool Dimsah
+        {
+            get => ((DxfDimension)Dxf).Dimsah;
+            set => Change<DxfDimension>(o => o.Dimsah = value);
+        }
+
+        /// <summary>Gets or sets the overall scale of the sizes (DIMSCALE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimscale
+        {
+            get => ((DxfDimension)Dxf).Dimscale;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimscale = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the first dimension line is left out (DIMSD1).</summary>
+        public virtual bool Dimsd1
+        {
+            get => ((DxfDimension)Dxf).Dimsd1;
+            set => Change<DxfDimension>(o => o.Dimsd1 = value);
+        }
+
+        /// <summary>Gets or sets the whether the second dimension line is left out (DIMSD2).</summary>
+        public virtual bool Dimsd2
+        {
+            get => ((DxfDimension)Dxf).Dimsd2;
+            set => Change<DxfDimension>(o => o.Dimsd2 = value);
+        }
+
+        /// <summary>Gets or sets the whether the first extension line is left out (DIMSE1).</summary>
+        public virtual bool Dimse1
+        {
+            get => ((DxfDimension)Dxf).Dimse1;
+            set => Change<DxfDimension>(o => o.Dimse1 = value);
+        }
+
+        /// <summary>Gets or sets the whether the second extension line is left out (DIMSE2).</summary>
+        public virtual bool Dimse2
+        {
+            get => ((DxfDimension)Dxf).Dimse2;
+            set => Change<DxfDimension>(o => o.Dimse2 = value);
+        }
+
+        /// <summary>
+        /// Gets or sets the whether dimension lines outside the extension lines are left out (DIMSOXD).
+        /// </summary>
+        public virtual bool Dimsoxd
+        {
+            get => ((DxfDimension)Dxf).Dimsoxd;
+            set => Change<DxfDimension>(o => o.Dimsoxd = value);
+        }
+
+        /// <summary>Gets or sets the where the words stand across the dimension line (DIMTAD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimtad
+        {
+            get => ((DxfDimension)Dxf).Dimtad;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimension>(o => o.Dimtad = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimals of the tolerances (DIMTDEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimtdec
+        {
+            get => ((DxfDimension)Dxf).Dimtdec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimension>(o => o.Dimtdec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the height of the tolerances against the words (DIMTFAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimtfac
+        {
+            get => ((DxfDimension)Dxf).Dimtfac;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimension>(o => o.Dimtfac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the what is filled behind the words (DIMTFILL).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimtfill
+        {
+            get => ((DxfDimension)Dxf).Dimtfill;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimension>(o => o.Dimtfill = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether words between the extension lines are level (DIMTIH).</summary>
+        public virtual bool Dimtih
+        {
+            get => ((DxfDimension)Dxf).Dimtih;
+            set => Change<DxfDimension>(o => o.Dimtih = value);
+        }
+
+        /// <summary>Gets or sets the whether words are forced between the extension lines (DIMTIX).</summary>
+        public virtual bool Dimtix
+        {
+            get => ((DxfDimension)Dxf).Dimtix;
+            set => Change<DxfDimension>(o => o.Dimtix = value);
+        }
+
+        /// <summary>Gets or sets the lower tolerance (DIMTM).</summary>
+        public virtual double Dimtm
+        {
+            get => ((DxfDimension)Dxf).Dimtm;
+            set => Change<DxfDimension>(o => o.Dimtm = value);
+        }
+
+        /// <summary>Gets or sets the what moves with the words (DIMTMOVE).</summary>
+        public virtual int Dimtmove
+        {
+            get => ((DxfDimension)Dxf).Dimtmove;
+            set => Change<DxfDimension>(o => o.Dimtmove = value);
+        }
+
+        /// <summary>
+        /// Gets or sets the whether a line is drawn between the extension lines where the arrows are outside (DIMTOFL).
+        /// </summary>
+        public virtual bool Dimtofl
+        {
+            get => ((DxfDimension)Dxf).Dimtofl;
+            set => Change<DxfDimension>(o => o.Dimtofl = value);
+        }
+
+        /// <summary>Gets or sets the whether words outside the extension lines are level (DIMTOH).</summary>
+        public virtual bool Dimtoh
+        {
+            get => ((DxfDimension)Dxf).Dimtoh;
+            set => Change<DxfDimension>(o => o.Dimtoh = value);
+        }
+
+        /// <summary>Gets or sets the whether tolerances are shown (DIMTOL).</summary>
+        public virtual bool Dimtol
+        {
+            get => ((DxfDimension)Dxf).Dimtol;
+            set => Change<DxfDimension>(o => o.Dimtol = value);
+        }
+
+        /// <summary>Gets or sets the how tolerances stand beside the words (DIMTOLJ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimtolj
+        {
+            get => ((DxfDimension)Dxf).Dimtolj;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimension>(o => o.Dimtolj = value);
+            }
+        }
+
+        /// <summary>Gets or sets the upper tolerance (DIMTP).</summary>
+        public virtual double Dimtp
+        {
+            get => ((DxfDimension)Dxf).Dimtp;
+            set => Change<DxfDimension>(o => o.Dimtp = value);
+        }
+
+        /// <summary>Gets or sets the size of ticks, 0 for arrowheads (DIMTSZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimtsz
+        {
+            get => ((DxfDimension)Dxf).Dimtsz;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimension>(o => o.Dimtsz = value);
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the height of the words above or below the dimension line, in text heights (DIMTVP).
+        /// </summary>
+        public virtual double Dimtvp
+        {
+            get => ((DxfDimension)Dxf).Dimtvp;
+            set => Change<DxfDimension>(o => o.Dimtvp = value);
+        }
+
+        /// <summary>Gets or sets the height of the words (DIMTXT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimtxt
+        {
+            get => ((DxfDimension)Dxf).Dimtxt;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimension>(o => o.Dimtxt = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the words read right to left (DIMTXTDIRECTION).</summary>
+        public virtual bool Dimtxtdirection
+        {
+            get => ((DxfDimension)Dxf).Dimtxtdirection;
+            set => Change<DxfDimension>(o => o.Dimtxtdirection = value);
+        }
+
+        /// <summary>Gets or sets the zeros left out of the tolerances (DIMTZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimtzin
+        {
+            get => ((DxfDimension)Dxf).Dimtzin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimension>(o => o.Dimtzin = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the words stay where they were put (DIMUPT).</summary>
+        public virtual bool Dimupt
+        {
+            get => ((DxfDimension)Dxf).Dimupt;
+            set => Change<DxfDimension>(o => o.Dimupt = value);
+        }
+
+        /// <summary>Gets or sets the zeros left out of the measurement (DIMZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimzin
+        {
+            get => ((DxfDimension)Dxf).Dimzin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimension>(o => o.Dimzin = value);
+            }
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: other units, SuppressLeadingZeros.</summary>
+        public virtual bool AltSuppressLeadingZeros
+        {
+            get => ((DxfDimension)Dxf).AltSuppressLeadingZeros;
+            set => Change<DxfDimension>(o => o.AltSuppressLeadingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: other units, SuppressTrailingZeros.</summary>
+        public virtual bool AltSuppressTrailingZeros
+        {
+            get => ((DxfDimension)Dxf).AltSuppressTrailingZeros;
+            set => Change<DxfDimension>(o => o.AltSuppressTrailingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: other units, SuppressZeroFeet.</summary>
+        public virtual bool AltSuppressZeroFeet
+        {
+            get => ((DxfDimension)Dxf).AltSuppressZeroFeet;
+            set => Change<DxfDimension>(o => o.AltSuppressZeroFeet = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: other units, SuppressZeroInches.</summary>
+        public virtual bool AltSuppressZeroInches
+        {
+            get => ((DxfDimension)Dxf).AltSuppressZeroInches;
+            set => Change<DxfDimension>(o => o.AltSuppressZeroInches = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances in other units, SuppressLeadingZeros.</summary>
+        public virtual bool AltToleranceSuppressLeadingZeros
+        {
+            get => ((DxfDimension)Dxf).AltToleranceSuppressLeadingZeros;
+            set => Change<DxfDimension>(o => o.AltToleranceSuppressLeadingZeros = value);
+        }
+
+        /// <summary>
+        /// Gets or sets whether zeros are left out: tolerances in other units, SuppressTrailingZeros.
+        /// </summary>
+        public virtual bool AltToleranceSuppressTrailingZeros
+        {
+            get => ((DxfDimension)Dxf).AltToleranceSuppressTrailingZeros;
+            set => Change<DxfDimension>(o => o.AltToleranceSuppressTrailingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances in other units, SuppressZeroFeet.</summary>
+        public virtual bool AltToleranceSuppressZeroFeet
+        {
+            get => ((DxfDimension)Dxf).AltToleranceSuppressZeroFeet;
+            set => Change<DxfDimension>(o => o.AltToleranceSuppressZeroFeet = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances in other units, SuppressZeroInches.</summary>
+        public virtual bool AltToleranceSuppressZeroInches
+        {
+            get => ((DxfDimension)Dxf).AltToleranceSuppressZeroInches;
+            set => Change<DxfDimension>(o => o.AltToleranceSuppressZeroInches = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: Suppressangles, LeadingZeros.</summary>
+        public virtual bool SuppressAngularLeadingZeros
+        {
+            get => ((DxfDimension)Dxf).SuppressAngularLeadingZeros;
+            set => Change<DxfDimension>(o => o.SuppressAngularLeadingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: Suppressangles, TrailingZeros.</summary>
+        public virtual bool SuppressAngularTrailingZeros
+        {
+            get => ((DxfDimension)Dxf).SuppressAngularTrailingZeros;
+            set => Change<DxfDimension>(o => o.SuppressAngularTrailingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: SuppressLeadingZeros.</summary>
+        public virtual bool SuppressLeadingZeros
+        {
+            get => ((DxfDimension)Dxf).SuppressLeadingZeros;
+            set => Change<DxfDimension>(o => o.SuppressLeadingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: SuppressTrailingZeros.</summary>
+        public virtual bool SuppressTrailingZeros
+        {
+            get => ((DxfDimension)Dxf).SuppressTrailingZeros;
+            set => Change<DxfDimension>(o => o.SuppressTrailingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: SuppressZeroFeet.</summary>
+        public virtual bool SuppressZeroFeet
+        {
+            get => ((DxfDimension)Dxf).SuppressZeroFeet;
+            set => Change<DxfDimension>(o => o.SuppressZeroFeet = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: SuppressZeroInches.</summary>
+        public virtual bool SuppressZeroInches
+        {
+            get => ((DxfDimension)Dxf).SuppressZeroInches;
+            set => Change<DxfDimension>(o => o.SuppressZeroInches = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances, SuppressLeadingZeros.</summary>
+        public virtual bool ToleranceSuppressLeadingZeros
+        {
+            get => ((DxfDimension)Dxf).ToleranceSuppressLeadingZeros;
+            set => Change<DxfDimension>(o => o.ToleranceSuppressLeadingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances, SuppressTrailingZeros.</summary>
+        public virtual bool ToleranceSuppressTrailingZeros
+        {
+            get => ((DxfDimension)Dxf).ToleranceSuppressTrailingZeros;
+            set => Change<DxfDimension>(o => o.ToleranceSuppressTrailingZeros = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances, SuppressZeroFeet.</summary>
+        public virtual bool ToleranceSuppressZeroFeet
+        {
+            get => ((DxfDimension)Dxf).ToleranceSuppressZeroFeet;
+            set => Change<DxfDimension>(o => o.ToleranceSuppressZeroFeet = value);
+        }
+
+        /// <summary>Gets or sets whether zeros are left out: tolerances, SuppressZeroInches.</summary>
+        public virtual bool ToleranceSuppressZeroInches
+        {
+            get => ((DxfDimension)Dxf).ToleranceSuppressZeroInches;
+            set => Change<DxfDimension>(o => o.ToleranceSuppressZeroInches = value);
+        }
+    }
+
+    /// <summary>
+    /// A dimension style, as AutoCAD's <c>DimStyleTableRecord</c>. A new one has the values of AutoCAD's imperial
+    /// template.
+    /// </summary>
+    public partial class DimStyleTableRecord : SymbolTableRecord
+    {
+        /// <summary>Makes a dimension style, in no drawing.</summary>
+        public DimStyleTableRecord()
+            : base(Wrapping.Made(() => new DxfDimStyleTableRecord())) { }
+
+        internal DimStyleTableRecord(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the decimals of angles (DIMADEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimadec
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimadec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimadec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the measurement is shown in other units too (DIMALT).</summary>
+        public virtual bool Dimalt
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimalt;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimalt = value);
+        }
+
+        /// <summary>Gets or sets the decimals of the other units (DIMALTD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimaltd
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaltd;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaltd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the other units (DIMALTF).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimaltf
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaltf;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaltf = value);
+            }
+        }
+
+        /// <summary>Gets or sets the rounding of the other units (DIMALTRND).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimaltrnd
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaltrnd;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaltrnd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimals of the tolerances in other units (DIMALTTD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimalttd
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimalttd;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimalttd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of the tolerances in other units (DIMALTTZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimalttz
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimalttz;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimalttz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the units format of the other units (DIMALTU).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to8 outside 1 to 8.</exception>
+        public virtual int Dimaltu
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaltu;
+            set
+            {
+                Wrapping.From1To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaltu = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of the other units (DIMALTZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimaltz
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaltz;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaltz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the where the arc symbol of an arc length stands (DIMARCSYM).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimarcsym
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimarcsym;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimarcsym = value);
+            }
+        }
+
+        /// <summary>Gets or sets the size of the arrowheads (DIMASZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimasz
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimasz;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimasz = value);
+            }
+        }
+
+        /// <summary>Gets or sets the what goes outside where words and arrows do not fit (DIMATFIT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to3 outside 0 to 3.</exception>
+        public virtual int Dimatfit
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimatfit;
+            set
+            {
+                Wrapping.From0To3(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimatfit = value);
+            }
+        }
+
+        /// <summary>Gets or sets the units format of angles (DIMAUNIT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimaunit
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimaunit;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimaunit = value);
+            }
+        }
+
+        /// <summary>Gets or sets the zeros left out of angles (DIMAZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimazin
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimazin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimazin = value);
+            }
+        }
+
+        /// <summary>Gets or sets the size of the centre mark, below 0 with lines (DIMCEN).</summary>
+        public virtual double Dimcen
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimcen;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimcen = value);
+        }
+
+        /// <summary>Gets or sets the colour of the dimension lines (DIMCLRD).</summary>
+        public virtual Color Dimclrd
+        {
+            get => Color.Of(((DxfDimStyleTableRecord)Dxf).Dimclrd);
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimclrd = value.ToDxf());
+        }
+
+        /// <summary>Gets or sets the colour of the extension lines (DIMCLRE).</summary>
+        public virtual Color Dimclre
+        {
+            get => Color.Of(((DxfDimStyleTableRecord)Dxf).Dimclre);
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimclre = value.ToDxf());
+        }
+
+        /// <summary>Gets or sets the colour of the words (DIMCLRT).</summary>
+        public virtual Color Dimclrt
+        {
+            get => Color.Of(((DxfDimStyleTableRecord)Dxf).Dimclrt);
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimclrt = value.ToDxf());
+        }
+
+        /// <summary>Gets or sets the decimals of the measurement (DIMDEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimdec
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimdec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimdec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the how far the dimension line runs past ticks (DIMDLE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimdle
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimdle;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimdle = value);
+            }
+        }
+
+        /// <summary>Gets or sets the spacing of baseline dimensions (DIMDLI).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimdli
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimdli;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimdli = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimal separator (DIMDSEP).</summary>
+        public virtual char Dimdsep
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimdsep;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimdsep = value);
+        }
+
+        /// <summary>Gets or sets the how far the extension lines run past the dimension line (DIMEXE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimexe
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimexe;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimexe = value);
+            }
+        }
+
+        /// <summary>Gets or sets the gap between a point and its extension line (DIMEXO).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimexo
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimexo;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimexo = value);
+            }
+        }
+
+        /// <summary>Gets or sets the form of fractions (DIMFRAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimfrac
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimfrac;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimfrac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the fixed length of the extension lines (DIMFXL).</summary>
+        public virtual double Dimfxlen
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimfxlen;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimfxlen = value);
+        }
+
+        /// <summary>Gets or sets the whether the extension lines have a fixed length (DIMFXLON).</summary>
+        public virtual bool DimfxlenOn
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).DimfxlenOn;
+            set => Change<DxfDimStyleTableRecord>(o => o.DimfxlenOn = value);
+        }
+
+        /// <summary>Gets or sets the gap round the words, below 0 for a frame (DIMGAP).</summary>
+        public virtual double Dimgap
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimgap;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimgap = value);
+        }
+
+        /// <summary>Gets or sets the angle of a jogged radius (DIMJOGANG).</summary>
+        public virtual double Dimjogang
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimjogang;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimjogang = value);
+        }
+
+        /// <summary>Gets or sets the where the words stand along the dimension line (DIMJUST).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimjust
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimjust;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimjust = value);
+            }
+        }
+
+        /// <summary>Gets or sets the factor of the measurement (DIMLFAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonZero for 0.</exception>
+        public virtual double Dimlfac
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimlfac;
+            set
+            {
+                Wrapping.NotNought(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimlfac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether limits are shown (DIMLIM).</summary>
+        public virtual bool Dimlim
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimlim;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimlim = value);
+        }
+
+        /// <summary>Gets or sets the units format of lengths (DIMLUNIT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to6 outside 1 to 6.</exception>
+        public virtual int Dimlunit
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimlunit;
+            set
+            {
+                Wrapping.From1To6(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimlunit = value);
+            }
+        }
+
+        /// <summary>Gets or sets the lineweight of the dimension lines (DIMLWD).</summary>
+        /// <exception cref="Runtime.Exception">eBadLineWeightValue for a value that is no lineweight.</exception>
+        public virtual LineWeight Dimlwd
+        {
+            get => (LineWeight)((DxfDimStyleTableRecord)Dxf).Dimlwd;
+            set
+            {
+                Wrapping.Weight(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimlwd = (DxfLineWeight)value);
+            }
+        }
+
+        /// <summary>Gets or sets the lineweight of the extension lines (DIMLWE).</summary>
+        /// <exception cref="Runtime.Exception">eBadLineWeightValue for a value that is no lineweight.</exception>
+        public virtual LineWeight Dimlwe
+        {
+            get => (LineWeight)((DxfDimStyleTableRecord)Dxf).Dimlwe;
+            set
+            {
+                Wrapping.Weight(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimlwe = (DxfLineWeight)value);
+            }
+        }
+
+        /// <summary>Gets or sets the rounding of the measurement (DIMRND).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimrnd
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimrnd;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimrnd = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether each arrowhead has a block of its own (DIMSAH).</summary>
+        public virtual bool Dimsah
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimsah;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimsah = value);
+        }
+
+        /// <summary>Gets or sets the overall scale of the sizes (DIMSCALE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimscale
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimscale;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimscale = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the first dimension line is left out (DIMSD1).</summary>
+        public virtual bool Dimsd1
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimsd1;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimsd1 = value);
+        }
+
+        /// <summary>Gets or sets the whether the second dimension line is left out (DIMSD2).</summary>
+        public virtual bool Dimsd2
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimsd2;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimsd2 = value);
+        }
+
+        /// <summary>Gets or sets the whether the first extension line is left out (DIMSE1).</summary>
+        public virtual bool Dimse1
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimse1;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimse1 = value);
+        }
+
+        /// <summary>Gets or sets the whether the second extension line is left out (DIMSE2).</summary>
+        public virtual bool Dimse2
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimse2;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimse2 = value);
+        }
+
+        /// <summary>
+        /// Gets or sets the whether dimension lines outside the extension lines are left out (DIMSOXD).
+        /// </summary>
+        public virtual bool Dimsoxd
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimsoxd;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimsoxd = value);
+        }
+
+        /// <summary>Gets or sets the where the words stand across the dimension line (DIMTAD).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to4 outside 0 to 4.</exception>
+        public virtual int Dimtad
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtad;
+            set
+            {
+                Wrapping.From0To4(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtad = value);
+            }
+        }
+
+        /// <summary>Gets or sets the decimals of the tolerances (DIMTDEC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to8 outside 0 to 8.</exception>
+        public virtual int Dimtdec
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtdec;
+            set
+            {
+                Wrapping.From0To8(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtdec = value);
+            }
+        }
+
+        /// <summary>Gets or sets the height of the tolerances against the words (DIMTFAC).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimtfac
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtfac;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtfac = value);
+            }
+        }
+
+        /// <summary>Gets or sets the what is filled behind the words (DIMTFILL).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimtfill
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtfill;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtfill = value);
+            }
+        }
+
+        /// <summary>Gets or sets the colour behind the words (DIMTFILLCLR).</summary>
+        public virtual Color Dimtfillclr
+        {
+            get => Color.Of(((DxfDimStyleTableRecord)Dxf).Dimtfillclr);
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtfillclr = value.ToDxf());
+        }
+
+        /// <summary>Gets or sets the whether words between the extension lines are level (DIMTIH).</summary>
+        public virtual bool Dimtih
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtih;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtih = value);
+        }
+
+        /// <summary>Gets or sets the whether words are forced between the extension lines (DIMTIX).</summary>
+        public virtual bool Dimtix
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtix;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtix = value);
+        }
+
+        /// <summary>Gets or sets the lower tolerance (DIMTM).</summary>
+        public virtual double Dimtm
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtm;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtm = value);
+        }
+
+        /// <summary>Gets or sets the what moves with the words (DIMTMOVE).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimtmove
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtmove;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtmove = value);
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the whether a line is drawn between the extension lines where the arrows are outside (DIMTOFL).
+        /// </summary>
+        public virtual bool Dimtofl
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtofl;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtofl = value);
+        }
+
+        /// <summary>Gets or sets the whether words outside the extension lines are level (DIMTOH).</summary>
+        public virtual bool Dimtoh
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtoh;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtoh = value);
+        }
+
+        /// <summary>Gets or sets the whether tolerances are shown (DIMTOL).</summary>
+        public virtual bool Dimtol
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtol;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtol = value);
+        }
+
+        /// <summary>Gets or sets the how tolerances stand beside the words (DIMTOLJ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe0to2 outside 0 to 2.</exception>
+        public virtual int Dimtolj
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtolj;
+            set
+            {
+                Wrapping.From0To2(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtolj = value);
+            }
+        }
+
+        /// <summary>Gets or sets the upper tolerance (DIMTP).</summary>
+        public virtual double Dimtp
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtp;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtp = value);
+        }
+
+        /// <summary>Gets or sets the size of ticks, 0 for arrowheads (DIMTSZ).</summary>
+        /// <exception cref="Runtime.Exception">eMustBeNonNegative for a value below 0.</exception>
+        public virtual double Dimtsz
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtsz;
+            set
+            {
+                Wrapping.NotBelow0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtsz = value);
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the height of the words above or below the dimension line, in text heights (DIMTVP).
+        /// </summary>
+        public virtual double Dimtvp
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtvp;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtvp = value);
+        }
+
+        /// <summary>Gets or sets the height of the words (DIMTXT).</summary>
+        /// <exception cref="Runtime.Exception">eMustBePositive for a value of 0 or less.</exception>
+        public virtual double Dimtxt
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtxt;
+            set
+            {
+                Wrapping.Above0(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtxt = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the words read right to left (DIMTXTDIRECTION).</summary>
+        public virtual bool Dimtxtdirection
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtxtdirection;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimtxtdirection = value);
+        }
+
+        /// <summary>Gets or sets the zeros left out of the tolerances (DIMTZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimtzin
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimtzin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimtzin = value);
+            }
+        }
+
+        /// <summary>Gets or sets the whether the words stay where they were put (DIMUPT).</summary>
+        public virtual bool Dimupt
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimupt;
+            set => Change<DxfDimStyleTableRecord>(o => o.Dimupt = value);
+        }
+
+        /// <summary>Gets or sets the zeros left out of the measurement (DIMZIN).</summary>
+        /// <exception cref="Runtime.Exception">eMustBe1to15 outside 0 to 15.</exception>
+        public virtual int Dimzin
+        {
+            get => ((DxfDimStyleTableRecord)Dxf).Dimzin;
+            set
+            {
+                Wrapping.Zeros(value);
+                Change<DxfDimStyleTableRecord>(o => o.Dimzin = value);
+            }
+        }
+    }
+
+    /// <summary>A linear dimension along its two points, as AutoCAD's <c>AlignedDimension</c>.</summary>
+    public partial class AlignedDimension : Dimension
+    {
+        internal AlignedDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets where the first extension line starts.</summary>
+        public Point3d XLine1Point
+        {
+            get => Wrapping.From(((DxfAlignedDimension)Dxf).XLine1Point);
+            set => Change<DxfAlignedDimension>(o => o.XLine1Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where the second extension line starts.</summary>
+        public Point3d XLine2Point
+        {
+            get => Wrapping.From(((DxfAlignedDimension)Dxf).XLine2Point);
+            set => Change<DxfAlignedDimension>(o => o.XLine2Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the dimension line.</summary>
+        public Point3d DimLinePoint
+        {
+            get => Wrapping.From(((DxfAlignedDimension)Dxf).DimLinePoint);
+            set => Change<DxfAlignedDimension>(o => o.DimLinePoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the slant of the extension lines, in radians.</summary>
+        public double Oblique
+        {
+            get => ((DxfAlignedDimension)Dxf).Oblique;
+            set => Change<DxfAlignedDimension>(o => o.Oblique = value);
+        }
+    }
+
+    /// <summary>A linear dimension measured in a direction of its own, as AutoCAD's <c>RotatedDimension</c>.</summary>
+    public partial class RotatedDimension : Dimension
+    {
+        internal RotatedDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets where the first extension line starts.</summary>
+        public Point3d XLine1Point
+        {
+            get => Wrapping.From(((DxfRotatedDimension)Dxf).XLine1Point);
+            set => Change<DxfRotatedDimension>(o => o.XLine1Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where the second extension line starts.</summary>
+        public Point3d XLine2Point
+        {
+            get => Wrapping.From(((DxfRotatedDimension)Dxf).XLine2Point);
+            set => Change<DxfRotatedDimension>(o => o.XLine2Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the dimension line.</summary>
+        public Point3d DimLinePoint
+        {
+            get => Wrapping.From(((DxfRotatedDimension)Dxf).DimLinePoint);
+            set => Change<DxfRotatedDimension>(o => o.DimLinePoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the direction measured, in radians.</summary>
+        public double Rotation
+        {
+            get => ((DxfRotatedDimension)Dxf).Rotation;
+            set => Change<DxfRotatedDimension>(o => o.Rotation = value);
+        }
+
+        /// <summary>Gets or sets the slant of the extension lines, in radians.</summary>
+        public double Oblique
+        {
+            get => ((DxfRotatedDimension)Dxf).Oblique;
+            set => Change<DxfRotatedDimension>(o => o.Oblique = value);
+        }
+    }
+
+    /// <summary>The length of an arc, as AutoCAD's <c>ArcDimension</c>.</summary>
+    public partial class ArcDimension : Dimension
+    {
+        internal ArcDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the centre of the arc.</summary>
+        public Point3d CenterPoint
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).CenterPoint);
+            set => Change<DxfArcDimension>(o => o.CenterPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the start of the arc.</summary>
+        public Point3d XLine1Point
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).XLine1Point);
+            set => Change<DxfArcDimension>(o => o.XLine1Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the end of the arc.</summary>
+        public Point3d XLine2Point
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).XLine2Point);
+            set => Change<DxfArcDimension>(o => o.XLine2Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the dimension arc.</summary>
+        public Point3d ArcPoint
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).ArcPoint);
+            set => Change<DxfArcDimension>(o => o.ArcPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where a partial dimension starts.</summary>
+        public double ArcStartParam
+        {
+            get => ((DxfArcDimension)Dxf).ArcStartParam;
+            set => Change<DxfArcDimension>(o => o.ArcStartParam = value);
+        }
+
+        /// <summary>Gets or sets where a partial dimension ends.</summary>
+        public double ArcEndParam
+        {
+            get => ((DxfArcDimension)Dxf).ArcEndParam;
+            set => Change<DxfArcDimension>(o => o.ArcEndParam = value);
+        }
+
+        /// <summary>Gets or sets whether only a part of the arc is measured.</summary>
+        public bool IsPartial
+        {
+            get => ((DxfArcDimension)Dxf).IsPartial;
+            set => Change<DxfArcDimension>(o => o.IsPartial = value);
+        }
+
+        /// <summary>Gets or sets whether a leader points to the arc.</summary>
+        public bool HasLeader
+        {
+            get => ((DxfArcDimension)Dxf).HasLeader;
+            set => Change<DxfArcDimension>(o => o.HasLeader = value);
+        }
+
+        /// <summary>Gets or sets the start of the leader.</summary>
+        public Point3d Leader1Point
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).Leader1Point);
+            set => Change<DxfArcDimension>(o => o.Leader1Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the end of the leader.</summary>
+        public Point3d Leader2Point
+        {
+            get => Wrapping.From(((DxfArcDimension)Dxf).Leader2Point);
+            set => Change<DxfArcDimension>(o => o.Leader2Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where the arc symbol stands.</summary>
+        public int ArcSymbolType
+        {
+            get => ((DxfArcDimension)Dxf).ArcSymbolType;
+            set => Change<DxfArcDimension>(o => o.ArcSymbolType = value);
+        }
+    }
+
+    /// <summary>A radius, as AutoCAD's <c>RadialDimension</c>.</summary>
+    public partial class RadialDimension : Dimension
+    {
+        internal RadialDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the centre.</summary>
+        public Point3d Center
+        {
+            get => Wrapping.From(((DxfRadialDimension)Dxf).Center);
+            set => Change<DxfRadialDimension>(o => o.Center = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the point of the circle measured.</summary>
+        public Point3d ChordPoint
+        {
+            get => Wrapping.From(((DxfRadialDimension)Dxf).ChordPoint);
+            set => Change<DxfRadialDimension>(o => o.ChordPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets how far the leader runs past that point.</summary>
+        public double LeaderLength
+        {
+            get => ((DxfRadialDimension)Dxf).LeaderLength;
+            set => Change<DxfRadialDimension>(o => o.LeaderLength = value);
+        }
+    }
+
+    /// <summary>A jogged radius of a far centre, as AutoCAD's <c>RadialDimensionLarge</c>.</summary>
+    public partial class RadialDimensionLarge : Dimension
+    {
+        internal RadialDimensionLarge(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the centre of the arc.</summary>
+        public Point3d Center
+        {
+            get => Wrapping.From(((DxfRadialDimensionLarge)Dxf).Center);
+            set => Change<DxfRadialDimensionLarge>(o => o.Center = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the point of the arc measured.</summary>
+        public Point3d ChordPoint
+        {
+            get => Wrapping.From(((DxfRadialDimensionLarge)Dxf).ChordPoint);
+            set => Change<DxfRadialDimensionLarge>(o => o.ChordPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where the line starts in place of the centre.</summary>
+        public Point3d OverrideCenter
+        {
+            get => Wrapping.From(((DxfRadialDimensionLarge)Dxf).OverrideCenter);
+            set => Change<DxfRadialDimensionLarge>(o => o.OverrideCenter = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the middle of the jog.</summary>
+        public Point3d JogPoint
+        {
+            get => Wrapping.From(((DxfRadialDimensionLarge)Dxf).JogPoint);
+            set => Change<DxfRadialDimensionLarge>(o => o.JogPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the angle of the jog, in radians.</summary>
+        public double JogAngle
+        {
+            get => ((DxfRadialDimensionLarge)Dxf).JogAngle;
+            set => Change<DxfRadialDimensionLarge>(o => o.JogAngle = value);
+        }
+    }
+
+    /// <summary>A diameter, as AutoCAD's <c>DiametricDimension</c>.</summary>
+    public partial class DiametricDimension : Dimension
+    {
+        internal DiametricDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets one end of the diameter.</summary>
+        public Point3d ChordPoint
+        {
+            get => Wrapping.From(((DxfDiametricDimension)Dxf).ChordPoint);
+            set => Change<DxfDiametricDimension>(o => o.ChordPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the other end of the diameter.</summary>
+        public Point3d FarChordPoint
+        {
+            get => Wrapping.From(((DxfDiametricDimension)Dxf).FarChordPoint);
+            set => Change<DxfDiametricDimension>(o => o.FarChordPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets how far the leader runs past the chord point.</summary>
+        public double LeaderLength
+        {
+            get => ((DxfDiametricDimension)Dxf).LeaderLength;
+            set => Change<DxfDiametricDimension>(o => o.LeaderLength = value);
+        }
+    }
+
+    /// <summary>The angle between two lines, as AutoCAD's <c>LineAngularDimension2</c>.</summary>
+    public partial class LineAngularDimension2 : Dimension
+    {
+        internal LineAngularDimension2(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the start of the first line.</summary>
+        public Point3d XLine1Start
+        {
+            get => Wrapping.From(((DxfLineAngularDimension2)Dxf).XLine1Start);
+            set => Change<DxfLineAngularDimension2>(o => o.XLine1Start = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the end of the first line.</summary>
+        public Point3d XLine1End
+        {
+            get => Wrapping.From(((DxfLineAngularDimension2)Dxf).XLine1End);
+            set => Change<DxfLineAngularDimension2>(o => o.XLine1End = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the start of the second line.</summary>
+        public Point3d XLine2Start
+        {
+            get => Wrapping.From(((DxfLineAngularDimension2)Dxf).XLine2Start);
+            set => Change<DxfLineAngularDimension2>(o => o.XLine2Start = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the end of the second line.</summary>
+        public Point3d XLine2End
+        {
+            get => Wrapping.From(((DxfLineAngularDimension2)Dxf).XLine2End);
+            set => Change<DxfLineAngularDimension2>(o => o.XLine2End = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the dimension arc.</summary>
+        public Point3d ArcPoint
+        {
+            get => Wrapping.From(((DxfLineAngularDimension2)Dxf).ArcPoint);
+            set => Change<DxfLineAngularDimension2>(o => o.ArcPoint = Wrapping.To(value));
+        }
+    }
+
+    /// <summary>An angle of a vertex and two points, as AutoCAD's <c>Point3AngularDimension</c>.</summary>
+    public partial class Point3AngularDimension : Dimension
+    {
+        internal Point3AngularDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the vertex.</summary>
+        public Point3d CenterPoint
+        {
+            get => Wrapping.From(((DxfPoint3AngularDimension)Dxf).CenterPoint);
+            set => Change<DxfPoint3AngularDimension>(o => o.CenterPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the first side.</summary>
+        public Point3d XLine1Point
+        {
+            get => Wrapping.From(((DxfPoint3AngularDimension)Dxf).XLine1Point);
+            set => Change<DxfPoint3AngularDimension>(o => o.XLine1Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the second side.</summary>
+        public Point3d XLine2Point
+        {
+            get => Wrapping.From(((DxfPoint3AngularDimension)Dxf).XLine2Point);
+            set => Change<DxfPoint3AngularDimension>(o => o.XLine2Point = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets a point of the dimension arc.</summary>
+        public Point3d ArcPoint
+        {
+            get => Wrapping.From(((DxfPoint3AngularDimension)Dxf).ArcPoint);
+            set => Change<DxfPoint3AngularDimension>(o => o.ArcPoint = Wrapping.To(value));
+        }
+    }
+
+    /// <summary>The table of dimension styles, as AutoCAD's <c>DimStyleTable</c>.</summary>
+    public partial class DimStyleTable : SymbolTable
+    {
+        internal DimStyleTable(Database database, ulong handle)
+            : base(database, handle) { }
+    }
+
+    /// <summary>The x or y of a point from an origin, as AutoCAD's <c>OrdinateDimension</c>.</summary>
+    public partial class OrdinateDimension : Dimension
+    {
+        internal OrdinateDimension(Database database, ulong handle)
+            : base(database, handle) { }
+
+        /// <summary>Gets or sets the point measured from.</summary>
+        public Point3d Origin
+        {
+            get => Wrapping.From(((DxfOrdinateDimension)Dxf).Origin);
+            set => Change<DxfOrdinateDimension>(o => o.Origin = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets the point measured.</summary>
+        public Point3d DefiningPoint
+        {
+            get => Wrapping.From(((DxfOrdinateDimension)Dxf).DefiningPoint);
+            set => Change<DxfOrdinateDimension>(o => o.DefiningPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets where the leader ends.</summary>
+        public Point3d LeaderEndPoint
+        {
+            get => Wrapping.From(((DxfOrdinateDimension)Dxf).LeaderEndPoint);
+            set => Change<DxfOrdinateDimension>(o => o.LeaderEndPoint = Wrapping.To(value));
+        }
+
+        /// <summary>Gets or sets whether the x is shown rather than the y.</summary>
+        public bool UsingXAxis
+        {
+            get => ((DxfOrdinateDimension)Dxf).UsingXAxis;
+            set => Change<DxfOrdinateDimension>(o => o.UsingXAxis = value);
+        }
+
+        /// <summary>Gets whether the y is shown.</summary>
+        public bool UsingYAxis => ((DxfOrdinateDimension)Dxf).UsingYAxis;
+    }
 }

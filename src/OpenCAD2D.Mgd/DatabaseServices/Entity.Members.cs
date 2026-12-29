@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Geometry;
@@ -339,6 +340,24 @@ namespace OpenCAD2D.DatabaseServices
         /// <exception cref="Runtime.Exception">eNotApplicable for what does not break, as a line.</exception>
         public void Explode(DBObjectCollection entitySet)
         {
+            // AutoCAD 2021 gives a leader's path as one polyline.
+            if (Shape is DxfLeader leader && !leader.IsSplined)
+            {
+                ArgumentNullException.ThrowIfNull(entitySet);
+                var path = new DxfPolyline();
+
+                for (int i = 0; i < leader.NumVertices; i++)
+                {
+                    GeoPoint3 vertex = leader.VertexAt(i);
+                    path.AddVertexAt(i, new GeoPoint2(vertex.X, vertex.Y), 0.0, 0.0, 0.0);
+                }
+
+                path.Layer = leader.Layer;
+                path.Color = leader.Color;
+                entitySet.Add(Detached(path));
+                return;
+            }
+
             ArgumentNullException.ThrowIfNull(entitySet);
             IReadOnlyList<DxfEntity> pieces = null;
             Refusals.Run(() => pieces = Shape.Explode());
@@ -491,8 +510,15 @@ namespace OpenCAD2D.DatabaseServices
                     second = Flattened(theirs, plane);
                 }
 
-                IReadOnlyList<GeoPoint3> met = boxes
-                    ? first.BoundingBoxIntersectWith(second, (DxfIntersect)how)
+                IReadOnlyList<GeoPoint3> met =
+                    boxes ? first.BoundingBoxIntersectWith(second, (DxfIntersect)how)
+                    // A dimension is met where the lines and arcs of its picture are.
+                    : first is DxfDimension dimension
+                        ? dimension
+                            .Explode()
+                            .OfType<DxfCurve>()
+                            .SelectMany(piece => piece.IntersectWith(second, (DxfIntersect)how))
+                            .ToList()
                     : first.IntersectWith(second, (DxfIntersect)how);
 
                 // AutoCAD 2021 gives the points on this entity, not on the plane it is seen along.

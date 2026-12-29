@@ -699,6 +699,19 @@ namespace OpenCAD2D.DatabaseServices
                 : throw new Exception(ErrorStatus.KeyNotFound);
         }
 
+        // What a block holds is about to be drawn anew.
+        internal void Redrawing(DxfBlockTableRecord block)
+        {
+            if (block != null)
+            {
+                var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: block.Name)
+                {
+                    RedrawsUsersOfBlock = true,
+                };
+                Edit?.Table(change);
+            }
+        }
+
         // An object of the drawing is about to be written.
         internal void Changing(DxfDBObject changed)
         {
@@ -783,6 +796,7 @@ namespace OpenCAD2D.DatabaseServices
         internal void Append(DxfBlockTableRecord block, Entity entity)
         {
             entity.TakeDefaults(this);
+            entity.Appending(this);
             var made = (DxfEntity)entity.Dxf;
             CadDocument.CadOpenEdit edit = Edit;
             edit?.Start();
@@ -858,7 +872,7 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // A change of the drawing's tables, in the open edit where there is one, else a step of its own.
-        private void Write(CadEditRecord record, Action write) => OnOwner(() => WriteHere(record, write));
+        internal void Write(CadEditRecord record, Action write) => OnOwner(() => WriteHere(record, write));
 
         private void WriteHere(CadEditRecord record, Action write)
         {
