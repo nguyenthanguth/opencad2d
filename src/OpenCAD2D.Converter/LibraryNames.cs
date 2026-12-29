@@ -21,6 +21,13 @@ namespace OpenCAD2D.Converter
         );
         private readonly HashSet<string> _memberNames = new HashSet<string>(StringComparer.Ordinal);
 
+        // The full names of the public types, and by namespace the names a "using" of it brings: types and extension methods.
+        private readonly HashSet<string> _types = new HashSet<string>(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, SortedSet<string>> _brought = new SortedDictionary<
+            string,
+            SortedSet<string>
+        >(StringComparer.Ordinal);
+
         /// <summary>Whether any assembly was read.</summary>
         public bool Any => _members.Count > 0;
 
@@ -34,6 +41,26 @@ namespace OpenCAD2D.Converter
         /// <summary>Whether any type has a member of this name.</summary>
         public bool HasMemberAnywhere(string member) => _memberNames.Contains(member);
 
+        /// <summary>Whether a namespace holds a public type, directly or deeper.</summary>
+        public bool HasNamespace(string name) =>
+            _brought.Keys.Any(k => k == name || k.StartsWith(name + ".", StringComparison.Ordinal));
+
+        /// <summary>Whether there is a public type of this full name, nested types with their outer type's.</summary>
+        public bool HasFullType(string name) => _types.Contains(name);
+
+        /// <summary>
+        /// The names a "using" of a namespace brings: the types directly in it, "XAttribute" also as "X", and its extension
+        /// methods, each with a dot before it. Empty for a namespace that is not there.
+        /// </summary>
+        public IEnumerable<string> Brought(string space) =>
+            _brought.TryGetValue(space, out SortedSet<string> names) ? names : Enumerable.Empty<string>();
+
+        /// <summary>The members of a type by its simple name; empty where there is none.</summary>
+        public IEnumerable<string> Members(string type) =>
+            _members.TryGetValue(type, out HashSet<string> members)
+                ? members.OrderBy(m => m, StringComparer.Ordinal)
+                : Enumerable.Empty<string>();
+
         public static LibraryNames Read(IEnumerable<string> paths)
         {
             var names = new LibraryNames();
@@ -44,9 +71,10 @@ namespace OpenCAD2D.Converter
                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             )
             {
-                ReadOne(path, types);
+                ReadOne(path, types, names._brought);
             }
 
+            names._types.UnionWith(types.Keys);
             foreach (string full in types.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
                 string simple = full.Substring(full.LastIndexOf('.') + 1);
@@ -70,7 +98,11 @@ namespace OpenCAD2D.Converter
             return names;
         }
 
-        private static void ReadOne(string path, Dictionary<string, (string, List<string>)> types)
+        private static void ReadOne(
+            string path,
+            Dictionary<string, (string, List<string>)> types,
+            SortedDictionary<string, SortedSet<string>> brought
+        )
         {
             try
             {
@@ -92,6 +124,7 @@ namespace OpenCAD2D.Converter
                     }
 
                     var members = new List<string>();
+                    var extensions = new List<string>();
                     foreach (MethodDefinitionHandle method in type.GetMethods())
                     {
                         MethodDefinition definition = reader.GetMethodDefinition(method);
@@ -99,6 +132,10 @@ namespace OpenCAD2D.Converter
                         if (access == MethodAttributes.Public || access == MethodAttributes.Family)
                         {
                             members.Add(reader.GetString(definition.Name));
+                            if (IsExtension(reader, definition))
+                            {
+                                extensions.Add("." + reader.GetString(definition.Name));
+                            }
                         }
                     }
 
@@ -108,6 +145,23 @@ namespace OpenCAD2D.Converter
                     members.AddRange(type.GetEvents().Select(e => reader.GetString(reader.GetEventDefinition(e).Name)));
                     members.AddRange(type.GetFields().Select(f => reader.GetString(reader.GetFieldDefinition(f).Name)));
                     types[Name(reader, handle)] = (BaseName(reader, type.BaseType), members);
+                    if (visibility == TypeAttributes.Public)
+                    {
+                        string space = Ours(reader.GetString(type.Namespace));
+                        if (!brought.TryGetValue(space, out SortedSet<string> names))
+                        {
+                            brought[space] = names = new SortedSet<string>(StringComparer.Ordinal);
+                        }
+
+                        string name = reader.GetString(type.Name).Split('`')[0];
+                        names.Add(name);
+                        if (name.EndsWith("Attribute", StringComparison.Ordinal) && name.Length > 9)
+                        {
+                            names.Add(name.Substring(0, name.Length - 9));
+                        }
+
+                        names.UnionWith(extensions);
+                    }
                 }
             }
             catch (Exception e)
@@ -117,10 +171,32 @@ namespace OpenCAD2D.Converter
             }
         }
 
+        private static bool IsExtension(MetadataReader reader, MethodDefinition method)
+        {
+            foreach (CustomAttributeHandle handle in method.GetCustomAttributes())
+            {
+                EntityHandle constructor = reader.GetCustomAttribute(handle).Constructor;
+                if (
+                    constructor.Kind == HandleKind.MemberReference
+                    && reader.GetMemberReference((MemberReferenceHandle)constructor).Parent
+                        is { Kind: HandleKind.TypeReference } parent
+                    && reader.GetString(reader.GetTypeReference((TypeReferenceHandle)parent).Name)
+                        == "ExtensionAttribute"
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static string Ours(string space) =>
             space.StartsWith("Autodesk.AutoCAD", StringComparison.Ordinal)
                 ? "OpenCAD2D" + space.Substring("Autodesk.AutoCAD".Length)
             : space == "Autodesk.Windows" ? "OpenCAD2D.UI"
+            : space.StartsWith("Autodesk.Windows.", StringComparison.Ordinal)
+                ? "OpenCAD2D.UI" + space.Substring("Autodesk.Windows".Length)
             : space;
 
         private static string Name(MetadataReader reader, TypeDefinitionHandle handle)

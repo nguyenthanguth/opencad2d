@@ -3,9 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace OpenCAD2D.Converter
 {
+    /// <summary>
+    /// Why a project is not built, the project file of the copy it lies in, and what takes it out of a project file: it
+    /// gives each thing it took out, in words. Null where there is nothing that can be taken out.
+    /// </summary>
+    internal sealed record GuardRefusal(string Why, string Project, Func<ProjectFile, List<string>> TakeOut = null);
+
     /// <summary>
     /// Asks MSBuild, which runs no target for it, what a project of the copy means before it is built: where it would
     /// write, which projects it builds with it and what it imports. A value that comes through a property, a condition or
@@ -23,7 +31,7 @@ namespace OpenCAD2D.Converter
         /// <param name="project">The project file of the copy.</param>
         /// <param name="copy">The folder of the copy.</param>
         /// <param name="properties">The properties the build is given, as <c>-p:Name=Value</c>.</param>
-        public static string Refusal(string project, string copy, IReadOnlyList<string> properties)
+        public static GuardRefusal Refusal(string project, string copy, IReadOnlyList<string> properties)
         {
             var pending = new Queue<string>();
             var seen = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -38,10 +46,12 @@ namespace OpenCAD2D.Converter
 
                 if (!ToolCopy.IsInside(path, copy))
                 {
-                    return $"it builds {path}, which is not in the copy.";
+                    return new GuardRefusal($"it builds {path}, which is not in the copy.", project, file =>
+                        TakeOutReferences(file, copy)
+                    );
                 }
 
-                string why = Check(path, copy, properties, pending);
+                GuardRefusal why = Check(path, copy, properties, pending);
                 if (why != null)
                 {
                     return why;
@@ -51,7 +61,7 @@ namespace OpenCAD2D.Converter
             return null;
         }
 
-        private static string Check(
+        private static GuardRefusal Check(
             string project,
             string copy,
             IReadOnlyList<string> properties,
@@ -69,7 +79,7 @@ namespace OpenCAD2D.Converter
             {
                 // What cannot be asked about is not run.
                 string first = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
-                return $"MSBuild could not read {name}: {first}";
+                return new GuardRefusal($"MSBuild could not read {name}: {first}", project);
             }
 
             // Warnings may come before and after what was asked for, which stands between braces on lines of their own.
@@ -89,7 +99,11 @@ namespace OpenCAD2D.Converter
                 string value = Value(property).Split(',')[0].Trim();
                 if (value.Length > 0 && !ToolCopy.IsInside(Full(value, folder), copy))
                 {
-                    return $"{name} would write to {Full(value, folder)} ({property}), outside the copy.";
+                    return new GuardRefusal(
+                        $"{name} would write to {Full(value, folder)} ({property}), outside the copy.",
+                        project,
+                        file => TakeOutProperty(file, property, copy)
+                    );
                 }
             }
 
@@ -115,7 +129,11 @@ namespace OpenCAD2D.Converter
                     {
                         if (target.Length > 0 && !ToolCopy.IsInside(Full(target, outDir), copy))
                         {
-                            return $"{name} would copy {Metadata("Identity")} to {Full(target, outDir)}, outside the copy.";
+                            return new GuardRefusal(
+                                $"{name} would copy {Metadata("Identity")} to {Full(target, outDir)}, outside the copy.",
+                                project,
+                                TakeOutLinks
+                            );
                         }
                     }
                 }
@@ -147,17 +165,152 @@ namespace OpenCAD2D.Converter
 
                 if (ProjectRewriter.Acting(file) is string acting)
                 {
-                    return $"{name} imports {import}, whose {acting} the converter did not take out.";
+                    return new GuardRefusal(
+                        $"{name} imports {import}, whose {acting} the converter did not take out.",
+                        project,
+                        copied => TakeOutImports(copied, import, copy)
+                    );
                 }
             }
 
             return null;
         }
 
+        // A property that names where the build writes, and those its value is made of that lead out.
+        private static List<string> TakeOutProperty(ProjectFile file, string property, string copy)
+        {
+            var taken = new List<string>();
+            var names = new Queue<string>();
+            names.Enqueue(property);
+
+            // MSBuild makes OutDir of OutputPath, and that of BaseOutputPath.
+            if (property == "OutDir")
+            {
+                names.Enqueue("OutputPath");
+                names.Enqueue("BaseOutputPath");
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (names.Count > 0)
+            {
+                string name = names.Dequeue();
+                if (!seen.Add(name))
+                {
+                    continue;
+                }
+
+                foreach (XElement element in file.Elements(name).ToList())
+                {
+                    if (element.Parent?.Name.LocalName != "PropertyGroup")
+                    {
+                        continue;
+                    }
+
+                    // The one the build writes to goes; what it is made of only where that itself leads out.
+                    if (name != property && !LeadsOut(file, element.Value, copy))
+                    {
+                        continue;
+                    }
+
+                    Used(element.Value).ForEach(names.Enqueue);
+                    taken.Add($"{name} {element.Value.Trim()}");
+                    ProjectFile.TakeOut(element);
+                }
+            }
+
+            return taken;
+        }
+
+        private static List<string> TakeOutReferences(ProjectFile file, string copy)
+        {
+            var taken = new List<string>();
+            var properties = new List<string>();
+            foreach (XElement element in file.Elements("ProjectReference").ToList())
+            {
+                string include = (string)element.Attribute("Include") ?? string.Empty;
+                if (LeadsOut(file, include, copy))
+                {
+                    properties.AddRange(Used(include));
+                    taken.Add($"ProjectReference {include}");
+                    ProjectFile.TakeOut(element);
+                }
+            }
+
+            TakeOutMadeOf(file, properties, copy, taken);
+            return taken;
+        }
+
+        // The properties a taken-out path was made of, where they themselves lead out.
+        private static void TakeOutMadeOf(ProjectFile file, List<string> properties, string copy, List<string> taken)
+        {
+            foreach (string property in properties.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (XElement element in file.Elements(property).ToList())
+                {
+                    if (element.Parent?.Name.LocalName == "PropertyGroup" && LeadsOut(file, element.Value, copy))
+                    {
+                        taken.Add($"{property} {element.Value.Trim()}");
+                        ProjectFile.TakeOut(element);
+                    }
+                }
+            }
+        }
+
+        // The items that name a place of their own to be copied to.
+        private static List<string> TakeOutLinks(ProjectFile file)
+        {
+            var taken = new List<string>();
+            foreach (
+                XElement element in file.Document.Descendants().Where(e => Copied.Contains(e.Name.LocalName)).ToList()
+            )
+            {
+                string to = new[] { "Link", "TargetPath" }
+                    .Select(n => (string)element.Attribute(n) ?? ProjectFile.Child(element, n))
+                    .FirstOrDefault(v => v != null && (v.Contains("..") || Path.IsPathRooted(v) || v.Contains("$(")));
+                if (to != null)
+                {
+                    taken.Add($"{element.Name.LocalName} {(string)element.Attribute("Include")} to {to}");
+                    ProjectFile.TakeOut(element);
+                }
+            }
+
+            return taken;
+        }
+
+        private static List<string> TakeOutImports(ProjectFile file, string import, string copy)
+        {
+            var taken = new List<string>();
+            var properties = new List<string>();
+            foreach (XElement element in file.Elements("Import").ToList())
+            {
+                string value = (string)element.Attribute("Project");
+                if (
+                    value != null
+                    && element.Attribute("Sdk") == null
+                    && (file.Resolve(value) ?? import).Equals(import, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    properties.AddRange(Used(value));
+                    taken.Add($"Import {value}");
+                    ProjectFile.TakeOut(element);
+                }
+            }
+
+            TakeOutMadeOf(file, properties, copy, taken);
+            return taken;
+        }
+
+        private static List<string> Used(string value) =>
+            Regex.Matches(value, @"\$\((\w+)\)").Select(m => m.Groups[1].Value).ToList();
+
+        // Whether a value names a place outside the copy, or cannot be told where it leads.
+        private static bool LeadsOut(ProjectFile file, string value, string copy) =>
+            file.Resolve(value) is string full ? !ToolCopy.IsInside(full, copy) : value.Trim().Length > 0;
+
         private static readonly string[] Machine = { "NetCoreRoot", "NuGetPackageRoot" };
 
         // The files MSBuild imports, as it names them in the project written out whole.
-        private static List<string> Imports(string project, IReadOnlyList<string> properties)
+        internal static List<string> Imports(string project, IReadOnlyList<string> properties)
         {
             string whole = Path.Combine(Path.GetTempPath(), "opencad2d-converter-" + Guid.NewGuid().ToString("N"));
             try

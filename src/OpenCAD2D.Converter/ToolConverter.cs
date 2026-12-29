@@ -71,7 +71,13 @@ namespace OpenCAD2D.Converter
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is XmlException)
             {
-                converter._report.Refusal = e.Message;
+                converter._report.Refusal =
+                    e.Message
+                    + (
+                        converter._copy != null && Directory.Exists(converter._copy.Output)
+                            ? $" The copy in {converter._copy.Output} is not whole: cure this, remove that folder and run again."
+                            : " Nothing was written: cure this and run again."
+                    );
             }
 
             return converter._report;
@@ -100,6 +106,7 @@ namespace OpenCAD2D.Converter
                 );
             }
 
+            TakeOutMissingUsings();
             RewriteProjectFiles();
             RewriteSolutions();
             WriteStops();
@@ -128,7 +135,7 @@ namespace OpenCAD2D.Converter
         {
             if (string.IsNullOrWhiteSpace(_options.Input) || string.IsNullOrWhiteSpace(_options.Output))
             {
-                return Refuse("An input and an output folder are needed.");
+                return Refuse("An input and an output folder are needed: OpenCAD2D.Converter <input> <output folder>.");
             }
 
             string input = RealPath.Plain(_options.Input);
@@ -139,7 +146,7 @@ namespace OpenCAD2D.Converter
             string kind = folder ? string.Empty : Path.GetExtension(input).ToLowerInvariant();
             if (!folder && !File.Exists(input))
             {
-                return Refuse($"There is no {input}.");
+                return Refuse($"There is no {input}: name a .sln, .slnx, .csproj or .cs file, or a folder.");
             }
 
             if (!folder && kind is not (".sln" or ".slnx" or ".csproj" or ".cs"))
@@ -149,13 +156,15 @@ namespace OpenCAD2D.Converter
 
             if (File.Exists(output) || (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()))
             {
-                return Refuse($"{output} is there already and is not empty.");
+                return Refuse(
+                    $"{output} is there already and is not empty: name a folder that is not there or is empty."
+                );
             }
 
             string root = folder ? input : Path.GetDirectoryName(input);
             if (kind != ".cs" && RealPath.Lies(output, root))
             {
-                return Refuse($"{output} lies inside the input, {root}.");
+                return Refuse($"{output} lies inside the input, {root}: name a folder outside it.");
             }
 
             _copy = new ToolCopy(root, output);
@@ -172,7 +181,9 @@ namespace OpenCAD2D.Converter
                 : _copy.Files.Where(f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).ToList();
             if (_asked.Count == 0 && !_copy.Files.Any(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             {
-                return Refuse($"There is no C# project or source in {input}.");
+                return Refuse(
+                    $"There is no C# project or source in {input}: name the folder that holds the tool's .sln or .csproj."
+                );
             }
 
             // A solution may name projects beside its folder.
@@ -204,7 +215,7 @@ namespace OpenCAD2D.Converter
                     .Any(d => output.Equals(d, StringComparison.OrdinalIgnoreCase))
             )
             {
-                return Refuse($"{output} is a folder of the tool itself.");
+                return Refuse($"{output} is a folder of the tool itself: name another folder.");
             }
 
             return true;
@@ -610,6 +621,203 @@ namespace OpenCAD2D.Converter
             }
         }
 
+        // A "using" of what OpenCAD2D.Mgd does not have stops the build although nothing of it may be used. It is known
+        // only where the library is at hand.
+        private void TakeOutMissingUsings()
+        {
+            if (FindOpenCad2D() is not string openCad2D)
+            {
+                return;
+            }
+
+            var files = new SortedDictionary<string, SourceFile>(StringComparer.OrdinalIgnoreCase);
+            foreach ((string copy, Rewritten code) in _code)
+            {
+                if (Path.GetExtension(copy).Equals(".cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    files[copy] = SourceFile.Read(copy, code.Text, SourceText.Read(copy).CodePage);
+                }
+            }
+
+            // Every library of AutoCAD's that can be had: a namespace may lie in one the tool does not name.
+            var check = new MissingUsings(
+                LibraryNames.Read(new[] { Path.Combine(openCad2D, "OpenCAD2D.Mgd.dll") }),
+                LibraryNames.Read(_libraries.Concat(InstalledLibraries())),
+                files.Values
+            );
+            var projects = _projects.ToDictionary(
+                p => p,
+                p => SourcesOf(p).Select(_copy.Map).Where(files.ContainsKey).Select(s => files[s]).ToList(),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            // Every file is judged as it was rewritten, before any is changed here.
+            var taken = new List<(SourceFile File, UsingDirective Directive)>();
+            var found = new List<MissingUsing>();
+            foreach (SourceFile file in files.Values)
+            {
+                foreach (UsingDirective directive in file.Usings)
+                {
+                    List<SourceFile> scope = new List<SourceFile> { file };
+                    if (directive.Global)
+                    {
+                        scope = _projects
+                            .Where(p => projects[p].Contains(file))
+                            .SelectMany(p => projects[p])
+                            .Distinct()
+                            .ToList();
+                        scope = scope.Count > 0 ? scope : files.Values.ToList();
+                    }
+
+                    if (check.Judge(directive, file, scope) is MissingUsing judged)
+                    {
+                        found.Add(judged);
+                        if (judged.Verdict == UsingVerdict.Unused)
+                        {
+                            taken.Add((file, directive));
+                        }
+                    }
+                }
+            }
+
+            TakeOutUsingItems(check, projects, found);
+
+            foreach (var byFile in taken.GroupBy(t => t.File))
+            {
+                string text = byFile.Key.Text;
+
+                // From the end, so that the places before stay.
+                foreach (var (_, directive) in byFile.OrderByDescending(t => t.Directive.Start))
+                {
+                    text = MissingUsings.TakeOut(text, directive);
+                }
+
+                WriteCode(byFile.Key.Path, text);
+            }
+
+            foreach ((string copy, Rewritten code) in _code.ToList())
+            {
+                if (Path.GetExtension(copy).Equals(".xaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    string text = check.Xaml(code.Text, copy, found);
+                    if (text != code.Text)
+                    {
+                        WriteCode(copy, text);
+                    }
+                }
+            }
+
+            Dictionary<string, ProjectReport> owners = Owners();
+            foreach (MissingUsing missing in found)
+            {
+                (
+                    (missing.File != null ? owners.GetValueOrDefault(missing.File) : null)
+                    ?? _report.Projects.FirstOrDefault()
+                )?.Findings.Add(Say(missing));
+            }
+        }
+
+        // The "Using" items of a project and the files it imports are global usings. A file several projects import counts
+        // for the sources of them all.
+        private void TakeOutUsingItems(
+            MissingUsings check,
+            Dictionary<string, List<SourceFile>> projects,
+            List<MissingUsing> found
+        )
+        {
+            var scopes = new SortedDictionary<string, List<SourceFile>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string project in _projects.Where(_cad.Contains))
+            {
+                foreach (string imported in ImportedBy(project))
+                {
+                    if (!scopes.TryGetValue(imported, out List<SourceFile> scope))
+                    {
+                        scopes[imported] = scope = new List<SourceFile>();
+                    }
+
+                    scope.AddRange(projects[project].Except(scope).ToList());
+                }
+            }
+
+            foreach ((string imported, List<SourceFile> scope) in scopes)
+            {
+                foreach (XElement element in _files[imported].Elements("Using").ToList())
+                {
+                    string target = (string)element.Attribute("Include");
+                    if (target == null)
+                    {
+                        continue;
+                    }
+
+                    target = Regex.Replace(target, @"^Autodesk\.AutoCAD(?!\.Interop)", "OpenCAD2D");
+                    target = Regex.Replace(target, @"^Autodesk\.Windows", "OpenCAD2D.UI");
+                    var directive = new UsingDirective(
+                        (string)element.Attribute("Alias"),
+                        target,
+                        string.Equals((string)element.Attribute("Static"), "true", StringComparison.OrdinalIgnoreCase),
+                        true
+                    );
+                    if (check.Judge(directive, null, scope) is not MissingUsing judged)
+                    {
+                        continue;
+                    }
+
+                    found.Add(judged with { File = _copy.Map(imported) });
+                    if (judged.Verdict == UsingVerdict.Unused)
+                    {
+                        ProjectFile.TakeOut(element);
+                    }
+                }
+            }
+        }
+
+        private void WriteCode(string copy, string text)
+        {
+            SourceText.Read(copy).Write(copy, text);
+            _code[copy] = new Rewritten
+            {
+                Text = text,
+                Changes = _code[copy].Changes + 1,
+                Notes = _code[copy].Notes,
+            };
+        }
+
+        private Finding Say(MissingUsing missing)
+        {
+            string lacks = $"\"{missing.Directive}\" names what OpenCAD2D.Mgd does not have";
+            Finding finding = Note(
+                Relative(missing.File),
+                missing.Verdict switch
+                {
+                    UsingVerdict.Unused => $"{lacks}, and nothing of it is used: it was taken out.",
+                    UsingVerdict.Used =>
+                        $"{lacks}, and it was left: {missing.Name} at {Relative(missing.UsedIn)}({missing.UsedAt}) is used from it. Take out what uses it, then this line.",
+                    _ =>
+                        $"{lacks}, and it was left: without AutoCAD's library that names it, what is used from it cannot be told. Where the build asks for nothing else of it, take this line out.",
+                }
+            );
+            finding.Line = missing.Line;
+            finding.Column = missing.Line > 0 ? 1 : 0;
+            return finding;
+        }
+
+        // The project whose report a source file of the copy belongs to.
+        private Dictionary<string, ProjectReport> Owners()
+        {
+            var owners = new Dictionary<string, ProjectReport>(StringComparer.OrdinalIgnoreCase);
+            foreach (string project in _projects)
+            {
+                ProjectReport report = _report.Projects.First(r => r.Path == Relative(_copy.Map(project)));
+                owners.TryAdd(_copy.Map(project), report);
+                foreach (string source in SourcesOf(project))
+                {
+                    owners.TryAdd(_copy.Map(source), report);
+                }
+            }
+
+            return owners;
+        }
+
         private static bool IsBuiltAgainst(ProjectFile file, ProjectReferenceItem reference) =>
             reference.Item == "Reference"
             && reference.HintPath != null
@@ -958,16 +1166,7 @@ namespace OpenCAD2D.Converter
 
         private void AddCodeNotes()
         {
-            var owners = new Dictionary<string, ProjectReport>(StringComparer.OrdinalIgnoreCase);
-            foreach (string project in _projects)
-            {
-                ProjectReport report = _report.Projects.First(r => r.Path == Relative(_copy.Map(project)));
-                foreach (string source in SourcesOf(project))
-                {
-                    owners.TryAdd(_copy.Map(source), report);
-                }
-            }
-
+            Dictionary<string, ProjectReport> owners = Owners();
             foreach ((string copy, Rewritten code) in _code)
             {
                 ProjectReport owner = owners.GetValueOrDefault(copy)
@@ -1056,10 +1255,15 @@ namespace OpenCAD2D.Converter
             }
 
             // None named by the tool: those of an installed AutoCAD, where there is one.
+            return InstalledLibraries();
+        }
+
+        private static IEnumerable<string> InstalledLibraries()
+        {
             string installed = InstalledAutoCad();
             return installed == null
                 ? Array.Empty<string>()
-                : new[] { "acdbmgd.dll", "acmgd.dll", "accoremgd.dll", "AdWindows.dll" }
+                : new[] { "acdbmgd.dll", "acmgd.dll", "accoremgd.dll", "AdWindows.dll", "AcWindows.dll" }
                     .Select(n => Path.Combine(installed, n))
                     .Where(File.Exists);
         }
@@ -1176,10 +1380,10 @@ namespace OpenCAD2D.Converter
             {
                 _progress($"Building {++at} of {wanted.Count}: {project.Path}");
                 string path = Path.Combine(_copy.Output, project.Path);
-                if (BuildGuard.Refusal(path, _copy.Output, ToolBuild.Properties(openCad2D)) is string why)
+                if (BuildGuard.Refusal(path, _copy.Output, ToolBuild.Properties(openCad2D)) is GuardRefusal refusal)
                 {
                     project.Builds = false;
-                    Finding refused = Note(project.Path, "Not built: " + why);
+                    Finding refused = Note(project.Path, "Not built: " + Cure(refusal, openCad2D));
                     refused.Kind = FindingKind.Setup;
                     refused.Advice = Explainer.GuardAdvice;
                     project.Findings.Add(refused);
@@ -1219,6 +1423,58 @@ namespace OpenCAD2D.Converter
                     project.Findings.Add(Note(project.Path, "Not built: a project it refers to does not build."));
                 }
             }
+        }
+
+        // Takes out of the copy what a project is refused for, until MSBuild finds nothing more that leads out, so that
+        // who builds the copy by hand does not write outside it either. Says what was found and what was done.
+        private string Cure(GuardRefusal refusal, string openCad2D)
+        {
+            var said = new StringBuilder(refusal.Why);
+            var taken = new List<string>();
+            for (int round = 0; refusal?.TakeOut != null && round < 8; round++)
+            {
+                int before = taken.Count;
+                foreach (
+                    string path in new[] { refusal.Project }.Concat(
+                        BuildGuard
+                            .Imports(refusal.Project, ToolBuild.Properties(openCad2D))
+                            .Where(i => ToolCopy.IsInside(i, _copy.Output))
+                    )
+                )
+                {
+                    if (ProjectFile.Load(path) is ProjectFile file)
+                    {
+                        taken.AddRange(refusal.TakeOut(file).Select(t => $"{t} in {Relative(path)}"));
+                        file.Save(path);
+                    }
+                }
+
+                if (taken.Count == before)
+                {
+                    break;
+                }
+
+                refusal = BuildGuard.Refusal(
+                    Path.Combine(_copy.Output, Relative(refusal.Project)),
+                    _copy.Output,
+                    ToolBuild.Properties(openCad2D)
+                );
+            }
+
+            if (taken.Count > 0)
+            {
+                said.Append(" Taken out of the copy and kept there as comments: ")
+                    .Append(string.Join("; ", taken))
+                    .Append('.');
+            }
+
+            said.Append(
+                refusal == null
+                    ? " The copy now stays inside itself: build it with dotnet build, and add a place inside the copy where one is wanted."
+                    : " The copy still leads there, so do not build it as it is: "
+                        + (taken.Count > 0 ? refusal.Why : "change what is named above.")
+            );
+            return said.ToString();
         }
 
         private string Relative(string path) =>

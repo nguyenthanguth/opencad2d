@@ -46,6 +46,9 @@ namespace OpenCAD2D.Converter
         FailsOnNet8,
     }
 
+    /// <summary>A word or a sign of the code, outside comments; a literal is the sign of a quote.</summary>
+    internal readonly record struct CodeToken(string Text, int Start, int End, int Line);
+
     /// <summary>The result of rewriting one source file.</summary>
     internal sealed class Rewritten
     {
@@ -82,6 +85,7 @@ namespace OpenCAD2D.Converter
         private readonly List<CodeNote> _notes = new List<CodeNote>();
         private readonly bool _imports;
         private readonly int _codePage;
+        private List<CodeToken> _tokens;
         private int _copied;
         private int _changes;
         private int _lineAt;
@@ -104,6 +108,14 @@ namespace OpenCAD2D.Converter
             var rewriter = new CodeRewriter(text, codePage);
             rewriter.Code(0, false);
             return rewriter.Result();
+        }
+
+        /// <summary>The words and signs of a C# file, read as <see cref="CSharp"/> reads it.</summary>
+        public static List<CodeToken> Tokens(string text, int codePage = 0)
+        {
+            var rewriter = new CodeRewriter(text, codePage) { _tokens = new List<CodeToken>() };
+            rewriter.Code(0, false);
+            return rewriter._tokens;
         }
 
         /// <summary>Rewrites a XAML file: the <c>clr-namespace</c> declarations and their assemblies.</summary>
@@ -194,6 +206,9 @@ namespace OpenCAD2D.Converter
 
         private char At(int index) => index < _text.Length ? _text[index] : '\0';
 
+        private void Token(string text, int start, int end) =>
+            _tokens?.Add(new CodeToken(text, start, end, LineOf(start)));
+
         /// <summary>
         /// Scans code from a position. In a hole of an interpolated string (<paramref name="hole"/>) it returns at the brace
         /// that closes the hole.
@@ -232,6 +247,7 @@ namespace OpenCAD2D.Converter
 
                 if (c == '"' || c == '$' || (c == '@' && (At(i + 1) == '"' || At(i + 1) == '$')))
                 {
+                    Token("\"", i, i + 1);
                     i = Literal(i);
                     previous = '"';
                     continue;
@@ -247,6 +263,11 @@ namespace OpenCAD2D.Converter
                 if (char.IsLetter(c) || c == '_' || c == '@')
                 {
                     int end = Identifier(i);
+                    if (_tokens != null)
+                    {
+                        Token(_text.Substring(c == '@' ? i + 1 : i, end - (c == '@' ? i + 1 : i)), i, end);
+                    }
+
                     if (
                         previous != '.'
                         && _text.AsSpan(c == '@' ? i + 1 : i, end - (c == '@' ? i + 1 : i)).SequenceEqual("Autodesk")
@@ -266,6 +287,7 @@ namespace OpenCAD2D.Converter
 
                 if (c == ':' && At(i + 1) == ':')
                 {
+                    Token("::", i, i + 2);
                     previous = ':';
                     i += 2;
                     continue;
@@ -304,6 +326,11 @@ namespace OpenCAD2D.Converter
 
                         return i;
                     }
+                }
+
+                if (_tokens != null)
+                {
+                    Token(c.ToString(), i, i + 1);
                 }
 
                 previous = c;
