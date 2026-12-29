@@ -176,7 +176,8 @@ namespace OpenCAD2D.ApplicationServices
         }
 
         /// <summary>Gets whether the code runs outside a command: at a click in a window of the tool, or in <see cref="ExecuteInApplicationContext"/>.</summary>
-        public bool IsApplicationContext => CadCodeRun.Current == null || _inApplication > 0;
+        public bool IsApplicationContext =>
+            CadCodeRun.Current == null || _inApplication > 0 || DatabaseServices.ToolRun.Current?.IsSession == true;
 
         /// <summary>Runs code outside a command, at once, as AutoCAD 2021 does.</summary>
         /// <param name="callback">The code.</param>

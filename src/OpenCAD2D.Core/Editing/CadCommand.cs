@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D
 {
@@ -50,6 +51,26 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets whether the command may run transparently though it is none of AutoCAD's own, as a tool's says with <c>CommandFlags.Transparent</c>.</summary>
         internal bool IsTransparent { get; set; }
+
+        // What a tool's command says of itself (CommandFlags of OpenCAD2D.Mgd); no command of the app sets any of it.
+
+        /// <summary>Gets or sets whether a library's reader made it: a later tool's command of the name replaces it.</summary>
+        internal bool IsTool { get; set; }
+
+        /// <summary>Gets or sets the group, under which <c>GROUP.NAME</c> reaches it; null for none.</summary>
+        internal string Group { get; set; }
+
+        /// <summary>Gets or sets whether it is undefined until REDEFINE: only <c>.NAME</c> runs it.</summary>
+        internal bool StartsUndefined { get; set; }
+
+        /// <summary>Gets or sets whether Enter repeats the command before it.</summary>
+        internal bool NoHistory { get; set; }
+
+        /// <summary>Gets or sets whether MULTIPLE runs it once.</summary>
+        internal bool NoMultiple { get; set; }
+
+        /// <summary>Gets or sets whether one U takes it back with the step before it.</summary>
+        internal bool NoUndoMarker { get; set; }
 
         /// <summary>Gets or sets whether what the command changed stays where it fails, as AutoCAD keeps what a tool committed.</summary>
         internal bool KeepsWorkWhenItFails { get; set; }
@@ -521,6 +542,31 @@ namespace OpenCAD2D
         internal Dictionary<string, CadPgpFile.Applied> PgpApplied { get; } =
             new Dictionary<string, CadPgpFile.Applied>(StringComparer.OrdinalIgnoreCase);
 
+        // The functions of AutoLISP of the tools, in the order added: of two of one name the later is called.
+        private readonly List<CadLispExport> _lispExports = new List<CadLispExport>();
+
+        /// <summary>Gets the functions of AutoLISP the tools give.</summary>
+        internal IReadOnlyList<CadLispExport> LispExports => _lispExports;
+
+        /// <summary>Told of a function added (true) or taken out (false), so that an interpreter that is there hears of it.</summary>
+        internal event Action<CadLispExport, bool> LispExportChanged;
+
+        /// <summary>Adds a function of AutoLISP of a tool.</summary>
+        internal void AddLispExport(CadLispExport export)
+        {
+            _lispExports.Add(export);
+            LispExportChanged?.Invoke(export, true);
+        }
+
+        /// <summary>Takes a function of AutoLISP of a tool out; does nothing where it is not there.</summary>
+        internal void RemoveLispExport(CadLispExport export)
+        {
+            if (_lispExports.Remove(export))
+            {
+                LispExportChanged?.Invoke(export, false);
+            }
+        }
+
         /// <summary>Gets the commands in ordinal order of their names.</summary>
         public IReadOnlyCollection<CadCommand> Commands => _commands.Values;
 
@@ -535,6 +581,69 @@ namespace OpenCAD2D
             }
 
             _commands[command.Name] = command;
+        }
+
+        // The commands of the tools, in the order added, those another of the name hides among them.
+        private readonly List<CadCommand> _tools = new List<CadCommand>();
+
+        /// <summary>Gets whether a tool has a command in a group.</summary>
+        internal bool HasGroups => _tools.Exists(command => command.Group != null);
+
+        /// <summary>
+        /// Adds a tool's command. It takes its name from an earlier tool's, and leaves a command of the app its own: that
+        /// name then reaches the tool's as <c>GROUP.NAME</c>, or once UNDEFINE has taken the app's.
+        /// </summary>
+        internal void AddTool(CadCommand command)
+        {
+            _tools.Add(command);
+            CadCommand taken = FindByName(command.Name);
+
+            if (taken == null || taken.IsTool)
+            {
+                Add(command);
+            }
+        }
+
+        /// <summary>Takes a tool's command out, its name going back to the last tool's left.</summary>
+        internal void RemoveTool(CadCommand command)
+        {
+            _tools.Remove(command);
+
+            if (ReferenceEquals(FindByName(command.Name), command))
+            {
+                CadCommand left = FindTool(command.Name);
+
+                if (left == null)
+                {
+                    Remove(command.Name);
+                }
+                else
+                {
+                    Add(left);
+                }
+            }
+        }
+
+        /// <summary>Gets the last tool's command of a name, hidden or not; null for none.</summary>
+        internal CadCommand FindTool(string name) =>
+            _tools.FindLast(command => string.Equals(command.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Gets the command <c>GROUP.NAME</c> names; null for none.</summary>
+        internal CadCommand FindGrouped(string typed)
+        {
+            int dot = typed?.IndexOf('.') ?? -1;
+
+            if (dot <= 0)
+            {
+                return null;
+            }
+
+            string group = typed.Substring(0, dot);
+            string name = typed.Substring(dot + 1);
+            return _tools.FindLast(command =>
+                string.Equals(command.Group, group, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(command.Name, name, StringComparison.OrdinalIgnoreCase)
+            );
         }
 
         /// <summary>Takes a command out.</summary>

@@ -5,7 +5,6 @@
 | Name | What is not there | Bundle |
 |---|---|---|
 | `ApplicationServices.Document.SendStringToExecute` | text sent to the command line | M16 |
-| `ApplicationServices.Document.GetLispSymbol`, `ApplicationServices.Document.SetLispSymbol`, `ApplicationServices.Core.Application.Invoke` | the values of AutoLISP | M19 |
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
 | `ApplicationServices.Application.StatusBar`, `ApplicationServices.DocumentExtension.GetStatusBar`, `ApplicationServices.Application.AddDefaultContextMenuExtension`, `ApplicationServices.Application.AddObjectContextMenuExtension`, `ApplicationServices.Application.RemoveDefaultContextMenuExtension`, `ApplicationServices.Application.RemoveObjectContextMenuExtension`, `ApplicationServices.Core.Application.BeginDoubleClick` | the status bar, the menus of a right click and the double click | M28 |
 | `ApplicationServices.Application.DocumentWindowCollection`, `ApplicationServices.Application.DoDragDrop` | palettes: tabs of a tool's own and dragging onto the drawing | M25 |
@@ -58,5 +57,7 @@
 | `ApplicationServices.RecentDocument.Path`, `ApplicationServices.RecentDocument.IsClosed` | not virtual, which no code of a tool can tell in a sealed class | M18 |
 | `ApplicationServices.TransactionManager` | without `ICloneable` and `IDisposable` of its own, as the manager of the database | M18 |
 | `ApplicationServices.Core.Application.SystemVariableChanging` | `GetSystemVariable` in a handler reads the value the variable had, as AutoCAD 2021; where OpenCAD2D has written it already (SETVAR, a name typed, a text, a command as `-LAYER`), the drawing's own properties (`Database.Clayer`) and `getvar` read the new one. A command that sets the value a variable has, as `-LAYER Set` of the current layer, raises neither event, where AutoCAD 2021 raises both | M18 |
-| `ApplicationServices.Core.Application.Invoke` | calls the `c:` commands of `defun`; `vl-acad-defun` is not supported by this AutoLISP, and `[LispFunction]` comes with M19. A function that asks is cancelled | M16 |
 | `ApplicationServices.Document.SendStringToExecute` | a text that does not end with a space or an end of line is entered by its end (AutoCAD 2021 leaves it waiting at the command line) | M16 |
+| `ApplicationServices.Core.Application.Invoke` | called from a command, a `c:` function that asks is cancelled with eInvalidInput (AutoCAD 2021 gives it nil and asks nothing), and one called by a command that AutoLISP's `command` runs is refused with eInvalidInput; from a `[LispFunction]` it asks the user | none |
+| `ApplicationServices.Document.GetLispSymbol` | of a selection set it gives the `SelectionSet` (AutoCAD 2021 ends) | none |
+| `ApplicationServices.Document.LockMode` | a write by a command of `Session` or `DocReadLock` without `LockDocument` is not refused (AutoCAD 2021: eLockViolation) | none |
