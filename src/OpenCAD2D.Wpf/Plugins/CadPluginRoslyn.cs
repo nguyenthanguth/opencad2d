@@ -76,6 +76,13 @@ namespace OpenCAD2D.Wpf.Plugins
 
             var all = new List<MetadataReference>(Framework.Value);
 
+            if (project.UsesMgd)
+            {
+                // Not referenced by this library: the app carries it beside itself.
+                Assembly mgd = CadPluginAssemblyLoader.SharedAssembly(new AssemblyName(CadPluginProject.Mgd));
+                all.Add(MetadataReference.CreateFromFile(mgd.Location));
+            }
+
             foreach (string library in project.Libraries)
             {
                 all.Add(MetadataReference.CreateFromFile(library));

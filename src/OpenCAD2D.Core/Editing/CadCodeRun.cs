@@ -209,11 +209,17 @@ namespace OpenCAD2D
         {
             var run = new CadCodeRun(session, session.Lisp);
             T result = default;
-            run.OnOwner(() =>
+
+            // Each hand-over to the owner's thread costs microseconds: none where the step is open already.
+            if (session.NeedsLispStep)
             {
-                session.OpenLispStep();
-                return true;
-            });
+                run.OnOwner(() =>
+                {
+                    session.OpenLispStep();
+                    return true;
+                });
+            }
+
             run.Run(() => result = code());
 
             // The function was told Cancel and has returned: the routine that called it goes no further.
