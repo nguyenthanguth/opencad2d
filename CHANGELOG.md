@@ -14,7 +14,8 @@ left one.
 an arc from 1 to 2 radians with one from 0 to 1 picked after it is a circle. Of objects picked at once it asks only where all
 are arcs of one circle.
 
-**FIXED.** JOIN, PEDIT Join and PEDIT Multiple Join keep and drop the ties of dimensions as AutoCAD 2021 does.
+**FIXED.** JOIN, PEDIT Join and PEDIT Multiple Join keep and drop the ties of dimensions as AutoCAD 2021 does in most
+cases; some of lines and arcs picked together, and of polylines left drawn as one (PLINETYPE 0), still differ.
 
 **NEW.** The start and end of an elliptical arc take geometric constraints.
 

@@ -974,7 +974,7 @@ namespace OpenCAD2D
                         );
                         double paramCheck = targetSpline.GetParameterAtPoint(nearCheck);
 
-                        if (!(paramCheck > targetSpline.StartParam && paramCheck < targetSpline.EndParam))
+                        if (!TakesKnot(targetSpline, paramCheck))
                         {
                             continue;
                         }
@@ -1155,6 +1155,18 @@ namespace OpenCAD2D
         /// </summary>
         private static IReadOnlyList<GeoPoint3> SplineControlVertices(DxfSpline spline) =>
             CadGrips.TryPeriod(spline, out _, out List<GeoPoint3> around, out _) ? around : spline.ControlPoints;
+
+        // Whether Add puts a knot in at a parameter, as AutoCAD 2021 does: not at an end, and not where a knot stands already as
+        // many times as the degree, at (10, 20) of a polyline drawn as a spline of degree 1 say. One more there makes a spline
+        // that is not one.
+        private static bool TakesKnot(DxfSpline spline, double parameter)
+        {
+            const double near = 1E-9;
+            DxfNurbsData data = spline.NurbsData;
+            return parameter > spline.StartParam + near
+                && parameter < spline.EndParam - near
+                && data.GetKnots().Count(k => Math.Abs(k - parameter) <= near) < data.Degree;
+        }
 
         // Edit vertex Add on a spline that is not periodic: the picked point as a control point, the knot at its parameter.
         private static void SplineAddVertex(DxfSpline spline, GeoPoint3 picked, double parameter)

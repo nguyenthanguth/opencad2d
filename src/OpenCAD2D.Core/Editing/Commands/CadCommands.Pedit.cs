@@ -78,6 +78,9 @@ namespace OpenCAD2D
         {
             string handle = null;
 
+            // Whether the polyline edited was made of the line, arc or spline picked.
+            bool made = false;
+
             while (handle == null)
             {
                 foreach (
@@ -187,6 +190,7 @@ namespace OpenCAD2D
                     }
 
                     handle = PeditMakePolylines(c, new[] { picked }, precision.Value).FirstOrDefault();
+                    made = true;
                 }
             }
 
@@ -235,7 +239,10 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
-                        PeditJoin(c, handle, c.Input.Handles, marks);
+                        // AutoCAD 2021 gives a POLYLINE made of a line or an arc and left one (PLINETYPE 0) no tie of what it
+                        // takes.
+                        bool handOn = !made || c.Remembered("plinetype", 2.0) != 0.0;
+                        PeditJoin(c, handle, c.Input.Handles, marks, handOn);
                         pendingTangents.Clear();
                         joined = true;
                     }
@@ -1024,7 +1031,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string handle,
             IReadOnlyList<string> picked,
-            List<CadGroupMark> marks
+            List<CadGroupMark> marks,
+            bool handOn
         )
         {
             var others = picked
@@ -1075,7 +1083,7 @@ namespace OpenCAD2D
                 // AutoCAD 2021 makes what was tied to a line, an arc or a light polyline taken tied to the one that took it.
                 List<CadDimAssociation.BrokenTie> handed = CadDimAssociation.CaptureTakenTies(
                     s.Document.FindSpace(handle).Block,
-                    curves
+                    handOn ? curves : Enumerable.Empty<DxfEntity>()
                 );
                 IReadOnlyList<int> taken = seed.JoinEntities(curves);
                 var gone = new HashSet<string>(taken.Select(i => curves[i].Handle), StringComparer.OrdinalIgnoreCase);

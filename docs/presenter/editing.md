@@ -623,7 +623,8 @@ dimensions is AutoCAD 2021's (measured on 87 drawings). A LWPOLYLINE that takes 
 polyline makes what was tied to a line, an arc or a LWPOLYLINE it takes tied to the result; JOIN and PEDIT Multiple Join drop
 the ties of what they take. A POLYLINE that takes another polyline loses every tie of its own, and so does one JOIN turns
 into a LWPOLYLINE; JOIN keeps, on the result, the ties of a LWPOLYLINE such a POLYLINE takes, and PEDIT Join those of the
-lines and LWPOLYLINEs it takes.
+lines and LWPOLYLINEs it takes. Where the result stays a POLYLINE (PLINETYPE 0), JOIN keeps none of
+these, and PEDIT Join keeps none where it made the POLYLINE itself of the line or arc picked.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -1494,7 +1495,8 @@ to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1
 
 Edit vertex Add on a spline that is not periodic puts the point picked in as a control point, with a knot at the nearest
 point of the curve, as AutoCAD 2021 does, so the curve moves towards it: the cubic of control points (0, 0), (10, 20),
-(30, 20) and (40, 0) picked at (20, 15) has (20, 15) between its second and third. Next and Previous of Move, Weight and Fit
+(30, 20) and (40, 0) picked at (20, 15) has (20, 15) between its second and third. Nothing is added at an end, or where a knot stands as
+many times as the degree already, as at a corner of a spline of degree 1. Next and Previous of Move, Weight and Fit
 data Move stop at the last and the first vertex and do not go round.
 
 Close of a spline of control points keeps its curve and adds one span from its end back to its start, as AutoCAD 2021 does

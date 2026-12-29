@@ -554,6 +554,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(model.Session.IsGripEditing);
                 Assert.Equal(20.0, ((DxfCircle)model.Document.FindEntity(h.Circle)).Radius, 9);
                 Assert.DoesNotContain("Value must be positive and nonzero.", model.Session.History);
+                Assert.DoesNotContain(model.Session.History, line => line.Contains("*Cancel*"));
             }
         }
 

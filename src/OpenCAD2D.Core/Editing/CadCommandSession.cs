@@ -2426,6 +2426,12 @@ namespace OpenCAD2D
             Finish(CadCommandOutcome.Cancelled);
         }
 
+        /// <summary>
+        /// Ends the command running with no line written, as a grip's radius of nought ends it: what AutoCAD 2021 writes there
+        /// is not known.
+        /// </summary>
+        internal void EndQuietly() => Finish(CadCommandOutcome.Cancelled);
+
         /// <summary>Writes a line into the history.</summary>
         /// <param name="line">The line.</param>
         public void Write(string line)

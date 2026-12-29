@@ -597,21 +597,36 @@ namespace OpenCAD2D
                     }
                     else if (segments != null)
                     {
-                        double share = reference.NearParameter;
                         int found = segments.FindIndex(s => Same(s.A, tie.From) && Same(s.B, tie.To));
 
                         if (found < 0)
                         {
                             found = segments.FindIndex(s => Same(s.A, tie.To) && Same(s.B, tie.From));
-                            share = 1.0 - share;
                         }
 
                         if (found >= 0)
                         {
                             var at = segments[found];
+                            DxfOsnapType type = reference.OsnapType;
+                            double share = reference.NearParameter;
+
+                            // A vertex's reference says how far along its segment the point is, and which of its ends: a line
+                            // drawn (30,0) to (0,0) and taken as the segment (0,0) to (30,0) has its start at that one's end.
+                            // What the line's own reference says (nought, or an angle of an arc) is not that.
+                            if (type != DxfOsnapType.Center && type != DxfOsnapType.Quadrant)
+                            {
+                                FromSegment(new GeoPoint2(tie.Point.X, tie.Point.Y), at.A, at.B, out share);
+
+                                if (type == DxfOsnapType.StartPoint || type == DxfOsnapType.Endpoint)
+                                {
+                                    type = share < 0.5 ? DxfOsnapType.StartPoint : DxfOsnapType.Endpoint;
+                                    share = share < 0.5 ? 0.0 : 1.0;
+                                }
+                            }
+
                             onto = OnVertex(
                                 reference.PointIndex,
-                                reference.OsnapType,
+                                type,
                                 at.Path.Handle,
                                 at.Vertex,
                                 at.Marker,

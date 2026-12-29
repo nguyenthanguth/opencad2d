@@ -331,8 +331,8 @@ namespace OpenCAD2D
                         ellipse.Normal,
                         major,
                         ratio,
-                        Normalised(AngleOfEnd(values, 5, ellipse.StartAngle + quarter) - quarter),
-                        Normalised(AngleOfEnd(values, 7, ellipse.EndAngle + quarter) - quarter)
+                        AngleOfEnd(values, 5, quarter, ellipse.StartAngle),
+                        AngleOfEnd(values, 7, quarter, ellipse.EndAngle)
                     );
                     break;
                 case DxfEllipse ellipse:
@@ -368,15 +368,16 @@ namespace OpenCAD2D
             }
         }
 
-        // The angle from the major axis of an end of an elliptical arc solved; the one it had where that is the same to the
-        // rounding, so that an arc whose ends did not move on it keeps its numbers.
-        private static double AngleOfEnd(double[] v, int end, double had)
+        // The angle from the major axis of an end of an elliptical arc solved, a quarter turn less where its axes changed
+        // places; the one it had where that is the same to the rounding, so that an arc whose ends did not move on it keeps its
+        // numbers, an end at 2 pi as 2 pi and not nought.
+        private static double AngleOfEnd(double[] v, int end, double quarter, double had)
         {
             double ux = v[2] - v[0];
             double uy = v[3] - v[1];
             double x = v[end] - v[0];
             double y = v[end + 1] - v[1];
-            double angle = Normalised(Math.Atan2(ux * y - uy * x, ux * x + uy * y));
+            double angle = Normalised(Math.Atan2(ux * y - uy * x, ux * x + uy * y) - quarter);
             return Math.Abs(Math.IEEERemainder(angle - had, 2.0 * Math.PI)) > 1E-10 ? angle : had;
         }
 

@@ -608,7 +608,7 @@ namespace OpenCAD2D.Wpf
                 // A radius of nought ends the command and leaves the circle, as AutoCAD 2021 does.
                 if (dims.IsNoRadius(GripTyped(dims, locked, active, text, out _)))
                 {
-                    Session.Escape();
+                    Session.EndQuietly();
                     SyncHistory();
                     RunAfterCommand();
                     return true;

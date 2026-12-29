@@ -3092,7 +3092,7 @@ namespace OpenCAD2D
                     return;
                 }
 
-                // The ties of light polylines a POLYLINE takes, made on the result once it is what it stays.
+                // The ties of light polylines a POLYLINE takes, made on the result where it ends a LWPOLYLINE.
                 var handed = new List<KeyValuePair<string, List<CadDimAssociation.BrokenTie>>>();
 
                 if (source != null)
@@ -3464,7 +3464,8 @@ namespace OpenCAD2D
             }
         }
 
-        // Makes the ties handed on by what was taken, on the polyline that took it, whatever it has become.
+        // Makes the ties handed on by what was taken, on the polyline that took it, where that has become a LWPOLYLINE. AutoCAD
+        // 2021 unties all of a POLYLINE that stays one (PLINETYPE 0) and takes a light one in JOIN.
         private static void TieHanded(
             CadEditScope s,
             List<KeyValuePair<string, List<CadDimAssociation.BrokenTie>>> handed
@@ -3472,7 +3473,7 @@ namespace OpenCAD2D
         {
             foreach (KeyValuePair<string, List<CadDimAssociation.BrokenTie>> one in handed)
             {
-                if (s.Document.FindEntity(one.Key) is DxfCurve seed && !seed.IsErased)
+                if (s.Document.FindEntity(one.Key) is DxfPolyline seed && !seed.IsErased)
                 {
                     CadDimAssociation.TieTaken(s.Document, seed, one.Value);
                 }

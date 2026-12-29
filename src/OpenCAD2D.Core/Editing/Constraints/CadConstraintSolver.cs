@@ -1259,8 +1259,8 @@ namespace OpenCAD2D
                         // as AutoCAD 2021 moves it.
                         if (shape.Values.Length > 5)
                         {
-                            KeepDifference(problem, a, a + 5);
-                            KeepDifference(problem, a, a + 7);
+                            KeepParameter(problem, a, a + 5);
+                            KeepParameter(problem, a, a + 7);
                         }
 
                         problem.Chosen.UnionWith(problem.Rows.Skip(from));
@@ -1326,8 +1326,8 @@ namespace OpenCAD2D
 
                             if (shape.Values.Length > 5)
                             {
-                                KeepDifference(problem, a, a + 5);
-                                KeepDifference(problem, a, a + 7);
+                                KeepParameter(problem, a, a + 5);
+                                KeepParameter(problem, a, a + 7);
                             }
                         }
                         else if (size && shape.Values.Length > 5)
@@ -1599,6 +1599,28 @@ namespace OpenCAD2D
                 double across = (ux * y - uy * x) / (major * major * v[c + 4]);
                 return (Math.Sqrt(along * along + across * across) - 1.0) * major * v[c + 4];
             });
+
+        // Keeps the eccentric angle of an end of an elliptical arc, measured as a length along it. With the row that holds the
+        // end on the ellipse it fixes the end; its offset from the centre kept would say the same once more, and a solve from
+        // rows that say a thing twice can end at the mirrored end.
+        private static void KeepParameter(Problem problem, int c, int e)
+        {
+            double Angle(double[] v)
+            {
+                double ux = v[c + 2] - v[c];
+                double uy = v[c + 3] - v[c + 1];
+                double x = v[e] - v[c];
+                double y = v[e + 1] - v[c + 1];
+                return Math.Atan2((ux * y - uy * x) / v[c + 4], x * ux + y * uy);
+            }
+
+            double[] start = problem.X.ToArray();
+            double was = Angle(start);
+            double size = Math.Sqrt(Sq(start[c + 2] - start[c]) + Sq(start[c + 3] - start[c + 1])) * start[c + 4];
+            AddRow(problem, new[] { c, c + 1, c + 2, c + 3, c + 4, e, e + 1 }, v =>
+                Math.IEEERemainder(Angle(v) - was, 2.0 * Math.PI) * size
+            );
+        }
 
         #region Resolving a reference
 
