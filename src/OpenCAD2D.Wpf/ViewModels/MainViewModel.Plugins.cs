@@ -107,6 +107,9 @@ namespace OpenCAD2D.Wpf
 
             GivePluginSettingValues();
             RebuildPluginUi();
+
+            // After the plugins' Initialize ran, which saw no ribbon, as a tool's in AutoCAD at its start.
+            AttachToolRibbon();
             Raise(nameof(Plugins));
             return results;
         }

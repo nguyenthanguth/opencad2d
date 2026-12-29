@@ -138,7 +138,11 @@ namespace OpenCAD2D
             CadEditResult saved = c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) { IsLayerLook = true },
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name)
+                    {
+                        IsLayerLook = true,
+                        IsViewOrState = true,
+                    },
                 },
                 s =>
                 {
@@ -402,6 +406,7 @@ namespace OpenCAD2D
                     )
                     {
                         IsLayerLook = true,
+                        IsViewOrState = true,
                     },
                 },
                 s =>
@@ -456,6 +461,7 @@ namespace OpenCAD2D
                     .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null)
                     {
                         IsLayerLook = true,
+                        IsViewOrState = true,
                     })
                     .ToArray(),
                 s =>

@@ -4,8 +4,7 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `Runtime.Variable` | every member; only the nested enums are made | M18 |
-| `Runtime.Variable` | every member; only the nested enums are made | M18 |
+| `Runtime.Variable` | not made, every member of it; only its nested enums are: a tool makes no system variables of its own | none |
 | `Runtime.CommandMethodAttribute` | `LocalizedNameId`, the shortcut menu and the help are kept and not used: not made, as no resources of a tool's words are read and a tool has no shortcut menu or help here | none |
 | `Runtime.Dictionary.AtKeyAndIdPut`, `Runtime.Dictionary.AtPut`, `Runtime.Dictionary.Remove`, `Runtime.Dictionary.ResetKey` | not made: a tool's own classes and services are not registered, so the class dictionary is read only | none |
 | `Runtime.DynamicLinker.ModuleLoadAborted`, `Runtime.DynamicLinker.ModuleLoaded`, `Runtime.DynamicLinker.ModuleLoading`, `Runtime.DynamicLinker.ModuleUnloadAborted`, `Runtime.DynamicLinker.ModuleUnloaded`, `Runtime.DynamicLinker.ModuleUnloading`, `Runtime.DynamicLinkerEventArgs`, `Runtime.ModuleLoadAbortedEventHandler`, `Runtime.ModuleLoadedEventHandler`, `Runtime.ModuleLoadingEventHandler`, `Runtime.ModuleUnloadAbortedEventHandler`, `Runtime.ModuleUnloadedEventHandler`, `Runtime.ModuleUnloadingEventHandler` | not made: AutoCAD raises them for its native modules and for no .NET tool (measured with NETLOAD), and OpenCAD2D loads none | none |
@@ -13,7 +12,6 @@
 | `Runtime.SystemObjects.Variables`, `Runtime.Variables`, `Runtime.Variable.RangeInfo`, `Runtime.SystemVariableEnumerator`, `Runtime.VariableChangedEventArgs`, `Runtime.VariableChangedEventHandler`, `Runtime.VariableChangingEventArgs`, `Runtime.VariableChangingEventHandler`, `Runtime.ExceptionFilter`, `Runtime.UnhandledExceptionFilter`, `Runtime.ShowExceptionDialogHandler`, `Runtime.ProgressMeter.DeleteUnmanagedObject` | not made: none of the converted tools makes variables of its own (those AutoLISP's `vlax-ldata` and the drawing's dictionaries keep are read as they are), and an unhandled exception of a command is written on the command line, with no dialog | none |
 | `Runtime.Dictionary` | the protected members of `IDictionary` are not made (they are explicit ones here): no code of a tool can reach them in a sealed class | none |
 | `Runtime.Overrule` | not made | M23, M24 |
-| `Runtime.IMenuItem` | not made: menus | M28 |
 
 ## Differs
 

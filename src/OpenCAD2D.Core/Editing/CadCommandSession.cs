@@ -1791,8 +1791,8 @@ namespace OpenCAD2D
                             )
                         )
                         && (
-                            string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(typed, "Last", StringComparison.OrdinalIgnoreCase)
+                            string.Equals(typed.TrimStart('_'), "L", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed.TrimStart('_'), "Last", StringComparison.OrdinalIgnoreCase)
                         )
                     )
                     {
@@ -2179,6 +2179,7 @@ namespace OpenCAD2D
                     new CadInput(CadInputKind.Selection, clicked ?? default, 0.0, null, new[] { found[0] })
                     {
                         IsPickedAt = clicked.HasValue,
+                        IsNamed = _fedNamed || !clicked.HasValue,
                     },
                     Prompt.Text,
                     null
@@ -2410,7 +2411,7 @@ namespace OpenCAD2D
         {
             string keyword = Prompt.MatchKeyword(Prompt.Default);
 
-            if (Prompt.RefusesEmpty && string.IsNullOrEmpty(Prompt.Default))
+            if (Prompt.RefusesEnter || (Prompt.RefusesEmpty && string.IsNullOrEmpty(Prompt.Default)))
             {
                 return Invalid(RefusalFor(), echo);
             }
@@ -2677,9 +2678,14 @@ namespace OpenCAD2D
         /// asks this. The one command a routine starts after <c>(initdia)</c> is the way back: it asks the dialog as FILEDIA says,
         /// as a command typed at the prompt does.
         /// </summary>
-        public bool FileDialogs =>
-            FileDialogsOn
-            && (_initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding));
+        public bool FileDialogs => FileDialogsOn && AtTheScreen;
+
+        /// <summary>
+        /// Gets whether the command running may show a dialog: it is the user's own at the screen, run by no routine of
+        /// AutoLISP, script or program, or it is the one a routine starts after <c>(initdia)</c>.
+        /// </summary>
+        internal bool AtTheScreen =>
+            _initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding);
 
         /// <summary>Gets or sets PDFIMPORTIMAGEPATH, where PDFIMPORT writes the pictures of a page: beside the drawing where it names no drive.</summary>
         internal string PdfImageFolder { get; set; } = "PDF Images";

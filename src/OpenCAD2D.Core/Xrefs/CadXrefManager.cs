@@ -12,7 +12,7 @@ namespace OpenCAD2D
     /// <summary>
     /// The external references and images of a document as the presenter shows them: each file found where AutoCAD looks
     /// for it, an external reference read once and drawn as the content of its block, and what was unloaded. Nothing it reads
-    /// is written into the drawing but by -XREF Bind (<see cref="DxfDatabase.BindXref"/>): an external reference is shown, and
+    /// is written into the drawing but by -XREF Bind (<see cref="DxfDatabase.BindXref(DxfBlockTableRecord, DxfDatabase, bool)"/>): an external reference is shown, and
     /// saving writes its block and INSERTs alone, as AutoCAD writes them.
     /// </summary>
     /// <remarks>

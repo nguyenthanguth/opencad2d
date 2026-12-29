@@ -326,7 +326,10 @@ namespace OpenCAD2D.Viewer
             switch (item)
             {
                 case DisplayPolyline2 chain when chain.Count == 1:
-                    var dot = new DotsOp(BrushOf(item), 3.0, Unit, true);
+                    // The dot of a POINT is one pixel, as the app's; a chain of one vertex else is a disc.
+                    var dot = chain.IsPointDot
+                        ? new DotsOp(BrushOf(item), 1.0, Unit, false, true)
+                        : new DotsOp(BrushOf(item), 3.0, Unit, true);
                     Put(dot, chain.VertexX(0), chain.VertexY(0));
                     Push(dot, item.BlockClip);
                     break;
@@ -486,11 +489,11 @@ namespace OpenCAD2D.Viewer
         private (StrokeOp, DotsOp, double) SegmentsOf(DisplaySegments2 segments, double least)
         {
             DisplayStyle style = segments.Style;
-            // The canvas strokes a square a pixel wide for a dot, round, a pixel more across than its lines are wide: a square
-            // of the same area here, which WPF draws far quicker than 40 000 circles.
+            // The canvas draws a dot as one pixel; with lines wider than a pixel it strokes a square, round, a pixel more
+            // across than its lines are wide: a square of the same area here, which WPF draws far quicker than 40 000 circles.
             var dots = new DotsOp(
                 BrushOf(segments),
-                Math.Sqrt(Math.PI / 4.0) * (1.0 + PixelsOf(segments)),
+                PixelsOf(segments) <= 1.0 ? 1.0 : Math.Sqrt(Math.PI / 4.0) * (1.0 + PixelsOf(segments)),
                 Unit,
                 false
             );
@@ -1091,9 +1094,11 @@ namespace OpenCAD2D.Viewer
             private readonly double _pixels;
             private readonly bool _round;
             private readonly double _unit;
+            private readonly bool _snapped;
 
-            public DotsOp(Brush brush, double pixels, double unit, bool round)
+            public DotsOp(Brush brush, double pixels, double unit, bool round, bool snapped = false)
             {
+                _snapped = snapped;
                 _unit = unit;
                 _brush = brush;
                 _pixels = pixels;
@@ -1109,6 +1114,15 @@ namespace OpenCAD2D.Viewer
                     if (_round)
                     {
                         context.DrawEllipse(_brush, null, p, half, half);
+                    }
+                    else if (_snapped)
+                    {
+                        // Its edges are put on the edges of pixels, or a square of one would be smeared faint over four.
+                        context.PushGuidelineSet(
+                            new GuidelineSet(new[] { p.X - half, p.X + half }, new[] { p.Y - half, p.Y + half })
+                        );
+                        context.DrawRectangle(_brush, null, new Rect(p.X - half, p.Y - half, 2.0 * half, 2.0 * half));
+                        context.Pop();
                     }
                     else
                     {
@@ -1160,7 +1174,7 @@ namespace OpenCAD2D.Viewer
 
             public override void Draw(DrawingContext context, double scale, DisplayBox visible)
             {
-                if (DisplayRules.IsDenseHatch(_segments, scale, _pixels, out double bare))
+                if (DisplayRules.IsDenseHatch(_segments, scale, _pixels, _pixels <= 1.0, out double bare))
                 {
                     Color color = _brush.Color;
                     int alpha = (int)Math.Round(color.A * (1.0 - bare));

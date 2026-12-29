@@ -42,9 +42,16 @@ Left by the bundles of 6.0.0:
 - [x] G50: boxes of sweeps turned by odd angles and scaled: no way found in five rounds, left for good and said in the guide.
 - [x] G50 and C61: Periodic splines: the save 6 ms for 184, grips, STRETCH and SPLINEDIT as AutoCAD.
 - [x] G53: The library: constrained objects moved with their drawing (one tied object moved alone keeps its tie in a DWG only, as in AutoCAD), words of MTEXT with heights and TrueType fractions, a stop in the last long copies; the slower INSERT did not show again.
-- [ ] (running) G54: tables read whole after each write, 500 regions united in 109 s, erased objects written and brought back; then G55: what tools set and the library cannot (page setups, views, multileaders, margins of tables).
+- [x] G54: tables read by the cell after a write, 500 regions united in under a second (30 to 39 before), erased records brought back.
+- [ ] ([x] G55, [x] G56, [x] G57; running: G59, what tools still lack) The library: what tools set and it could not (page setups, views, multileaders, margins of tables); a switch for the app's own solver; heights of rows, erased objects written.
+- [x] C70: that library in the app: seams of closed splines, TRIM and EXTEND at fitted edges as AutoCAD (124 of 124 cases, 73 before; 112 of 112 more, 80 before), an object moved out of the plane of its constraints loses them.
+- [x] C69: dots of points and of hatches are one pixel on the screen, as AutoCAD's; pasted layers drawn by their look.
+- [x] C71: small things of the window: the magnifier of the style preview, the preview of table styles moved, the red frame of a refused field, the Viewports dialog in a layout.
+- [x] C72: the run without AutoCAD's fonts measures as CI's machine does; length and angle shown at the prompts of tools.
+- [ ] (running) C73: a table of 2 000 rows drawn as fast as the library draws it (1.2 to 2.8 s against 0.5); VPORTS in model space asks prompts of a script; MVIEW's named views keep target and twist.
+- [ ] (running) G58: tables copied with their formulas.
 - [x] C63: System variables that programs use and were missing: USERS1 to USERS5, PICKBOX, AUTOSNAP; INSBASE keeps no Z.
-- [ ] (running) C64: FILLET and other commands given names of entities by a program, ties of dimensions through PEDIT Join, BREAK and TRIM, U of PEDIT Multiple.
+- [x] C64: FILLET and other commands given names of entities by a program, ties of dimensions through PEDIT Join, BREAK and TRIM, U of PEDIT Multiple.
 - [x] C62: Small things the last reviews saw: BREAK of a closed old polyline, JOIN of a mixed selection, SPLINEDIT Add, words of radii after STRETCH, a coincidence with an elliptical arc's end.
 - [x] G50: booleans of polygons with holes that touch the outline by more than rounding: no answer that bends no side; the guide says how to move the corner first. Spirals stay as they are.
 
@@ -82,11 +89,11 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 - [x] Phase 0: [x] M01 calls that wait for the user and NETLOAD; [x] M02 transactions, object ids and drawings open in the background; [x] gate 0: ten tools give AutoCAD 2021's drawing and transcript; [x] the join reviewed, six changes of the ground.
 - [x] Phase 1, the base: [x] M03 every enum (336), the generator, the comparison of names; [x] M05 points, vectors, matrices, planes and lists; [x] M04 Runtime and Colors, joined with the others; [x] M06 the curves of Geometry; [x] M06B what was left of Geometry.
-- [ ] Phase 2, the drawing: [x] M07 objects, entities and the drawing, [x] M08 curves, [x] M09 texts, blocks and attributes, [x] M10 layers, layouts and viewports; [x] the speed of all of them (read at twice the library's time, the aim is 1.2); [x] M12 hatches, regions and images; [x] M11 dimensions and leaders, [x] M14 copies between drawings and xrefs; (M13, done but for its last review) M13 tables; (running) M15 constraints, arrays, multilines.
+- [ ] Phase 2, the drawing: [x] M07 objects, entities and the drawing, [x] M08 curves, [x] M09 texts, blocks and attributes, [x] M10 layers, layouts and viewports; [x] the speed of all of them (read at twice the library's time, the aim is 1.2); [x] M12 hatches, regions and images; [x] M11 dimensions and leaders, [x] M14 copies between drawings and xrefs; [x] M13 tables; (in its last review) M15 constraints, arrays, multilines.
 - [ ] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); [x] M16 the other questions, UCS, commands run by a tool; [x] M18 documents, dialogs and events; [x] M19 loading, LISP functions, .bundle folders. To be tried in the app's real window: the seven points of dialogs, before Mgd is offered for release.
 - [ ] Phase 4, the conversion of a tool: [x] M20 the converter, its engine and command line (its dialog after a design); M21.
-- [ ] Phase 5, windows and cursor: (running) M22 jigs, (running) M26 ribbon tabs and buttons; then M23 to M25, M27, M28.
-- [ ] Phase 6, the deeper parts: M29 to M34.
+- [ ] Phase 5, windows and cursor: [x] M22 jigs, [x] M26 ribbon tabs and buttons, also in the app's own tabs; [x] M28 dialogs, right-click menu, status bar; (in review) M27 split buttons, combos, contextual tabs; (in review) M23 transient graphics and overrules that draw; (running) M25 palettes; then M24.
+- [ ] Phase 6, the deeper parts: (running) M30 plotting; M29, M31 to M34.
 
 ## Parked (left out, the maintainer 2026-12-28: not taken up, also when the open list is empty, unless he asks)
 

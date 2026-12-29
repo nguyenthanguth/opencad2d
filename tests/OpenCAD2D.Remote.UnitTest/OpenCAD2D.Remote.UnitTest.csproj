@@ -15,6 +15,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\AutoCadFontsHidden.cs" Link="AutoCadFontsHidden.cs" />
         <Compile Include="..\Shared\BigDrawing.cs" Link="BigDrawing.cs" />
         <Compile Include="..\Shared\SpeedGuard.cs" Link="SpeedGuard.cs" />
         <Compile Include="..\Shared\PluginLikeHandler.cs" Link="PluginLikeHandler.cs" />

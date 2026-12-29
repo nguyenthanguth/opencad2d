@@ -244,8 +244,9 @@ namespace OpenCAD2D.Wpf
                             AttachTiles(file);
                         }
 
-                        var dialog = ReferenceEquals(e.Payload, document.TiledViewports)
-                            ? new ViewportsViewModel(document)
+                        var dialog =
+                            e.Payload is CadLayoutViewports layout ? new ViewportsViewModel(document, layout)
+                            : ReferenceEquals(e.Payload, document.TiledViewports) ? new ViewportsViewModel(document)
                             : new ViewportsViewModel((CadTiledViewports)e.Payload);
 
                         // Named of the ribbon: the dialog opens on its Named Viewports tab.

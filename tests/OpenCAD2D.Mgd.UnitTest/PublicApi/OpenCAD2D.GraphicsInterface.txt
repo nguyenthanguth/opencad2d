@@ -11,6 +11,10 @@ public enum OpenCAD2D.GraphicsInterface.AutoTransform : int
     None = 1
     TransformObject = 2
     Model = 4
+public abstract class OpenCAD2D.GraphicsInterface.CommonDraw : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public abstract bool IsDragging { get; }
+    public abstract OpenCAD2D.GraphicsInterface.Geometry RawGeometry { get; }
+    public abstract OpenCAD2D.GraphicsInterface.SubEntityTraits SubEntityTraits { get; }
 public enum OpenCAD2D.GraphicsInterface.DeviationType : int
     MaxDevForCircle = 0
     MaxDevForCurve = 1
@@ -89,6 +93,21 @@ public struct OpenCAD2D.GraphicsInterface.FontDescriptor
     public string TypeFace { get; }
     public static bool op_Equality(OpenCAD2D.GraphicsInterface.FontDescriptor a, OpenCAD2D.GraphicsInterface.FontDescriptor b)
     public static bool op_Inequality(OpenCAD2D.GraphicsInterface.FontDescriptor a, OpenCAD2D.GraphicsInterface.FontDescriptor b)
+public abstract class OpenCAD2D.GraphicsInterface.Geometry : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public abstract bool Circle(OpenCAD2D.Geometry.Point3d center, double radius, OpenCAD2D.Geometry.Vector3d normal)
+    public abstract bool Circle(OpenCAD2D.Geometry.Point3d firstPoint, OpenCAD2D.Geometry.Point3d secondPoint, OpenCAD2D.Geometry.Point3d thirdPoint)
+    public abstract bool CircularArc(OpenCAD2D.Geometry.Point3d center, double radius, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d startVector, double sweepAngle, OpenCAD2D.GraphicsInterface.ArcType arcType)
+    public abstract bool CircularArc(OpenCAD2D.Geometry.Point3d start, OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Point3d endingPoint, OpenCAD2D.GraphicsInterface.ArcType arcType)
+    public abstract bool Draw(OpenCAD2D.GraphicsInterface.Drawable value)
+    public abstract OpenCAD2D.Geometry.Matrix3d ModelToWorldTransform { get; }
+    public abstract bool Polygon(OpenCAD2D.Geometry.Point3dCollection points)
+    public abstract bool Polyline(OpenCAD2D.DatabaseServices.Polyline value, int fromIndex, int segments)
+    public abstract bool Polyline(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Vector3d normal, System.IntPtr subEntityMarker)
+    public abstract bool PopModelTransform()
+    public abstract bool PushModelTransform(OpenCAD2D.Geometry.Matrix3d matrix)
+    public abstract bool Text(OpenCAD2D.Geometry.Point3d position, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d direction, double height, double width, double oblique, string message)
+    public abstract bool WorldLine(OpenCAD2D.Geometry.Point3d startPoint, OpenCAD2D.Geometry.Point3d endPoint)
+    public abstract OpenCAD2D.Geometry.Matrix3d WorldToModelTransform { get; }
 public enum OpenCAD2D.GraphicsInterface.GlobalIlluminationMode : int
     GlobalIlluminationNone = 0
     GlobalIlluminationCast = 1
@@ -229,6 +248,15 @@ public enum OpenCAD2D.GraphicsInterface.Source : int
     File = 1
     Scene = 0
     Procedural = 2
+public abstract class OpenCAD2D.GraphicsInterface.SubEntityTraits : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public abstract short Color { get; set; }
+    public abstract OpenCAD2D.DatabaseServices.ObjectId Layer { get; set; }
+    public abstract OpenCAD2D.DatabaseServices.ObjectId LineType { get; set; }
+    public abstract double LineTypeScale { get; set; }
+    public abstract OpenCAD2D.DatabaseServices.LineWeight LineWeight { get; set; }
+    protected SubEntityTraits()
+    public abstract OpenCAD2D.Colors.Transparency Transparency { get; set; }
+    public abstract OpenCAD2D.Colors.EntityColor TrueColor { get; set; }
 public enum OpenCAD2D.GraphicsInterface.Tiling : int
     InheritTiling = 0
     Tile = 1
@@ -271,3 +299,8 @@ public enum OpenCAD2D.GraphicsInterface.WebSymmetry : int
     SingleSymmetry = 1
     DoubleSymmetry = 2
     AxialSymmetry = 3
+public abstract class OpenCAD2D.GraphicsInterface.WorldDraw : OpenCAD2D.GraphicsInterface.CommonDraw, System.ICloneable, System.IDisposable
+    public abstract OpenCAD2D.GraphicsInterface.WorldGeometry Geometry { get; }
+    protected WorldDraw()
+public abstract class OpenCAD2D.GraphicsInterface.WorldGeometry : OpenCAD2D.GraphicsInterface.Geometry, System.ICloneable, System.IDisposable
+    protected WorldGeometry()

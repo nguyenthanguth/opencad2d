@@ -328,13 +328,16 @@ namespace OpenCAD2D
         /// </summary>
         public CadSelectionBand Band { get; internal set; }
 
-        private bool _asksCorner;
+        // Whether the question is of a corner, where its kind says it (GetCorner, getcorner; GetPoint, getpoint); null where
+        // only its words do.
+        private bool? _corner;
 
         /// <summary>
         /// Gets whether the prompt asks the opposite corner of a box from its base point ("Specify opposite corner" or
         /// AutoLISP <c>getcorner</c>), drawing nothing of its own: the canvas then shows the rectangle the corners make, as
         /// AutoCAD does for ZOOM Window, <c>getcorner</c> and the windows of PLOT, and not a rubber band from the first corner.
-        /// A prompt with a band, a preview or a dragged block draws its own.
+        /// A prompt with a band, a preview or a dragged block draws its own. The kind of a question of code goes before its
+        /// words: <c>getpoint</c> with "Corner of the wall" asks a point, not a corner.
         /// </summary>
         internal bool AsksCorner =>
             Kind == CadPromptKind.Point
@@ -342,12 +345,32 @@ namespace OpenCAD2D
             && Band == null
             && Preview == null
             && Drag == null
-            && (_asksCorner || Message.IndexOf("corner", StringComparison.OrdinalIgnoreCase) >= 0);
+            && (_corner ?? Message.IndexOf("corner", StringComparison.OrdinalIgnoreCase) >= 0);
 
         /// <summary>Marks a point prompt with a base point as asking the opposite corner of a rectangle (<see cref="AsksCorner"/>).</summary>
         internal CadPrompt AsCorner()
         {
-            _asksCorner = true;
+            _corner = true;
+            return this;
+        }
+
+        /// <summary>Marks a point prompt as asking a point, whatever its words say (<see cref="AsksCorner"/>).</summary>
+        internal CadPrompt AsPoint()
+        {
+            _corner = false;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets the command that asks the prompt where another holds it: the command a tool runs, whose prompt the tool's
+        /// command asks at PAUSE; null for the command running.
+        /// </summary>
+        internal CadCommand AskedFor { get; private set; }
+
+        /// <summary>Marks the prompt as <paramref name="command"/>'s (<see cref="AskedFor"/>).</summary>
+        internal CadPrompt For(CadCommand command)
+        {
+            AskedFor = command;
             return this;
         }
 
@@ -695,6 +718,19 @@ namespace OpenCAD2D
         /// AutoCAD 2021 asks the required points and names of its commands: Esc alone ends the command there.
         /// </summary>
         internal bool RefusesEmpty { get; private set; }
+
+        /// <summary>
+        /// Gets whether Enter is refused though a default is written, as AutoCAD 2021 refuses it at a jig's prompt without
+        /// <c>NullResponseAccepted</c>: "Point &lt;(3,4,0)&gt;:" says "Invalid 2D point." to Enter.
+        /// </summary>
+        internal bool RefusesEnter { get; private set; }
+
+        /// <summary>Has Enter refused whatever default the prompt writes (<see cref="RefusesEnter"/>).</summary>
+        internal CadPrompt RefusingEnter()
+        {
+            RefusesEnter = true;
+            return RefusingEmpty();
+        }
 
         /// <summary>Makes Enter at the prompt a refusal where it has no default to take (<see cref="RefusesEmpty"/>).</summary>
         internal CadPrompt RefusingEmpty()
@@ -1956,6 +1992,9 @@ namespace OpenCAD2D
 
         /// <summary>Whether the one object of a selection was picked on the canvas, its <see cref="Point"/> the point it was picked at; false where it was given by its handle.</summary>
         internal bool IsPickedAt { get; set; }
+
+        /// <summary>Whether a routine gave the one object by its entity name, <c>(list e p)</c> too, whose point <see cref="IsPickedAt"/> tells of.</summary>
+        internal bool IsNamed { get; set; }
 
         /// <summary>The handle of the paper-space viewport through which a model-space entity was picked at an entity prompt; null for a direct pick in the working space.</summary>
         internal string ViewportHandle { get; set; }

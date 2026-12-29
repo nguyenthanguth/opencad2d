@@ -461,8 +461,11 @@ command is typed; the console does not clear it between lines as long as the lin
   an ellipse, and a 3D polyline that climbs is met in plan, inside a block too). EXTEND of a line passes by the blocks
   the line's way does not cross and reads the others from the nearest on, so that a hover over 200 INSERTs of a block of
   30,000 lines answers in under 100 ms once the first has. With `EDGEMODE` 1 the segments of a
-  lightweight polyline run on at its first and last, those of a 2D or 3D POLYLINE at every one, and an elliptical arc as
-  the whole ellipse, as AutoCAD 2021 does. A crossing box picks each object where its sides cross it, clockwise from the
+  lightweight polyline run on at its first and last (none where the vertex at that end is given twice), those of a 2D or
+  3D POLYLINE at every one, and an elliptical arc as the whole ellipse, as AutoCAD 2021 does. A fitted or spline-fit
+  POLYLINE runs on at every segment where TRIM cuts a line or a dimension, and at its two ends only for EXTEND and for
+  TRIM of an arc or a polyline: through (0, 0), (10, 6), (20, -2), (30, 4) and (40, 12) as a spline fit, it trims a line at x = -25 at
+  y = -39.046, and EXTEND takes one there to y = -12.819. A crossing box picks each object where its sides cross it, clockwise from the
   first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
   spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. A TEXT and an MTEXT cut by the frame round their
   words, those of a block reference and the attributes it shows too. Of a TEXT it is the box `(textbox)` gives, widened on
@@ -843,6 +846,16 @@ polyline answers `Lines diverge` and a closed one `Lines belonging to polylines 
 segment`; parallel segments are `Lines are parallel`. The first and last segments of an open polyline whose lines meet
 beyond its two ends close it at that corner: (30, 0), (0, 100), (100, 100), (70, 0) filleted by 8 starts at
 (42.337, -41.125), keeps both corners at the top and comes back by the arc from (57.663, -41.125). With TRIMMODE 0 the arc or line is added and the polyline kept.
+
+An object given to FILLET, CHAMFER or BREAK by its name alone, an entity name in `(command "_.FILLET" e1 e2)` or
+`FeedSelection`, has no pick point. FILLET and CHAMFER then take two crossing lines by their middles, as AutoCAD 2021 does,
+so the longer parts stay: lines from (95, 100) to (120, 100) and from (100, 95) to (100, 120) keep their parts from 100 to
+120. Parallel lines and other objects are taken from (0, 0), and by their middles where nothing comes of that; which of
+several fillets of an arc or a circle is made then can differ from AutoCAD's. A line given with a polyline is taken at its
+middle, and two lightweight polylines a routine gives by their entity names, with points or without, are left as they are.
+`_L` answers FILLET, CHAMFER and BREAK with the object made last. BREAK asks `Specify first break point:`, so
+`(command "_.BREAK" e '(3 0) '(6 0))` takes out 3 to 6. TRIM, EXTEND, LENGTHEN and BLEND work from (0, 0), as AutoCAD
+does. DIMLINEAR's `<select object>` dimensions an object given so, where AutoCAD 2021 ends the command and draws nothing.
 
 FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
 to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set. CHAMFER on two adjacent segments of one polyline applies Dist1 (or Length and Angle) to the segment picked first and Dist2 to the segment picked second, and refuses invalid chamfer angles (negative, clockwise under ANGDIR = 1, 180 degrees or more, or angles whose sum with the corner angle reaches 180 degrees) with `Invalid chamfer angle.`, matching AutoCAD 2021. A closed polyline whose first vertex is rounded or cut (by Polyline or by two segments picked at that vertex) starts at the end of that corner and finishes at its beginning, as AutoCAD 2021 writes it: a closed 20 by 20 square from (0, 0) filleted by 3 reads (3, 0), (17, 0), (20, 3) and so on to (0, 17), (0, 3). FILLET and CHAMFER also join a lightweight or old-style 2D polyline with a line or a second polyline into one polyline in Trim mode (a line and a closed polyline, as AutoCAD 2021 leaves them, make one open polyline that goes on in the direction the polyline had, and two polylines one in the direction of the first picked: with a closed square (0, 0), (100, 0), (100, 100), (0, 100) and a line from (50, -50) to (50, 50), FILLET R5 picked at (80, 0) and (50, -30) reads (50, -50), (50, -5), arc, (55, 0), (100, 0), (100, 100), (0, 100), (0, 0), and picked at (20, 0) reads (0, 0), (45, 0), arc, (50, -5), (50, -50); the side picked decides which part of the ring is kept) (keeping the surviving polyline's handle, type and layer, or adding a standalone arc/line in No trim mode), support `Polyline` (`_P`) and pairwise corners on old-style 2D polylines (`DxfPolyline2d`, preserving spline-fit group 70 and control-frame vertices on `FILLET`/`CHAMFER` Polyline, refusing two segments of one curve-fit polyline with `Cannot fillet polyline arc segments.` / `Cannot chamfer polyline arc segments.`, and refusing fitted heavy polylines paired with a line with `Cannot fillet a line with a splined or curved polyline.` / `Cannot chamfer a line with a splined or curved polyline.` or with another polyline with `Cannot fillet between these two entities.` / `Cannot chamfer between these two entities.`), reporting `N was/were parallel` for collinear corners of any polyline, and on polylines containing arc (`bulge`) segments (preserving arc radius on chamfer and exact tangent arcs on fillet), and FILLET rounds or meets a planar spline with a line, arc or circle (extending along AutoCAD's extension path or trimming the spline in place). Collinear lines write `Collinear lines connot be filleted.` / `Collinear lines connot be chamfered.`, parallel lines in CHAMFER write `Lines are parallel` and `*Invalid*`, picking an arc or circle in CHAMFER writes `Chamfer requires 2 lines (not arc segments).` and re-prompts, and invalid pairs with a polyline write `Cannot fillet between these two entities.`. With `Edge = Extend`, TRIM and EXTEND in Standard `<select all>` mode also check non-overlapping objects whose extensions cross the picked object (while Quick mode leaves `Edge = Extend` off, matching AutoCAD 2021).
@@ -1701,7 +1714,16 @@ drawing's current DWG version when it is a supported DWG version (such as R2010)
 else AutoCAD 2018, and any other as a DXF. The copy is a save in its events (BeginSave, SaveComplete, vlr-beginSave), its fields, its save time stamp and the .bak of a file it replaces (ISAVEBAK 1). The fields worked out for the copy stay in the drawing too, as AutoCAD 2021's do: after SAVE of master.dwg as issue1.dwg a Filename field reads issue1.dwg, through REGEN, and the drawing is not marked as changed. With a window and FILEDIA 1 it shows the Save Drawing As dialog, and another name chosen there is a copy in the same way, of the type chosen (a template type is saved as SAVEAS saves it). AutoCAD's dialog is not measured (the console has none); the typed form is.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
-VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
+VPORTS (`VIEWPORTS`) in a layout shows the Viewports dialog too, as AutoCAD 2021's: one page, Current name (empty for
+`*Active Model Configuration*`), the eleven standard viewports (no Four: Right and no Four: Left), Viewport Spacing in the units
+of the paper (grey for `*Active Model Configuration*`, which makes a viewport for each tile of model space), Setup, the preview
+with Change view to and Visual Style. OK leaves the paper current and asks `Specify first corner or [Fit] <Fit>:`; the viewports
+are made there, one undo step, a named view chosen for a tile shown whole in its viewport, any other viewport showing the
+extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
+area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
+viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW.
+
+VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
 display or to the current viewport, previewed, and saves the result under the new name where one is typed; Named Viewports
 restores a configuration saved, or deletes it. -VPORTS asks AutoCAD 2021's `Enter an option
@@ -2722,7 +2744,13 @@ moved, turned, scaled or lengthened; the ends of its leader (16 and 17) and its 
 them. Each dimension that follows writes the middle of its words (group 11) and its measurement (42) anew, as AutoCAD
 writes them when it updates one. An aligned dimension keeps its line as far from
 the line measured, square to it: 20 above (0, 0)-(100, 0), the end stretched to (120, 30), its line point goes to
-(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
+(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK or TRIM of a lightweight polyline sends a tied point it cuts
+away to the cut, as AutoCAD 2021 does (a corner at (40, 0) cut away by a break from (20, 0) to (40, 15) goes to (20, 0)),
+and keeps a point that stays on the piece that holds it; TRIM of the middle of a line ties its far end to the second piece.
+The middle of a segment and the centre of an arc segment stay tied on the first piece alone: where the segment has a new
+number there they are found on it, and where their number is past the piece's end they are tied no more.
+PEDIT Join keeps the dimensions of a polyline on their points where it takes lines at its start, and keeps the tie of
+the far end of a line it takes reversed, which AutoCAD 2021 drops; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
 axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an angle of two lines keeps its arc as far from
 the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
 or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
@@ -4857,7 +4885,9 @@ GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add noth
 GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
-the one that starts there), as AutoCAD 2021 does. GCCOINCIDENT of a point and an object moves the object of the second
+the one that starts there), as AutoCAD 2021 does. Where GCFIX holds the second point, the first object is moved so to
+it: the end (45, -5) of a line from (0, 0) put on a fixed (60, 50) takes the line to (15, 55) - (60, 50), not stretched.
+GCCOINCIDENT of a point and an object moves the object of the second
 pick the same way, straight onto the other, or the first where GCFIX holds the second whole: a line from (50, 10) to
 (70, 60) whose start is put on the line y = 0 goes to (50, 0) - (70, 50).
 GCTANGENT takes lines, circles, arcs and
@@ -5100,7 +5130,12 @@ writes it, on a helper line along the major axis that two `AcHelpParameter` node
 the minor axis leaves the space's constraints unread, as they are; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
 presenter does not work out (for instance a layout older than AutoCAD 2018's)
-is read as far as it goes and left untouched: nothing writes the space's constraints again.
+is read as far as it goes and left untouched: nothing writes the space's constraints again. An object of such a space
+moved alone leaves its constraints unmet: a DWG keeps them, and AutoCAD 2021 drops them when it opens the drawing saved
+as a DXF. The same holds where the command line says the constraints were left as they were.
+
+An object taken out of the XY plane its constraints are in, a line moved to z = 5 by MOVE or a tool, loses them as one
+erased does, with the dimension of a dimensional one, as AutoCAD 2021: moving it back gives none of them back, U does.
 
 ### ARRAYPATH and OVERKILL
 
@@ -5542,7 +5577,10 @@ formatting field of the units and tolerance tabs says the value and the result (
 out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost of where it would be and the line says Suppressed. A line too
 long for the preview leaves out the field's name, then the variable's, and its tooltip says it whole.
 
-Where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom: in the
+Where the callout is under 16 pixels long a magnifier shows the region drawn again at 2, 3, 4 or 8 times: the largest at which
+the distance, its callout and the lit things at it are wholly inside it with a margin of 6 pixels (the text "32" whose height
+DIMTXT sets stands whole), a lit line too long for that at 2 left to run out of it, and words too long for it, as `32 [1,260]`
+with alternate units, shown at 2 with the distance inside; its badge says the zoom. It stands in the
 Modify Multileader Style dialog in a frame of its own under the line; in the dimension style dialog, which has no room for that,
 in the corner of the frame that holds no lit part, the callout nor the region shown, with least drawn under it, at 100 by 76
 pixels, or 80 by 60 where only that fits, and not at all where no corner is free. It goes once you have zoomed to twice Fit.
@@ -5559,13 +5597,18 @@ table 125 by 47, 2.5 pixels to a millimetre in 330 by 240), and, under the Cell 
 three columns (7.2 pixels to a millimetre in 560 by 120). The words are drawn at their text height times that scale, 11 pixels
 for 4.5 in the table and 32 in the cell style preview, not clamped. The setting under the pointer, else the one with the focus,
 lights what it sets in the rows of the cell style picked and fades the rest: the words for Alignment (with a dot in each cell at
-its point), Format, the margins and the text settings, the fill for Fill color (a dashed ghost and the chip Suppressed where there
-is none), the lines for the lineweight and colour (those of the border button pressed last, else all) and, while the pointer rests
-on a border button, the lines it would give (dashed for No Border), and every row for the table direction with a chip naming it.
+its point), Format, the margins and the text settings, the fill for Fill color (a dashed ghost, and Fill color  Suppressed under the
+table, where there is none), the lines for the lineweight and colour (those of the border button pressed last, else all) and, while the pointer rests
+on a border button, the lines it would give (dashed for No Border), and every row for the table direction, named under the table.
 The two margins and the text height are measured in place, `Horizontal margin = 1.5` from the cell's left edge (its right edge
-for words set right, with the chip "words centred" for centred ones), `Vertical margin = 1.5` from its top (bottom) edge and `Text
-height = 4.5` beside the words, the label in a chip under the table; a margin under 16 pixels long in the table preview also gets
-the magnifier (x4, x8 under 6 pixels). The pointer works the other way: over a row of the table it lights the row and a tooltip
+for words set right; `words centred` for centred ones), `Vertical margin = 1.5` from its top (bottom) edge and `Text
+height = 4.5` beside the words. Nothing is written on the drawing: these words, and Table direction and Format with their
+values, stand in a line under the frame (the measures under the cell style preview too). A margin under 16 pixels long in the
+table preview also gets the magnifier (x4, x8 under 6 pixels), which goes once the table is zoomed to twice Fit and while it
+is moved. Each preview is moved and zoomed as that of a dimension style, by the same code: a drag of the left or the wheel
+button moves the table (Esc while it is held puts it back), the wheel zooms at the pointer from a quarter of Fit to 40 times
+it, a double click shows it whole, with the keyboard focus the arrows move it, + and - zoom and Home shows it whole, and some
+of it always stays in the frame. So do the table previews of the other dialogs, which light nothing. The pointer works the other way: over a row of the table it lights the row and a tooltip
 names its cell style (`Header · cell style`), and a click picks it in the Cell styles box; over the words, a line or the fill in
 the cell style preview it lights that part, the rows of the settings that set it get an accent bar and ground, and a click goes to
 the first of the tab shown, else the first in tab order (Alignment on General, Text style on Text, Lineweight on Borders),
@@ -7152,7 +7195,7 @@ recording a cursor move for 20 000 lines in view, 4.2 ms for 100 000); a drawing
 the frame alone. The preview is worked out by the rules the edit itself follows (the turn of a viewport, clipped or not,
 included), and tests compare it with what each edit then leaves. PASTECLIP of a viewport copied from a layout previews it at the cursor
 the same way, the model being that of the drawing it goes into. A viewport has no place in model space: PASTECLIP there leaves the
-viewports of the copy out, says so, and pastes the rest. MVIEW (and VPORTS/-VPORTS on a layout) prompts `Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:`: two corners make a rectangular viewport; `Fit` (the default on Enter) sizes the new viewport to the layout's printable area inside its plot margins rather than the whole paper sheet (10.5 by 8.0 on Letter with 0.25 in margins, 405 by 257 on A3 with 7.5/20 mm margins, matching AutoCAD 2021 for both zero and non-zero plot origins); `ON` and `OFF` switch selected viewports on or off; `Lock` sets `Viewport View Locking [ON/OFF]:`; `Shadeplot` sets `As Displayed`, `Wireframe`, `Hidden` (also setting hidden-lines-removed), `Visual styles` (creating missing built-in `ACAD_VISUALSTYLE` objects in AutoCAD 2021's full form so they survive DXF and DWG saves, and supporting `Other` with `?` listing and AutoCAD's missing-style refusal) or `Rendered`; `LAyer` resets viewport layer property overrides on `Yes` (or returns to MVIEW's main prompt on `No`); `2`, `3` and `4` create multiple viewports across `Fit` or two corners; `Restore` places a saved or `*Active` model viewport configuration; `NEw` (refusing non-point input at accept with `Invalid window specification.`) and `NAmed` (`?` listing saved views as `-VIEW ?` does) place a viewport from a model window or named model view, choosing the largest scale `<= 1:1` in the drawing's scale list whose scaled view fits within `0.45 * sheet width` and `0.95 * sheet height` (within floating-point tolerance). MVIEW's Object option makes a viewport of a closed
+viewports of the copy out, says so, and pastes the rest. MVIEW (and -VPORTS on a layout, and VPORTS there with no window or run by a program) prompts `Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:`: two corners make a rectangular viewport; `Fit` (the default on Enter) sizes the new viewport to the layout's printable area inside its plot margins rather than the whole paper sheet (10.5 by 8.0 on Letter with 0.25 in margins, 405 by 257 on A3 with 7.5/20 mm margins, matching AutoCAD 2021 for both zero and non-zero plot origins); `ON` and `OFF` switch selected viewports on or off; `Lock` sets `Viewport View Locking [ON/OFF]:`; `Shadeplot` sets `As Displayed`, `Wireframe`, `Hidden` (also setting hidden-lines-removed), `Visual styles` (creating missing built-in `ACAD_VISUALSTYLE` objects in AutoCAD 2021's full form so they survive DXF and DWG saves, and supporting `Other` with `?` listing and AutoCAD's missing-style refusal) or `Rendered`; `LAyer` resets viewport layer property overrides on `Yes` (or returns to MVIEW's main prompt on `No`); `2`, `3` and `4` create multiple viewports across `Fit` or two corners; `Restore` places a saved or `*Active` model viewport configuration; `NEw` (refusing non-point input at accept with `Invalid window specification.`) and `NAmed` (`?` listing saved views as `-VIEW ?` does) place a viewport from a model window or named model view, choosing the largest scale `<= 1:1` in the drawing's scale list whose scaled view fits within `0.45 * sheet width` and `0.95 * sheet height` (within floating-point tolerance). MVIEW's Object option makes a viewport of a closed
 polyline, circle, ellipse, spline or region picked (`Select object to clip viewport:`): its frame the box of the object, the
 object its border; an open polyline says `Clip object must be closed.` and any other entity `Invalid viewport clip object.`,
 and the command asks again. Its Polygonal option asks `Specify start point:` and `Specify next point or [Arc/Close/Length/Undo]:` as
@@ -7412,7 +7455,9 @@ undo step named GRIP, and Esc at its prompt changes nothing:
 - A closed spline whose seam has no corner stays so, as AutoCAD 2021 moves one by grips, STRETCH and SPLINEDIT's Move
   vertex. SPLINE's closed cubic of six control vertices has 8 control points, the first and the last at the seam, half way
   between the second and the seventh: the second moved to (33, 33) takes the seam to the middle of the two again, and the
-  seam moved takes the second and the seventh along by the same step. A periodic spline, whose curvature passes the seam
+  seam moved takes the second and the seventh along by the same step. Where the end knot spans differ the seam stands
+  between them in that ratio: with a last span twice the first, a third of the way from the second point to the seventh.
+  A periodic spline, whose curvature passes the seam
   too, has the grips of one period and stays periodic whichever is moved, added, removed or refined. SPLINEDIT's Move
   vertex, Add, Delete and Weight walk those points, as AutoCAD 2021's: Add puts the point picked in as a new control point
   with a knot where the curve is nearest it, and Delete and Remove Vertex take the knot of the point's own index, down to

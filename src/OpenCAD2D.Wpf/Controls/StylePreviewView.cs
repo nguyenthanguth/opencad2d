@@ -15,13 +15,16 @@ namespace OpenCAD2D.Wpf
     /// <see cref="StylePreviewViewModel"/> rendered by the canvas's renderer into a picture of as many device pixels as the frame
     /// has (shown one pixel to a pixel, so lines stay sharp at 150 %), the lit parts in the accent and the rest faded, with the
     /// callout of the distance a field sets drawn over it as vectors (its words stand under the frame, in the panel) and a
-    /// magnifier for a small one, in a frame of its own where the panel gives one, else in a corner that holds no lit part.
+    /// magnifier for a small one, in a frame of its own where the panel gives one, else in a corner that holds no lit part. The
+    /// magnifier's zoom is the largest of 2, 3, 4 and 8 at which what it shows is wholly inside it with a margin: the distance
+    /// measured, its callout and the lit things at it, as the text "32" whose height DIMTXT sets; a lit line too long to fit even
+    /// at 2 is left to run out of it, and words too long for that, "32 [1,260]" with alternate units, are magnified twice.
     /// A drag of the left or the wheel button moves the sample under the pointer, the wheel zooms about the pointer, a double
     /// click shows the whole sample (Fit), and with the keyboard focus the arrows move it, + and - zoom and Home shows it whole;
     /// some of the sample always stays in the frame. The part under the pointer lights with a tooltip and a click on it goes to
     /// the field that sets it.
     /// </summary>
-    public sealed class StylePreviewView : FrameworkElement
+    public sealed class StylePreviewView : FrameworkElement, IStylePreviewSurface
     {
         /// <summary>The view model drawn.</summary>
         public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
@@ -34,17 +37,23 @@ namespace OpenCAD2D.Wpf
         /// <summary>How far, in device-independent pixels, a part may lie from the pointer to be the one hovered.</summary>
         private const double HoverReach = 6.0;
 
-        /// <summary>The factor one notch of the wheel zooms by.</summary>
-        private const double WheelFactor = 1.2;
-
         /// <summary>The length on screen, in device-independent pixels, below which a callout gets a magnifier.</summary>
         private const double SmallCallout = 16.0;
 
-        /// <summary>How far, in device-independent pixels, an arrow key moves the sample.</summary>
-        private const double KeyStep = 32.0;
-
         /// <summary>How deep into the frame, in device-independent pixels, something of the sample must reach after a move or a zoom.</summary>
         private const double KeepInSight = 24.0;
+
+        /// <summary>The magnifications of the magnifier, the largest first.</summary>
+        private static readonly double[] Magnifications = { 8.0, 4.0, 3.0, 2.0 };
+
+        /// <summary>The room, in device-independent pixels, left between what the magnifier shows and its frame.</summary>
+        private const double InsetMargin = 6.0;
+
+        /// <summary>The corner of the magnifier its badge of the magnification covers.</summary>
+        private static readonly Rect Badge = new Rect(0.0, 0.0, 26.0, 20.0);
+
+        /// <summary>How far, in device-independent pixels, a lit thing may lie from a distance to be what it measures.</summary>
+        private const double TouchReach = 3.0;
 
         /// <summary>The height of a frame under which the magnifier in its corner starts smaller.</summary>
         private const double LowFrame = 240.0;
@@ -70,6 +79,8 @@ namespace OpenCAD2D.Wpf
         private CadView _insetView;
         private Rect _insetFrame;
         private double _insetZoom;
+        private Point _insetCentre;
+        private Vector _insetOff;
         private CadStyleMeasure _magnified;
         private Point _pointer;
         private bool _pointerIn;
@@ -77,25 +88,13 @@ namespace OpenCAD2D.Wpf
         private bool _redrawPending;
         private StylePreviewViewModel _subscribed;
 
-        // A press of the left or the wheel button held on the frame: where it went down, what the view was then, where the drag
-        // has come to, whether it has moved the sample, and the root of the tree whose Esc is heard meanwhile (the focus stays
-        // where the user left it).
-        private Point? _pressed;
-        private MouseButton _pressedButton;
-        private double _pressedCentreX;
-        private double _pressedCentreY;
-        private double _pressedPpuDip;
-        private bool _pressedZoomed;
-        private Point _dragAt;
-        private bool _moving;
-        private UIElement _keysFrom;
+        private readonly StylePreviewGestures _hand;
 
         /// <summary>Makes a preview.</summary>
         public StylePreviewView()
         {
             ClipToBounds = true;
-            Focusable = true;
-            Unloaded += (s, e) => EndPress(false);
+            _hand = new StylePreviewGestures(this, this);
             SnapsToDevicePixels = true;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
         }
@@ -120,13 +119,20 @@ namespace OpenCAD2D.Wpf
         internal double? DpiOverride { get; set; }
 
         /// <summary>Gets or sets where the pointer of a mouse event is, instead of asking the event: for a test with no window.</summary>
-        internal Func<MouseEventArgs, Point> Pointer { get; set; }
+        internal Func<MouseEventArgs, Point> Pointer
+        {
+            get => _hand.Pointer;
+            set => _hand.Pointer = value;
+        }
 
         /// <summary>Gets or sets the element the magnifier is drawn in, under the frame; null to draw it in a corner of the frame.</summary>
         internal FrameworkElement InsetHost { get; set; }
 
         /// <summary>Gets whether a button held on the frame is moving the sample.</summary>
-        internal bool IsMoving => _moving;
+        internal bool IsMoving => _hand.IsMoving;
+
+        /// <summary>Gets the view of the sample the magnifier shows, in device pixels of its frame; null where none is drawn.</summary>
+        internal CadView InsetView => _magnified == null ? null : _insetView;
 
         /// <summary>Gets the callout the magnifier shows, if one is drawn.</summary>
         internal CadStyleMeasure Magnified => _magnified;
@@ -169,7 +175,7 @@ namespace OpenCAD2D.Wpf
                 _subscribed.FitRequested -= OnFitRequested;
             }
 
-            EndPress(false);
+            _hand.End(false);
             _zoomed = false;
             _subscribed = e.NewValue as StylePreviewViewModel;
 
@@ -213,7 +219,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Shows the whole sample again.</summary>
-        internal void Fit()
+        public void Fit()
         {
             _zoomed = false;
             Redraw();
@@ -224,7 +230,7 @@ namespace OpenCAD2D.Wpf
         /// asks for the overlay to be drawn over it. A change of the sample keeps the view the user moved or zoomed to (the whole
         /// sample stays shown while nobody did), and another tab's sample is shown whole.
         /// </summary>
-        internal void Redraw()
+        public void Redraw()
         {
             if (Rebuild())
             {
@@ -352,7 +358,7 @@ namespace OpenCAD2D.Wpf
             _inset = null;
 
             // In the frame it would stand in the way of a move, and be made again at every step.
-            if ((_moving && InsetHost == null) || _ppuDip >= 2.0 * _fitPpuDip * (1.0 - 1E-9))
+            if ((IsMoving && InsetHost == null) || _ppuDip >= 2.0 * _fitPpuDip * (1.0 - 1E-9))
             {
                 return;
             }
@@ -373,22 +379,32 @@ namespace OpenCAD2D.Wpf
                     break;
                 }
 
-                _insetZoom = length < 6.0 ? 8.0 : 4.0;
-                var middle = new Point((measure.From.X + measure.To.X) / 2.0, (measure.From.Y + measure.To.Y) / 2.0);
-                _insetFrame =
-                    InsetHost != null
-                        ? new Rect(StylePreviewOverlay.InsetSize)
-                        : FreeCorner(sample, fonts, lit, a, b, _insetZoom);
+                IReadOnlyList<Rect> near = LitAt(sample, fonts, lit, a, b);
+                Framing framing;
+
+                if (InsetHost != null)
+                {
+                    framing = FramingFor(StylePreviewOverlay.InsetSize, near, a, b);
+                    _insetFrame = new Rect(StylePreviewOverlay.InsetSize);
+                }
+                else
+                {
+                    _insetFrame = FreeCorner(sample, fonts, lit, near, a, b, out framing);
+                }
 
                 if (_insetFrame.IsEmpty)
                 {
                     break;
                 }
 
+                _insetZoom = framing.Zoom;
+                _insetOff = framing.Off;
+                _view.ScreenToDrawing(framing.Centre.X * dpi, framing.Centre.Y * dpi, out double x, out double y);
+                _insetCentre = new Point(x, y);
                 int w = (int)Math.Ceiling(_insetFrame.Width * dpi);
                 int h = (int)Math.Ceiling(_insetFrame.Height * dpi);
                 _insetView = new CadView(w, h);
-                _insetView.Set(middle.X, middle.Y, _ppuDip * dpi * _insetZoom);
+                _insetView.Set(x, y, _ppuDip * dpi * _insetZoom);
                 _inset = CadStylePreview.Render(
                     sample,
                     fonts,
@@ -404,6 +420,184 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // What a magnifier of a size looks at: how many times, about which point of the frame, and to which side of the distance
+        // its callout stands.
+        private struct Framing
+        {
+            internal double Zoom;
+            internal Point Centre;
+            internal Vector Off;
+        }
+
+        // The boxes of the lit things at a distance from a to b, in the frame, one of each thing, the smallest first.
+        private IReadOnlyList<Rect> LitAt(
+            CadStyleSample sample,
+            CadFonts fonts,
+            IReadOnlyList<string> lit,
+            Point a,
+            Point b
+        )
+        {
+            CadDocument document = CadStylePreview.DocumentOf(sample, fonts);
+            var handles = new HashSet<string>(lit, StringComparer.Ordinal);
+            var boxes = new SortedDictionary<string, Rect>(StringComparer.Ordinal);
+
+            foreach (DisplayItem2 item in document.GetDisplay(document.ModelSpace).Items)
+            {
+                if (item.Handle == null || item.Bounds.IsEmpty || !handles.Contains(item.Handle))
+                {
+                    continue;
+                }
+
+                var box = new Rect(
+                    Dip(_view, item.Bounds.MinX, item.Bounds.MaxY),
+                    Dip(_view, item.Bounds.MaxX, item.Bounds.MinY)
+                );
+                boxes[item.Handle] = boxes.TryGetValue(item.Handle, out Rect had) ? Rect.Union(had, box) : box;
+            }
+
+            // The distance is under 16 long, so that five points of it tell whether a box lies on it.
+            return boxes
+                .Values.Where(box =>
+                    Enumerable
+                        .Range(0, 5)
+                        .Select(i => a + (b - a) * (i / 4.0))
+                        .Any(p =>
+                            p.X >= box.Left - TouchReach
+                            && p.X <= box.Right + TouchReach
+                            && p.Y >= box.Top - TouchReach
+                            && p.Y <= box.Bottom + TouchReach
+                        )
+                )
+                .OrderBy(box => box.Width * box.Height)
+                .ToList();
+        }
+
+        /// <summary>
+        /// The largest of the magnifications at which the distance, its callout and the lit things at it are wholly inside a
+        /// magnifier of a size with a margin, and the point it looks at, so that they stand in its middle. A lit thing that does not
+        /// fit even at 2, a long dimension line, is not held, but words or a head that is wider than that is, so that they are
+        /// magnified the least. None of what is held lies under the badge: the picture is moved within its frame, or magnified
+        /// less.
+        /// </summary>
+        private static Framing FramingFor(Size size, IReadOnlyList<Rect> near, Point a, Point b)
+        {
+            Vector line = b - a;
+            Vector along = line.Length > 1E-9 ? line / line.Length : new Vector(1.0, 0.0);
+            var normal = new Vector(-along.Y, along.X);
+            Point middle = a + line / 2.0;
+            var shown = new Rect(a, b);
+            Vector off = normal;
+
+            // What stands at a magnification: the things, and the callout, which stands off them by the same length at every one.
+            Rect At(Rect things, Vector side, double zoom)
+            {
+                var all = new Rect(things.X * zoom, things.Y * zoom, things.Width * zoom, things.Height * zoom);
+                Vector out_ = side * StylePreviewOverlay.CalloutOffset;
+                var callout = new Rect((Point)((Vector)a * zoom + out_), (Point)((Vector)b * zoom + out_));
+                callout.Inflate(StylePreviewOverlay.TickLength / 2.0, StylePreviewOverlay.TickLength / 2.0);
+                all.Union(callout);
+                return all;
+            }
+
+            // The callout stands on the side away from the middle of the things.
+            Vector SideOf(Rect things) =>
+                normal * (middle - new Point(things.X + things.Width / 2.0, things.Y + things.Height / 2.0)) >= 0.0
+                    ? normal
+                    : -normal;
+
+            bool Fits(Rect all) =>
+                all.Width <= size.Width - 2.0 * InsetMargin && all.Height <= size.Height - 2.0 * InsetMargin;
+
+            off = SideOf(shown);
+            var held = new List<Rect>();
+
+            foreach (Rect box in near)
+            {
+                Rect more = Rect.Union(shown, box);
+                Vector side = SideOf(more);
+
+                // Words or a head that cannot stand whole even at the least are held all the same, so that the least is taken
+                // and most of them is seen; a line, whose box is thin, is let run out.
+                if (
+                    Fits(At(more, side, Magnifications[Magnifications.Length - 1]))
+                    || (
+                        Math.Min(box.Width, box.Height) > 2.0 * TouchReach
+                        && box.Width <= size.Width
+                        && box.Height <= size.Height
+                    )
+                )
+                {
+                    shown = more;
+                    off = side;
+                    held.Add(box);
+                }
+            }
+
+            foreach (double zoom in Magnifications)
+            {
+                Rect all = At(shown, off, zoom);
+
+                if (!Fits(all))
+                {
+                    continue;
+                }
+
+                // In the middle, else as far right, as far down, or both, as the margin lets it.
+                double midX = (size.Width - all.Width) / 2.0;
+                double midY = (size.Height - all.Height) / 2.0;
+                double farX = size.Width - InsetMargin - all.Width;
+                double farY = size.Height - InsetMargin - all.Height;
+
+                foreach ((double left, double top) in new[] { (midX, midY), (farX, midY), (midX, farY), (farX, farY) })
+                {
+                    bool covered = held.Any(box =>
+                        Badge.IntersectsWith(
+                            new Rect(
+                                box.X * zoom - all.X + left,
+                                box.Y * zoom - all.Y + top,
+                                box.Width * zoom,
+                                box.Height * zoom
+                            )
+                        )
+                    );
+
+                    if (!covered)
+                    {
+                        return Looking(all, zoom, left, top);
+                    }
+                }
+            }
+
+            double least = Magnifications[Magnifications.Length - 1];
+            Rect most = At(shown, off, least);
+            Framing middled = Looking(most, least, (size.Width - most.Width) / 2.0, (size.Height - most.Height) / 2.0);
+
+            // Where they do not all stand inside, the distance and its callout do.
+            Vector stood = off * ((StylePreviewOverlay.CalloutOffset + StylePreviewOverlay.TickLength / 2.0) / least);
+            var distance = new Rect(a, b);
+            distance.Union(new Rect(a + stood, b + stood));
+            double reachX = (size.Width / 2.0 - InsetMargin) / least;
+            double reachY = (size.Height / 2.0 - InsetMargin) / least;
+            middled.Centre = new Point(
+                Math.Max(distance.Right - reachX, Math.Min(distance.Left + reachX, middled.Centre.X)),
+                Math.Max(distance.Bottom - reachY, Math.Min(distance.Top + reachY, middled.Centre.Y))
+            );
+            return middled;
+
+            // The point of the frame that stands in the middle of the magnifier with the content's top left at (left, top).
+            Framing Looking(Rect all, double zoom, double left, double top) =>
+                new Framing
+                {
+                    Zoom = zoom,
+                    Centre = new Point(
+                        (all.X - left + size.Width / 2.0) / zoom,
+                        (all.Y - top + size.Height / 2.0) / zoom
+                    ),
+                    Off = off,
+                };
+        }
+
         /// <summary>
         /// The corner of the frame the inset goes in, at the largest size that leaves every lit part, the callout and the region
         /// magnified uncovered: of the corners that do, the one where the sample draws least under it (by the boxes of its items),
@@ -413,11 +607,13 @@ namespace OpenCAD2D.Wpf
             CadStyleSample sample,
             CadFonts fonts,
             IReadOnlyList<string> lit,
+            IReadOnlyList<Rect> near,
             Point a,
             Point b,
-            double zoom
+            out Framing framing
         )
         {
+            framing = default;
             const double Margin = 8.0;
             CadDocument document = CadStylePreview.DocumentOf(sample, fonts);
             var handles = new HashSet<string>(lit, StringComparer.Ordinal);
@@ -453,6 +649,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
+                Framing look = FramingFor(size, near, a, b);
                 Rect best = Rect.Empty;
                 double bestCost = double.PositiveInfinity;
                 double bestFar = -1.0;
@@ -470,8 +667,13 @@ namespace OpenCAD2D.Wpf
                         );
 
                         // The ring drawn round the region has the radius of half the inset's height in the drawing.
-                        double radius = size.Height / 2.0 / zoom;
-                        var region = new Rect(centre.X - radius, centre.Y - radius, 2.0 * radius, 2.0 * radius);
+                        double radius = size.Height / 2.0 / look.Zoom;
+                        var region = new Rect(
+                            look.Centre.X - radius,
+                            look.Centre.Y - radius,
+                            2.0 * radius,
+                            2.0 * radius
+                        );
 
                         if (frame.IntersectsWith(region) || keep.Any(k => frame.IntersectsWith(k)))
                         {
@@ -501,6 +703,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!best.IsEmpty)
                 {
+                    framing = look;
                     return best;
                 }
             }
@@ -558,11 +761,7 @@ namespace OpenCAD2D.Wpf
             {
                 StylePreviewOverlay.Region(
                     dc,
-                    Dip(
-                        _view,
-                        (_magnified.From.X + _magnified.To.X) / 2.0,
-                        (_magnified.From.Y + _magnified.To.Y) / 2.0
-                    ),
+                    Dip(_view, _insetCentre.X, _insetCentre.Y),
                     _insetFrame.Height / 2.0 / _insetZoom,
                     ground
                 );
@@ -602,8 +801,11 @@ namespace OpenCAD2D.Wpf
                 var origin = new Vector(_insetFrame.X, _insetFrame.Y);
                 dc.PushTransform(new TranslateTransform(origin.X, origin.Y));
                 var local = new Rect(0.0, 0.0, _insetFrame.Width, _insetFrame.Height);
-                Point centre = new Point(local.Width / 2.0, local.Height);
-                DrawCallouts(dc, model, _insetView, centre, true);
+                // The callouts stand to the side the magnifier was framed for: away from a point far on the other one.
+                Point from = Dip(_insetView, _magnified.From.X, _magnified.From.Y);
+                Point to = Dip(_insetView, _magnified.To.X, _magnified.To.Y);
+                Point away = from + (to - from) / 2.0 - _insetOff * local.Width;
+                DrawCallouts(dc, model, _insetView, away, true);
                 dc.Pop();
                 dc.Pop();
             }
@@ -754,285 +956,50 @@ namespace OpenCAD2D.Wpf
             Redraw();
         }
 
-        private Point PositionOf(MouseEventArgs e) => Pointer != null ? Pointer(e) : e.GetPosition(this);
-
-        // A press held: the mouse is this preview's until the button is let go, and Esc is heard wherever the focus is.
-        private void BeginPress(Point at, MouseButton button)
-        {
-            if (_pressed.HasValue || _view == null)
-            {
-                return;
-            }
-
-            _pressed = at;
-            _pressedButton = button;
-            _pressedCentreX = _centreX;
-            _pressedCentreY = _centreY;
-            _pressedPpuDip = _ppuDip;
-            _pressedZoomed = _zoomed;
-            _dragAt = at;
-            _keysFrom = this;
-
-            for (DependencyObject d = this; d != null; d = VisualTreeHelper.GetParent(d))
-            {
-                _keysFrom = d as UIElement ?? _keysFrom;
-            }
-
-            _keysFrom.PreviewKeyDown += OnKeyWhilePressed;
-            CaptureMouse();
-        }
-
-        // Ends a press however it ends (the button let go, Esc, the mouse or the focus taken, the window gone), the view put back
-        // to what it was before the press where asked.
-        private void EndPress(bool putBack)
-        {
-            if (!_pressed.HasValue)
-            {
-                return;
-            }
-
-            bool moved = _moving;
-            _pressed = null;
-            _moving = false;
-            _keysFrom.PreviewKeyDown -= OnKeyWhilePressed;
-            _keysFrom = null;
-
-            if (IsMouseCaptured)
-            {
-                ReleaseMouseCapture();
-            }
-
-            if (!moved)
-            {
-                return;
-            }
-
-            if (putBack)
-            {
-                _centreX = _pressedCentreX;
-                _centreY = _pressedCentreY;
-                _ppuDip = _pressedPpuDip;
-                _zoomed = _pressedZoomed;
-            }
-
-            Cursor = Cursors.Arrow;
-            Redraw();
-        }
-
-        private void OnKeyWhilePressed(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Escape && _moving)
-            {
-                EndPress(true);
-                e.Handled = true;
-            }
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            Point at = PositionOf(e);
-
-            if (_pressed is Point pressed)
-            {
-                Vector by = at - pressed;
-
-                if (
-                    !_moving
-                    && (
-                        Math.Abs(by.X) > SystemParameters.MinimumHorizontalDragDistance
-                        || Math.Abs(by.Y) > SystemParameters.MinimumVerticalDragDistance
-                    )
-                )
-                {
-                    _moving = true;
-                    _pointerIn = false;
-                    Model?.PointerAt(CadStylePart.None);
-                    Cursor = Cursors.Hand;
-                }
-
-                if (_moving)
-                {
-                    // From where the drag was last, so that a wheel, a key or Fit in the middle of it is not undone.
-                    Vector step = at - _dragAt;
-                    _dragAt = at;
-                    MoveBy(step);
-                    return;
-                }
-            }
-
-            PointAt(at);
-        }
-
-        // The part under the pointer lit, with the hand where a click goes to a field.
-        private void PointAt(Point at) =>
-            Cursor = HoverAt(at) != CadStylePart.None && Model.CanEdit ? Cursors.Hand : Cursors.Arrow;
-
-        /// <inheritdoc/>
-        protected override void OnMouseLeave(MouseEventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _pointerIn = false;
-            Model?.PointerAt(CadStylePart.None);
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseWheel(MouseWheelEventArgs e)
-        {
-            base.OnMouseWheel(e);
-            ZoomAtDip(PositionOf(e), Math.Pow(WheelFactor, e.Delta / 120.0));
-            e.Handled = true;
-        }
-
-        private bool _doubleClicked;
-
         /// <inheritdoc/>
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
+            _hand.LeftDown(e);
+        }
 
-            if (e.ClickCount >= 2)
+        bool IStylePreviewSurface.CanMove => _view != null;
+
+        StylePreviewPlace IStylePreviewSurface.Place
+        {
+            get => new StylePreviewPlace(_centreX, _centreY, _ppuDip, _zoomed);
+            set
             {
-                _doubleClicked = true;
-                Fit();
-                e.Handled = true;
-            }
-            else
-            {
-                _doubleClicked = false;
-                BeginPress(PositionOf(e), MouseButton.Left);
+                _centreX = value.X;
+                _centreY = value.Y;
+                _ppuDip = value.Scale;
+                _zoomed = value.Zoomed;
             }
         }
 
-        /// <inheritdoc/>
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        void IStylePreviewSurface.MoveBy(Vector by) => MoveBy(by);
+
+        void IStylePreviewSurface.ZoomAtDip(Point at, double factor) => ZoomAtDip(at, factor);
+
+        // The part under the pointer lit, with the hand where a click goes to a field.
+        void IStylePreviewSurface.PointAt(Point at) =>
+            Cursor = HoverAt(at) != CadStylePart.None && Model.CanEdit ? Cursors.Hand : Cursors.Arrow;
+
+        void IStylePreviewSurface.PointerGone()
         {
-            base.OnMouseLeftButtonUp(e);
+            _pointerIn = false;
+            Model?.PointerAt(CadStylePart.None);
+        }
 
-            if (_doubleClicked)
-            {
-                _doubleClicked = false;
-                return;
-            }
-
-            // A click is a press and a release on the frame that moved nothing.
-            if (!_pressed.HasValue || _pressedButton != MouseButton.Left)
-            {
-                return;
-            }
-
-            bool moved = _moving;
-            EndPress(false);
-
-            // What is under the pointer now: a drag dropped it, and a click may come with no move before it.
-            PointAt(PositionOf(e));
-
-            if (moved)
-            {
-                return;
-            }
-
-            // A click on no part takes the keyboard focus, for the keys; a click on a part goes to its field, which takes it.
+        // A click on no part takes the keyboard focus, for the keys; a click on a part goes to its field, which takes it.
+        void IStylePreviewSurface.Clicked()
+        {
             if (Model != null && (Model.HoverPart == CadStylePart.None || !Model.CanEdit))
             {
                 Focus();
             }
 
             Model?.Click();
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseDown(MouseButtonEventArgs e)
-        {
-            base.OnMouseDown(e);
-
-            if (e.ChangedButton != MouseButton.Middle)
-            {
-                return;
-            }
-
-            if (e.ClickCount >= 2)
-            {
-                Fit();
-            }
-            else
-            {
-                BeginPress(PositionOf(e), MouseButton.Middle);
-            }
-
-            e.Handled = true;
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseUp(MouseButtonEventArgs e)
-        {
-            base.OnMouseUp(e);
-
-            if (e.ChangedButton == MouseButton.Middle && _pressedButton == MouseButton.Middle)
-            {
-                EndPress(false);
-                PointAt(PositionOf(e));
-                e.Handled = true;
-            }
-        }
-
-        /// <inheritdoc/>
-        protected override void OnLostMouseCapture(MouseEventArgs e)
-        {
-            base.OnLostMouseCapture(e);
-            EndPress(false);
-        }
-
-        /// <inheritdoc/>
-        protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
-        {
-            base.OnLostKeyboardFocus(e);
-            EndPress(false);
-        }
-
-        /// <inheritdoc/>
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-
-            if (e.Handled || _view == null)
-            {
-                return;
-            }
-
-            var middle = new Point(ActualWidth / 2.0, ActualHeight / 2.0);
-
-            switch (e.Key)
-            {
-                case Key.Left:
-                    MoveBy(new Vector(-KeyStep, 0.0));
-                    break;
-                case Key.Right:
-                    MoveBy(new Vector(KeyStep, 0.0));
-                    break;
-                case Key.Up:
-                    MoveBy(new Vector(0.0, -KeyStep));
-                    break;
-                case Key.Down:
-                    MoveBy(new Vector(0.0, KeyStep));
-                    break;
-                case Key.Add:
-                case Key.OemPlus:
-                    ZoomAtDip(middle, WheelFactor);
-                    break;
-                case Key.Subtract:
-                case Key.OemMinus:
-                    ZoomAtDip(middle, 1.0 / WheelFactor);
-                    break;
-                case Key.Home:
-                    Fit();
-                    break;
-                default:
-                    return;
-            }
-
-            e.Handled = true;
         }
     }
 }
