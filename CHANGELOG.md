@@ -4,6 +4,12 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** An object marked annotative that holds no annotation scale is not shown, as AutoCAD 2021 shows none: a HATCH,
+TEXT, MTEXT, dimension, leader, multileader, tolerance or attribute definition, in a space or in a block, whatever
+ANNOALLVISIBLE and CANNOSCALE say. Such objects were drawn, plotted, picked and counted in the extents; they are now left
+out of all four and stay in the drawing as they were. A drawing of 1 688 model space hatches held eight, far above its
+sheets, which AutoCAD showed none of.
+
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 

@@ -228,6 +228,69 @@ namespace OpenCAD2D
             return null;
         }
 
+        // An object of the drawing that is marked annotative and holds no context of a scale is shown at none, so AutoCAD 2021
+        // draws it nowhere, in a space or a block, whatever ANNOALLVISIBLE and CANNOSCALE say (C68). An INSERT and its
+        // ATTRIBs are shown at 1:1 then, as their block makes them annotative; an entity in no block, as a preview draws one, is
+        // not yet in the drawing.
+        private static bool HasNoAnnotationScale(DxfEntity entity) =>
+            (
+                entity is DxfDBText
+                || entity is DxfMText
+                || entity is DxfHatch
+                || entity is DxfDimension
+                || entity is DxfMLeader
+                || entity is DxfLeader
+                || entity is DxfTolerance
+            )
+            && !(entity is DxfAttributeReference)
+            && MayBeAnnotative(entity)
+            && entity.Owner is DxfBlockTableRecord
+            && entity.Annotative == DxfAnnotativeStates.True
+            && !(entity.Item.CopiedContexts?.Count > 0)
+            && !(ScaleContextsOf(entity)?.Count > 0);
+
+        private static readonly byte[] AnnotativeMark = System.Text.Encoding.ASCII.GetBytes("AcadAnnotative");
+
+        // Whether the record of an entity can say it is annotative: it names the application of the flag, or it is a
+        // multileader, whose own groups say so too. Looked for in the record's bytes, which makes nothing: reading the extended
+        // data of every text of a drawing made more than the budget of a cold display allows.
+        private static bool MayBeAnnotative(DxfEntity entity)
+        {
+            if (entity is DxfMLeader)
+            {
+                return true;
+            }
+
+            DxfFile.Rec record = entity.Item.File.RecordAt(entity.Item, 0);
+            byte[] bytes = record.Bytes;
+            byte[] mark = AnnotativeMark;
+            int last = record.End - mark.Length;
+
+            for (int at = record.Start; at <= last; at++)
+            {
+                at = Array.IndexOf(bytes, mark[0], at, last - at + 1);
+
+                if (at < 0)
+                {
+                    return false;
+                }
+
+                int same = 1;
+
+                while (same < mark.Length && bytes[at + same] == mark[same])
+                {
+                    same++;
+                }
+
+                if (same == mark.Length)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static IReadOnlyList<DxfItem> ContextItemsOf(DxfDBObject entity)
         {
             DxfItem item = entity.Item;

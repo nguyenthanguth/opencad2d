@@ -1143,6 +1143,13 @@ that drawing's annotation scale: with CANNOSCALE 1:2 a TEXT of the reference 5 h
 10 high, and one shown at 1:1 alone is not drawn while ANNOALLVISIBLE is off. Its points, fills, words and frames follow
 that drawing's PDMODE, PDSIZE, FILLMODE, QTEXTMODE, IMAGEFRAME and WIPEOUTFRAME, as its linetypes follow its LTSCALE.
 
+An object marked annotative that holds no annotation scale at all is drawn nowhere, whatever ANNOALLVISIBLE and CANNOSCALE
+say, in a space or in a block, as AutoCAD 2021 draws it: it is not plotted, not picked and not counted by ZOOM Extents, and
+it stays in the drawing as it was. A file holds such an object where its `AcadAnnotative` data says annotative and its
+extension dictionary has no entry under `ACDB_ANNOTATIONSCALES` (no dictionary, or the view contexts of a hatch alone).
+The rule is for a HATCH, TEXT, MTEXT, dimension, leader, multileader, tolerance and attribute definition; an INSERT of an
+annotative block that holds no scale is shown at 1:1. To show one again, set Annotative to No with `CHPROP`.
+
 A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
 out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. Where the
 letters of its font are read, opening the DXF writes what was computed into the entity (the width factor of Fit, the height
