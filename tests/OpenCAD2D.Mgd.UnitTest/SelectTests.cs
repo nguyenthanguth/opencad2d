@@ -146,8 +146,8 @@ namespace OpenCAD2D.Mgd.UnitTest
                 ObjectId[] some = ed.SelectWindow(At(-5, -5), At(45, 1)).Value.GetObjectIds();
                 ObjectId locked = ed.SelectCrossingWindow(At(-5, 9), At(45, 11)).Value.GetObjectIds()[0];
                 ed.SetImpliedSelection(new[] { some[1], some[0], some[1], locked });
-                Assert.Equal("2 3 4", Names(ed.SelectImplied()));
-                Assert.Equal("2 3 4", Names(ed.SelectImplied()));
+                Assert.Equal("1 3 4", Names(ed.SelectImplied()));
+                Assert.Equal("1 3 4", Names(ed.SelectImplied()));
                 Assert.Equal("4", Names(ed.SelectPrevious()));
                 ObjectId paper = ed.SelectAll(Filter((67, 1))).Value.GetObjectIds()[0];
                 ed.SetImpliedSelection(SelectionSet.FromObjectIds(new[] { paper, some[0] }));
@@ -170,7 +170,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                 SelectionSet set = SelectionSet.FromObjectIds(new[] { some[1], some[0], some[1], ObjectId.Null });
 
                 Assert.Equal(4, set.Count);
-                Assert.Equal("2 3 2 null", Names(set.GetObjectIds()));
+                Assert.Equal("1 3 1 null", Names(set.GetObjectIds()));
                 Assert.Same(set.GetObjectIds(), set.GetObjectIds());
                 Assert.Same(set[0], set[0]);
                 Assert.Equal(SelectionMethod.Unavailable, set[0].SelectionMethod);

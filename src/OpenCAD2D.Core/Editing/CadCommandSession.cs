@@ -890,6 +890,16 @@ namespace OpenCAD2D
         private bool _keepsSelection;
 
         /// <summary>
+        /// Gets or sets <see cref="_keepsSelection"/> for a tool's command, which reads the selection by itself; cleared where the
+        /// tool selects objects of its own.
+        /// </summary>
+        internal bool KeepsSelection
+        {
+            get => _keepsSelection;
+            set => _keepsSelection = value;
+        }
+
+        /// <summary>
         /// Runs what starts a command, which asks "Select objects:" as with PICKFIRST 0 whatever is selected: a program that types
         /// a command and answers its prompts (the Remote channel's <c>ignoreSelection</c>) does not want the user's selection taken
         /// as its objects. The selection and its grips stay as they are.
@@ -2934,10 +2944,12 @@ namespace OpenCAD2D
         internal void AddChosen(IReadOnlyList<string> handles, Func<string, CadSelectionHow> how) =>
             Gather(new List<string>(handles), false, how: how);
 
-        /// <summary>Gives up what "Select objects:" gathered, which stays the Previous selection, as where a tool's handler throws.</summary>
+        /// <summary>
+        /// Gives up what "Select objects:" gathered, as where a tool's handler throws; the Previous selection stays as it was
+        /// (AutoCAD 2021).
+        /// </summary>
         internal void LeaveSelection()
         {
-            RememberSelection(_pickOrder.ToArray(), TakeHow());
             ClearGathering();
             ResetOptions();
             Answer(CadInput.Nothing, null, null);
@@ -2949,6 +2961,19 @@ namespace OpenCAD2D
         /// </summary>
         private void EndSelection(bool silent = false)
         {
+            // With a tool's duplicates, AutoCAD 2021 gives nothing where Undo left no object selected, else every entry.
+            if (Asking?.Duplicates == true)
+            {
+                if (_gathered.Count == 0)
+                {
+                    _pickOrder.Clear();
+                }
+                else
+                {
+                    _gathered.UnionWith(_pickOrder);
+                }
+            }
+
             var handles = new List<string>(_gathered);
             var pickOrder = new List<string>(_pickOrder);
             List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
@@ -3101,14 +3126,37 @@ namespace OpenCAD2D
                 handles = here;
             }
 
+            // A tool's handlers are offered what would change the set, as AutoCAD 2021 offers it: not what is in it already (but
+            // with duplicates), and, taking out, only what is in it. What they take out of what is added is said to be.
+            int filtered = 0;
+
             if (asking?.Offered != null)
             {
-                handles = asking.Offered(remove, handles, _pickOrder.ToArray(), h => how?.Invoke(h) ?? HowOf(_how, h));
+                ICollection<string> held = asking.Duplicates
+                    ? new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase)
+                    : (ICollection<string>)_gathered;
+                List<string> offered =
+                    remove ? handles.FindAll(held.Contains)
+                    : asking.Duplicates ? handles
+                    : handles.FindAll(h => !held.Contains(h));
+                List<string> kept = asking.Offered(remove, offered, _pickOrder.ToArray(), h =>
+                    how?.Invoke(h) ?? HowOf(_how, h)
+                );
 
                 if (asking.Abandoned)
                 {
                     LeaveSelection();
                     return true;
+                }
+
+                // Most handlers change nothing, and then nothing is to be worked out.
+                if (!kept.SequenceEqual(offered))
+                {
+                    var keeps = new HashSet<string>(kept, StringComparer.OrdinalIgnoreCase);
+                    var offers = new HashSet<string>(offered, StringComparer.OrdinalIgnoreCase);
+                    filtered = remove ? 0 : offered.FindAll(h => !keeps.Contains(h)).Count;
+                    handles = handles.FindAll(h => !offers.Contains(h) || keeps.Contains(h));
+                    handles.AddRange(kept.Where(h => !offers.Contains(h)));
                 }
             }
 
@@ -3165,7 +3213,20 @@ namespace OpenCAD2D
                 onLocked?.Count > 0 ? new HashSet<string>(onLocked, StringComparer.OrdinalIgnoreCase) : null;
             HashSet<string> met = leftOut == null ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string handle in handles)
+            // With duplicates the set is a list: the entries added to it or taken out of it are what Undo takes back.
+            List<string> entries = asking?.Duplicates == true ? new List<string>() : null;
+
+            bool takingEntries = remove && entries != null;
+
+            if (takingEntries)
+            {
+                // One of an object's entries goes, and the object stays while another is left (AutoCAD 2021).
+                entries.AddRange(TakeEntries(handles));
+                var left = new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase);
+                changed.AddRange(entries.Where(h => !left.Contains(h) && _gathered.Remove(h)));
+            }
+
+            foreach (string handle in takingEntries ? new List<string>() : handles)
             {
                 if (addingToGroup && Prompt.GroupMembers.Contains(handle))
                 {
@@ -3191,41 +3252,27 @@ namespace OpenCAD2D
                     {
                         _pickOrder.Add(handle);
                         RecordHow(handle, how?.Invoke(handle));
+                        entries?.Add(handle);
                     }
                 }
                 else if (!remove)
                 {
                     duplicates++;
 
-                    if (asking?.Duplicates == true)
+                    if (entries != null)
                     {
                         _pickOrder.Add(handle);
+                        entries.Add(handle);
                     }
                 }
             }
-
-            int copies = 0;
 
             if (remove)
             {
-                // With duplicates one of an object's entries goes, and the object stays while another is left (AutoCAD 2021).
-                if (asking?.Duplicates == true)
-                {
-                    foreach (string handle in changed.ToArray())
-                    {
-                        _pickOrder.RemoveAt(_pickOrder.LastIndexOf(handle));
-
-                        if (_pickOrder.Contains(handle))
-                        {
-                            _gathered.Add(handle);
-                            changed.Remove(handle);
-                            copies++;
-                        }
-                    }
-                }
-
                 ForgetGathered(changed);
             }
+
+            List<string> stepped = entries ?? changed;
 
             List<string> replaced = _pickAdd0Replaced;
             _pickAdd0Replaced = null;
@@ -3233,15 +3280,15 @@ namespace OpenCAD2D
             // A pick of duplicates alone is a step of Undo too, one that changes nothing, and so is taking out what is not in
             // the set (AutoCAD 2021, c52).
             if (
-                changed.Count > 0
+                stepped.Count > 0
                 || (replaced != null && replaced.Count > 0)
                 || (remove ? handles.Count > 0 : duplicates > 0)
             )
             {
                 _steps.Add(
                     new KeyValuePair<List<string>, List<string>>(
-                        remove ? new List<string>() : changed,
-                        remove ? changed : (replaced ?? new List<string>())
+                        remove ? new List<string>() : stepped,
+                        remove ? stepped : (replaced ?? new List<string>())
                     )
                 );
             }
@@ -3249,6 +3296,7 @@ namespace OpenCAD2D
             // Multiple says how many points it took only where they found something: two points on nothing are "0 found"
             // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4); with
             // PICKADD 0 the points are said all the same (c52).
+            string filteredText = null;
             string foundText =
                 (
                     selectedPrefix > 0 && (found > 0 || Document.PickAdd == 0)
@@ -3297,9 +3345,9 @@ namespace OpenCAD2D
             }
             else if (remove)
             {
-                if (changed.Count + copies > 0)
+                if (stepped.Count > 0)
                 {
-                    foundText += ", " + (changed.Count + copies).ToString(CultureInfo.InvariantCulture) + " removed";
+                    foundText += ", " + stepped.Count.ToString(CultureInfo.InvariantCulture) + " removed";
                 }
 
                 if (groupCount > 0)
@@ -3327,9 +3375,11 @@ namespace OpenCAD2D
                     foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
                 }
 
+                string tail = string.Empty;
+
                 if (groupCount > 0)
                 {
-                    foundText +=
+                    tail +=
                         ", "
                         + groupCount.ToString(CultureInfo.InvariantCulture)
                         + (groupCount == 1 ? " group" : " groups");
@@ -3339,7 +3389,21 @@ namespace OpenCAD2D
                 {
                     // Duplicates that are kept count too: "11 found (1 duplicate), 12 total".
                     int total = asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count;
-                    foundText += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
+                    tail += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
+                }
+
+                // Where a tool's handler took some out, the groups and the total are said after that, on a line of its own.
+                if (filtered > 0)
+                {
+                    filteredText =
+                        filtered.ToString(CultureInfo.InvariantCulture)
+                        + (filtered == 1 ? " was" : " were")
+                        + " filtered out"
+                        + tail;
+                }
+                else
+                {
+                    foundText += tail;
                 }
             }
 
@@ -3347,6 +3411,11 @@ namespace OpenCAD2D
             {
                 _saidFound = true;
                 Write(foundText);
+            }
+
+            if (filteredText != null)
+            {
+                Write(filteredText);
             }
 
             if (locked > 0)

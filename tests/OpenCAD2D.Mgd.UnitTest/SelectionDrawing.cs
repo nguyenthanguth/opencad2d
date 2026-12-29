@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.EditorInput;
@@ -52,6 +53,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         };
 
         private Action<Editor> _code;
+        private ExceptionDispatchInfo _failed;
 
         protected SelectionDrawing()
         {
@@ -69,10 +71,21 @@ namespace OpenCAD2D.Mgd.UnitTest
                 Session.Feed(line);
             }
 
-            Session.Registry.Add(new CadCommand("Q", c => CadCodeRun.Body(c, () => _code(Document.Editor))));
-            Session.Registry.Add(
-                new CadCommand("QU", c => CadCodeRun.Body(c, () => _code(Document.Editor)), usesSelection: true)
-            );
+            Session.Registry.Add(new CadCommand("Q", c => CadCodeRun.Body(c, Code)));
+            Session.Registry.Add(new CadCommand("QU", c => CadCodeRun.Body(c, Code), usesSelection: true));
+        }
+
+        // The command line catches what a tool throws, so a failed assertion of the code is kept and thrown after it.
+        private void Code()
+        {
+            try
+            {
+                _code(Document.Editor);
+            }
+            catch (Xunit.Sdk.XunitException failed)
+            {
+                _failed = ExceptionDispatchInfo.Capture(failed);
+            }
         }
 
         protected CadCommandSession Session { get; }
@@ -98,6 +111,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             int from = Session.History.Count;
             Session.Feed(command);
             Type(lines);
+            _failed?.Throw();
             string said = string.Join("\n", Session.History.Skip(from));
             Assert.False(Session.IsRunning, said);
             Assert.Equal(0, CadCodeRun.Threads);

@@ -61,6 +61,9 @@ namespace OpenCAD2D
         private bool _abandoned;
         private bool _done;
 
+        // How many handlers of RunAs are running: the command line waits for them, so they ask nothing.
+        private int _handling;
+
         private CadCodeRun(CadCommandContext context)
         {
             Session = context.Session;
@@ -82,6 +85,11 @@ namespace OpenCAD2D
             CadCodeRun was = _current;
             _current = run;
 
+            if (run != null)
+            {
+                run._handling++;
+            }
+
             try
             {
                 handler();
@@ -89,6 +97,11 @@ namespace OpenCAD2D
             finally
             {
                 _current = was;
+
+                if (run != null)
+                {
+                    run._handling--;
+                }
             }
         }
 
@@ -243,6 +256,11 @@ namespace OpenCAD2D
             if (_thread != null && Thread.CurrentThread != _thread)
             {
                 throw new InvalidOperationException("A question is asked on the thread the command runs on.");
+            }
+
+            if (_handling > 0)
+            {
+                throw new InvalidOperationException("A handler called while a question is asked may not ask one.");
             }
 
             // The app is closing: there is no loop to wait in, and a tool that asks again would spin.

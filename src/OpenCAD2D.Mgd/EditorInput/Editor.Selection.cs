@@ -158,7 +158,11 @@ namespace OpenCAD2D.EditorInput
         {
             var options = new PromptSelectionOptions();
             RaisePrompting(options, null, Array.Empty<Point3d>());
-            List<string> handles = Document.OnOwner(() => LispDrawing.PickFirstHandles(Session));
+
+            // A program that started the command without the user's selection (Remote's ignoreSelection) is given none.
+            List<string> handles = Document.OnOwner(() =>
+                Session.KeepsSelection ? new List<string>() : LispDrawing.PickFirstHandles(Session)
+            );
             var taken = new List<SelectedObject>(Taken(handles, null));
             RaiseEnding(taken, SelectionFlags.PickfirstSet);
             PromptSelectionResult result = Result(taken);
@@ -195,6 +199,7 @@ namespace OpenCAD2D.EditorInput
                     .ToList();
                 Session.Document.Selection.Set(handles);
                 Session.PickFirstOrder = handles;
+                Session.KeepsSelection = false;
             });
         }
 
@@ -476,7 +481,7 @@ namespace OpenCAD2D.EditorInput
             }
 
             List<string> implied = Document.OnOwner(() =>
-                LispDrawing.TakeImplied(Session, accepts, locked, options.SingleOnly)
+                Session.KeepsSelection ? null : LispDrawing.TakeImplied(Session, accepts, locked, options.SingleOnly)
             );
 
             if (implied?.Count > 0)
@@ -580,7 +585,9 @@ namespace OpenCAD2D.EditorInput
                         .Distinct()
                         .ToDictionary(h => h, how);
                     var offered = new List<SelectedObject>(Taken(handles, taken));
-                    SelectedObject[] earlier = Taken(before, taken).ToArray();
+
+                    // The set is given in the order it was made, and newest first where objects leave it (AutoCAD 2021).
+                    SelectedObject[] earlier = Taken(remove ? before.Reverse().ToArray() : before, taken).ToArray();
 
                     if (
                         !Call(() =>

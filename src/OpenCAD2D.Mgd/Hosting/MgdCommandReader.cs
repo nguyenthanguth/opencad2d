@@ -73,12 +73,7 @@ namespace OpenCAD2D.Hosting
                             IsTransparent = (attribute.Flags & CommandFlags.Transparent) != 0,
                             Body = context =>
                             {
-                                // Without UsePickSet the objects selected before are let go, as AutoCAD 2021 does.
-                                if ((attribute.Flags & (CommandFlags.UsePickSet | CommandFlags.Transparent)) == 0)
-                                {
-                                    context.Document.Selection.Clear();
-                                }
-
+                                PickSet(context, (attribute.Flags & CommandFlags.UsePickSet) != 0);
                                 return CadCodeRun.Body(context, () => Run(method, objects, context));
                             },
                         }
@@ -136,6 +131,24 @@ namespace OpenCAD2D.Hosting
                     + string.Join(", ", theirs)
                     + "): refer to OpenCAD2D.Mgd.dll instead, change the namespaces from Autodesk.AutoCAD to OpenCAD2D, "
                     + "and build it for .NET 8 (net8.0-windows).";
+
+        // The objects selected before a command, as AutoCAD 2021 leaves them: a command of UsePickSet takes them and uses
+        // them up, unless PICKFIRST is 0; any other lets them go as it starts. One typed inside another command (a transparent
+        // one) leaves them to that command, and one a program started without them (Remote) to the user.
+        private static void PickSet(CadCommandContext context, bool takes)
+        {
+            if (context.Session.IsTransparent || context.Session.KeepsSelection)
+            {
+                return;
+            }
+
+            if (!takes || context.Document.PickFirst == 0)
+            {
+                context.Document.Selection.Clear();
+            }
+
+            context.ClearsSelection = takes;
+        }
 
         // Where the tool throws, what its transactions hold open is aborted before the command's step ends; where the command
         // is ended under the code, the run is told so.

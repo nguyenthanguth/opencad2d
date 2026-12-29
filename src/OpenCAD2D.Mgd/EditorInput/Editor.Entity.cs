@@ -42,8 +42,13 @@ namespace OpenCAD2D.EditorInput
         {
             var asked = new Asked(this, options);
             var ask = new LispAsk { Kind = LispAskKind.Entity };
-            Keyword first = options.Keywords.Shown.FirstOrDefault();
-            string expected = first == null ? "Last" : "Last/" + first.GlobalName;
+
+            // AutoCAD 2021 names the first keyword at a wrong word, and every keyword where the message is not given them.
+            IEnumerable<string> named = options.Keywords.Shown.Select(k => k.GlobalName);
+            string expected = string.Join(
+                "/",
+                named.Take(options.AppendKeywordsToMessage ? 1 : int.MaxValue).Prepend("Last")
+            );
 
             while (true)
             {
@@ -146,14 +151,14 @@ namespace OpenCAD2D.EditorInput
 
             var asked = new Asked(this, options);
             var ask = new LispAsk { Kind = LispAskKind.NestedEntity };
+            Keyword first = options.Keywords.Shown.FirstOrDefault();
 
             while (true)
             {
                 PromptingForNestedEntity?.Invoke(this, new PromptNestedEntityOptionsEventArgs(options));
                 ask.Missed = false;
-                CadInput input = Ask(
-                    asked.Finish(CadPrompt.ForEntity(asked.Text, asked.Words, asked.DefaultWord)).ChoosingBy(ask)
-                );
+                CadPrompt prompt = asked.Finish(CadPrompt.ForEntity(asked.Text, asked.Words, asked.DefaultWord));
+                CadInput input = Ask((first == null ? prompt : prompt.Expecting(first.GlobalName)).ChoosingBy(ask));
 
                 if (input.IsEscape)
                 {

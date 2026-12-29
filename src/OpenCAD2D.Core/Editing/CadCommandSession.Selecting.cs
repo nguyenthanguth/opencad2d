@@ -962,6 +962,53 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Takes out of the pick order one entry of each handle given, the last of its entries, in one pass over the order, which
+        /// with a tool's duplicates holds an object as often as it was taken.
+        /// </summary>
+        /// <returns>The handles that had an entry, in the order given.</returns>
+        private List<string> TakeEntries(List<string> handles)
+        {
+            var wanted = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in handles)
+            {
+                wanted[handle] = wanted.TryGetValue(handle, out int times) ? times + 1 : 1;
+            }
+
+            var taken = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var kept = new List<string>(_pickOrder.Count);
+
+            for (int i = _pickOrder.Count - 1; i >= 0; i--)
+            {
+                string handle = _pickOrder[i];
+
+                if (wanted.TryGetValue(handle, out int times) && times > 0)
+                {
+                    wanted[handle] = times - 1;
+                    taken[handle] = taken.TryGetValue(handle, out int had) ? had + 1 : 1;
+                }
+                else
+                {
+                    kept.Add(handle);
+                }
+            }
+
+            kept.Reverse();
+            _pickOrder.Clear();
+            _pickOrder.AddRange(kept);
+            return handles.FindAll(h =>
+            {
+                if (!taken.TryGetValue(h, out int left) || left == 0)
+                {
+                    return false;
+                }
+
+                taken[h] = left - 1;
+                return true;
+            });
+        }
+
         /// <summary>Undo at "Select objects:": the last change of the selection taken back.</summary>
         private void UndoStep()
         {
@@ -987,16 +1034,28 @@ namespace OpenCAD2D
             KeyValuePair<List<string>, List<string>> step = _steps[_steps.Count - 1];
             _steps.RemoveAt(_steps.Count - 1);
 
+            // With a tool's duplicates the entries the step made are taken back one each, the object unselected even where an
+            // earlier entry of it stays (AutoCAD 2021); what it took out comes back entry by entry.
+            bool copies = Asking?.Duplicates == true;
+            List<string> gone = step.Key;
+
             foreach (string handle in step.Key)
             {
                 _gathered.Remove(handle);
             }
 
-            ForgetGathered(step.Key);
+            if (copies)
+            {
+                TakeEntries(step.Key);
+                var left = new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase);
+                gone = step.Key.FindAll(h => !left.Contains(h));
+            }
+
+            ForgetGathered(gone);
 
             foreach (string handle in step.Value)
             {
-                if (_gathered.Add(handle))
+                if (_gathered.Add(handle) || copies)
                 {
                     _pickOrder.Add(handle);
                 }

@@ -1535,11 +1535,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// The handles <c>ssget "A"</c> finds: every entity of every space, the viewport of each sheet among them, as AutoCAD
         /// 2021's, but those of frozen layers and, in model space through a viewport, those of the layers frozen in that
-        /// viewport, the newest first. In the Block Editor, the objects of its space with the parameters and actions.
+        /// viewport: those of the paper spaces first, then the rest, each the newest first. In the Block Editor, the objects of
+        /// its space with the parameters and actions.
         /// </summary>
         internal static List<string> AllUnfrozen(CadDocument document)
         {
             var all = new List<string>();
+            var paper = new List<string>();
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
             HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
             bool editingBlock = ReferenceEquals(document.BlockEditor?.Space, document.WorkingSpace);
@@ -1556,7 +1558,7 @@ namespace OpenCAD2D.Lisp
                         )
                     )
                     {
-                        all.Add(item.Handle);
+                        (space.IsModel || editingBlock ? all : paper).Add(item.Handle);
                     }
                 }
             }
@@ -1567,13 +1569,25 @@ namespace OpenCAD2D.Lisp
                 all.AddRange(document.BlockEditor.Elements.Select(e => e.Handle));
             }
 
-            return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);
+            return PaperSpaceFirst(paper, all);
         }
 
-        /// <summary>The handles of every entity of every space, the newest first.</summary>
+        /// <summary>
+        /// The order of the set of <c>ssget</c> "X" and "A" (AutoCAD 2021, console): the objects of the paper spaces, the
+        /// newest first whichever layout they are on, then those of model space, the newest first.
+        /// </summary>
+        private static List<string> PaperSpaceFirst(List<string> paper, List<string> others)
+        {
+            List<string> ordered = CadCommandSession.SortHandlesByNumber(paper, newestFirst: true);
+            ordered.AddRange(CadCommandSession.SortHandlesByNumber(others, newestFirst: true));
+            return ordered;
+        }
+
+        /// <summary>The handles of every entity of every space, those of paper space first, each the newest first.</summary>
         private static List<string> Everything(CadDocument document)
         {
             var all = new List<string>();
+            var paper = new List<string>();
             HashSet<string> borders = CadTextBorders.HandlesOf(document.Database);
 
             foreach (CadSpace space in document.Spaces)
@@ -1582,12 +1596,12 @@ namespace OpenCAD2D.Lisp
                 {
                     if (!borders.Contains(item.Handle))
                     {
-                        all.Add(item.Handle);
+                        (space.IsModel ? all : paper).Add(item.Handle);
                     }
                 }
             }
 
-            return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);
+            return PaperSpaceFirst(paper, all);
         }
 
         /// <summary>The object made last of those the current space can select (skipping off/frozen/VP-frozen layers and paper viewport 1, keeping hidden objects); null for none.</summary>

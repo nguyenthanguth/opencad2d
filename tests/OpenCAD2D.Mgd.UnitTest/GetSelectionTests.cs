@@ -215,18 +215,21 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
-        public void AHandlerThatThrows_EndsTheSelection_WhichStaysPrevious()
+        public void AHandlerThatThrows_EndsTheSelection_AndLeavesThePreviousSet()
         {
             var options = new PromptSelectionOptions();
             options.SetKeywords("[Alpha]", "Alpha");
             options.KeywordInput += (s, e) => throw new InvalidOperationException("thrown by the handler");
 
+            Run(ed => ed.GetSelection(), "35,0", "");
             Run(
                 ed =>
                 {
                     Exception thrown = Assert.Throws<InvalidOperationException>(() => ed.GetSelection(options));
                     Assert.Equal("thrown by the handler", thrown.Message);
-                    Assert.Equal("1", Names(ed.SelectPrevious()));
+
+                    // AutoCAD 2021: the set of the selection before, not what was gathered when the handler threw.
+                    Assert.Equal("3", Names(ed.SelectPrevious()));
                 },
                 "5,0",
                 "Alpha"
