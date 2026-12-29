@@ -104,6 +104,9 @@ namespace OpenCAD2D
             private (int, int, int, int) _units;
             private IDisposable _together;
 
+            // The constraints as they were before the first change of an object they tie (CadConstraints.ReadBefore).
+            private CadConstraints.Stood _stood;
+
             internal CadOpenEdit(CadDocument document, string name)
             {
                 _document = document;
@@ -213,6 +216,7 @@ namespace OpenCAD2D
 
                 var record = new CadEditRecord(kind, entity.Handle) { Space = space.Name };
                 Capture(record);
+                CadConstraints.ReadBefore(_document, new[] { record }, ref _stood);
                 _planned.Add(record);
             }
 
@@ -487,7 +491,7 @@ namespace OpenCAD2D
                         records = _document.Settle(
                             _planned,
                             _scope,
-                            new EditBefore(null, _inserts, _closedPolylines, _units, null),
+                            new EditBefore(null, _inserts, _closedPolylines, _units, null) { Stood = _stood },
                             notices,
                             out clearSelection
                         );
@@ -587,6 +591,7 @@ namespace OpenCAD2D
                 _scope = null;
                 _inserts = null;
                 _closedPolylines = null;
+                _stood = null;
                 _space = null;
 
                 foreach (CadOpenLevel level in _levels)

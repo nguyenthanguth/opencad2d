@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -112,7 +113,8 @@ namespace OpenCAD2D
             CadDocument document,
             CadSpace space,
             bool kept = false,
-            IReadOnlyDictionary<string, DxfEntity> own = null
+            IReadOnlyDictionary<string, DxfEntity> own = null,
+            IReadOnlyDictionary<string, List<DxfTypedValue>> groups = null
         )
         {
             var work = new Work
@@ -122,7 +124,7 @@ namespace OpenCAD2D
                 Kept = kept,
                 Own = own,
             };
-            work.Set = CadConstraintStore.Read(document.Database, space.Block, work.Entity, kept);
+            work.Set = CadConstraintStore.Read(document.Database, space.Block, work.Entity, kept, groups);
 
             foreach (string handle in work.Set.Handles())
             {
@@ -520,6 +522,7 @@ namespace OpenCAD2D
         /// <summary>Writes the set into the drawing, with the shapes the work holds.</summary>
         internal static void Write(Work work)
         {
+            NoteWritten(work.Document, work.Space.Block);
             CadConstraintStore.Write(
                 work.Document.Database,
                 work.Space.Block,
@@ -995,6 +998,7 @@ namespace OpenCAD2D
                     }
                 }
 
+                NoteWritten(work.Document, work.Space.Block);
                 CadConstraintStore.Write(
                     work.Document.Database,
                     work.Space.Block,
@@ -1105,6 +1109,157 @@ namespace OpenCAD2D
 
         #region Edits
 
+        /// <summary>The records of each space's constraint groups as <see cref="ReadBefore"/> found them.</summary>
+        internal sealed class Stood
+        {
+            internal Dictionary<string, (Dictionary<string, List<DxfTypedValue>> Groups, int Written)> Spaces { get; } =
+                new Dictionary<string, (Dictionary<string, List<DxfTypedValue>>, int)>(StringComparer.Ordinal);
+        }
+
+        // How often the presenter has written the constraints of each space: only looked up by name.
+        private static readonly ConditionalWeakTable<CadDocument, Dictionary<string, int>> Writes =
+            new ConditionalWeakTable<CadDocument, Dictionary<string, int>>();
+
+        // Told before the presenter writes the constraints of a space: what stood there before the edit is then not put back.
+        private static void NoteWritten(CadDocument document, DxfBlockTableRecord block)
+        {
+            Dictionary<string, int> written = Writes.GetOrCreateValue(document);
+            written.TryGetValue(block.Name, out int times);
+            written[block.Name] = times + 1;
+        }
+
+        private static int TimesWritten(CadDocument document, CadSpace space) =>
+            Writes.TryGetValue(document, out Dictionary<string, int> written)
+            && written.TryGetValue(space.Block.Name, out int times)
+                ? times
+                : 0;
+
+        /// <summary>
+        /// Keeps, before an edit writes, the constraint groups of each space whose network ties the object of a record, for
+        /// <see cref="Follow"/>: TransformBy of the library takes a constrained object's nodes along, and what the solve goes
+        /// by is where they stood: what the edit moved, and where GCFIX holds. AutoCAD 2021 keeps the point a fix holds: a
+        /// line from (0, 0) to (10, 0) held at its start and moved by (7, 12) runs from (0, 0) to (17, 12). A record with no
+        /// object keeps those of every space; a space kept already is left as it is.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="records">The changes the edit plans, their objects not yet changed.</param>
+        /// <param name="before">What was kept so far; null where nothing is tied.</param>
+        internal static void ReadBefore(CadDocument document, IReadOnlyList<CadEditRecord> records, ref Stood before)
+        {
+            if (!HoldsAny(document.Database))
+            {
+                return;
+            }
+
+            var unread = new List<(CadSpace Space, string Network)>();
+
+            foreach (CadSpace space in document.AllSpaces)
+            {
+                if (
+                    CadConstraintStore.NetworkOf(space.Block) is DxfItem held
+                    && before?.Spaces.ContainsKey(space.Name) != true
+                )
+                {
+                    unread.Add((space, held.Handle));
+                }
+            }
+
+            var tied = new SortedSet<string>(StringComparer.Ordinal);
+
+            for (int i = 0; i < records.Count && unread.Count > 0; i++)
+            {
+                string handle = records[i].Handle;
+                tied.Clear();
+
+                if (handle != null)
+                {
+                    CollectNetworks(document, document.Database.File, handle, tied);
+
+                    if (tied.Count == 0)
+                    {
+                        continue;
+                    }
+                }
+
+                for (int k = unread.Count - 1; k >= 0; k--)
+                {
+                    if (handle == null || tied.Contains(unread[k].Network))
+                    {
+                        before = before ?? new Stood();
+                        CadSpace space = unread[k].Space;
+                        before.Spaces.Add(space.Name, (GroupsOf(document, space), TimesWritten(document, space)));
+                        unread.RemoveAt(k);
+                    }
+                }
+            }
+        }
+
+        // The records to read a space's constraints by after an edit: those kept before it, where the library has written the
+        // groups since, moving their nodes with the objects, and the presenter has not (as it does after a cut); else null, the
+        // drawing's own. The records are compared, not the sets: a polyline reversed has its nodes where they were.
+        private static Dictionary<string, List<DxfTypedValue>> AsStood(
+            CadDocument document,
+            CadSpace space,
+            Stood before
+        )
+        {
+            if (
+                before == null
+                || !before.Spaces.TryGetValue(
+                    space.Name,
+                    out (Dictionary<string, List<DxfTypedValue>> Groups, int Written) was
+                )
+                || was.Written != TimesWritten(document, space)
+            )
+            {
+                return null;
+            }
+
+            Dictionary<string, List<DxfTypedValue>> now = GroupsOf(document, space);
+            return was.Groups.All(g => now.TryGetValue(g.Key, out List<DxfTypedValue> held) && Same(g.Value, held))
+                ? null
+                : was.Groups;
+        }
+
+        // The records of the constraint groups of a space, by their handles.
+        private static Dictionary<string, List<DxfTypedValue>> GroupsOf(CadDocument document, CadSpace space)
+        {
+            var groups = new Dictionary<string, List<DxfTypedValue>>(StringComparer.OrdinalIgnoreCase);
+            DxfItem network = CadConstraintStore.NetworkOf(space.Block);
+
+            foreach (string handle in network == null ? Enumerable.Empty<string>() : CadCenterMarks.ActionsOf(network))
+            {
+                if (
+                    document.Database.File.ObjectItem(handle) is DxfItem action
+                    && !action.IsRemoved
+                    && action.Type == "ACDBASSOC2DCONSTRAINTGROUP"
+                )
+                {
+                    groups[handle] = new List<DxfTypedValue>(action.Groups);
+                }
+            }
+
+            return groups;
+        }
+
+        private static bool Same(List<DxfTypedValue> one, List<DxfTypedValue> other)
+        {
+            if (one.Count != other.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < one.Count; i++)
+            {
+                if (one[i].TypeCode != other[i].TypeCode || !Equals(one[i].Value, other[i].Value))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Follows an edit, as the other associations do (<see cref="CadDocument.ApplyEdit"/> calls it after the edit is made):
         /// each space whose constraints tie an object the edit changed is solved again with what the edit placed held, the
@@ -1117,7 +1272,8 @@ namespace OpenCAD2D
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
             List<string> notices,
-            ref int removed
+            ref int removed,
+            Stood before = null
         )
         {
             var followed = new List<CadEditRecord>();
@@ -1240,7 +1396,8 @@ namespace OpenCAD2D
                         reshaped,
                         cut,
                         scaled,
-                        mirrored
+                        mirrored,
+                        before
                     );
                 }
             }
@@ -1331,10 +1488,11 @@ namespace OpenCAD2D
             ISet<string> reshaped = null,
             ISet<string> cut = null,
             ISet<string> scaled = null,
-            ISet<string> mirrored = null
+            ISet<string> mirrored = null,
+            Stood before = null
         )
         {
-            Work work = Open(document, space, true, own);
+            Work work = Open(document, space, true, own, AsStood(document, space, before));
 
             // The last parameter of a block gone with what it measured, the network is this writer's to write again.
             if (work.Set.BlockParameters && DropMeasured(work, erased, notices))

@@ -85,7 +85,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    MoveControlVertex(spline, index, moved, Tolerance.Default);
+                    spline.SetControlPointAt(index, moved);
                 }
 
                 return true;
@@ -109,139 +109,6 @@ namespace OpenCAD2D
             spline.HasFitData
                 ? spline.Closed || spline.IsPeriodic
                 : spline.IsPeriodic && grips.Count != spline.NumControlPoints;
-
-        /// <summary>
-        /// Moves some control points of a spline by one step, each in turn from where it was, the lowest first, as AutoCAD
-        /// 2021's MoveGripPointsAt and STRETCH move a spline whose grips are its control points.
-        /// </summary>
-        internal static void MoveControlVertices(DxfSpline spline, IEnumerable<int> indices, GeoVector3 step)
-        {
-            IReadOnlyList<GeoPoint3> was = spline.ControlPoints;
-            bool met = EndsMeet(spline, Tolerance.Default);
-
-            foreach (int index in indices.OrderBy(i => i))
-            {
-                MoveTied(spline, index, was[index] + step, Tolerance.Default);
-            }
-
-            OpenWhereEndsPart(spline, met, Tolerance.Default);
-        }
-
-        /// <summary>
-        /// Moves a control point, a spline whose ends meet smoothly staying so, as AutoCAD 2021 moves one by its grip, by
-        /// SPLINEDIT and by SetControlPointAt. SPLINE's closed cubic of control vertices has 8 control points, the first and
-        /// the last at the seam, half way between the second and the seventh: the second moved to (33, 33) takes the seam to
-        /// the middle again, and the seam moved takes the second and the seventh along by the same step. A spline whose ends
-        /// meet at a corner, or do not meet, has only the point given moved; one of the two ends moved alone opens it.
-        /// </summary>
-        internal static void MoveControlVertex(DxfSpline spline, int index, GeoPoint3 target, Tolerance tolerance)
-        {
-            bool met = EndsMeet(spline, tolerance);
-            MoveTied(spline, index, target, tolerance);
-            OpenWhereEndsPart(spline, met, tolerance);
-        }
-
-        private static bool EndsMeet(DxfSpline spline, Tolerance tolerance) =>
-            spline.NumControlPoints > 1
-            && spline.GetControlPointAt(0).IsEqualTo(spline.GetControlPointAt(spline.NumControlPoints - 1), tolerance);
-
-        // AutoCAD 2021 calls a spline closed where its ends meet: one end of a corner at the seam moved by its grip left it
-        // open (Closed False), both moved left it closed. The library reads the flag, which is taken off here.
-        private static void OpenWhereEndsPart(DxfSpline spline, bool met, Tolerance tolerance)
-        {
-            if (!met || !spline.Closed || EndsMeet(spline, tolerance))
-            {
-                return;
-            }
-
-            List<double> weights = null;
-
-            if (spline.IsRational)
-            {
-                weights = Enumerable.Range(0, spline.NumControlPoints).Select(spline.WeightAt).ToList();
-            }
-
-            spline.SetNurbsData(
-                spline.Degree,
-                weights != null,
-                false,
-                false,
-                new List<GeoPoint3>(spline.ControlPoints),
-                new List<double>(spline.Knots),
-                weights
-            );
-        }
-
-        private static void MoveTied(DxfSpline spline, int index, GeoPoint3 target, Tolerance tolerance)
-        {
-            int n = spline.NumControlPoints;
-
-            if ((index > 1 && index < n - 2) || !HasSmoothSeam(spline, tolerance, out double share))
-            {
-                spline.SetControlPointAt(index, target);
-                return;
-            }
-
-            if (index == 0 || index == n - 1)
-            {
-                GeoVector3 step = target - spline.GetControlPointAt(index);
-                spline.SetControlPointAt(1, spline.GetControlPointAt(1) + step);
-                spline.SetControlPointAt(n - 2, spline.GetControlPointAt(n - 2) + step);
-            }
-            else
-            {
-                spline.SetControlPointAt(index, target);
-                GeoPoint3 before = spline.GetControlPointAt(n - 2);
-                target = before + (spline.GetControlPointAt(1) - before) * share;
-            }
-
-            spline.SetControlPointAt(0, target);
-            spline.SetControlPointAt(n - 1, target);
-        }
-
-        // Whether the first control point is the last and the curve passes it without a corner or a change of speed; and where
-        // the seam stands on the way from the last point but one to the second.
-        private static bool HasSmoothSeam(DxfSpline spline, Tolerance tolerance, out double share)
-        {
-            share = 0.0;
-            int n = spline.NumControlPoints;
-            int degree = spline.Degree;
-
-            if (spline.HasFitData || degree < 2 || n < 4)
-            {
-                return false;
-            }
-
-            GeoPoint3 seam = spline.GetControlPointAt(0);
-
-            if (!seam.IsEqualTo(spline.GetControlPointAt(n - 1), tolerance))
-            {
-                return false;
-            }
-
-            IReadOnlyList<double> knots = spline.Knots;
-            bool rational = spline.IsRational;
-            double first = knots[degree + 1] - knots[degree];
-            double last = knots[n] - knots[n - 1];
-
-            if (!(first > 0.0) || !(last > 0.0))
-            {
-                return false;
-            }
-
-            double leaving = (rational ? spline.WeightAt(1) / spline.WeightAt(0) : 1.0) / first;
-            double arriving = (rational ? spline.WeightAt(n - 2) / spline.WeightAt(n - 1) : 1.0) / last;
-            GeoVector3 out1 = (spline.GetControlPointAt(1) - seam) * leaving;
-            GeoVector3 in1 = (seam - spline.GetControlPointAt(n - 2)) * arriving;
-
-            if (!(out1.Subtract(in1).Length <= 1E-9 * (out1.Length + in1.Length)))
-            {
-                return false;
-            }
-
-            share = arriving / (arriving + leaving);
-            return true;
-        }
 
         /// <summary>
         /// Puts a point into a spline at a point of the plan, as <see cref="AddVertex"/> says; also what its prompt previews on
