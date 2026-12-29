@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
     /// magnifier for a small one, in a frame of its own where the panel gives one, else in a corner that holds no lit part. The
     /// magnifier's zoom is the largest of 2, 3, 4 and 8 at which what it shows is wholly inside it with a margin: the distance
     /// measured, its callout and the lit things at it, as the text "32" whose height DIMTXT sets; a lit line too long to fit even
-    /// at 2 is left to run out of it.
+    /// at 2 is left to run out of it, and words too long for that, "32 [1,260]" with alternate units, are magnified twice.
     /// A drag of the left or the wheel button moves the sample under the pointer, the wheel zooms about the pointer, a double
     /// click shows the whole sample (Fit), and with the keyboard focus the arrows move it, + and - zoom and Home shows it whole;
     /// some of the sample always stays in the frame. The part under the pointer lights with a tooltip and a click on it goes to
@@ -476,8 +476,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The largest of the magnifications at which the distance, its callout and the lit things at it are wholly inside a
         /// magnifier of a size with a margin, and the point it looks at, so that they stand in its middle. A lit thing that does not
-        /// fit even at 2, a long dimension line, is not held. None of what is held lies under the badge: the picture is moved
-        /// within its frame, or magnified less.
+        /// fit even at 2, a long dimension line, is not held, but words or a head that is wider than that is, so that they are
+        /// magnified the least. None of what is held lies under the badge: the picture is moved within its frame, or magnified
+        /// less.
         /// </summary>
         private static Framing FramingFor(Size size, IReadOnlyList<Rect> near, Point a, Point b)
         {
@@ -516,7 +517,16 @@ namespace OpenCAD2D.Wpf
                 Rect more = Rect.Union(shown, box);
                 Vector side = SideOf(more);
 
-                if (Fits(At(more, side, Magnifications[Magnifications.Length - 1])))
+                // Words or a head that cannot stand whole even at the least are held all the same, so that the least is taken
+                // and most of them is seen; a line, whose box is thin, is let run out.
+                if (
+                    Fits(At(more, side, Magnifications[Magnifications.Length - 1]))
+                    || (
+                        Math.Min(box.Width, box.Height) > 2.0 * TouchReach
+                        && box.Width <= size.Width
+                        && box.Height <= size.Height
+                    )
+                )
                 {
                     shown = more;
                     off = side;
@@ -561,7 +571,19 @@ namespace OpenCAD2D.Wpf
 
             double least = Magnifications[Magnifications.Length - 1];
             Rect most = At(shown, off, least);
-            return Looking(most, least, (size.Width - most.Width) / 2.0, (size.Height - most.Height) / 2.0);
+            Framing middled = Looking(most, least, (size.Width - most.Width) / 2.0, (size.Height - most.Height) / 2.0);
+
+            // Where they do not all stand inside, the distance and its callout do.
+            Vector stood = off * ((StylePreviewOverlay.CalloutOffset + StylePreviewOverlay.TickLength / 2.0) / least);
+            var distance = new Rect(a, b);
+            distance.Union(new Rect(a + stood, b + stood));
+            double reachX = (size.Width / 2.0 - InsetMargin) / least;
+            double reachY = (size.Height / 2.0 - InsetMargin) / least;
+            middled.Centre = new Point(
+                Math.Max(distance.Right - reachX, Math.Min(distance.Left + reachX, middled.Centre.X)),
+                Math.Max(distance.Bottom - reachY, Math.Min(distance.Top + reachY, middled.Centre.Y))
+            );
+            return middled;
 
             // The point of the frame that stands in the middle of the magnifier with the content's top left at (left, top).
             Framing Looking(Rect all, double zoom, double left, double top) =>

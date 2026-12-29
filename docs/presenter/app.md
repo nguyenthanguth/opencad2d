@@ -1417,7 +1417,7 @@ and `ANGBASE` 100 reads 100, as AutoCAD 2021, where one typed at SETVAR is kept 
 Six variables, read only, tell a routine of the drawing and the computer. `DBMOD` is 0 while nothing is to be saved, 4 when
 only variables of the drawing have changed (`LTSCALE`, the UCS), 3 where a layer's colour was changed or it was turned on
 or off, 1 where layers were added or changed otherwise (those put together: a new layer made current reads 5), 5 once
-objects, other tables, named views or layer states have been, and U does not take it back, as AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. A layer told to be as it is already (ON of a layer that is on, THAW, Unlock, its own colour, linetype or lineweight, LOck or Freeze said again) leaves it 0 and the drawing unmodified, as AutoCAD 2021; Plot of a plotted layer reads 1. `DWGTITLED` is 0 for a new
+objects, other tables, named views or layer states have been, and U does not take it back, as AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. A layer told to be as it is already (ON of a layer that is on, THAW, Unlock, its own colour, linetype or lineweight, LOck or Freeze said again) leaves it 0 and the drawing unmodified, as AutoCAD 2021, a layer of an external reference with no mark of an override; Plot of a plotted layer reads 1. `DWGTITLED` is 0 for a new
 drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the last save since the drawing was opened, with
 its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
 folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.

@@ -6,7 +6,8 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **NEW.** VPORTS in a layout shows the Viewports dialog, as AutoCAD 2021's: one page with Current name, the eleven standard
 viewports, Viewport Spacing and Change view to, then `Specify first corner or [Fit] <Fit>:`. It asked the prompts of MVIEW,
-which -VPORTS and a run with no window still do.
+which -VPORTS still does, and VPORTS with no window or run by a script, AutoLISP or a program. A named view picked keeps its
+target and twist in its viewport.
 
 **NEW.** The previews of the table style dialogs are moved and zoomed as those of the dimension style: drag, wheel, double
 click, arrows, + and - and Home.
@@ -18,12 +19,15 @@ click, arrows, + and - and Home.
 until the cursor moves or the next character comes, as AutoCAD 2021's.
 
 **FIXED.** The magnifier of the dimension and multileader style previews cut what it showed, as the "32" of the text height at
-4 times: it now takes the largest of 2, 3, 4 and 8 at which that is wholly inside it.
+4 times: it now takes the largest of 2, 3, 4 and 8 at which that is wholly inside it, and 2 for words too long for that, as
+"32 [1,260]" with alternate units.
 
 **FIXED.** A plugin's menu on a file tab was told no selected path while the Drawings list was closed: it is told the tab's own.
 
 **FIXED.** A layer command that changes nothing, as ON of a layer that is on, no longer marks the drawing as modified (DBMOD
-already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD.
+already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD. A layer of an external reference told to
+be as it is keeps no mark of an override, as AutoCAD 2021 keeps none.
+
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

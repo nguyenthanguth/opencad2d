@@ -43,7 +43,8 @@ namespace OpenCAD2D
         /// <summary>
         /// VPORTS: the Viewports dialog over the tiled viewports of model space, its changes one undo step; in a layout the
         /// dialog's one page, then "Specify first corner or [Fit] &lt;Fit&gt;:" and the viewports picked made there, one undo
-        /// step, as AutoCAD 2021's. With no window it asks the prompts of -VPORTS, as the console does, in a layout MVIEW's.
+        /// step, as AutoCAD 2021's. With no window it asks the prompts of -VPORTS, as the console does, in a layout MVIEW's,
+        /// which a script, AutoLISP and a program get in a layout with a window too.
         /// </summary>
         private static IEnumerable<CadPrompt> Vports(CadCommandContext c)
         {
@@ -82,7 +83,8 @@ namespace OpenCAD2D
         {
             var picked = new CadLayoutViewports(c.Document.TiledViewports);
 
-            if (!c.Session.Request("VPORTS", c.Document, picked))
+            // A script or a program (a command nested in a tool's is one) answers prompts, and no dialog waits for it.
+            if (!c.Session.AtTheScreen || c.Session.IsNested || !c.Session.Request("VPORTS", c.Document, picked))
             {
                 foreach (CadPrompt prompt in MViewOnPaper(c))
                 {
@@ -115,14 +117,26 @@ namespace OpenCAD2D
             for (int i = 1; i <= picked.Pieces.Count; i++)
             {
                 int at = i % picked.Pieces.Count;
-                specs.Add(SpecOf(c, area.Value, picked.Pieces[at], picked.Spacing, picked.Views[at]));
+                MViewSpec spec = SpecOf(c, area.Value, picked.Pieces[at], picked.Spacing, picked.Views[at]);
+
+                if (
+                    picked.Spacing > 0.0
+                    && Math.Min(spec.Frame.Width, spec.Frame.Height) <= c.Session.Tolerance.EqualPoint
+                )
+                {
+                    c.Write("*Invalid* The spacing leaves no room for the viewports.");
+                    yield break;
+                }
+
+                specs.Add(spec);
             }
 
             CreateMViewViewports(c, specs);
         }
 
         // A viewport of a share of an area, the spacing between it and its neighbours, the area's edges kept: viewports of equal
-        // shares are equally wide. A named view is shown whole; any other name shows the model's extents, as a new viewport does.
+        // shares are equally wide. A named view is shown whole, with its target and twist; any other name shows the model's
+        // extents, as a new viewport does.
         private static MViewSpec SpecOf(
             CadCommandContext c,
             DisplayBox area,
@@ -150,7 +164,7 @@ namespace OpenCAD2D
                 )
                 {
                     double tall = Math.Max(view.Height, view.Width * frame.Height / frame.Width);
-                    return new MViewSpec(frame, view.CenterPoint, tall);
+                    return new MViewSpec(frame, view.CenterPoint, tall, view);
                 }
             }
 
