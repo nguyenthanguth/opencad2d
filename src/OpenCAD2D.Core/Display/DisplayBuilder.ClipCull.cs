@@ -829,7 +829,7 @@ namespace OpenCAD2D
         {
             GeoPoint3 p = point.Position;
 
-            if (_pdmode == 0)
+            if (_pdmode == 0 || IsDefpoints(point.Layer))
             {
                 box = new DisplayBox(p.X, p.Y, p.X, p.Y);
                 return IsFiniteBox(box) ? BoundsFinite : BoundsUnbounded;

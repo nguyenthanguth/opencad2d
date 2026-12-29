@@ -518,6 +518,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                c.Session.IsVariableGiven = string.Equals(name, old, StringComparison.OrdinalIgnoreCase);
                 SetCurrentLinetype(c, name);
                 yield break;
             }
@@ -547,6 +548,8 @@ namespace OpenCAD2D
                 {
                     continue;
                 }
+
+                c.Session.IsVariableGiven = scale == old;
 
                 if (scale != old)
                 {

@@ -80,7 +80,7 @@ namespace OpenCAD2D.DatabaseServices
             var ids = new ObjectIdCollection();
 
             foreach (
-                KeyValuePair<ulong, Entry> entry in _entries
+                KeyValuePair<ulong, Met> entry in _entries
                     .Where(e =>
                         !e.Value.Gone
                         && e.Value.Object is DxfBlockReference { IsErased: true } reference

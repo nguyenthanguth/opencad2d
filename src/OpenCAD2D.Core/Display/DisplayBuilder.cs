@@ -4490,7 +4490,8 @@ namespace OpenCAD2D
                     }
 
                     return;
-                case DxfDBPoint point when _pdmode != 0:
+                // A point on Defpoints is the dot of PDMODE 0 whatever PDMODE is, as a dimension's definition points are.
+                case DxfDBPoint point when _pdmode != 0 && !IsDefpoints(point.Layer):
                     AddPoint(
                         point,
                         frame.Matrix,

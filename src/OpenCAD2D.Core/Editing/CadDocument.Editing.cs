@@ -305,6 +305,62 @@ namespace OpenCAD2D
             || OpenEdit?.Wrote == true
             || (_ucs != null && _ucs.IsModified);
 
+        /// <summary>
+        /// Gets DBMOD as AutoCAD 2021 reads it: 0 while nothing is to be saved, 4 where only variables of the drawing have
+        /// changed (LTSCALE), 5 where objects or tables have too, or a change was undone. AutoCAD's bits of the window and the
+        /// view (8, 16) are not kept.
+        /// </summary>
+        internal int Dbmod =>
+            !IsModified ? 0
+            : HasOnlySettings() ? 4
+            : 5;
+
+        /// <summary>The path of the last save of this drawing since it was opened, as SAVENAME reads it; null before one.</summary>
+        internal string SavedName { get; private set; }
+
+        /// <summary>The copy autosave last wrote of this drawing, as SAVEFILE reads it; null where none is written.</summary>
+        internal string AutosaveFile { get; set; }
+
+        // Every step made since the save tells, the ones undone too: AutoCAD keeps its bits through U.
+        private bool HasOnlySettings()
+        {
+            if (OpenEdit?.Wrote == true || _savedPosition < 0 || _savedPosition > _steps.Count)
+            {
+                return false;
+            }
+
+            bool told = false;
+
+            for (int i = Math.Min(_position, _savedPosition); i < _steps.Count; i++)
+            {
+                if (!AreSettings(_steps[i].Records, ref told))
+                {
+                    return false;
+                }
+            }
+
+            // Modified with no record to tell what of it: the UCS is a variable, anything else is taken for an object's.
+            return AreSettings(_groupRecords, ref told) && (told || !_modifiedSinceSave);
+        }
+
+        private static bool AreSettings(IReadOnlyList<CadEditRecord> records, ref bool told)
+        {
+            for (int i = 0; i < (records?.Count ?? 0); i++)
+            {
+                told = true;
+
+                if (
+                    records[i].Kind != CadEditRecordKind.SettingChanged
+                    && !(records[i].InMemory && !records[i].MarksModified)
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
         private bool HasModifiedSteps()
         {
@@ -2078,6 +2134,7 @@ namespace OpenCAD2D
                     // path of an external reference is looked for from.
                     Database.Filename = full;
                     _hasPath = true;
+                    SavedName = full;
                     _fromR12 = false;
                     _savedPosition = _position;
                     _modifiedSinceSave = false;
@@ -4348,6 +4405,16 @@ namespace OpenCAD2D
             // Before anything is told of the edit: a handler that asks for a preview sees it.
             ForgetPreviewDisplay();
             List<string> changedLayers = !whole && layers ? _builder.LayersChangedSince(older) : new List<string>();
+
+            // What was drawn on a layer renamed is drawn again by its old name too: the builder knows no layer the drawing got
+            // with no record of an edit, as Defpoints under its first dimension.
+            if (!whole && layers)
+            {
+                changedLayers.AddRange(
+                    records.Where(r => r.Property == "Rename layer").Select(r => (string)r.OldValue)
+                );
+            }
+
             bool modelChanged = touched.Contains(ModelSpace);
 
             foreach (CadSpace space in touched)

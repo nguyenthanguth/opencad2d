@@ -89,8 +89,6 @@ namespace OpenCAD2D.Lisp
             Refuse("VL-VBALOAD", "VBA");
             Refuse("VL-VBARUN", "VBA");
             Refuse("VL-ARX-IMPORT", "ObjectARX");
-            Refuse("VL-ACAD-DEFUN", "ObjectARX");
-            Refuse("VL-ACAD-UNDEFUN", "ObjectARX");
         }
 
         /// <summary>

@@ -376,7 +376,8 @@ namespace OpenCAD2D.DatabaseServices
                 );
             }
 
-            if (mine.IsErased || theirs.IsErased)
+            // One U or an abort took away is kept as a copy in no drawing: there is nothing to exchange.
+            if (mine.IsErased || theirs.IsErased || Home.IsGone(Number) || Home.IsGone(otherId.Number))
             {
                 throw new Exception(ErrorStatus.WasErased, "An erased entity does not exchange its id yet.");
             }

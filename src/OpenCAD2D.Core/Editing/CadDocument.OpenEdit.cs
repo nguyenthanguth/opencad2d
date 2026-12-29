@@ -259,6 +259,34 @@ namespace OpenCAD2D
                 _planned.Add(record);
             }
 
+            // The record TableWritten added last.
+            private CadEditRecord[] _written;
+
+            /// <summary>
+            /// Notes that an object of the tables or the dictionaries is about to be written. The record names nothing, so one
+            /// right after another of its kind would say no more: 5000 layers locked one by one in a transaction are one
+            /// record, where they were 5000.
+            /// </summary>
+            internal void TableWritten()
+            {
+                Start();
+
+                if (
+                    _written != null
+                    && _planned.Count > 0
+                    && ReferenceEquals(_planned[_planned.Count - 1], _written[0])
+                )
+                {
+                    // A layer set kept while the group is open is taken at the first of them.
+                    _document.BeginLayerCapture(_written);
+                    return;
+                }
+
+                _written = new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null) };
+                _document.BeginLayerCapture(_written);
+                _planned.Add(_written[0]);
+            }
+
             private void BlockChanging(string block)
             {
                 if (_noted.Add("block " + block))

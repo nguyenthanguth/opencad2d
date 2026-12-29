@@ -145,6 +145,19 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SSMPOLLTIME", "30", 30, true };
             yield return new object[] { "SSMSHEETSTATUS", "0", 0, true };
             yield return new object[] { "LISPINIT", "0", 0, true };
+            // C63: the drafting aids of a session with no window, and USERS1 to USERS5 (AutoCAD 2021: U takes USERS back).
+            yield return new object[] { "APERTURE", "20", 20, true };
+            yield return new object[] { "AUTOSNAP", "39", 39, true };
+            yield return new object[] { "CURSORSIZE", "50", 50, true };
+            yield return new object[] { "DYNMODE", "1", 1, true };
+            yield return new object[] { "PICKBOX", "8", 8, true };
+            yield return new object[] { "POLARMODE", "1", 1, true };
+            yield return new object[] { "POLARANG", "45", 0.7853981633974483, true };
+            yield return new object[] { "USERS1", "a", "a", true };
+            yield return new object[] { "USERS2", "a", "a", true };
+            yield return new object[] { "USERS3", "a", "a", true };
+            yield return new object[] { "USERS4", "a", "a", true };
+            yield return new object[] { "USERS5", "a", "a", true };
             yield return new object[] { "ACADLSPASDOC", "1", 1, true };
             yield return new object[] { "PDFOSNAP", "0", 0, true };
             yield return new object[] { "PDFIMPORTMODE", "2", 2, true };

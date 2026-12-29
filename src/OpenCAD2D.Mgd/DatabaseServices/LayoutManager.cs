@@ -73,7 +73,23 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.DuplicateKey);
             }
 
-            Write(() => CadCommands.AddLayout(Drawing, newName));
+            // AutoCAD 2021 gives a new layout a viewport of model space when it is first shown; here it has it at once, as
+            // the app's LAYOUT New makes it.
+            CadDocument document = _database.Scratch;
+            bool viewport = !(
+                HostApplicationServices.SessionFor(document) is CadCommandSession session
+                && session.Remembered.TryGetValue(CadCommands.LayoutCreateViewportKey, out double wanted)
+                && wanted == 0.0
+            );
+            Write(() =>
+            {
+                DxfLayout made = CadCommands.AddLayout(Drawing, newName);
+
+                if (viewport)
+                {
+                    CadCommands.AddModelViewport(document, made);
+                }
+            });
             return GetLayoutId(newName);
         }
 

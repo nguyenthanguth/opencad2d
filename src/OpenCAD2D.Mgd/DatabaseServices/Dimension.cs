@@ -581,13 +581,6 @@ namespace OpenCAD2D.DatabaseServices
                     ? new HashSet<string>()
                     : drawing.SharedPicture(dimension, out shares);
 
-                // A picture drawn for the first time is shown with the dimension appended; redrawing the users of a block is
-                // a walk of the drawing each time.
-                if (!_undrawn)
-                {
-                    drawing.Redrawing(dimension.DimBlock);
-                }
-
                 Refusals.Run(() =>
                 {
                     if (_undrawn)

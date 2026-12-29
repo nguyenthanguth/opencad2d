@@ -23,6 +23,7 @@ namespace OpenCAD2D.Plugins
     {
         private readonly List<Registration> _registrations = new List<Registration>();
         private readonly List<ICadPluginApplication> _applications = new List<ICadPluginApplication>();
+        private readonly List<CadLispExport> _functions = new List<CadLispExport>();
         private readonly List<ICadPluginApplication> _initialized = new List<ICadPluginApplication>();
         private List<string> _problems = new List<string>();
         private bool _terminated;
@@ -196,7 +197,7 @@ namespace OpenCAD2D.Plugins
             );
             plugin.Read(sorted);
 
-            if (plugin.Commands.Count == 0 && plugin._applications.Count == 0)
+            if (plugin.Commands.Count == 0 && plugin._functions.Count == 0 && plugin._applications.Count == 0)
             {
                 string why = plugin.Problems.Count > 0 ? " " + string.Join(" ", plugin.Problems) : string.Empty;
                 throw new CadPluginException(
@@ -416,6 +417,32 @@ namespace OpenCAD2D.Plugins
             {
                 CadCommand taken = registry.Find(command.Name);
 
+                // A tool's command of the reader's: a later tool's replaces it, and a command of the app keeps its name.
+                if (command.Command.IsTool)
+                {
+                    CadCommand app = registry.FindByName(command.Name);
+
+                    if (app != null && !app.IsTool)
+                    {
+                        refused.Add(
+                            "The command "
+                                + command.Name
+                                + " of the plugin "
+                                + Name
+                                + " is not added: "
+                                + command.Name
+                                + " already runs "
+                                + app.Name
+                                + "."
+                        );
+                    }
+
+                    registry.AddTool(command.Command);
+                    registration.Commands.Add(command.Command);
+                    added.Add(command);
+                    continue;
+                }
+
                 if (taken != null)
                 {
                     refused.Add(
@@ -473,6 +500,11 @@ namespace OpenCAD2D.Plugins
                 registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
             }
 
+            foreach (CadLispExport function in _functions)
+            {
+                registry.AddLispExport(function);
+            }
+
             _registrations.Add(registration);
             return refused;
         }
@@ -497,9 +529,18 @@ namespace OpenCAD2D.Plugins
 
             _registrations.Remove(registration);
 
+            foreach (CadLispExport function in _functions)
+            {
+                registry.RemoveLispExport(function);
+            }
+
             foreach (CadCommand command in registration.Commands)
             {
-                if (ReferenceEquals(registry.Find(command.Name), command))
+                if (command.IsTool)
+                {
+                    registry.RemoveTool(command);
+                }
+                else if (ReferenceEquals(registry.Find(command.Name), command))
                 {
                     registry.Remove(command.Name);
                 }
@@ -608,7 +649,22 @@ namespace OpenCAD2D.Plugins
                     pending.Body
                 );
                 made.Command.IsTransparent = pending.IsTransparent;
-                commands.Add(pending.Name, made);
+
+                if (pending.Reader != null)
+                {
+                    made.Command.IsTool = true;
+                    made.Command.Group = pending.Reader.Group;
+                    made.Command.StartsUndefined = pending.Reader.StartsUndefined;
+                    made.Command.NoHistory = pending.Reader.NoHistory;
+                    made.Command.NoMultiple = pending.Reader.NoMultiple;
+                    made.Command.NoUndoMarker = pending.Reader.NoUndoMarker;
+                }
+
+                // A space sorts before what a name holds, so the order stays that of the names.
+                commands.Add(
+                    pending.Reader?.Group == null ? pending.Name : pending.Name + " " + pending.Reader.Group,
+                    made
+                );
             }
 
             Commands = new List<CadPluginCommand>(commands.Values);
@@ -856,16 +912,21 @@ namespace OpenCAD2D.Plugins
 
                 foreach (CadReadCommand command in commands)
                 {
-                    string name = command.Name.Trim().ToUpperInvariant();
+                    string name = (command.Name ?? string.Empty).Trim().ToUpperInvariant();
                     string at = type.FullName + "." + command.Method.Name;
 
-                    if (name.Length == 0 || HasWhiteSpace(name))
+                    if (command.Function != null)
+                    {
+                        _functions.Add(command.Function);
+                    }
+                    else if (name.Length == 0 || HasWhiteSpace(name))
                     {
                         problems.Add(
                             "The command " + name + " (" + at + ") is left out: a command's name is one word."
                         );
                     }
-                    else if (!names.Add(name))
+                    // Of two of one name in two groups both are reached, each as GROUP.NAME; typed bare the later runs.
+                    else if (!names.Add(name) && !found.TrueForAll(p => p.StandsBeside(name, command.Group)))
                     {
                         problems.Add(
                             "The command "
@@ -881,6 +942,7 @@ namespace OpenCAD2D.Plugins
                             new PendingCommand(name, null, null, command.UsesSelection, command.Body)
                             {
                                 IsTransparent = command.IsTransparent,
+                                Reader = command,
                             }
                         );
                     }
@@ -1152,6 +1214,18 @@ namespace OpenCAD2D.Plugins
             internal Func<CadCommandContext, IEnumerable<CadPrompt>> Body { get; }
 
             internal bool IsTransparent { get; set; }
+
+            // What a reader found it with; null for a [CadCommand].
+            internal CadReadCommand Reader { get; set; }
+
+            // Whether a command of this name may stand beside this one: each in a group of its own.
+            internal bool StandsBeside(string name, string group) =>
+                !string.Equals(Name, name, StringComparison.OrdinalIgnoreCase)
+                || (
+                    Reader?.Group != null
+                    && group != null
+                    && !string.Equals(Reader.Group, group, StringComparison.OrdinalIgnoreCase)
+                );
         }
     }
 

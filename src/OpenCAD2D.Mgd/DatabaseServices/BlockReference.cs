@@ -476,10 +476,28 @@ namespace OpenCAD2D.DatabaseServices
             (Dxf as DxfBlockReference)?.DynamicBlockReferencePropertyCollection
             ?? (IReadOnlyList<DxfDynamicBlockReferenceProperty>)System.Array.Empty<DxfDynamicBlockReferenceProperty>();
 
-        internal ObjectId[] AttributeIds(bool erasedToo) =>
-            Home == null || !(Dxf is DxfBlockReference)
-                ? System.Array.Empty<ObjectId>()
-                : Insert.AttributeCollection.Where(a => erasedToo || !a.IsErased).Select(Home.IdOf).ToArray();
+        internal ObjectId[] AttributeIds(bool erasedToo)
+        {
+            if (Home == null || !(Dxf is DxfBlockReference))
+            {
+                return System.Array.Empty<ObjectId>();
+            }
+
+            DxfBlockReference insert = Insert;
+            // Asked once for the walk, not for each attribute.
+            DxfDatabase drawing = Home.Drawing;
+            var ids = new List<ObjectId>();
+
+            foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+            {
+                if (erasedToo || !attribute.IsErased)
+                {
+                    ids.Add(Home.IdOfFound(attribute, drawing));
+                }
+            }
+
+            return ids.ToArray();
+        }
 
         internal static DxfBlockTableRecord Record(ObjectId id)
         {
