@@ -305,6 +305,23 @@ public class OpenCAD2D.DatabaseServices.BulgeVertexCollection : System.Collectio
     public OpenCAD2D.DatabaseServices.BulgeVertex this[int index] { get; set; }
     protected virtual void OnValidate(object value)
     public void Remove(OpenCAD2D.DatabaseServices.BulgeVertex value)
+public sealed class OpenCAD2D.DatabaseServices.Cell : OpenCAD2D.DatabaseServices.CellRange, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.CellReference>, System.Collections.IEnumerable
+    public OpenCAD2D.Geometry.Point3d AttachmentPoint { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId BlockTableRecordId { get; set; }
+    public Cell(OpenCAD2D.DatabaseServices.Table table, int row, int column)
+    public OpenCAD2D.DatabaseServices.TableCellType CellType { get; }
+    public int Column { get; }
+    public OpenCAD2D.DatabaseServices.CellContentTypes ContentTypes { get; }
+    public string GetBlockAttributeValue(OpenCAD2D.DatabaseServices.ObjectId attDefId)
+    public OpenCAD2D.Geometry.Point3dCollection GetExtents()
+    public OpenCAD2D.DatabaseServices.CellRange GetMergeRange()
+    public string GetTextString(OpenCAD2D.DatabaseServices.FormatOption formatOption)
+    public void ResetValue()
+    public int Row { get; }
+    public void SetBlockAttributeValue(OpenCAD2D.DatabaseServices.ObjectId attDefId, string value)
+    public void SetValue(object value, OpenCAD2D.DatabaseServices.ParseOption parseOption)
+    public string TextString { get; set; }
+    public object Value { get; set; }
 public enum OpenCAD2D.DatabaseServices.CellAlignment : int
     TopLeft = 1
     TopCenter = 2
@@ -315,6 +332,17 @@ public enum OpenCAD2D.DatabaseServices.CellAlignment : int
     BottomLeft = 7
     BottomCenter = 8
     BottomRight = 9
+public sealed class OpenCAD2D.DatabaseServices.CellBorder
+    public OpenCAD2D.Colors.Color Color { get; set; }
+    public System.Nullable<bool> IsVisible { get; set; }
+    public System.Nullable<OpenCAD2D.DatabaseServices.LineWeight> LineWeight { get; set; }
+public sealed class OpenCAD2D.DatabaseServices.CellBorders
+    public OpenCAD2D.DatabaseServices.CellBorder Bottom { get; }
+    public OpenCAD2D.DatabaseServices.CellBorder Horizontal { get; }
+    public OpenCAD2D.DatabaseServices.CellBorder Left { get; }
+    public OpenCAD2D.DatabaseServices.CellBorder Right { get; }
+    public OpenCAD2D.DatabaseServices.CellBorder Top { get; }
+    public OpenCAD2D.DatabaseServices.CellBorder Vertical { get; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.CellClass : int
     None = 0
@@ -367,6 +395,50 @@ public enum OpenCAD2D.DatabaseServices.CellProperties : int
     ContentLayout = 16384
     MergeAll = 32768
     FlowDirBtoT = 65536
+[DefaultMember("Item")]
+public class OpenCAD2D.DatabaseServices.CellRange : System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.CellReference>, System.Collections.IEnumerable
+    public System.Nullable<OpenCAD2D.DatabaseServices.CellAlignment> Alignment { get; set; }
+    public OpenCAD2D.Colors.Color BackgroundColor { get; set; }
+    public OpenCAD2D.DatabaseServices.CellBorders Borders { get; }
+    public OpenCAD2D.DatabaseServices.Cell BottomRight { get; }
+    public OpenCAD2D.DatabaseServices.Cell BottomRightPlusOne { get; }
+    public int BottomRow { get; }
+    public bool CanDeleteColumns { get; }
+    public bool CanDeleteRows { get; }
+    public bool CanInsertColumn { get; }
+    public bool CanInsertRow { get; }
+    protected CellRange(OpenCAD2D.DatabaseServices.Table table, int topRow, int leftColumn, int bottomRow, int rightColumn)
+    public void ClearStyleOverrides()
+    public OpenCAD2D.Colors.Color ContentColor { get; set; }
+    public static OpenCAD2D.DatabaseServices.CellRange Create(OpenCAD2D.DatabaseServices.Table table, int topRow, int leftColumn, int bottomRow, int rightColumn)
+    public string DataFormat { get; set; }
+    public System.Nullable<OpenCAD2D.DatabaseServices.DataTypeParameter> DataType { get; set; }
+    public virtual bool Equals(object pRange)
+    public virtual System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.CellReference> GetEnumerator()
+    public virtual int GetHashCode()
+    public System.Collections.IEnumerator IEnumerableGetEnumerator()
+    public System.Nullable<bool> IsBackgroundColorNone { get; set; }
+    public System.Nullable<bool> IsContentEditable { get; }
+    public System.Nullable<bool> IsEmpty { get; }
+    public System.Nullable<bool> IsFormatEditable { get; }
+    public System.Nullable<bool> IsLinked { get; }
+    public System.Nullable<bool> IsMerged { get; }
+    public bool IsNull { get; }
+    public bool IsSingleCell { get; }
+    public OpenCAD2D.DatabaseServices.Cell this[int row, int column] { get; }
+    public int LeftColumn { get; }
+    public OpenCAD2D.DatabaseServices.Table ParentTable { get; }
+    public int RightColumn { get; }
+    public System.Nullable<OpenCAD2D.DatabaseServices.CellStates> State { get; set; }
+    public System.Nullable<double> TextHeight { get; set; }
+    public System.Nullable<OpenCAD2D.DatabaseServices.ObjectId> TextStyleId { get; set; }
+    public OpenCAD2D.DatabaseServices.Cell TopLeft { get; }
+    public int TopRow { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.CellRange t1, OpenCAD2D.DatabaseServices.CellRange t2)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.CellRange t1, OpenCAD2D.DatabaseServices.CellRange t2)
+public struct OpenCAD2D.DatabaseServices.CellReference
+    public int Column { get; set; }
+    public int Row { get; set; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.CellStates : int
     None = 0
@@ -406,10 +478,18 @@ public enum OpenCAD2D.DatabaseServices.ClipBoundaryType : int
 public enum OpenCAD2D.DatabaseServices.CollisionType : int
     None = 0
     Solid = 1
+public sealed class OpenCAD2D.DatabaseServices.Column : OpenCAD2D.DatabaseServices.CellRange, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.CellReference>, System.Collections.IEnumerable
+    public double MinimumWidth { get; }
+    public double Width { get; set; }
 public enum OpenCAD2D.DatabaseServices.ColumnType : int
     NoColumns = 0
     StaticColumns = 1
     DynamicColumns = 2
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.ColumnsCollection : System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.Column>, System.Collections.IEnumerable
+    public int Count { get; }
+    public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.Column> GetEnumerator()
+    public OpenCAD2D.DatabaseServices.Column this[int i] { get; }
 public class OpenCAD2D.DatabaseServices.CompoundObjectId
 public enum OpenCAD2D.DatabaseServices.CompoundObjectId.StatusType : int
     Valid = 0
@@ -627,6 +707,14 @@ public enum OpenCAD2D.DatabaseServices.DataType : int
     Buffer = 128
     Resbuf = 256
     General = 512
+public struct OpenCAD2D.DatabaseServices.DataTypeParameter
+    public OpenCAD2D.DatabaseServices.DataType DataType { get; set; }
+    public DataTypeParameter(OpenCAD2D.DatabaseServices.DataType dataType, OpenCAD2D.DatabaseServices.UnitType unitType)
+    public bool Equals(object other)
+    public int GetHashCode()
+    public OpenCAD2D.DatabaseServices.UnitType UnitType { get; set; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.DataTypeParameter t1, OpenCAD2D.DatabaseServices.DataTypeParameter t2)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.DataTypeParameter t1, OpenCAD2D.DatabaseServices.DataTypeParameter t2)
 public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public bool AllowExtendedNames { get; set; }
     public double Angbase { get; set; }
@@ -3391,11 +3479,19 @@ public enum OpenCAD2D.DatabaseServices.RotationAngle : int
     Degrees180 = 2
     Degrees270 = 3
     DegreesUnknown = -1
+public sealed class OpenCAD2D.DatabaseServices.Row : OpenCAD2D.DatabaseServices.CellRange, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.CellReference>, System.Collections.IEnumerable
+    public double Height { get; set; }
+    public double MinimumHeight { get; }
 public enum OpenCAD2D.DatabaseServices.RowType : int
     UnknownRow = 0
     DataRow = 1
     TitleRow = 2
     HeaderRow = 4
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.RowsCollection : System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.Row>, System.Collections.IEnumerable
+    public int Count { get; }
+    public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.Row> GetEnumerator()
+    public OpenCAD2D.DatabaseServices.Row this[int i] { get; }
 public enum OpenCAD2D.DatabaseServices.SaveType : int
     NoSave = 0
     Save12 = 1
@@ -3670,6 +3766,152 @@ public sealed class OpenCAD2D.DatabaseServices.SymbolUtilityServices
     public static void ValidatePreExtendedSymbolName(string name, bool allowVerticalBar)
     public static void ValidateSymbolName(string name, bool allowVerticalBar)
     public static string ViewportActiveName { get; }
+public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.BlockReference, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellAlignment Alignment(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellAlignment Alignment(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.Geometry.Point3d AttachmentPoint(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.Colors.Color BackgroundColor(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.Colors.Color BackgroundColor(int row, int col)
+    [Obsolete] public virtual double BlockRotation(int row, int col)
+    [Obsolete] public virtual double BlockScale(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.ObjectId BlockTableRecordId(int row, int col)
+    [Obsolete] public virtual bool CanDeleteColumns(int index, int nCount)
+    [Obsolete] public virtual bool CanDeleteRows(int index, int nCount)
+    [Obsolete] public virtual bool CanInsertColumn(int index)
+    [Obsolete] public virtual bool CanInsertRow(int index)
+    public virtual OpenCAD2D.DatabaseServices.TableCellType CellType(int row, int col)
+    public OpenCAD2D.DatabaseServices.CellRange Cells { get; }
+    [Obsolete] public virtual double ColumnWidth(int col)
+    public OpenCAD2D.DatabaseServices.ColumnsCollection Columns { get; }
+    [Obsolete] public virtual OpenCAD2D.Colors.Color ContentColor(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.Colors.Color ContentColor(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.DataType DataType(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.DataType DataType(int row, int col)
+    public virtual void DeleteColumns(int col, int columns)
+    public virtual void DeleteRows(int row, int rows)
+    public virtual OpenCAD2D.Geometry.Vector3d Direction { get; set; }
+    [Obsolete] public virtual string Format(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual string Format(int row, int col)
+    public virtual void GenerateLayout()
+    public virtual OpenCAD2D.DatabaseServices.Extents3d GeometricExtents { get; }
+    [Obsolete] public virtual string GetBlockAttributeValue(int row, int col, OpenCAD2D.DatabaseServices.ObjectId attributeDefinitionId)
+    [Obsolete] public virtual string GetBlockAttributeValue(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.ObjectId attDefId)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.ObjectId GetBlockTableRecordId(int row, int column, int contentIndex)
+    [Obsolete] public virtual void GetCellExtents(int row, int col, bool isOuterCell, OpenCAD2D.Geometry.Point3dCollection pts)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellStates GetCellState(int row, int column)
+    [Obsolete] public virtual OpenCAD2D.Colors.Color GetContentColor(int row, int column, int contentIndex)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellContentTypes GetContentTypes(int row, int column)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellContentTypes GetContentTypes(int row, int column, int contentIndex)
+    [Obsolete] public virtual string GetDataFormat(int row, int column)
+    [Obsolete] public virtual string GetDataFormat(int row, int column, int contentIndex)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.DataTypeParameter GetDataType(int row, int column, int contentIndex)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.TableEnumerator GetEnumerator()
+    [Obsolete] public virtual OpenCAD2D.Colors.Color GetGridColor(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.LineWeight GetGridLineWeight(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.Visibility GetGridVisibility(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType)
+    [Obsolete] public virtual bool GetIsAutoScale(int row, int column, int contentIndex)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellRange GetMergeRange(int row, int column)
+    [Obsolete] public virtual int GetNumberOfContents(int row, int column)
+    [Obsolete] public virtual double GetRotation(int row, int column, int contentIndex)
+    [Obsolete] public virtual double GetScale(int row, int column, int contentIndex)
+    [Obsolete] public virtual double GetTextHeight(int row, int column, int contentIndex)
+    [Obsolete] public virtual string GetTextString(int row, int column, int contentIndex)
+    [Obsolete] public virtual string GetTextString(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.FormatOption formatOption)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.ObjectId GetTextStyleId(int row, int column, int contentIndex)
+    [Obsolete] public virtual object GetValue(int row, int column, int contentIndex)
+    public virtual double Height { get; set; }
+    public virtual OpenCAD2D.DatabaseServices.TableHitTestInfo HitTest(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d viewVector)
+    public virtual void InsertColumns(int col, double width, int columns)
+    public virtual void InsertColumnsAndInherit(int col, int inheritFrom, int numCols)
+    public virtual void InsertRows(int row, double height, int rows)
+    public virtual void InsertRowsAndInherit(int index, int inheritFrom, int numRows)
+    [Obsolete] public virtual bool IsAutoScale(int row, int col)
+    [Obsolete] public virtual bool IsBackgroundColorNone(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual bool IsBackgroundColorNone(int row, int col)
+    [Obsolete] public virtual bool IsContentEditable(int row, int column)
+    [Obsolete] public virtual bool IsEmpty(int row, int column)
+    [Obsolete] public virtual bool IsFormatEditable(int row, int column)
+    [Obsolete] public virtual bool IsLinked(int row, int column)
+    [Obsolete] public bool IsMergedCell(int row, int col, out OpenCAD2D.DatabaseServices.CellRange range)
+    public virtual void MergeCells(OpenCAD2D.DatabaseServices.CellRange range)
+    [Obsolete] public virtual double MinimumColumnWidth(int col)
+    [Obsolete] public virtual double MinimumRowHeight(int row)
+    public virtual double MinimumTableHeight { get; }
+    public virtual double MinimumTableWidth { get; }
+    [Obsolete] public virtual int NumColumns { get; set; }
+    [Obsolete] public virtual int NumRows { get; set; }
+    public virtual void RecomputeTableBlock(bool forceUpdate)
+    [Obsolete] public virtual void RemoveAllOverrides(int row, int column)
+    [Obsolete] public virtual void ResetValue(int row, int col)
+    [Obsolete] public virtual double RowHeight(int row)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.RowType RowType(int row)
+    public OpenCAD2D.DatabaseServices.RowsCollection Rows { get; }
+    [Obsolete] public virtual void SetAlignment(OpenCAD2D.DatabaseServices.CellAlignment align, int rowTypes)
+    [Obsolete] public virtual void SetAlignment(int row, int col, OpenCAD2D.DatabaseServices.CellAlignment align)
+    [Obsolete] public virtual void SetAutoScale(int row, int col, bool autoFit)
+    [Obsolete] public virtual void SetBackgroundColor(OpenCAD2D.Colors.Color color, int rowTypes)
+    [Obsolete] public virtual void SetBackgroundColor(int row, int col, OpenCAD2D.Colors.Color color)
+    [Obsolete] public virtual void SetBackgroundColorNone(bool value, int rowTypes)
+    [Obsolete] public virtual void SetBackgroundColorNone(int row, int col, bool value)
+    [Obsolete] public virtual void SetBlockAttributeValue(int row, int col, OpenCAD2D.DatabaseServices.ObjectId attributeDefinitionId, string value)
+    [Obsolete] public virtual void SetBlockAttributeValue(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.ObjectId attDefId, string value)
+    [Obsolete] public virtual void SetBlockRotation(int row, int col, double rotationalAngle)
+    [Obsolete] public virtual void SetBlockScale(int row, int col, double scale)
+    [Obsolete] public virtual void SetBlockTableRecordId(int row, int col, OpenCAD2D.DatabaseServices.ObjectId blockId, bool autoFit)
+    [Obsolete] public virtual void SetBlockTableRecordId(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.ObjectId blockId, bool autoFit)
+    [Obsolete] public virtual void SetCellState(int row, int column, OpenCAD2D.DatabaseServices.CellStates cellState)
+    [Obsolete] public virtual void SetColumnWidth(int col, double width)
+    public virtual void SetColumnWidth(double width)
+    [Obsolete] public virtual void SetContentColor(OpenCAD2D.Colors.Color color, int rowType)
+    [Obsolete] public virtual void SetContentColor(int row, int col, OpenCAD2D.Colors.Color color)
+    [Obsolete] public virtual void SetContentColor(int row, int column, int contentIndex, OpenCAD2D.Colors.Color color)
+    [Obsolete] public virtual void SetDataFormat(int row, int column, int contentIndex, string format)
+    [Obsolete] public virtual void SetDataFormat(int row, int column, string format)
+    [Obsolete] public virtual void SetDataType(OpenCAD2D.DatabaseServices.DataType nDataType, OpenCAD2D.DatabaseServices.UnitType nUnitType, int rowTypes)
+    [Obsolete] public virtual void SetDataType(int row, int col, OpenCAD2D.DatabaseServices.DataType nDataType, OpenCAD2D.DatabaseServices.UnitType nUnitType)
+    [Obsolete] public virtual void SetDataType(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.DataTypeParameter dataType)
+    [Obsolete] public virtual void SetFormat(int row, int col, string pFormat)
+    [Obsolete] public virtual void SetFormat(string pFormat, int rowTypes)
+    [Obsolete] public virtual void SetGridColor(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.Colors.Color color)
+    [Obsolete] public virtual void SetGridLineWeight(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.LineWeight lineWeight)
+    [Obsolete] public virtual void SetGridVisibility(int row, int column, OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.Visibility visibility)
+    [Obsolete] public virtual void SetIsAutoScale(int row, int column, int contentIndex, bool autoFit)
+    [Obsolete] public virtual void SetRotation(int row, int column, int contentIndex, double angle)
+    [Obsolete] public virtual void SetRowHeight(int row, double height)
+    public virtual void SetRowHeight(double height)
+    [Obsolete] public virtual void SetScale(int row, int column, int contentIndex, double scale)
+    public virtual void SetSize(int numRows, int numCols)
+    [Obsolete] public virtual void SetTextHeight(double height, int rowTypes)
+    [Obsolete] public virtual void SetTextHeight(int row, int col, double height)
+    [Obsolete] public virtual void SetTextHeight(int row, int column, int contentIndex, double height)
+    [Obsolete] public virtual void SetTextRotation(int row, int col, OpenCAD2D.DatabaseServices.RotationAngle rot)
+    [Obsolete] public virtual void SetTextString(int row, int col, string value)
+    [Obsolete] public virtual void SetTextString(int row, int column, int contentIndex, string text)
+    [Obsolete] public virtual void SetTextStyle(OpenCAD2D.DatabaseServices.ObjectId id, int rowTypes)
+    [Obsolete] public virtual void SetTextStyle(int row, int col, OpenCAD2D.DatabaseServices.ObjectId id)
+    [Obsolete] public virtual void SetTextStyleId(int row, int column, int contentIndex, OpenCAD2D.DatabaseServices.ObjectId id)
+    [Obsolete] public virtual void SetValue(int row, int col, object pValue)
+    [Obsolete] public virtual void SetValue(int row, int col, string pText, OpenCAD2D.DatabaseServices.ParseOption nOption)
+    [Obsolete] public virtual void SetValue(int row, int column, int contentIndex, object value)
+    [Obsolete] public virtual void SetValue(int row, int column, int contentIndex, object value, OpenCAD2D.DatabaseServices.ParseOption parseOption)
+    [Obsolete] public virtual void SetValue(int row, int column, int contentIndex, string value, OpenCAD2D.DatabaseServices.ParseOption parseOption)
+    public virtual void SuppressRegenerateTable(bool suppress)
+    public Table()
+    public virtual OpenCAD2D.DatabaseServices.ObjectId TableStyle { get; set; }
+    public string TableStyleName { get; }
+    [Obsolete] public virtual double TextHeight(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual double TextHeight(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.RotationAngle TextRotation(int row, int col)
+    [Obsolete] public virtual string TextString(int row, int col)
+    [Obsolete] public virtual string TextString(int row, int col, OpenCAD2D.DatabaseServices.FormatOption nOption)
+    [Obsolete] public virtual string TextStringConst(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.ObjectId TextStyle(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.ObjectId TextStyle(int row, int col)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.UnitType UnitType(OpenCAD2D.DatabaseServices.RowType type)
+    [Obsolete] public virtual OpenCAD2D.DatabaseServices.UnitType UnitType(int row, int col)
+    public virtual void UnmergeCells(OpenCAD2D.DatabaseServices.CellRange range)
+    [Obsolete] public virtual object Value(int row, int col)
+    public virtual double Width { get; set; }
 public enum OpenCAD2D.DatabaseServices.TableBreakFlowDirection : int
     Right = 1
     DownOrUp = 2
@@ -3716,6 +3958,10 @@ public enum OpenCAD2D.DatabaseServices.TableCopyOptions : int
     OnlyFormatModifiedAfterUpdate = 8388608
     TableCopyRowHeight = 16777216
     TableCopyColumnWidth = 33554432
+public sealed class OpenCAD2D.DatabaseServices.TableEnumerator : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.IEnumerator, System.IDisposable
+    public OpenCAD2D.DatabaseServices.Cell Current { get; }
+    public bool MoveNext()
+    public void Reset()
 public enum OpenCAD2D.DatabaseServices.TableEnumeratorOption : int
     None = 0
     IterateSelection = 1
@@ -3734,9 +3980,54 @@ public enum OpenCAD2D.DatabaseServices.TableFillOptions : int
     CopyFormat = 16
     OverwriteReadOnlyContent = 32
     OverwriteReadOnlyFormat = 64
+public struct OpenCAD2D.DatabaseServices.TableHitTestInfo
+    public int Column { get; }
+    public int Row { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public OpenCAD2D.DatabaseServices.TableHitTestType Type { get; }
 public enum OpenCAD2D.DatabaseServices.TableHitTestType : int
     None = 0
     Cell = 1
+public class OpenCAD2D.DatabaseServices.TableStyle : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.DatabaseServices.CellAlignment Alignment(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.Colors.Color BackgroundColor(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual System.Collections.ArrayList CellStyles { get; }
+    public virtual OpenCAD2D.Colors.Color Color(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.DatabaseServices.DataType DataType(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual string Description { get; set; }
+    public virtual OpenCAD2D.DatabaseServices.FlowDirection FlowDirection { get; set; }
+    public virtual string Format(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.Colors.Color GridColor(OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.DatabaseServices.LineWeight GridLineWeight(OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual bool GridVisibility(OpenCAD2D.DatabaseServices.GridLineType gridLineType, OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual double HorizontalCellMargin { get; set; }
+    public virtual bool IsBackgroundColorNone(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual bool IsHeaderSuppressed { get; set; }
+    public virtual bool IsTitleSuppressed { get; set; }
+    public virtual double Margin(OpenCAD2D.DatabaseServices.CellMargins cellMargin, string styleName)
+    public virtual string Name { get; set; }
+    public virtual OpenCAD2D.DatabaseServices.ObjectId PostTableStyleToDatabase(OpenCAD2D.DatabaseServices.Database databasePointer, string styleName)
+    public virtual void SetAlignment(OpenCAD2D.DatabaseServices.CellAlignment alignment, int rowTypes)
+    public virtual void SetBackgroundColor(OpenCAD2D.Colors.Color color, int rowTypes)
+    public virtual void SetBackgroundColorNone(bool value, int rowTypes)
+    public virtual void SetColor(OpenCAD2D.Colors.Color color, int rowTypes)
+    public virtual void SetDataType(OpenCAD2D.DatabaseServices.DataType nDataType, OpenCAD2D.DatabaseServices.UnitType nUnitType, OpenCAD2D.DatabaseServices.RowType rowTypes)
+    public virtual void SetFormat(string pFormat, OpenCAD2D.DatabaseServices.RowType rowTypes)
+    public virtual void SetGridColor(OpenCAD2D.Colors.Color color, int gridLineTypes, int rowTypes)
+    public virtual void SetGridLineWeight(OpenCAD2D.DatabaseServices.LineWeight lineWeight, int gridLineTypes, int rowTypes)
+    public virtual void SetGridVisibility(bool visible, int gridLineTypes, int rowTypes)
+    public virtual void SetTextHeight(double height, int rowTypes)
+    public void SetTextHeight(double value, string cellStyle)
+    public virtual void SetTextStyle(OpenCAD2D.DatabaseServices.ObjectId id, int rowTypes)
+    public virtual void SetTextStyle(OpenCAD2D.DatabaseServices.ObjectId id, string styleName)
+    public TableStyle()
+    public double TextHeight(string cellStyle)
+    public virtual double TextHeight(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.DatabaseServices.ObjectId TextStyle(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual OpenCAD2D.DatabaseServices.ObjectId TextStyle(string styleName)
+    public virtual OpenCAD2D.DatabaseServices.UnitType UnitType(OpenCAD2D.DatabaseServices.RowType rowType)
+    public virtual double VerticalCellMargin { get; set; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.TableStyleFlags : int
     HorizontalInsideLineFirst = 1

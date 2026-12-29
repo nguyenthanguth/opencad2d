@@ -299,11 +299,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbSymbolTableRecord")
             ),
             [typeof(DxfTable)] = new ObjectClass(
-                null,
+                (database, handle) => new Table(database, handle),
                 RXClasses.Named("AcDbTable")
             ),
             [typeof(DxfTableStyle)] = new ObjectClass(
-                null,
+                (database, handle) => new TableStyle(database, handle),
                 RXClasses.Named("AcDbTableStyle")
             ),
             [typeof(DxfTextStyleTable)] = new ObjectClass(

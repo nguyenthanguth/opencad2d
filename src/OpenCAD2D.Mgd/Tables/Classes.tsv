@@ -77,8 +77,8 @@ DxfSpline	Spline	AcDbSpline	SPLINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfSun	-	AcDbSun	SUN	AcDbObject	-	-	0
 DxfSymbolTable	(SymbolTable)	AcDbSymbolTable	-	AcDbObject	-	-	0
 DxfSymbolTableRecord	(SymbolTableRecord)	AcDbSymbolTableRecord	-	AcDbObject	-	-	0
-DxfTable	-	AcDbTable	ACAD_TABLE	AcDbBlockReference	25.20	ObjectDBX Classes	1025
-DxfTableStyle	-	AcDbTableStyle	TABLESTYLE	AcDbObject	25.20	ObjectDBX Classes	4095
+DxfTable	Table	AcDbTable	ACAD_TABLE	AcDbBlockReference	25.20	ObjectDBX Classes	1025
+DxfTableStyle	TableStyle	AcDbTableStyle	TABLESTYLE	AcDbObject	25.20	ObjectDBX Classes	4095
 DxfTextStyleTable	TextStyleTable	AcDbTextStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfTextStyleTableRecord	TextStyleTableRecord	AcDbTextStyleTableRecord	STYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfTolerance	FeatureControlFrame	AcDbFcf	TOLERANCE	AcDbEntity	19.0	ObjectDBX Classes	0
