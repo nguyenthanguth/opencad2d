@@ -1,8 +1,5 @@
 # enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
 # holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
-holder	ColorDialog	sealed class
-holder	OpenFileDialog	sealed class
-holder	SaveFileDialog	sealed class
 enum	ColorDialog.ColorTabs	int	Flags	The tabs the color dialog shows.
 v	ACITab	1
 v	TrueColorTab	2

@@ -187,12 +187,14 @@
                         Style="{StaticResource GhChip}"
                         Content="Index Color"
                         IsChecked="{Binding IsIndexColorTab, Mode=TwoWay}"
+                        Visibility="{Binding OffersIndexColorTab, Converter={StaticResource Shown}}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
                         Content="True Color"
                         IsChecked="{Binding IsTrueColorTab, Mode=TwoWay}"
+                        Visibility="{Binding OffersTrueColorTab, Converter={StaticResource Shown}}"
                     />
                 </StackPanel>
             </DockPanel>

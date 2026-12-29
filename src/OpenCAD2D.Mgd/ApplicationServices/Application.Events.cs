@@ -59,6 +59,24 @@ namespace OpenCAD2D.ApplicationServices
                 }
             }
 
+            private static readonly EventList BeginDoubleClickHandlers = new EventList();
+
+            /// <summary>
+            /// Raised as a drawing is double-clicked, before what the double click does; <c>Location</c> is the point of the
+            /// space shown.
+            /// </summary>
+            public static event BeginDoubleClickEventHandler BeginDoubleClick
+            {
+                add => BeginDoubleClickHandlers.Add(value);
+                remove => BeginDoubleClickHandlers.Remove(value);
+            }
+
+            internal static void DoubleClicked(CadDocument document, GeometryHelper.Geometry.GeoPoint2 at)
+            {
+                var args = new BeginDoubleClickEventArgs(new Geometry.Point3d(at.X, at.Y, 0.0));
+                BeginDoubleClickHandlers.Invoke(h => ((BeginDoubleClickEventHandler)h)(null, args));
+            }
+
             /// <summary>Raised when the app is about to close, before anything is asked; a handler may refuse.</summary>
             public static event BeginQuitEventHandler BeginQuit
             {

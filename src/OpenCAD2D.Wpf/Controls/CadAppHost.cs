@@ -364,6 +364,7 @@ namespace OpenCAD2D.Wpf
                 CadCodeHost.ActiveSession = () => model.Session;
                 CadCodeHost.Documents = () => model.PluginDocuments;
                 CadCodeHost.MainWindow = new WindowInteropHelper(window).EnsureHandle();
+                window.WorkspaceView.AttachToolStatus();
                 bool quitting = false;
                 CadCodeHost.Quit = () =>
                 {

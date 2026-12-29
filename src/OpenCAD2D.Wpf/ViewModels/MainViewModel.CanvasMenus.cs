@@ -104,6 +104,15 @@ namespace OpenCAD2D.Wpf
             items.Add(MenuCommand("Quick Select...", "QSELECT", 'Q'));
             items.Add(MenuCommand("QuickCalc", "QUICKCALC"));
             items.Add(MenuCommand("Find...", "FIND", 'F'));
+            List<CadMenuItemViewModel> tools = ToolMenu(Array.Empty<string>());
+
+            if (tools.Count > 0)
+            {
+                items.Add(CadMenuItemViewModel.Separator());
+                items.AddRange(tools);
+                items.Add(CadMenuItemViewModel.Separator());
+            }
+
             items.Add(MenuCommand("Options...", "OPTIONS", 'O'));
             return items;
         }
@@ -142,14 +151,12 @@ namespace OpenCAD2D.Wpf
         {
             var made = new List<CadMenuItemViewModel>();
             CadDocument document = _current.Document;
-            List<string> handles = document.Selection.Handles.Where(h => document.FindEntity(h) != null).ToList();
+            List<string> handles = SelectedHandles();
 
             if (handles.Count == 0)
             {
                 return made;
             }
-
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadWorkspaceExtension extension in _extensions)
             {
@@ -177,6 +184,32 @@ namespace OpenCAD2D.Wpf
             return made;
         }
 
+        // What the tools of OpenCAD2D.Mgd add for these objects, or for nothing selected.
+        private List<CadMenuItemViewModel> ToolMenu(IReadOnlyList<string> handles) =>
+            CadCodeHost.CanvasMenu?.Invoke(_current.Document, handles).Select(Made).ToList()
+            ?? new List<CadMenuItemViewModel>();
+
+        private static CadMenuItemViewModel Made(CadToolMenuItem item)
+        {
+            if (item.IsSeparator)
+            {
+                return CadMenuItemViewModel.Separator();
+            }
+
+            bool? ticked = item.IsChecked ? true : (bool?)null;
+            CadMenuItemViewModel made =
+                item.Run != null
+                    ? new CadMenuItemViewModel(item.Text, item.Run, item.IsEnabled, isChecked: ticked)
+                    : new CadMenuItemViewModel(
+                        item.Text,
+                        item.IsEnabled,
+                        item.Items.Select(Made).ToList(),
+                        isChecked: ticked
+                    );
+            made.Picture = item.Icon;
+            return made;
+        }
+
         private static CadMenuItemViewModel Made(CadExtensionMenuItem item) =>
             item.IsSeparator ? CadMenuItemViewModel.Separator()
             : item.Action != null
@@ -194,6 +227,7 @@ namespace OpenCAD2D.Wpf
             List<CadMenuItemViewModel> items = RepeatItems(session);
             List<CadMenuItemViewModel> own = ExtensionMenu();
             own.AddRange(PluginCanvasMenu());
+            own.AddRange(ToolMenu(SelectedHandles()));
 
             // What the extensions and the plugins add for the objects selected comes first, as the menu of an object does.
             if (own.Count > 0)

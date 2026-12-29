@@ -1,5 +1,6 @@
 public abstract class OpenCAD2D.ApplicationServices.Core.Application
     protected Application()
+    public static event OpenCAD2D.ApplicationServices.BeginDoubleClickEventHandler BeginDoubleClick
     public static event OpenCAD2D.ApplicationServices.BeginQuitEventHandler BeginQuit
     public static OpenCAD2D.ApplicationServices.DocumentCollection DocumentManager { get; }
     public static event System.EventHandler EnterModal

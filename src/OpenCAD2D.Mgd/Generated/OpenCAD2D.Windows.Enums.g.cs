@@ -235,11 +235,8 @@ namespace OpenCAD2D.Windows
         DocumentDeactivated = 7,
     }
 
-    /// <summary>AutoCAD's <c>ColorDialog</c>: only the enums nested in it are made yet.</summary>
-    public sealed partial class ColorDialog
+    public partial class ColorDialog
     {
-        private ColorDialog() { }
-
         /// <summary>The tabs the color dialog shows.</summary>
         [Flags]
         public enum ColorTabs
@@ -255,11 +252,8 @@ namespace OpenCAD2D.Windows
         }
     }
 
-    /// <summary>AutoCAD's <c>OpenFileDialog</c>: only the enums nested in it are made yet.</summary>
-    public sealed partial class OpenFileDialog
+    public partial class OpenFileDialog
     {
-        private OpenFileDialog() { }
-
         /// <summary>How the open file dialog behaves.</summary>
         [Flags]
         public enum OpenFileDialogFlags
@@ -296,11 +290,8 @@ namespace OpenCAD2D.Windows
         }
     }
 
-    /// <summary>AutoCAD's <c>SaveFileDialog</c>: only the enums nested in it are made yet.</summary>
-    public sealed partial class SaveFileDialog
+    public partial class SaveFileDialog
     {
-        private SaveFileDialog() { }
-
         /// <summary>How the save file dialog behaves.</summary>
         [Flags]
         public enum SaveFileDialogFlags

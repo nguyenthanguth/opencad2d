@@ -22,7 +22,15 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.DocumentClosed = DatabaseServices.Database.LetGo;
             CadCodeHost.DocumentClosing = ApplicationServices.Core.Application.DocumentManager.MayClose;
             CadCodeHost.Quitting = ApplicationServices.Core.Application.Quitting;
-            CadCodeHost.PluginEnded = ApplicationServices.EventList.Forget;
+            CadCodeHost.PluginEnded = assemblies =>
+            {
+                ApplicationServices.EventList.Forget(assemblies);
+                Windows.ToolMenus.Forget(assemblies);
+                Windows.ToolStatus.Bar.Forget(assemblies);
+            };
+            CadCodeHost.CanvasMenu = Windows.ToolMenus.Items;
+            CadCodeHost.StatusItems = Windows.ToolStatus.Bar.Shown;
+            CadCodeHost.DoubleClicked = ApplicationServices.Core.Application.DoubleClicked;
 
             if (!_hearing)
             {

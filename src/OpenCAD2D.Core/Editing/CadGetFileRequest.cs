@@ -29,5 +29,11 @@ namespace OpenCAD2D
         /// library path, 16 the default is a folder, 32 no question before overwriting, 64 and 128 the Internet options.
         /// </summary>
         public int Flags { get; }
+
+        /// <summary>Gets or sets whether several files may be chosen, their paths answered parted by <c>|</c>: a tool's dialog alone.</summary>
+        internal bool AllowsMultiple { get; set; }
+
+        /// <summary>Gets or sets whether a folder is chosen rather than a file: a tool's dialog alone.</summary>
+        internal bool FoldersOnly { get; set; }
     }
 }

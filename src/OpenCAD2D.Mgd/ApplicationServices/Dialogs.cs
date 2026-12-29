@@ -92,7 +92,7 @@ namespace OpenCAD2D.ApplicationServices
             window == null ? IntPtr.Zero : new WindowInteropHelper(window).Handle;
 
         // A script in the window shows its dialogs, as AutoCAD; a program that drives the app (Remote, MCP) cannot answer one.
-        private static IntPtr Require(IntPtr owner)
+        internal static IntPtr Require(IntPtr owner)
         {
             CadCommandSession session = HostApplicationServices.Here();
 
