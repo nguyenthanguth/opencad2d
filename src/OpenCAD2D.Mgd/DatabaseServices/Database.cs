@@ -342,6 +342,14 @@ namespace OpenCAD2D.DatabaseServices
                 _ => throw new Exception(ErrorStatus.InvalidInput, "A DWG is written as R2000 to 2018 only."),
             };
 
+            // A save that cannot begin tells nothing, as AutoCAD 2021's to a folder there is not.
+            bool begun = Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(fileName)));
+
+            if (begun)
+            {
+                Told(_beginSave, fileName);
+            }
+
             try
             {
                 OnOwner(() =>
@@ -352,6 +360,11 @@ namespace OpenCAD2D.DatabaseServices
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });
                 Saved(named);
+
+                if (begun)
+                {
+                    Told(_saveComplete, fileName);
+                }
             }
             catch (System.Exception refused)
                 when (refused is IOException
@@ -359,6 +372,11 @@ namespace OpenCAD2D.DatabaseServices
                     || refused is NotSupportedException
                 )
             {
+                if (begun)
+                {
+                    Told(_abortSave);
+                }
+
                 throw new Exception(ErrorStatus.FilerError, refused.Message);
             }
         }

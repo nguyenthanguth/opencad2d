@@ -604,6 +604,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(refused);
             }
 
+            TellOpening(CadChangeKind.Edit, planned);
             _shownState = null;
             StopReading();
             PassGivenHandles();
@@ -1618,6 +1619,8 @@ namespace OpenCAD2D
 
             NoteGivenHandles();
             List<CadUndoStep> undone = StepsToUndo(out int position);
+            // Latest first, as they are taken back.
+            TellOpening(CadChangeKind.Undo, Enumerable.Reverse(undone).SelectMany(s => s.Records));
             _position = position;
             UndoneWasBase = undone.Exists(s => s.IsBase);
             // Back at the start of a group still open, what is made next is in the group and no step with what came before it.
@@ -1661,6 +1664,7 @@ namespace OpenCAD2D
             }
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
+            TellOpening(CadChangeKind.Redo, redone.SelectMany(step => step.Records));
             _position = position;
             RedoneCount++;
 
@@ -4982,6 +4986,7 @@ namespace OpenCAD2D
                     ObjectItems = items,
                 }
             );
+            TellStepped(kind, items);
         }
     }
 

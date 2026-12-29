@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Runtime;
@@ -246,6 +247,12 @@ namespace OpenCAD2D.DatabaseServices
 
         private void CheckWrite(DxfDBObject found, bool force)
         {
+            // An object whose events run is not opened for write, nor any while U or REDO is told.
+            if (_database.Refuses && found?.Handle is string hex)
+            {
+                _database.RequireNotNotifying(ulong.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+            }
+
             if (!(found is DxfEntity entity) || entity.IsErased)
             {
                 return;
@@ -708,6 +715,14 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
+            // What an abort takes back is told once the drawing is back.
+            List<DBObject> taken = keep
+                ? null
+                : _opened
+                    .Where(o => o.Value && o.Key.Database != null)
+                    .Select(o => o.Key)
+                    .OrderBy(w => w.Number)
+                    .ToList();
             _done = true;
             Run?.Finished(this);
             Transaction[] below = _manager.Below(this).ToArray();
@@ -716,6 +731,11 @@ namespace OpenCAD2D.DatabaseServices
             try
             {
                 _manager.End(Level, keep);
+
+                foreach (DBObject wrapper in taken ?? Enumerable.Empty<DBObject>())
+                {
+                    wrapper.Database.Aborted(wrapper.ObjectId.Number);
+                }
             }
             finally
             {

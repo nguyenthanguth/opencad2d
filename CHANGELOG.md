@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd raises the events of the objects of a document's drawing, as AutoCAD 2021:
+`Database.ObjectOpenedForModify`, `ObjectAppended`, `ObjectModified`, `ObjectErased`, `ObjectUnappended`,
+`ObjectReappended`, `BeginSave`, `SaveComplete`, `AbortSave` and `DatabaseToBeDestroyed`, and on one object
+`OpenedForModify`, `Modified`, `Erased`, `ModifyUndone`, `Unappended`, `Reappended`, `Cancelled`, `ObjectClosed` and
+`Goodbye`, with `IsUndoing` and `IsNotifying`. They are raised for what tools write and for what the app's commands,
+AutoLISP, U and REDO write. A handler may read and may write another object, which one U takes back with the edit it
+answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), and during U and REDO every write is
+(eWasOpenForUndo).
+
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
 corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the

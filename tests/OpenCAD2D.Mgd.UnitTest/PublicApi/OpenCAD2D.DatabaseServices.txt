@@ -595,6 +595,7 @@ public abstract class OpenCAD2D.DatabaseServices.DBObject : OpenCAD2D.GraphicsIn
     public void AddContext(OpenCAD2D.DatabaseServices.ObjectContext context)
     public OpenCAD2D.DatabaseServices.AnnotativeStates Annotative { get; set; }
     public void Cancel()
+    public event System.EventHandler Cancelled
     public virtual object Clone()
     public void Close()
     public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
@@ -605,12 +606,14 @@ public abstract class OpenCAD2D.DatabaseServices.DBObject : OpenCAD2D.GraphicsIn
     public void DowngradeOpen()
     public void Erase()
     public void Erase(bool erasing)
+    public event OpenCAD2D.DatabaseServices.ObjectErasedEventHandler Erased
     public OpenCAD2D.DatabaseServices.ObjectId ExtensionDictionary { get; }
     public byte[] GetBinaryDataForKey(string key)
     public OpenCAD2D.DatabaseServices.ObjectId GetField()
     public OpenCAD2D.DatabaseServices.ObjectId GetField(string propertyName)
     public OpenCAD2D.DatabaseServices.ObjectIdCollection GetPersistentReactorIds()
     public OpenCAD2D.DatabaseServices.ResultBuffer GetXDataForApplication(string applicationName)
+    public event System.EventHandler Goodbye
     public void HandOverTo(OpenCAD2D.DatabaseServices.DBObject newPointer, bool keepXData, bool keepExtensionDictionary)
     public OpenCAD2D.DatabaseServices.Handle Handle { get; }
     public bool HasContext(OpenCAD2D.DatabaseServices.ObjectContext context)
@@ -625,13 +628,20 @@ public abstract class OpenCAD2D.DatabaseServices.DBObject : OpenCAD2D.GraphicsIn
     public bool IsModifiedGraphics { get; }
     public bool IsModifiedXData { get; }
     public bool IsNewObject { get; }
+    public bool IsNotifying { get; }
     public virtual bool IsPersistent { get; }
     public bool IsReadEnabled { get; }
     public bool IsTransactionResident { get; }
+    public bool IsUndoing { get; }
     public bool IsWriteEnabled { get; }
     public virtual OpenCAD2D.DatabaseServices.DuplicateRecordCloning MergeStyle { get; set; }
+    public event System.EventHandler Modified
+    public event System.EventHandler ModifyUndone
+    public event OpenCAD2D.DatabaseServices.ObjectClosedEventHandler ObjectClosed
     public OpenCAD2D.DatabaseServices.ObjectId ObjectId { get; }
+    public event System.EventHandler OpenedForModify
     public virtual OpenCAD2D.DatabaseServices.ObjectId OwnerId { get; set; }
+    public event System.EventHandler Reappended
     public void ReleaseExtensionDictionary()
     public void RemoveContext(OpenCAD2D.DatabaseServices.ObjectContext context)
     public OpenCAD2D.DatabaseServices.ObjectId RemoveField()
@@ -642,6 +652,7 @@ public abstract class OpenCAD2D.DatabaseServices.DBObject : OpenCAD2D.GraphicsIn
     public OpenCAD2D.DatabaseServices.ObjectId SetField(string propertyName, OpenCAD2D.DatabaseServices.Field field)
     public bool SetFromStyle()
     public void SwapIdWith(OpenCAD2D.DatabaseServices.ObjectId otherId, bool swapExtendedData, bool swapExtensionDictionary)
+    public event System.EventHandler Unappended
     public void UpgradeOpen()
     public OpenCAD2D.DatabaseServices.DBObject WblockClone(OpenCAD2D.Runtime.RXObject ownerPointer, OpenCAD2D.DatabaseServices.IdMapping idMap, bool isPrimary)
     public virtual OpenCAD2D.DatabaseServices.ResultBuffer XData { get; set; }
@@ -739,6 +750,7 @@ public struct OpenCAD2D.DatabaseServices.DataTypeParameter
     public static bool op_Equality(OpenCAD2D.DatabaseServices.DataTypeParameter t1, OpenCAD2D.DatabaseServices.DataTypeParameter t2)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.DataTypeParameter t1, OpenCAD2D.DatabaseServices.DataTypeParameter t2)
 public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public event System.EventHandler AbortSave
     public bool AllowExtendedNames { get; set; }
     public double Angbase { get; set; }
     public bool Angdir { get; set; }
@@ -748,6 +760,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public int Attmode { get; set; }
     public int Aunits { get; set; }
     public int Auprec { get; set; }
+    public event OpenCAD2D.DatabaseServices.DatabaseIOEventHandler BeginSave
     public void BindXrefs(OpenCAD2D.DatabaseServices.ObjectIdCollection xrefIds, bool insertBind)
     public OpenCAD2D.DatabaseServices.ObjectId BlockTableId { get; }
     public OpenCAD2D.DatabaseServices.ObjectId ByBlockLinetype { get; }
@@ -781,6 +794,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public OpenCAD2D.DatabaseServices.DataLinkManager DataLinkManager { get; }
     public Database()
     public Database(bool buildDefaultDrawing, bool noDocument)
+    public event System.EventHandler DatabaseToBeDestroyed
     public void DeepCloneObjects(OpenCAD2D.DatabaseServices.ObjectIdCollection identifiers, OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.DatabaseServices.IdMapping mapping, bool deferTranslation)
     public void DetachXref(OpenCAD2D.DatabaseServices.ObjectId xrefId)
     public OpenCAD2D.DatabaseServices.ObjectId DetailViewStyle { get; set; }
@@ -958,7 +972,13 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public double MsOleScale { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId NamedObjectsDictionaryId { get; }
     public double NorthDirection { get; set; }
+    public event OpenCAD2D.DatabaseServices.ObjectEventHandler ObjectAppended
     public OpenCAD2D.DatabaseServices.ObjectContextManager ObjectContextManager { get; }
+    public event OpenCAD2D.DatabaseServices.ObjectErasedEventHandler ObjectErased
+    public event OpenCAD2D.DatabaseServices.ObjectEventHandler ObjectModified
+    public event OpenCAD2D.DatabaseServices.ObjectEventHandler ObjectOpenedForModify
+    public event OpenCAD2D.DatabaseServices.ObjectEventHandler ObjectReappended
+    public event OpenCAD2D.DatabaseServices.ObjectEventHandler ObjectUnappended
     public int ObscuredColor { get; set; }
     public int ObscuredLineType { get; set; }
     public bool OleStartUp { get; set; }
@@ -1009,6 +1029,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public void SaveAs(string fileName, OpenCAD2D.DatabaseServices.DwgVersion version)
     public void SaveAs(string fileName, OpenCAD2D.DatabaseServices.SecurityParameters security)
     public void SaveAs(string fileName, bool bBakAndRename, OpenCAD2D.DatabaseServices.DwgVersion version, OpenCAD2D.DatabaseServices.SecurityParameters security)
+    public event OpenCAD2D.DatabaseServices.DatabaseIOEventHandler SaveComplete
     public int Saveproxygraphics { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId SectionViewStyle { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId SectionViewStyleDictionaryId { get; }
@@ -1099,6 +1120,10 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public bool Worldview { get; set; }
     public int XclipFrame { get; set; }
     public bool XrefEditEnabled { get; set; }
+public sealed class OpenCAD2D.DatabaseServices.DatabaseIOEventArgs : System.EventArgs
+    public string FileName { get; }
+public delegate OpenCAD2D.DatabaseServices.DatabaseIOEventHandler
+    void Invoke(object sender, OpenCAD2D.DatabaseServices.DatabaseIOEventArgs e)
 public struct OpenCAD2D.DatabaseServices.DatabaseSummaryInfo
     public string Author { get; }
     public string Comments { get; }
@@ -2979,6 +3004,10 @@ public struct OpenCAD2D.DatabaseServices.NurbsData
     public bool Rational { get; }
     public static bool op_Equality(OpenCAD2D.DatabaseServices.NurbsData a, OpenCAD2D.DatabaseServices.NurbsData b)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.NurbsData a, OpenCAD2D.DatabaseServices.NurbsData b)
+public sealed class OpenCAD2D.DatabaseServices.ObjectClosedEventArgs : System.EventArgs
+    public OpenCAD2D.DatabaseServices.ObjectId Id { get; }
+public delegate OpenCAD2D.DatabaseServices.ObjectClosedEventHandler
+    void Invoke(object sender, OpenCAD2D.DatabaseServices.ObjectClosedEventArgs e)
 public abstract class OpenCAD2D.DatabaseServices.ObjectContext : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public virtual string CollectionName { get; }
     public virtual string Name { get; set; }
@@ -2996,6 +3025,15 @@ public abstract class OpenCAD2D.DatabaseServices.ObjectContextCollectionEnumerat
     public virtual void Reset()
 public class OpenCAD2D.DatabaseServices.ObjectContextManager : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectContextCollection GetContextCollection(string collectionName)
+public sealed class OpenCAD2D.DatabaseServices.ObjectErasedEventArgs : System.EventArgs
+    public OpenCAD2D.DatabaseServices.DBObject DBObject { get; }
+    public bool Erased { get; }
+public delegate OpenCAD2D.DatabaseServices.ObjectErasedEventHandler
+    void Invoke(object sender, OpenCAD2D.DatabaseServices.ObjectErasedEventArgs e)
+public sealed class OpenCAD2D.DatabaseServices.ObjectEventArgs : System.EventArgs
+    public OpenCAD2D.DatabaseServices.DBObject DBObject { get; }
+public delegate OpenCAD2D.DatabaseServices.ObjectEventHandler
+    void Invoke(object sender, OpenCAD2D.DatabaseServices.ObjectEventArgs e)
 public readonly struct OpenCAD2D.DatabaseServices.ObjectId : System.IComparable<OpenCAD2D.DatabaseServices.ObjectId>, System.IEquatable<OpenCAD2D.DatabaseServices.ObjectId>
     public int CompareTo(OpenCAD2D.DatabaseServices.ObjectId other)
     public OpenCAD2D.DatabaseServices.Database Database { get; }

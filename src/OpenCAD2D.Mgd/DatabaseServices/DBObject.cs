@@ -23,6 +23,9 @@ namespace OpenCAD2D.DatabaseServices
         // itself. A cell is kept and not an object, so that a wrapper a tool holds keeps no state of a drawing that the
         // drawing itself has let go.
         private Database.Met _kept;
+
+        // Whether the handlers were told that the object is about to be written, since it was opened.
+        private bool _toldOpening;
         private int _seen;
         private Type _kind;
         private int _keptOn;
@@ -91,7 +94,11 @@ namespace OpenCAD2D.DatabaseServices
         internal CadDocument.CadOpenLevel Level { get; set; }
 
         // The wrapper is closed: what was changed while it was open is forgotten.
-        internal void Closed() => Settle();
+        internal void Closed()
+        {
+            _toldOpening = false;
+            Settle();
+        }
 
         internal DxfDBObject Dxf
         {
@@ -196,6 +203,7 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             RequireWrite();
+            TellOpening();
 
             // U or an abort took the object away: there is nothing of the drawing left to erase or bring back.
             if (Home.IsGone(Number))
@@ -339,6 +347,7 @@ namespace OpenCAD2D.DatabaseServices
 
             RequireSameKind(found);
             T dxf = (T)found;
+            TellOpening();
             Home.OnOwner(() =>
             {
                 Home.Changing(dxf);

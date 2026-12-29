@@ -1432,6 +1432,36 @@ public sealed class CircleCounter : ICadPluginApplication
 }
 ```
 
+## The events of objects for a tool written for AutoCAD
+
+A tool of OpenCAD2D.Mgd adds handlers to its drawing (`db.ObjectModified`) or to one object, and is told of every change:
+its own, those of the app's commands and grips, of AutoLISP, and of U and REDO. A handler on an object stays on it after
+the transaction it was added in.
+
+A handler may read the drawing and write another object in a transaction of its own; one U takes that back with the edit
+it answers. It may not open for write the object that called it, and during U and REDO it may write nothing. A handler
+that throws is named on the command line; the other handlers run and the edit stands.
+
+```csharp
+db.ObjectModified += (sender, e) =>
+{
+    // Keep the label one above the start of the line.
+    if (e.DBObject.ObjectId != lineId || e.DBObject.IsUndoing)
+    {
+        return;
+    }
+
+    using Transaction tr = db.TransactionManager.StartTransaction();
+    var line = (Line)tr.GetObject(lineId, OpenMode.ForRead);
+    var label = (DBText)tr.GetObject(textId, OpenMode.ForWrite);
+    label.Position = line.StartPoint + new Vector3d(0, 1, 0);
+    tr.Commit();
+};
+```
+
+Changing a layer or another table record raises no `ObjectModified`, and a drawing a tool opens in the background raises
+no events of its objects.
+
 ## See also
 
 - [Editing as AutoCAD does](editing.md): the command line, `CadCommand` and the undo steps a plugin runs in.
