@@ -1471,6 +1471,12 @@ namespace OpenCAD2D.Wpf
                 }
 
                 run = null;
+                if (string.Equals(dialogName, "drawings-menu", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The menu is of a row of the list, which has rows only while it is shown.
+                    model.IsFileListShown = true;
+                }
+
                 FileRowViewModel row = model.FileRows.FirstOrDefault(r => !r.IsHeader);
 
                 if (row != null)

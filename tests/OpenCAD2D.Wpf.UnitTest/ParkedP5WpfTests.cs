@@ -64,7 +64,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             string other = Path.Combine(_folder.FullPath, "other");
             Directory.CreateDirectory(other);
             string saved = Path.Combine(other, "a2.dxf");
-            var model = new MainViewModel { DrawingsShowOpenOnly = false };
+            var model = new MainViewModel { IsFileListShown = true, DrawingsShowOpenOnly = false };
             Assert.True(model.Open(old));
 
             Assert.True(model.SaveAs(saved));
@@ -256,7 +256,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 b.Number = "A-102";
                 b.Title = "First";
             });
-            model = new MainViewModel();
+            model = new MainViewModel { IsFileListShown = true };
             model.RunSheetSetPublish = (list, printers) =>
             {
                 runs.Add(list);

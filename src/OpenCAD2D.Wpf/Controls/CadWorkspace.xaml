@@ -1552,98 +1552,146 @@
                 </local:PluginPanelsControl>
             </DataTemplate>
 
-            <!-- The groups of the Settings tab: Options, opened on the tab that holds a category. -->
+            <!--
+            The Settings tab: the panel Options, a button for each tab of the Options dialog in its order, made from the dialog's
+            own list, and the panel Tools. Where the panels do not fit, Tools is drawn as small buttons with their labels, then
+            as one button with a list; Options then becomes three rows of small buttons, and one button last.
+            -->
             <DataTemplate DataType="{x:Type local:SettingsRibbonViewModel}">
-                <StackPanel Orientation="Horizontal">
-                    <Border Style="{StaticResource GroupBorder}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource GroupTitle}" Text="Options" />
-                            <StackPanel Orientation="Horizontal">
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconGear.Color}"
-                                    Content="Options"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    ToolTip="Options (OPTIONS)"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconPalette.Color}"
-                                    Content="Appearance"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Appearance"
-                                    ToolTip="Options › Display"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconExtents.Color}"
-                                    Content="Canvas"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Canvas and cursor"
-                                    ToolTip="Options › Drafting"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconRuler.Color}"
-                                    Content="Units"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Units and rounding"
-                                    ToolTip="Options › OpenCAD2D"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconTextFonts.Color}"
-                                    Content="Text and fonts"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Text and fonts"
-                                    ToolTip="Options › OpenCAD2D"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconOpen.Color}"
-                                    Content="Folders"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Folder preference"
-                                    ToolTip="Options › Files"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconShield.Color}"
-                                    Content="Security"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Security"
-                                    ToolTip="Options › System › Security Options"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconKeyboard.Color}"
-                                    Content="Shortcuts"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Shortcuts"
-                                    ToolTip="Options › User Preferences › Command Aliases and Keys"
-                                />
-                                <Button
-                                    Style="{StaticResource BigButton}"
-                                    Tag="{StaticResource GhIconSave.Color}"
-                                    Content="Save and export"
-                                    IsEnabled="True"
-                                    Command="{Binding OpenCommand}"
-                                    CommandParameter="Save and export"
-                                    Margin="0"
-                                    ToolTip="Options › Open and Save"
-                                />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
+                <local:RibbonStrip Steps="Tools:Medium; Tools:Collapsed; Options:Medium; Options:Collapsed">
+                    <local:RibbonStrip.Resources>
+                        <!-- A big button that in a medium panel is a small one with its label, not its icon alone. -->
+                        <Style x:Key="SettingsButton" TargetType="Button" BasedOn="{StaticResource BigButton}">
+                            <Style.Triggers>
+                                <Trigger Property="local:RibbonPanel.IsMedium" Value="True">
+                                    <Setter Property="Height" Value="22" />
+                                    <Setter Property="Padding" Value="4,0,5,0" />
+                                    <Setter Property="Margin" Value="0,0,6,2" />
+                                    <Setter Property="HorizontalAlignment" Value="Left" />
+                                    <Setter Property="ContentTemplate">
+                                        <Setter.Value>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <local:IconView
+                                                        Size="16"
+                                                        Icon="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                    />
+                                                    <TextBlock
+                                                        Text="{Binding}"
+                                                        Margin="4,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                    />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                        <!-- The button of a tab of Options: its icon goes by the tab's name. -->
+                        <Style x:Key="OptionsTabButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Key}" Value="Files">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOpen.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Display">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconPalette.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Open and Save">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconSave.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Plot and Publish">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconPlot.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="System">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconGear.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="User Preferences">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconUserPreferences.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Drafting">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOsnap.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Selection">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconSelectionOptions.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="Profiles">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconProfiles.Color}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Key}" Value="OpenCAD2D">
+                                    <Setter Property="Tag" Value="{StaticResource GhIconOpenCad.Color}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </local:RibbonStrip.Resources>
+                    <local:RibbonPanel
+                        Title="Options"
+                        RibbonIcon="{StaticResource GhIconGear.Color}"
+                        Launcher="{Binding LauncherCommand}"
+                        LauncherToolTip="Options (OPTIONS)"
+                    >
+                        <ItemsControl ItemsSource="{Binding OptionsButtons}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <!-- A column of its own for a big button, three small ones to a column. -->
+                                    <WrapPanel Style="{StaticResource SmallColumn}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Style="{StaticResource OptionsTabButton}"
+                                        Content="{Binding Key}"
+                                        IsEnabled="True"
+                                        Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding Key}"
+                                        ToolTip="{Binding Value}"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Tools" RibbonIcon="{StaticResource GhIconRuler.Color}">
+                        <WrapPanel Style="{StaticResource SmallColumn}">
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconRuler.Color}"
+                                Content="Units"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="UNITS"
+                                ToolTip="Drawing Units (UNITS)"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconTextFonts.Color}"
+                                Content="Text Style"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="STYLE"
+                                ToolTip="Text Style (STYLE)"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconKeyboard.Color}"
+                                Content="Shortcuts"
+                                IsEnabled="True"
+                                Command="{Binding OpenCommand}"
+                                CommandParameter="Shortcuts"
+                                ToolTip="Options › User Preferences › Command Aliases and Keys"
+                            />
+                            <Button
+                                Style="{StaticResource SettingsButton}"
+                                Tag="{StaticResource GhIconShield.Color}"
+                                Content="Security"
+                                IsEnabled="True"
+                                Command="{Binding OpenCommand}"
+                                CommandParameter="Security"
+                                ToolTip="Options › System › Security Options"
+                            />
+                        </WrapPanel>
+                    </local:RibbonPanel>
+                </local:RibbonStrip>
             </DataTemplate>
 
             <!-- The contextual Table Cell tab while cells of a table are selected: its own control (TableCellRibbon). -->
@@ -9602,6 +9650,19 @@ widths are those of the content: no panel has a floor of its own.
                                 Tag="FileList"
                             >
                                 <DockPanel>
+                                    <!-- As the Properties panel's: View, Interface, Drawings shows the list again. -->
+                                    <Button
+                                        x:Name="FileListClose"
+                                        Focusable="False"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource GhTitleCloseButton}"
+                                        Width="20"
+                                        Height="18"
+                                        Margin="8,0,0,0"
+                                        AutomationProperties.Name="Close"
+                                        Click="OnFileListClose"
+                                        ToolTip="Close (QVDRAWINGCLOSE)"
+                                    />
                                     <Button
                                         Focusable="False"
                                         DockPanel.Dock="Right"

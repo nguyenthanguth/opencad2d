@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     {
         private static MainViewModel Open(TestFolder folder)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
             return model;
         }
@@ -51,7 +51,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
 
                 model.Execute("NEW");
 
@@ -250,7 +250,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             // Registers the pack scheme, which the XAML of the controls is loaded through, with no Application running.
             _ = PackUriHelper.UriSchemePack;
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(room));
             var workspace = new CadWorkspace { DataContext = model };
 

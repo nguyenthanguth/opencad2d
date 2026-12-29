@@ -4,6 +4,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
+the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
+before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show
+and hide it. Closed, no folder is listed for it and `MainViewModel.FileRows` is empty. The settings key is
+`window.drawingsPanel`; `window.drawings` is read only inside saved workspaces.
+
+**CHANGED.** The ribbon's **Settings** tab follows Options: a button for each of its ten tabs, by name and order, and a panel
+Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the buttons Appearance, Canvas, Text and fonts, Folders
+and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last since the app
+started; it opened Files.
+
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 

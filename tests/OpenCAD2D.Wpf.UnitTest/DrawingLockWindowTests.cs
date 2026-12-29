@@ -23,6 +23,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             var model = new MainViewModel
             {
+                IsFileListShown = true,
                 SettingsPath = Path.Combine(folder.FullPath, "settings.json"),
                 LocksFiles = true,
             };

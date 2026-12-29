@@ -114,6 +114,9 @@ namespace OpenCAD2D.Wpf
         private KnownFile _current;
         private int _revision;
         private int _openCount;
+
+        // The folders to list once the DRAWINGS list is shown, in the order they were come upon.
+        private readonly List<string> _foldersToList = new List<string>();
         private string _searchText = string.Empty;
         private bool _dxfOnly;
         private bool _ownOnly;
@@ -404,7 +407,7 @@ namespace OpenCAD2D.Wpf
 
         private void RaiseOpenDocumentsChanged() => OpenDocumentsChanged?.Invoke(this, EventArgs.Empty);
 
-        /// <summary>Gets the rows of the DRAWINGS list as filtered: folder headers and files.</summary>
+        /// <summary>Gets the rows of the DRAWINGS list as filtered: folder headers and files; none while the list is closed (<see cref="IsFileListShown"/>).</summary>
         public ObservableCollection<FileRowViewModel> FileRows { get; } = new ObservableCollection<FileRowViewModel>();
 
         /// <summary>Gets or sets the text the list is filtered by: the files whose name holds it, in either case.</summary>
@@ -4078,8 +4081,36 @@ namespace OpenCAD2D.Wpf
             RebuildRows();
         }
 
+        // The list is shown: the folders that were to be listed while it was closed are listed now. Closed: no rows.
+        private void FillOrEmptyFileList()
+        {
+            if (_fileListShown)
+            {
+                var folders = _foldersToList.ToList();
+                _foldersToList.Clear();
+
+                foreach (string folder in folders)
+                {
+                    ListFolder(folder);
+                }
+            }
+
+            RebuildRows();
+        }
+
         private void ListFolder(string folder)
         {
+            // Nothing is read for a list that is closed: the folder is listed when the list is shown.
+            if (!_fileListShown)
+            {
+                if (!string.IsNullOrEmpty(folder) && !_foldersToList.Contains(folder, StringComparer.OrdinalIgnoreCase))
+                {
+                    _foldersToList.Add(folder);
+                }
+
+                return;
+            }
+
             // A folder on a share that does not answer lists nothing this time.
             if (string.IsNullOrEmpty(folder) || !CadShareProbe.Shared.Answers(folder) || !Directory.Exists(folder))
             {
@@ -4772,6 +4803,14 @@ namespace OpenCAD2D.Wpf
         private void RebuildRows()
         {
             FileRows.Clear();
+
+            // No rows for a list that is closed; the rows selected stay selected for when it is shown.
+            if (!_fileListShown)
+            {
+                SyncFileTabs();
+                Raise(nameof(IsStartShown));
+                return;
+            }
 
             bool openOnly = _settings.DrawingsShowOpenOnly;
             var matching = Shown()
