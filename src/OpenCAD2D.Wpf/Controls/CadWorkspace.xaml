@@ -1497,6 +1497,401 @@
                 </local:PluginPanelsControl>
             </DataTemplate>
 
+            <!-- A box of the ribbon that takes typed words, as a combo's look: 22 high, the field's colour, a line, the accent while typed in. -->
+            <Style x:Key="RibbonBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Padding" Value="5,0" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border
+                                x:Name="Frame"
+                                Background="{StaticResource GhInput}"
+                                BorderBrush="{StaticResource GhBorder}"
+                                BorderThickness="1"
+                                CornerRadius="2"
+                                Padding="{TemplateBinding Padding}"
+                            >
+                                <ScrollViewer
+                                    x:Name="PART_ContentHost"
+                                    VerticalAlignment="Center"
+                                    Focusable="False"
+                                    HorizontalScrollBarVisibility="Hidden"
+                                    VerticalScrollBarVisibility="Hidden"
+                                />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter
+                                        TargetName="Frame"
+                                        Property="BorderBrush"
+                                        Value="{StaticResource GhAccent}"
+                                    />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!--
+            The ribbon tabs tools make with OpenCAD2D.Mgd (ToolRibbonViewModels.cs): the plugins' panels, buttons and toggles,
+            their rows left to right as the tool laid them out, a large item as high as the panel.
+            -->
+            <Style x:Key="ToolItemToolTip" TargetType="ToolTip" BasedOn="{StaticResource PluginToolTip}">
+                <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                        <DataTemplate DataType="{x:Type local:ToolRibbonTipViewModel}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <ContentPresenter x:Name="Body" Content="{Binding Content}" Margin="0,6,0,0">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                            <Setter Property="Foreground" Value="{StaticResource GhIcon}" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
+                                <Image Source="{Binding Image}" Stretch="Uniform" StretchDirection="DownOnly" />
+                                <ContentPresenter x:Name="More" Content="{Binding Expanded}" Margin="0,6,0,0">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                            <Setter Property="Foreground" Value="{StaticResource GhIcon}" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
+                                <Image Source="{Binding ExpandedImage}" Stretch="Uniform" StretchDirection="DownOnly" />
+                                <Border
+                                    x:Name="Footer"
+                                    BorderBrush="{StaticResource GhBorder}"
+                                    BorderThickness="0,1,0,0"
+                                    Margin="0,6,0,0"
+                                    Padding="0,6,0,0"
+                                >
+                                    <TextBlock
+                                        Text="{Binding Plugin}"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                </Border>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Content}" Value="{x:Null}">
+                                    <Setter TargetName="Body" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Expanded}" Value="{x:Null}">
+                                    <Setter TargetName="More" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Plugin}" Value="">
+                                    <Setter TargetName="Footer" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A tool item's picture and words: beside each other, or the words under the picture; a medium panel keeps the picture. -->
+            <DataTemplate x:Key="ToolItemContent">
+                <StackPanel x:Name="Both" Orientation="Horizontal">
+                    <Image
+                        x:Name="Picture"
+                        Source="{Binding Image}"
+                        Width="{Binding ImageSlot}"
+                        Height="{Binding ImageSlot}"
+                        Stretch="Uniform"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        RenderOptions.BitmapScalingMode="{Binding ImageScaling}"
+                    />
+                    <TextBlock x:Name="Words" Text="{Binding Text}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding HasImage}" Value="False">
+                        <Setter TargetName="Picture" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Words" Property="Margin" Value="0" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ShowText}" Value="False">
+                        <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsVertical}" Value="True">
+                        <Setter TargetName="Both" Property="Orientation" Value="Vertical" />
+                        <Setter TargetName="Words" Property="Margin" Value="0,4,0,0" />
+                        <Setter TargetName="Words" Property="HorizontalAlignment" Value="Center" />
+                        <Setter TargetName="Words" Property="MaxWidth" Value="66" />
+                        <Setter TargetName="Words" Property="TextWrapping" Value="Wrap" />
+                        <Setter TargetName="Words" Property="TextAlignment" Value="Center" />
+                    </DataTrigger>
+                    <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding HasImage}" Value="True" />
+                            <Condition Binding="{Binding IsLarge}" Value="False" />
+                            <Condition
+                                Binding="{Binding Path=(local:RibbonPanel.IsMedium), RelativeSource={RelativeSource Self}}"
+                                Value="True"
+                            />
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+                    </MultiDataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolButton">
+                <Button
+                    x:Name="Item"
+                    Content="{Binding}"
+                    ContentTemplate="{StaticResource ToolItemContent}"
+                    Command="{Binding RunCommand}"
+                    IsEnabled="{Binding IsEnabled}"
+                    MinWidth="{Binding MinWidth}"
+                    ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
+                    ToolTipService.IsEnabled="{Binding HasToolTip}"
+                    AutomationProperties.Name="{Binding Text}"
+                >
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="MinHeight" Value="22" />
+                            <Setter Property="Padding" Value="4,0,5,0" />
+                            <Setter Property="Margin" Value="0,0,0,2" />
+                            <Setter Property="HorizontalAlignment" Value="Left" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLarge}" Value="True">
+                                    <Setter Property="Height" Value="72" />
+                                    <Setter Property="MinWidth" Value="38" />
+                                    <Setter Property="Padding" Value="3,3" />
+                                    <Setter Property="Margin" Value="0,0,1,0" />
+                                </DataTrigger>
+                                <!-- In a medium panel a small item with a picture is a tile, its words gone. -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasImage}" Value="True" />
+                                        <Condition Binding="{Binding IsLarge}" Value="False" />
+                                        <Condition
+                                            Binding="{Binding Path=(local:RibbonPanel.IsMedium), RelativeSource={RelativeSource Self}}"
+                                            Value="True"
+                                        />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Width" Value="24" />
+                                    <Setter Property="Padding" Value="0" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Button.ToolTip>
+                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
+                    </Button.ToolTip>
+                </Button>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolToggle">
+                <ToggleButton
+                    Content="{Binding}"
+                    ContentTemplate="{StaticResource ToolItemContent}"
+                    IsChecked="{Binding IsChecked, Mode=OneWay}"
+                    Command="{Binding RunCommand}"
+                    IsEnabled="{Binding IsEnabled}"
+                    MinWidth="{Binding MinWidth}"
+                    ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
+                    ToolTipService.IsEnabled="{Binding HasToolTip}"
+                    AutomationProperties.Name="{Binding Text}"
+                >
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource GhStatusToggle}">
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="MinHeight" Value="22" />
+                            <Setter Property="Padding" Value="4,0,5,0" />
+                            <Setter Property="Margin" Value="0,0,0,2" />
+                            <Setter Property="HorizontalAlignment" Value="Left" />
+                            <Setter Property="VerticalAlignment" Value="Top" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLarge}" Value="True">
+                                    <Setter Property="Height" Value="72" />
+                                    <Setter Property="MinWidth" Value="38" />
+                                    <Setter Property="Padding" Value="3,3" />
+                                    <Setter Property="Margin" Value="0,0,1,0" />
+                                </DataTrigger>
+                                <!-- In a medium panel a small item with a picture is a tile, its words gone. -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasImage}" Value="True" />
+                                        <Condition Binding="{Binding IsLarge}" Value="False" />
+                                        <Condition
+                                            Binding="{Binding Path=(local:RibbonPanel.IsMedium), RelativeSource={RelativeSource Self}}"
+                                            Value="True"
+                                        />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Width" Value="24" />
+                                    <Setter Property="Padding" Value="0" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                    <ToggleButton.ToolTip>
+                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
+                    </ToggleButton.ToolTip>
+                </ToggleButton>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolCheckBox">
+                <CheckBox
+                    Style="{StaticResource GhCheckBox}"
+                    Content="{Binding Text}"
+                    IsChecked="{Binding IsChecked, Mode=OneWay}"
+                    Command="{Binding RunCommand}"
+                    IsEnabled="{Binding IsEnabled}"
+                    MinWidth="{Binding MinWidth}"
+                    Height="22"
+                    Margin="4,0,5,2"
+                    HorizontalAlignment="Left"
+                    VerticalContentAlignment="Center"
+                    Focusable="False"
+                    ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
+                    ToolTipService.IsEnabled="{Binding HasToolTip}"
+                    AutomationProperties.Name="{Binding Text}"
+                >
+                    <CheckBox.ToolTip>
+                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
+                    </CheckBox.ToolTip>
+                </CheckBox>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolLabel">
+                <ContentControl
+                    Content="{Binding}"
+                    ContentTemplate="{StaticResource ToolItemContent}"
+                    IsEnabled="{Binding IsEnabled}"
+                    MinWidth="{Binding MinWidth}"
+                    MinHeight="22"
+                    Margin="4,0,5,2"
+                    Focusable="False"
+                    VerticalContentAlignment="Center"
+                    Foreground="{StaticResource GhText}"
+                />
+            </DataTemplate>
+
+            <!-- A box of a tool: Enter and, where the tool asks for it, leaving it take the words; Esc puts the old ones back. -->
+            <DataTemplate x:Key="ToolTextBox">
+                <Grid Margin="0,0,4,2" HorizontalAlignment="Left" IsEnabled="{Binding IsEnabled}">
+                    <TextBox
+                        x:Name="Box"
+                        local:CommitOnEnter.Enabled="True"
+                        Height="22"
+                        Width="{Binding Width}"
+                        MinWidth="{Binding MinWidth}"
+                        ToolTipService.IsEnabled="{Binding HasToolTip}"
+                        AutomationProperties.Name="{Binding Text}"
+                    >
+                        <TextBox.Style>
+                            <Style TargetType="TextBox" BasedOn="{StaticResource RibbonBox}">
+                                <Setter Property="Text" Value="{Binding Typed, UpdateSourceTrigger=LostFocus}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AcceptsOnLostFocus}" Value="False">
+                                        <Setter Property="Text" Value="{Binding Typed, UpdateSourceTrigger=Explicit}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBox.Style>
+                        <TextBox.ToolTip>
+                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
+                        </TextBox.ToolTip>
+                    </TextBox>
+                    <TextBlock
+                        x:Name="Prompt"
+                        Text="{Binding Prompt}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        IsHitTestVisible="False"
+                        VerticalAlignment="Center"
+                        Margin="6,0,0,0"
+                        Visibility="Collapsed"
+                    />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                        <Setter TargetName="Prompt" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolLine">
+                <Border
+                    Width="1"
+                    Height="66"
+                    Margin="3,2"
+                    VerticalAlignment="Top"
+                    Background="{StaticResource GhBorder}"
+                />
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolSpace">
+                <Border Width="7" />
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolRows">
+                <ItemsControl
+                    ItemsSource="{Binding Rows}"
+                    IsEnabled="{Binding IsEnabled}"
+                    Focusable="False"
+                    VerticalAlignment="Top"
+                />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type local:ToolRibbonItemViewModel}">
+                <ContentControl Content="{Binding}" Focusable="False" VerticalAlignment="Top">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="ContentTemplate" Value="{StaticResource ToolButton}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="Toggle">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolToggle}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="CheckBox">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolCheckBox}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Label">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolLabel}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="TextBox">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolTextBox}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Line">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolLine}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Space">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolSpace}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="Rows">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolRows}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type local:ToolRibbonRowViewModel}">
+                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type local:ToolRibbonTabViewModel}">
+                <local:PluginPanelsControl ItemsSource="{Binding Panels}" IsEnabled="{Binding IsEnabled}">
+                    <local:PluginPanelsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <local:RibbonStrip ShrinksRightToLeft="True" />
+                        </ItemsPanelTemplate>
+                    </local:PluginPanelsControl.ItemsPanel>
+                </local:PluginPanelsControl>
+            </DataTemplate>
+
             <!-- A button of the DRAWINGS header an extension added: 20 square, its icon at 16. -->
             <DataTemplate x:Key="ExtensionFileListButton">
                 <Button
@@ -3171,45 +3566,6 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
 -->
             <DataTemplate DataType="{x:Type local:AnnotateRibbonViewModel}">
                 <local:RibbonStrip Steps="Annotation Scaling:Medium; Tables:Collapsed; Markup:Collapsed; Annotation Scaling:Collapsed; Leaders:Collapsed; Dimensions:Collapsed">
-                    <local:RibbonStrip.Resources>
-                        <!-- A box of the ribbon that takes typed words, as a combo's look: 22 high, the field's colour, a line, the accent while typed in. -->
-                        <Style x:Key="RibbonBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
-                            <Setter Property="Height" Value="22" />
-                            <Setter Property="Padding" Value="5,0" />
-                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="TextBox">
-                                        <Border
-                                            x:Name="Frame"
-                                            Background="{StaticResource GhInput}"
-                                            BorderBrush="{StaticResource GhBorder}"
-                                            BorderThickness="1"
-                                            CornerRadius="2"
-                                            Padding="{TemplateBinding Padding}"
-                                        >
-                                            <ScrollViewer
-                                                x:Name="PART_ContentHost"
-                                                VerticalAlignment="Center"
-                                                Focusable="False"
-                                                HorizontalScrollBarVisibility="Hidden"
-                                                VerticalScrollBarVisibility="Hidden"
-                                            />
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                                <Setter
-                                                    TargetName="Frame"
-                                                    Property="BorderBrush"
-                                                    Value="{StaticResource GhAccent}"
-                                                />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </local:RibbonStrip.Resources>
                     <local:RibbonPanel
                         Title="Text"
                         RibbonIcon="{StaticResource GhIconMText.Color}"

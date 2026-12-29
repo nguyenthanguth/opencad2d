@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Windows.Threading;
+using GeometryHelper;
+using OpenCAD2D.Plugins;
+
+namespace OpenCAD2D.Wpf
+{
+    /// <summary>
+    /// The ribbon tabs tools make with OpenCAD2D.Mgd, shown after the plugins' tabs. The tool's objects are read again, once,
+    /// after they changed: on the window's thread, before it draws.
+    /// </summary>
+    public sealed partial class MainViewModel : ICadRibbonWindow
+    {
+        private readonly List<CadToolRibbonTab> _toolTabs = new List<CadToolRibbonTab>();
+        private Dictionary<object, ToolRibbonItemViewModel> _toolItems = NewToolMap<ToolRibbonItemViewModel>();
+        private Dictionary<object, ToolRibbonPanelViewModel> _toolPanels = NewToolMap<ToolRibbonPanelViewModel>();
+        private ICadToolRibbon _toolRibbon;
+        private Dispatcher _toolDispatcher;
+        private object _toolWanted;
+        private bool _toolWants;
+        private int _toolPosted;
+
+        void ICadRibbonWindow.RibbonChanged()
+        {
+            if (Interlocked.Exchange(ref _toolPosted, 1) == 0)
+            {
+                _toolDispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(FlushToolRibbon));
+            }
+        }
+
+        void ICadRibbonWindow.ShowRibbonTab(object source)
+        {
+            _toolWanted = source;
+            _toolWants = true;
+            ((ICadRibbonWindow)this).RibbonChanged();
+        }
+
+        /// <summary>Draws the ribbon of the tools in this window, and tells the tools that a ribbon is there.</summary>
+        private void AttachToolRibbon()
+        {
+            ICadToolRibbon ribbon = CadCodeHost.ToolRibbon;
+
+            if (ribbon == null)
+            {
+                return;
+            }
+
+            _toolRibbon = ribbon;
+            _toolDispatcher = Dispatcher.CurrentDispatcher;
+            ribbon.Attach(this);
+            FlushToolRibbon();
+        }
+
+        /// <summary>Reads the tools' ribbon now, where a change of it waits to be read.</summary>
+        internal void FlushToolRibbon()
+        {
+            _toolPosted = 0;
+
+            if (_toolRibbon == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<OpenCAD2D.Plugins.CadToolTab> reading;
+
+            try
+            {
+                reading = _toolRibbon.Read();
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                // A tool that changes its ribbon from another thread, while it is read, tells of the change again after.
+                GeometryHelperLog.Warn("ToolRibbon: the ribbon of the tools was not read.", exception);
+                return;
+            }
+
+            var items = NewToolMap<ToolRibbonItemViewModel>();
+            var panels = NewToolMap<ToolRibbonPanelViewModel>();
+            var kept = NewToolMap<CadToolRibbonTab>();
+            var tabs = new List<CadToolRibbonTab>();
+
+            foreach (CadToolRibbonTab tab in _toolTabs)
+            {
+                kept[tab.View.Source] = tab;
+            }
+
+            foreach (OpenCAD2D.Plugins.CadToolTab read in reading)
+            {
+                if (!kept.TryGetValue(read.Source, out CadToolRibbonTab tab))
+                {
+                    tab = new CadToolRibbonTab(new ToolRibbonTabViewModel(read.Source));
+                }
+
+                List<ToolRibbonPanelViewModel> shown = read.Panels.Select(p => Panel(p, panels, items)).ToList();
+                tab.View.Take(read, Same(tab.View.Panels, shown));
+                tab.Retitle();
+                tabs.Add(tab);
+            }
+
+            _toolItems = items;
+            _toolPanels = panels;
+
+            if (!tabs.SequenceEqual(_toolTabs))
+            {
+                foreach (CadToolRibbonTab gone in _toolTabs.Except(tabs))
+                {
+                    if (_selectedTab == gone)
+                    {
+                        SelectedTab = null;
+                    }
+
+                    _builtInTabs.Remove(gone);
+                }
+
+                _builtInTabs.AddRange(tabs.Except(_toolTabs));
+                _toolTabs.Clear();
+                _toolTabs.AddRange(tabs);
+                Raise(nameof(PluginTabs));
+            }
+
+            if (_toolWants)
+            {
+                _toolWants = false;
+                CadToolRibbonTab wanted = _toolTabs.FirstOrDefault(t => ReferenceEquals(t.View.Source, _toolWanted));
+
+                if (wanted != null)
+                {
+                    SelectedTab = wanted;
+                }
+                else if (_toolWanted == null && _selectedTab is CadToolRibbonTab)
+                {
+                    SelectedTab = null;
+                }
+
+                _toolWanted = null;
+            }
+        }
+
+        /// <summary>Runs a tool's click as a plugin button's callback runs: what it throws is told and the app goes on.</summary>
+        internal void RunToolCallback(string tool, Action run)
+        {
+            try
+            {
+                run();
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Warn("ToolRibbon: a click of the tool " + tool + " threw.", exception);
+                Say((tool == null ? string.Empty : tool + ": ") + exception.Message.Split('\n')[0].Trim());
+            }
+
+            // What the click changed is drawn before the next one.
+            FlushToolRibbon();
+        }
+
+        private void ToolTabShown() => _toolRibbon?.TabShown((_selectedTab as CadToolRibbonTab)?.View.Source);
+
+        private ToolRibbonPanelViewModel Panel(
+            CadToolPanel read,
+            Dictionary<object, ToolRibbonPanelViewModel> panels,
+            Dictionary<object, ToolRibbonItemViewModel> items
+        )
+        {
+            _toolPanels.TryGetValue(read.Source, out ToolRibbonPanelViewModel panel);
+            ToolRibbonItemViewModel launcher = read.Launcher == null ? null : Item(read.Launcher, items);
+            bool slideOut = read.SlideOutRows.Count > 0;
+
+            if (panel == null || panel.HasSlideOut != slideOut || panel.Launcher != launcher)
+            {
+                panel = new ToolRibbonPanelViewModel(read.Source, slideOut, launcher);
+            }
+
+            panel.Take(read, Rows(panel.Rows, read.Rows, items), Rows(panel.SlideOutRows, read.SlideOutRows, items));
+            panels[read.Source] = panel;
+            return panel;
+        }
+
+        private ToolRibbonItemViewModel Item(CadToolItem read, Dictionary<object, ToolRibbonItemViewModel> items)
+        {
+            if (!_toolItems.TryGetValue(read.Source, out ToolRibbonItemViewModel item))
+            {
+                item = new ToolRibbonItemViewModel(this);
+            }
+
+            items[read.Source] = item;
+            IReadOnlyList<ToolRibbonRowViewModel> rows = read.Rows == null ? null : Rows(item.Rows, read.Rows, items);
+            item.Take(read, rows ?? Array.Empty<ToolRibbonRowViewModel>());
+            return item;
+        }
+
+        // The rows as before where the same items stand in them, so that nothing is made again.
+        private IReadOnlyList<ToolRibbonRowViewModel> Rows(
+            IReadOnlyList<ToolRibbonRowViewModel> old,
+            IReadOnlyList<IReadOnlyList<CadToolItem>> read,
+            Dictionary<object, ToolRibbonItemViewModel> items
+        )
+        {
+            List<List<ToolRibbonItemViewModel>> made = read.Select(r => r.Select(i => Item(i, items)).ToList())
+                .ToList();
+            bool same =
+                old != null && old.Count == made.Count && old.Zip(made, (a, b) => a.Items.SequenceEqual(b)).All(x => x);
+            return same ? old : made.Select(r => new ToolRibbonRowViewModel(r)).ToList();
+        }
+
+        private static IReadOnlyList<T> Same<T>(IReadOnlyList<T> old, List<T> made) =>
+            old.SequenceEqual(made) ? old : made;
+
+        private static Dictionary<object, T> NewToolMap<T>() => new Dictionary<object, T>(SameObject.Instance);
+
+        // The tool's objects are told apart by themselves, whatever a tool's own class says is equal; looked up only.
+        private sealed class SameObject : IEqualityComparer<object>
+        {
+            internal static readonly SameObject Instance = new SameObject();
+
+            bool IEqualityComparer<object>.Equals(object x, object y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
+        }
+    }
+}
