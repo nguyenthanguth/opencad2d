@@ -1721,7 +1721,14 @@ with Change view to and Visual Style. OK leaves the paper current and asks `Spec
 are made there, one undo step, a named view chosen for a tile shown whole in its viewport, any other viewport showing the
 extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
 area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
-viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW.
+viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW. MVIEW NAmed gives its
+viewport the view's target and twist too. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
+
+A dialog is shown to the user at the screen alone. Run by AutoLISP's `command`, a script, a program (Remote, a Python tool,
+MCP, a file dropped) or a tool's `Editor.Command`, a command that has a way on the command line asks there, as PURGE asks
+-PURGE's prompts, and one that names its "-" form says so: `The Dimension Style Manager is shown by the window.` `(initdia)`
+brings the dialog back for the next command. Palettes opened and closed (PROPERTIES, the tool palettes) and dialogs with no
+other way (DWGPROPS, OPTIONS, the Field dialog, FIND, QSELECT) are shown as before.
 
 VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
@@ -5522,9 +5529,11 @@ Each tab of the dimension style dialogs has a sample of its own for the preview 
 commands use, the entities of each dimension's block are copied into model space with a handle of their own, and the dimension is
 erased, so that the display list names the part an item belongs to (`CadStyleSample.PartOf`). The Overview (the Manager's and
 Purge's) is the picture `Samples` draws, item for item. Lines shows a baseline pair across the part, 20 and 32 long, the second
-line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25); Symbols and arrows a linear 32, a circle of 10 with its radius and
+line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25), the words of the 20 below their line where they would reach
+the second, as two tolerances one over the other do; Symbols and arrows a linear 32, a circle of 10 with its radius and
 centre mark, an arc of 90 degrees with its arc length dimension, a jogged radius and a leader drawn with DIMLDRBLK's arrowhead
-(the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows); Text a linear 32 and a
+(the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows; its circle, and
+the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words); Text a linear 32 and a
 vertical 20 on the left of the part; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
 were put by hand to the right of its line; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
 drawn as two parts, the half from the first extension line to the middle and the half from the middle to the second, and a line that

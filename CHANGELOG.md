@@ -4,6 +4,30 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
+`PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
+app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the
+PDF -PLOT writes of the same page setup. `PlotSettingsValidator` lists the printers of Windows and the PNG and JPG writers;
+`PlotSettings` has `PlotTransparency`, `SetShadePlot`, `PlotAsRaster`, `PlotWireframe` and `ShadePlotId`,
+`BlockTableRecord.LayoutId` and `Database.ThumbnailBitmap` are read. A model space page setup a tool adds to the drawing
+stays one of model space, and a page setup in no drawing takes a view of the working one.
+
+**FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
+of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
+its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in
+2,000 rows takes 1.5 s in place of 2.2 s. The block drawn is the same.
+
+**FIXED.** A script, a Remote client, a Python tool, MCP and a command nested in a tool's are shown no dialog by PURGE,
+LAYER, INSERT, VPORTS and the other commands that have a way on the command line: they ask there, as AutoCAD 2021's scripts
+do and as `(command ...)` did. A tool's nested command showed a file dialog at its first prompt (PNGOUT, SAVEAS).
+
+**FIXED.** MVIEW NAmed gives its viewport the view's target and twist.
+
+**NEW.** The launcher of Layout Viewports, in the Layout tab of the ribbon, opens the Viewports dialog (VPORTS).
+
+**FIXED.** The words of the sample in the dimension style previews ran into one another with two tolerances one over the
+other (Deviation, Limits) and with alternate units beside a tolerance.
+
 **NEW.** OpenCAD2D.Mgd has layer filters and clips. `Database.LayerFilters` is read and set as in AutoCAD 2021, with
 `LayerFilter`, `LayerGroup`, nested filters and the current one: a tool that groups the layers `A-WALL`, `A-DOOR` and
 `S-BEAM` under filters `NAME=="A-*"` and `NAME=="S-*"` gives the tree the Layer Properties palette shows at once, one step U

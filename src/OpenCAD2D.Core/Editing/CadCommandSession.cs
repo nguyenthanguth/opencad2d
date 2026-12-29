@@ -2682,10 +2682,81 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets whether the command running may show a dialog: it is the user's own at the screen, run by no routine of
-        /// AutoLISP, script or program, or it is the one a routine starts after <c>(initdia)</c>.
+        /// AutoLISP, script or program, nor nested in the command of a tool, or it is the one a routine starts after
+        /// <c>(initdia)</c>. A tool's nested command asks its first prompt before anything feeds it.
         /// </summary>
         internal bool AtTheScreen =>
-            _initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding);
+            _initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding && !IsNested);
+
+        // The requests that show a dialog whose command goes on at the command line, or names its command line form, where
+        // nothing answers. A routine, a script or a program is not shown them, as AutoCAD 2021's scripts and (command) show
+        // no dialog. Palettes opened and closed, and dialogs a command has no other way to do its work, are shown as before.
+        private static readonly HashSet<string> DialogsWithPrompts = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ATTDEF",
+            "ATTDIA",
+            "ATTEDIT",
+            "ATTEXT",
+            "BATTORDER",
+            "BCLOSE",
+            "BCYCLEORDER",
+            "BEDIT",
+            "BLOCK",
+            "BLOOKUPTABLE",
+            "BOUNDARY",
+            "BSAVEAS",
+            "BTABLE",
+            "BVSTATE",
+            "CHECKSTANDARDS",
+            "CLASSICGROUP",
+            "COLOR",
+            "CONSTRAINTSETTINGS",
+            "DATAEXTRACTION",
+            "DIMINSPECT",
+            "DIMSTYLE",
+            "EATTEDIT",
+            "HATCHEDIT",
+            "HATCHSETTINGS",
+            "HYPERLINK",
+            "IMAGEADJUST",
+            "IMAGEATTACH",
+            "INSERT",
+            "LAYER",
+            "LAYERSTATE",
+            "LINETYPE",
+            "LWEIGHT",
+            "MATCHPROP",
+            "MLEDIT",
+            "MLSTYLE",
+            "OBJECTSCALE",
+            "OVERKILL",
+            "PDFATTACH",
+            "PDFIMPORT",
+            "PDFLAYERS",
+            "PLOT",
+            "PLOTSTAMP",
+            "PLOTSTYLE",
+            "PTYPE",
+            "PURGE",
+            "QLEADER",
+            "REDEFINE",
+            "REFEDIT",
+            "RENAME",
+            "SCALELISTEDIT",
+            "SELECTSIMILAR",
+            "SPELL",
+            "STANDARDS",
+            "STYLE",
+            "STYLESMANAGER",
+            "TABLE",
+            "TEXTEDIT",
+            "UNITS",
+            "VIEW",
+            "VPORTS",
+            "WBLOCK",
+            "XATTACH",
+            "XBIND",
+        };
 
         /// <summary>Gets or sets PDFIMPORTIMAGEPATH, where PDFIMPORT writes the pictures of a page: beside the drawing where it names no drive.</summary>
         internal string PdfImageFolder { get; set; } = "PDF Images";
@@ -2971,6 +3042,11 @@ namespace OpenCAD2D
             }
 
             var args = new CadUiRequestEventArgs(name, document, payload);
+
+            if (!AtTheScreen && DialogsWithPrompts.Contains(name))
+            {
+                return args;
+            }
 
             // The INSERT a block tool of a palette starts is answered from the tool, not shown the Blocks palette.
             if (AnswersToolInsert(name, payload))

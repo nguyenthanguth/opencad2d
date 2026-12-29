@@ -103,11 +103,14 @@ namespace OpenCAD2D
             {
                 Part(0, 0, 32, 20);
                 var hole = P(56, 10);
-                Outline(new DxfCircle(P3(hole), new GeoVector3(0, 0, 1), 12.0 * _k));
+                var circle = new DxfCircle(P3(hole), new GeoVector3(0, 0, 1), 12.0 * _k);
+                Outline(circle);
                 Outline(new DxfLine(P3(P(0, -40)), P3(P(36, -40))));
                 Outline(new DxfLine(P3(P(0, -40)), P3(P(18, -40 + 31.176914536239792))));
                 Linear(0.0, P(0, 20), P(32, 20), P(16, 32));
-                Radial(hole, 12.0, 8.0);
+                List<DxfEntity> round = Added(() => Radial(hole, 12.0, 8.0));
+                round.Add(circle);
+                MoveClear(0, 1, round);
                 Angular(P(0, -40), P(36, -40), P(18, -40 + 31.176914536239792), P(24, -26));
             }
 
@@ -117,6 +120,26 @@ namespace OpenCAD2D
                 Part(0, 0, 32, 20);
                 Linear(0.0, P(0, 20), P(20, 20), P(10, 32));
                 Linear(0.0, P(0, 20), P(32, 20), new GeoPoint2(16 * _k, (32 + _style.Dimdli) * _k));
+
+                // Words too high to stand under the next dimension line, as two tolerances one over the other are, go to the other
+                // side of their own line, where the part leaves them room; DIMDLI stays the space between the two lines.
+                DxfMText words = _shapes[0].Words;
+
+                if (words != null)
+                {
+                    WordsWidth(_style, words.Contents, words.TextHeight, out double tall);
+                    double line = _shapes[0].Q1.Y;
+
+                    if (
+                        words.Location.Y > line
+                        && words.Location.Y + tall / 2.0 > _shapes[1].Q1.Y + Tolerance.Default.EqualPoint
+                    )
+                    {
+                        words.TransformBy(
+                            GeoTransform3.Translation(new GeoVector3(0.0, 2.0 * (line - words.Location.Y), 0.0))
+                        );
+                    }
+                }
             }
 
             /// <summary>The Symbols and arrows tab: a linear 32, a circle of 10 with radius and centre mark, an arc length, a jogged radius, a leader.</summary>
@@ -124,7 +147,8 @@ namespace OpenCAD2D
             {
                 Part(0, 0, 32, 20);
                 var hole = P(50, 10);
-                Outline(new DxfCircle(P3(hole), new GeoVector3(0, 0, 1), 10.0 * _k));
+                var circle = new DxfCircle(P3(hole), new GeoVector3(0, 0, 1), 10.0 * _k);
+                Outline(circle);
                 Linear(0.0, P(0, 20), P(32, 20), P(16, 32));
 
                 // The line through the circle (DIMTOFL) takes the centre mark away: the sample's radius is drawn without it, so that
@@ -132,14 +156,20 @@ namespace OpenCAD2D
                 bool through = _style.Dimtofl;
                 _style.Dimtofl = false;
 
+                List<DxfEntity> round;
+
                 try
                 {
-                    Radial(hole, 10.0, 8.0);
+                    round = Added(() => Radial(hole, 10.0, 8.0));
                 }
                 finally
                 {
                     _style.Dimtofl = through;
                 }
+
+                round.Add(circle);
+                MoveClear(0, 1, round);
+                hole = _shapes[1].Centre;
 
                 ArcLength(P(12, -22), 8.0, 11.0);
                 Jogged(P(90, -14), 30.0, P(78, -18));
@@ -160,9 +190,10 @@ namespace OpenCAD2D
             private void Fit()
             {
                 Part(0, 0, 32, 20);
-                Part(44, 0, 49, 20);
+                List<DxfEntity> slot = Added(() => Part(44, 0, 49, 20));
                 Linear(0.0, P(0, 20), P(32, 20), P(16, 32));
-                Linear(0.0, P(44, 20), P(49, 20), P(46.5, 32));
+                slot.AddRange(Added(() => Linear(0.0, P(44, 20), P(49, 20), P(46.5, 32))));
+                MoveClear(0, 1, slot);
                 Linear(0.0, P(0, 0), P(32, 0), P(16, -8), P(40, -8));
             }
 
@@ -183,6 +214,93 @@ namespace OpenCAD2D
                     second,
                     vertex + new GeoVector2(Math.Cos(radians / 2.0), Math.Sin(radians / 2.0)) * (22.0 * _k)
                 );
+            }
+
+            /// <summary>The entities a drawing step puts into model space.</summary>
+            private List<DxfEntity> Added(Action draw)
+            {
+                int before = _database.ModelSpace.Count();
+                draw();
+                return _database.ModelSpace.Skip(before).ToList();
+            }
+
+            /// <summary>
+            /// Moves a dimension and what it measures to the right until its words stand a word height clear of those of an earlier one,
+            /// as words with alternate units put outside their extension lines reach far; nothing moves where they are clear.
+            /// </summary>
+            private void MoveClear(int still, int moving, IEnumerable<DxfEntity> entities)
+            {
+                SampleShape shape = _shapes[moving];
+
+                if (_shapes[still].Words == null || shape.Words == null)
+                {
+                    return;
+                }
+
+                GeoPoint2[] fixedBox = Box(_shapes[still].Words);
+                GeoPoint2[] box = Box(shape.Words);
+                double gap = _style.Dimtxt * _k;
+
+                // The least move to the right that puts the two on either side of the way of one of their sides.
+                double least = double.PositiveInfinity;
+
+                foreach (GeoPoint2[] sides in new[] { fixedBox, box })
+                {
+                    for (int side = 0; side < 2; side++)
+                    {
+                        GeoVector2 way = UnitOf(sides[side + 1] - sides[side]);
+                        double Along(GeoPoint2 p) => p.X * way.X + p.Y * way.Y;
+                        double fromStill = fixedBox.Min(Along);
+                        double toStill = fixedBox.Max(Along);
+                        double fromMoving = box.Min(Along);
+                        double toMoving = box.Max(Along);
+
+                        if (toMoving <= fromStill || toStill <= fromMoving)
+                        {
+                            return;
+                        }
+
+                        if (Math.Abs(way.X) > 1E-6)
+                        {
+                            double move =
+                                way.X > 0.0
+                                    ? (toStill + gap - fromMoving) / way.X
+                                    : (fromStill - gap - toMoving) / way.X;
+                            least = Math.Min(least, move);
+                        }
+                    }
+                }
+
+                if (double.IsPositiveInfinity(least))
+                {
+                    return;
+                }
+
+                GeoTransform3 right = GeoTransform3.Translation(new GeoVector3(least, 0.0, 0.0));
+
+                foreach (DxfEntity entity in entities)
+                {
+                    entity.TransformBy(right);
+                }
+
+                var by = new GeoVector2(least, 0.0);
+                shape.P1 += by;
+                shape.P2 += by;
+                shape.Q1 += by;
+                shape.Q2 += by;
+                shape.Centre += by;
+                shape.Rim += by;
+            }
+
+            // The corners of a sample's words, turned with them, as their font measures them.
+            private GeoPoint2[] Box(DxfMText words)
+            {
+                double width = WordsWidth(_style, words.Contents, words.TextHeight, out double tall);
+                var middle = new GeoPoint2(words.Location.X, words.Location.Y);
+                var read = new GeoVector2(Math.Cos(words.Rotation), Math.Sin(words.Rotation));
+                var half = read * (width / 2.0);
+                var up = new GeoVector2(-read.Y, read.X) * (tall / 2.0);
+                return new[] { middle - half - up, middle + half - up, middle + half + up, middle - half + up };
             }
 
             /// <summary>The four sides of a rectangle of the sample, in millimetres at DIMSCALE 1.</summary>

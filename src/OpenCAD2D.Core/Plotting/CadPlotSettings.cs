@@ -1321,6 +1321,10 @@ namespace OpenCAD2D
             return found;
         }
 
+        /// <summary>The settings of plot settings that stand in no list of the drawing, as a tool's override does.</summary>
+        internal static CadPlotSettings Of(DxfDatabase database, DxfPlotSettings settings, bool isModel) =>
+            From(database, settings, isModel, "a tool's page setup");
+
         /// <summary>Settings read from plot settings: a layout's or a page setup's; the defaults of the space where there are none.</summary>
         private static CadPlotSettings From(DxfDatabase database, DxfPlotSettings layout, bool isModel, string what)
         {

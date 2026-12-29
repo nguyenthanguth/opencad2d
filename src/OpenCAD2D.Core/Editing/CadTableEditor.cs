@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -1075,7 +1076,8 @@ namespace OpenCAD2D
             CadDocument document,
             DxfTable table,
             Looks style,
-            Dictionary<int, double[]> fitted
+            Dictionary<int, double[]> fitted,
+            Measures measured = null
         )
         {
             var asks = new List<KeyValuePair<DxfCellRange, double>>();
@@ -1120,7 +1122,8 @@ namespace OpenCAD2D
                         block,
                         hMargin,
                         table.TextString(r, c),
-                        false
+                        false,
+                        measured
                     );
 
                     if (need > 0.0)
@@ -1813,13 +1816,7 @@ namespace OpenCAD2D
             Dictionary<int, double[]> fitted = FittedAsks(table);
             double[] wider = Wanted(widths, ColumnAsks(table, fitted));
 
-            for (int c = 0; c < columns; c++)
-            {
-                if (wider[c] > widths[c])
-                {
-                    table.SetColumnWidth(c, wider[c]);
-                }
-            }
+            SetSizes(table, true, widths, wider);
 
             var heights = new double[rows];
 
@@ -1828,15 +1825,12 @@ namespace OpenCAD2D
                 heights[r] = table.RowHeight(r);
             }
 
-            double[] wanted = Wanted(heights, RowAsks(document, table, new Looks(table), fitted));
+            double[] wanted = Wanted(
+                heights,
+                RowAsks(document, table, new Looks(table), fitted, Measures.Begin(table))
+            );
 
-            for (int r = 0; r < rows; r++)
-            {
-                if (wanted[r] > heights[r])
-                {
-                    table.SetRowHeight(r, wanted[r]);
-                }
-            }
+            SetSizes(table, false, heights, wanted);
 
             // A block fitted to a cell widened or raised for its words keeps the scale the pass fitted it at in the cell (its
             // 144), as AutoCAD stores it, so that the table drawn again does not take it for a cell that has still to be widened.
@@ -1845,6 +1839,88 @@ namespace OpenCAD2D
                 if (fitted[cell][0] > 0.0 || fitted[cell][1] > 0.0)
                 {
                     table.SetBlockScale(cell / columns, cell % columns, fitted[cell][2]);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gives a table the column widths (<paramref name="columns"/>) or row heights wanted where they are more than those it
+        /// stands at. The library reads and writes the table's whole record for each size it is given, so that 2,000 rows grown
+        /// one by one took 36 s: the first is set by it, which also readies the table for its first edit, and the rest are
+        /// written into the record at once, the same record as one by one.
+        /// </summary>
+        private static void SetSizes(DxfTable table, bool columns, double[] now, double[] wanted)
+        {
+            var larger = new List<int>();
+
+            for (int k = 0; k < now.Length; k++)
+            {
+                if (wanted[k] > now[k])
+                {
+                    larger.Add(k);
+                }
+            }
+
+            if (larger.Count == 0)
+            {
+                return;
+            }
+
+            One(larger[0]);
+
+            if (larger.Count == 1)
+            {
+                return;
+            }
+
+            // The sizes stand in the head, before the first cell (171): a 141 for each row, then a 142 for each column.
+            var groups = new DxfDimGroups(table.Item);
+            var places = new List<int>(now.Length);
+
+            for (int i = groups.Sub.From; i < groups.Sub.To && groups.List[i].Key != 171; i++)
+            {
+                if (groups.List[i].Key == (columns ? 142 : 141))
+                {
+                    places.Add(i);
+                }
+            }
+
+            // A record that does not hold one for each is left to the library.
+            if (places.Count != now.Length)
+            {
+                foreach (int k in larger.Skip(1))
+                {
+                    One(k);
+                }
+
+                return;
+            }
+
+            foreach (int k in larger.Skip(1))
+            {
+                // A size that is no finite number is refused by the library, in its words.
+                if (double.IsNaN(wanted[k]) || double.IsInfinity(wanted[k]))
+                {
+                    One(k);
+                }
+
+                groups.List[places[k]] = new KeyValuePair<int, string>(
+                    groups.List[places[k]].Key,
+                    DxfTable.AsReal(wanted[k])
+                );
+            }
+
+            groups.Write(new[] { 141, 142 });
+
+            void One(int k)
+            {
+                if (columns)
+                {
+                    table.SetColumnWidth(k, wanted[k]);
+                }
+                else
+                {
+                    table.SetRowHeight(k, wanted[k]);
                 }
             }
         }
@@ -1952,7 +2028,8 @@ namespace OpenCAD2D
             DxfCellRange block,
             double hMargin,
             string words,
-            bool first
+            bool first,
+            Measures measured = null
         )
         {
             DxfRowType kind = table.RowType(row);
@@ -1974,20 +2051,72 @@ namespace OpenCAD2D
                 width += table.ColumnWidth(c);
             }
 
+            double inside = Math.Max(0.0, width - 2.0 * hMargin);
+            string styleName = table.TextStyle(row, column)?.Name ?? style.StyleName(kind);
+            DxfMText text = measured?.Of(words, height, inside, styleName) ?? Probe(words, height, inside, styleName);
+
+            return Math.Max(oneLine, document.LayoutOf(text).ActualHeight);
+        }
+
+        /// <summary>An MTEXT of no drawing, as a cell's words are measured: of their height, width and text style.</summary>
+        private static DxfMText Probe(string words, double height, double width, string styleName)
+        {
             var text = new DxfMText
             {
                 Contents = words,
                 TextHeight = height,
-                Width = Math.Max(0.0, width - 2.0 * hMargin),
+                Width = width,
             };
-            string styleName = table.TextStyle(row, column)?.Name ?? style.StyleName(kind);
 
             if (!string.IsNullOrEmpty(styleName))
             {
                 text.TextStyleName = styleName;
             }
 
-            return Math.Max(oneLine, document.LayoutOf(text).ActualHeight);
+            return text;
+        }
+
+        /// <summary>
+        /// The MTEXTs a table's words were last measured by, one to words of a height, width and text style, so that the
+        /// document's kept layouts answer for them the next time (<see cref="DisplayBuilder.KeptLayout"/>, which lays them out
+        /// again where a font or a style has changed). Only those the last measuring of the table asked are kept: one changed
+        /// cell of 16,000 lays out one.
+        /// </summary>
+        private sealed class Measures
+        {
+            private static readonly ConditionalWeakTable<DxfTable, Measures> Kept =
+                new ConditionalWeakTable<DxfTable, Measures>();
+
+            private Dictionary<(string, double, double, string), DxfMText> _before;
+            private Dictionary<(string, double, double, string), DxfMText> _now =
+                new Dictionary<(string, double, double, string), DxfMText>();
+
+            /// <summary>Those of a table, a new measuring of it begun.</summary>
+            internal static Measures Begin(DxfTable table)
+            {
+                Measures measures = Kept.GetValue(table, t => new Measures());
+                measures._before = measures._now;
+                measures._now = new Dictionary<(string, double, double, string), DxfMText>();
+                return measures;
+            }
+
+            /// <summary>The MTEXT of words of a height, width and style: the one measured before, else a new one.</summary>
+            internal DxfMText Of(string words, double height, double width, string styleName)
+            {
+                (string, double, double, string) key = (words, height, width, styleName);
+
+                if (!_now.TryGetValue(key, out DxfMText text))
+                {
+                    if (_before == null || !_before.TryGetValue(key, out text))
+                    {
+                        text = Probe(words, height, width, styleName);
+                    }
+
+                    _now.Add(key, text);
+                }
+
+                return text;
+            }
         }
 
         /// <summary>The text height of a cell of a row of a kind: its own, else its table's own for the kind, else its style's, else AutoCAD's Standard (6 for a title, else 4.5).</summary>
