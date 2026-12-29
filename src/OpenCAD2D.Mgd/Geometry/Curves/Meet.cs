@@ -381,7 +381,7 @@ namespace OpenCAD2D.Geometry
             double from = Math.Atan2(away.DotProduct(a.Y), away.DotProduct(a.X)) - a.Phase;
             from += Path.TwoPi * Math.Ceiling((a.Start - from - (near / a.A)) / Path.TwoPi);
             double sweep = b.End - b.Start;
-            foreach (double turn in new[] { -Path.TwoPi, 0.0 })
+            foreach (double turn in new[] { -Path.TwoPi, 0.0, Path.TwoPi })
             {
                 double low = Math.Max(a.Start, from + turn);
                 double high = Math.Min(a.End, from + turn + sweep);
@@ -396,9 +396,11 @@ namespace OpenCAD2D.Geometry
                             SameWay = same,
                         }
                     );
-                    return;
                 }
             }
+
+            // Arcs of more than half a turn can share two stretches: in the second arc's order, as AutoCAD 2021.
+            result.Overlaps.Sort((x, y) => x.B.LowerBound.CompareTo(y.B.LowerBound));
         }
 
         // Whether a path is made of straight or round pieces end to end, which are met one by one.
@@ -481,8 +483,8 @@ namespace OpenCAD2D.Geometry
                 }
             }
 
-            Join(result.Overlaps);
-            result.Hits.RemoveAll(h => result.Overlaps.Exists(o => o.A.Contains(h.A) && o.B.Contains(h.B)));
+            // As AutoCAD 2021, the parts two pieces share stay the parts of those pieces, and where two pieces meet at a
+            // corner of a shared stretch the point is given too.
             Sort(a, b, result);
         }
 
@@ -613,16 +615,18 @@ namespace OpenCAD2D.Geometry
             (double[] ta, Point3d[] pa, double[] slackA) = Chords(a);
             (double[] tb, Point3d[] pb, double[] slackB) = Chords(b);
 
-            // Curves can run along each other only where an end of one is near the other: their chords tell that cheaply.
-            if (
-                Near(pa[0], pb, slackB, near)
-                || Near(pa[^1], pb, slackB, near)
-                || Near(pb[0], pa, slackA, near)
-                || Near(pb[^1], pa, slackA, near)
-            )
+            // Curves can run along each other only where two of their four ends are near the other curve, the two ends of
+            // what they share: their chords tell that cheaply.
+            int ends =
+                (Near(pa[0], pb, slackB, near) ? 1 : 0)
+                + (Near(pa[^1], pb, slackB, near) ? 1 : 0)
+                + (Near(pb[0], pa, slackA, near) ? 1 : 0)
+                + (Near(pb[^1], pa, slackA, near) ? 1 : 0);
+            if (ends > 1)
             {
                 Alike(a, b, near, result);
             }
+
             for (int i = 0; i + 1 < ta.Length; i++)
             {
                 for (int j = 0; j + 1 < tb.Length; j++)
@@ -725,17 +729,18 @@ namespace OpenCAD2D.Geometry
             }
         }
 
-        // Whether a point is within the box of a chord, made wider by how far the path leaves it.
+        // Whether a point is near a chord, by how far the path leaves it: only there can an end of one curve lie on the
+        // other.
         private static bool Near(Point3d point, Point3d[] chords, double[] slack, double near)
         {
             for (int i = 0; i + 1 < chords.Length; i++)
             {
                 double wide = slack[i] + Math.Max(Math.Max(near, 1e-9), 1e-12 * point.GetAsVector().Length);
-                if (
-                    !Apart(chords[i].X, chords[i + 1].X, point.X, point.X, wide)
-                    && !Apart(chords[i].Y, chords[i + 1].Y, point.Y, point.Y, wide)
-                    && !Apart(chords[i].Z, chords[i + 1].Z, point.Z, point.Z, wide)
-                )
+                Vector3d chord = chords[i + 1] - chords[i];
+                Vector3d to = point - chords[i];
+                double square = chord.LengthSqrd;
+                double along = square > 0.0 ? Math.Min(Math.Max(to.DotProduct(chord) / square, 0.0), 1.0) : 0.0;
+                if ((to - (chord * along)).LengthSqrd <= wide * wide)
                 {
                     return true;
                 }

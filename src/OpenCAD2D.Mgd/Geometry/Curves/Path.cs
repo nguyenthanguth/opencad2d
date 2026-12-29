@@ -247,6 +247,9 @@ namespace OpenCAD2D.Geometry
             return sum * half;
         }
 
+        // Where between two parameters the path comes nearest a point, where it falls towards it and rises again.
+        internal double Nearest(double low, double high, Point3d point) => Root(low, high, point);
+
         // Half the derivative of the square of the distance to a point.
         private double Slope(double t, Point3d point) => (Point(t) - point).DotProduct(Derivative(t, 1));
 
