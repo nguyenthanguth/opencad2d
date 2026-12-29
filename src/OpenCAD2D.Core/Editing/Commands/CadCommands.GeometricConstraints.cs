@@ -703,7 +703,9 @@ namespace OpenCAD2D
 
         // The second object of GCCOINCIDENT of two points moved bodily so that its point meets the first, as AutoCAD 2021 moves
         // it: a line or an arc whole, of a polyline the segment picked, at a vertex the one that starts there; null where it is
-        // not moved so: a constraint other than Horizontal or Vertical is tied to it already.
+        // not moved so: a constraint other than Horizontal or Vertical is tied to it already. Where GCFIX holds the second
+        // point, the first object is moved so to it: a line from (0, 0) to (45, -5) whose end is put on a fixed (60, 50) goes
+        // to (15, 55)-(60, 50) and is not stretched.
         private static KeyValuePair<string, CadShape>? CarriedToFirst(
             CadConstraints.Work work,
             CadGeoConstraint constraint
@@ -718,13 +720,32 @@ namespace OpenCAD2D
                 return null;
             }
 
-            CadRef first = constraint.Refs[0];
-            CadRef second = constraint.Refs[1];
-            CadShape shape = work.Shapes[second.Handle];
-            bool Same(CadRef r) => string.Equals(r.Handle, second.Handle, StringComparison.OrdinalIgnoreCase);
+            CadRef mover = constraint.Refs[1];
+            CadRef stays = constraint.Refs[0];
+
+            // Held by a fix of the object, or of that very point of it.
+            if (
+                CadConstraintShapes.PointOf(work.Shapes[mover.Handle], mover) is GeoPoint2 held
+                && work.Set.Geometric.Any(g =>
+                    g.Kind == CadGeoKind.Fix
+                    && SameHandle(g.Refs[0].Handle, mover.Handle)
+                    && (
+                        g.Refs[0].IsPoint
+                            ? CadConstraintShapes.PointOf(work.Shapes[mover.Handle], g.Refs[0]) is GeoPoint2 at
+                                && at.DistanceTo(held) <= 1E-6
+                            : g.Refs[0].SameObject(mover)
+                    )
+                )
+            )
+            {
+                (mover, stays) = (stays, mover);
+            }
+
+            CadShape shape = work.Shapes[mover.Handle];
+            bool Same(CadRef r) => SameHandle(r.Handle, mover.Handle);
 
             if (
-                Same(first)
+                Same(stays)
                 || (
                     shape.Kind != CadShapeKind.Line
                     && shape.Kind != CadShapeKind.Arc
@@ -737,14 +758,14 @@ namespace OpenCAD2D
                     && g.Refs.Any(Same)
                 )
                 || work.Set.Dimensional.Any(d => d.Refs.Any(Same))
-                || !(CadConstraintShapes.PointOf(work.Shapes[first.Handle], first) is GeoPoint2 to)
-                || !(CadConstraintShapes.PointOf(shape, second) is GeoPoint2 from)
+                || !(CadConstraintShapes.PointOf(work.Shapes[stays.Handle], stays) is GeoPoint2 to)
+                || !(CadConstraintShapes.PointOf(shape, mover) is GeoPoint2 from)
             )
             {
                 return null;
             }
 
-            return new KeyValuePair<string, CadShape>(second.Handle, Translated(shape, second, to - from));
+            return new KeyValuePair<string, CadShape>(mover.Handle, Translated(shape, mover, to - from));
         }
 
         // Of GCCOINCIDENT of a point and an object AutoCAD 2021 moves the object of the second pick as it is, straight onto

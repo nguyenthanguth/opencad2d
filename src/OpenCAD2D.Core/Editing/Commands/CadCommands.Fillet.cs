@@ -125,6 +125,7 @@ namespace OpenCAD2D
 
                 string first = c.Input.Handles[0];
                 GeoPoint2 firstPick = c.Input.Point;
+                bool firstPicked = c.Input.IsPickedAt;
 
                 if (!Cornerable(c, first, true))
                 {
@@ -137,20 +138,22 @@ namespace OpenCAD2D
                         .ForEntity("Select second object or shift-select to apply corner", new[] { "Radius" })
                         .Previewing(
                             CadPreview
-                                .Making(c, input =>
-                                    Cornered(c, input, true, (second, pick, preview) =>
-                                        Round(
+                                .Making(c, input => Cornered(c, input, true, (second, pick, preview) =>
+                                    {
+                                        double radius = input.Shift ? 0.0 : c.Database.Filletrad;
+                                        GeoPoint2 from = firstPick;
+                                        Unpicked(c, first, ref from, firstPicked, second, ref pick, true, radius);
+                                        return Round(
                                             c,
                                             first,
-                                            firstPick,
+                                            from,
                                             second,
                                             pick,
-                                            input.Shift ? 0.0 : c.Database.Filletrad,
+                                            radius,
                                             c.Remembered("trimmode", 1.0) != 0.0,
                                             preview
-                                        )
-                                    )
-                                )
+                                        );
+                                    }))
                                 .OfResult()
                         );
 
@@ -179,17 +182,13 @@ namespace OpenCAD2D
 
                 string second = c.Input.Handles[0];
                 GeoPoint2 secondPick = c.Input.Point;
+                bool secondPicked = c.Input.IsPickedAt;
+
+                double corner = c.Input.Shift ? 0.0 : c.Database.Filletrad;
+                Unpicked(c, first, ref firstPick, firstPicked, second, ref secondPick, secondPicked, corner);
 
                 Marked(c, marks, () =>
-                    Round(
-                        c,
-                        first,
-                        firstPick,
-                        second,
-                        secondPick,
-                        c.Input.Shift ? 0.0 : c.Database.Filletrad,
-                        c.Remembered("trimmode", 1.0) != 0.0
-                    )
+                    Round(c, first, firstPick, second, secondPick, corner, c.Remembered("trimmode", 1.0) != 0.0)
                 );
 
                 if (!multiple)
@@ -323,6 +322,7 @@ namespace OpenCAD2D
 
                 string first = c.Input.Handles[0];
                 GeoPoint2 firstPick = c.Input.Point;
+                bool firstPicked = c.Input.IsPickedAt;
 
                 if (!Cornerable(c, first, false))
                 {
@@ -348,10 +348,13 @@ namespace OpenCAD2D
                                             angle = double.NaN;
                                         }
 
+                                        GeoPoint2 from = firstPick;
+                                        Unpicked(c, first, ref from, firstPicked, second, ref pick, true, 0.0);
+
                                         return Cut(
                                             c,
                                             first,
-                                            firstPick,
+                                            from,
                                             second,
                                             pick,
                                             d1,
@@ -389,6 +392,7 @@ namespace OpenCAD2D
 
                 string second = c.Input.Handles[0];
                 GeoPoint2 secondPick = c.Input.Point;
+                bool secondPicked = c.Input.IsPickedAt;
                 ChamferDistances(c, out double d1, out double d2, out double angle);
 
                 if (c.Input.Shift)
@@ -397,6 +401,8 @@ namespace OpenCAD2D
                     d2 = 0.0;
                     angle = double.NaN;
                 }
+
+                Unpicked(c, first, ref firstPick, firstPicked, second, ref secondPick, secondPicked, 0.0);
 
                 Marked(c, marks, () =>
                     Cut(c, first, firstPick, second, secondPick, d1, d2, angle, c.Remembered("trimmode", 1.0) != 0.0)
@@ -427,6 +433,80 @@ namespace OpenCAD2D
 
             var preview = new List<DxfEntity>();
             return pick(input.Handles[0], input.Point, preview) ? preview : null;
+        }
+
+        // An object given to FILLET or CHAMFER by its name alone (an entity name of (command), FeedSelection) has no pick point,
+        // and its point here is (0, 0). Two lines that cross AutoCAD 2021 then joins as if each were picked at its middle, a tie
+        // going to its end: lines from (95, 100) to (120, 100) and from (100, 95) to (100, 120) keep their longer parts. Parallel
+        // lines and the other objects keep (0, 0), as AutoCAD's answers do, and the other objects take their middles only where
+        // nothing is made from (0, 0). Polylines are left as they are.
+        private static void Unpicked(
+            CadCommandContext c,
+            string first,
+            ref GeoPoint2 firstPick,
+            bool firstPicked,
+            string second,
+            ref GeoPoint2 secondPick,
+            bool secondPicked,
+            double radius
+        )
+        {
+            if (
+                (firstPicked && secondPicked)
+                || !(c.Document.FindEntity(first) is DxfCurve a)
+                || !(c.Document.FindEntity(second) is DxfCurve b)
+                || IsPolyline2d(a)
+                || IsPolyline2d(b)
+            )
+            {
+                return;
+            }
+
+            if (a is DxfLine lineA && b is DxfLine lineB)
+            {
+                GeoVector2 u = P2(lineA.EndPoint) - P2(lineA.StartPoint);
+                GeoVector2 v = P2(lineB.EndPoint) - P2(lineB.StartPoint);
+
+                if (Math.Abs(u.X * v.Y - u.Y * v.X) <= c.Session.Tolerance.EqualVector * u.Length * v.Length)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                Shape one = Shape.Of(a);
+                Shape two = Shape.Of(b);
+
+                if (
+                    one == null
+                    || two == null
+                    || (
+                        Tangent(
+                            one,
+                            firstPick,
+                            two,
+                            secondPick,
+                            radius,
+                            c.Session.Tolerance,
+                            out _,
+                            out var from,
+                            out var to
+                        )
+                        && one.TrimTo(a, from, firstPick, c.Session.Tolerance) != null
+                        && two.TrimTo(b, to, secondPick, c.Session.Tolerance) != null
+                    )
+                )
+                {
+                    return;
+                }
+            }
+
+            // A hair past the middle, so that a corner at the very middle keeps the end, as AutoCAD's does.
+            GeoPoint2 Middle(DxfCurve curve) =>
+                P2(curve.GetPointAtDist(curve.GetDistanceAtParameter(curve.EndParam) * (0.5 + 1E-9)));
+
+            firstPick = firstPicked ? firstPick : Middle(a);
+            secondPick = secondPicked ? secondPick : Middle(b);
         }
 
         /// <summary>Runs one pick of FILLET or CHAMFER after a savepoint, which Undo goes back to where the pick made a change.</summary>

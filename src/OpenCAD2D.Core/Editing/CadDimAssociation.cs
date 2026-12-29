@@ -2584,8 +2584,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Captures the world points of every associative dimension's <see cref="DxfOsnapType.StartPoint"/> and
-        /// <see cref="DxfOsnapType.Endpoint"/> reference tied to <paramref name="entity"/> before BREAK splits it into two
-        /// pieces, so <see cref="TransferBreakEnds"/> can re-tie any endpoint that moved onto the new piece.
+        /// <see cref="DxfOsnapType.Endpoint"/> reference tied to <paramref name="entity"/> before BREAK or TRIM splits it into two
+        /// pieces or cuts a lightweight polyline, so <see cref="TransferBreakEnds"/> can re-tie any
+        /// endpoint that moved.
         /// </summary>
         internal static Dictionary<string, Dictionary<int, GeoPoint3>> CaptureBreakEnds(
             CadDocument document,
@@ -2650,7 +2651,10 @@ namespace OpenCAD2D
         /// <summary>
         /// After BREAK keeps the first piece on <paramref name="keptFirst"/> and appends <paramref name="added"/>, transfers
         /// any endpoint reference captured by <see cref="CaptureBreakEnds"/> whose point left <paramref name="keptFirst"/>
-        /// onto the new piece that now holds that endpoint (matching AutoCAD 2021).
+        /// onto the new piece that now holds that endpoint (matching AutoCAD 2021). A tie of a lightweight polyline, which TRIM
+        /// hands here too, goes to the segment of the pieces that now has the same end at its point; where none has, the point
+        /// was cut away, and the tie keeps its segment number on the first piece, the last segment for a number past it, so
+        /// that the point moves to the cut: the corner (40, 0) of a polyline broken from (20, 0) to (40, 15) goes to (20, 0).
         /// </summary>
         internal static void TransferBreakEnds(
             CadDocument document,
@@ -2659,7 +2663,7 @@ namespace OpenCAD2D
             Dictionary<string, Dictionary<int, GeoPoint3>> captured
         )
         {
-            if (keptFirst == null || added == null || added.Count == 0 || captured == null || captured.Count == 0)
+            if (keptFirst == null || added == null || captured == null || captured.Count == 0)
             {
                 return;
             }
@@ -2691,7 +2695,9 @@ namespace OpenCAD2D
 
                         if (!onFirst.HasValue || Distance(onFirst.Value, oldPt) > least)
                         {
-                            DxfOsnapPointRef moved = FindBrokenEndOn(added, reference, oldPt, least);
+                            DxfOsnapPointRef moved = keptFirst is DxfPolyline polyline
+                                ? CutPolylineEnd(polyline, added, reference, oldPt, least)
+                                : FindBrokenEndOn(added, reference, oldPt, least);
 
                             if (moved != null)
                             {
@@ -2711,6 +2717,69 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        // The tie of a lightweight polyline's segment end that BREAK or TRIM moved: see TransferBreakEnds. Null where the tie
+        // stays as it is.
+        private static DxfOsnapPointRef CutPolylineEnd(
+            DxfPolyline first,
+            IReadOnlyList<DxfCurve> added,
+            DxfOsnapPointRef tie,
+            GeoPoint3 oldPt,
+            double least
+        )
+        {
+            int end = tie.OsnapType == DxfOsnapType.StartPoint ? 0 : 1;
+
+            foreach (DxfCurve piece in new DxfCurve[] { first }.Concat(added))
+            {
+                if (!(piece is DxfPolyline polyline))
+                {
+                    continue;
+                }
+
+                int count = polyline.Closed ? polyline.NumberOfVertices : polyline.NumberOfVertices - 1;
+
+                for (int segment = 1; segment <= count; segment++)
+                {
+                    GeoPoint3 at = polyline.GetPointAtParameter(segment - 1 + end);
+
+                    if (Distance(at, oldPt) <= least)
+                    {
+                        return AtSegment(tie, polyline.Handle, segment, at);
+                    }
+                }
+            }
+
+            int segments = first.Closed ? first.NumberOfVertices : first.NumberOfVertices - 1;
+            return segments > 0 && tie.GsMarker > segments
+                ? AtSegment(tie, first.Handle, segments, first.GetPointAtParameter(segments - 1 + end))
+                : null;
+        }
+
+        // A tie moved to a segment of an object, its snap, viewport and last point kept.
+        private static DxfOsnapPointRef AtSegment(DxfOsnapPointRef tie, string handle, int segment, GeoPoint3 at) =>
+            WithLast(
+                new DxfOsnapPointRef(
+                    tie.PointIndex,
+                    tie.OsnapType,
+                    handle,
+                    tie.SubentType,
+                    segment,
+                    tie.NearParameter,
+                    at,
+                    tie.IntersectionObjectHandle,
+                    tie.IntersectionSubentType,
+                    tie.IntersectionGsMarker,
+                    null,
+                    tie.ViewportHandle,
+                    tie.XrefHandles,
+                    tie.IntersectionXrefHandles,
+                    tie.PathHandles,
+                    tie.IntersectionPathHandles
+                ),
+                tie.LastPointReference,
+                null
+            );
 
         /// <summary>Finds an endpoint on one of the pieces appended by BREAK that matches <paramref name="oldPt"/>, preserving viewport and last-point links.</summary>
         private static DxfOsnapPointRef FindBrokenEndOn(

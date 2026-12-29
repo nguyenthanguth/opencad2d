@@ -31,6 +31,19 @@ cases; some of lines and arcs picked together, and of polylines left drawn as on
 
 **NEW.** The start and end of an elliptical arc take geometric constraints.
 
+**FIXED.** FILLET and CHAMFER of two lines given by their entity names, as `(command "_.FILLET" e1 e2)`, keep the longer
+parts as AutoCAD 2021 does; they took both at (0, 0) and said "radius is too large" or kept the short ends. BREAK of an
+object given so asks its first break point.
+
+**FIXED.** BREAK and TRIM of a lightweight polyline send the points of dimensions they cut away to the cut, TRIM of the
+middle of a line ties its far end to the second piece, and PEDIT Join that takes lines at the start of a polyline keeps
+its dimensions on their points.
+
+**FIXED.** GCCOINCIDENT of a free line or arc to a point GCFIX holds moves it whole, as AutoCAD 2021; it stretched it.
+
+**FIXED.** `DBMOD` reads 1 after a layer is added and 3 after a layer's look is changed, as AutoCAD 2021, and a layer told
+to be as it is already changes nothing of it.
+
 **FIXED.** Level words of a radius or a diameter after STRETCH bend their leader where AutoCAD 2021 bends it.
 
 **FIXED.** A radius of 0 typed at a circle's grip ends the command and leaves the circle, as in AutoCAD 2021; a click on

@@ -543,6 +543,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Of the ties read from a polyline before it was changed (<see cref="CaptureTakenTies"/>), those that now name another
+        /// place than their point, to be made again by <see cref="TieTaken"/>: of a polyline through (10,0), (20,0), (20,10) that
+        /// takes the line from (0,0) to (10,0) at its start, the tie of (20,0), the end of its first segment, which is its second
+        /// segment now. AutoCAD 2021 does so for PEDIT Join, not for JOIN.
+        /// </summary>
+        internal static IEnumerable<BrokenTie> Displaced(IReadOnlyList<BrokenTie> ties, DxfEntity changed) =>
+            ties.Where(t => Evaluate(t.Reference, changed) is not GeoPoint3 now || !Same(now, t.Point));
+
+        /// <summary>
         /// Ties to a polyline what was tied to the objects it took (<see cref="CaptureTakenTies"/>), the points left where they
         /// are: of a polyline through (0,0), (10,0), (10,10) that takes the line from (10,10) to (20,10), the point of a
         /// dimension at (20,10) is tied to the end of the polyline's third segment. A point the polyline has no place for is
