@@ -606,8 +606,10 @@ public abstract class OpenCAD2D.Runtime.RXObject : OpenCAD2D.Runtime.DisposableW
     public virtual object Clone()
     public int CompareTo(object obj)
     public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
+    public static OpenCAD2D.Runtime.RXObject Create(System.IntPtr unmanagedPointer, bool autoDelete)
     public static OpenCAD2D.Runtime.RXClass GetClass(System.Type type)
     public OpenCAD2D.Runtime.RXClass GetRXClass()
+    public System.IntPtr QueryX(OpenCAD2D.Runtime.RXClass protocolClass)
 public sealed class OpenCAD2D.Runtime.Registry
     public static OpenCAD2D.Runtime.RegistryKey ClassesRoot { get; }
     public static OpenCAD2D.Runtime.RegistryKey CurrentConfig { get; }

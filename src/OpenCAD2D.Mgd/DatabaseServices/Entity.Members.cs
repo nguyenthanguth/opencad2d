@@ -246,13 +246,35 @@ namespace OpenCAD2D.DatabaseServices
         {
             if (!(Shape is DxfDBPoint) && !transform.IsUniscaledOrtho())
             {
-                throw new Exception(ErrorStatus.CannotScaleNonUniformly);
+                throw new Exception(UnevenScale);
             }
 
-            GeoTransform3 by = Wrapping.To(transform);
-            Change<DxfEntity>(e => e.TransformBy(by));
+            Move(transform);
             Transformed(transform);
+
+            // An associative array takes a scale into its distances and its objects, its INSERT left unscaled, as AutoCAD
+            // 2021 keeps it.
+            if (Home != null && Shape is DxfBlockReference insert && CadArrays.Holds(Home.Drawing))
+            {
+                Home.ArrayMoved(insert, Wrapping.To(transform));
+            }
         }
+
+        // What a transformation that scales one way more than another is refused with.
+        private protected virtual ErrorStatus UnevenScale => ErrorStatus.CannotScaleNonUniformly;
+
+        // Moves what the entity is made of; one the library has nothing to move in no drawing does it itself.
+        private protected virtual void Move(Matrix3d by)
+        {
+            GeoTransform3 numbers = Wrapping.To(by);
+            Change<DxfEntity>(e => e.TransformBy(numbers));
+        }
+
+        // A moved copy of a kind that makes its own; null for every other.
+        private protected virtual Entity MovedCopy(Matrix3d by) => null;
+
+        // What the entity breaks into.
+        internal virtual IReadOnlyList<DxfEntity> Pieces() => ((DxfEntity)Dxf).Explode();
 
         // What a kind of entity keeps beside its data learns that it was moved.
         private protected virtual void Transformed(Matrix3d by) { }
@@ -265,6 +287,11 @@ namespace OpenCAD2D.DatabaseServices
             if (Shape is DxfBlockReference && !transform.IsUniscaledOrtho())
             {
                 throw new Exception(ErrorStatus.CannotScaleNonUniformly);
+            }
+
+            if (MovedCopy(transform) is { } moved)
+            {
+                return moved;
             }
 
             DxfEntity copy = null;
@@ -395,7 +422,7 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             IReadOnlyList<DxfEntity> pieces = null;
-            Refusals.Run(() => pieces = Shape.Explode());
+            Refusals.Run(() => pieces = Pieces());
 
             foreach (DxfEntity piece in pieces)
             {
@@ -534,6 +561,40 @@ namespace OpenCAD2D.DatabaseServices
             DxfEntity mine = Shape;
             DxfEntity theirs = other.Shape;
             var found = new List<GeoPoint3>();
+            // A multiline is met where the lines and arcs it is drawn as are.
+            if (this is Mline || other is Mline)
+            {
+                MeetPieces(
+                    this is Mline ? Pieces() : new[] { mine },
+                    other is Mline ? other.Pieces() : new[] { theirs }
+                );
+                return;
+            }
+
+            void MeetPieces(IReadOnlyList<DxfEntity> ofThis, IReadOnlyList<DxfEntity> ofOther)
+            {
+                foreach (DxfEntity first in ofThis)
+                {
+                    foreach (DxfEntity second in ofOther)
+                    {
+                        Refusals.Run(() =>
+                        {
+                            DxfEntity a = plane == null ? first : Flattened(first, plane);
+                            DxfEntity b = plane == null ? second : Flattened(second, plane);
+
+                            foreach (
+                                GeoPoint3 point in boxes
+                                    ? a.BoundingBoxIntersectWith(b, (DxfIntersect)how)
+                                    : a.IntersectWith(b, (DxfIntersect)how)
+                            )
+                            {
+                                points.Add(Wrapping.From(point));
+                            }
+                        });
+                    }
+                }
+            }
+
             Refusals.Run(() =>
             {
                 DxfEntity first = mine;

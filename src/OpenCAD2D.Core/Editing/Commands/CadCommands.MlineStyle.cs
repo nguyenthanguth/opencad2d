@@ -216,6 +216,10 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>Whether a multiline of the drawing, in any block, is drawn by the style.</summary>
+        internal static bool MlineStyleUsed(DxfDatabase database, DxfMlineStyle style) =>
+            MlineStyleInUse(database, style);
+
         private static bool MlineStyleInUse(DxfDatabase database, DxfMlineStyle style)
         {
             foreach (DxfBlockTableRecord block in database.BlockTable)

@@ -1640,6 +1640,7 @@
 
             <DataTemplate x:Key="ToolButton">
                 <Button
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     x:Name="Item"
                     Content="{Binding}"
                     ContentTemplate="{StaticResource ToolItemContent}"
@@ -1681,14 +1682,12 @@
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <Button.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </Button.ToolTip>
                 </Button>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolToggle">
                 <ToggleButton
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     Content="{Binding}"
                     ContentTemplate="{StaticResource ToolItemContent}"
                     IsChecked="{Binding IsChecked, Mode=OneWay}"
@@ -1730,14 +1729,12 @@
                             </Style.Triggers>
                         </Style>
                     </ToggleButton.Style>
-                    <ToggleButton.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </ToggleButton.ToolTip>
                 </ToggleButton>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolCheckBox">
                 <CheckBox
+                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
                     Style="{StaticResource GhCheckBox}"
                     Content="{Binding Text}"
                     IsChecked="{Binding IsChecked, Mode=OneWay}"
@@ -1752,11 +1749,7 @@
                     ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
                     ToolTipService.IsEnabled="{Binding HasToolTip}"
                     AutomationProperties.Name="{Binding Text}"
-                >
-                    <CheckBox.ToolTip>
-                        <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                    </CheckBox.ToolTip>
-                </CheckBox>
+                ></CheckBox>
             </DataTemplate>
 
             <DataTemplate x:Key="ToolLabel">
@@ -1777,6 +1770,7 @@
             <DataTemplate x:Key="ToolTextBox">
                 <Grid Margin="0,0,4,2" HorizontalAlignment="Left" IsEnabled="{Binding IsEnabled}">
                     <TextBox
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
                         x:Name="Box"
                         local:CommitOnEnter.Enabled="True"
                         Height="22"
@@ -1797,9 +1791,6 @@
                                 </Style.Triggers>
                             </Style>
                         </TextBox.Style>
-                        <TextBox.ToolTip>
-                            <ToolTip Style="{StaticResource ToolItemToolTip}" Content="{Binding ToolTipInfo}" />
-                        </TextBox.ToolTip>
                     </TextBox>
                     <TextBlock
                         x:Name="Prompt"
@@ -1841,46 +1832,252 @@
                 />
             </DataTemplate>
 
-            <DataTemplate DataType="{x:Type local:ToolRibbonItemViewModel}">
-                <ContentControl Content="{Binding}" Focusable="False" VerticalAlignment="Top">
-                    <ContentControl.Style>
-                        <Style TargetType="ContentControl">
-                            <Setter Property="ContentTemplate" Value="{StaticResource ToolButton}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Kind}" Value="Toggle">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolToggle}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="CheckBox">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolCheckBox}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="Label">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolLabel}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="TextBox">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolTextBox}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="Line">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolLine}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="Space">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolSpace}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="Rows">
-                                    <Setter Property="ContentTemplate" Value="{StaticResource ToolRows}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ContentControl.Style>
-                </ContentControl>
+            <!--
+            A list button of a tool: split, the upper part (or the left one) runs the current item and the arrow drops the list;
+            not split, both drop it. Large, the picture over the arrow with the words, as the app's big split buttons.
+            -->
+            <Style x:Key="ToolDropTop" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="MinHeight" Value="22" />
+                <Setter Property="Padding" Value="4,0,4,0" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsLarge}" Value="True">
+                        <Setter Property="Height" Value="38" />
+                        <Setter Property="MinWidth" Value="38" />
+                        <Setter Property="Padding" Value="3,3,3,0" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <DataTemplate x:Key="ToolDropIcon">
+                <Image
+                    Source="{Binding Image}"
+                    Width="{Binding ImageSlot}"
+                    Height="{Binding ImageSlot}"
+                    Stretch="Uniform"
+                    RenderOptions.BitmapScalingMode="{Binding ImageScaling}"
+                />
             </DataTemplate>
 
+            <DataTemplate x:Key="ToolDropDown">
+                <StackPanel
+                    x:Name="Both"
+                    Orientation="Horizontal"
+                    Margin="0,0,0,2"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    IsEnabled="{Binding IsEnabled}"
+                >
+                    <Button
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
+                        x:Name="Top"
+                        Style="{StaticResource ToolDropTop}"
+                        Content="{Binding}"
+                        ContentTemplate="{StaticResource ToolItemContent}"
+                        Click="OnToolDropDown"
+                        ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
+                        ToolTipService.IsEnabled="{Binding HasToolTip}"
+                        AutomationProperties.Name="{Binding Text}"
+                    ></Button>
+                    <Button
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
+                        x:Name="Arrow"
+                        Style="{StaticResource GhFlatButton}"
+                        Click="OnToolMenu"
+                        Focusable="False"
+                        MinWidth="13"
+                        Padding="1,0"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.IsEnabled="{Binding HasToolTip}"
+                        AutomationProperties.Name="{Binding Text, StringFormat={}More of {0}}"
+                    >
+                        <StackPanel x:Name="Label">
+                            <TextBlock
+                                x:Name="Words"
+                                Text="{Binding Text}"
+                                MaxWidth="66"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                                HorizontalAlignment="Center"
+                                Visibility="Collapsed"
+                            />
+                            <TextBlock
+                                Text="&#x25BE;"
+                                FontSize="10"
+                                Foreground="{StaticResource GhTextMuted}"
+                                HorizontalAlignment="Center"
+                            />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsLarge}" Value="True">
+                        <Setter TargetName="Both" Property="Orientation" Value="Vertical" />
+                        <Setter TargetName="Both" Property="Margin" Value="0,0,1,0" />
+                        <Setter TargetName="Top" Property="ContentTemplate" Value="{StaticResource ToolDropIcon}" />
+                        <Setter TargetName="Arrow" Property="Height" Value="34" />
+                        <Setter TargetName="Arrow" Property="VerticalContentAlignment" Value="Top" />
+                    </DataTrigger>
+                    <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding IsLarge}" Value="True" />
+                            <Condition Binding="{Binding ShowText}" Value="True" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="Words" Property="Visibility" Value="Visible" />
+                    </MultiDataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- A combo box of a tool: its words before it where it shows them. -->
+            <DataTemplate x:Key="ToolComboRow">
+                <StackPanel Orientation="Horizontal">
+                    <Image x:Name="Picture" Source="{Binding Image}" Width="16" Height="16" Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                        <Setter TargetName="Picture" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolCombo">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Margin="0,0,4,2"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    IsEnabled="{Binding IsEnabled}"
+                >
+                    <TextBlock x:Name="Words" Text="{Binding Text}" Margin="4,0,4,0" VerticalAlignment="Center" />
+                    <ComboBox
+                        local:ToolItemTip.Info="{Binding ToolTipInfo}"
+                        Style="{StaticResource GhComboBox}"
+                        Height="22"
+                        Width="{Binding Width}"
+                        MinWidth="{Binding MinWidth}"
+                        ItemsSource="{Binding Choices}"
+                        ItemTemplate="{StaticResource ToolComboRow}"
+                        TextSearch.TextPath="Text"
+                        IsEditable="{Binding IsEditable}"
+                        SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                        Text="{Binding Typed, UpdateSourceTrigger=LostFocus}"
+                        IsDropDownOpen="{Binding IsOpen, Mode=OneWayToSource}"
+                        PreviewKeyDown="OnToolComboKey"
+                        DropDownOpened="OnToolComboOpened"
+                        ToolTipService.IsEnabled="{Binding HasToolTip}"
+                        AutomationProperties.Name="{Binding Text}"
+                    ></ComboBox>
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding ShowText}" Value="False">
+                        <Setter TargetName="Words" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- A picture of a gallery, lit where it is the current one. -->
+            <Style x:Key="ToolGalleryButton" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Focusable" Value="False" />
+                <Setter
+                    Property="Width"
+                    Value="{Binding DataContext.ChoiceWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                />
+                <Setter
+                    Property="Height"
+                    Value="{Binding DataContext.CellHeight, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                />
+                <Setter Property="Padding" Value="2,4,2,2" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                        <Setter Property="Background" Value="{StaticResource GhSelected}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- A gallery in the panel: its pictures with their words, four to a row, the rest under the arrow. -->
+            <DataTemplate x:Key="ToolGalleryItem">
+                <Button
+                    Style="{StaticResource ToolGalleryButton}"
+                    Command="{Binding RunCommand}"
+                    IsEnabled="{Binding IsEnabled}"
+                    ToolTip="{Binding Text}"
+                    AutomationProperties.Name="{Binding Text}"
+                >
+                    <StackPanel>
+                        <Image
+                            x:Name="Picture"
+                            Source="{Binding Image}"
+                            Width="{Binding DataContext.CellImage, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            Height="{Binding DataContext.CellImage, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        />
+                        <TextBlock
+                            x:Name="Words"
+                            Visibility="{Binding DataContext.CellWords, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource Shown}}"
+                            Text="{Binding Text}"
+                            TextTrimming="CharacterEllipsis"
+                            HorizontalAlignment="Center"
+                        />
+                    </StackPanel>
+                </Button>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                        <Setter TargetName="Picture" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <DataTemplate x:Key="ToolGallery">
+                <StackPanel
+                    Orientation="Horizontal"
+                    Margin="0,0,2,2"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    IsEnabled="{Binding IsEnabled}"
+                >
+                    <ItemsControl ItemsSource="{Binding GalleryShown}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <StaticResource ResourceKey="ToolGalleryItem" />
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button
+                        Style="{StaticResource GhFlatButton}"
+                        Click="OnToolMenu"
+                        Focusable="False"
+                        Width="13"
+                        Height="72"
+                        Content="&#x25BE;"
+                        FontSize="10"
+                        Foreground="{StaticResource GhTextMuted}"
+                        AutomationProperties.Name="{Binding Text, StringFormat={}More of {0}}"
+                    />
+                </StackPanel>
+            </DataTemplate>
+
+            <local:ToolRibbonTemplateSelector x:Key="ToolItems" />
+
             <DataTemplate DataType="{x:Type local:ToolRibbonRowViewModel}">
-                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                <ItemsControl
+                    ItemsSource="{Binding Items}"
+                    ItemTemplateSelector="{StaticResource ToolItems}"
+                    Focusable="False"
+                >
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="VerticalAlignment" Value="Top" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
                 </ItemsControl>
             </DataTemplate>
 
@@ -6713,6 +6910,53 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                     >
                         <local:IconView Size="16" Icon="{StaticResource GhIconRedo.Color}" />
                     </Button>
+                    <!-- What tools added to the quick access toolbar (OpenCAD2D.UI), after the app's own. -->
+                    <ItemsControl ItemsSource="{Binding ToolQuickAccess}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:ToolRibbonItemViewModel}">
+                                <Button
+                                    local:ToolItemTip.Info="{Binding ToolTipInfo}"
+                                    x:Name="Quick"
+                                    Focusable="False"
+                                    Style="{StaticResource GhFlatButton}"
+                                    Margin="10,0,0,0"
+                                    Click="OnToolQuick"
+                                    IsEnabled="{Binding IsEnabled}"
+                                    ToolTipService.ShowOnDisabled="{Binding ShowToolTipOnDisabled}"
+                                    ToolTipService.IsEnabled="{Binding HasToolTip}"
+                                    AutomationProperties.Name="{Binding Text}"
+                                    shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                                >
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image x:Name="Picture" Source="{Binding Image}" Width="16" Height="16" />
+                                        <TextBlock x:Name="Words" Text="{Binding Text}" Visibility="Collapsed" />
+                                        <TextBlock x:Name="More" Text="&#x25BE;" FontSize="10" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding HasImage}" Value="False">
+                                        <Setter TargetName="Picture" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Words" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="DropDown">
+                                        <Setter TargetName="More" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                                        <Setter
+                                            TargetName="Quick"
+                                            Property="Background"
+                                            Value="{StaticResource GhSelected}"
+                                        />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </StackPanel>
             <TextBlock

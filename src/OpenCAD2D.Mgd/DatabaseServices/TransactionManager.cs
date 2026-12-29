@@ -89,6 +89,15 @@ namespace OpenCAD2D.DatabaseServices
 
         internal DBObject Held(ulong handle) => _held.GetValueOrDefault(handle);
 
+        // What the abort of the transaction open now takes back besides the drawing; nothing where none is open.
+        internal void WhenAborted(Action undo)
+        {
+            if (_stack.Count > 0 && _database.RecordsUndo)
+            {
+                Innermost.OnAbort(undo);
+            }
+        }
+
         // Whether a Transaction, not an OpenCloseTransaction, holds the wrapper: what AutoCAD 2021 calls resident.
         internal bool Resides(DBObject wrapper) =>
             ReferenceEquals(Held(wrapper.Number), wrapper)

@@ -18,6 +18,9 @@ namespace OpenCAD2D.Wpf
         private readonly List<CadToolRibbonTab> _toolTabs = new List<CadToolRibbonTab>();
         private Dictionary<object, ToolRibbonItemViewModel> _toolItems = NewToolMap<ToolRibbonItemViewModel>();
         private Dictionary<object, ToolRibbonPanelViewModel> _toolPanels = NewToolMap<ToolRibbonPanelViewModel>();
+        private Dictionary<object, ToolRibbonItemViewModel> _toolQuick = NewToolMap<ToolRibbonItemViewModel>();
+        private IReadOnlyList<ToolRibbonItemViewModel> _toolQuickAccess = Array.Empty<ToolRibbonItemViewModel>();
+        private string _toolContext = string.Empty;
         private IReadOnlyDictionary<string, IReadOnlyList<object>> _toolAppPanels = NoToolPanels();
         private ICadToolRibbon _toolRibbon;
         private Dispatcher _toolDispatcher;
@@ -30,6 +33,9 @@ namespace OpenCAD2D.Wpf
         /// draws its list after its own panels.
         /// </summary>
         public IReadOnlyDictionary<string, IReadOnlyList<object>> ToolPanels => _toolAppPanels;
+
+        /// <summary>Gets the buttons tools added to the quick access toolbar of the title bar, after Redo.</summary>
+        public IReadOnlyList<object> ToolQuickAccess => _toolQuickAccess;
 
         bool ICadRibbonWindow.IsRibbonTabShown(string id) => id != CadAppTab.Layout || LayoutTab.IsTabVisible;
 
@@ -76,10 +82,12 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<OpenCAD2D.Plugins.CadToolTab> reading;
+            IReadOnlyList<CadToolItem> quick;
 
             try
             {
                 reading = _toolRibbon.Read();
+                quick = _toolRibbon.ReadQuickAccess();
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -122,6 +130,7 @@ namespace OpenCAD2D.Wpf
             _toolItems = items;
             _toolPanels = panels;
             TakeAppPanels(app);
+            TakeQuickAccess(quick);
 
             if (!tabs.SequenceEqual(_toolTabs))
             {
@@ -133,12 +142,25 @@ namespace OpenCAD2D.Wpf
                     }
 
                     _builtInTabs.Remove(gone);
+                    gone.View.LetGo();
                 }
 
                 _builtInTabs.AddRange(tabs.Except(_toolTabs));
                 _toolTabs.Clear();
                 _toolTabs.AddRange(tabs);
                 Raise(nameof(PluginTabs));
+            }
+
+            string context =
+                string.Join(",", _toolTabs.Select(t => t.View.IsContextual ? "1" : "0"))
+                + string.Join(",", _toolTabs.Select(t => t.GetHashCode()));
+
+            if (context != _toolContext)
+            {
+                _toolContext = context;
+                Raise(nameof(PluginTabs));
+                Raise(nameof(PluginContextTabs));
+                Raise(nameof(IsPluginContextTabSelected));
             }
 
             if (_toolWants)
@@ -163,6 +185,32 @@ namespace OpenCAD2D.Wpf
 
                 // A tab the window could not take is told back.
                 ToolTabShown();
+            }
+        }
+
+        private void TakeQuickAccess(IReadOnlyList<CadToolItem> read)
+        {
+            var next = NewToolMap<ToolRibbonItemViewModel>();
+            var shown = new List<ToolRibbonItemViewModel>();
+
+            foreach (CadToolItem item in read)
+            {
+                if (!_toolQuick.TryGetValue(item.Source, out ToolRibbonItemViewModel view))
+                {
+                    view = new ToolRibbonItemViewModel(this);
+                }
+
+                next[item.Source] = view;
+                view.Take(item, Array.Empty<ToolRibbonRowViewModel>());
+                shown.Add(view);
+            }
+
+            _toolQuick = next;
+
+            if (!shown.SequenceEqual(_toolQuickAccess))
+            {
+                _toolQuickAccess = shown;
+                Raise(nameof(ToolQuickAccess));
             }
         }
 
@@ -293,8 +341,10 @@ namespace OpenCAD2D.Wpf
         {
             List<List<ToolRibbonItemViewModel>> made = read.Select(r => r.Select(i => Item(i, items)).ToList())
                 .ToList();
+            // A row is made anew where an item's kind changed, so that its template is chosen again.
             bool same =
                 old != null && old.Count == made.Count && old.Zip(made, (a, b) => a.Items.SequenceEqual(b)).All(x => x);
+            same &= !made.SelectMany(r => r).Any(i => i.TakeKindChanged());
             return same ? old : made.Select(r => new ToolRibbonRowViewModel(r)).ToList();
         }
 

@@ -431,6 +431,15 @@ namespace OpenCAD2D
                 .Exists(t => string.Equals(t.InsertHandle, entity.Handle, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>The handles a network lists, in order.</summary>
+        /// <summary>Makes the network of a space where it has none, listed in the drawing's.</summary>
+        internal static void MakeNetwork(DxfDatabase database, DxfBlockTableRecord space) =>
+            EnsureNetwork(database, space, out _);
+
+        internal static List<string> ActionsOf(DxfDatabase database, DxfDBObject network) =>
+            network?.Item != null && network.Item.Type == "ACDBASSOCNETWORK" && !network.Item.IsRemoved
+                ? ActionsOf(network.Item)
+                : new List<string>();
+
         internal static List<string> ActionsOf(DxfItem network)
         {
             var handles = new List<string>();

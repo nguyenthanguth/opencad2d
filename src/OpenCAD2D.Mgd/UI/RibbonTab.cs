@@ -40,6 +40,12 @@ namespace OpenCAD2D.UI
         /// <summary>The name of <see cref="Tag"/>.</summary>
         public static readonly string TagPropertyName = "Tag";
 
+        /// <summary>The name of <see cref="IsContextualTab"/>.</summary>
+        public static readonly string IsContextualTabPropertyName = "IsContextualTab";
+
+        /// <summary>The name of <see cref="IsMergedContextualTab"/>.</summary>
+        public static readonly string IsMergedContextualTabPropertyName = "IsMergedContextualTab";
+
         private string _title;
         private string _id;
         private string _name;
@@ -47,6 +53,8 @@ namespace OpenCAD2D.UI
         private object _tag;
         private bool _isEnabled = true;
         private bool _isVisible = true;
+        private bool _contextual;
+        private bool _merged;
 
         // The app's tabs live as long as the app: a tool's handlers are taken off them as it is unloaded.
         private EventList _propertyChanged;
@@ -173,6 +181,24 @@ namespace OpenCAD2D.UI
 
                 RibbonControl.ActiveTab = value ? this : null;
             }
+        }
+
+        /// <summary>
+        /// Gets or sets whether the tab is for a selection or a state: drawn in green after the other tabs while
+        /// <see cref="IsVisible"/>. A tab added so is shown until it is hidden, as in AutoCAD 2021:
+        /// <c>RibbonControl.HideContextualTab</c> hides it and <c>ShowContextualTab</c> shows it again.
+        /// </summary>
+        public bool IsContextualTab
+        {
+            get => _contextual;
+            set => Set(ref _contextual, value, IsContextualTabPropertyName);
+        }
+
+        /// <summary>Gets or sets whether the contextual tab was shown merged; it is drawn as any contextual tab.</summary>
+        public bool IsMergedContextualTab
+        {
+            get => _merged;
+            set => Set(ref _merged, value, IsMergedContextualTabPropertyName);
         }
 
         /// <summary>Gets the panels, left to right.</summary>

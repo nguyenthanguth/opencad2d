@@ -37,7 +37,7 @@ public enum OpenCAD2D.DatabaseServices.AngleConstraint : int
     Degrees060 = 4
     Degrees090 = 6
     DegreesHorz = 12
-public class OpenCAD2D.DatabaseServices.AngularConstraint
+public class OpenCAD2D.DatabaseServices.AngularConstraint : OpenCAD2D.DatabaseServices.ExplicitConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.AngularConstraint.AngularSectorType : int
     ParallelAntiClockwise = 0
     AntiParallelClockwise = 1
@@ -93,7 +93,16 @@ public class OpenCAD2D.DatabaseServices.ArcDimension : OpenCAD2D.DatabaseService
     public OpenCAD2D.Geometry.Point3d Leader2Point { get; set; }
     public OpenCAD2D.Geometry.Point3d XLine1Point { get; set; }
     public OpenCAD2D.Geometry.Point3d XLine2Point { get; set; }
-public class OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup
+public class OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ConstrainedGeometry AddConstrainedGeometry(OpenCAD2D.DatabaseServices.FullSubentityPath subentPath)
+    public OpenCAD2D.DatabaseServices.GeometricalConstraint AddGeometricalConstraint(OpenCAD2D.DatabaseServices.GeometricalConstraint.ConstraintType type, OpenCAD2D.DatabaseServices.ConstrainedGeometry[] consGeoms)
+    public OpenCAD2D.DatabaseServices.GeometricalConstraint AddGeometricalConstraint(OpenCAD2D.DatabaseServices.GeometricalConstraint.ConstraintType type, OpenCAD2D.DatabaseServices.FullSubentityPath[] paths)
+    public Assoc2dConstraintGroup(OpenCAD2D.Geometry.Plane plane)
+    public OpenCAD2D.DatabaseServices.ConstrainedGeometry[] ConstrainedGeometries { get; }
+    public OpenCAD2D.DatabaseServices.GeometricalConstraint[] Constraints { get; }
+    public void DeleteConstraint(OpenCAD2D.DatabaseServices.GeometricalConstraint geomConst)
+    public OpenCAD2D.DatabaseServices.ConstrainedGeometry GetConstrainedGeometry(OpenCAD2D.DatabaseServices.FullSubentityPath subentPath, bool createArcLineMid)
+    public OpenCAD2D.Geometry.Plane WorkPlane { get; set; }
 public enum OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup.SolutionStatusType : int
     WellDefined = 0
     UnderConstrained = 1
@@ -102,14 +111,103 @@ public enum OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup.SolutionStatusType
     NotEvaluated = 4
     NotAvailable = 5
     RejectedByClient = 6
-public class OpenCAD2D.DatabaseServices.AssocArrayPathParameters
+public sealed class OpenCAD2D.DatabaseServices.AssocArray
+    public void AddSourceEntity(OpenCAD2D.DatabaseServices.ObjectId sourceEntity, OpenCAD2D.Geometry.Point3d basePoint)
+    public static OpenCAD2D.DatabaseServices.AssocArray CreateArray(OpenCAD2D.DatabaseServices.ObjectIdCollection sourceEntities, OpenCAD2D.DatabaseServices.VertexRef basePoint, OpenCAD2D.DatabaseServices.AssocArrayParameters parameters)
+    public void DeleteItem(OpenCAD2D.DatabaseServices.ItemLocator index, bool bErase)
+    public OpenCAD2D.DatabaseServices.ObjectId EntityId { get; }
+    public static OpenCAD2D.DatabaseServices.ObjectIdCollection Explode(OpenCAD2D.DatabaseServices.ObjectId entity)
+    public static OpenCAD2D.DatabaseServices.AssocArray GetAssociativeArray(OpenCAD2D.DatabaseServices.ObjectId entity)
+    public OpenCAD2D.Geometry.Matrix3d GetItemTransform(OpenCAD2D.DatabaseServices.ItemLocator index)
+    public OpenCAD2D.DatabaseServices.AssocArrayParameters GetParameters()
+    public static bool IsAssociativeArray(OpenCAD2D.DatabaseServices.ObjectId entity)
+    public bool IsErased(OpenCAD2D.DatabaseServices.ItemLocator index)
+    public void RemoveSourceEntity(OpenCAD2D.DatabaseServices.ObjectId sourceEntity)
+    public void ReplaceItems(OpenCAD2D.DatabaseServices.ItemLocator[] indices, OpenCAD2D.DatabaseServices.ObjectIdCollection substEntities, OpenCAD2D.DatabaseServices.VertexRef basePoint)
+    public void ResetItems()
+    public OpenCAD2D.DatabaseServices.ObjectIdCollection SourceEntities { get; }
+    public void TransformItemBy(OpenCAD2D.DatabaseServices.ItemLocator index, OpenCAD2D.Geometry.Matrix3d transform)
+    public OpenCAD2D.DatabaseServices.ItemLocator[] getItems(bool skipErased)
+public abstract class OpenCAD2D.DatabaseServices.AssocArrayCommonParameters : OpenCAD2D.DatabaseServices.AssocArrayParameters, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Vector3d BaseNormal { get; set; }
+    public OpenCAD2D.DatabaseServices.VertexRef BasePoint { get; set; }
+    public int GetLevelCount(out string expression, out string evaluatorId)
+    public double GetLevelSpacing(out string expression, out string evaluatorId)
+    public int GetRowCount(out string expression, out string evaluatorId)
+    public double GetRowElevation(out string expression, out string evaluatorId)
+    public double GetRowSpacing(out string expression, out string evaluatorId)
+    public int LevelCount { get; set; }
+    public double LevelSpacing { get; set; }
+    public int RowCount { get; set; }
+    public double RowElevation { get; set; }
+    public double RowSpacing { get; set; }
+    public void SetLevelCount(int count, string expression, string evaluatorId)
+    public void SetLevelSpacing(double spacing, string expression, string evaluatorId)
+    public void SetRowCount(int count, string expression, string evaluatorId)
+    public void SetRowElevation(double value, string expression, string evaluatorId)
+    public void SetRowSpacing(double spacing, string expression, string evaluatorId)
+public abstract class OpenCAD2D.DatabaseServices.AssocArrayParameters : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public void Commit()
+    public OpenCAD2D.DatabaseServices.AssocArray Owner { get; }
+public class OpenCAD2D.DatabaseServices.AssocArrayPathParameters : OpenCAD2D.DatabaseServices.AssocArrayCommonParameters, System.ICloneable, System.IDisposable
+    public bool AlignItems { get; set; }
+    public AssocArrayPathParameters()
+    public AssocArrayPathParameters(double itemSpacing, double rowSpacing, double levelSpacing, int itemCount, int rowCount, int levelCount, double rowElevation)
+    public double EndOffset { get; set; }
+    public double GetEndOffset(out string expression, out string evaluatorId)
+    public int GetItemCount(out string expression, out string evaluatorId)
+    public double GetItemSpacing(out string expression, out string evaluatorId)
+    public double GetStartOffset(out string expression, out string evaluatorId)
+    public int ItemCount { get; set; }
+    public double ItemSpacing { get; set; }
+    public OpenCAD2D.DatabaseServices.AssocArrayPathParameters.MethodType Method { get; set; }
+    public OpenCAD2D.DatabaseServices.EdgeRef Path { get; set; }
+    public bool PathDirection { set; }
+    public void SetEndOffset(double offset, string expression, string evaluatorId)
+    public void SetItemCount(int count, string expression, string evaluatorId)
+    public void SetItemSpacing(double spacing, string expression, string evaluatorId)
+    public void SetStartOffset(double offset, string expression, string evaluatorId)
+    public double StartOffset { get; set; }
 public enum OpenCAD2D.DatabaseServices.AssocArrayPathParameters.MethodType : int
     Divide = 0
     Measure = 1
-public class OpenCAD2D.DatabaseServices.AssocArrayPolarParameters
+public class OpenCAD2D.DatabaseServices.AssocArrayPolarParameters : OpenCAD2D.DatabaseServices.AssocArrayCommonParameters, System.ICloneable, System.IDisposable
+    public double AngleBetweenItems { get; set; }
+    public AssocArrayPolarParameters()
+    public AssocArrayPolarParameters(double angle, double rowSpacing, double levelSpacing, int itemCount, int rowCount, int levelCount, double rowElevation)
+    public OpenCAD2D.DatabaseServices.AssocArrayPolarParameters.ArcDirection Direction { get; set; }
+    public double FillAngle { get; set; }
+    public double GetAngleBetweenItems(out string expression, out string evaluatorId)
+    public double GetFillAngle(out string expression, out string evaluatorId)
+    public int GetItemCount(out string expression, out string evaluatorId)
+    public double GetRadius(out string expression, out string evaluatorId)
+    public double GetStartAngle(out string expression, out string evaluatorId)
+    public int ItemCount { get; set; }
+    public double Radius { get; set; }
+    public bool RotateItems { get; set; }
+    public void SetAngleBetweenItems(double val, string expression, string evaluatorId)
+    public void SetFillAngle(double val, string expression, string evaluatorId)
+    public void SetItemCount(int count, string expression, string evaluatorId)
+    public void SetRadius(double val, string expression, string evaluatorId)
+    public void SetStartAngle(double val, string expression, string evaluatorId)
+    public double StartAngle { get; set; }
 public enum OpenCAD2D.DatabaseServices.AssocArrayPolarParameters.ArcDirection : int
     Clockwise = 0
     CounterClockwise = 1
+public class OpenCAD2D.DatabaseServices.AssocArrayRectangularParameters : OpenCAD2D.DatabaseServices.AssocArrayCommonParameters, System.ICloneable, System.IDisposable
+    public AssocArrayRectangularParameters()
+    public AssocArrayRectangularParameters(double columnSpacing, double rowSpacing, double levelSpacing, int columnCount, int rowCount, int levelCount, double rowElevation, double axesAngle)
+    public double AxesAngle { get; set; }
+    public int ColumnCount { get; set; }
+    public double ColumnSpacing { get; set; }
+    public double GetAxesAngle(out string expression, out string evaluatorId)
+    public int GetColumnCount(out string expression, out string evaluatorId)
+    public double GetColumnSpacing(out string expression, out string evaluatorId)
+    public void SetAxesAngle(double val, string expression, string evaluatorId)
+    public void SetColumnCount(int count, string expression, string evaluatorId)
+    public void SetColumnSpacing(double spacing, string expression, string evaluatorId)
+    public OpenCAD2D.Geometry.Vector3d XAxisDirection { get; set; }
+    public OpenCAD2D.Geometry.Vector3d YAxisDirection { get; set; }
 public enum OpenCAD2D.DatabaseServices.AssocConstraintType : int
     NoneAssocConstraintType = 0
     DistanceAssocConstraintType = 1
@@ -126,6 +224,7 @@ public enum OpenCAD2D.DatabaseServices.AssocDraggingState : int
     FirstSampleAssocDraggingState = 1
     IntermediateSampleAssocDraggingState = 2
     LastSampleAssocDraggingState = 3
+public abstract class OpenCAD2D.DatabaseServices.AssocEvaluationCallback
 public enum OpenCAD2D.DatabaseServices.AssocEvaluationMode : int
     ModifyObjectsAssocEvaluationMode = 0
     ModifyActionAssocEvaluationMode = 1
@@ -133,6 +232,18 @@ public enum OpenCAD2D.DatabaseServices.AssocEvaluationPriority : int
     CannotBeEvaluatedAssocEvaluationPriority = -1000
     CannotDermineAssocEvaluationPriority = 0
     CanBeEvaluatedAssocEvaluationPriority = 1000
+public static class OpenCAD2D.DatabaseServices.AssocManager
+    public static bool EvaluateTopLevelNetwork(OpenCAD2D.DatabaseServices.Database database, OpenCAD2D.DatabaseServices.AssocEvaluationCallback callback, int callbackOrder)
+public class OpenCAD2D.DatabaseServices.AssocNetwork : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public void AddAction(OpenCAD2D.DatabaseServices.ObjectId actionId, bool alsoSetAsDatabaseOwner)
+    public OpenCAD2D.DatabaseServices.ObjectIdCollection GetActions { get; }
+    public static OpenCAD2D.DatabaseServices.ObjectId GetInstanceFromDatabase(OpenCAD2D.DatabaseServices.Database database, bool createIfDoesNotExist, string dictionaryKey)
+    public static OpenCAD2D.DatabaseServices.ObjectId GetInstanceFromObject(OpenCAD2D.DatabaseServices.ObjectId owningObjectId, bool createIfDoesNotExist, bool addToTopLevelNetwork, string dictionaryKey)
+public class OpenCAD2D.DatabaseServices.AssocPersSubentityIdPE : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public AssocPersSubentityIdPE()
+    public virtual OpenCAD2D.DatabaseServices.SubentityId[] GetAllSubentities(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.SubentityType subentType)
+    public virtual void GetEdgeVertexSubentities(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.SubentityId edgeSubentId, ref OpenCAD2D.DatabaseServices.SubentityId startVertexSubentId, ref OpenCAD2D.DatabaseServices.SubentityId endVertexSubentId, ref OpenCAD2D.DatabaseServices.SubentityId[] otherVertexSubentIds)
+    public virtual OpenCAD2D.Geometry.Point3d GetVertexSubentityGeometry(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.SubentityId vertexSubentId)
 public enum OpenCAD2D.DatabaseServices.AssocStatus : int
     IsUpToDateAssocStatus = 0
     ChangedDirectlyAssocStatus = 1
@@ -146,6 +257,15 @@ public enum OpenCAD2D.DatabaseServices.AssocTransformationType : int
     Stretch = 1
     Rotate = 2
     Move = 3
+public class OpenCAD2D.DatabaseServices.AssocVariable : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public string EvaluateExpression(ref OpenCAD2D.DatabaseServices.ResultBuffer evaluatedExpressionValue)
+    public string EvaluatorId { get; }
+    public string Expression { get; }
+    public string Name { get; }
+    public void SetExpression(string newExpression, string evaluatorId, bool checkForCyclicalDependencies, bool updateDependenciesOnReferencedSymbols, ref string errorMessage, bool silentMode)
+    public void SetName(string newName, bool updateReferencingExpressions)
+    public void ValidateNameAndExpression(string nameToValidate, string expressionToValidate, ref string errorMessage)
+    public OpenCAD2D.DatabaseServices.ResultBuffer Value { get; }
 public enum OpenCAD2D.DatabaseServices.AttachmentPoint : int
     TopLeft = 1
     TopCenter = 2
@@ -468,6 +588,7 @@ public enum OpenCAD2D.DatabaseServices.CellType : int
     SoftPtrId = 9
     Bool = 10
     Vector = 11
+public class OpenCAD2D.DatabaseServices.CenterPointConstraint : OpenCAD2D.DatabaseServices.ConcentricConstraint, System.ICloneable, System.IDisposable
 public class OpenCAD2D.DatabaseServices.Circle : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d Center { get; set; }
     public Circle()
@@ -481,6 +602,7 @@ public enum OpenCAD2D.DatabaseServices.ClipBoundaryType : int
     Invalid = 0
     Rectangle = 1
     Poly = 2
+public class OpenCAD2D.DatabaseServices.ColinearConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.CollisionType : int
     None = 0
     Solid = 1
@@ -496,6 +618,7 @@ public sealed class OpenCAD2D.DatabaseServices.ColumnsCollection : System.Collec
     public int Count { get; }
     public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.Column> GetEnumerator()
     public OpenCAD2D.DatabaseServices.Column this[int i] { get; }
+public class OpenCAD2D.DatabaseServices.CompositeConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public class OpenCAD2D.DatabaseServices.CompoundObjectId
 public enum OpenCAD2D.DatabaseServices.CompoundObjectId.StatusType : int
     Valid = 0
@@ -504,10 +627,40 @@ public enum OpenCAD2D.DatabaseServices.CompoundObjectId.StatusType : int
     CouldNotResolveTerminal = 3
     CouldNotResolveTooEarly = 4
     IncompatibleIdType = 1000
+public class OpenCAD2D.DatabaseServices.ConcentricConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.ConstrainType : int
     TurnHeight = 0
     Turns = 1
     Height = 2
+public class OpenCAD2D.DatabaseServices.ConstrainedArc : OpenCAD2D.DatabaseServices.ConstrainedCircle, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d EndPoint { get; }
+    public OpenCAD2D.Geometry.Point3d MidPoint { get; }
+    public OpenCAD2D.Geometry.Point3d StartPoint { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedBoundedEllipse : OpenCAD2D.DatabaseServices.ConstrainedEllipse, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.ConstrainedBoundedLine : OpenCAD2D.DatabaseServices.ConstrainedLine, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d EndPoint { get; }
+    public OpenCAD2D.Geometry.Point3d MidPoint { get; }
+    public OpenCAD2D.Geometry.Point3d StartPoint { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedCircle : OpenCAD2D.DatabaseServices.ConstrainedCurve, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d CenterPoint { get; }
+    public double Radius { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedCurve : OpenCAD2D.DatabaseServices.ConstrainedGeometry, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.DatabaseServices.ConstrainedImplicitPoint[] ConstrainedImplicitPoints { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedEllipse : OpenCAD2D.DatabaseServices.ConstrainedCurve, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.ConstrainedGeometry : OpenCAD2D.DatabaseServices.ConstraintGroupNode, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.GeometricalConstraint[] ConnectedConstraints { get; }
+    public OpenCAD2D.DatabaseServices.FullSubentityPath[] FullSubentityPaths { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedImplicitPoint : OpenCAD2D.DatabaseServices.ConstrainedPoint, System.ICloneable, System.IDisposable
+    public uint ConstrainedCurveId { get; }
+    public int PointIndex { get; }
+    public OpenCAD2D.DatabaseServices.ImplicitPointType PointType { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedLine : OpenCAD2D.DatabaseServices.ConstrainedCurve, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.ConstrainedPoint : OpenCAD2D.DatabaseServices.ConstrainedGeometry, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.Geometry.Point3d Point { get; }
+public class OpenCAD2D.DatabaseServices.ConstrainedSpline : OpenCAD2D.DatabaseServices.ConstrainedCurve, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.ConstraintGroupNode : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public uint NodeId { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId OwningConstraintGroupId { get; }
 public enum OpenCAD2D.DatabaseServices.ContentType : int
     NoneContent = 0
     BlockContent = 1
@@ -751,6 +904,7 @@ public struct OpenCAD2D.DatabaseServices.DataTypeParameter
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.DataTypeParameter t1, OpenCAD2D.DatabaseServices.DataTypeParameter t2)
 public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public event System.EventHandler AbortSave
+    public OpenCAD2D.DatabaseServices.ObjectId AddDBObject(OpenCAD2D.DatabaseServices.DBObject appendIt)
     public bool AllowExtendedNames { get; set; }
     public double Angbase { get; set; }
     public bool Angdir { get; set; }
@@ -1406,7 +1560,7 @@ public enum OpenCAD2D.DatabaseServices.DimensionCenterMarkType : int
     Mark = 0
     Line = 1
     None = 2
-public class OpenCAD2D.DatabaseServices.DistanceConstraint
+public class OpenCAD2D.DatabaseServices.DistanceConstraint : OpenCAD2D.DatabaseServices.ExplicitConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.DistanceConstraint.DistanceDirectionType : int
     NotDirected = 0
     FixedDirection = 1
@@ -1651,6 +1805,10 @@ public enum OpenCAD2D.DatabaseServices.DynamicBlockReferencePropertyUnitsType : 
     Angular = 1
     Distance = 2
     Area = 3
+public class OpenCAD2D.DatabaseServices.EdgeRef : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Curve3d Curve { get; }
+    public EdgeRef()
+    public EdgeRef(OpenCAD2D.DatabaseServices.Entity entity)
 public class OpenCAD2D.DatabaseServices.Ellipse : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d Center { get; set; }
     public Ellipse()
@@ -1721,11 +1879,15 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public void TransformBy(OpenCAD2D.Geometry.Matrix3d transform)
     public OpenCAD2D.Colors.Transparency Transparency { get; set; }
     public bool Visible { get; set; }
+public class OpenCAD2D.DatabaseServices.EqualCurvatureConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.EqualLengthConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.EqualRadiusConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 [Flags]
 public enum OpenCAD2D.DatabaseServices.EraseFlags : int
     ZeroLengthCurve = 1
     EmptyText = 2
     AllEmptyObj = -1
+public class OpenCAD2D.DatabaseServices.ExplicitConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public struct OpenCAD2D.DatabaseServices.Extents2d : System.IFormattable
     public bool Equals(object obj)
     public Extents2d(OpenCAD2D.Geometry.Point2d minimum, OpenCAD2D.Geometry.Point2d maximum)
@@ -1901,6 +2063,7 @@ public struct OpenCAD2D.DatabaseServices.FitData
     public bool TangentsExist { get; set; }
     public static bool op_Equality(OpenCAD2D.DatabaseServices.FitData a, OpenCAD2D.DatabaseServices.FitData b)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.FitData a, OpenCAD2D.DatabaseServices.FitData b)
+public class OpenCAD2D.DatabaseServices.FixedConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.FlowDirection : int
     NotSet = 0
     LeftToRight = 1
@@ -1920,7 +2083,22 @@ public enum OpenCAD2D.DatabaseServices.FrameSetting : int
     ImageFrameAbove = 1
     ImageFrameBelow = 2
     ImageFrameOnNoPlot = 3
-public class OpenCAD2D.DatabaseServices.GeometricalConstraint
+public struct OpenCAD2D.DatabaseServices.FullSubentityPath
+    public bool Equals(object obj)
+    public FullSubentityPath(OpenCAD2D.DatabaseServices.ObjectId[] ids, OpenCAD2D.DatabaseServices.SubentityId index)
+    public int GetHashCode()
+    public OpenCAD2D.DatabaseServices.ObjectId[] GetObjectIds()
+    public bool IsNull { get; }
+    public static OpenCAD2D.DatabaseServices.FullSubentityPath Null { get; }
+    public OpenCAD2D.DatabaseServices.SubentityId SubentId { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.FullSubentityPath a, OpenCAD2D.DatabaseServices.FullSubentityPath b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.FullSubentityPath a, OpenCAD2D.DatabaseServices.FullSubentityPath b)
+public class OpenCAD2D.DatabaseServices.G2SmoothConstraint : OpenCAD2D.DatabaseServices.CompositeConstraint, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.GeometricalConstraint : OpenCAD2D.DatabaseServices.ConstraintGroupNode, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.DatabaseServices.ConstrainedGeometry[] ConnectedGeometries { get; }
+    public bool IsActive { get; }
+    public bool IsImplied { get; }
+    public bool IsInternal { get; }
 public enum OpenCAD2D.DatabaseServices.GeometricalConstraint.ConstraintType : int
     Horizontal = 0
     Vertical = 1
@@ -2185,6 +2363,7 @@ public class OpenCAD2D.DatabaseServices.Helix : OpenCAD2D.DatabaseServices.Splin
     public double TurnHeight { get; set; }
     public double Turns { get; set; }
     public bool Twist { get; set; }
+public class OpenCAD2D.DatabaseServices.HorizontalConstraint : OpenCAD2D.DatabaseServices.ParallelConstraint, System.ICloneable, System.IDisposable
 public abstract class OpenCAD2D.DatabaseServices.HostApplicationServices
     public virtual string AllUsersRootFolder { get; }
     public virtual string AlternateFontName { get; }
@@ -2278,6 +2457,11 @@ public enum OpenCAD2D.DatabaseServices.Intersect : int
     ExtendThis = 1
     ExtendArgument = 2
     ExtendBoth = 3
+public struct OpenCAD2D.DatabaseServices.ItemLocator
+    public int ItemIndex { get; set; }
+    public ItemLocator(int itemIndex, int rowIndex, int levelIndex)
+    public int LevelIndex { get; set; }
+    public int RowIndex { get; set; }
 public enum OpenCAD2D.DatabaseServices.JoinStyle : int
     StyleNone = 0
     StyleRound = 1
@@ -2960,10 +3144,67 @@ public enum OpenCAD2D.DatabaseServices.MergeCellStyleOption : int
     OverwriteDuplicates = 2
     ConvertDuplicatesToOverrrides = 4
     IgnoreNewStyles = 8
+public class OpenCAD2D.DatabaseServices.MidPointConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Mline : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
+    public void AppendSegment(OpenCAD2D.Geometry.Point3d newVertex)
+    public int Element(OpenCAD2D.Geometry.Point3d pt)
+    public virtual OpenCAD2D.DatabaseServices.Extents3d GeometricExtents { get; }
+    public OpenCAD2D.Geometry.Point3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d givenPoint, OpenCAD2D.Geometry.Vector3d normal, bool extend, bool excludeCaps)
+    public OpenCAD2D.Geometry.Point3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d givenPoint, bool extend, bool excludeCaps)
+    public bool IsClosed { get; set; }
+    public OpenCAD2D.DatabaseServices.MlineJustification Justification { get; set; }
+    public Mline()
+    public void MoveVertexAt(int index, OpenCAD2D.Geometry.Point3d newPosition)
+    public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
+    public int NumberOfVertices { get; }
+    public void RemoveLastSegment(OpenCAD2D.Geometry.Point3d lastVertex)
+    public double Scale { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Style { get; set; }
+    public bool SupressEndCaps { get; set; }
+    public bool SupressStartCaps { get; set; }
+    public OpenCAD2D.Geometry.Point3d VertexAt(int index)
 public enum OpenCAD2D.DatabaseServices.MlineJustification : int
     Top = 0
     Zero = 1
     Bottom = 2
+public class OpenCAD2D.DatabaseServices.MlineStyle : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+    public string Description { get; set; }
+    public OpenCAD2D.DatabaseServices.MlineStyleElementCollection Elements { get; }
+    public double EndAngle { get; set; }
+    public bool EndInnerArcs { get; set; }
+    public bool EndRoundCap { get; set; }
+    public bool EndSquareCap { get; set; }
+    public OpenCAD2D.Colors.Color FillColor { get; set; }
+    public bool Filled { get; set; }
+    public MlineStyle()
+    public string Name { get; set; }
+    public void Reset()
+    public void Set(OpenCAD2D.DatabaseServices.MlineStyle source, bool checkIfReferenced)
+    public bool ShowMiters { get; set; }
+    public double StartAngle { get; set; }
+    public bool StartInnerArcs { get; set; }
+    public bool StartRoundCap { get; set; }
+    public bool StartSquareCap { get; set; }
+public struct OpenCAD2D.DatabaseServices.MlineStyleElement
+    public OpenCAD2D.Colors.Color Color { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId LinetypeId { get; }
+    public MlineStyleElement(double offset, OpenCAD2D.Colors.Color color, OpenCAD2D.DatabaseServices.ObjectId linetypeId)
+    public double Offset { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.MlineStyleElementCollection : System.Collections.ICollection, System.Collections.IEnumerable
+    public int Add(OpenCAD2D.DatabaseServices.MlineStyleElement element, bool checkIfReferenced)
+    public void CopyTo(OpenCAD2D.DatabaseServices.MlineStyleElement[] array, int index)
+    public int Count { get; }
+    public OpenCAD2D.DatabaseServices.MlineStyleElementCollectionEnumerator GetEnumerator()
+    public OpenCAD2D.DatabaseServices.MlineStyleElement this[int index] { get; set; }
+    public void RemoveAt(int index)
+public sealed class OpenCAD2D.DatabaseServices.MlineStyleElementCollectionEnumerator : System.Collections.IEnumerator
+    public OpenCAD2D.DatabaseServices.MlineStyleElement Current { get; }
+    public MlineStyleElementCollectionEnumerator(OpenCAD2D.DatabaseServices.MlineStyleElementCollection col)
+    public bool MoveNext()
+    public void Reset()
 [Flags]
 public enum OpenCAD2D.DatabaseServices.MoveGripPointsFlags : int
     Osnapped = 1
@@ -3128,6 +3369,7 @@ public enum OpenCAD2D.DatabaseServices.PaperOrientationStates : int
     True = 0
     False = 1
     NotApplicable = 2
+public class OpenCAD2D.DatabaseServices.ParallelConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.ParseOption : int
     ParseOptionNone = 0
     SetDefaultFormat = 1
@@ -3154,6 +3396,7 @@ public class OpenCAD2D.DatabaseServices.PdfDefinition : OpenCAD2D.DatabaseServic
     public PdfDefinition()
 public class OpenCAD2D.DatabaseServices.PdfReference : OpenCAD2D.DatabaseServices.UnderlayReference, System.ICloneable, System.IDisposable
     public PdfReference()
+public class OpenCAD2D.DatabaseServices.PerpendicularConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.Planarity : int
     NonPlanar = 0
     Planar = 1
@@ -3249,6 +3492,8 @@ public class OpenCAD2D.DatabaseServices.Point3AngularDimension : OpenCAD2D.Datab
     public Point3AngularDimension(OpenCAD2D.Geometry.Point3d centerPoint, OpenCAD2D.Geometry.Point3d line1Point, OpenCAD2D.Geometry.Point3d line2Point, OpenCAD2D.Geometry.Point3d arcPoint, string dimensionText, OpenCAD2D.DatabaseServices.ObjectId dimensionStyle)
     public OpenCAD2D.Geometry.Point3d XLine1Point { get; set; }
     public OpenCAD2D.Geometry.Point3d XLine2Point { get; set; }
+public class OpenCAD2D.DatabaseServices.PointCoincidenceConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.PointCurveConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.Poly2dType : int
     SimplePoly = 0
     FitCurvePoly = 1
@@ -3392,7 +3637,7 @@ public class OpenCAD2D.DatabaseServices.RadialDimensionLarge : OpenCAD2D.Databas
     public OpenCAD2D.Geometry.Point3d OverrideCenter { get; set; }
     public RadialDimensionLarge()
     public RadialDimensionLarge(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Point3d chordPoint, OpenCAD2D.Geometry.Point3d overrideCenter, OpenCAD2D.Geometry.Point3d jogPoint, double jogAngle, string dimensionText, OpenCAD2D.DatabaseServices.ObjectId dimensionStyle)
-public class OpenCAD2D.DatabaseServices.RadiusDiameterConstraint
+public class OpenCAD2D.DatabaseServices.RadiusDiameterConstraint : OpenCAD2D.DatabaseServices.ExplicitConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.RadiusDiameterConstraint.RadDiaConstrType : int
     CircleRadius = 0
     CircleDiameter = 1
@@ -3760,6 +4005,15 @@ public enum OpenCAD2D.DatabaseServices.StdScaleType : int
     StdScale10To1 = 31
     StdScale100To1 = 32
     StdScale1000To1 = 33
+public struct OpenCAD2D.DatabaseServices.SubentityId
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public System.IntPtr IndexPtr { get; }
+    public static OpenCAD2D.DatabaseServices.SubentityId Null { get; }
+    public SubentityId(OpenCAD2D.DatabaseServices.SubentityType type, System.IntPtr i)
+    public OpenCAD2D.DatabaseServices.SubentityType Type { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.SubentityId a, OpenCAD2D.DatabaseServices.SubentityId id)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.SubentityId a, OpenCAD2D.DatabaseServices.SubentityId id)
 public enum OpenCAD2D.DatabaseServices.SubentityType : int
     Null = 0
     Face = 1
@@ -3828,6 +4082,7 @@ public sealed class OpenCAD2D.DatabaseServices.SymbolUtilityServices
     public static void ValidatePreExtendedSymbolName(string name, bool allowVerticalBar)
     public static void ValidateSymbolName(string name, bool allowVerticalBar)
     public static string ViewportActiveName { get; }
+public class OpenCAD2D.DatabaseServices.SymmetricConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public class OpenCAD2D.DatabaseServices.Table : OpenCAD2D.DatabaseServices.BlockReference, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
     [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellAlignment Alignment(OpenCAD2D.DatabaseServices.RowType type)
     [Obsolete] public virtual OpenCAD2D.DatabaseServices.CellAlignment Alignment(int row, int col)
@@ -4226,6 +4481,7 @@ public enum OpenCAD2D.DatabaseServices.TableStyleOverride : int
     CellBottomVisibility = 146
     CellLeftVisibility = 147
     CellDataType = 148
+public class OpenCAD2D.DatabaseServices.TangentConstraint : OpenCAD2D.DatabaseServices.GeometricalConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.TextAlignment : int
     LeftAlignment = 0
     CenterAlignment = 1
@@ -4337,6 +4593,7 @@ public enum OpenCAD2D.DatabaseServices.TextVerticalMode : int
     TextBottom = 1
     TextVerticalMid = 2
     TextTop = 3
+public class OpenCAD2D.DatabaseServices.ThreePointAngleConstraint : OpenCAD2D.DatabaseServices.AngularConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.TimeZone : int
     InternationalDateLine = -12000
     MidwayIsland = -11000
@@ -4597,6 +4854,11 @@ public enum OpenCAD2D.DatabaseServices.Vertex3dType : int
     SimpleVertex = 0
     ControlVertex = 1
     FitVertex = 2
+public class OpenCAD2D.DatabaseServices.VertexRef : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d Point { get; }
+    public VertexRef()
+    public VertexRef(OpenCAD2D.Geometry.Point3d point)
+public class OpenCAD2D.DatabaseServices.VerticalConstraint : OpenCAD2D.DatabaseServices.ParallelConstraint, System.ICloneable, System.IDisposable
 public enum OpenCAD2D.DatabaseServices.ViewStyleType : int
     FromBase = 0
     WireframeVisibleEdges = 1

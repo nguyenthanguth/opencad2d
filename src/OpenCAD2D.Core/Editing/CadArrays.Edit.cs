@@ -86,6 +86,20 @@ namespace OpenCAD2D
             return insert;
         }
 
+        /// <summary>An anonymous block of entities, which items of an array take in place of the source objects.</summary>
+        internal static DxfBlockTableRecord ItemsBlock(DxfDatabase database, IEnumerable<DxfEntity> entities)
+        {
+            var block = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
+            database.BlockTable.AddAnonymous(block);
+
+            foreach (DxfEntity entity in entities)
+            {
+                block.AppendEntity(entity);
+            }
+
+            return block;
+        }
+
         /// <summary>Refuses an array of more items than AutoCAD 2021 makes.</summary>
         private static void CheckSize(CadAssocArray array)
         {
@@ -1715,6 +1729,7 @@ namespace OpenCAD2D
         /// <param name="turnBefore">The turn the sources were held by (<see cref="CadAssocArray.SourceTurn"/> of the old parameters).</param>
         /// <param name="reset">When true (RESet), clears all per-item overrides and restores every item to the main source block.</param>
         /// <param name="extraReplacements">Additional per-item replacement blocks keyed by <c>(Index, Row, Level)</c> to apply.</param>
+        /// <param name="alter">Changes single items after what was done to them before is kept: erases or moves one.</param>
         internal static Record Rebuild(
             CadDocument document,
             Record record,
@@ -1722,7 +1737,8 @@ namespace OpenCAD2D
             DxfBlockReference insert,
             double turnBefore,
             bool reset = false,
-            Dictionary<string, DxfBlockTableRecord> extraReplacements = null
+            Dictionary<string, DxfBlockTableRecord> extraReplacements = null,
+            Action<List<CadArrayItem>> alter = null
         )
         {
             CheckSize(array);
@@ -1848,6 +1864,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // What a caller does to single items, over what was kept of them.
+            alter?.Invoke(items);
             AddItems(block, source, items);
             Record written = WriteObjects(database, space, array, insert, source, block, items);
             PurgeUnreferencedReplacementBlocks(database, source, block, priorReplacementBlocks, items);

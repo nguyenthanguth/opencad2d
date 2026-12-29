@@ -75,13 +75,13 @@ namespace OpenCAD2D.UI
             Execute();
         }
 
-        internal void Execute()
-        {
-            ICommand handler = CommandHandler;
+        internal void Execute() => Run(CommandHandler, this);
 
-            if (handler != null && handler.CanExecute(this))
+        internal static void Run(ICommand handler, object parameter)
+        {
+            if (handler != null && handler.CanExecute(parameter))
             {
-                ToolOwner.Run(handler.GetType().Assembly, () => handler.Execute(this));
+                ToolOwner.Run(handler.GetType().Assembly, () => handler.Execute(parameter));
             }
         }
     }
@@ -123,6 +123,9 @@ namespace OpenCAD2D.UI
         /// <summary>Makes a button that is off.</summary>
         public RibbonToggleButton() => IsCheckable = true;
 
+        // The radio group the button is in; null for none.
+        internal RibbonRadioButtonGroup Group { get; set; }
+
         /// <summary>Raised when <see cref="CheckState"/> changes.</summary>
         public event EventHandler CheckStateChanged;
 
@@ -154,6 +157,7 @@ namespace OpenCAD2D.UI
                 NotifyPropertyChanged(IsCheckedPropertyName);
                 OnCheckStateChanged();
                 NotifyPropertyChanged(CheckStatePropertyName);
+                Group?.Turned(this);
             }
         }
 
@@ -163,6 +167,9 @@ namespace OpenCAD2D.UI
             get => _threeState;
             set => Set(ref _threeState, value, IsThreeStatePropertyName);
         }
+
+        // On or off as the button is drawn, told to no one: no code of a tool runs while the window reads the ribbon.
+        internal void Settle(bool on) => _state = on;
 
         /// <summary>Raises <see cref="CheckStateChanged"/>.</summary>
         protected virtual void OnCheckStateChanged() => CheckStateChanged?.Invoke(this, EventArgs.Empty);

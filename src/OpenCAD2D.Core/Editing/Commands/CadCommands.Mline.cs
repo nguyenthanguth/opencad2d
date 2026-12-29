@@ -250,6 +250,19 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The lines and arcs a multiline is drawn as, with the look of an entity: what EXPLODE gives of one that is in no
+        /// drawing yet, its style being one of a drawing.
+        /// </summary>
+        /// <param name="builder">The multiline.</param>
+        /// <param name="look">The entity whose layer, colour and linetype the pieces take.</param>
+        internal static IReadOnlyList<DxfEntity> MlinePieces(DxfMlineBuilder builder, DxfEntity look)
+        {
+            DxfUnknownEntity built = builder.Build();
+            built.SetPropertiesFrom(look);
+            return builder.Explode(built);
+        }
+
         /// <summary>A multiline of the style, justification and scale through the points, not yet in a drawing, with the current look.</summary>
         private static DxfMlineBuilder MlineBuilder(
             DxfMlineStyle style,

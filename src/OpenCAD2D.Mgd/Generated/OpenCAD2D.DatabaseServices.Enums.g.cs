@@ -5061,91 +5061,6 @@ namespace OpenCAD2D.DatabaseServices
         Unresolved = 5,
     }
 
-    /// <summary>AutoCAD's <c>AngularConstraint</c>: only the enums nested in it are made yet.</summary>
-    public partial class AngularConstraint
-    {
-        private AngularConstraint() { }
-
-        /// <summary>Which of the sectors between two lines an angle constraint measures.</summary>
-        public enum AngularSectorType
-        {
-            /// <summary>Parallel anti clockwise.</summary>
-            ParallelAntiClockwise = 0,
-
-            /// <summary>Anti parallel clockwise.</summary>
-            AntiParallelClockwise = 1,
-
-            /// <summary>Parallel clockwise.</summary>
-            ParallelClockwise = 2,
-
-            /// <summary>Anti parallel anti clockwise.</summary>
-            AntiParallelAntiClockwise = 3,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>Assoc2dConstraintGroup</c>: only the enums nested in it are made yet.</summary>
-    public partial class Assoc2dConstraintGroup
-    {
-        private Assoc2dConstraintGroup() { }
-
-        /// <summary>What the solver found of a group of constraints.</summary>
-        public enum SolutionStatusType
-        {
-            /// <summary>Well defined.</summary>
-            WellDefined = 0,
-
-            /// <summary>Under constrained.</summary>
-            UnderConstrained = 1,
-
-            /// <summary>Over constrained.</summary>
-            OverConstrained = 2,
-
-            /// <summary>Inconsistent.</summary>
-            Inconsistent = 3,
-
-            /// <summary>Not evaluated.</summary>
-            NotEvaluated = 4,
-
-            /// <summary>Not available.</summary>
-            NotAvailable = 5,
-
-            /// <summary>Rejected by client.</summary>
-            RejectedByClient = 6,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>AssocArrayPathParameters</c>: only the enums nested in it are made yet.</summary>
-    public partial class AssocArrayPathParameters
-    {
-        private AssocArrayPathParameters() { }
-
-        /// <summary>How the items of a path array are spread along the path.</summary>
-        public enum MethodType
-        {
-            /// <summary>Divide.</summary>
-            Divide = 0,
-
-            /// <summary>Measure.</summary>
-            Measure = 1,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>AssocArrayPolarParameters</c>: only the enums nested in it are made yet.</summary>
-    public partial class AssocArrayPolarParameters
-    {
-        private AssocArrayPolarParameters() { }
-
-        /// <summary>The way round a polar array runs.</summary>
-        public enum ArcDirection
-        {
-            /// <summary>Clockwise.</summary>
-            Clockwise = 0,
-
-            /// <summary>Counter clockwise.</summary>
-            CounterClockwise = 1,
-        }
-    }
-
     /// <summary>AutoCAD's <c>BlockPropertiesTable</c>: only the enums nested in it are made yet.</summary>
     public partial class BlockPropertiesTable
     {
@@ -5208,80 +5123,6 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Incompatible id type.</summary>
             IncompatibleIdType = 1000,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>DistanceConstraint</c>: only the enums nested in it are made yet.</summary>
-    public partial class DistanceConstraint
-    {
-        private DistanceConstraint() { }
-
-        /// <summary>The direction a distance constraint measures along.</summary>
-        public enum DistanceDirectionType
-        {
-            /// <summary>Not directed.</summary>
-            NotDirected = 0,
-
-            /// <summary>Fixed direction.</summary>
-            FixedDirection = 1,
-
-            /// <summary>Perpendicular to line.</summary>
-            PerpendicularToLine = 2,
-
-            /// <summary>Parallel to line.</summary>
-            ParallelToLine = 3,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>GeometricalConstraint</c>: only the enums nested in it are made yet.</summary>
-    public partial class GeometricalConstraint
-    {
-        private GeometricalConstraint() { }
-
-        /// <summary>The kind of a geometric constraint.</summary>
-        public enum ConstraintType
-        {
-            /// <summary>Horizontal.</summary>
-            Horizontal = 0,
-
-            /// <summary>Vertical.</summary>
-            Vertical = 1,
-
-            /// <summary>Parallel.</summary>
-            Parallel = 2,
-
-            /// <summary>Perpendicular.</summary>
-            Perpendicular = 3,
-
-            /// <summary>Normal.</summary>
-            Normal = 4,
-
-            /// <summary>Collinear.</summary>
-            Collinear = 5,
-
-            /// <summary>Coincident.</summary>
-            Coincident = 6,
-
-            /// <summary>Concentric.</summary>
-            Concentric = 7,
-
-            /// <summary>Tangent.</summary>
-            Tangent = 8,
-
-            /// <summary>Equal radius.</summary>
-            EqualRadius = 9,
-
-            /// <summary>Equal length.</summary>
-            EqualLength = 10,
-
-            /// <summary>Symmetric.</summary>
-            Symmetric = 11,
-
-            /// <summary>Curvature continues from one curve into the next.</summary>
-            Smooth = 12,
-
-            /// <summary>Held where it is.</summary>
-            Fix = 13,
         }
     }
 
@@ -5437,28 +5278,6 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Secondary.</summary>
             Secondary = 1,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>RadiusDiameterConstraint</c>: only the enums nested in it are made yet.</summary>
-    public partial class RadiusDiameterConstraint
-    {
-        private RadiusDiameterConstraint() { }
-
-        /// <summary>What a radius or diameter constraint measures.</summary>
-        public enum RadDiaConstrType
-        {
-            /// <summary>Circle radius.</summary>
-            CircleRadius = 0,
-
-            /// <summary>Circle diameter.</summary>
-            CircleDiameter = 1,
-
-            /// <summary>Minor radius.</summary>
-            MinorRadius = 2,
-
-            /// <summary>Major radius.</summary>
-            MajorRadius = 3,
         }
     }
 
@@ -5654,6 +5473,147 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
+    public partial class AngularConstraint
+    {
+        /// <summary>Which of the sectors between two lines an angle constraint measures.</summary>
+        public enum AngularSectorType
+        {
+            /// <summary>Parallel anti clockwise.</summary>
+            ParallelAntiClockwise = 0,
+
+            /// <summary>Anti parallel clockwise.</summary>
+            AntiParallelClockwise = 1,
+
+            /// <summary>Parallel clockwise.</summary>
+            ParallelClockwise = 2,
+
+            /// <summary>Anti parallel anti clockwise.</summary>
+            AntiParallelAntiClockwise = 3,
+        }
+    }
+
+    public partial class Assoc2dConstraintGroup
+    {
+        /// <summary>What the solver found of a group of constraints.</summary>
+        public enum SolutionStatusType
+        {
+            /// <summary>Well defined.</summary>
+            WellDefined = 0,
+
+            /// <summary>Under constrained.</summary>
+            UnderConstrained = 1,
+
+            /// <summary>Over constrained.</summary>
+            OverConstrained = 2,
+
+            /// <summary>Inconsistent.</summary>
+            Inconsistent = 3,
+
+            /// <summary>Not evaluated.</summary>
+            NotEvaluated = 4,
+
+            /// <summary>Not available.</summary>
+            NotAvailable = 5,
+
+            /// <summary>Rejected by client.</summary>
+            RejectedByClient = 6,
+        }
+    }
+
+    public partial class AssocArrayPathParameters
+    {
+        /// <summary>How the items of a path array are spread along the path.</summary>
+        public enum MethodType
+        {
+            /// <summary>Divide.</summary>
+            Divide = 0,
+
+            /// <summary>Measure.</summary>
+            Measure = 1,
+        }
+    }
+
+    public partial class AssocArrayPolarParameters
+    {
+        /// <summary>The way round a polar array runs.</summary>
+        public enum ArcDirection
+        {
+            /// <summary>Clockwise.</summary>
+            Clockwise = 0,
+
+            /// <summary>Counter clockwise.</summary>
+            CounterClockwise = 1,
+        }
+    }
+
+    public partial class DistanceConstraint
+    {
+        /// <summary>The direction a distance constraint measures along.</summary>
+        public enum DistanceDirectionType
+        {
+            /// <summary>Not directed.</summary>
+            NotDirected = 0,
+
+            /// <summary>Fixed direction.</summary>
+            FixedDirection = 1,
+
+            /// <summary>Perpendicular to line.</summary>
+            PerpendicularToLine = 2,
+
+            /// <summary>Parallel to line.</summary>
+            ParallelToLine = 3,
+        }
+    }
+
+    public partial class GeometricalConstraint
+    {
+        /// <summary>The kind of a geometric constraint.</summary>
+        public enum ConstraintType
+        {
+            /// <summary>Horizontal.</summary>
+            Horizontal = 0,
+
+            /// <summary>Vertical.</summary>
+            Vertical = 1,
+
+            /// <summary>Parallel.</summary>
+            Parallel = 2,
+
+            /// <summary>Perpendicular.</summary>
+            Perpendicular = 3,
+
+            /// <summary>Normal.</summary>
+            Normal = 4,
+
+            /// <summary>Collinear.</summary>
+            Collinear = 5,
+
+            /// <summary>Coincident.</summary>
+            Coincident = 6,
+
+            /// <summary>Concentric.</summary>
+            Concentric = 7,
+
+            /// <summary>Tangent.</summary>
+            Tangent = 8,
+
+            /// <summary>Equal radius.</summary>
+            EqualRadius = 9,
+
+            /// <summary>Equal length.</summary>
+            EqualLength = 10,
+
+            /// <summary>Symmetric.</summary>
+            Symmetric = 11,
+
+            /// <summary>Curvature continues from one curve into the next.</summary>
+            Smooth = 12,
+
+            /// <summary>Held where it is.</summary>
+            Fix = 13,
+        }
+    }
+
     public partial class Ole2Frame
     {
         /// <summary>Whether an OLE object is linked, embedded or a picture.</summary>
@@ -5667,6 +5627,25 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Static.</summary>
             Static = 3,
+        }
+    }
+
+    public partial class RadiusDiameterConstraint
+    {
+        /// <summary>What a radius or diameter constraint measures.</summary>
+        public enum RadDiaConstrType
+        {
+            /// <summary>Circle radius.</summary>
+            CircleRadius = 0,
+
+            /// <summary>Circle diameter.</summary>
+            CircleDiameter = 1,
+
+            /// <summary>Minor radius.</summary>
+            MinorRadius = 2,
+
+            /// <summary>Major radius.</summary>
+            MajorRadius = 3,
         }
     }
 }
