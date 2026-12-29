@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using Xunit;
@@ -131,6 +132,8 @@ namespace OpenCAD2D.UnitTest
 
             session.Start("U");
             Assert.Equal(new[] { 8.0, 9.0, 10.0 }, Get(session, "INSBASE"));
+            session.Start("REDO");
+            Assert.Equal(new[] { 11.0, 12.0, 2.0 }, Get(session, "INSBASE"));
         }
 
         // The reals AutoCAD 2021 reads back bit for bit after setvar, whatever their sign and size.
@@ -281,6 +284,165 @@ namespace OpenCAD2D.UnitTest
             Type(session, typed.Split('|'));
 
             Assert.Empty(told);
+        }
+
+        // Review of C63: the reals kept beside the drawing when another command writes the same variable.
+        [Fact]
+        public void A_real_variable_written_by_UNITS_reads_as_UNITS_wrote_it_and_U_reads_what_was_set()
+        {
+            CadCommandSession session = NewSession();
+            Set(session, "ANGBASE", -Math.PI / 2.0);
+            Type(session, "-UNITS", "2", "4", "1", "4", "0", "N");
+            Assert.Equal(0.0, Get(session, "ANGBASE"));
+            session.Start("U");
+            Assert.Equal(-Math.PI / 2.0, Get(session, "ANGBASE"));
+            session.Start("REDO");
+            Type(session, "-UNITS", "2", "4", "1", "4", "270", "N");
+            Assert.Equal(1.5 * Math.PI, (double)Get(session, "ANGBASE"), 9);
+            Assert.True((double)Get(session, "ANGBASE") > 0.0);
+        }
+
+        [Fact]
+        public void CHAMFERD_typed_at_CHAMFER_reads_as_it_was_typed()
+        {
+            CadCommandSession session = NewSession();
+            Set(session, "CHAMFERD", -1.5 * Math.PI);
+            Type(session, "CHAMFER", "A", "1", "30");
+            session.Escape();
+            Assert.Equal(Math.PI / 6.0, (double)Get(session, "CHAMFERD"), 9);
+            Type(session, "CHAMFER", "A", "1", "90");
+            session.Escape();
+            Assert.Equal(Math.PI / 2.0, (double)Get(session, "CHAMFERD"), 9);
+            Assert.True((double)Get(session, "CHAMFERD") > 0.0);
+        }
+
+        [Fact]
+        public void USERS_set_first_is_undone_to_empty_and_keeps_its_quotes()
+        {
+            CadCommandSession session = NewSession();
+            Set(session, "USERS1", "\"quoted\"");
+            session.Feed("(setvar \"USERS1\" \"other\")");
+            session.Start("U");
+            Assert.Equal("\"quoted\"", Get(session, "USERS1"));
+            Type(session, "SETVAR", "USERS3", "a");
+            session.Start("U");
+            Assert.Equal(string.Empty, Get(session, "USERS3"));
+        }
+
+        [Fact]
+        public void DBMOD_says_what_of_the_drawing_is_not_saved()
+        {
+            string folder = NewFolder();
+
+            try
+            {
+                CadCommandSession session = NewSession();
+                Assert.Equal(0, Get(session, "DBMOD"));
+                Set(session, "USERS1", "kept nowhere");
+                Set(session, "PICKBOX", 8);
+                Assert.Equal(0, Get(session, "DBMOD"));
+                Set(session, "LTSCALE", 2.0);
+                Assert.Equal(4, Get(session, "DBMOD"));
+                Type(session, "LINE", "0,0", "10,10", string.Empty);
+                Assert.Equal(5, Get(session, "DBMOD"));
+                session.Start("U");
+                session.Start("U");
+                Assert.Equal(5, Get(session, "DBMOD"));
+                session.Document.SaveAs(Path.Combine(folder, "dbmod.dxf"));
+                Assert.Equal(0, Get(session, "DBMOD"));
+                Type(session, "LINE", "0,0", "10,10", string.Empty);
+                Assert.Equal(5, Get(session, "DBMOD"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void DWGTITLED_and_SAVENAME_tell_of_the_file_and_the_last_save()
+        {
+            string folder = NewFolder();
+
+            try
+            {
+                CadCommandSession session = NewSession();
+                Assert.Equal(0, Get(session, "DWGTITLED"));
+                Assert.Equal(string.Empty, Get(session, "SAVENAME"));
+                string path = Path.Combine(folder, "titled.dxf");
+                session.Document.SaveAs(path);
+                Assert.Equal(1, Get(session, "DWGTITLED"));
+                Assert.Equal(path, Get(session, "SAVENAME"));
+
+                // A copy is no save of the drawing: AutoCAD 2021's DXFOUT leaves SAVENAME.
+                session.Document.SaveCopy(Path.Combine(folder, "copy.dxf"), "AC1032");
+                Assert.Equal(path, Get(session, "SAVENAME"));
+                string second = Path.Combine(folder, "second.dwg");
+                session.Document.SaveAs(second);
+                session.Document.Save();
+                Assert.Equal(second, Get(session, "SAVENAME"));
+
+                var opened = new CadCommandSession(CadDocument.Open(path));
+                Assert.Equal(1, Get(opened, "DWGTITLED"));
+                Assert.Equal(string.Empty, Get(opened, "SAVENAME"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void TEMPPREFIX_LOGINNAME_and_SAVEFILE_answer_with_no_window()
+        {
+            CadCommandSession session = NewSession();
+            Assert.Equal(Path.GetTempPath(), Get(session, "TEMPPREFIX"));
+            Assert.Equal(Environment.UserName, Get(session, "LOGINNAME"));
+            Assert.Equal(string.Empty, Get(session, "SAVEFILE"));
+        }
+
+        [Theory]
+        [InlineData("DBMOD")]
+        [InlineData("DWGTITLED")]
+        [InlineData("TEMPPREFIX")]
+        [InlineData("LOGINNAME")]
+        [InlineData("SAVEFILE")]
+        [InlineData("SAVENAME")]
+        public void What_tells_of_the_drawing_and_the_computer_is_read_only(string name)
+        {
+            CadCommandSession session = NewSession();
+            object before = Get(session, name);
+            Assert.ThrowsAny<Exception>(() => Set(session, name, before));
+            Type(session, "SETVAR", name);
+            Assert.False(session.IsRunning);
+            Assert.Contains(session.History, line => line.EndsWith("(read only)", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void HPANG_set_by_a_program_reads_back_bit_for_bit_after_a_hatch_angle_is_undone()
+        {
+            CadCommandSession session = NewSession();
+            Set(session, "HPANG", 0.5);
+            Type(session, "-HATCH", "P", "ANSI31", "1", "30", string.Empty);
+            Assert.Equal(30.0 * Math.PI / 180.0, (double)Get(session, "HPANG"), 12);
+            session.Start("U");
+            Assert.Equal(0.5, Get(session, "HPANG"));
+            session.Start("REDO");
+            Assert.Equal(30.0 * Math.PI / 180.0, (double)Get(session, "HPANG"), 12);
+
+            Set(session, "HPANG", 0.5);
+            Type(session, "SETVAR", "HPANG", "40");
+            session.Start("U");
+            Assert.Equal(0.5, Get(session, "HPANG"));
+            session.Start("REDO");
+            Assert.Equal(40.0 * Math.PI / 180.0, (double)Get(session, "HPANG"), 12);
+        }
+
+        private static string NewFolder()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "c63_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            return folder;
         }
     }
 }

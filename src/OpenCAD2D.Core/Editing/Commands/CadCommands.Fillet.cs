@@ -562,7 +562,9 @@ namespace OpenCAD2D
                     .Turning();
                 double angle = c.Input.Kind == CadInputKind.Number ? Turn(c.Input.Number) : c.Database.Chamferd;
                 SetHeader(c, "$CHAMFERC", c.Database.Chamferc, length, d => d.Chamferc = length);
-                SetHeader(c, "$CHAMFERD", c.Database.Chamferd, angle, d => d.Chamferd = angle);
+                c.Document.KeptReals.Writing(c.Document, () =>
+                    SetHeader(c, "$CHAMFERD", c.Database.Chamferd, angle, d => d.Chamferd = angle)
+                );
                 SetChamferMode(c, true);
             }
             else

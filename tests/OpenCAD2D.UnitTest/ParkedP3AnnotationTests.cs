@@ -572,7 +572,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         private const string ExpertField = "%<\\AcDiesel $(getvar,expert)>%";
-        private const string UsersField = "%<\\AcDiesel $(getvar,dwgtitled)>%";
+        private const string UsersField = "%<\\AcDiesel $(getvar,viewmode)>%";
 
         private static CadCommandSession SessionHolding(CadDocument document, string value)
         {
@@ -707,14 +707,14 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 CadDocument document = OneText(out DxfDBText text);
-                var shown = new CadFieldContext(document) { Variable = name => name == "dwgtitled" ? "Rev A" : null };
+                var shown = new CadFieldContext(document) { Variable = name => name == "viewmode" ? "Rev A" : null };
                 CadFields.Set(text, UsersField, shown);
                 Assert.Equal("Rev A", text.TextString);
                 string path = Path.Combine(folder, "keep.dxf");
                 document.SaveAs(path);
                 CadCommandSession session = Session(document);
 
-                // DWGTITLED, a name of AutoCAD (C63: USERS1 is held now), is no variable of the session or header: the field cannot be worked out, so it keeps its words.
+                // VIEWMODE, a name of AutoCAD (C63: USERS1 is held now), is no variable of the session or header: the field cannot be worked out, so it keeps its words.
                 Run(session, "QSAVE");
                 Assert.Equal("Rev A", text.TextString);
                 Assert.Equal("Rev A", Assert.Single(All<DxfDBText>(CadDocument.Open(path).ModelSpace)).TextString);

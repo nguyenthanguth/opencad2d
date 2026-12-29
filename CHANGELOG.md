@@ -7,6 +7,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
 
+**NEW.** `DBMOD`, `DWGTITLED`, `SAVENAME`, `SAVEFILE`, `TEMPPREFIX` and `LOGINNAME`, read only, as AutoCAD 2021:
+`(= (getvar "DBMOD") 0)` tells a routine that nothing is to be saved.
+
 **FIXED.** `INSBASE` set by SETVAR or a program kept the old Z; it keeps the Z given. A real variable set by a program is
 read back as it was set, as AutoCAD 2021: `HPANG` and `GFANG` 0.5 read 0.50000000000801, `ANGBASE` and `CHAMFERD` were
 turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once, and `DIMJOGANG` 123456789 was taken.

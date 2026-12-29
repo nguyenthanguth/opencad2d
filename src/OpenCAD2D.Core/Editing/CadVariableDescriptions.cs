@@ -70,6 +70,12 @@ namespace OpenCAD2D
             // The drawing, its place and what is open.
             ["DWGCODEPAGE"] =
                 "The code page of the system's text, such as ANSI_1252, whatever the drawing says it was made with.",
+            ["DBMOD"] = "What is not saved yet: 0 nothing, 4 variables of the drawing, 5 objects too.",
+            ["DWGTITLED"] = "1 once the drawing has a file, 0 for a new drawing not saved yet.",
+            ["SAVENAME"] = "The file the drawing was last saved to since it was opened; empty before a save.",
+            ["SAVEFILE"] = "The copy autosave last wrote of the drawing; empty where it wrote none.",
+            ["TEMPPREFIX"] = "The folder of temporary files, ending with a backslash.",
+            ["LOGINNAME"] = "The user's name in Windows.",
             ["DWGNAME"] =
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["FONTALT"] = "The font used for one that is not found; a big font may follow it after a comma.",

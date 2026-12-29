@@ -21,11 +21,11 @@ namespace OpenCAD2D
                     true,
                     CadSystemVariable.RealBound.Finite,
                     false,
-                    s => KeptRealsOf(s.Document).CenterExe.Read(s.Document.Database.CenterExe),
+                    s => s.Document.KeptReals.CenterExe.Read(s.Document.Database.CenterExe),
                     (c, v) =>
                     {
                         c.Database.CenterExe = v;
-                        KeptRealsOf(c.Document).CenterExe.Keep(v, c.Database.CenterExe);
+                        c.Document.KeptReals.CenterExe.Keep(v, c.Database.CenterExe);
                     }
                 )
             );
@@ -65,11 +65,11 @@ namespace OpenCAD2D
                     true,
                     CadSystemVariable.RealBound.Finite,
                     false,
-                    s => KeptRealsOf(s.Document).CenterLtScale.Read(s.Document.Database.CenterLtScale),
+                    s => s.Document.KeptReals.CenterLtScale.Read(s.Document.Database.CenterLtScale),
                     (c, v) =>
                     {
                         c.Database.CenterLtScale = v;
-                        KeptRealsOf(c.Document).CenterLtScale.Keep(v, c.Database.CenterLtScale);
+                        c.Document.KeptReals.CenterLtScale.Keep(v, c.Database.CenterLtScale);
                     },
                     check: v => v > 0.0 ? null : "Invalid input for CENTERLTSCALE",
                     reprompt: true

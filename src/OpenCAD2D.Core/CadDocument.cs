@@ -364,6 +364,9 @@ namespace OpenCAD2D
         /// <summary>USERS1 to USERS5: words programs keep while the drawing is open, saved in no file; null where none were set.</summary>
         internal string[] UserTexts { get; } = new string[5];
 
+        /// <summary>The reals a program set that the drawing holds less of.</summary>
+        internal CadKeptReals KeptReals { get; } = new CadKeptReals();
+
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
 

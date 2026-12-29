@@ -185,6 +185,16 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gets the radians a program set <see cref="Angle"/> to; null where the angle was given in degrees.</summary>
+        internal double? AngleSet => _angleKept;
+
+        /// <summary>Puts <see cref="Angle"/> back with the radians it was set in, as U and REDO do.</summary>
+        internal void PutAngle(double degrees, double? radians)
+        {
+            _angle = degrees;
+            _angleKept = radians;
+        }
+
         /// <summary>Gets or sets <see cref="GradientAngle"/> as GFANG holds it, in radians, as <see cref="AngleKept"/>.</summary>
         internal double GradientAngleKept
         {

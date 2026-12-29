@@ -1022,6 +1022,7 @@ namespace OpenCAD2D.Wpf
                     // What the command has changed is not in a copy of the drawing before it: the drawing stays due.
                     file.AutosaveDue = before != null;
                     file.AutosaveFailed = false;
+                    file.Document.AutosaveFile = copy;
 
                     if (!storedInAutosaveFolder)
                     {

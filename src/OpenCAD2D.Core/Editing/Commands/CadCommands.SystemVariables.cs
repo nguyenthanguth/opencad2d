@@ -251,11 +251,11 @@ namespace OpenCAD2D
                     .Angle(
                         "CHAMFERD",
                         true,
-                        s => KeptRealsOf(s.Document).Chamferd.Read(s.Document.Database.Chamferd),
+                        s => s.Document.KeptReals.Chamferd.Read(s.Document.Database.Chamferd),
                         (c, v) =>
                         {
                             c.Database.Chamferd = CadUnits.NormalizeAngle(v);
-                            KeptRealsOf(c.Document).Chamferd.Keep(v, c.Database.Chamferd);
+                            c.Document.KeptReals.Chamferd.Keep(v, c.Database.Chamferd);
                         },
                         "$CHAMFERD",
                         true
@@ -1172,6 +1172,31 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("DWGTITLED", CadVariableKind.Integer, s => s.Document.HasFile ? "1" : "0")
+            );
+            // The bits of AutoCAD 2021: 1 the objects and tables, 4 the variables of the drawing; 0 once it is saved.
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("DBMOD", CadVariableKind.Integer, s =>
+                    s.Document.Dbmod.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("SAVENAME", CadVariableKind.Text, s =>
+                    "\"" + (s.Document.SavedName ?? string.Empty) + "\""
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("SAVEFILE", CadVariableKind.Text, s =>
+                    "\"" + (s.Document.AutosaveFile ?? string.Empty) + "\""
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("TEMPPREFIX", CadVariableKind.Text, s => "\"" + Path.GetTempPath() + "\"")
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("LOGINNAME", CadVariableKind.Text, s => "\"" + Environment.UserName + "\"")
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("WRITESTAT", CadVariableKind.Integer, s => s.Document.IsReadOnly ? "0" : "1")

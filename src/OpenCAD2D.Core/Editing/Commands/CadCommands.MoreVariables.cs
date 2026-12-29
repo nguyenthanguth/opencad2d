@@ -66,7 +66,7 @@ namespace OpenCAD2D
                     .Angle(
                         "ANGBASE",
                         true,
-                        s => KeptRealsOf(s.Document).Angbase.Read(s.Document.Database.Angbase),
+                        s => s.Document.KeptReals.Angbase.Read(s.Document.Database.Angbase),
                         (c, v) =>
                         {
                             double turned = CadUnits.NormalizeAngle(v);
@@ -74,7 +74,7 @@ namespace OpenCAD2D
 
                             // An angle within one turn is read as the drawing holds it (in degrees), as it was.
                             double held = c.Database.Angbase;
-                            KeptRealsOf(c.Document).Angbase.Keep(turned.Equals(v) ? held : v, held);
+                            c.Document.KeptReals.Angbase.Keep(turned.Equals(v) ? held : v, held);
                         },
                         "$ANGBASE",
                         true

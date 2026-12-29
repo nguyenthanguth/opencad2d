@@ -35,6 +35,21 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
+        public void A_real_written_to_the_database_is_read_as_it_was_written()
+        {
+            Command(() =>
+            {
+                Application.SetSystemVariable("ANGBASE", -System.Math.PI / 2.0);
+                Assert.Equal(-System.Math.PI / 2.0, Application.GetSystemVariable("ANGBASE"));
+                DatabaseServices.Database database = Application.DocumentManager.MdiActiveDocument.Database;
+                database.Angbase = 0.0;
+                database.Angbase = 1.5 * System.Math.PI;
+                Assert.Equal(1.5 * System.Math.PI, (double)Application.GetSystemVariable("ANGBASE"), 9);
+                Assert.True((double)Application.GetSystemVariable("ANGBASE") > 0.0);
+            });
+        }
+
+        [Fact]
         public void Every_variable_the_drawing_keeps_has_the_type_AutoCAD_gives()
         {
             var wrong = new StringBuilder();

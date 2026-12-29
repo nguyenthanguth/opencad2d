@@ -1390,7 +1390,14 @@ AutoCAD's values: PICKBOX 3, APERTURE 10, AUTOSNAP 63, CURSORSIZE 5, POLARANG 90
 app they are the settings of the window. A real variable a program sets is read back as it was set: `HPANG` 0.5 reads 0.5,
 and `ANGBASE` 100 reads 100, as AutoCAD 2021, where one typed at SETVAR is kept from nought up to a whole turn.
 `CENTEREXE` and `CENTERLTSCALE` are saved to six places (1/3 reads 0.333333 once the drawing is opened again), and
-`INSBASE` keeps its Z.
+`INSBASE` keeps its Z. `UNITS`, `CHAMFER` and a tool that writes `Database.Angbase` take the place of what a program set.
+
+Six variables, read only, tell a routine of the drawing and the computer. `DBMOD` is 0 while nothing is to be saved, 4 when
+only variables of the drawing have changed (`LTSCALE`), 5 once objects or tables have too, and U does not take it back, as
+AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. `DWGTITLED` is 0 for a new
+drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the last save since the drawing was opened, with
+its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
+folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.
 
 ### The System Variables window
 
