@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
+of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
+its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in
+2,000 rows takes 1.5 s in place of 2.2 s. The block drawn is the same.
+
+**FIXED.** A script, a Remote client, a Python tool, MCP and a command nested in a tool's are shown no dialog by PURGE,
+LAYER, INSERT, VPORTS and the other commands that have a way on the command line: they ask there, as AutoCAD 2021's scripts
+do and as `(command ...)` did. A tool's nested command showed a file dialog at its first prompt (PNGOUT, SAVEAS).
+
+**FIXED.** MVIEW NAmed gives its viewport the view's target and twist.
+
+**NEW.** The launcher of Layout Viewports, in the Layout tab of the ribbon, opens the Viewports dialog (VPORTS).
+
+**FIXED.** The words of the sample in the dimension style previews ran into one another with two tolerances one over the
+other (Deviation, Limits) and with alternate units beside a tolerance.
+
 **NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
 `Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
 objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,
