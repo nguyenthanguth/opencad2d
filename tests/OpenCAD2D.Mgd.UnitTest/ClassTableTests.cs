@@ -58,7 +58,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             ObjectId other = drawing.IdOf(table);
             Assert.IsType<AttributeDefinition>(tr.GetObject(text, OpenMode.ForRead));
             Assert.Equal(("AcDbAttributeDefinition", "ATTDEF"), (text.ObjectClass.Name, text.ObjectClass.DxfName));
-            Assert.IsType<OtherEntity>(tr.GetObject(other, OpenMode.ForRead));
+            Assert.IsType<Table>(tr.GetObject(other, OpenMode.ForRead));
             Assert.Equal(("AcDbTable", "ACAD_TABLE"), (other.ObjectClass.Name, other.ObjectClass.DxfName));
             Assert.Equal("TABLE", drawing.BlockTableId.ObjectClass.DxfName);
         }

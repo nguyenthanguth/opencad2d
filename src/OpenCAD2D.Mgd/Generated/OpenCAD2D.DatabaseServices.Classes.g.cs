@@ -75,7 +75,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbText")
             ),
             [typeof(DxfDataLink)] = new ObjectClass(
-                null,
+                (database, handle) => new DataLink(database, handle),
                 RXClasses.Named("AcDbDataLink")
             ),
             [typeof(DxfDiametricDimension)] = new ObjectClass(
@@ -299,11 +299,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbSymbolTableRecord")
             ),
             [typeof(DxfTable)] = new ObjectClass(
-                null,
+                (database, handle) => new Table(database, handle),
                 RXClasses.Named("AcDbTable")
             ),
             [typeof(DxfTableStyle)] = new ObjectClass(
-                null,
+                (database, handle) => new TableStyle(database, handle),
                 RXClasses.Named("AcDbTableStyle")
             ),
             [typeof(DxfTextStyleTable)] = new ObjectClass(

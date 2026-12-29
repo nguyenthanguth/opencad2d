@@ -35,55 +35,26 @@ namespace OpenCAD2D.DatabaseServices
 
         private DxfBlockReference Insert => (DxfBlockReference)Dxf;
 
-        /// <summary>Gets or sets the block placed.</summary>
-        /// <exception cref="Runtime.Exception">
-        /// eNullObjectId for no id, eNotThatKindOfClass for an id of no block, eKeyNotFound for a layout's block, eInvalidInput
-        /// where the block would come to hold itself.
-        /// </exception>
-        public ObjectId BlockTableRecord
-        {
-            get => RecordId(Insert.BlockTableRecord);
-            set
-            {
-                DxfBlockTableRecord record = Record(value);
+        // What a reference answers of its block and its place, which a table, a block reference too as AutoCAD's, answers
+        // from its own data.
+        private protected virtual DxfBlockTableRecord PlacedBlock => Insert.BlockTableRecord;
 
-                if (record.IsLayout)
-                {
-                    throw new Exception(ErrorStatus.KeyNotFound);
-                }
+        private protected virtual void SetPlacedBlock(DxfBlockTableRecord record) =>
+            Change<DxfBlockReference>(insert => insert.BlockTableRecord = record);
 
-                if (Home != null && !ReferenceEquals(value.Database, Home))
-                {
-                    throw new Exception(ErrorStatus.WrongDatabase);
-                }
-
-                Change<DxfBlockReference>(insert => insert.BlockTableRecord = record);
-            }
-        }
-
-        /// <summary>Gets the name of the block placed: that of an anonymous copy for a dynamic block set otherwise.</summary>
-        public string Name => Insert.Name;
-
-        /// <summary>Gets or sets where the block's origin goes, in world coordinates.</summary>
-        public Point3d Position
+        private protected virtual Point3d PlacedAt
         {
             get => Wrapping.From(Insert.Position);
             set => Place(insert => insert.Position = Wrapping.To(value));
         }
 
-        /// <summary>Gets or sets the turn, in radians counter-clockwise in the plane of <see cref="Normal"/>.</summary>
-        public double Rotation
+        private protected virtual double PlacedRotation
         {
             get => Insert.Rotation;
             set => Place(insert => insert.Rotation = value);
         }
 
-        /// <summary>
-        /// Gets or sets the factors along the block's x, y and z. A factor of 0 is refused. Factors that differ in size are
-        /// not taken by a block that scales alike only (<c>BlockScaling.Uniform</c>), and nothing is said, as in AutoCAD.
-        /// </summary>
-        /// <exception cref="Runtime.Exception">eInvalidInput for a factor of 0.</exception>
-        public Scale3d ScaleFactors
+        private protected virtual Scale3d PlacedScale
         {
             get
             {
@@ -104,8 +75,7 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the normal of the plane the block is placed in.</summary>
-        public Vector3d Normal
+        private protected virtual Vector3d PlacedNormal
         {
             get => Wrapping.From(Insert.Normal);
             set
@@ -115,9 +85,7 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the transformation that takes the block's coordinates to the world's.</summary>
-        /// <exception cref="Runtime.Exception">eInvalidInput for a transformation that shears.</exception>
-        public Matrix3d BlockTransform
+        private protected virtual Matrix3d PlacedTransform
         {
             get => Wrapping.From(Insert.BlockTransform);
             set
@@ -127,11 +95,80 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>Gets or sets the block placed.</summary>
+        /// <exception cref="Runtime.Exception">
+        /// eNullObjectId for no id, eNotThatKindOfClass for an id of no block, eKeyNotFound for a layout's block, eInvalidInput
+        /// where the block would come to hold itself.
+        /// </exception>
+        public ObjectId BlockTableRecord
+        {
+            get => RecordId(PlacedBlock);
+            set
+            {
+                DxfBlockTableRecord record = Record(value);
+
+                if (record.IsLayout)
+                {
+                    throw new Exception(ErrorStatus.KeyNotFound);
+                }
+
+                if (Home != null && !ReferenceEquals(value.Database, Home))
+                {
+                    throw new Exception(ErrorStatus.WrongDatabase);
+                }
+
+                SetPlacedBlock(record);
+            }
+        }
+
+        /// <summary>Gets the name of the block placed: that of an anonymous copy for a dynamic block set otherwise.</summary>
+        public string Name => Dxf is DxfBlockReference insert ? insert.Name : PlacedBlock?.Name ?? string.Empty;
+
+        /// <summary>Gets or sets where the block's origin goes, in world coordinates.</summary>
+        public Point3d Position
+        {
+            get => PlacedAt;
+            set => PlacedAt = value;
+        }
+
+        /// <summary>Gets or sets the turn, in radians counter-clockwise in the plane of <see cref="Normal"/>.</summary>
+        public double Rotation
+        {
+            get => PlacedRotation;
+            set => PlacedRotation = value;
+        }
+
+        /// <summary>
+        /// Gets or sets the factors along the block's x, y and z. A factor of 0 is refused. Factors that differ in size are
+        /// not taken by a block that scales alike only (<c>BlockScaling.Uniform</c>), and nothing is said, as in AutoCAD.
+        /// </summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput for a factor of 0.</exception>
+        public Scale3d ScaleFactors
+        {
+            get => PlacedScale;
+            set => PlacedScale = value;
+        }
+
+        /// <summary>Gets or sets the normal of the plane the block is placed in.</summary>
+        public Vector3d Normal
+        {
+            get => PlacedNormal;
+            set => PlacedNormal = value;
+        }
+
+        /// <summary>Gets or sets the transformation that takes the block's coordinates to the world's.</summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput for a transformation that shears.</exception>
+        public Matrix3d BlockTransform
+        {
+            get => PlacedTransform;
+            set => PlacedTransform = value;
+        }
+
         /// <summary>Gets the units of the block placed.</summary>
-        public UnitsValue BlockUnit => (UnitsValue)Insert.BlockUnit;
+        public UnitsValue BlockUnit => (UnitsValue)(Dxf is DxfBlockReference insert ? insert.BlockUnit : 0);
 
         /// <summary>Gets the factor from the block's units to the drawing's: 25.4 for a block in inches in a drawing in millimetres.</summary>
-        public double UnitFactor => Insert.UnitFactor;
+        public double UnitFactor => Dxf is DxfBlockReference insert ? insert.UnitFactor : 1.0;
 
         /// <summary>Gets whether the reference explodes as a block reference does: false, as AutoCAD 2021 answers.</summary>
         public virtual bool TreatAsBlockRefForExplode => false;
@@ -140,13 +177,14 @@ namespace OpenCAD2D.DatabaseServices
         public AttributeCollection AttributeCollection => new AttributeCollection(this);
 
         /// <summary>Gets whether the block placed is a dynamic one.</summary>
-        public bool IsDynamicBlock => Insert.IsDynamicBlock;
+        public bool IsDynamicBlock => Dxf is DxfBlockReference { IsDynamicBlock: true };
 
         /// <summary>Gets the dynamic block placed; for a static block, the block itself.</summary>
-        public ObjectId DynamicBlockTableRecord => RecordId(Insert.DynamicBlockTableRecord ?? Insert.BlockTableRecord);
+        public ObjectId DynamicBlockTableRecord =>
+            RecordId((Dxf as DxfBlockReference)?.DynamicBlockTableRecord ?? PlacedBlock);
 
         /// <summary>Gets the anonymous copy of a dynamic block that is placed; no id where the block itself is.</summary>
-        public ObjectId AnonymousBlockTableRecord => RecordId(Insert.AnonymousBlockTableRecord);
+        public ObjectId AnonymousBlockTableRecord => RecordId((Dxf as DxfBlockReference)?.AnonymousBlockTableRecord);
 
         /// <summary>Gets the properties of a dynamic block reference; none for a static one.</summary>
         public DynamicBlockReferencePropertyCollection DynamicBlockReferencePropertyCollection =>
@@ -178,17 +216,18 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             RequireWrite();
-            var owner = (DxfBlockTableRecord)Insert.Owner;
+            var entity = (DxfEntity)Dxf;
+            var owner = (DxfBlockTableRecord)entity.Owner;
 
             // An array of blocks is not exploded, but gives its first cell here, as in AutoCAD 2021.
-            if (Insert is DxfMInsertBlock array)
+            if (entity is DxfMInsertBlock array)
             {
                 Home.ExplodeFirstCell(owner, array);
                 return;
             }
 
             IReadOnlyList<DxfEntity> pieces = null;
-            Refusals.Run(() => pieces = Insert.Explode());
+            Refusals.Run(() => pieces = entity.Explode());
             Home.OnOwner(() =>
             {
                 foreach (DxfEntity piece in pieces)
@@ -205,7 +244,7 @@ namespace OpenCAD2D.DatabaseServices
         /// boxes of the visible attributes, as AutoCAD 2021 gives it; looser than <see cref="GeometryExtentsBestFit()"/> for a
         /// turned reference.
         /// </summary>
-        public override Extents3d GeometricExtents => Measured(Box);
+        public override Extents3d GeometricExtents => Dxf is DxfBlockReference ? Measured(Box) : base.GeometricExtents;
 
         private T Measured<T>(Func<T> read)
         {
@@ -284,6 +323,25 @@ namespace OpenCAD2D.DatabaseServices
         /// <exception cref="Runtime.Exception">eInvalidExtents for an array of blocks, eNullExtents where nothing is drawn.</exception>
         public Extents3d GeometryExtentsBestFit(Matrix3d parentTransform)
         {
+            if (!(Dxf is DxfBlockReference))
+            {
+                Extents3d own = GeometricExtents;
+                var corners = new Extents3d();
+
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    corners.AddPoint(
+                        new Point3d(
+                            (corner & 1) == 0 ? own.MinPoint.X : own.MaxPoint.X,
+                            (corner & 2) == 0 ? own.MinPoint.Y : own.MaxPoint.Y,
+                            (corner & 4) == 0 ? own.MinPoint.Z : own.MaxPoint.Z
+                        ).TransformBy(parentTransform)
+                    );
+                }
+
+                return corners;
+            }
+
             // AutoCAD 2021 answers eInvalidExtents too where the block draws nothing but its attributes.
             if (
                 Insert is DxfMInsertBlock
@@ -314,6 +372,11 @@ namespace OpenCAD2D.DatabaseServices
             if (Home == null)
             {
                 throw new Exception(ErrorStatus.NoDatabase);
+            }
+
+            if (!(Dxf is DxfBlockReference))
+            {
+                throw new Exception(ErrorStatus.NotApplicable);
             }
 
             Change<DxfBlockReference>(write);
@@ -410,11 +473,12 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         internal IReadOnlyList<DxfDynamicBlockReferenceProperty> DynamicProperties() =>
-            Insert.DynamicBlockReferencePropertyCollection;
+            (Dxf as DxfBlockReference)?.DynamicBlockReferencePropertyCollection
+            ?? (IReadOnlyList<DxfDynamicBlockReferenceProperty>)System.Array.Empty<DxfDynamicBlockReferenceProperty>();
 
         internal ObjectId[] AttributeIds(bool erasedToo)
         {
-            if (Home == null)
+            if (Home == null || !(Dxf is DxfBlockReference))
             {
                 return System.Array.Empty<ObjectId>();
             }
