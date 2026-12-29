@@ -292,7 +292,10 @@ namespace OpenCAD2D
             {
                 case "ALL":
                     // The object made last comes first in the set, as AutoCAD counts the set of ALL (runs/hhh, runs/nnn).
-                    List<string> all = NewestFirst(SelectableWorkingSpaceHandles().Concat(ElementsInAll()));
+                    List<string> all =
+                        Asking?.AllSpaces == true
+                            ? LispDrawing.AllUnfrozen(Document)
+                            : NewestFirst(SelectableWorkingSpaceHandles().Concat(ElementsInAll()));
 
                     if (!_removing)
                     {
@@ -426,7 +429,7 @@ namespace OpenCAD2D
         /// <summary>Builds the "Remove objects:" prompt while preserving the outer selection prompt's keywords and entity filter.</summary>
         private CadPrompt RemovePrompt()
         {
-            CadPrompt prompt = CadPrompt.ForSelection("Remove objects");
+            CadPrompt prompt = CadPrompt.ForSelection(Asking?.RemoveMessage ?? "Remove objects");
 
             if (_asked != null)
             {
@@ -683,7 +686,7 @@ namespace OpenCAD2D
                 // The set of an ssget keeps the order along the fence; a command's selection is newest first, as a typed window's is
                 // (AutoCAD 2021, L9 rows M1-a, fence and fence3). Unlike W/C/WP, Fence is not held to the current view.
                 GatherWhole(
-                    _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection
+                    ProgramSelects
                         ? new List<string>(index.FenceAlong(points))
                         : TakenByWindow(index.Fence(points), false),
                     how: handle => new CadSelectionHow(4, index.FenceCrossings(handle, points))
@@ -959,6 +962,53 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Takes out of the pick order one entry of each handle given, the last of its entries, in one pass over the order, which
+        /// with a tool's duplicates holds an object as often as it was taken.
+        /// </summary>
+        /// <returns>The handles that had an entry, in the order given.</returns>
+        private List<string> TakeEntries(List<string> handles)
+        {
+            var wanted = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in handles)
+            {
+                wanted[handle] = wanted.TryGetValue(handle, out int times) ? times + 1 : 1;
+            }
+
+            var taken = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var kept = new List<string>(_pickOrder.Count);
+
+            for (int i = _pickOrder.Count - 1; i >= 0; i--)
+            {
+                string handle = _pickOrder[i];
+
+                if (wanted.TryGetValue(handle, out int times) && times > 0)
+                {
+                    wanted[handle] = times - 1;
+                    taken[handle] = taken.TryGetValue(handle, out int had) ? had + 1 : 1;
+                }
+                else
+                {
+                    kept.Add(handle);
+                }
+            }
+
+            kept.Reverse();
+            _pickOrder.Clear();
+            _pickOrder.AddRange(kept);
+            return handles.FindAll(h =>
+            {
+                if (!taken.TryGetValue(h, out int left) || left == 0)
+                {
+                    return false;
+                }
+
+                taken[h] = left - 1;
+                return true;
+            });
+        }
+
         /// <summary>Undo at "Select objects:": the last change of the selection taken back.</summary>
         private void UndoStep()
         {
@@ -984,16 +1034,28 @@ namespace OpenCAD2D
             KeyValuePair<List<string>, List<string>> step = _steps[_steps.Count - 1];
             _steps.RemoveAt(_steps.Count - 1);
 
+            // With a tool's duplicates the entries the step made are taken back one each, the object unselected even where an
+            // earlier entry of it stays (AutoCAD 2021); what it took out comes back entry by entry.
+            bool copies = Asking?.Duplicates == true;
+            List<string> gone = step.Key;
+
             foreach (string handle in step.Key)
             {
                 _gathered.Remove(handle);
             }
 
-            ForgetGathered(step.Key);
+            if (copies)
+            {
+                TakeEntries(step.Key);
+                var left = new HashSet<string>(_pickOrder, StringComparer.OrdinalIgnoreCase);
+                gone = step.Key.FindAll(h => !left.Contains(h));
+            }
+
+            ForgetGathered(gone);
 
             foreach (string handle in step.Value)
             {
-                if (_gathered.Add(handle))
+                if (_gathered.Add(handle) || copies)
                 {
                     _pickOrder.Add(handle);
                 }
@@ -1006,15 +1068,21 @@ namespace OpenCAD2D
             Changed();
         }
 
-        /// <summary>Whether the objects are asked by a routine's <c>ssget</c>, not by a command.</summary>
-        private bool ProgramSelects => _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection;
+        /// <summary>The question of a program the prompt is of: a tool's on the prompt itself, else the routine's that waits.</summary>
+        private LispAsk Asking => (_asked ?? Prompt)?.Choosing ?? _lispAsk;
+
+        /// <summary>Whether a prompt is the one a program asks, not a prompt an option or a point of it asks.</summary>
+        private bool IsAsked(CadPrompt prompt) =>
+            prompt != null && (prompt.Choosing != null || ReferenceEquals(prompt, _lispAskPrompt));
+
+        /// <summary>Whether the objects are asked by a routine's <c>ssget</c> or a tool, not by a command.</summary>
+        private bool ProgramSelects => Asking?.Kind == LispAskKind.Selection;
 
         /// <summary>Whether the <c>ssget</c> asked takes points only (<c>"+."</c>): a miss starts no window, and Add, Remove, Undo and SIngle are its only options.</summary>
-        private bool PointOnlyAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.PointOnly;
+        private bool PointOnlyAsk => IsAsked(Prompt) && Asking != null && Asking.PointOnly;
 
         /// <summary>Whether the <c>ssget</c> asked ends at one pick or window (<c>":S"</c>) and is not of points only: it has options of its own.</summary>
-        private bool SingleAsk =>
-            ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single && !_lispAsk.PointOnly;
+        private bool SingleAsk => IsAsked(Prompt) && Asking != null && Asking.Single && !Asking.PointOnly;
 
         /// <summary>
         /// Whether "Select objects:", or "Remove objects:" after it, offers SUbobject and Object: that of one of
@@ -1022,8 +1090,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="asked">The prompt asked, where a point modifier's own stands in its place; null for <see cref="Prompt"/>.</param>
         private bool OffersSubobject(CadPrompt asked = null) =>
-            !(_lispAsk != null && ReferenceEquals(_asked ?? asked ?? Prompt, _lispAskPrompt))
-            && Array.IndexOf(SubobjectCommands, Current?.Name) >= 0;
+            !IsAsked(_asked ?? asked ?? Prompt) && Array.IndexOf(SubobjectCommands, Current?.Name) >= 0;
 
         /// <summary>
         /// A word typed at "Select objects:" of a command, or of an <c>ssget</c> without <c>:S</c>: the option taken, the question
@@ -1065,6 +1132,7 @@ namespace OpenCAD2D
             // AutoCAD 2021 (fp3 a10, a11): "+." takes no Window, Last, ALL and the like, and with :S no option at all
             // (A, R, U and SI too); those are invalid as any text is.
             option != null
+            && !(Asking?.Options is IReadOnlyCollection<string> allowed && !allowed.Contains(option))
             && !(Prompt.NoGroup && option == "Group")
             && !((Prompt.NoGroup || !OffersSubobject()) && (option == "SUbobject" || option == "Object"))
             && !(PointOnlyAsk && (_single || Array.IndexOf(PointOnlyOptions, option) < 0));
@@ -1084,10 +1152,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the <c>ssget</c> asked ends a single selection with nil at a pick on nothing (<c>":E:S"</c>), with no window started.</summary>
-        private bool MissEndsAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.MissEnds;
+        private bool MissEndsAsk => IsAsked(Prompt) && Asking != null && Asking.MissEnds;
 
         /// <summary>Whether the <c>ssget</c> asked starts no window at a pick on nothing (<c>":E"</c>): it says "0 found" and asks again, its options all typed.</summary>
-        private bool EdgeAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Edge;
+        private bool EdgeAsk => IsAsked(Prompt) && Asking != null && Asking.Edge;
 
         /// <summary>The invalid answer at "Select objects:", with the options AutoCAD lists.</summary>
         private bool InvalidSelection(string echo, CadPrompt asked = null)
@@ -1095,13 +1163,21 @@ namespace OpenCAD2D
             Echo(echo);
             Write("*Invalid selection*");
 
+            if (Asking?.Options is IReadOnlyCollection<string> allowed)
+            {
+                IEnumerable<string> listed = Expects.Split('/').Where(allowed.Contains);
+                return Invalid(
+                    (Asking.NoPointListed ? "Valid keywords: " : "Expects a point or ") + string.Join("/", listed)
+                );
+            }
+
             if (PointOnlyAsk)
             {
                 return Invalid(_single ? "Expects a single object." : "Expects a point or Add/Remove/Undo/SIngle");
             }
 
             // A point modifier's own prompt stands in place of the ssget's while it asks, so the one refused is looked at.
-            if (_lispAsk != null && _lispAsk.Single && ReferenceEquals(asked ?? Prompt, _lispAskPrompt))
+            if (Asking != null && Asking.Single && IsAsked(asked ?? Prompt))
             {
                 return Invalid("Expects a point or " + ExpectsSingle);
             }

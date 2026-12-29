@@ -99,7 +99,7 @@ namespace OpenCAD2D.Geometry
     }
 
     /// <summary>A NURBS curve, as AutoCAD's <c>NurbCurve3d</c>.</summary>
-    public sealed class NurbCurve3d : SplineEntity3d
+    public sealed partial class NurbCurve3d : SplineEntity3d
     {
         // The points it was fitted through, and the tangents at its ends where they were given.
         private List<Point3d> _fit;
@@ -248,7 +248,8 @@ namespace OpenCAD2D.Geometry
                 _fitTolerance,
                 _first.HasValue || _last.HasValue || HasFitData,
                 _first ?? default,
-                _last ?? default
+                _last ?? default,
+                _spacing
             );
 
         /// <summary>A fit point.</summary>
@@ -451,7 +452,7 @@ namespace OpenCAD2D.Geometry
 
         private bool Refit(List<Point3d> fit)
         {
-            Geometry = SplinePath.Fit(fit, _first, _last);
+            Geometry = SplinePath.Fit(fit, _first, _last, Spacing(fit));
             _fit = fit;
             return true;
         }
@@ -476,6 +477,17 @@ namespace OpenCAD2D.Geometry
         /// <param name="controlPoints">The points.</param>
         public PolylineCurve3d(KnotCollection knots, Point3dCollection controlPoints)
             : base(Splines.Chords(Splines.Points(controlPoints), knots)) { }
+
+        /// <summary>
+        /// Makes a polyline along a curve, its points so near that no chord leaves the curve further than a height, as the
+        /// sample points by chord height are: an arc of radius 5 and 2 radians with 0.1 has 12. Its knots are the parameters of
+        /// the curve.
+        /// </summary>
+        /// <param name="curve">A curve with a start and an end.</param>
+        /// <param name="epsilon">The height; its sign does not count.</param>
+        /// <exception cref="Runtime.Exception">eInvalidInput for a curve without both ends, or a height of nought.</exception>
+        public PolylineCurve3d(Curve3d curve, double epsilon)
+            : base(Along(curve, epsilon)) { }
 
         internal PolylineCurve3d(SplinePath path)
             : base(path) { }
@@ -504,5 +516,27 @@ namespace OpenCAD2D.Geometry
         /// <param name="i">Its place.</param>
         /// <param name="point">Where to.</param>
         public void SetFitPointAt(int i, Point3d point) => SetControlPointAt(i, point);
+
+        // The polyline through the places of a curve a chord height apart, the parameters of the curve for its knots; a
+        // composite curve's curves each by their own rule.
+        private static SplinePath Along(Curve3d curve, double epsilon)
+        {
+            Path path = curve.Path;
+            double height = Math.Abs(epsilon);
+            if (!double.IsFinite(path.Start) || !double.IsFinite(path.End) || !(height > 0.0))
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            var points = new List<Point3d>();
+            var knots = new KnotCollection();
+            foreach (double t in curve.Places(height))
+            {
+                points.Add(path.Point(t));
+                knots.Add(t);
+            }
+
+            return Splines.Chords(points, knots);
+        }
     }
 }

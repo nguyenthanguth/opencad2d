@@ -93,7 +93,7 @@ namespace OpenCAD2D.Geometry
     }
 
     /// <summary>A NURBS curve of the plane, as AutoCAD's <c>NurbCurve2d</c>.</summary>
-    public sealed class NurbCurve2d : SplineEntity2d
+    public sealed partial class NurbCurve2d : SplineEntity2d
     {
         /// <summary>Makes the straight spline from the origin to (1, 0).</summary>
         public NurbCurve2d()
@@ -232,7 +232,8 @@ namespace OpenCAD2D.Geometry
                     data.FitTolerance,
                     data.TangentsExist,
                     Down(data.StartTangent),
-                    Down(data.EndTangent)
+                    Down(data.EndTangent),
+                    data.KnotParam
                 );
             }
         }
@@ -309,6 +310,12 @@ namespace OpenCAD2D.Geometry
         /// <param name="controlPoints">The points.</param>
         public PolylineCurve2d(KnotCollection knots, Point2dCollection controlPoints)
             : base(new PolylineCurve3d(knots, Up(controlPoints))) { }
+
+        /// <summary>Makes a polyline along a curve, no chord further from it than a height.</summary>
+        /// <param name="curve">A curve with a start and an end.</param>
+        /// <param name="epsilon">The height.</param>
+        public PolylineCurve2d(Curve2d curve, double epsilon)
+            : base(new PolylineCurve3d(curve.Space, epsilon)) { }
 
         internal PolylineCurve2d(PolylineCurve3d space)
             : base(space) { }

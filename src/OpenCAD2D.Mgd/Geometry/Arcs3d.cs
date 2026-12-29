@@ -121,6 +121,31 @@ namespace OpenCAD2D.Geometry
         public void Set(Point3d startPoint, Point3d pointOnArc, Point3d endPoint) =>
             Put(Conics.Through(startPoint, pointOnArc, endPoint));
 
+        /// <summary>
+        /// Makes it the arc of a radius that touches two curves, a fillet: it runs from the first to the second the short
+        /// way. The segments from (0, 0) to (10, 0) and to (0, 10) with radius 2 give the arc about (2, 2) from (2, 0) to
+        /// (0, 2).
+        /// </summary>
+        /// <param name="curve1">A curve with a start or an end; an endless line is refused, as AutoCAD refuses it.</param>
+        /// <param name="curve2">Another, in one plane with it.</param>
+        /// <param name="radius">The radius; its sign does not count.</param>
+        /// <param name="param1">Near which parameter of the first it shall touch, where it can at several.</param>
+        /// <param name="param2">Near which parameter of the second.</param>
+        /// <exception cref="InvalidOperationException">No arc of that radius touches both on the curves.</exception>
+        public void Set(Curve3d curve1, Curve3d curve2, double radius, double param1, double param2) =>
+            Put(Touching.Fillet(curve1, curve2, radius, param1, param2));
+
+        /// <summary>Makes it the whole circle that touches three curves.</summary>
+        /// <param name="curve1">A curve with a start or an end.</param>
+        /// <param name="curve2">A second, in one plane with it.</param>
+        /// <param name="curve3">A third.</param>
+        /// <param name="param1">Near which parameter of the first it shall touch.</param>
+        /// <param name="param2">Near which parameter of the second.</param>
+        /// <param name="param3">Near which parameter of the third.</param>
+        /// <exception cref="InvalidOperationException">No circle touches all three on the curves.</exception>
+        public void Set(Curve3d curve1, Curve3d curve2, Curve3d curve3, double param1, double param2, double param3) =>
+            Put(Touching.Circle(curve1, curve2, curve3, param1, param2, param3));
+
         /// <summary>The plane of the arc.</summary>
         /// <returns>A new plane.</returns>
         public Plane GetPlane() => new(Center, Normal);

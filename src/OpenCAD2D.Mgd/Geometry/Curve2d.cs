@@ -4,7 +4,7 @@ namespace OpenCAD2D.Geometry
 {
     /// <summary>A curve of the plane: a point for each parameter, as AutoCAD's <c>Curve2d</c>.</summary>
     /// <remarks>Its parameters are those of the same curve of space, see <see cref="Curve3d"/>.</remarks>
-    public abstract class Curve2d : Entity2d
+    public abstract partial class Curve2d : Entity2d
     {
         // The same curve at z = 0: what a curve does is written once, there.
         private protected Curve2d(Curve3d space) => Flat = space;
@@ -41,6 +41,22 @@ namespace OpenCAD2D.Geometry
 
         /// <summary>Gets a box round the curve: for a straight one the box that lies along it.</summary>
         public BoundBlock2d BoundBlock => BoundBlock2d.Of(Space.BoundBlock);
+
+        /// <summary>The curves a composite curve or a polyline is made of, or the stretches of them between two parameters.</summary>
+        /// <param name="interval">The parameters; null takes every part whole.</param>
+        /// <returns>New curves, or null for a curve that is not made of parts.</returns>
+        public Curve2d[] Explode(Interval interval) =>
+            Space.Explode(interval) is { } parts ? Array.ConvertAll(parts, Wrap) : null;
+
+        /// <summary>A box round the stretch of the curve between two parameters, along it where it is straight.</summary>
+        /// <param name="range">The parameters.</param>
+        /// <returns>A new box.</returns>
+        public BoundBlock2d GetBoundBlockOf(Interval range) => BoundBlock2d.Of(Space.GetBoundBlockOf(range));
+
+        /// <summary>The box along the axes round the stretch of the curve between two parameters.</summary>
+        /// <param name="range">The parameters.</param>
+        /// <returns>A new box.</returns>
+        public BoundBlock2d GetOrthoBoundBlockOf(Interval range) => BoundBlock2d.Of(Space.GetOrthoBoundBlockOf(range));
 
         /// <summary>The bounds of the parameter.</summary>
         /// <returns>A new interval.</returns>
@@ -342,6 +358,7 @@ namespace OpenCAD2D.Geometry
                 EllipticalArc3d ellipse => new EllipticalArc2d(ellipse),
                 NurbCurve3d spline => new NurbCurve2d(spline),
                 PolylineCurve3d chain => new PolylineCurve2d(chain),
+                CubicSplineCurve3d cubic => new CubicSplineCurve2d(cubic),
                 CompositeCurve3d composite => new CompositeCurve2d(composite),
                 OffsetCurve3d offset => new OffsetCurve2d(offset),
                 _ => throw new InvalidOperationException(),

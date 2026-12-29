@@ -121,6 +121,8 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+**CHANGED.** `(ssget "X")` and `(ssget "A")` give the objects of paper space first, then those of model space, each newest
+first, as AutoCAD 2021.
 
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`

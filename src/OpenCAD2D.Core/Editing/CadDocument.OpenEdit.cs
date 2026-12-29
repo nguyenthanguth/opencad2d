@@ -170,6 +170,7 @@ namespace OpenCAD2D
             internal void Changing(DxfEntity entity)
             {
                 Start();
+                entity = Holder(entity);
 
                 if (_noted.Add(entity.Handle))
                 {
@@ -181,9 +182,21 @@ namespace OpenCAD2D
             internal void Erasing(DxfEntity entity)
             {
                 Start();
+
+                // A vertex erased is its polyline reshaped.
+                if (Holder(entity) != entity)
+                {
+                    Changing(entity);
+                    return;
+                }
+
                 _noted.Add(entity.Handle);
                 Note(CadEditRecordKind.Erased, entity);
             }
+
+            // A vertex is recorded with the polyline or mesh that holds it: it has no place of its own in a space.
+            private static DxfEntity Holder(DxfEntity entity) =>
+                entity is DxfVertex && entity.Owner is DxfEntity holder ? holder : entity;
 
             private void Note(CadEditRecordKind kind, DxfEntity entity)
             {

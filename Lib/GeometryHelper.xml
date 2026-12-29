@@ -48032,8 +48032,8 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.MakeChangedContents">
             <summary>
-            Lets no TABLECONTENT of a changed table go as the DWG it was read from held it: one the reader could not read, as of
-            a table with a block that has attributes in a cell, is made anew of the table's groups. AutoCAD 2021 draws a table by
+            Lets no TABLECONTENT of a changed table go as the DWG it was read from held it: one the reader could not read, as one
+            with the cached geometry of a cell's contents, is made anew of the table's groups. AutoCAD 2021 draws a table by
             this content, so that every edit of such a table was lost in a DWG written in its own version.
             </summary>
         </member>
@@ -50033,8 +50033,8 @@
             content: the same content an ACAD_TABLE of R2010 holds, written as AutoCAD 2021 writes it in DXF, its columns,
             rows and cells each in their linked, formatted and table parts. A file of R2000 or R2004 lays it out as one of
             R2007 but for its values, which are their type and value alone, and its colours, which are the long form of
-            R2004 even in R2000. False where it holds what no test drawing has shown in DXF yet (the attributes of a block
-            or a cell's cached geometry), which is left out.
+            R2004 even in R2000. False where it holds what no test drawing has shown in DXF yet (a cell's cached geometry
+            with that of its contents), which is left out.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddContentCell(GeometryHelper.Dwg.DwgTableCell)">
@@ -50709,6 +50709,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Points(GeometryHelper.Dwg.DwgGroups,System.Int32)">
             <summary>The points of <paramref name="code"/> in the order of the record, each its x, then the y and z that follow it.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ClosedByItsPoints(GeometryHelper.Dwg.DwgGroups,System.Int32,System.Collections.Generic.List{System.Double[]},System.Double[],System.Double[])">
+            <summary>
+            Whether a fit spline is read closed from its points and tangents alone, as AutoCAD 2021 reads its own: the last fit
+            point on the first, and for a periodic one the same tangent given at both ends.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TryPeriodicForm(System.Int32,System.Int32,System.Collections.Generic.List{System.String}@,System.Collections.Generic.List{System.Double[]}@,System.Collections.Generic.List{System.String}@)">
             <summary>
             Puts a spline that is periodic into the periodic form, the knots and control points of one period; true for one
@@ -51142,7 +51148,7 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LeftOutByStyle(System.UInt64)">
             <summary>Whether a table style leaves the title (its second 280) and the header (281) out.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableContentOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.UInt64)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TableContentOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.UInt64,System.Boolean)">
             <summary>
             The content of a table from its groups of R2007, at the row count (91): its sizes, then each cell, its merging
             (173, 175, 176) giving the merged ranges and its CELL_VALUE its content; rows by the cell style of their place,
@@ -51439,7 +51445,7 @@
             <summary>
             The content of a TABLECONTENT from its DXF, the mirror of the reader's: its columns, rows, cells with their values,
             formats and custom data, its own cell style, merged ranges and table style. Null where it holds what no test drawing
-            has shown (attributes of a block, a cell's geometry) or its groups are not of that order.
+            has shown (a cell's geometry with that of its contents) or its groups are not of that order.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CellOfDxf(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
@@ -73327,7 +73333,11 @@
             <summary>Whether the block's origin lies outside the box about the arms of an angle, by more than a hundredth of its size.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Step(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String})">
-            <summary>The geometry at the values after, from where it is at the values before.</summary>
+            <summary>
+            The geometry at the values after, from where it is at the values before. On the block itself, where what
+            <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})"/> takes leads to a refusal, solved again without it: of 9 400 values set so, 8 it had refused
+            were right before it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Carried(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[],System.Double[],System.Func{System.Func{System.Double[],System.Double},System.Boolean})">
             <summary>
@@ -73384,6 +73394,51 @@
             parallel to a line 5 degrees off the way, or a point on a side with its line. Nothing where the points move by
             different vectors or one stays: a chain from a moving corner to a still one AutoCAD 2021 bent by the order its
             lines were made.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.OneDistance(System.Double[],System.Double[],System.Double[]@,System.Double[]@,System.Double[]@,System.Boolean@)">
+            <summary>
+            The one distance of a block with no other dimensional constraint, where one of its two points moves and the other
+            stays: the points where the block has them, the way the moving one goes, and whether it is the first of the two.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})">
+            <summary>
+            Puts in <paramref name="moved"/> where the free ends of the lines hung at one corner go, where AutoCAD 2021 took
+            them the way the distance's point moves though no constraint asks it: where the block has one dimensional
+            constraint, a distance, whose point that moves lies left of the one that stays, or below it where neither is left,
+            a line or a polyline's segment that runs on from a corner along that way, a corner no distance is measured to,
+            ended where that point took it, whichever side its corner is on. Of a box 100 by 60 measured along its bottom from
+            its right end and set 130, a line on from its top left corner went left by 30 whole, one from its top right corner
+            got its far end 30 to the left, one from the bottom left corner, which is measured, was made longer; measured from
+            the left end, the right side moving, each was made longer or shorter. LINEs joined on went whole, and a polyline's
+            next segments while they run a way a constraint holds. 500 blocks and more, boxes of LINEs and of polylines, level
+            and turned.
+            </summary>
+            <returns>True where the chain was dealt with so.</returns>
+            <exception cref="T:System.NotSupportedException">Thrown where AutoCAD 2021 followed no rule: a box with a Fix, and a
+            turned line drawn to its corner far from nought.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FarAndTurned(System.Double[],System.Double[])">
+            <summary>Whether a line that is neither level nor upright is hung more than <see cref="F:GeometryHelper.Dxf.DxfBlockConstraints.Distant"/> from nought.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Loops(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Double[])">
+            <summary>Whether the lines, taken by where they end, lead round in a loop.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseFreeAndDistant(System.Double[])">
+            <summary>
+            Refuses, on an INSERT, a polyline of more than one segment that nothing but one turned distance constrains, more
+            than 30 000 from nought: AutoCAD 2021 left such a polyline of five vertices 100 000 from nought as it was at every
+            value set, where it moved it nearer.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseFixedEnds(System.Double[],System.Double[])">
+            <summary>
+            Refuses, in a block with a Fix, a line that runs on from a measured corner along the way the one distance moves its
+            point, its far end free, where that point is the first of the two and the corner is the left one, or the lower
+            where neither is left: AutoCAD 2021 took such a far end by what the point moved (see <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Taken(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32}},System.Double[],System.Double[],System.Collections.Generic.List{System.Func{System.Double[],System.Double}})"/>), whether
+            its corner is the one that moves or the one that stays. At the right corner, and with a Fix of the point that
+            stays itself, it left the far end where the lines say: a box 100 by 60 set 130, on the block itself as on an INSERT.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FreeEnd(GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32)">
@@ -110490,6 +110545,8 @@
             <summary>
             Sets where a cell's content stands, as AutoCAD's <c>SetAlignment(row, col, align)</c>: the cell's own (170), its flag
             1 set in its 177 (91 from R2007 on). The block AutoCAD drew the table with is not drawn anew.
+            In a DXF of R2000 or R2004 AutoCAD 2021 took the alignment from elsewhere, so that it does not show there; a
+            DWG shows it.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
@@ -110564,6 +110621,8 @@
             Sets the colour of a cell's background, as AutoCAD's <c>SetBackgroundColor(row, col, color)</c>: the cell's own (63, of
             the index, its flag 0x04) and the background filled (its own 283 of 0, its flag 0x02), as AutoCAD 2021 writes a cell
             given a colour: <c>91 6</c>, <c>63 3</c>, <c>283 0</c>. The block AutoCAD drew the table with is not drawn anew.
+            In a DXF of R2000 or R2004 AutoCAD 2021 took the fill from elsewhere, so that it does not show there; a
+            DWG shows it.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
