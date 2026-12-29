@@ -144,21 +144,21 @@
 | `DatabaseServices.BlockReference.ConvertToStaticBlock` | only a dynamic block reference is converted (eInvalidInput); AutoCAD 2021 makes an anonymous copy of a static one | M09 |
 | `DatabaseServices.BlockReference.ResetBlock` | the properties then read the block's own values; AutoCAD 2021 still reads those the reference had | M09 |
 | `DatabaseServices.Entity.Explode` | a block that is not explodable is refused, and the pieces of a text are its lines | M09 |
-| `DatabaseServices.AttributeReference.SetAttributeFromBlock` | the attribute also reads the definition's constant, verifiable and preset flags, where AutoCAD 2021 reads false; justified, it is placed at once | M09 |
+| `DatabaseServices.AttributeReference.SetAttributeFromBlock` | the attribute also reads the definition's constant, verifiable and preset flags, where AutoCAD 2021 reads false; justified, it is placed at once; the definition's field comes to the attribute as it is appended to a reference, so that before that `HasFields` is false | M09 |
 | `DatabaseServices.AttributeDefinition.Tag` | a tag with a space is eInvalidInput; AutoCAD 2021 takes it | M09 |
 | `DatabaseServices.AttributeCollection.AppendAttribute` | an attribute of no tag is eInvalidInput | M09 |
 | `DatabaseServices.AttributeCollection.GetEnumerator` | an erased attribute is not walked, and is not brought back by `Erase(false)` | M09 |
 | `DatabaseServices.MInsertBlock.Columns`, `DatabaseServices.MInsertBlock.Rows`, `DatabaseServices.MInsertBlock.MInsertBlock` | 0 and fewer are eInvalidInput, and a new one of no block has one row and column; AutoCAD 2021 takes 0 and reads 0 | M09 |
 | `DatabaseServices.BlockTableRecord.GetBlockReferenceIds` | a reference counts as soon as it is appended; AutoCAD 2021 counts it when its transaction ends | M09 |
 | `DatabaseServices.SymbolTableRecord.Name` | of a block, a name that starts with `*` is eInvalidInput; AutoCAD 2021 takes it | M09 |
-| `DatabaseServices.DynamicBlockReferenceProperty.Value` | what the library does not work out (a hatch that follows the drawing, some constraints and lookups) is eNotApplicable and writes nothing | M09 |
+| `DatabaseServices.DynamicBlockReferenceProperty.Value` | what the library does not work out (a hatch that follows the drawing, some constraints and lookups) is eNotApplicable and writes nothing; a constraint's dimension in the reference's block is hidden (`Visible` false), where AutoCAD 2021 reads true | M09 |
 | `DatabaseServices.DBText.Justify` | an aligned or fitted text is turned along its points at once, where AutoCAD 2021 does at `AdjustAlignment` | M09 |
-| `DatabaseServices.DBText.AdjustAlignment` | in a drawing opened in the background nothing moves | M09 |
 | `DatabaseServices.MText.Width`, `DatabaseServices.MText.Height`, `DatabaseServices.MText.BackgroundScaleFactor` | -1 and a fill margin below 1 are eInvalidInput; AutoCAD 2021 takes them | M09 |
 | `DatabaseServices.MText.Contents` | a line break given as a character is kept as `\\P` | M09 |
-| `DatabaseServices.MText.ActualWidth`, `DatabaseServices.MText.ActualHeight` | 0 for words with a height code or a stacked fraction in a TrueType style | M09 |
+| `DatabaseServices.MText.ActualWidth`, `DatabaseServices.MText.ActualHeight` | 0 for some words with a height code (`\\H0.5x` in a part of a line) or a stacked fraction, where AutoCAD 2021 measures them | M09 |
 | `DatabaseServices.TextStyleTableRecord.PriorSize` | a new record reads 2.5; AutoCAD 2021 read 0.2 | M09 |
 | `DatabaseServices.SymbolTableRecord.Name` | renaming Standard leaves the texts that name no style without one | M09 |
-| `DatabaseServices.Field.GetStringValue`, `DatabaseServices.DBObject.SetField` | a text is given its field's words at once; AutoCAD 2021 shows them when the field is evaluated | M09 |
-| `DatabaseServices.Field.Evaluate` | in a drawing opened in the background eNotImplementedYet, as `Database.EvaluateFields` there | M09 |
+| `DatabaseServices.Field.GetStringValue`, `DatabaseServices.DBObject.SetField` | a text is given its field's words at once, in a drawing opened in the background too; AutoCAD 2021 shows them when the field is evaluated | M09 |
+| `DatabaseServices.BlockTableRecord.AssumeOwnershipOf` | an erased entity is eWasErased and a reference that would make the block insert itself eInvalidInput; AutoCAD 2021 moves both | M09 |
+| `DatabaseServices.AttributeDefinition.MTextAttributeDefinition`, `DatabaseServices.AttributeReference.MTextAttribute` | the MTEXT given is not changed, where AutoCAD 2021 lays it too; a baseline text centred or held right whose alignment point was never adjusted has it at that point, AutoCAD from the start of the default words; a definition justified Middle before it takes several lines becomes MiddleCenter, AutoCAD's TopCenter | M09 |
 | `DatabaseServices.ObjectId.OldIdPtr` | the handle, which a field's code names an object by here; AutoCAD's is an address | M09 |

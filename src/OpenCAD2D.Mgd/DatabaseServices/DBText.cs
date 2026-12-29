@@ -37,12 +37,26 @@ namespace OpenCAD2D.DatabaseServices
         public override Extents3d GeometricExtents =>
             (Home ?? _styles)?.Measured(() => base.GeometricExtents) ?? base.GeometricExtents;
 
-        /// <summary>Gets or sets the words.</summary>
+        /// <summary>Gets or sets the words. Other words take the field of the text away, as in AutoCAD 2021.</summary>
         public string TextString
         {
             get => Text.TextString;
-            set => Change<DxfDBText>(text => text.TextString = value ?? string.Empty);
+            set
+            {
+                string words = value ?? string.Empty;
+                Change<DxfDBText>(text =>
+                {
+                    if (!string.Equals(text.TextString, words, StringComparison.Ordinal))
+                    {
+                        CadFields.ReplaceWords(text, words);
+                        Retyped();
+                    }
+                });
+            }
         }
+
+        // Other words were given to the text.
+        private protected virtual void Retyped() { }
 
         /// <summary>Gets or sets the point the text starts at.</summary>
         public Point3d Position
@@ -114,9 +128,13 @@ namespace OpenCAD2D.DatabaseServices
         public virtual void AdjustAlignment(Database alternateDatabaseToUse)
         {
             RequireWrite();
-            Database drawing = Home ?? alternateDatabaseToUse ?? HostApplicationServices.WorkingDatabase;
+            // In a drawing opened in the background AutoCAD 2021 moves nothing unless it is the working one.
+            CadDocument document = Home?.Document
+                ?? (
+                    Home != null && ReferenceEquals(HostApplicationServices.WorkingDatabase, Home) ? Home.Scratch : null
+                );
 
-            if (drawing?.Document is CadDocument document && Home != null)
+            if (document != null)
             {
                 Change<DxfDBText>(text => CadCommands.RealignDbText(document, text));
             }

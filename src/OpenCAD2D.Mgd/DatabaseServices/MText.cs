@@ -43,7 +43,14 @@ namespace OpenCAD2D.DatabaseServices
             set
             {
                 string words = (value ?? string.Empty).ReplaceLineEndings(@"\P");
-                Change<DxfMText>(text => text.Contents = words);
+                Change<DxfMText>(text =>
+                {
+                    // Other words take the field away.
+                    if (!string.Equals(text.Contents, words, StringComparison.Ordinal))
+                    {
+                        CadFields.ReplaceWords(text, words);
+                    }
+                });
             }
         }
 

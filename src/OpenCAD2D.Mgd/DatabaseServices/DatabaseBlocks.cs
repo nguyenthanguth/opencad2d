@@ -10,6 +10,28 @@ namespace OpenCAD2D.DatabaseServices
     /// <content>What blocks and text styles ask of a drawing.</content>
     public partial class Database
     {
+        // The document a drawing opened in the background borrows to measure words with the fonts and to work fields out.
+        private CadDocument _scratch;
+
+        internal CadDocument Scratch =>
+            _document
+            ?? (ReferenceEquals(_scratch?.Database, Drawing) ? _scratch : _scratch = CadDocument.From(Drawing));
+
+        // The library adds the first cell itself, so the open edit is told of what the block holds more than before.
+        internal void ExplodeFirstCell(DxfBlockTableRecord owner, DxfMInsertBlock array) =>
+            OnOwner(() =>
+            {
+                var before = new HashSet<DxfEntity>(owner);
+                CadDocument.CadOpenEdit edit = Edit;
+                edit?.Start();
+                Refusals.Run(array.ExplodeToOwnerSpace);
+
+                foreach (DxfEntity made in owner.Where(e => !before.Contains(e)).ToList())
+                {
+                    edit?.Added(owner, made);
+                }
+            });
+
         // What reads the size of words, with the fonts the drawing's window draws them with.
         internal T Measured<T>(Func<T> read)
         {
@@ -77,19 +99,14 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>How many were found and worked out.</returns>
         public FieldEvaluationResult EvaluateFields(FieldEvaluationContext context)
         {
-            if (_document == null)
-            {
-                throw new Exception(
-                    ErrorStatus.NotImplementedYet,
-                    "The fields of a drawing opened in the background are not worked out yet."
-                );
-            }
-
+            // Made anew for a drawing in the background: what was in it when the last one was made may have changed.
+            CadDocument document = _document ?? CadDocument.From(Drawing);
             Dictionary<string, DxfEntity> others = null;
             return UpdateFields(
+                document,
                 CadFields
-                    .TextsWithFields(_document)
-                    .Select(handle => CadFields.TextOf(_document, handle, ref others))
+                    .TextsWithFields(document)
+                    .Select(handle => CadFields.TextOf(document, handle, ref others))
                     .Where(entity => entity != null)
                     .ToList(),
                 (int)context
@@ -100,7 +117,7 @@ namespace OpenCAD2D.DatabaseServices
         internal static CadFieldContext FieldContext(CadDocument document, int reason) =>
             new CadFieldContext(document, reason) { Variable = document.FieldVariable };
 
-        internal FieldEvaluationResult UpdateFields(IReadOnlyList<DxfEntity> holders, int reason)
+        internal FieldEvaluationResult UpdateFields(CadDocument document, IReadOnlyList<DxfEntity> holders, int reason)
         {
             int found = 0;
             int updated = 0;
@@ -109,7 +126,7 @@ namespace OpenCAD2D.DatabaseServices
                 foreach (DxfEntity holder in holders)
                 {
                     Changing(holder);
-                    CadFieldContext context = FieldContext(_document, reason);
+                    CadFieldContext context = FieldContext(document, reason);
                     context.Entity = holder;
                     CadFields.Update(holder, context, out int its, out int worked);
                     found += its;
