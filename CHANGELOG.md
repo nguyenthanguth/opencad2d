@@ -72,6 +72,14 @@ dot alone and adds only its place to ZOOM Extents.
 **FIXED.** A layer the drawing got with no LAYER command, as Defpoints under its first dimension, and then renamed: what
 was on it was not drawn again, and kept its old layer name on the screen until the next change of a layer redrew it.
 
+**CHANGED.** The dot of a POINT on the screen (PDMODE 0, a point on Defpoints, the middle of the marks of PDMODE 32, 64
+and 96) is one pixel, as AutoCAD 2021's; it was a disc 3 pixels across. Selected or under the cursor it is still the disc,
+now with the halo of rollover highlighting round it. Pictures of `CadRender`, plots and their previews are as before.
+
+**FIXED.** Objects pasted (PASTECLIP, PASTEBLOCK, PASTEORIG) with layers new to the drawing were drawn as on layers it
+had not until the next REGEN or change of a layer: a line of a red layer white, one of a frozen or switched-off layer
+shown.
+
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 

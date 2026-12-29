@@ -193,6 +193,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the handles of the selected entities, drawn in the selection colour and at least 2 pixels wide; may be null.</summary>
         public IReadOnlyCollection<string> Selected { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the dot of a POINT is drawn as a disc 3 pixels across and not as the screen's one pixel: a
+        /// picture of <see cref="CadRender"/> is.
+        /// </summary>
+        internal bool PointDiscs { get; set; }
+
         /// <summary>Gets or sets the least width of a line in device pixels, whatever its lineweight: 1 by default. The style previews set it to 1.5 device-independent pixels at the display's scale.</summary>
         internal float MinimumLineWidth { get; set; } = 1f;
 
@@ -2070,7 +2076,7 @@ namespace OpenCAD2D.Wpf
                             continue;
                         }
 
-                        if (IsDot(item, options, zoom))
+                        if (IsDot(item, options, zoom) || IsPointPixel(item, options))
                         {
                             AddDot(dots, canvas, item, m, options, false, false, background);
                             continue;
@@ -3442,7 +3448,7 @@ namespace OpenCAD2D.Wpf
                             (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
                             || (preview != null && item.Handle != null && preview.Contains(item.Handle));
 
-                        if (!isSelected && !isHover && IsDot(item, options, zoom))
+                        if (!isSelected && !isHover && (IsDot(item, options, zoom) || IsPointPixel(item, options)))
                         {
                             if (!filterRows || DotReachesRows(item, m, rows))
                             {
@@ -3617,7 +3623,10 @@ namespace OpenCAD2D.Wpf
             return ReferenceEquals(index.List, list) ? index : null;
         }
 
-        /// <summary>Whether an item is under half a pixel each way; a point, drawn as a dot of 3 pixels, and a viewport never are.</summary>
+        /// <summary>
+        /// Whether an item is under half a pixel each way; a chain of one vertex (<see cref="DrawChain"/>) and a viewport never
+        /// are.
+        /// </summary>
         private static bool IsTiny(DisplayItem2 item, double zoom)
         {
             if (item is DisplayViewport2 || (item is DisplayPolyline2 chain && chain.Count == 1))
@@ -3641,6 +3650,18 @@ namespace OpenCAD2D.Wpf
                     >= options.EffectiveSmallTextPixels(options.SmallTextAsBars ? BarTextPixels : LeastTextPixels)
             )
             && IsTiny(item, zoom);
+
+        /// <summary>
+        /// Whether an item is the dot of a POINT as the screen draws it, one pixel whatever the zoom, as AutoCAD 2021 draws
+        /// it; selected or hovered it is drawn whole, as a disc. A picture of <see cref="CadRender"/>, a plot and a preview of
+        /// one keep the disc or the pen's dot.
+        /// </summary>
+        private bool IsPointPixel(DisplayItem2 item, CanvasOptions options) =>
+            _plot == null
+            && options.PlotPreview == null
+            && options.IdOf == null
+            && !options.PointDiscs
+            && item is DisplayPolyline2 { IsPointDot: true };
 
         /// <summary>
         /// Adds the dot of an item <see cref="IsDot"/> says is one: a pixel of its colour at the middle of its box. A wipeout that
@@ -3949,7 +3970,13 @@ namespace OpenCAD2D.Wpf
                         DrawBetweenDots(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         break;
                     case DisplayPolyline2 chain:
-                        DrawChain(canvas, chain, m, stroke, fill, color, _plot != null);
+                        // The radius of the disc of a chain of one vertex: none for the dot of a point not highlighted, or one
+                        // being blanked, which is its pixel; highlighted, as wide as the line it would be, rings of the halo too.
+                        float disc =
+                            !IsPointPixel(chain, options) ? 1.5f
+                            : (isSelected || isHover) && _blankFilter == null ? Math.Max(1.5f, stroke.StrokeWidth / 2f)
+                            : 0f;
+                        DrawChain(canvas, chain, m, stroke, fill, color, _plot != null, disc);
 
                         if (entityDashes)
                         {
@@ -5008,9 +5035,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Draws a chain: a line of two vertices straight, a chain of one (a POINT of PDMODE 0) as a disc 3 pixels across on
-        /// the screen and, in a plot, as a dot of the pen (a stroke of no length, as wide as the pen and ended as it is), so a
-        /// point of a pen of 0.25 millimetre is a dot of 0.25 and not of 1.06 on a PDF.
+        /// Draws a chain: a line of two vertices straight, a chain of one on the screen as a disc of radius <paramref name="disc"/>
+        /// or, where that is nought, as the pixel it lies in (the dot of a POINT) and, in a plot, as a dot of the pen (a stroke
+        /// of no length, as wide as the pen and ended as it is), so a point of a pen of 0.25 millimetre is a dot of 0.25 and
+        /// not of 1.06 on a PDF.
         /// </summary>
         private static void DrawChain(
             SKCanvas canvas,
@@ -5019,7 +5047,8 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             SKPaint fill,
             SKColor color,
-            bool plot
+            bool plot,
+            float disc
         )
         {
             int n = chain.Count;
@@ -5068,7 +5097,19 @@ namespace OpenCAD2D.Wpf
                 }
 
                 fill.Color = color;
-                canvas.DrawCircle(px, py, 1.5f, fill);
+
+                if (disc > 0f)
+                {
+                    canvas.DrawCircle(px, py, disc, fill);
+                }
+                else
+                {
+                    // The pixel the point lies in, as the dots of a run are written (Dots).
+                    float column = (float)Math.Floor(px);
+                    float row = (float)Math.Floor(py);
+                    canvas.DrawRect(column, row, 1f, 1f, fill);
+                }
+
                 return;
             }
 

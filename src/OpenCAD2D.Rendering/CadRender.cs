@@ -647,6 +647,7 @@ namespace OpenCAD2D
             var settings = new GlobalSettings();
             return new CanvasOptions
             {
+                PointDiscs = true,
                 Background = background,
                 Paper = settings.Paper,
                 BlockEditorBackground = settings.BlockEditorBackground,

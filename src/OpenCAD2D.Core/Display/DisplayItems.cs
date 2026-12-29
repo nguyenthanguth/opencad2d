@@ -205,7 +205,7 @@ namespace OpenCAD2D
         /// </summary>
         public int Chain { get; private set; }
 
-        // The looks of the same style and layer that have each of the thirty-two values of Chain, made as they are asked for and
+        // The looks of the same style and layer that have each of the sixty-four values of Chain, made as they are asked for and
         // shared by every look among them: null until a chain of flags is asked for. A look of one item alone has none.
         private DisplayLook[] _chains;
 
@@ -243,7 +243,7 @@ namespace OpenCAD2D
 
                 if (all == null)
                 {
-                    all = new DisplayLook[32];
+                    all = new DisplayLook[64];
                     all[Chain] = this;
                     Volatile.Write(ref _chains, all);
                 }
@@ -944,15 +944,16 @@ namespace OpenCAD2D
         private readonly double _c;
         private readonly double _d;
 
-        // Whether the chain is closed or sampled or the ellipse of a circle, and which corner of its box each end of a chain of
-        // two is at, are five flags kept in the look the chain shares with the others of its style, layer and flags (ChainFlags), not in four bools,
-        // which made a chain of 80 bytes where 72 hold the rest: 6 MB in a drawing of a million entities. One byte would not
-        // have shrunk it, for an object is made of whole words.
+        // Whether the chain is closed or sampled or the ellipse of a circle, which corner of its box each end of a chain of two
+        // is at, and whether it is the dot of a point, are six flags kept in the look the chain shares with the others of its
+        // style, layer and flags (ChainFlags), not in six bools: four bools made a chain of 80 bytes where 72 hold the rest,
+        // 6 MB in a drawing of a million entities. One byte would not have shrunk it, for an object is made of whole words.
         private const int ClosedFlag = 1;
         private const int SampledFlag = 2;
         private const int FlipXFlag = 4;
         private const int FlipYFlag = 8;
         private const int OvalFlag = 16;
+        private const int PointDotFlag = 32;
 
         /// <summary>Makes a chain.</summary>
         /// <param name="xy">The vertices as X and Y in turn; at least two.</param>
@@ -1084,6 +1085,16 @@ namespace OpenCAD2D
             set => SetChainFlags(value ? ChainFlags | OvalFlag : ChainFlags & ~OvalFlag);
         }
 
+        /// <summary>
+        /// Whether the chain of one vertex is the dot of a POINT (PDMODE 0, a point on Defpoints, the centre of a mark), which
+        /// the screen draws as one pixel, as AutoCAD 2021 does.
+        /// </summary>
+        internal bool IsPointDot
+        {
+            get => (ChainFlags & PointDotFlag) != 0;
+            set => SetChainFlags(value ? ChainFlags | PointDotFlag : ChainFlags & ~PointDotFlag);
+        }
+
         /// <inheritdoc/>
         public override DisplayBox Bounds => new DisplayBox(_a, _b, _c, _d);
 
@@ -1092,6 +1103,7 @@ namespace OpenCAD2D
             {
                 IsSampled = IsSampled,
                 IsOval = IsOval,
+                IsPointDot = IsPointDot,
                 SnapMeta = SnapMeta?.Moved(dx, dy),
             };
 
