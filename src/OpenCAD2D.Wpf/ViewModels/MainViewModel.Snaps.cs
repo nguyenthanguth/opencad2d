@@ -101,6 +101,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal string Icon { get; set; }
 
+        /// <summary>The picture a tool of OpenCAD2D.Mgd gives its item, a PNG; null for none.</summary>
+        internal byte[] Picture { get; set; }
+
         /// <summary>Gets whether the item is the one a double click does, written in bold as AutoCAD writes Open at the top of the Sheet Set Manager's sheet menu.</summary>
         internal bool IsDefault { get; set; }
 

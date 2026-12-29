@@ -92,7 +92,7 @@ namespace OpenCAD2D.ApplicationServices
             window == null ? IntPtr.Zero : new WindowInteropHelper(window).Handle;
 
         // A script in the window shows its dialogs, as AutoCAD; a program that drives the app (Remote, MCP) cannot answer one.
-        private static IntPtr Require(IntPtr owner)
+        internal static IntPtr Require(IntPtr owner)
         {
             CadCommandSession session = HostApplicationServices.Here();
 
@@ -150,6 +150,9 @@ namespace OpenCAD2D.ApplicationServices
 
             Core.Application.Modal(true);
 
+            // A form tells WPF nothing: without this a program could run a command in the form's message loop.
+            ComponentDispatcher.PushModal();
+
             try
             {
                 Forms.DialogResult result = ShowForm(form, owner == IntPtr.Zero ? null : new Owner(owner));
@@ -164,6 +167,7 @@ namespace OpenCAD2D.ApplicationServices
             }
             finally
             {
+                ComponentDispatcher.PopModal();
                 Core.Application.Modal(false);
             }
         }

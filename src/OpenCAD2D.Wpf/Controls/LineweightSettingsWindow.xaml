@@ -19,6 +19,7 @@
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
         </ResourceDictionary>
     </Window.Resources>
 
@@ -49,12 +50,7 @@
                         Click="OnCancel"
                         ToolTip="Close"
                     />
-                    <TextBlock
-                        Text="Lineweight Settings"
-                        FontSize="13"
-                        FontWeight="SemiBold"
-                        VerticalAlignment="Center"
-                    />
+                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
 
@@ -85,6 +81,7 @@
                 Margin="16,0,16,10"
                 TextWrapping="Wrap"
                 Foreground="{StaticResource GhTextMuted}"
+                Visibility="{Binding PicksOnly, Converter={StaticResource Hidden}}"
                 Text="The lineweight picked is the one new objects take (CELWEIGHT, one step of undo); Display Lineweight is LWDISPLAY; units, Default and the scale are the window's, kept between sessions."
             />
 
@@ -122,7 +119,7 @@
                     </ListBox>
                 </DockPanel>
 
-                <StackPanel Grid.Column="2">
+                <StackPanel Grid.Column="2" Visibility="{Binding PicksOnly, Converter={StaticResource Hidden}}">
                     <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Units for Listing">
                         <StackPanel>
                             <RadioButton

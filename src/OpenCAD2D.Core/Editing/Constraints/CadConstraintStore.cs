@@ -265,8 +265,10 @@ namespace OpenCAD2D
             private readonly double[] _y = { 0.0, 1.0 };
 
             // The origin and the two axes are the last three points before the nodes of the group.
-            internal WorkPlane(List<double[]> head)
+            internal WorkPlane(List<double[]> head, bool world)
             {
+                World = world;
+
                 if (head.Count >= 3)
                 {
                     _origin = head[head.Count - 3];
@@ -274,6 +276,9 @@ namespace OpenCAD2D
                     _y = head[head.Count - 1];
                 }
             }
+
+            // Whether the group lies in the world's XY plane, the one the presenter works in.
+            internal bool World { get; }
 
             internal double[] Vector(double[] v) => new[] { v[0] * _x[0] + v[1] * _y[0], v[0] * _x[1] + v[1] * _y[1] };
 
@@ -348,7 +353,9 @@ namespace OpenCAD2D
                 at += 2;
             }
 
-            plane = new WorkPlane(Points(head.GetRange(0, first)));
+            List<DxfTypedValue> before = head.GetRange(0, first);
+            plane = new WorkPlane(Points(before), LiesInWorld(before));
+
             for (int k = 0; k < listed.Count; k++)
             {
                 if (!Opens(head, at, listed[k].Key, out int count))
@@ -679,6 +686,29 @@ namespace OpenCAD2D
             return points;
         }
 
+        // Whether the plane of a group, its origin and two axes the last three points before its nodes, is the world's XY.
+        private static bool LiesInWorld(List<DxfTypedValue> head)
+        {
+            int found = 0;
+
+            for (int i = head.Count - 1; i >= 0 && found < 3; i--)
+            {
+                if (head[i].TypeCode != 30 && head[i].TypeCode != 31)
+                {
+                    continue;
+                }
+
+                if (!Real(head[i], out double z) || Math.Abs(z) > Tolerance.Default.EqualPoint)
+                {
+                    return false;
+                }
+
+                found++;
+            }
+
+            return true;
+        }
+
         /// <summary>Reads a node of an object: which object (and segment) it is on and the numbers it holds, where it is one the presenter works out.</summary>
         private static bool ReadGeometry(
             DxfFile file,
@@ -744,6 +774,11 @@ namespace OpenCAD2D
             {
                 if (allowUnsupported)
                 {
+                    if (plane.World && CadConstraintShapes.IsOffPlane(entity))
+                    {
+                        set.LeftPlane.Add(handle);
+                    }
+
                     node.Ref = new CadRef(handle, -1, CadPart.Whole);
                     return true;
                 }

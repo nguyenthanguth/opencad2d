@@ -10,8 +10,8 @@ namespace OpenCAD2D
     /// <see cref="CadFieldFormula"/> (numbers, brackets, + - * / ^, sqrt, abs, sin, cos, tan, atan, exp, ln, log, pi), the
     /// references to cells by their column's letters and row's number (<c>B3</c>, <c>$B$3</c>), and the functions
     /// <c>Sum</c>, <c>Average</c> and <c>Count</c> of a range (<c>A1:B3</c>) or of cells and ranges beside each other
-    /// (<c>Sum(A1:A3, C1)</c>). A cell that is empty counts nought in a sum and is left out of an average and a count; a cell of
-    /// words that are no number makes the formula an error. The references of a formula copied one cell down move one row down,
+    /// (<c>Sum(A1:A3, C1)</c>). A function passes over the cells that are empty or hold words that are no number; an average
+    /// of no number is an error, and so is a sum of words alone; a cell of words read by itself (<c>=A2+1</c>) makes the formula an error. The references of a formula copied one cell down move one row down,
     /// those with a <c>$</c> before the column or the row staying where they are.
     /// </summary>
     internal sealed class CadTableFormula
@@ -40,6 +40,7 @@ namespace OpenCAD2D
         /// <param name="columns">How many columns the table has.</param>
         /// <param name="value">The value.</param>
         /// <param name="isWhole">Whether the value is whole and every number that made it was.</param>
+        /// <param name="real">Whether a cell's number is a real one though it may be whole; where it is given, an average is real too.</param>
         /// <returns>False where the formula is not one, or reads a cell of words.</returns>
         internal static bool TryEvaluate(
             string formula,
@@ -48,8 +49,9 @@ namespace OpenCAD2D
             int rows,
             int columns,
             out double value,
-            out bool isWhole
-        ) => CadFieldFormula.TryEvaluate(formula, cell, holds, rows, columns, out value, out isWhole);
+            out bool isWhole,
+            Func<int, int, bool> real = null
+        ) => CadFieldFormula.TryEvaluate(formula, cell, holds, rows, columns, out value, out isWhole, real);
 
         /// <summary>The row and column, from nought, a reference such as C3 names; false for any other text.</summary>
         /// <param name="text">The reference.</param>

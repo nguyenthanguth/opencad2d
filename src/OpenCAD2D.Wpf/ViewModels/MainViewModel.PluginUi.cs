@@ -36,7 +36,8 @@ namespace OpenCAD2D.Wpf
         /// them: after Plugins and before Settings, in the colours of the other tabs. Their <see cref="CadWorkspaceExtension.TabContent"/>
         /// is a <see cref="PluginTabViewModel"/>.
         /// </summary>
-        public IReadOnlyList<CadWorkspaceExtension> PluginTabs => _plainPluginTabs;
+        public IReadOnlyList<CadWorkspaceExtension> PluginTabs =>
+            _toolTabs.Count == 0 ? _plainPluginTabs : _plainPluginTabs.Concat(_toolTabs).ToList();
 
         /// <summary>
         /// Gets the contextual ribbon tabs the plugins loaded add (those with a <see cref="CadRibbonTab.ShowWhen"/>): after Block
@@ -200,6 +201,7 @@ namespace OpenCAD2D.Wpf
             {
                 case nameof(IsHomeTabSelected):
                     Raise(nameof(IsPluginContextTabSelected));
+                    ToolTabShown();
                     break;
                 case nameof(HasDocument):
                 case nameof(Document):
@@ -489,7 +491,15 @@ namespace OpenCAD2D.Wpf
         private List<CadMenuItemViewModel> PluginRowItems(FileRowViewModel row)
         {
             var made = new List<CadMenuItemViewModel>();
-            IReadOnlyList<string> paths = SelectedFileRows.Select(r => r.Path).ToList();
+            // The row under the cursor is among the rows selected. A file tab's row is in no selection while the list is closed,
+            // or where others are selected: the tab's own path is then all there is.
+            List<string> paths = SelectedFileRows.Select(r => r.Path).ToList();
+
+            if (!paths.Any(path => Same(path, row.Path)))
+            {
+                paths = new List<string> { row.Path };
+            }
+
             CadDocument document = Known(row.Path)?.Document;
 
             foreach (PluginSource entry in PluginSources())

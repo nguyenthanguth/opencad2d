@@ -324,6 +324,9 @@ namespace OpenCAD2D
                             handle,
                             layer
                         )
+                        {
+                            IsPointDot = true,
+                        }
                     );
                     return;
                 case GeoLine3 line:
@@ -2277,6 +2280,9 @@ namespace OpenCAD2D
                 default:
                     list.Add(
                         new DisplayPolyline2(new[] { m.X(at.X, at.Y), m.Y(at.X, at.Y) }, false, style, handle, layer)
+                        {
+                            IsPointDot = true,
+                        }
                     );
                     break;
             }

@@ -28,6 +28,10 @@ namespace OpenCAD2D
 
         private readonly DxfDatabase _database;
         private readonly CadDocument _document;
+
+        // The library's token of the layer table as the layers were last read from it, another once it is written.
+        private object _layersToken;
+
         private readonly Dictionary<string, LayerState> _layers = new Dictionary<string, LayerState>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -333,6 +337,8 @@ namespace OpenCAD2D
                 _attmode = 1;
             }
 
+            _layersToken = database.File.LayersToken;
+
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
                 _layers[Prefixed(layer.Name)] = new LayerState(layer, _defaultWeight, _resolveAlpha);
@@ -394,12 +400,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether the layer table has been written since the layers were last read: the library makes a layer with no record
+        /// of an edit for an entity put on a name the table has not (the Defpoints of a first dimension), and copies the layers
+        /// of objects pasted, a red or a frozen one among them.
+        /// </summary>
+        internal bool LayersWritten => !ReferenceEquals(_layersToken, _database.File.LayersToken);
+
+        /// <summary>
         /// Takes in the layers the drawing has gained since the builder was made, as the entities an edit puts on a layer it just
         /// added need them, and leaves every layer it knows, and everything it has read of the blocks, as it was: the builder of
         /// a drawing a layer was added to is not made again.
         /// </summary>
         internal void TakeNewLayers()
         {
+            _layersToken = _database.File.LayersToken;
+
             foreach (DxfLayerTableRecord layer in _database.LayerTable)
             {
                 string name = Prefixed(layer.Name);

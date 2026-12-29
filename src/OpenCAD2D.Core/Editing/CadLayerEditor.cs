@@ -953,13 +953,42 @@ namespace OpenCAD2D
         /// <summary>
         /// Changes a layer; one of an external reference also keeps that the drawing changed it, as AutoCAD 2021 keeps it
         /// under VISRETAIN 1 (<see cref="CadXrefLayers"/>), so that the property is read from the drawing, the rest from the
-        /// drawing referenced.
+        /// drawing referenced. A layer told to be as it is already keeps no mark, as AutoCAD 2021 keeps none.
         /// </summary>
         private static void Write(DxfLayerTableRecord layer, int overrideBits, Action<DxfLayerTableRecord> write)
         {
+            // Only a layer of an external reference is marked, so only its values are read before and after.
+            if (!layer.IsDependent)
+            {
+                write(layer);
+                return;
+            }
+
+            var before = Held(layer);
             write(layer);
-            CadXrefLayers.Mark(layer, overrideBits);
+
+            if (!before.Equals(Held(layer)))
+            {
+                CadXrefLayers.Mark(layer, overrideBits);
+            }
         }
+
+        // What of a layer the writes above change, to tell a change from none.
+        private static (DxfColor, string, string, string, string, bool, bool, bool, bool, string) Held(
+            DxfLayerTableRecord layer
+        ) =>
+            (
+                layer.Color,
+                layer.LinetypeName,
+                layer.LineWeight.ToString(),
+                layer.Transparency.ToString(),
+                layer.PlotStyleName,
+                layer.IsPlottable,
+                layer.IsOff,
+                layer.IsFrozen,
+                layer.IsLocked,
+                layer.Description
+            );
 
         private static DxfLayerTableRecord Find(CadDocument document, string name, out CadEditResult refused)
         {

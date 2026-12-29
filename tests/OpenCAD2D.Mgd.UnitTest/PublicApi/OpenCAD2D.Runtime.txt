@@ -536,6 +536,15 @@ public interface OpenCAD2D.Runtime.ICommandLineCallable
 public interface OpenCAD2D.Runtime.IExtensionApplication
     public void Initialize()
     public void Terminate()
+public interface OpenCAD2D.Runtime.IMenuItem
+    public bool Checked { get; set; }
+    public event System.EventHandler Click
+    public bool Enabled { get; set; }
+    public System.Drawing.Icon Icon { get; set; }
+    public System.Collections.Generic.IEnumerable<OpenCAD2D.Runtime.IMenuItem> Items { get; }
+    public void OnClicked(System.EventArgs eventArgs)
+    public string Text { get; set; }
+    public bool Visible { get; set; }
 public sealed class OpenCAD2D.Runtime.Interop
     public static void Check(int returnValue)
     public static void CheckAds(int returnValue)

@@ -1,4 +1,8 @@
 public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.ApplicationServices.Core.Application
+    public static void AddDefaultContextMenuExtension(OpenCAD2D.Windows.ContextMenuExtension menuExtension)
+    public static void AddObjectContextMenuExtension(OpenCAD2D.Runtime.RXClass runtimeClass, OpenCAD2D.Windows.ContextMenuExtension menuExtension)
+    public static void RemoveDefaultContextMenuExtension(OpenCAD2D.Windows.ContextMenuExtension menuExtension)
+    public static void RemoveObjectContextMenuExtension(OpenCAD2D.Runtime.RXClass runtimeClass, OpenCAD2D.Windows.ContextMenuExtension menuExtension)
     public static System.Windows.Forms.DialogResult ShowModalDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow)
     public static System.Windows.Forms.DialogResult ShowModalDialog(System.IntPtr owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
     public static System.Windows.Forms.DialogResult ShowModalDialog(System.Windows.Forms.Form formToShow)
@@ -9,10 +13,15 @@ public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.Appl
     public static void ShowModelessDialog(System.Windows.Forms.Form formToShow)
     public static void ShowModelessDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow)
     public static void ShowModelessDialog(System.Windows.Forms.IWin32Window owner, System.Windows.Forms.Form formToShow, bool persistSizeAndPosition)
+    public static OpenCAD2D.Windows.StatusBar StatusBar { get; }
     public static System.Drawing.Point ToSystemDrawingPoint(System.Windows.Point point)
     public static System.Drawing.Size ToSystemDrawingSize(System.Windows.Size point)
     public static System.Windows.Point ToSystemWindowsPoint(System.Drawing.Point point)
     public static System.Windows.Size ToSystemWindowsSize(System.Drawing.Size point)
+public sealed class OpenCAD2D.ApplicationServices.BeginDoubleClickEventArgs : System.EventArgs
+    public OpenCAD2D.Geometry.Point3d Location { get; }
+public delegate OpenCAD2D.ApplicationServices.BeginDoubleClickEventHandler
+    void Invoke(object sender, OpenCAD2D.ApplicationServices.BeginDoubleClickEventArgs e)
 public sealed class OpenCAD2D.ApplicationServices.BeginQuitEventArgs : System.EventArgs
     public bool IsVetoed { get; set; }
 public delegate OpenCAD2D.ApplicationServices.BeginQuitEventHandler
@@ -109,6 +118,7 @@ public delegate OpenCAD2D.ApplicationServices.DocumentDestroyedEventHandler
 public static class OpenCAD2D.ApplicationServices.DocumentExtension
     public static void CloseAndDiscard(this OpenCAD2D.ApplicationServices.Document doc)
     public static void CloseAndSave(this OpenCAD2D.ApplicationServices.Document doc, string fileName)
+    public static OpenCAD2D.Windows.StatusBar GetStatusBar(this OpenCAD2D.ApplicationServices.Document doc)
 public sealed class OpenCAD2D.ApplicationServices.DocumentLock : System.IDisposable
     public void Dispose()
 public enum OpenCAD2D.ApplicationServices.DocumentLockMode : int

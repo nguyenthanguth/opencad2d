@@ -119,6 +119,11 @@ namespace OpenCAD2D
             private (int, int, int, int) _units;
             private IDisposable _together;
 
+            // The hold on the constraint nodes of the drawing (KeepNodes), with the drawing and the thread it was taken on.
+            private IDisposable _nodes;
+            private DxfDatabase _nodesOf;
+            private int _nodesThread;
+
             internal CadOpenEdit(CadDocument document, string name)
             {
                 _document = document;
@@ -176,6 +181,26 @@ namespace OpenCAD2D
                 {
                     level.Mark ??= mark ??= _document.MarkGroup(packLater: true);
                 }
+
+                KeepNodes();
+            }
+
+            // As ApplyEdit, until the edit is made or dropped: what is written here is solved at the commit, from where the nodes
+            // of the constraints stand now. Taken anew for a drawing read back by an abort, and on another thread.
+            private void KeepNodes()
+            {
+                DxfDatabase database = _document.Database;
+                int thread = Environment.CurrentManagedThreadId;
+
+                if (ReferenceEquals(_nodesOf, database) && _nodesThread == thread)
+                {
+                    return;
+                }
+
+                _nodes?.Dispose();
+                _nodes = database.KeepConstraintNodes();
+                _nodesOf = database;
+                _nodesThread = thread;
             }
 
             /// <summary>Told that the drawing was read back from a savepoint: the entities the edit appended are taken again from it.</summary>
@@ -602,6 +627,9 @@ namespace OpenCAD2D
                 _scope = null;
                 _inserts = null;
                 _closedPolylines = null;
+                _nodes?.Dispose();
+                _nodes = null;
+                _nodesOf = null;
                 _space = null;
 
                 foreach (CadOpenLevel level in _levels)

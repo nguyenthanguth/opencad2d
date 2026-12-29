@@ -4,13 +4,15 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `EditorInput.Editor.Drag`, `EditorInput.Editor.Dragging`, `EditorInput.Editor.DraggingEnded` | dragging with a jig | M22 |
 | `EditorInput.Editor.PointMonitor`, `EditorInput.Editor.PointFilter`, `EditorInput.Editor.Rollover`, `EditorInput.Editor.MouseHasMoved` | what follows the cursor | M24 |
 | `EditorInput.Editor.DrawVector`, `EditorInput.Editor.DrawVectors` | temporary graphics | M23 |
 | `EditorInput.Editor.GetCurrentView`, `EditorInput.Editor.SetCurrentView`, `EditorInput.Editor.UpdateTiledViewportsFromDatabase`, `EditorInput.Editor.UpdateTiledViewportsInDatabase` | views and the records of the tiled viewports | M10 |
 | `EditorInput.Editor.ApplyCurDwgLayerTableChanges`, `EditorInput.Editor.PostCommandPrompt`, `EditorInput.Editor.TurnForcedPickOn`, `EditorInput.Editor.TurnForcedPickOff`, `EditorInput.Editor.TurnSubentityWindowSelectionOn`, `EditorInput.Editor.TurnSubentityWindowSelectionOff`, `EditorInput.Editor.UseCommandLineInterface` | rarely used; no tool surveyed calls them | M18 |
 | `EditorInput.Editor` | its base `MarshalByRefObject` | M18 |
 | `EditorInput.SelectionAddedEventArgs.AddSubEntity`, `EditorInput.SelectionAddedEventArgs.RemoveSubEntity`, `EditorInput.SelectionAddedEventArgs.Highlight`, `EditorInput.SelectionRemovedEventArgs.RemoveSubentity`, `EditorInput.PromptForSelectionEndingEventArgs.AddSubEntity`, `EditorInput.PromptForSelectionEndingEventArgs.RemoveSubEntity`, `EditorInput.SelectedSubObject.SelectedSubObject`, `EditorInput.SelectedSubObject.FullSubentityPath` | parts of solids, which are out of scope; `GetSubentities` gives null, as AutoCAD 2021 does for 2D objects | none |
+| `EditorInput.DrawJig.ViewportDraw` | what is drawn for each viewport | M23 |
+| `EditorInput.Jig.GetDynamicDimensionData`, `EditorInput.Jig.OnDimensionValueChanged` | dimensions of the dynamic input of a tool's own | none |
+| `EditorInput.JigPromptOptions.CalculateResult`, `EditorInput.JigPromptOptions.CommonInit` | AutoCAD's own plumbing of the question | none |
 
 ## Differs
 
@@ -41,3 +43,8 @@
 | `EditorInput.SelectionRemovedEventArgs.Remove` | the object stays in the set (AutoCAD 2021's console empties the whole set and answers Error once a handler calls it) | M17 |
 | `EditorInput.SelectionDetails.Transform` | the last number of the matrix is 1 (AutoCAD 2021 gives 0 there; the rest is the same, and so is `GetNestedEntity`'s) | M17 |
 | `EditorInput.Editor.GetNestedEntity` | an object of an external reference gives the reference itself | M14 |
+| `EditorInput.Editor.Drag` | A question asked inside `Sampler` is asked where the answer is given ahead, as AutoCAD 2021's console asks it; while the cursor moves it is refused. Cancel returned for a place of the cursor keeps what was shown and the question waits. A `Sampler` that asks nothing gives the status Error, one that throws ends the command with its message (AutoCAD 2021 stops with a fatal error at both). `DraggingEnded`'s `Offset` is from the last point, not from where the cursor stood, and `Dragging` of a jig says the last question before it | M22 |
+| `EditorInput.JigPrompts` | ORTHO, polar, object snaps and tracking apply as at the app's own prompts, whether `GovernedByOrthoMode` is set or not. `DoNotEchoCancelForCtrlC`, `AcceptMouseUpAsPoint`, `InitialBlankTerminatesInput`, `GovernedByUCSDetect`, `NoZDirectionOrtho` and `UseBasePointElevation` change nothing (AutoCAD 2021 gives a typed point no base elevation either). A text ends at a space only with `AnyBlankTerminatesInput` (not measured) | M22 |
+| `EditorInput.JigPromptOptions.Cursor` | the crosshairs stay as they are; `RubberBand` draws the band | M22 |
+| `EditorInput.PromptDragOptions.Cursor` | the app's cursor | M22 |
+| `EditorInput.DragCallback` | the matrix is applied in world coordinates (under a turned UCS not measured in AutoCAD) | M22 |

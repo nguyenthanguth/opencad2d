@@ -543,6 +543,42 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Of the ties read from a polyline before it was changed (<see cref="CaptureTakenTies"/>), those that now name another
+        /// place than their point, to be made again by <see cref="TieTaken"/>: of a polyline through (10,0), (20,0), (20,10) that
+        /// takes the line from (0,0) to (10,0) at its start, the tie of (20,0), the end of its first segment, which is its second
+        /// segment now. AutoCAD 2021 does so for PEDIT Join, not for JOIN.
+        /// </summary>
+        internal static IEnumerable<BrokenTie> Displaced(IReadOnlyList<BrokenTie> ties, DxfEntity changed) =>
+            ties.Where(t => Evaluate(t.Reference, changed) is not GeoPoint3 now || !Same(now, t.Point));
+
+        // A tie of the polyline's own segment, pushed along by lines taken at its start: AutoCAD 2021 leaves it on that segment
+        // and at that end of it, the start of the second segment staying a start. Null for a tie of an object taken.
+        private static DxfOsnapPointRef KeptOnSegment(BrokenTie tie, DxfPolyline polyline)
+        {
+            DxfOsnapPointRef own = tie.Reference;
+
+            if (!string.Equals(own.ObjectHandle, polyline.Handle, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            int count = polyline.Closed ? polyline.NumberOfVertices : polyline.NumberOfVertices - 1;
+
+            for (int segment = 1; segment <= count; segment++)
+            {
+                if (
+                    Same(polyline.GetPoint3dAt(segment - 1), tie.From)
+                    && Same(polyline.GetPoint3dAt(segment % polyline.NumberOfVertices), tie.To)
+                )
+                {
+                    return AtSegment(own, polyline.Handle, segment, tie.Point);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Ties to a polyline what was tied to the objects it took (<see cref="CaptureTakenTies"/>), the points left where they
         /// are: of a polyline through (0,0), (10,0), (10,10) that takes the line from (10,10) to (20,10), the point of a
         /// dimension at (20,10) is tied to the end of the polyline's third segment. A point the polyline has no place for is
@@ -573,7 +609,11 @@ namespace OpenCAD2D
                     DxfOsnapPointRef reference = tie.Reference;
                     DxfOsnapPointRef onto = null;
 
-                    if (seed is DxfPolyline light)
+                    if (seed is DxfPolyline light && KeptOnSegment(tie, light) is DxfOsnapPointRef kept)
+                    {
+                        onto = kept;
+                    }
+                    else if (seed is DxfPolyline other)
                     {
                         CadSnapKind? kind =
                             reference.OsnapType == DxfOsnapType.StartPoint ? CadSnapKind.Endpoint
@@ -589,8 +629,8 @@ namespace OpenCAD2D
                             var at = new GeoPoint2(tie.Point.X, tie.Point.Y);
                             onto = OnPolyline(
                                 reference.PointIndex,
-                                new CadSnapResult(kind.Value, at, light.Handle),
-                                light,
+                                new CadSnapResult(kind.Value, at, other.Handle),
+                                other,
                                 tie.Point
                             );
                         }

@@ -291,7 +291,8 @@ namespace OpenCAD2D
         /// vectors, its <c>width</c> and <c>height</c> the pixels of the picture, the images in it as PNG data. It is drawn by
         /// the renderer of the canvas, so it keeps the canvas's level of detail at the picture's size: an item under half a
         /// pixel is one dot, a text under 5 pixels high is a solid bar of its colour and a hatch whose lines come closer than 2 pixels is a
-        /// tint. The PDF of <see cref="WritePdf"/> is the full-detail form.
+        /// tint. The dot of a POINT and the dots of a hatch pattern are not the screen's one pixel: a disc 3 across and squares
+        /// stroked, which show in vectors. The PDF of <see cref="WritePdf"/> is the full-detail form.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The drawing.</param>
@@ -316,6 +317,8 @@ namespace OpenCAD2D
                 using (SKCanvas svg = SKSvgCanvas.Create(SKRect.Create((float)view.Width, (float)view.Height), drawn))
                 using (var renderer = new SkiaCanvasRenderer { Stop = CadProgressMeter.Current })
                 {
+                    // A point of no width, as the screen's one pixel is drawn, shows nothing in vectors.
+                    canvas.WideDots = true;
                     renderer.Render(svg, document, space, view, canvas);
                     svg.Flush();
                 }

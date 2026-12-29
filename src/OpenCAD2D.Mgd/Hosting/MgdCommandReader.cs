@@ -308,7 +308,7 @@ namespace OpenCAD2D.Hosting
                 );
 
             // A delegate, so that what the tool throws reaches the command line as it was thrown.
-            ((Action)method.CreateDelegate(typeof(Action), target))();
+            ToolOwner.Run(type.Assembly, (Action)method.CreateDelegate(typeof(Action), target));
         }
 
         private sealed class Application : ICadPluginApplication
@@ -322,7 +322,7 @@ namespace OpenCAD2D.Hosting
             {
                 try
                 {
-                    _application.Initialize();
+                    ToolOwner.Run(_application.GetType().Assembly, _application.Initialize);
                 }
                 catch (System.Exception exception)
                 {

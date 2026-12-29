@@ -188,6 +188,34 @@ namespace OpenCAD2D.DatabaseServices
                 ? IdOf(styles.GetAt(name))
                 : ObjectId.Null;
 
+        private ObjectId MakeStandardTableStyle()
+        {
+            var style = new TableStyle(Wrapping.Made(() => CadTableStyleEditor.StandardApart(Drawing)));
+            ObjectId id = PostStyle(() => TableStyleDictionaryId, "ACAD_TABLESTYLE", style, "Standard");
+            TransactionManager.TopTransaction?.AddNewlyCreatedDBObject(style, true);
+            return id;
+        }
+
+        // Puts a new style into a dictionary of styles: in the tool's transaction where it has one, else opened by itself,
+        // so that the style stays new for the tool to add to its transaction, as in AutoCAD 2021.
+        internal ObjectId PostStyle(Func<ObjectId> dictionary, string key, DBObject style, string name)
+        {
+            // A drawing read from a file may have no such dictionary yet, which AutoCAD makes as it reads.
+            if (dictionary().IsNull)
+            {
+                using Transaction first = TransactionManager.StartOpenCloseTransaction();
+                var named = (DBDictionary)first.GetObject(NamedObjectsDictionaryId, OpenMode.ForWrite);
+                named.SetAt(key, new DBDictionary());
+                first.Commit();
+            }
+
+            Transaction top = TransactionManager.TopTransaction;
+            using var opened = top == null ? (DBDictionary)dictionary().Open(OpenMode.ForWrite) : null;
+            DBDictionary styles = opened ?? (DBDictionary)top.GetObject(dictionary(), OpenMode.ForWrite);
+
+            return styles.Contains(name) ? throw new Exception(ErrorStatus.DuplicateKey) : styles.SetAt(name, style);
+        }
+
         private string EntryName(DxfDBDictionary styles, ObjectId value)
         {
             DxfDBObject found = Named<DxfDBObject>(value);
@@ -207,10 +235,27 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the table style new tables take.</summary>
+        /// <summary>
+        /// Gets or sets the table style new tables take. AutoCAD 2021 makes <c>Standard</c> as it reads a drawing that has no
+        /// table style; here it is made the first time it is asked for.
+        /// </summary>
         public ObjectId Tablestyle
         {
-            get => IsEmpty ? ObjectId.Null : EntryOf(Drawing.TableStyleDictionary, Drawing.Tablestyle);
+            get
+            {
+                if (IsEmpty)
+                {
+                    return ObjectId.Null;
+                }
+
+                ObjectId found = EntryOf(Drawing.TableStyleDictionary, Drawing.Tablestyle);
+                return
+                    !found.IsNull
+                    || !string.Equals(Drawing.Tablestyle, "Standard", StringComparison.OrdinalIgnoreCase)
+                    || Drawing.TableStyleDictionary?.Contains("Standard") == true
+                    ? found
+                    : MakeStandardTableStyle();
+            }
             set
             {
                 string name = EntryName(Drawing.TableStyleDictionary, value);

@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -29,6 +31,18 @@ namespace OpenCAD2D.Wpf
             typeof(RibbonStrip),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure)
         );
+
+        /// <summary>Identifies the <see cref="AddedPanels"/> property.</summary>
+        public static readonly DependencyProperty AddedPanelsProperty = DependencyProperty.Register(
+            nameof(AddedPanels),
+            typeof(IEnumerable),
+            typeof(RibbonStrip),
+            new FrameworkPropertyMetadata(null, (d, e) => ((RibbonStrip)d).Take((IEnumerable)e.NewValue))
+        );
+
+        // The panels made for AddedPanels, in their order, after the strip's own; _made is looked up only.
+        private readonly List<RibbonPanel> _added = new List<RibbonPanel>();
+        private Dictionary<object, RibbonPanel> _made = new Dictionary<object, RibbonPanel>();
 
         // The widths of each panel at each size, measured at the strip's present width; looked up, never enumerated.
         private readonly Dictionary<RibbonPanel, double[]> _widths = new Dictionary<RibbonPanel, double[]>();
@@ -60,6 +74,16 @@ namespace OpenCAD2D.Wpf
             set => SetValue(ShrinksRightToLeftProperty, value);
         }
 
+        /// <summary>
+        /// Gets or sets the panels tools added to this tab (<c>MainViewModel.ToolPanels</c>). They stand after the strip's
+        /// own, and go medium and then collapsed, from the right, before any of its own does.
+        /// </summary>
+        public IEnumerable AddedPanels
+        {
+            get => (IEnumerable)GetValue(AddedPanelsProperty);
+            set => SetValue(AddedPanelsProperty, value);
+        }
+
         /// <summary>Gets how many of the steps the last measure took: 0 where every panel is full.</summary>
         public int StepsTaken { get; private set; }
 
@@ -71,7 +95,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (UIElement element in InternalChildren)
             {
-                if (element is RibbonPanel panel)
+                if (element is RibbonPanel panel && !_added.Contains(panel))
                 {
                     panels.Add(panel);
                 }
@@ -82,7 +106,7 @@ namespace OpenCAD2D.Wpf
             // size at each measure.
             if (!availableSize.Width.Equals(_lastWidth) || !availableSize.Height.Equals(_lastHeight))
             {
-                foreach (RibbonPanel panel in panels)
+                foreach (RibbonPanel panel in panels.Concat(_added))
                 {
                     panel.IsDropDownOpen = false;
                 }
@@ -96,15 +120,18 @@ namespace OpenCAD2D.Wpf
             int taken = 0;
 
             bool own = ShrinksRightToLeft;
-            int count = own ? 2 * panels.Count : _steps.Count;
+            // The added panels give way first.
+            int first = 2 * _added.Count;
+            int count = first + (own ? 2 * panels.Count : _steps.Count);
 
             for (int k = 0; k <= count; k++)
             {
-                if (k > 0)
+                if (k > first)
                 {
+                    int step = k - first;
                     RibbonPanel named = own
-                        ? panels[panels.Count - 1 - ((k - 1) % panels.Count)]
-                        : Find(panels, _steps[k - 1].Key);
+                        ? panels[panels.Count - 1 - ((step - 1) % panels.Count)]
+                        : Find(panels, _steps[step - 1].Key);
 
                     if (named == null)
                     {
@@ -112,16 +139,18 @@ namespace OpenCAD2D.Wpf
                     }
 
                     sizes[named] = own
-                        ? (k <= panels.Count ? RibbonPanelSize.Medium : RibbonPanelSize.Collapsed)
-                        : _steps[k - 1].Value;
+                        ? (step <= panels.Count ? RibbonPanelSize.Medium : RibbonPanelSize.Collapsed)
+                        : _steps[step - 1].Value;
+                }
+                else if (k > 0)
+                {
+                    sizes[_added[_added.Count - 1 - ((k - 1) % _added.Count)]] =
+                        k <= _added.Count ? RibbonPanelSize.Medium : RibbonPanelSize.Collapsed;
                 }
 
                 taken = k;
 
-                if (
-                    double.IsPositiveInfinity(availableSize.Width)
-                    || Total(panels, sizes, child) <= availableSize.Width + 0.01
-                )
+                if (double.IsPositiveInfinity(availableSize.Width) || Total(sizes, child) <= availableSize.Width + 0.01)
                 {
                     break;
                 }
@@ -166,6 +195,52 @@ namespace OpenCAD2D.Wpf
             return finalSize;
         }
 
+        // Makes a panel for each of the views, keeping those made before, so that an open one stays open.
+        private void Take(IEnumerable views)
+        {
+            var made = new Dictionary<object, RibbonPanel>();
+            var order = new List<RibbonPanel>();
+
+            foreach (
+                ToolRibbonPanelViewModel view in views?.OfType<ToolRibbonPanelViewModel>()
+                    ?? Enumerable.Empty<ToolRibbonPanelViewModel>()
+            )
+            {
+                if (!_made.TryGetValue(view, out RibbonPanel panel))
+                {
+                    panel = new RibbonPanel { DataContext = view };
+                }
+
+                made[view] = panel;
+                order.Add(panel);
+            }
+
+            foreach (RibbonPanel gone in _added.Except(order))
+            {
+                PluginPanelsControl.Empty(gone);
+                _widths.Remove(gone);
+            }
+
+            foreach (RibbonPanel panel in _added)
+            {
+                Children.Remove(panel);
+            }
+
+            foreach (RibbonPanel panel in order)
+            {
+                Children.Add(panel);
+
+                if (!_added.Contains(panel))
+                {
+                    PluginPanelsControl.Prepare(panel, (ToolRibbonPanelViewModel)panel.DataContext, this);
+                }
+            }
+
+            _made = made;
+            _added.Clear();
+            _added.AddRange(order);
+        }
+
         private static RibbonPanel Find(List<RibbonPanel> panels, string title)
         {
             foreach (RibbonPanel panel in panels)
@@ -201,7 +276,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The width of the panels at the sizes given, the others full and every other child as it is.</summary>
-        private double Total(List<RibbonPanel> panels, Dictionary<RibbonPanel, RibbonPanelSize> sizes, Size child)
+        private double Total(Dictionary<RibbonPanel, RibbonPanelSize> sizes, Size child)
         {
             double total = 0.0;
 

@@ -18,6 +18,7 @@ namespace OpenCAD2D.Wpf
         private string _text;
         private bool _isActive;
         private bool _isLocked;
+        private bool _isRefused;
 
         internal DynamicInputDimensionViewModel(string name, string unit)
         {
@@ -52,11 +53,23 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _isLocked, value);
         }
 
-        internal void Update(string text, bool isActive, bool isLocked)
+        /// <summary>
+        /// Gets whether the field holds a text it has just refused, "a" typed for a length: drawn with a frame 2 pixels thick in
+        /// the red of problem texts and the text selected, as AutoCAD 2021 leaves it, until the cursor moves or the next
+        /// character takes its place.
+        /// </summary>
+        public bool IsRefused
+        {
+            get => _isRefused;
+            private set => Set(ref _isRefused, value);
+        }
+
+        internal void Update(string text, bool isActive, bool isLocked, bool isRefused = false)
         {
             Text = text;
             IsActive = isActive;
             IsLocked = isLocked;
+            IsRefused = isRefused;
         }
 
         /// <inheritdoc/>
@@ -151,7 +164,7 @@ namespace OpenCAD2D.Wpf
 
                     if (isActive && typed.Length > 0)
                     {
-                        _gripRows[r].Update(typed, true, typedHolds);
+                        _gripRows[r].Update(typed, true, typedHolds, IsTypedRefused);
                     }
                     else if (held[i] != null)
                     {
@@ -402,7 +415,16 @@ namespace OpenCAD2D.Wpf
         /// and the cursor moving leaves it. A key or a character the command box takes itself does this, the same "a" typed
         /// over a refused "a" among them, which leaves the text as it was.
         /// </summary>
-        internal void ForgetRefused() => _refusedText = null;
+        internal void ForgetRefused()
+        {
+            if (_refusedText != null)
+            {
+                _refusedText = null;
+
+                // The text may stay the same, and nothing else then tells the field it is refused no longer.
+                RaiseDynamicInput();
+            }
+        }
 
         /// <summary>
         /// Puts text typed outside the command box (on the canvas, in the history, pasted) after what is typed, or in the place
