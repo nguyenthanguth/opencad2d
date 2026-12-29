@@ -15,9 +15,15 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// the choosing set the same hooks from a collection of their own.
     /// </summary>
     [CollectionDefinition(Name, DisableParallelization = true)]
-    public sealed class DrawingCollection
+    public sealed class DrawingCollection : ICollectionFixture<DrawingCollection.Fonts>
     {
         public const string Name = "Mgd drawings";
+
+        /// <summary>Hides AutoCAD's fonts before the first drawing, where the run asks for it.</summary>
+        public sealed class Fonts
+        {
+            public Fonts() => OpenCAD2D.UnitTest.AutoCadFontsHidden.Register();
+        }
     }
 
     /// <summary>A drawing of a document in memory, with its command line, as the active one.</summary>
