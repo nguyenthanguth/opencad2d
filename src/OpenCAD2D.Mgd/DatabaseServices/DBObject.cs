@@ -213,6 +213,9 @@ namespace OpenCAD2D.DatabaseServices
             return made;
         }
 
+        // The data of an object in no drawing, made anew where the library cannot turn it into the drawing's own.
+        private protected void Remake(DxfDBObject own) => _own = own;
+
         internal void Bind(Database database, ulong handle)
         {
             Home = database;

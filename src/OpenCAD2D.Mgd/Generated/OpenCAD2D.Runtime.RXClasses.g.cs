@@ -190,7 +190,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(RasterImageDef)
             );
             Add(
                 "AcDbRasterVariables",
@@ -199,7 +199,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(RasterVariables)
             );
             Add(
                 "AcDbScale",
@@ -262,7 +262,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(UnderlayDefinition)
             );
             Add(
                 "AcDbWipeoutVariables",
@@ -406,7 +406,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Hatch)
             );
             Add(
                 "AcDbImage",
@@ -415,7 +415,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Image)
             );
             Add(
                 "AcDbLayerTable",
@@ -478,7 +478,7 @@ namespace OpenCAD2D.Runtime
                 "23.12.0.0",
                 3071,
                 "AcDbEntity",
-                null
+                typeof(MPolygon)
             );
             Add(
                 "AcDbMText",
@@ -505,7 +505,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Ole2Frame)
             );
             Add(
                 "AcDbPdfDefinition",
@@ -514,7 +514,7 @@ namespace OpenCAD2D.Runtime
                 "26.0.0.0",
                 1153,
                 "AcDbUnderlayDefinition",
-                null
+                typeof(PdfDefinition)
             );
             Add(
                 "AcDbPoint",
@@ -577,7 +577,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Region)
             );
             Add(
                 "AcDbSequenceEnd",
@@ -685,7 +685,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(UnderlayReference)
             );
             Add(
                 "AcDbVertex",
@@ -919,7 +919,7 @@ namespace OpenCAD2D.Runtime
                 "26.0.0.0",
                 4095,
                 "AcDbUnderlayReference",
-                null
+                typeof(PdfReference)
             );
             Add(
                 "AcDbPolyFaceMeshVertex",
@@ -973,7 +973,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 2175,
                 "AcDbImage",
-                null
+                typeof(RasterImage)
             );
             Add(
                 "AcDbRay",
@@ -1063,7 +1063,7 @@ namespace OpenCAD2D.Runtime
                 "33.174.0.0",
                 2175,
                 "AcDbRasterImage",
-                null
+                typeof(Wipeout)
             );
             ToldByDxfName.Add("3DSOLID", Named("AcDb3dSolid"));
             ToldByDxfName.Add("ACAD_PROXY_ENTITY", Named("AcDbZombieEntity"));

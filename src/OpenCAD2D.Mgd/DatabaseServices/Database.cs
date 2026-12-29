@@ -772,6 +772,19 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Append(DxfBlockTableRecord block, Entity entity)
         {
+            if (entity is Region { IsNull: true })
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "A region of nothing is not kept in a drawing yet.");
+            }
+
+            if (entity is MPolygon)
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "An MPolygon is not kept in a drawing yet.");
+            }
+
+            (entity as RasterImage)?.RequirePicture();
+            (entity as PdfReference)?.RequireSheet();
+            (entity as Region)?.MadeFor(Drawing);
             entity.TakeDefaults(this);
             var made = (DxfEntity)entity.Dxf;
             CadDocument.CadOpenEdit edit = Edit;

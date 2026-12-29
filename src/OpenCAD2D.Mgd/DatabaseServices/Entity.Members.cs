@@ -230,7 +230,11 @@ namespace OpenCAD2D.DatabaseServices
 
             GeoTransform3 by = Wrapping.To(transform);
             Change<DxfEntity>(e => e.TransformBy(by));
+            Transformed(transform);
         }
+
+        // What a kind of entity keeps beside its data learns that it was moved.
+        private protected virtual void Transformed(Matrix3d by) { }
 
         /// <summary>Gets a copy moved by a transformation, in no drawing.</summary>
         /// <param name="transform">The transformation.</param>
@@ -253,7 +257,9 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             Refusals.Run(() => copy = from.GetTransformedCopy(by));
-            return (Entity)Detached(copy);
+            var made = (Entity)Copied(Detached(copy));
+            (made as MPolygon)?.Moved(transform);
+            return made;
         }
 
         // The circle or arc as an ellipse of one radius, with its look.
@@ -310,6 +316,22 @@ namespace OpenCAD2D.DatabaseServices
         public void Explode(DBObjectCollection entitySet)
         {
             ArgumentNullException.ThrowIfNull(entitySet);
+
+            if (this is Region { IsNull: true })
+            {
+                throw new Exception(ErrorStatus.NotApplicable);
+            }
+
+            if (this is MPolygon polygon)
+            {
+                foreach (Polyline line in polygon.Outlines())
+                {
+                    entitySet.Add(line);
+                }
+
+                return;
+            }
+
             IReadOnlyList<DxfEntity> pieces = null;
             Refusals.Run(() => pieces = Shape.Explode());
 

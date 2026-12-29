@@ -4,6 +4,15 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
+| `DatabaseServices.MPolygon.DeleteMPolygonTree`, `DatabaseServices.MPolygon.MPolygonTree`, `DatabaseServices.MPolygonNode` | the nodes of a tree of AutoCAD, which have no public member: `GetParentLoop` and `GetChildLoops` say the same | M34 |
+| `DatabaseServices.MPolygon.EvaluateHatch`, `DatabaseServices.MPolygon.GetLoopAtGraphicsMarker`, `DatabaseServices.MPolygon.Hatch` | the lines and the graphics of a polygon that is not drawn | M34 |
+| `DatabaseServices.MPolygonCrossingCollection.IListItem` | the named indexer of IList, which is here the explicit one | M34 |
+| `DatabaseServices.RasterImage.EnableReactors`, `DatabaseServices.RasterImage.ReactorId`, `DatabaseServices.RasterImage.SetClipBoundary` | image reactors, and the clip boundary given by a size | M14 |
+| `DatabaseServices.RasterImageDef.*` | the picture in memory, embedding and what is not read of a file: GeometryHelper keeps none of it | M23 |
+| `DatabaseServices.UnderlayDefinition.*`, `DatabaseServices.UnderlayReference.*`, `DatabaseServices.RasterVariables.RasterVariables` | what needs the file read (UnderlayItem, the layers, width and height, a clip from a polyline) and a new set of raster variables | M30 |
+| `DatabaseServices.DwfDefinition`, `DatabaseServices.DwfReference`, `DatabaseServices.DgnDefinition`, `DatabaseServices.DgnReference`, `DatabaseServices.DgnUnderlayItem`, `DatabaseServices.UnderlayFile`, `DatabaseServices.UnderlayHost`, `DatabaseServices.UnderlayItem`, `DatabaseServices.UnderlayItemCollection`, `DatabaseServices.UnderlayLayer`, `DatabaseServices.UnderlayLayerCollection`, `DatabaseServices.UnderlayLayerState`, `DatabaseServices.GeomapImage` | GeometryHelper has no DWF or DGN underlay, reads no sheets or layers of a file, and there are no maps | M30 |
+| `DatabaseServices.Ole2Frame.*` | the object itself (COM), its rectangle of the screen and of the world, and a new frame | M34 |
+| `DatabaseServices.MPolygonCrossing.DeleteUnmanagedObject`, `DatabaseServices.MPolygonCrossingCollection.DeleteUnmanagedObject` | there is nothing unmanaged to delete | M34 |
 | `DatabaseServices.DBDictionary.*` | the members of `IDictionary` are explicit ones of C#, not protected ones a class may override; `Copy` and the constructor of a pointer | M07 |
 | `DatabaseServices.Entity.GetGripPoints`, `DatabaseServices.Entity.MoveGripPointsAt` | the overloads of a `GripDataCollection` | M24 |
 | `DatabaseServices.Database` | the interface `IDynamicMetaObjectProvider`, so a drawing is not dynamic | M34 |
@@ -35,7 +44,6 @@
 | `DatabaseServices.AngularConstraint`, `DatabaseServices.Assoc2dConstraintGroup`, `DatabaseServices.AssocArrayPathParameters`, `DatabaseServices.AssocArrayPolarParameters`, `DatabaseServices.DistanceConstraint`, `DatabaseServices.GeometricalConstraint`, `DatabaseServices.RadiusDiameterConstraint` | every member; only the nested enums are made | M15 |
 | `DatabaseServices.CompoundObjectId` | every member; only the nested enum is made | M07 |
 | `DatabaseServices.GripData`, `DatabaseServices.GripMode`, `DatabaseServices.MultiModesGripPE` | every member; only the nested enums are made | M24 |
-| `DatabaseServices.Ole2Frame` | every member; only the nested enum is made | M12 |
 | `DatabaseServices.HostApplicationServices`, `DatabaseServices.ObjectId`, `DatabaseServices.Handle`, `DatabaseServices.Transaction`, `DatabaseServices.TransactionManager`, `DatabaseServices.OpenCloseTransaction` | the members not made, the bases `RXObject` and `DisposableWrapper`; an `OpenCloseTransaction` has what it has from `Transaction` and no constructor of its own | M07 |
 | `DatabaseServices.Extents3d.AddBlockExtents` | the box of a block's entities | M07 |
 | `DatabaseServices.Polyline.Reset` | GeometryHelper's polyline keeps two vertices at least, and AutoCAD 2021's `Reset` empties one | M08 |
@@ -57,6 +65,24 @@
 
 | Name | How it differs, and why | Bundle |
 |---|---|---|
+| `DatabaseServices.MPolygonCrossingCollection.BUGG`, `DatabaseServices.MPolygonCrossingCollection.IsFixedSize`, `DatabaseServices.MPolygonCrossingCollection.IsReadOnly`, `DatabaseServices.MPolygonCrossingCollection.IsSynchronized` | not virtual: C# declares no virtual member in a sealed class | M12 |
+| `DatabaseServices.Region.BooleanOperation` | regions of two planes and a region with itself are refused and keep what they have, where AutoCAD 2021 leaves them empty; the other region of a boolean is erased from its drawing where AutoCAD keeps an empty REGION; curves meet within 1E-6 | M12 |
+| `DatabaseServices.Region.NumChanges` | counts the booleans and transformations of this session: a copy and a clone start at 1 | M12 |
+| `DatabaseServices.Region.Region` | a region of nothing cannot be appended (eNotImplementedYet): the library writes no empty REGION | M12 |
+| `DatabaseServices.Region.CreateFromCurves` | the box of a region of a spline is that of its curve, where AutoCAD 2021 gives that of its control points | M12 |
+| `DatabaseServices.Hatch.GetLoopAt` | an edge of part of an ellipse is a spline, and a polyline whose last vertex repeats its first loses it | M12 |
+| `DatabaseServices.Hatch.GetHatchLineDataAt`, `DatabaseServices.Hatch.GetHatchLinesData` | each line runs from the start of its dash to its end; the direction AutoCAD 2021 gives points from there towards the origin | M12 |
+| `DatabaseServices.Hatch.HatchStyle` | a number that is no style is eInvalidInput, where AutoCAD 2021 keeps it | M12 |
+| `DatabaseServices.Hatch.Normal` | a normal of no length is left out, as AutoCAD 2021 takes it without a word | M12 |
+| `DatabaseServices.Hatch.GetAssociatedObjectIds` | an erased boundary leaves the list at once, and a copy in no drawing follows nothing | M12 |
+| `DatabaseServices.MPolygon` | answers questions of its loops and is not kept in a drawing: appending one is eNotImplementedYet, since GeometryHelper has no MPOLYGON | M12 |
+| `DatabaseServices.MPolygon.LoopCrossesMPolygon`, `DatabaseServices.MPolygonLoop.LoopCrossesItself` | the crossings listed are the points where edges meet, once each a loop | M12 |
+| `DatabaseServices.MPolygonLoop` | no default member of its own: the indexer is that of BulgeVertexCollection | M12 |
+| `DatabaseServices.RasterImage.DisplayOptions` | the flags the drawing keeps, where AutoCAD 2021 reads 1 for a new image | M12 |
+| `DatabaseServices.RasterImageDef.CreateImageDictionary` | gives the dictionary there is, where AutoCAD 2021 puts an empty one in its place | M12 |
+| `DatabaseServices.PdfReference` | no extents, width or height: the size of a PDF page is not read; DWF and DGN underlays are not there | M12 |
+| `DatabaseServices.UnderlayReference.Name`, `DatabaseServices.UnderlayReference.NameOfSheet`, `DatabaseServices.UnderlayReference.Transform` | read only: the library renames no definition and takes no matrix | M12 |
+| `DatabaseServices.Ole2Frame.Rotation`, `DatabaseServices.Ole2Frame.AutoOutputQuality` | read only: the library writes neither | M12 |
 | `DatabaseServices.Database.Attmode`, `DatabaseServices.Database.Aunits`, `DatabaseServices.Database.Auprec`, `DatabaseServices.Database.Chamfera`, `DatabaseServices.Database.Chamferb`, `DatabaseServices.Database.Chamferc`, `DatabaseServices.Database.Chamferd`, `DatabaseServices.Database.Cmljust`, `DatabaseServices.Database.Dimaunit`, `DatabaseServices.Database.Dimazin`, `DatabaseServices.Database.DimAssoc`, `DatabaseServices.Database.Facetres`, `DatabaseServices.Database.Filletrad`, `DatabaseServices.Database.FingerprintGuid`, `DatabaseServices.Database.VersionGuid`, `DatabaseServices.Database.Isolines`, `DatabaseServices.Database.LayerEval`, `DatabaseServices.Database.LensLength`, `DatabaseServices.Database.LightingUnits`, `DatabaseServices.Database.LoftMag1`, `DatabaseServices.Database.LoftMag2`, `DatabaseServices.Database.LoftParam`, `DatabaseServices.Database.Luprec`, `DatabaseServices.Database.Measurement`, `DatabaseServices.Database.MsOleScale`, `DatabaseServices.Database.Plinewid`, `DatabaseServices.Database.Saveproxygraphics`, `DatabaseServices.Database.Shadedge`, `DatabaseServices.Database.Shadedif`, `DatabaseServices.Database.Sketchinc`, `DatabaseServices.Database.StepSize`, `DatabaseServices.Database.StepsPerSec`, `DatabaseServices.Database.Surftab1`, `DatabaseServices.Database.Surftab2`, `DatabaseServices.Database.Surfu`, `DatabaseServices.Database.Surfv`, `DatabaseServices.Database.TStackAlign`, `DatabaseServices.Database.TstackSize`, `DatabaseServices.Database.Tracewid`, `DatabaseServices.Database.Unitmode`, `DatabaseServices.Database.XclipFrame` | a value outside the range the library keeps (that AutoCAD documents) is eInvalidInput, where AutoCAD 2021 keeps it | M07 |
 | `DatabaseServices.Database.Dimclrd`, `DatabaseServices.Database.Dimclre`, `DatabaseServices.Database.Dimclrt`, `DatabaseServices.Database.Dimtfillclr`, `DatabaseServices.Database.Interferecolor` | a colour of red, green and blue is eInvalidInput | M07 |
 | `DatabaseServices.Database.Dimblk`, `DatabaseServices.Database.Dimblk1`, `DatabaseServices.Database.Dimblk2`, `DatabaseServices.Database.Dimldrblk`, `DatabaseServices.Database.Dimltex1`, `DatabaseServices.Database.Dimltex2`, `DatabaseServices.Database.Dimltype`, `DatabaseServices.Database.Dimtxsty`, `DatabaseServices.Database.CmlstyleID`, `DatabaseServices.Database.UcsBase`, `DatabaseServices.Database.PucsBase`, `DatabaseServices.Database.Interfereobjvs`, `DatabaseServices.Database.Interferevpvs` | an object of another kind is refused, where AutoCAD 2021 takes a layer or takes no notice | M07 |

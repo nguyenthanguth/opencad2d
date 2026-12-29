@@ -131,7 +131,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbGroup")
             ),
             [typeof(DxfHatch)] = new ObjectClass(
-                null,
+                (database, handle) => new Hatch(database, handle),
                 RXClasses.Named("AcDbHatch")
             ),
             [typeof(DxfHelix)] = new ObjectClass(
@@ -191,7 +191,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbMlineStyle")
             ),
             [typeof(DxfOle2Frame)] = new ObjectClass(
-                null,
+                (database, handle) => new Ole2Frame(database, handle),
                 RXClasses.Named("AcDbOle2Frame")
             ),
             [typeof(DxfOrdinateDimension)] = new ObjectClass(
@@ -199,11 +199,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbOrdinateDimension")
             ),
             [typeof(DxfPdfDefinition)] = new ObjectClass(
-                null,
+                (database, handle) => new PdfDefinition(database, handle),
                 RXClasses.Named("AcDbPdfDefinition")
             ),
             [typeof(DxfPdfUnderlay)] = new ObjectClass(
-                null,
+                (database, handle) => new PdfReference(database, handle),
                 RXClasses.Named("AcDbPdfReference")
             ),
             [typeof(DxfPlotSettings)] = new ObjectClass(
@@ -255,15 +255,15 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbRadialDimensionLarge")
             ),
             [typeof(DxfRasterImage)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterImage(database, handle),
                 RXClasses.Named("AcDbRasterImage")
             ),
             [typeof(DxfRasterImageDef)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterImageDef(database, handle),
                 RXClasses.Named("AcDbRasterImageDef")
             ),
             [typeof(DxfRasterVariables)] = new ObjectClass(
-                null,
+                (database, handle) => new RasterVariables(database, handle),
                 RXClasses.Named("AcDbRasterVariables")
             ),
             [typeof(DxfRay)] = new ObjectClass(
@@ -355,7 +355,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbViewportTableRecord")
             ),
             [typeof(DxfWipeout)] = new ObjectClass(
-                null,
+                (database, handle) => new Wipeout(database, handle),
                 RXClasses.Named("AcDbWipeout")
             ),
             [typeof(DxfWipeoutVariables)] = new ObjectClass(
