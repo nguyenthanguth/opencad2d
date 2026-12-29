@@ -32,11 +32,29 @@ public enum OpenCAD2D.EditorInput.DragCursor : int
     None = 1
     Selection = 2
 public sealed class OpenCAD2D.EditorInput.Editor
+    public OpenCAD2D.DatabaseServices.ObjectId ActiveViewportId { get; }
+    public void Command(params object[] parameter)
+    public OpenCAD2D.EditorInput.Editor.CommandResult CommandAsync(params object[] parameter)
+    public OpenCAD2D.Geometry.Matrix3d CurrentUserCoordinateSystem { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId CurrentViewportObjectId { get; }
+    public OpenCAD2D.EditorInput.PromptResult DoPrompt(OpenCAD2D.EditorInput.PromptOptions opt)
     public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public event System.EventHandler EnteringQuiescentState
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetAngle(OpenCAD2D.EditorInput.PromptAngleOptions options)
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetAngle(string message)
+    public int GetCommandVersion()
+    public OpenCAD2D.EditorInput.PromptPointResult GetCorner(OpenCAD2D.EditorInput.PromptCornerOptions options)
+    public OpenCAD2D.EditorInput.PromptPointResult GetCorner(string message, OpenCAD2D.Geometry.Point3d basePoint)
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDistance(OpenCAD2D.EditorInput.PromptDistanceOptions options)
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDistance(string message)
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(OpenCAD2D.EditorInput.PromptDoubleOptions options)
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(string message)
     public OpenCAD2D.EditorInput.PromptEntityResult GetEntity(OpenCAD2D.EditorInput.PromptEntityOptions options)
     public OpenCAD2D.EditorInput.PromptEntityResult GetEntity(string message)
+    public OpenCAD2D.EditorInput.PromptFileNameResult GetFileNameForOpen(OpenCAD2D.EditorInput.PromptOpenFileOptions options)
+    public OpenCAD2D.EditorInput.PromptFileNameResult GetFileNameForOpen(string message)
+    public OpenCAD2D.EditorInput.PromptFileNameResult GetFileNameForSave(OpenCAD2D.EditorInput.PromptSaveFileOptions options)
+    public OpenCAD2D.EditorInput.PromptFileNameResult GetFileNameForSave(string message)
     public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(OpenCAD2D.EditorInput.PromptIntegerOptions options)
     public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(string message)
     public OpenCAD2D.EditorInput.PromptResult GetKeywords(OpenCAD2D.EditorInput.PromptKeywordOptions options)
@@ -51,14 +69,41 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.EditorInput.PromptSelectionResult GetSelection(OpenCAD2D.EditorInput.SelectionFilter filter)
     public OpenCAD2D.EditorInput.PromptResult GetString(OpenCAD2D.EditorInput.PromptStringOptions options)
     public OpenCAD2D.EditorInput.PromptResult GetString(string message)
+    public int GetViewportNumber(System.Windows.Point point)
+    public int InitCommandVersion(int nVersion)
+    public bool IsDragging { get; }
+    public bool IsQuiescent { get; }
+    public bool IsQuiescentForTransparentCommand { get; }
+    public event System.EventHandler LeavingQuiescentState
+    public const string PauseToken = "\\"
+    public System.Windows.Point PointToScreen(OpenCAD2D.Geometry.Point3d pt, int viewportNumber)
+    public OpenCAD2D.Geometry.Point3d PointToWorld(System.Windows.Point pt)
+    public OpenCAD2D.Geometry.Point3d PointToWorld(System.Windows.Point pt, int viewportNumber)
     public event OpenCAD2D.EditorInput.PromptForEntityEndingEventHandler PromptForEntityEnding
     public event OpenCAD2D.EditorInput.PromptForSelectionEndingEventHandler PromptForSelectionEnding
+    public event OpenCAD2D.EditorInput.PromptDoubleResultEventHandler PromptedForAngle
+    public event OpenCAD2D.EditorInput.PromptPointResultEventHandler PromptedForCorner
+    public event OpenCAD2D.EditorInput.PromptDoubleResultEventHandler PromptedForDistance
+    public event OpenCAD2D.EditorInput.PromptDoubleResultEventHandler PromptedForDouble
     public event OpenCAD2D.EditorInput.PromptEntityResultEventHandler PromptedForEntity
+    public event OpenCAD2D.EditorInput.PromptIntegerResultEventHandler PromptedForInteger
+    public event OpenCAD2D.EditorInput.PromptStringResultEventHandler PromptedForKeyword
     public event OpenCAD2D.EditorInput.PromptNestedEntityResultEventHandler PromptedForNestedEntity
+    public event OpenCAD2D.EditorInput.PromptPointResultEventHandler PromptedForPoint
     public event OpenCAD2D.EditorInput.PromptSelectionResultEventHandler PromptedForSelection
+    public event OpenCAD2D.EditorInput.PromptStringResultEventHandler PromptedForString
+    public event OpenCAD2D.EditorInput.PromptAngleOptionsEventHandler PromptingForAngle
+    public event OpenCAD2D.EditorInput.PromptPointOptionsEventHandler PromptingForCorner
+    public event OpenCAD2D.EditorInput.PromptDistanceOptionsEventHandler PromptingForDistance
+    public event OpenCAD2D.EditorInput.PromptDoubleOptionsEventHandler PromptingForDouble
     public event OpenCAD2D.EditorInput.PromptEntityOptionsEventHandler PromptingForEntity
+    public event OpenCAD2D.EditorInput.PromptIntegerOptionsEventHandler PromptingForInteger
+    public event OpenCAD2D.EditorInput.PromptKeywordOptionsEventHandler PromptingForKeyword
     public event OpenCAD2D.EditorInput.PromptNestedEntityOptionsEventHandler PromptingForNestedEntity
+    public event OpenCAD2D.EditorInput.PromptPointOptionsEventHandler PromptingForPoint
     public event OpenCAD2D.EditorInput.PromptSelectionOptionsEventHandler PromptingForSelection
+    public event OpenCAD2D.EditorInput.PromptStringOptionsEventHandler PromptingForString
+    public void Regen()
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectAll()
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectAll(OpenCAD2D.EditorInput.SelectionFilter filter)
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectCrossingPolygon(OpenCAD2D.Geometry.Point3dCollection polygon)
@@ -79,8 +124,29 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public event OpenCAD2D.EditorInput.SelectionRemovedEventHandler SelectionRemoved
     public void SetImpliedSelection(OpenCAD2D.DatabaseServices.ObjectId[] selectedObjects)
     public void SetImpliedSelection(OpenCAD2D.EditorInput.SelectionSet selectionSet)
+    public OpenCAD2D.Geometry.Point3d Snap(string snapMode, OpenCAD2D.Geometry.Point3d input)
+    public OpenCAD2D.EditorInput.EditorUserInteraction StartUserInteraction(System.IntPtr hwnd)
+    public OpenCAD2D.EditorInput.EditorUserInteraction StartUserInteraction(System.Windows.Window window)
+    public void SwitchToModelSpace()
+    public void SwitchToPaperSpace()
+    public void UpdateScreen()
+    public OpenCAD2D.DatabaseServices.ObjectId ViewportIdFromNumber(int viewportNumber)
     public void WriteMessage(string message)
     public void WriteMessage(string message, params object[] parameter)
+public sealed class OpenCAD2D.EditorInput.Editor.CommandResult : System.Runtime.CompilerServices.INotifyCompletion
+    public OpenCAD2D.EditorInput.Editor.CommandResult GetAwaiter()
+    public void GetResult()
+    public bool IsCompleted { get; }
+    public void OnCompleted(System.Action continuation)
+public static class OpenCAD2D.EditorInput.EditorExtension
+    public static int GetViewportNumber(this OpenCAD2D.EditorInput.Editor editor, System.Drawing.Point point)
+    public static System.Drawing.Point PointToScreen(this OpenCAD2D.EditorInput.Editor editor, OpenCAD2D.Geometry.Point3d pt, int viewportNumber)
+    public static OpenCAD2D.Geometry.Point3d PointToWorld(this OpenCAD2D.EditorInput.Editor editor, System.Drawing.Point pt)
+    public static OpenCAD2D.Geometry.Point3d PointToWorld(this OpenCAD2D.EditorInput.Editor editor, System.Drawing.Point pt, int viewportNumber)
+    public static OpenCAD2D.EditorInput.EditorUserInteraction StartUserInteraction(this OpenCAD2D.EditorInput.Editor editor, System.Windows.Forms.Control modalForm)
+public sealed class OpenCAD2D.EditorInput.EditorUserInteraction : System.IDisposable
+    public void Dispose()
+    public void End()
 public sealed class OpenCAD2D.EditorInput.FenceSelectedObject : OpenCAD2D.EditorInput.SelectedObject
     public FenceSelectedObject(OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.EditorInput.SelectionMethod method, System.IntPtr gsMarker, OpenCAD2D.EditorInput.PickPointDescriptor[] descriptors)
     public OpenCAD2D.EditorInput.PickPointDescriptor[] GetIntersectionPoints()
@@ -174,20 +240,65 @@ public enum OpenCAD2D.EditorInput.PointHistoryBits : int
     CoordinatePending = 458752
     FromKeyboard = 524288
     NotInteractive = 1048576
+public sealed class OpenCAD2D.EditorInput.PromptAngleOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNone { get; set; }
+    public bool AllowZero { get; set; }
+    public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    public double DefaultValue { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected string GetDefaultValueString()
+    public PromptAngleOptions(string message)
+    public PromptAngleOptions(string messageAndKeywords, string globalKeywords)
+    public bool UseAngleBase { get; set; }
+    public bool UseBasePoint { get; set; }
+    public bool UseDashedLine { get; set; }
+    public bool UseDefaultValue { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptAngleOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptAngleOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptAngleOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptAngleOptionsEventArgs e)
 public class OpenCAD2D.EditorInput.PromptCornerOptions : OpenCAD2D.EditorInput.PromptEditorOptions
     public bool AllowArbitraryInput { get; set; }
     public bool AllowNone { get; set; }
     public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    protected virtual OpenCAD2D.EditorInput.PromptResult DoIt()
     public bool LimitsChecked { get; set; }
     public PromptCornerOptions(string message, OpenCAD2D.Geometry.Point3d basePoint)
     public PromptCornerOptions(string messageAndKeywords, string globalKeywords, OpenCAD2D.Geometry.Point3d basePoint)
     public bool UseDashedLine { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptDistanceOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
+    public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    public double DefaultValue { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected string GetDefaultValueString()
+    public bool Only2d { get; set; }
+    public PromptDistanceOptions(string message)
+    public PromptDistanceOptions(string messageAndKeywords, string globalKeywords)
+    public bool UseBasePoint { get; set; }
+    public bool UseDashedLine { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptDistanceOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptDistanceOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptDistanceOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptDistanceOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptDoubleOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
     public double DefaultValue { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected string GetDefaultValueString()
     public PromptDoubleOptions(string message)
     public PromptDoubleOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptDoubleOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptDoubleOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptDoubleOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptDoubleOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptDoubleResult : OpenCAD2D.EditorInput.PromptResult
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
     public double Value { get; }
+public sealed class OpenCAD2D.EditorInput.PromptDoubleResultEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptDoubleResult Result { get; }
+public delegate OpenCAD2D.EditorInput.PromptDoubleResultEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptDoubleResultEventArgs e)
 public abstract class OpenCAD2D.EditorInput.PromptEditorOptions : OpenCAD2D.EditorInput.PromptOptions
     protected PromptEditorOptions(string message)
     protected PromptEditorOptions(string messageAndKeywords, string globalKeywords)
@@ -195,6 +306,7 @@ public sealed class OpenCAD2D.EditorInput.PromptEntityOptions : OpenCAD2D.Editor
     public void AddAllowedClass(System.Type type, bool exactMatch)
     public bool AllowNone { get; set; }
     public bool AllowObjectOnLockedLayer { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
     public PromptEntityOptions(string message)
     public PromptEntityOptions(string messageAndKeywords, string globalKeywords)
     public void RemoveAllowedClass(System.Type type)
@@ -206,10 +318,26 @@ public delegate OpenCAD2D.EditorInput.PromptEntityOptionsEventHandler
 public class OpenCAD2D.EditorInput.PromptEntityResult : OpenCAD2D.EditorInput.PromptResult
     public OpenCAD2D.DatabaseServices.ObjectId ObjectId { get; }
     public OpenCAD2D.Geometry.Point3d PickedPoint { get; }
+    public string ToString(System.IFormatProvider provider)
+    public virtual string ToString()
 public sealed class OpenCAD2D.EditorInput.PromptEntityResultEventArgs : System.EventArgs
     public OpenCAD2D.EditorInput.PromptEntityResult Result { get; }
 public delegate OpenCAD2D.EditorInput.PromptEntityResultEventHandler
     void Invoke(object sender, OpenCAD2D.EditorInput.PromptEntityResultEventArgs e)
+public class OpenCAD2D.EditorInput.PromptFileNameResult : OpenCAD2D.EditorInput.PromptResult
+    public bool ReadOnly { get; }
+    public string ToString(System.IFormatProvider provider)
+    public virtual string ToString()
+public abstract class OpenCAD2D.EditorInput.PromptFileOptions
+    public bool AllowUrls { get; set; }
+    public string DialogCaption { get; set; }
+    public string DialogName { get; set; }
+    public string Filter { get; set; }
+    public int FilterIndex { get; set; }
+    public string InitialDirectory { get; set; }
+    public string InitialFileName { get; set; }
+    public string Message { get; set; }
+    public bool PreferCommandLine { get; set; }
 public sealed class OpenCAD2D.EditorInput.PromptForEntityEndingEventArgs : System.EventArgs, System.IDisposable
     public void Dispose()
     public void RemoveSelectedObject()
@@ -227,20 +355,38 @@ public delegate OpenCAD2D.EditorInput.PromptForSelectionEndingEventHandler
     void Invoke(object sender, OpenCAD2D.EditorInput.PromptForSelectionEndingEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptIntegerOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
     public int DefaultValue { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected virtual string GetDefaultValueString()
     public int LowerLimit { get; set; }
     public PromptIntegerOptions(string message)
     public PromptIntegerOptions(string messageAndKeywords, string globalKeywords)
     public PromptIntegerOptions(string messageAndKeywords, string globalKeywords, int lowerLimit, int upperLimit)
     public int UpperLimit { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptIntegerOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptIntegerOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptIntegerOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptIntegerOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptIntegerResult : OpenCAD2D.EditorInput.PromptResult
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
     public int Value { get; }
+public sealed class OpenCAD2D.EditorInput.PromptIntegerResultEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptIntegerResult Result { get; }
+public delegate OpenCAD2D.EditorInput.PromptIntegerResultEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptIntegerResultEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptKeywordOptions : OpenCAD2D.EditorInput.PromptEditorOptions
     public bool AllowArbitraryInput { get; set; }
     public bool AllowNone { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
     public PromptKeywordOptions(string message)
     public PromptKeywordOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptKeywordOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptKeywordOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptKeywordOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptKeywordOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptNestedEntityOptions : OpenCAD2D.EditorInput.PromptEditorOptions
     public bool AllowNone { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
     public OpenCAD2D.Geometry.Point3d NonInteractivePickPoint { get; set; }
     public PromptNestedEntityOptions(string message)
     public PromptNestedEntityOptions(string messageAndKeywords, string globalKeywords)
@@ -251,6 +397,8 @@ public delegate OpenCAD2D.EditorInput.PromptNestedEntityOptionsEventHandler
     void Invoke(object sender, OpenCAD2D.EditorInput.PromptNestedEntityOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptNestedEntityResult : OpenCAD2D.EditorInput.PromptEntityResult
     public OpenCAD2D.DatabaseServices.ObjectId[] GetContainers()
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
     public OpenCAD2D.Geometry.Matrix3d Transform { get; }
 public sealed class OpenCAD2D.EditorInput.PromptNestedEntityResultEventArgs : System.EventArgs
     public OpenCAD2D.EditorInput.PromptNestedEntityResult Result { get; }
@@ -262,8 +410,15 @@ public class OpenCAD2D.EditorInput.PromptNumericalOptions : OpenCAD2D.EditorInpu
     public bool AllowNone { get; set; }
     public bool AllowZero { get; set; }
     public bool UseDefaultValue { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptOpenFileOptions : OpenCAD2D.EditorInput.PromptFileOptions
+    public PromptOpenFileOptions(string message)
+    public bool SearchPath { get; set; }
+    public bool TransferRemoteFiles { get; set; }
 public abstract class OpenCAD2D.EditorInput.PromptOptions
     public bool AppendKeywordsToMessage { get; set; }
+    protected virtual OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected string FormatPrompt()
+    protected virtual string GetDefaultValueString()
     public bool IsReadOnly { get; }
     public OpenCAD2D.EditorInput.KeywordCollection Keywords { get; }
     public string Message { get; set; }
@@ -271,14 +426,32 @@ public abstract class OpenCAD2D.EditorInput.PromptOptions
     protected PromptOptions(string messageAndKeywords, string globalKeywords)
     public void SetMessageAndKeywords(string messageAndKeywords, string globalKeywords)
 public class OpenCAD2D.EditorInput.PromptPointOptions : OpenCAD2D.EditorInput.PromptCornerOptions
+    protected virtual OpenCAD2D.EditorInput.PromptResult DoIt()
     public PromptPointOptions(string message)
     public PromptPointOptions(string messageAndKeywords, string globalKeywords)
     public bool UseBasePoint { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptPointOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptPointOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptPointOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptPointOptionsEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptPointResult : OpenCAD2D.EditorInput.PromptResult
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
     public OpenCAD2D.Geometry.Point3d Value { get; }
+public sealed class OpenCAD2D.EditorInput.PromptPointResultEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptPointResult Result { get; }
+public delegate OpenCAD2D.EditorInput.PromptPointResultEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptPointResultEventArgs e)
 public class OpenCAD2D.EditorInput.PromptResult
     public OpenCAD2D.EditorInput.PromptStatus Status { get; }
     public string StringResult { get; }
+    public string ToString(System.IFormatProvider provider)
+    public virtual string ToString()
+public sealed class OpenCAD2D.EditorInput.PromptSaveFileOptions : OpenCAD2D.EditorInput.PromptFileOptions
+    public bool DeriveInitialFilenameFromDrawingName { get; set; }
+    public bool DisplaySaveOptionsMenuItem { get; set; }
+    public bool ForceOverwriteWarningForScriptsAndLisp { get; set; }
+    public PromptSaveFileOptions(string message)
 public sealed class OpenCAD2D.EditorInput.PromptSelectionOptions
     public void AddKeywordsToMinimalList(OpenCAD2D.EditorInput.AddedKeywords kwds)
     public bool AllowDuplicates { get; set; }
@@ -325,8 +498,18 @@ public enum OpenCAD2D.EditorInput.PromptStatus : int
 public sealed class OpenCAD2D.EditorInput.PromptStringOptions : OpenCAD2D.EditorInput.PromptEditorOptions
     public bool AllowSpaces { get; set; }
     public string DefaultValue { get; set; }
+    protected OpenCAD2D.EditorInput.PromptResult DoIt()
+    protected virtual string GetDefaultValueString()
     public PromptStringOptions(string message)
     public bool UseDefaultValue { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptStringOptionsEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptStringOptions Options { get; }
+public delegate OpenCAD2D.EditorInput.PromptStringOptionsEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptStringOptionsEventArgs e)
+public sealed class OpenCAD2D.EditorInput.PromptStringResultEventArgs : System.EventArgs
+    public OpenCAD2D.EditorInput.PromptResult Result { get; }
+public delegate OpenCAD2D.EditorInput.PromptStringResultEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PromptStringResultEventArgs e)
 public enum OpenCAD2D.EditorInput.SamplerStatus : int
     OK = 0
     NoChange = 1

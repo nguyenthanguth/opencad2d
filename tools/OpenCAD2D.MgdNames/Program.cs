@@ -72,8 +72,9 @@ namespace OpenCAD2D.MgdNames
             string desktop = runtime.Replace("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App");
             IEnumerable<string> paths = Directory
                 .GetFiles(Path.GetDirectoryName(Path.GetFullPath(library)), "*.dll")
-                .Concat(Directory.GetFiles(runtime, "*.dll"))
+                // The desktop's WindowsBase has the types of WPF, which the runtime's of the same name only stands for.
                 .Concat(Directory.Exists(desktop) ? Directory.GetFiles(desktop, "*.dll") : Array.Empty<string>())
+                .Concat(Directory.GetFiles(runtime, "*.dll"))
                 .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.First());
 

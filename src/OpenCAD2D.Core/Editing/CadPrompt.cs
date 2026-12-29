@@ -67,6 +67,9 @@ namespace OpenCAD2D
         /// <summary>Gets what the prompt asks for.</summary>
         public CadPromptKind Kind { get; }
 
+        /// <summary>A prompt like this one, which may be marked and asked apart from it.</summary>
+        internal CadPrompt Copy() => (CadPrompt)MemberwiseClone();
+
         /// <summary>Gets the message before the keywords: "Specify base point".</summary>
         public string Message { get; }
 

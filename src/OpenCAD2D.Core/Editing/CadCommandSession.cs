@@ -5236,7 +5236,7 @@ namespace OpenCAD2D
         /// for plain angles, <c>getorient</c>, and <c>&lt;&lt;</c>/<c>&lt;&lt;&lt;</c> angle overrides, or counter-clockwise
         /// from <c>ANGBASE</c> in <c>[0, 2π)</c> for <c>getangle</c>.
         /// </summary>
-        private double MeasuredAngle(CadPrompt prompt, double direction, string typed = null) =>
+        internal double MeasuredAngle(CadPrompt prompt, double direction, string typed = null) =>
             (prompt != null && (prompt.AsksPlainAngle || prompt.MeasuresFromEast))
             || (typed != null && typed.TrimStart().StartsWith("<<", StringComparison.Ordinal))
                 ? CadUnits.FromDirection(direction, 0.0, false)

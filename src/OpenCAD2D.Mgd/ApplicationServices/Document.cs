@@ -33,6 +33,25 @@ namespace OpenCAD2D.ApplicationServices
         /// <returns>The lock.</returns>
         public DocumentLock LockDocument() => new DocumentLock();
 
+        /// <summary>
+        /// Keeps a text to be typed at the command line once the command running has ended: a space and the end of a line
+        /// are each Enter, "\x03" cancels; a text that does not end with Enter is ended by its end.
+        /// </summary>
+        /// <param name="command">The text.</param>
+        /// <param name="activate">Whether the drawing is brought to the front; a tool's drawing is.</param>
+        /// <param name="wrapUpInactiveDoc">Whether an inactive drawing's command is finished first; not used.</param>
+        /// <param name="echoCommand">Whether what is typed is written on the command line.</param>
+        /// <exception cref="Runtime.Exception">Thrown with eInvalidInput for no text.</exception>
+        public void SendStringToExecute(string command, bool activate, bool wrapUpInactiveDoc, bool echoCommand)
+        {
+            if (string.IsNullOrEmpty(command))
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            OnOwner(() => Session.QueueSentCommand(command));
+        }
+
         // What changes the drawing or the command line is done on the thread of the drawing (CadCodeRun.OnOwner).
         internal T OnOwner<T>(Func<T> work)
         {

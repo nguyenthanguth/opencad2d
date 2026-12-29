@@ -805,6 +805,23 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Sets the system of the current space with no undo step, as AutoCAD 2021 sets
+        /// <c>Editor.CurrentUserCoordinateSystem</c>: U does not take it back.
+        /// </summary>
+        /// <param name="ucs">The system, parallel to the view.</param>
+        internal void SetUnrecorded(CadUcs ucs)
+        {
+            bool model = _document.WorkingSpace.IsModel;
+            CadUcs now = model ? Model : Paper;
+
+            if (!now.IsSameAs(ucs, Tolerance.Default) || !string.Equals(now.Name, ucs.Name, StringComparison.Ordinal))
+            {
+                Remember(model, now);
+                Put(model, ucs);
+            }
+        }
+
+        /// <summary>
         /// Makes a change of the systems one undo step, or part of the step of the group open (a command's, a routine's): the
         /// systems as they are before and after are kept, and U and REDO put them back by those, the drawing left alone. The
         /// step is recorded where the change leaves the systems as they were too, as UCS World in the World UCS adds a World
