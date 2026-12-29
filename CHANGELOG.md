@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
+jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
+corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the
+wall" asked by `GetPoint` or `getpoint` is a point, with a line to the cursor and no rectangle), and a command that a tool
+runs and pauses (`Editor.Command` with `PauseToken`) shows the fields it shows when typed.
+
+**FIXED.** A jig's preview of a new entity in a drawing of named plot styles no longer leaves the current plot style
+(CPLOTSTYLE) on the entity.
+
 **NEW.** VPORTS in a layout shows the Viewports dialog, as AutoCAD 2021's: one page with Current name, the eleven standard
 viewports, Viewport Spacing and Change view to, then `Specify first corner or [Fit] <Fit>:`. It asked the prompts of MVIEW,
 which -VPORTS still does, and VPORTS with no window or run by a script, AutoLISP or a program. A named view picked keeps its

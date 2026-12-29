@@ -1,5 +1,6 @@
 using System;
 using OpenCAD2D.ApplicationServices;
+using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.EditorInput;
 using OpenCAD2D.Geometry;
 using OpenCAD2D.Runtime;
@@ -170,6 +171,59 @@ namespace SampleTool
         {
             var r = Ed.GetKeywords("\nPick", "Alpha", "BEta");
             Say(r, r.StringResult);
+        }
+
+        /// <summary>A point, a corner and a jig, each from (0, 0): what dynamic input shows at them is tested.</summary>
+        [CommandMethod("BASED")]
+        public static void Based()
+        {
+            var origin = new Point3d(0, 0, 0);
+            var next = new PromptPointOptions("\nNext: ") { UseBasePoint = true, BasePoint = origin };
+            Say(Ed.GetPoint(next), null);
+            Say(Ed.GetCorner("\nOther: ", origin), null);
+            Ed.Drag(new Band(new Line(origin, new Point3d(1, 1, 0))));
+        }
+
+        /// <summary>Points, corners and a distance from (0, 0), then commands run with PAUSE: what dynamic input shows.</summary>
+        [CommandMethod("BASEDMORE")]
+        public static void BasedMore()
+        {
+            var origin = new Point3d(0, 0, 0);
+            var wall = new PromptPointOptions("\nCorner of the wall: ") { UseBasePoint = true, BasePoint = origin };
+            Say(Ed.GetPoint(wall), null);
+            Say(Ed.GetCorner("\nOther: ", origin), null);
+            Say(
+                Ed.GetDistance(new PromptDistanceOptions("\nHow far: ") { UseBasePoint = true, BasePoint = origin }),
+                null
+            );
+            Ed.Command("_.RECTANG", "1000,1000", Editor.PauseToken);
+            Ed.Command("_.LINE", "0,0", Editor.PauseToken, "");
+            Ed.Command("_.DIMLINEAR", "0,0", "100,0", Editor.PauseToken);
+            Ed.Command("_.CIRCLE", "0,0", Editor.PauseToken);
+        }
+
+        // A line from (0, 0) to the cursor.
+        private sealed class Band : EntityJig
+        {
+            private Point3d _end = new Point3d(1, 1, 0);
+
+            public Band(Line line)
+                : base(line) { }
+
+            protected override SamplerStatus Sampler(JigPrompts prompts)
+            {
+                PromptPointResult r = prompts.AcquirePoint(
+                    new JigPromptPointOptions("\nEnd: ") { UseBasePoint = true, BasePoint = new Point3d(0, 0, 0) }
+                );
+                _end = r.Value;
+                return r.Status == PromptStatus.OK ? SamplerStatus.OK : SamplerStatus.Cancel;
+            }
+
+            protected override bool Update()
+            {
+                ((Line)Entity).EndPoint = _end;
+                return true;
+            }
         }
 
         // A tool whose class cannot be made.

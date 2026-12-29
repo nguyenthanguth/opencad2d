@@ -128,7 +128,10 @@ namespace OpenCAD2D
                 "REMOTEPICK",
                 c => Ending(run, Asking(c, run, kind, prompt, basePoint)),
                 usesSelection: kind != "point"
-            );
+            )
+            {
+                AsksForCode = true,
+            };
 
         // The body of a pick, with the mark that it ended set whichever way the command line leaves it.
         private static IEnumerable<CadPrompt> Ending(PickRun run, IEnumerable<CadPrompt> body)

@@ -16,6 +16,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\AutoCadFontsHidden.cs" Link="AutoCadFontsHidden.cs" />
         <Compile Include="..\Shared\FakeShareServer.cs" Link="FakeShareServer.cs" />
         <Compile Include="..\Shared\FakeUpdateServer.cs" Link="FakeUpdateServer.cs" />
         <Compile Include="..\Shared\SpeedGuard.cs" Link="SpeedGuard.cs" />

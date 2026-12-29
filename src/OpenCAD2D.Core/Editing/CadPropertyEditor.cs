@@ -1505,6 +1505,42 @@ namespace OpenCAD2D
             }
         }
 
+        // The groups of an entity's look that the current values of a drawing write: linetype, colour (index, true colour,
+        // name in its book), linetype scale, lineweight, transparency and plot style.
+        private static readonly int[] LookGroups = { 6, 62, 420, 430, 48, 370, 440, 380, 390 };
+
+        /// <summary>
+        /// What puts an entity's groups of linetype, colour, linetype scale, lineweight, transparency and plot style back as
+        /// they are now, for one that is only shown in others: a group it has not is taken off again, not left at its default.
+        /// </summary>
+        internal static Action KeepLookGroups(DxfEntity entity)
+        {
+            DxfFile file = entity.Item.File;
+            string[] values = new string[LookGroups.Length];
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = file.CommonValueOf(entity.Item, LookGroups[i]);
+            }
+
+            return () =>
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (
+                        !string.Equals(
+                            values[i],
+                            file.CommonValueOf(entity.Item, LookGroups[i]),
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        file.SetCommon(entity.Item, LookGroups[i], values[i]);
+                    }
+                }
+            };
+        }
+
         /// <summary>LUNITS and AUNITS of the drawing whose row is being read on this thread; 0 outside <see cref="Writer"/>.</summary>
         [ThreadStatic]
         private static int _lunits;

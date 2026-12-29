@@ -192,10 +192,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             Pdf.AssertCrossReferencesPointAtTheirObjects(boldPdf);
         }
 
-        [Theory]
-        [InlineData("Gulim", "gulim.ttc", 49)]
-        [InlineData("MS Gothic", "msgothic.ttc", 49)]
-        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText(
+        // One fact for each: a Windows without the Korean or the Japanese fonts skips its own and says why.
+        [InstalledFontFact("Gulim")]
+        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText_Gulim() =>
+            DrawsBoldNotRegularAndKeepsSearchableText("Gulim", "gulim.ttc", 49);
+
+        [InstalledFontFact("MS Gothic")]
+        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText_MsGothic() =>
+            DrawsBoldNotRegularAndKeepsSearchableText("MS Gothic", "msgothic.ttc", 49);
+
+        private static void DrawsBoldNotRegularAndKeepsSearchableText(
             string family,
             string fileName,
             int pitchAndFamily
