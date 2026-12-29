@@ -910,6 +910,63 @@ namespace OpenCAD2D.DatabaseServices
             (entity as Region)?.MadeFor(Drawing);
         }
 
+        // The style new multilines take: CMLSTYLE, STANDARD made where the drawing has none yet.
+        internal ObjectId CurrentMlineStyle()
+        {
+            // A drawing of R12 has no dictionary to hold one.
+            if (Drawing.CmlstyleID == null && Drawing.NamedObjectsDictionary != null)
+            {
+                Write(new CadEditRecord(CadEditRecordKind.TableChanged, null), () =>
+                    CadCommands.EnsureStandardMlineStyle(Drawing)
+                );
+            }
+
+            return Drawing.CmlstyleID is { } style ? IdOf(style) : ObjectId.Null;
+        }
+
+        // An edit of associative arrays by the app's own code: part of the open transaction where there is one, else a step
+        // of its own. An entity it changes is named to the edit's gate.
+        internal void ArrayEdit(DxfEntity changed, Action<CadDocument, CadEditScope> edit)
+        {
+            RefuseIfOver();
+            OnOwner(() =>
+            {
+                CadDocument document = _document ?? CadDocument.From(Drawing);
+
+                // A transaction that has written nothing yet takes this edit in, so that its abort takes it back.
+                Edit?.Start();
+                System.Exception thrown = null;
+                CadEditResult result = document.ApplyEdit(
+                    "ARRAY",
+                    changed == null
+                        ? null
+                        : new[] { new CadEditRecord(CadEditRecordKind.Reshaped, changed.Handle, "ARRAY") },
+                    scope =>
+                    {
+                        try
+                        {
+                            edit(document, scope);
+                        }
+                        catch (System.Exception failed)
+                        {
+                            thrown = failed;
+                            throw;
+                        }
+                    }
+                );
+
+                if (thrown != null)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(thrown);
+                }
+
+                if (!result.Succeeded)
+                {
+                    throw new Exception(ErrorStatus.InvalidInput, result.Message);
+                }
+            });
+        }
+
         internal void Append(DxfBlockTableRecord block, Entity entity)
         {
             Admit(entity);

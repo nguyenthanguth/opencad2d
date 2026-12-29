@@ -5114,38 +5114,6 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
-    /// <summary>AutoCAD's <c>AssocArrayPathParameters</c>: only the enums nested in it are made yet.</summary>
-    public partial class AssocArrayPathParameters
-    {
-        private AssocArrayPathParameters() { }
-
-        /// <summary>How the items of a path array are spread along the path.</summary>
-        public enum MethodType
-        {
-            /// <summary>Divide.</summary>
-            Divide = 0,
-
-            /// <summary>Measure.</summary>
-            Measure = 1,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>AssocArrayPolarParameters</c>: only the enums nested in it are made yet.</summary>
-    public partial class AssocArrayPolarParameters
-    {
-        private AssocArrayPolarParameters() { }
-
-        /// <summary>The way round a polar array runs.</summary>
-        public enum ArcDirection
-        {
-            /// <summary>Clockwise.</summary>
-            Clockwise = 0,
-
-            /// <summary>Counter clockwise.</summary>
-            CounterClockwise = 1,
-        }
-    }
-
     /// <summary>AutoCAD's <c>BlockPropertiesTable</c>: only the enums nested in it are made yet.</summary>
     public partial class BlockPropertiesTable
     {
@@ -5651,6 +5619,32 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Decimal stack.</summary>
             DecimalStack = 3,
+        }
+    }
+
+    public partial class AssocArrayPathParameters
+    {
+        /// <summary>How the items of a path array are spread along the path.</summary>
+        public enum MethodType
+        {
+            /// <summary>Divide.</summary>
+            Divide = 0,
+
+            /// <summary>Measure.</summary>
+            Measure = 1,
+        }
+    }
+
+    public partial class AssocArrayPolarParameters
+    {
+        /// <summary>The way round a polar array runs.</summary>
+        public enum ArcDirection
+        {
+            /// <summary>Clockwise.</summary>
+            Clockwise = 0,
+
+            /// <summary>Counter clockwise.</summary>
+            CounterClockwise = 1,
         }
     }
 

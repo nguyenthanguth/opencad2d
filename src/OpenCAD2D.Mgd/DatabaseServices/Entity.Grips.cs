@@ -30,7 +30,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(gripPoints);
 
-            foreach (Point3d point in Grips(Shape))
+            foreach (Point3d point in this is Mline mline ? mline.Points() : Grips(Shape))
             {
                 gripPoints.Add(point);
             }
@@ -43,7 +43,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(stretchPoints);
 
-            foreach (Point3d point in Stretches(Shape))
+            foreach (Point3d point in this is Mline mline ? mline.Points() : Stretches(Shape))
             {
                 stretchPoints.Add(point);
             }
@@ -71,7 +71,8 @@ namespace OpenCAD2D.DatabaseServices
                 moved.Add(index);
             }
 
-            int count = (stretch ? Stretches(Shape) : Grips(Shape)).Count;
+            var vertices = this as Mline;
+            int count = vertices?.NumberOfVertices ?? (stretch ? Stretches(Shape) : Grips(Shape)).Count;
 
             foreach (int index in moved)
             {
@@ -81,7 +82,11 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
-            if (moved.Count > 0)
+            if (moved.Count > 0 && vertices != null)
+            {
+                vertices.DragVertices(moved, offset);
+            }
+            else if (moved.Count > 0)
             {
                 Change<DxfEntity>(entity => Refusals.Run(() => Move(entity, given, moved, offset, stretch)));
             }

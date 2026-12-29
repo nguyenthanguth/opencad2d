@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
+rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
+makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
+arrays are degrees, as there. Constraints (`Assoc2dConstraintGroup` and what goes with it) are not made yet.
+
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
 before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show

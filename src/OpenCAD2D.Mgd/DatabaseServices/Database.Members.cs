@@ -73,8 +73,19 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the id of the dictionary of table styles.</summary>
         public ObjectId TableStyleDictionaryId => Id(IsEmpty ? null : Drawing.TableStyleDictionary);
 
-        /// <summary>Gets the id of the dictionary of multiline styles.</summary>
-        public ObjectId MLStyleDictionaryId => Id(IsEmpty ? null : Drawing.MLStyleDictionary);
+        /// <summary>Gets the id of the dictionary of multiline styles, made with STANDARD where the drawing has none.</summary>
+        public ObjectId MLStyleDictionaryId
+        {
+            get
+            {
+                if (!IsEmpty && Drawing.MLStyleDictionary == null)
+                {
+                    CurrentMlineStyle();
+                }
+
+                return Id(IsEmpty ? null : Drawing.MLStyleDictionary);
+            }
+        }
 
         /// <summary>Gets the id of the dictionary of materials.</summary>
         public ObjectId MaterialDictionaryId => Id(IsEmpty ? null : Drawing.MaterialDictionary);
@@ -252,10 +263,10 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
-        /// <summary>Gets or sets the style new multilines take.</summary>
+        /// <summary>Gets or sets the style new multilines take; a drawing with none is given STANDARD when asked.</summary>
         public ObjectId CmlstyleID
         {
-            get => Id(IsEmpty ? null : Drawing.CmlstyleID);
+            get => IsEmpty ? ObjectId.Null : CurrentMlineStyle();
             set
             {
                 DxfDBObject found = OrNone<DxfDBObject>(value);

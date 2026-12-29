@@ -172,7 +172,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(MlineStyle)
             );
             Add(
                 "AcDbPlotSettings",
@@ -496,7 +496,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Mline)
             );
             Add(
                 "AcDbOle2Frame",

@@ -50,6 +50,11 @@ namespace OpenCAD2D.DatabaseServices
                 return new Region(database, handle);
             }
 
+            if (found is DxfUnknownEntity { DxfName: "MLINE" })
+            {
+                return new Mline(database, handle);
+            }
+
             for (Type type = found.GetType(); type != typeof(object); type = type.BaseType)
             {
                 if (ByType.TryGetValue(type, out ObjectClass line) && line.Make != null)

@@ -2,8 +2,6 @@
 # holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
 holder	AngularConstraint	class
 holder	Assoc2dConstraintGroup	class
-holder	AssocArrayPathParameters	class
-holder	AssocArrayPolarParameters	class
 holder	BlockPropertiesTable	class
 holder	CompoundObjectId	class
 holder	DistanceConstraint	class
