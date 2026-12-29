@@ -1,6 +1,7 @@
 using System;
 using System.Windows.Controls;
 using System.Windows.Input;
+using OpenCAD2D.Hosting;
 
 namespace OpenCAD2D.UI
 {
@@ -80,7 +81,7 @@ namespace OpenCAD2D.UI
 
             if (handler != null && handler.CanExecute(this))
             {
-                handler.Execute(this);
+                ToolOwner.Run(handler.GetType().Assembly, () => handler.Execute(this));
             }
         }
     }

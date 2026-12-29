@@ -795,7 +795,11 @@ private void MakeTab()
 `SendCommand` is the tool's `ICommand`: its `Execute` is given the button, reads `CommandParameter` and calls
 `SendStringToExecute`, as in AutoCAD. Start the text with `\x03\x03` to cancel a command that runs first.
 
-- `Ribbon.Tabs` holds the tools' tabs only. The app's own tabs are not in it, so a panel cannot be added to Home.
+- `Ribbon.Tabs` lists the app's own tabs first, as `ID_TabHome`, `ID_TabInsert`, `ID_TabAnnotate`, `ID_TabParametric`,
+  `ID_TabView`, `ID_TabManage`, `ID_TabOutput`, `ID_TabExpressTools`, `ID_TabSettings` and `ID_TabLayout`. A tool may add a
+  panel to one: `ComponentManager.Ribbon.FindTab("ID_TabHome").Panels.Add(panel)` puts it after View, and in a narrow
+  window it gives way before the app's panels do. What the app made is read only, and an attempt to change it throws.
+  AutoCAD's Add-ins tab is not there (`FindTab("ID_ADDINSTAB")` is null): make a tab of your own.
 - A button shows no words until `ShowText` is true, as in AutoCAD. Items of a panel stand side by side; put them in a
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes

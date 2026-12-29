@@ -18,11 +18,20 @@ namespace OpenCAD2D.Wpf
         private readonly List<CadToolRibbonTab> _toolTabs = new List<CadToolRibbonTab>();
         private Dictionary<object, ToolRibbonItemViewModel> _toolItems = NewToolMap<ToolRibbonItemViewModel>();
         private Dictionary<object, ToolRibbonPanelViewModel> _toolPanels = NewToolMap<ToolRibbonPanelViewModel>();
+        private IReadOnlyDictionary<string, IReadOnlyList<object>> _toolAppPanels = NoToolPanels();
         private ICadToolRibbon _toolRibbon;
         private Dispatcher _toolDispatcher;
         private object _toolWanted;
         private bool _toolWants;
         private int _toolPosted;
+
+        /// <summary>
+        /// Gets the panels tools added to the app's own ribbon tabs, by the tab's id as <c>ID_TabHome</c>; each tab's strip
+        /// draws its list after its own panels.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<object>> ToolPanels => _toolAppPanels;
+
+        bool ICadRibbonWindow.IsRibbonTabShown(string id) => id != CadAppTab.Layout || LayoutTab.IsTabVisible;
 
         void ICadRibbonWindow.RibbonChanged()
         {
@@ -53,6 +62,7 @@ namespace OpenCAD2D.Wpf
             _toolDispatcher = Dispatcher.CurrentDispatcher;
             ribbon.Attach(this);
             FlushToolRibbon();
+            ToolTabShown();
         }
 
         /// <summary>Reads the tools' ribbon now, where a change of it waits to be read.</summary>
@@ -88,8 +98,16 @@ namespace OpenCAD2D.Wpf
                 kept[tab.View.Source] = tab;
             }
 
+            var app = new Dictionary<string, IReadOnlyList<object>>(StringComparer.Ordinal);
+
             foreach (OpenCAD2D.Plugins.CadToolTab read in reading)
             {
+                if (read.AppId != null)
+                {
+                    app[read.AppId] = read.Panels.Select(p => (object)Panel(p, panels, items)).ToList();
+                    continue;
+                }
+
                 if (!kept.TryGetValue(read.Source, out CadToolRibbonTab tab))
                 {
                     tab = new CadToolRibbonTab(new ToolRibbonTabViewModel(read.Source));
@@ -103,6 +121,7 @@ namespace OpenCAD2D.Wpf
 
             _toolItems = items;
             _toolPanels = panels;
+            TakeAppPanels(app);
 
             if (!tabs.SequenceEqual(_toolTabs))
             {
@@ -127,7 +146,11 @@ namespace OpenCAD2D.Wpf
                 _toolWants = false;
                 CadToolRibbonTab wanted = _toolTabs.FirstOrDefault(t => ReferenceEquals(t.View.Source, _toolWanted));
 
-                if (wanted != null)
+                if (_toolWanted is string id)
+                {
+                    SelectedTab = AppTab(id);
+                }
+                else if (wanted != null)
                 {
                     SelectedTab = wanted;
                 }
@@ -137,6 +160,67 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _toolWanted = null;
+
+                // A tab the window could not take is told back.
+                ToolTabShown();
+            }
+        }
+
+        // Only the lists that differ are told of, so that a change of a tool's item redraws no strip.
+        private void TakeAppPanels(Dictionary<string, IReadOnlyList<object>> read)
+        {
+            var next = new Dictionary<string, IReadOnlyList<object>>(StringComparer.Ordinal);
+            bool changed = false;
+
+            foreach (CadAppTab tab in CadAppTab.All)
+            {
+                IReadOnlyList<object> old = _toolAppPanels[tab.Id];
+                bool same = !read.TryGetValue(tab.Id, out IReadOnlyList<object> made)
+                    ? old.Count == 0
+                    : old.SequenceEqual(made);
+                next[tab.Id] = same ? old : made ?? Array.Empty<object>();
+                changed |= !same;
+            }
+
+            if (changed)
+            {
+                _toolAppPanels = next;
+                Raise(nameof(ToolPanels));
+            }
+        }
+
+        private static IReadOnlyDictionary<string, IReadOnlyList<object>> NoToolPanels() =>
+            CadAppTab.All.ToDictionary(
+                t => t.Id,
+                t => (IReadOnlyList<object>)Array.Empty<object>(),
+                StringComparer.Ordinal
+            );
+
+        // The window's own tab of an id; null for Home.
+        private CadWorkspaceExtension AppTab(string id)
+        {
+            switch (id)
+            {
+                case CadAppTab.Insert:
+                    return InsertTab;
+                case CadAppTab.Annotate:
+                    return AnnotateTab;
+                case CadAppTab.Parametric:
+                    return ParametricTab;
+                case CadAppTab.View:
+                    return ViewTab;
+                case CadAppTab.Manage:
+                    return ManageTab;
+                case CadAppTab.Output:
+                    return OutputTab;
+                case CadAppTab.ExpressTools:
+                    return ExpressToolsTab;
+                case CadAppTab.Settings:
+                    return SettingsTab;
+                case CadAppTab.Layout:
+                    return LayoutTab;
+                default:
+                    return null;
             }
         }
 
@@ -157,7 +241,15 @@ namespace OpenCAD2D.Wpf
             FlushToolRibbon();
         }
 
-        private void ToolTabShown() => _toolRibbon?.TabShown((_selectedTab as CadToolRibbonTab)?.View.Source);
+        private void ToolTabShown()
+        {
+            object shown =
+                _selectedTab == null ? CadAppTab.Home
+                : _selectedTab is CadToolRibbonTab tool ? tool.View.Source
+                : _selectedTab is CadBuiltInTab app ? CadAppTab.All.FirstOrDefault(t => t.Title == app.TabHeader)?.Id
+                : (object)null;
+            _toolRibbon?.TabShown(shown);
+        }
 
         private ToolRibbonPanelViewModel Panel(
             CadToolPanel read,

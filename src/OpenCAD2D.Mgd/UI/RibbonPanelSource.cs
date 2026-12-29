@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Linq;
+using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Hosting;
 
 namespace OpenCAD2D.UI
@@ -36,12 +37,23 @@ namespace OpenCAD2D.UI
         private string _uid;
         private object _tag;
         private RibbonCommandItem _launcher;
+        private EventList _propertyChanged;
 
         /// <summary>Makes a source with no item.</summary>
         public RibbonPanelSource() { }
 
+        internal RibbonPanelSource(string title)
+        {
+            _title = title;
+            Items.App = title;
+        }
+
         /// <summary>Raised after a property changed.</summary>
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler PropertyChanged
+        {
+            add => (_propertyChanged ?? (_propertyChanged = new EventList())).Add(value);
+            remove => _propertyChanged?.Remove(value);
+        }
 
         /// <summary>Gets or sets the panel's name, drawn under its items.</summary>
         public string Title
@@ -120,7 +132,9 @@ namespace OpenCAD2D.UI
         /// <param name="propertyName">The property's name.</param>
         protected void NotifyPropertyChanged(string propertyName)
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            _propertyChanged?.Invoke(h =>
+                ((PropertyChangedEventHandler)h)(this, new PropertyChangedEventArgs(propertyName))
+            );
             ToolRibbon.Changed();
         }
 
@@ -128,6 +142,11 @@ namespace OpenCAD2D.UI
         {
             if (!Equals(field, value))
             {
+                if (Items.App != null)
+                {
+                    throw AppParts.Refusal("The " + Items.App + " panel");
+                }
+
                 field = value;
                 NotifyPropertyChanged(name);
             }

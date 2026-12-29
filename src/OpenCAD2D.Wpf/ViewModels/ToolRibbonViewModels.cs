@@ -50,6 +50,31 @@ namespace OpenCAD2D.Wpf
         private ToolRibbonTipViewModel _toolTip;
         private BitmapScalingMode _scaling;
 
+        // What the templates bind to, the words of a box apart.
+        private static readonly string[] Drawn =
+        {
+            nameof(Kind),
+            nameof(IsLarge),
+            nameof(IsVertical),
+            nameof(Text),
+            nameof(ShowText),
+            nameof(Image),
+            nameof(HasImage),
+            nameof(ImageSlot),
+            nameof(ImageScaling),
+            nameof(IsEnabled),
+            nameof(IsChecked),
+            nameof(Width),
+            nameof(MinWidth),
+            nameof(Rows),
+            nameof(Prompt),
+            nameof(AcceptsOnLostFocus),
+            nameof(SelectsOnFocus),
+            nameof(ShowToolTipOnDisabled),
+            nameof(ToolTipInfo),
+            nameof(HasToolTip),
+        };
+
         public ToolRibbonItemViewModel(MainViewModel model)
         {
             _model = model;
@@ -151,7 +176,17 @@ namespace OpenCAD2D.Wpf
                 || rowsChanged
             )
             {
-                Raise(string.Empty);
+                foreach (string name in Drawn)
+                {
+                    Raise(name);
+                }
+
+                // The words of a box only where the tool's changed, so that what is being typed stays.
+                if (old.Value != read.Value || old.Kind != read.Kind)
+                {
+                    Raise(nameof(Typed));
+                    Raise(nameof(IsEmpty));
+                }
             }
             else
             {

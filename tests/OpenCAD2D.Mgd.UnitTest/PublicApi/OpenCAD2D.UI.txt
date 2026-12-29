@@ -200,7 +200,9 @@ public class OpenCAD2D.UI.RibbonPanelBreak : OpenCAD2D.UI.RibbonItem, System.Com
     public RibbonPanelBreak()
 public class OpenCAD2D.UI.RibbonPanelCollection : System.Collections.ObjectModel.ObservableCollection<OpenCAD2D.UI.RibbonPanel>, System.Collections.Generic.ICollection<OpenCAD2D.UI.RibbonPanel>, System.Collections.Generic.IEnumerable<OpenCAD2D.UI.RibbonPanel>, System.Collections.Generic.IList<OpenCAD2D.UI.RibbonPanel>, System.Collections.Generic.IReadOnlyCollection<OpenCAD2D.UI.RibbonPanel>, System.Collections.Generic.IReadOnlyList<OpenCAD2D.UI.RibbonPanel>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged, System.ComponentModel.INotifyPropertyChanged
     protected virtual void ClearItems()
+    public virtual event System.Collections.Specialized.NotifyCollectionChangedEventHandler CollectionChanged
     protected virtual void InsertItem(int index, OpenCAD2D.UI.RibbonPanel item)
+    protected virtual void MoveItem(int oldIndex, int newIndex)
     protected virtual void OnCollectionChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     protected virtual void RemoveItem(int index)
     public RibbonPanelCollection()
@@ -297,7 +299,9 @@ public class OpenCAD2D.UI.RibbonTab : System.ComponentModel.INotifyPropertyChang
     public static readonly string TitlePropertyName
 public class OpenCAD2D.UI.RibbonTabCollection : System.Collections.ObjectModel.ObservableCollection<OpenCAD2D.UI.RibbonTab>, System.Collections.Generic.ICollection<OpenCAD2D.UI.RibbonTab>, System.Collections.Generic.IEnumerable<OpenCAD2D.UI.RibbonTab>, System.Collections.Generic.IList<OpenCAD2D.UI.RibbonTab>, System.Collections.Generic.IReadOnlyCollection<OpenCAD2D.UI.RibbonTab>, System.Collections.Generic.IReadOnlyList<OpenCAD2D.UI.RibbonTab>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged, System.ComponentModel.INotifyPropertyChanged
     protected virtual void ClearItems()
+    public virtual event System.Collections.Specialized.NotifyCollectionChangedEventHandler CollectionChanged
     protected virtual void InsertItem(int index, OpenCAD2D.UI.RibbonTab item)
+    protected virtual void MoveItem(int oldIndex, int newIndex)
     protected virtual void OnCollectionChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     protected virtual void RemoveItem(int index)
     public RibbonTabCollection()

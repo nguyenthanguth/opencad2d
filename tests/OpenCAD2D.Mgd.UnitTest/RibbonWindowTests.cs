@@ -16,6 +16,8 @@ using OpenCAD2D.Wpf;
 using Xunit;
 using Path = System.IO.Path;
 using RibbonPanel = OpenCAD2D.UI.RibbonPanel;
+using RibbonPanelSize = OpenCAD2D.Wpf.RibbonPanelSize;
+using RibbonStrip = OpenCAD2D.Wpf.RibbonStrip;
 
 namespace OpenCAD2D.Mgd.UnitTest
 {
@@ -197,7 +199,7 @@ namespace __NAME__
                     model.SelectedTab = TabOf(model, "RibbonA");
                     Assert.Equal("RibbonA", ComponentManager.Ribbon.ActiveTab.Title);
                     model.SelectedTab = null;
-                    Assert.Null(ComponentManager.Ribbon.ActiveTab);
+                    Assert.Equal("ID_TabHome", ComponentManager.Ribbon.ActiveTab.Id);
 
                     RibbonTab tab = ComponentManager.Ribbon.FindTab("SHARED");
                     tab.IsActive = true;
@@ -263,7 +265,8 @@ namespace __NAME__
                     model.FlushToolRibbon();
                     Assert.Empty(model.PluginTabs);
                     Assert.True(model.IsHomeTabSelected);
-                    Assert.Empty(ComponentManager.Ribbon.Tabs);
+                    Assert.DoesNotContain(ComponentManager.Ribbon.Tabs, t => t.Panels.Any(p => !p.IsApp));
+                    Assert.Equal(10, ComponentManager.Ribbon.Tabs.Count);
                 }
             );
         }
@@ -301,6 +304,352 @@ namespace __NAME__
                 .SelectMany(_ => new[] { color.B, color.G, color.R, color.A })
                 .ToArray();
             return BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+        }
+
+        private static List<OpenCAD2D.Wpf.RibbonPanel> Panels(CadWorkspace workspace, string holding) =>
+            Below<RibbonStrip>(workspace)
+                .Select(s => s.Children.OfType<OpenCAD2D.Wpf.RibbonPanel>().ToList())
+                .Single(p => p.Count > 0 && p[0].Title == holding);
+
+        private static CadWorkspaceExtension[] AppTabs(MainViewModel model) =>
+            new[]
+            {
+                null,
+                model.InsertTab,
+                model.AnnotateTab,
+                model.ParametricTab,
+                model.ViewTab,
+                model.ManageTab,
+                model.OutputTab,
+                model.ExpressToolsTab,
+                model.SettingsTab,
+            };
+
+        [Fact]
+        public void The_apps_tabs_told_to_a_tool_have_the_panels_the_window_draws()
+        {
+            MainViewModel model = null;
+            CadWorkspace workspace = null;
+            var steps = new List<Action>
+            {
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing());
+                    model.Session.Feed("LAYOUT");
+                    model.Session.Feed("S");
+                    model.Session.Feed("Layout1");
+                    workspace = new CadWorkspace { DataContext = model };
+                    model.UsePlugins(_built.Manager(), false);
+                },
+            };
+
+            for (int i = 0; i < 10; i++)
+            {
+                int tab = i;
+                steps.Add(() => model.SelectedTab = tab < 9 ? AppTabs(model)[tab] : model.LayoutTab);
+                steps.Add(() =>
+                {
+                    Layout(workspace, 1920);
+                    RibbonTab told = ComponentManager.Ribbon.Tabs[tab];
+                    Assert.Same(told, ComponentManager.Ribbon.ActiveTab);
+                    Assert.True(told.IsActive);
+                    string[] names = told.Panels.Select(p => p.Source.Title).ToArray();
+                    Assert.Equal(names, Panels(workspace, names[0]).Select(p => p.Title));
+                });
+            }
+
+            steps.Add(() => workspace.DrawingCanvas.Dispose());
+            WindowTests.InWindow(steps.ToArray());
+        }
+
+        [Fact]
+        public void A_panel_added_to_an_app_tab_is_drawn_last_folds_first_and_the_tab_is_taken_and_told()
+        {
+            MainViewModel model = null;
+            CadWorkspace workspace = null;
+            RibbonPanel home = null;
+            RibbonPanel insert = null;
+            RibbonTab tab = null;
+            int full = 0;
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing());
+                    workspace = new CadWorkspace { DataContext = model };
+                    model.UsePlugins(_built.Manager(), false);
+
+                    RibbonPanel Made(string title)
+                    {
+                        var source = new RibbonPanelSource { Title = title };
+
+                        for (int i = 0; i < 3; i++)
+                        {
+                            source.Items.Add(
+                                new RibbonButton
+                                {
+                                    Text = title + " button " + i,
+                                    ShowText = true,
+                                    Size = RibbonItemSize.Large,
+                                }
+                            );
+                        }
+
+                        return new RibbonPanel { Source = source };
+                    }
+
+                    home = Made("Mine");
+                    insert = Made("Block");
+                    ComponentManager.Ribbon.FindTab("ID_TabHome").Panels.Add(home);
+                    ComponentManager.Ribbon.FindTab("ID_TabInsert").Panels.Add(insert);
+                    model.FlushToolRibbon();
+                },
+                () =>
+                {
+                    Layout(workspace, 3000);
+                    List<OpenCAD2D.Wpf.RibbonPanel> drawn = Panels(workspace, "Draw");
+                    Assert.Equal("Mine", drawn.Last().Title);
+                    Assert.Equal("View", drawn[drawn.Count - 2].Title);
+                    Assert.All(drawn, p => Assert.Equal(RibbonPanelSize.Full, p.Size));
+                    full = (int)drawn.Sum(p => p.DesiredSize.Width);
+                },
+                () =>
+                {
+                    // A little too narrow: the tool's panel gives way, the app's own stay as they were.
+                    Layout(workspace, full - 20);
+                    List<OpenCAD2D.Wpf.RibbonPanel> drawn = Panels(workspace, "Draw");
+                    Assert.NotEqual(RibbonPanelSize.Full, drawn.Last().Size);
+                    Assert.All(drawn.Take(drawn.Count - 1), p => Assert.Equal(RibbonPanelSize.Full, p.Size));
+
+                    tab = ComponentManager.Ribbon.FindTab("ID_TabInsert");
+                    ComponentManager.Ribbon.ActiveTab = tab;
+                    model.FlushToolRibbon();
+                },
+                () =>
+                {
+                    Layout(workspace, 3000);
+                    Assert.Same(model.InsertTab, model.SelectedTab);
+                    Assert.Equal(2, Panels(workspace, "Block").Count(p => p.Title == "Block"));
+                    Assert.Equal("Block", Panels(workspace, "Block").Last().Title);
+
+                    model.SelectedTab = model.AnnotateTab;
+                    Assert.Equal("ID_TabAnnotate", ComponentManager.Ribbon.ActiveTab.Id);
+                    Assert.False(tab.IsActive);
+                    ComponentManager.Ribbon.ActiveTab = null;
+                    model.FlushToolRibbon();
+                    Assert.True(model.IsHomeTabSelected);
+                    Assert.Equal("ID_TabHome", ComponentManager.Ribbon.ActiveTab.Id);
+
+                    // The Layout tab is there on a layout only.
+                    RibbonTab layout = ComponentManager.Ribbon.FindTab("ID_TabLayout");
+                    Assert.False(layout.IsVisible);
+                    ComponentManager.Ribbon.ActiveTab = layout;
+                    Assert.Equal("ID_TabHome", ComponentManager.Ribbon.ActiveTab.Id);
+                    home.Source.Title = "Renamed";
+                    model.FlushToolRibbon();
+                },
+                () =>
+                {
+                    Layout(workspace, 3000);
+                    Assert.Equal("Renamed", Panels(workspace, "Draw").Last().Title);
+                    Assert.Single(ComponentManager.Ribbon.FindTab("ID_TabHome").Panels, p => p == home);
+                    ComponentManager.Ribbon.FindTab("ID_TabHome").Panels.Remove(home);
+                    model.FlushToolRibbon();
+                    Layout(workspace, 3000);
+                    Assert.Equal("View", Panels(workspace, "Draw").Last().Title);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            );
+        }
+
+        // A key event of no window, for a box of the workspace.
+        private sealed class NoSource : PresentationSource
+        {
+            public override Visual RootVisual { get; set; }
+
+            public override bool IsDisposed => false;
+
+            protected override CompositionTarget GetCompositionTargetCore() => null;
+        }
+
+        private static void Enter(TextBox box) =>
+            box.RaiseEvent(
+                new KeyEventArgs(Keyboard.PrimaryDevice, new NoSource(), 0, Key.Enter)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                }
+            );
+
+        [Fact]
+        public void A_box_keeps_what_is_typed_while_the_tool_changes_it_and_Enter_gives_the_keyboard_back()
+        {
+            MainViewModel model = null;
+            CadWorkspace workspace = null;
+            RibbonTextBox box = null;
+            var handler = new List<string>();
+
+            TextBox Drawn() => Below<TextBox>(workspace).Single(t => t.DataContext is ToolRibbonItemViewModel);
+
+            // The keyboard itself needs a window; what asks for its return is seen.
+            object Queued() =>
+                typeof(CadWorkspace)
+                    .GetField(
+                        "_ribbonFocusQueued",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                    )
+                    .GetValue(workspace);
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing());
+                    workspace = new CadWorkspace { DataContext = model };
+                    model.UsePlugins(_built.Manager(), false);
+                    box = new RibbonTextBox { TextValue = "old", Width = 80 };
+                    var source = new RibbonPanelSource { Title = "P" };
+                    source.Items.Add(box);
+                    var tab = new RibbonTab { Title = "Typed" };
+                    tab.Panels.Add(new RibbonPanel { Source = source });
+                    ComponentManager.Ribbon.Tabs.Add(tab);
+                    model.FlushToolRibbon();
+                    model.SelectedTab = TabOf(model, "Typed");
+                },
+                () =>
+                {
+                    Layout(workspace, 1600);
+                    TextBox drawn = Drawn();
+                    drawn.SelectAll();
+                    drawn.SelectedText = "half typ";
+
+                    box.Text = "Name";
+                    box.Width = 90;
+                    box.Prompt = "a name";
+                    model.FlushToolRibbon();
+                    Layout(workspace, 1600);
+                    Assert.Equal("half typ", drawn.Text);
+                    Assert.Equal(90, drawn.Width);
+
+                    Assert.Equal(false, Queued());
+                    Enter(drawn);
+                    Assert.Equal("half typ", box.TextValue);
+                    Assert.Equal(true, Queued());
+
+                    // A new text of the tool's own is shown.
+                    box.TextValue = "new";
+                    model.FlushToolRibbon();
+                    Assert.Equal("new", drawn.Text);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            );
+        }
+
+        // A tool whose every change of the ribbon is the last thing its method does: the runtime then leaves no frame of the
+        // tool on the stack, and what it added must still be known as its own.
+        private const string Last =
+            @"
+using System;
+using System.Windows.Input;
+using OpenCAD2D.Runtime;
+using OpenCAD2D.UI;
+
+[assembly: ExtensionApplication(typeof(Last.App))]
+
+namespace Last
+{
+    public class App : IExtensionApplication
+    {
+        public static RibbonPanelSource Source;
+
+        public void Initialize()
+        {
+            if (ComponentManager.Ribbon == null)
+            {
+                ComponentManager.ItemInitialized += On;
+            }
+            else
+            {
+                Make();
+            }
+        }
+
+        public void Terminate() { }
+
+        private void On(object sender, RibbonItemEventArgs e)
+        {
+            Make();
+        }
+
+        private void Make()
+        {
+            var tab = new RibbonTab { Id = ""LAST"", Title = ""Last"" };
+            Source = new RibbonPanelSource { Title = ""Last panel"" };
+            Source.Items.Add(new RibbonButton { Text = ""more"", ShowText = true, CommandHandler = new More() });
+            tab.Panels.Add(new RibbonPanel { Source = Source });
+            ComponentManager.Ribbon.Tabs.Add(tab);
+        }
+    }
+
+    public class More : ICommand
+    {
+        public event EventHandler CanExecuteChanged { add { } remove { } }
+
+        public bool CanExecute(object parameter) => true;
+
+        public void Execute(object parameter)
+        {
+            var source = new RibbonPanelSource { Title = ""clicked"" };
+            source.Items.Add(new RibbonLabel { Text = ""label"" });
+            ComponentManager.Ribbon.FindTab(""ID_TabHome"").Panels.Add(new RibbonPanel { Source = source });
+        }
+    }
+}
+";
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void What_a_tool_added_last_in_a_method_goes_with_it(bool atStart)
+        {
+            string dll = _built.Dll("Last", Last);
+            MainViewModel model = null;
+            using CadPluginManager manager = _built.Manager();
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing());
+
+                    // Loaded before the window has its ribbon, the tool is told by the event; after, it makes its tab at once.
+                    if (atStart)
+                    {
+                        Assert.True(manager.Load(dll).Succeeded);
+                    }
+
+                    model.UsePlugins(manager, false);
+
+                    if (!atStart)
+                    {
+                        Assert.True(model.LoadPlugin(dll).Succeeded);
+                    }
+
+                    model.FlushToolRibbon();
+                },
+                () =>
+                {
+                    ItemOf(model, "Last", "more").RunCommand.Execute(null);
+                    Assert.Single(ComponentManager.Ribbon.FindTab("ID_TabHome").Panels, p => !p.IsApp);
+                    Assert.True(model.UnloadPlugin("Last").Succeeded);
+                    model.FlushToolRibbon();
+
+                    Assert.Null(ComponentManager.Ribbon.FindTab("LAST"));
+                    Assert.DoesNotContain(ComponentManager.Ribbon.FindTab("ID_TabHome").Panels, p => !p.IsApp);
+                    Assert.Empty(model.PluginTabs);
+                }
+            );
         }
 
         [Fact]

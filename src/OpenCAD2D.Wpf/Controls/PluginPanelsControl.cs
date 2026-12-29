@@ -32,7 +32,7 @@ namespace OpenCAD2D.Wpf
 
             if (element is RibbonPanel made && item is ToolRibbonPanelViewModel tool)
             {
-                Prepare(made, tool);
+                Prepare(made, tool, this);
                 return;
             }
 
@@ -68,8 +68,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // A panel of a tool's tab is bound, as the tool may change it at any time.
-        private void Prepare(RibbonPanel panel, ToolRibbonPanelViewModel view)
+        // A panel of a tool's tab is bound, as the tool may change it at any time; styles come from where it stands.
+        internal static void Prepare(RibbonPanel panel, ToolRibbonPanelViewModel view, FrameworkElement at)
         {
             Bind(panel, RibbonPanel.TitleProperty, view, nameof(ToolRibbonPanelViewModel.Title));
             Bind(panel, IsEnabledProperty, view, nameof(ToolRibbonPanelViewModel.IsEnabled));
@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf
                 panel.SlideOut = Rows(view, nameof(ToolRibbonPanelViewModel.SlideOutRows));
                 var header = new ToggleButton
                 {
-                    Style = TryFindResource("SlideOutTitle") as Style,
+                    Style = at.TryFindResource("SlideOutTitle") as Style,
                     ToolTip = "More of " + view.Title,
                 };
                 Bind(header, ContentControl.ContentProperty, view, nameof(ToolRibbonPanelViewModel.SlideOutHeader));
@@ -92,7 +92,7 @@ namespace OpenCAD2D.Wpf
             if (view.Launcher != null)
             {
                 panel.Launcher = view.Launcher.RunCommand;
-                var tip = new ToolTip { Style = TryFindResource("ToolItemToolTip") as Style };
+                var tip = new ToolTip { Style = at.TryFindResource("ToolItemToolTip") as Style };
                 Bind(tip, ContentControl.ContentProperty, view.Launcher, nameof(ToolRibbonItemViewModel.ToolTipInfo));
                 panel.LauncherToolTip = tip;
             }
@@ -118,16 +118,22 @@ namespace OpenCAD2D.Wpf
                     BindingOperations.ClearAllBindings(panel);
                 }
 
-                panel.IsPinned = false;
-                panel.IsDropDownOpen = false;
-                panel.Body = null;
-                panel.SlideOut = null;
-                panel.Header = null;
-                panel.Launcher = null;
-                panel.LauncherToolTip = null;
+                Empty(panel);
             }
 
             base.ClearContainerForItemOverride(element, item);
+        }
+
+        // Takes away what a panel was given, its drop-down shut.
+        internal static void Empty(RibbonPanel panel)
+        {
+            panel.IsPinned = false;
+            panel.IsDropDownOpen = false;
+            panel.Body = null;
+            panel.SlideOut = null;
+            panel.Header = null;
+            panel.Launcher = null;
+            panel.LauncherToolTip = null;
         }
 
         /// <summary>The columns of a panel side by side, each as the window's template for a <see cref="PluginColumnViewModel"/> draws it.</summary>

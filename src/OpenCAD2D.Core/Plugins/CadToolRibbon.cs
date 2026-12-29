@@ -14,8 +14,12 @@ namespace OpenCAD2D.Plugins
         void RibbonChanged();
 
         /// <summary>A tool asks for one of its tabs to be shown.</summary>
-        /// <param name="source">The tab's <see cref="CadToolTab.Source"/>.</param>
+        /// <param name="source">The tab's <see cref="CadToolTab.Source"/>; for a tab of the window's own, its id.</param>
         void ShowRibbonTab(object source);
+
+        /// <summary>Whether a tab of the window's own is on the row of tabs now.</summary>
+        /// <param name="id">Its <see cref="CadAppTab.Id"/>.</param>
+        bool IsRibbonTabShown(string id);
     }
 
     /// <summary>The ribbon of the tools, one for the process.</summary>
@@ -25,18 +29,128 @@ namespace OpenCAD2D.Plugins
         /// <param name="window">The window, in place of the one before.</param>
         void Attach(ICadRibbonWindow window);
 
-        /// <summary>Reads the tabs that are shown, left to right.</summary>
+        /// <summary>
+        /// Reads the tabs that are shown, left to right, and the window's own tabs that hold a tool's panel, with those
+        /// panels alone.
+        /// </summary>
         IReadOnlyList<CadToolTab> Read();
 
         /// <summary>The window shows another tab.</summary>
-        /// <param name="source">The tools' tab shown; null for a tab of the window's own.</param>
+        /// <param name="source">
+        /// The tools' tab shown; the id of a tab of the window's own; null for one that is none of
+        /// <see cref="CadAppTab.All"/>, as a contextual one.
+        /// </param>
         void TabShown(object source);
+    }
+
+    /// <summary>
+    /// A tab of the window's own as a tool sees it: its id, its name and the names of its panels, as the window draws them
+    /// (CadWorkspace.xaml). The ids are those of the same tabs in AutoCAD 2021's default workspace (the UIDs of
+    /// acad.CUIX); Express Tools, Settings and Layout have ids of ours.
+    /// </summary>
+    internal sealed class CadAppTab
+    {
+        internal const string Home = "ID_TabHome";
+        internal const string Insert = "ID_TabInsert";
+        internal const string Annotate = "ID_TabAnnotate";
+        internal const string Parametric = "ID_TabParametric";
+        internal const string View = "ID_TabView";
+        internal const string Manage = "ID_TabManage";
+        internal const string Output = "ID_TabOutput";
+        internal const string ExpressTools = "ID_TabExpressTools";
+        internal const string Settings = "ID_TabSettings";
+        internal const string Layout = "ID_TabLayout";
+
+        private CadAppTab(string id, string title, params string[] panels)
+        {
+            Id = id;
+            Title = title;
+            Panels = panels;
+        }
+
+        /// <summary>The tabs, left to right. The Plugins tab and the contextual tabs are not told to a tool.</summary>
+        internal static IReadOnlyList<CadAppTab> All { get; } =
+            new[]
+            {
+                new CadAppTab(
+                    Home,
+                    "Home",
+                    "Draw",
+                    "Modify",
+                    "Annotation",
+                    "Layers",
+                    "Block",
+                    "Properties",
+                    "Groups",
+                    "Utilities",
+                    "Clipboard",
+                    "View"
+                ),
+                new CadAppTab(
+                    Insert,
+                    "Insert",
+                    "Block",
+                    "Block Definition",
+                    "Reference",
+                    "Import",
+                    "Data",
+                    "Linking & Extraction"
+                ),
+                new CadAppTab(
+                    Annotate,
+                    "Annotate",
+                    "Text",
+                    "Dimensions",
+                    "Centerlines",
+                    "Leaders",
+                    "Tables",
+                    "Markup",
+                    "Annotation Scaling"
+                ),
+                new CadAppTab(Parametric, "Parametric", "Geometric", "Dimensional", "Manage"),
+                new CadAppTab(
+                    View,
+                    "View",
+                    "Viewport Tools",
+                    "Named Views",
+                    "Model Viewports",
+                    "Palettes",
+                    "Interface",
+                    "Navigate",
+                    "Views",
+                    "Drafting"
+                ),
+                new CadAppTab(Manage, "Manage", "Customization", "Applications", "CAD Standards", "Cleanup"),
+                new CadAppTab(Output, "Output", "Plot", "Export to DWF/PDF"),
+                new CadAppTab(
+                    ExpressTools,
+                    "Express Tools",
+                    "Blocks",
+                    "Text",
+                    "Modify",
+                    "Layout",
+                    "Draw",
+                    "Dimension",
+                    "Tools"
+                ),
+                new CadAppTab(Settings, "Settings", "Options", "Tools"),
+                new CadAppTab(Layout, "Layout", "Layout", "Layout Viewports"),
+            };
+
+        internal string Id { get; }
+
+        internal string Title { get; }
+
+        internal IReadOnlyList<string> Panels { get; }
     }
 
     /// <summary>A tab as the window draws it.</summary>
     internal sealed class CadToolTab
     {
         public object Source { get; set; }
+
+        /// <summary>The id of the window's own tab the panels stand on; null for a tool's tab.</summary>
+        public string AppId { get; set; }
 
         public string Title { get; set; }
 

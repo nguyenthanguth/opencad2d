@@ -7,8 +7,8 @@ using OpenCAD2D.Hosting;
 namespace OpenCAD2D.UI
 {
     /// <summary>
-    /// The ribbon as tools see it, AutoCAD's <c>RibbonControl</c>, from <c>ComponentManager.Ribbon</c>: the tabs tools made.
-    /// The app's own tabs are not in <see cref="Tabs"/>.
+    /// The ribbon as tools see it, AutoCAD's <c>RibbonControl</c>, from <c>ComponentManager.Ribbon</c>: the app's own tabs
+    /// and the tabs tools made.
     /// </summary>
     public class RibbonControl : INotifyPropertyChanged
     {
@@ -24,11 +24,12 @@ namespace OpenCAD2D.UI
             remove => _propertyChanged.Remove(value);
         }
 
-        /// <summary>Gets the tools' tabs, left to right.</summary>
+        /// <summary>Gets the tabs, the app's own first and then those tools added, each list in its order.</summary>
         public RibbonTabCollection Tabs { get; }
 
         /// <summary>
-        /// Gets or sets the tools' tab the ribbon shows; null while it shows one of the app's own. A tab that is not in
+        /// Gets or sets the tab the ribbon shows: one of the app's own or a tool's; setting null shows Home. It is null
+        /// before the window is there, and while the window shows a contextual tab or the Plugins tab. A tab that is not in
         /// <see cref="Tabs"/> or is hidden is not taken.
         /// </summary>
         public RibbonTab ActiveTab
@@ -36,6 +37,8 @@ namespace OpenCAD2D.UI
             get => _active;
             set
             {
+                value = value ?? Home;
+
                 if (value == _active || (value != null && (!Tabs.Contains(value) || !value.IsVisible)))
                 {
                     return;
@@ -67,7 +70,7 @@ namespace OpenCAD2D.UI
             return Searched(searchActiveTabOnly).Select(t => t.FindPanel(id)).FirstOrDefault(p => p != null);
         }
 
-        /// <summary>Finds an item of the tools' tabs.</summary>
+        /// <summary>Finds an item of the tabs.</summary>
         /// <param name="id">The item's identity; case matters.</param>
         /// <param name="searchActiveTabOnly">Whether only the tab shown is looked through.</param>
         /// <returns>The item; null where there is none.</returns>
@@ -75,7 +78,7 @@ namespace OpenCAD2D.UI
         public RibbonItem FindItem(string id, bool searchActiveTabOnly) =>
             FindItem(id, searchActiveTabOnly, out _, out _, false);
 
-        /// <summary>Finds an item of the tools' tabs.</summary>
+        /// <summary>Finds an item of the tabs.</summary>
         /// <param name="id">The item's identity; case matters.</param>
         /// <param name="searchActiveTabOnly">Whether only the tab shown is looked through.</param>
         /// <param name="searchSubItems">Whether items under an item are looked through too.</param>
@@ -84,7 +87,7 @@ namespace OpenCAD2D.UI
         public RibbonItem FindItem(string id, bool searchActiveTabOnly, bool searchSubItems) =>
             FindItem(id, searchActiveTabOnly, out _, out _, searchSubItems);
 
-        /// <summary>Finds an item of the tools' tabs, its panel and its tab.</summary>
+        /// <summary>Finds an item of the tabs, its panel and its tab.</summary>
         /// <param name="id">The item's identity; case matters.</param>
         /// <param name="searchActiveTabOnly">Whether only the tab shown is looked through.</param>
         /// <param name="parentPanel">The panel of the item; null where there is none.</param>
@@ -98,7 +101,7 @@ namespace OpenCAD2D.UI
             out RibbonTab parentTab
         ) => FindItem(id, searchActiveTabOnly, out parentPanel, out parentTab, false);
 
-        /// <summary>Finds an item of the tools' tabs, its panel and its tab.</summary>
+        /// <summary>Finds an item of the tabs, its panel and its tab.</summary>
         /// <param name="id">The item's identity; case matters.</param>
         /// <param name="searchActiveTabOnly">Whether only the tab shown is looked through.</param>
         /// <param name="parentPanel">The panel of the item; null where there is none.</param>
@@ -177,9 +180,11 @@ namespace OpenCAD2D.UI
         {
             if (_active == tab)
             {
-                Activate(null);
+                Activate(Home);
             }
         }
+
+        private RibbonTab Home => Tabs.FirstOrDefault(t => t.AppId == Plugins.CadAppTab.Home);
 
         private System.Collections.Generic.IEnumerable<RibbonTab> Searched(bool activeOnly) =>
             !activeOnly ? Tabs

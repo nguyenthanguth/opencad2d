@@ -2,13 +2,17 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
+using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Hosting;
+using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D.UI
 {
     /// <summary>
-    /// A tab of the ribbon a tool makes, AutoCAD's <c>RibbonTab</c>: panels side by side. Add it to
+    /// A tab of the ribbon, AutoCAD's <c>RibbonTab</c>: panels side by side. Add one to
     /// <c>ComponentManager.Ribbon.Tabs</c>; it is drawn after the Plugins tab and before Settings, and looks as the app's own.
+    /// The app's own tabs are in the list too, as <c>ID_TabHome</c>: a tool may add a panel to one, which is drawn after the
+    /// app's panels and gives way first as the window narrows; what the app made there is read only.
     /// </summary>
     public class RibbonTab : INotifyPropertyChanged
     {
@@ -44,17 +48,50 @@ namespace OpenCAD2D.UI
         private bool _isEnabled = true;
         private bool _isVisible = true;
 
+        // The app's tabs live as long as the app: a tool's handlers are taken off them as it is unloaded.
+        private EventList _propertyChanged;
+        private EventList _activated;
+        private EventList _deactivated;
+
         /// <summary>Makes a tab with no panel.</summary>
         public RibbonTab() => Panels = new RibbonPanelCollection(this);
 
+        // A tab of the app's own, its panels told by their titles.
+        internal RibbonTab(CadAppTab app)
+            : this()
+        {
+            AppId = _id = app.Id;
+            _title = app.Title;
+
+            foreach (string title in app.Panels)
+            {
+                Panels.AddApp(new RibbonPanel(title));
+            }
+        }
+
+        // The id of a tab of the app's own; null for a tool's.
+        internal string AppId { get; }
+
         /// <summary>Raised after a property changed.</summary>
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler PropertyChanged
+        {
+            add => (_propertyChanged ?? (_propertyChanged = new EventList())).Add(value);
+            remove => _propertyChanged?.Remove(value);
+        }
 
         /// <summary>Raised when the tab becomes the one shown.</summary>
-        public event EventHandler Activated;
+        public event EventHandler Activated
+        {
+            add => (_activated ?? (_activated = new EventList())).Add(value);
+            remove => _activated?.Remove(value);
+        }
 
         /// <summary>Raised when another tab is shown in its place.</summary>
-        public event EventHandler Deactivated;
+        public event EventHandler Deactivated
+        {
+            add => (_deactivated ?? (_deactivated = new EventList())).Add(value);
+            remove => _deactivated?.Remove(value);
+        }
 
         /// <summary>Gets or sets the words on the tab.</summary>
         public string Title
@@ -101,9 +138,19 @@ namespace OpenCAD2D.UI
         /// <summary>Gets or sets whether the tab is on the ribbon's row of tabs. One hidden while shown gives Home back.</summary>
         public bool IsVisible
         {
-            get => _isVisible;
+            get => AppId == null ? _isVisible : ToolRibbon.Instance.IsAppTabShown(AppId);
             set
             {
+                if (AppId != null)
+                {
+                    if (value != IsVisible)
+                    {
+                        throw AppParts.Refusal("The " + _title + " tab");
+                    }
+
+                    return;
+                }
+
                 if (Set(ref _isVisible, value, IsVisiblePropertyName) && !value && IsActive)
                 {
                     RibbonControl.ActiveTab = null;
@@ -194,14 +241,16 @@ namespace OpenCAD2D.UI
         /// <param name="propertyName">The property's name.</param>
         protected void NotifyPropertyChanged(string propertyName)
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            _propertyChanged?.Invoke(h =>
+                ((PropertyChangedEventHandler)h)(this, new PropertyChangedEventArgs(propertyName))
+            );
             ToolRibbon.Changed();
         }
 
         internal void Shown(bool shown)
         {
             NotifyPropertyChanged(IsActivePropertyName);
-            (shown ? Activated : Deactivated)?.Invoke(this, EventArgs.Empty);
+            (shown ? _activated : _deactivated)?.Invoke(h => ((EventHandler)h)(this, EventArgs.Empty));
         }
 
         internal static void Given(string id)
@@ -217,6 +266,11 @@ namespace OpenCAD2D.UI
             if (Equals(field, value))
             {
                 return false;
+            }
+
+            if (AppId != null)
+            {
+                throw AppParts.Refusal("The " + _title + " tab");
             }
 
             field = value;

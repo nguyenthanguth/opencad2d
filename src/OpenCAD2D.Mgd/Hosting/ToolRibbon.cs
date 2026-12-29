@@ -31,7 +31,10 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.ToolRibbon = Instance;
         }
 
-        internal void Show(RibbonTab tab) => _window?.ShowRibbonTab(tab);
+        internal void Show(RibbonTab tab) => _window?.ShowRibbonTab(tab?.AppId ?? (object)tab);
+
+        // Whether one of the app's own tabs is on the row now; before the window, all but Layout, which a layout brings.
+        internal bool IsAppTabShown(string id) => _window?.IsRibbonTabShown(id) ?? id != CadAppTab.Layout;
 
         public void Attach(ICadRibbonWindow window)
         {
@@ -41,7 +44,11 @@ namespace OpenCAD2D.Hosting
 
             if (Control.ActiveTab != null)
             {
-                window.ShowRibbonTab(Control.ActiveTab);
+                Show(Control.ActiveTab);
+            }
+            else if (first)
+            {
+                TabShown(CadAppTab.Home);
             }
 
             if (first)
@@ -55,7 +62,7 @@ namespace OpenCAD2D.Hosting
         {
             try
             {
-                Control.Activate(source as RibbonTab);
+                Control.Activate(source is string id ? Control.Tabs.First(t => t.AppId == id) : source as RibbonTab);
             }
             catch (System.Exception exception)
             {
@@ -65,7 +72,11 @@ namespace OpenCAD2D.Hosting
         }
 
         public IReadOnlyList<CadToolTab> Read() =>
-            Control.Tabs.Distinct().Where(t => t.IsVisible).Select(Read).ToList();
+            Control
+                .Tabs.Distinct()
+                .Where(t => t.AppId == null ? t.IsVisible : t.Panels.Any(p => !p.IsApp))
+                .Select(Read)
+                .ToList();
 
         // What a tool that is unloaded made goes; what another tool put into something of it stays, and keeps it there.
         internal void Forget(IReadOnlyList<Assembly> assemblies)
@@ -180,10 +191,15 @@ namespace OpenCAD2D.Hosting
             new CadToolTab
             {
                 Source = tab,
+                AppId = tab.AppId,
                 Id = tab.Id,
                 Title = tab.Title ?? string.Empty,
                 IsEnabled = tab.IsEnabled,
-                Panels = tab.Panels.Distinct().Where(p => p.IsVisible && p.Source != null).Select(Read).ToList(),
+                Panels = tab
+                    .Panels.Distinct()
+                    .Where(p => !p.IsApp && p.IsVisible && p.Source != null)
+                    .Select(Read)
+                    .ToList(),
             };
 
         private static CadToolPanel Read(RibbonPanel panel)

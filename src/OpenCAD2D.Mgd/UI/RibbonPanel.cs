@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Hosting;
 
 namespace OpenCAD2D.UI
@@ -24,12 +25,26 @@ namespace OpenCAD2D.UI
         private string _uid;
         private bool _isVisible = true;
         private bool _isEnabled = true;
+        private EventList _propertyChanged;
 
         /// <summary>Makes a panel with no source.</summary>
         public RibbonPanel() { }
 
+        // A panel of the app's own, told by its title; a tool reads it and nothing more.
+        internal RibbonPanel(string title)
+        {
+            _source = new RibbonPanelSource(title);
+            IsApp = true;
+        }
+
+        internal bool IsApp { get; }
+
         /// <summary>Raised after a property changed.</summary>
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler PropertyChanged
+        {
+            add => (_propertyChanged ?? (_propertyChanged = new EventList())).Add(value);
+            remove => _propertyChanged?.Remove(value);
+        }
 
         /// <summary>Gets or sets what the panel holds and its title.</summary>
         public RibbonPanelSource Source
@@ -95,7 +110,9 @@ namespace OpenCAD2D.UI
         /// <param name="propertyName">The property's name.</param>
         protected void NotifyPropertyChanged(string propertyName)
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            _propertyChanged?.Invoke(h =>
+                ((PropertyChangedEventHandler)h)(this, new PropertyChangedEventArgs(propertyName))
+            );
             ToolRibbon.Changed();
         }
 
@@ -103,6 +120,11 @@ namespace OpenCAD2D.UI
         {
             if (!Equals(field, value))
             {
+                if (IsApp)
+                {
+                    throw AppParts.Refusal("The " + _source.Title + " panel");
+                }
+
                 field = value;
                 NotifyPropertyChanged(name);
             }

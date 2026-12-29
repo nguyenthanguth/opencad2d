@@ -32,6 +32,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             public void RibbonChanged() => Changes++;
 
             public void ShowRibbonTab(object source) => Asked = source;
+
+            public bool IsRibbonTabShown(string id) => id != "ID_TabLayout";
         }
 
         private sealed class Handler : ICommand
@@ -64,6 +66,155 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         private static string Names(IEnumerable<CadToolItem> items) => string.Join(",", items.Select(i => i.Text));
+
+        private static IEnumerable<RibbonTab> Made => ToolRibbon.Instance.Control.Tabs.Where(t => t.AppId == null);
+
+        private static RibbonTab Home => ToolRibbon.Instance.Control.FindTab("ID_TabHome");
+
+        [Fact]
+        public void The_apps_own_tabs_are_listed_by_AutoCADs_ids_and_their_panels_by_title()
+        {
+            RibbonControl ribbon = ToolRibbon.Instance.Control;
+
+            // The ids of the default workspace of AutoCAD 2021's acad.CUIX; Express Tools, Settings and Layout are ours.
+            Assert.Equal(
+                new[]
+                {
+                    "ID_TabHome",
+                    "ID_TabInsert",
+                    "ID_TabAnnotate",
+                    "ID_TabParametric",
+                    "ID_TabView",
+                    "ID_TabManage",
+                    "ID_TabOutput",
+                    "ID_TabExpressTools",
+                    "ID_TabSettings",
+                    "ID_TabLayout",
+                },
+                ribbon.Tabs.Select(t => t.Id)
+            );
+            Assert.Equal("Home", Home.Title);
+            Assert.Equal("Draw", Home.Panels[0].Source.Title);
+            Assert.Equal("View", Home.Panels[Home.Panels.Count - 1].Source.Title);
+            Assert.Same(Home, Home.Panels[0].Tab);
+            Assert.Same(ribbon, Home.RibbonControl);
+            Assert.Empty(Home.Panels[0].Source.Items);
+
+            // AutoCAD's Add-ins tab is not there: a tool makes its own.
+            Assert.Null(ribbon.FindTab("ID_ADDINSTAB"));
+            Assert.Null(ribbon.FindTab("RBN_00012112"));
+
+            // Nothing of the app's own is drawn over again.
+            Assert.Empty(ToolRibbon.Instance.Read());
+        }
+
+        private static void Refused(Action change)
+        {
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(change);
+            Assert.Contains("the app's own", refused.Message);
+        }
+
+        [Fact]
+        public void What_the_app_made_is_read_only_for_a_tool()
+        {
+            RibbonControl ribbon = ToolRibbon.Instance.Control;
+            RibbonTab home = Home;
+            RibbonPanel draw = home.Panels[0];
+            int tabs = ribbon.Tabs.Count;
+            int panels = home.Panels.Count;
+            var mine = new RibbonTab();
+            ribbon.Tabs.Add(mine);
+
+            Refused(() => ribbon.Tabs.Remove(home));
+            Refused(() => ribbon.Tabs.RemoveAt(0));
+            Refused(() => ribbon.Tabs.Clear());
+            Refused(() => ribbon.Tabs[0] = new RibbonTab());
+            Refused(() => ribbon.Tabs.Move(0, 1));
+            Refused(() => ribbon.Tabs.Move(tabs, 0));
+            Refused(() => home.Title = "Mine");
+            Refused(() => home.Id = "Mine");
+            Refused(() => home.Name = "Mine");
+            Refused(() => home.Description = "Mine");
+            Refused(() => home.Tag = this);
+            Refused(() => home.IsVisible = false);
+            Refused(() => home.IsEnabled = false);
+            Refused(() => home.Panels.Remove(draw));
+            Refused(() => home.Panels.Clear());
+            Refused(() => home.Panels[0] = new RibbonPanel());
+            Refused(() => home.Panels.Move(0, 1));
+            Refused(() => mine.Panels.Add(draw));
+            Refused(() => draw.Source = new RibbonPanelSource());
+            Refused(() => draw.IsVisible = false);
+            Refused(() => draw.IsEnabled = false);
+            Refused(() => draw.Id = "Mine");
+            Refused(() => draw.Source.Title = "Mine");
+            Refused(() => draw.Source.Id = "Mine");
+            Refused(() => draw.Source.Tag = this);
+            Refused(() => draw.Source.DialogLauncher = new RibbonButton());
+            Refused(() => draw.Source.Items.Add(new RibbonButton()));
+
+            // The same value again changes nothing and is no fault.
+            home.Title = "Home";
+            home.IsVisible = true;
+
+            Assert.Equal(tabs + 1, ribbon.Tabs.Count);
+            Assert.Equal(panels, home.Panels.Count);
+            Assert.Equal("Draw", draw.Source.Title);
+            Assert.Same(home, draw.Tab);
+            ribbon.Tabs.Remove(mine);
+        }
+
+        [Fact]
+        public void A_panel_a_tool_adds_to_an_app_tab_stands_after_the_apps_own_and_goes_with_the_tool()
+        {
+            RibbonTab home = Home;
+            int own = home.Panels.Count;
+            RibbonPanel first = Panel("first", new RibbonButton { Text = "a" });
+            RibbonPanel second = Panel("second", new RibbonButton { Text = "b" });
+
+            home.Panels.Add(first);
+            home.Panels.Insert(0, second);
+
+            Assert.Equal("Draw", home.Panels[0].Source.Title);
+            Assert.Same(second, home.Panels[own]);
+            Assert.Same(first, home.Panels[own + 1]);
+            Assert.Same(home, first.Tab);
+            Assert.Equal(
+                "a",
+                ((RibbonButton)ToolRibbon.Instance.Control.FindTab("ID_TabHome").Panels[own + 1].Source.Items[0]).Text
+            );
+            Assert.Equal(
+                new[] { "second", "first" },
+                Assert.Single(ToolRibbon.Instance.Read()).Panels.Select(p => p.Title)
+            );
+
+            home.Panels.Move(own + 1, own);
+            Assert.Same(first, home.Panels[own]);
+
+            ToolRibbon.Instance.Forget(new[] { typeof(RibbonTests).Assembly });
+            Assert.Equal(own, home.Panels.Count);
+            Assert.Empty(ToolRibbon.Instance.Read());
+        }
+
+        [Fact]
+        public void A_handler_on_an_app_tab_goes_with_the_tool_that_added_it()
+        {
+            int heard = 0;
+            RibbonTab home = Home;
+            home.Activated += (s, e) => heard++;
+            home.Deactivated += (s, e) => heard++;
+            home.PropertyChanged += (s, e) => heard++;
+            home.Panels.CollectionChanged += (s, e) => heard++;
+            ToolRibbon.Instance.Control.Tabs.CollectionChanged += (s, e) => heard++;
+
+            ApplicationServices.EventList.Forget(new[] { typeof(RibbonTests).Assembly });
+            home.Panels.Add(new RibbonPanel());
+            ToolRibbon.Instance.Control.Tabs.Add(new RibbonTab());
+            ToolRibbon.Instance.TabShown("ID_TabHome");
+            ToolRibbon.Instance.TabShown(null);
+
+            Assert.Equal(0, heard);
+        }
 
         [Fact]
         public void A_new_button_and_the_other_items_start_as_AutoCADs_do()
@@ -190,7 +341,8 @@ namespace OpenCAD2D.Mgd.UnitTest
 
                 Assert.Equal(new[] { true }, seen);
                 Assert.Same(ComponentManager.Ribbon, RibbonServices.RibbonPaletteSet.RibbonControl);
-                Assert.Empty(ComponentManager.Ribbon.Tabs);
+                Assert.Empty(Made);
+                Assert.Equal("ID_TabHome", ComponentManager.Ribbon.ActiveTab.Id);
             }
             finally
             {
@@ -220,7 +372,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             ribbon.Tabs.Add(second);
             ribbon.Tabs.Add(third);
             Assert.Same(ribbon, first.RibbonControl);
-            Assert.Null(ribbon.ActiveTab);
+            Assert.Equal("Home", ribbon.ActiveTab.Title);
             Assert.Same(first, ribbon.FindTab("A"));
             Assert.Null(ribbon.FindTab("a"));
             Assert.Throws<ArgumentNullException>(() => ribbon.FindTab(null));
@@ -229,12 +381,12 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Same(second, ribbon.ActiveTab);
             Assert.Same(second, window.Asked);
             second.IsVisible = false;
-            Assert.Null(ribbon.ActiveTab);
+            Assert.Equal("Home", ribbon.ActiveTab.Title);
             Assert.False(second.IsActive);
             second.IsActive = true;
-            Assert.Null(ribbon.ActiveTab);
+            Assert.Equal("Home", ribbon.ActiveTab.Title);
             Assert.Equal(new[] { "activated", "deactivated" }, events);
-            Assert.Equal(new[] { "ActiveTab second", "ActiveTab " }, active);
+            Assert.Equal(new[] { "ActiveTab second", "ActiveTab Home" }, active);
             Assert.Equal(new[] { "first", "third" }, ToolRibbon.Instance.Read().Select(t => t.Title));
 
             ribbon.Tabs.Remove(second);
@@ -243,7 +395,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             ribbon.Tabs.Add(second);
             ribbon.ActiveTab = third;
             ribbon.Tabs.Remove(third);
-            Assert.Null(ribbon.ActiveTab);
+            Assert.Equal("Home", ribbon.ActiveTab.Title);
             Assert.Equal(new[] { "first", "second" }, ToolRibbon.Instance.Read().Select(t => t.Title));
         }
 
@@ -359,12 +511,12 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             ToolRibbon.Instance.Forget(new[] { typeof(RibbonTests).Assembly });
 
-            RibbonTab left = Assert.Single(ToolRibbon.Instance.Control.Tabs);
+            RibbonTab left = Assert.Single(Made);
             Assert.Same(tab, left);
             Assert.Same(others, Assert.Single(shared.Source.Items));
 
             ToolRibbon.Instance.Forget(new[] { typeof(SampleTool.Commands).Assembly });
-            Assert.Empty(ToolRibbon.Instance.Control.Tabs);
+            Assert.Empty(Made);
         }
     }
 }
