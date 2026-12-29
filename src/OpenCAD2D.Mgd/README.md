@@ -81,8 +81,8 @@ library and AutoCAD answer alike, measured (below), bit for bit of the refusals.
 
 A new wrapper is found again in a drawing by its line of `Classes.tsv`: put its name in the second cell, in brackets
 where it cannot be made of a handle (an abstract one, `(Entity)`). The line of the
-object's own type is used, else that of the nearest type it derives from that names a wrapper (an attribute definition is
-read as a `DBText`), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
+object's own type is used, else that of the nearest type it derives from that names a wrapper (a kind with no wrapper of its own is
+read as what it derives from), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
 
 - A `class` line makes the constructor `Classes.tsv` calls, so it is for a class that can be made: the members of an
   abstract one (`Entity`, `Curve`, `Dimension`) are written by hand.

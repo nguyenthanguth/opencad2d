@@ -150,7 +150,7 @@ namespace OpenCAD2D.DatabaseServices
     }
 
     /// <summary>A block: the entities of model space, of a layout or of a block definition, walked as their ids.</summary>
-    public class BlockTableRecord : SymbolTableRecord, IEnumerable
+    public partial class BlockTableRecord : SymbolTableRecord, IEnumerable
     {
         /// <summary>The name of the block of model space.</summary>
         public static readonly string ModelSpace = "*MODEL_SPACE";

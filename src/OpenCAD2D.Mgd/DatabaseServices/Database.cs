@@ -706,7 +706,8 @@ namespace OpenCAD2D.DatabaseServices
 
             if (changed is DxfEntity entity)
             {
-                edit?.Changing(entity);
+                // An attribute is drawn and taken back with its block reference.
+                edit?.Changing(Holder(entity));
             }
             else
             {
@@ -728,7 +729,16 @@ namespace OpenCAD2D.DatabaseServices
                 if (target is DxfEntity entity)
                 {
                     var block = entity.Owner as DxfBlockTableRecord;
-                    Edit?.Erasing(entity);
+
+                    if (Holder(entity) != entity)
+                    {
+                        Changing(entity);
+                    }
+                    else
+                    {
+                        Edit?.Erasing(entity);
+                    }
+
                     Refusals.Run(entity.Erase);
                     _entries[handle] = new Entry(entity, false) { Block = block };
                 }

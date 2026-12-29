@@ -31,15 +31,15 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbArcDimension")
             ),
             [typeof(DxfAttributeDefinition)] = new ObjectClass(
-                null,
+                (database, handle) => new AttributeDefinition(database, handle),
                 RXClasses.Named("AcDbAttributeDefinition")
             ),
             [typeof(DxfAttributeReference)] = new ObjectClass(
-                null,
+                (database, handle) => new AttributeReference(database, handle),
                 RXClasses.Named("AcDbAttribute")
             ),
             [typeof(DxfBlockReference)] = new ObjectClass(
-                null,
+                (database, handle) => new BlockReference(database, handle),
                 RXClasses.Named("AcDbBlockReference")
             ),
             [typeof(DxfBlockTable)] = new ObjectClass(
@@ -119,7 +119,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbFaceRecord")
             ),
             [typeof(DxfField)] = new ObjectClass(
-                null,
+                (database, handle) => new Field(database, handle),
                 RXClasses.Named("AcDbField")
             ),
             [typeof(DxfGeoData)] = new ObjectClass(
@@ -171,7 +171,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbLinetypeTableRecord")
             ),
             [typeof(DxfMInsertBlock)] = new ObjectClass(
-                null,
+                (database, handle) => new MInsertBlock(database, handle),
                 RXClasses.Named("AcDbMInsertBlock")
             ),
             [typeof(DxfMLeader)] = new ObjectClass(
@@ -183,7 +183,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbMLeaderStyle")
             ),
             [typeof(DxfMText)] = new ObjectClass(
-                null,
+                (database, handle) => new MText(database, handle),
                 RXClasses.Named("AcDbMText")
             ),
             [typeof(DxfMlineStyle)] = new ObjectClass(
@@ -307,11 +307,11 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbTableStyle")
             ),
             [typeof(DxfTextStyleTable)] = new ObjectClass(
-                null,
+                (database, handle) => new TextStyleTable(database, handle),
                 RXClasses.Named("AcDbTextStyleTable")
             ),
             [typeof(DxfTextStyleTableRecord)] = new ObjectClass(
-                null,
+                (database, handle) => new TextStyleTableRecord(database, handle),
                 RXClasses.Named("AcDbTextStyleTableRecord")
             ),
             [typeof(DxfTolerance)] = new ObjectClass(

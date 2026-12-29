@@ -10,9 +10,9 @@ DxfAlignedDimension	-	AcDbAlignedDimension	DIMENSION	AcDbDimension	19.0	ObjectDB
 DxfAnnotationScale	-	AcDbScale	SCALE	AcDbObject	27.1	ObjectDBX Classes	1153
 DxfArc	Arc	AcDbArc	ARC	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfArcDimension	-	AcDbArcDimension	ARC_DIMENSION	AcDbDimension	25.20	ObjectDBX Classes	1025
-DxfAttributeDefinition	-	AcDbAttributeDefinition	ATTDEF	AcDbText	19.0	ObjectDBX Classes	0
-DxfAttributeReference	-	AcDbAttribute	ATTRIB	AcDbText	19.0	ObjectDBX Classes	0
-DxfBlockReference	-	AcDbBlockReference	INSERT	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfAttributeDefinition	AttributeDefinition	AcDbAttributeDefinition	ATTDEF	AcDbText	19.0	ObjectDBX Classes	0
+DxfAttributeReference	AttributeReference	AcDbAttribute	ATTRIB	AcDbText	19.0	ObjectDBX Classes	0
+DxfBlockReference	BlockReference	AcDbBlockReference	INSERT	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfBlockTable	BlockTable	AcDbBlockTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfBlockTableRecord	BlockTableRecord	AcDbBlockTableRecord	BLOCK_RECORD	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfCircle	Circle	AcDbCircle	CIRCLE	AcDbCurve	19.0	ObjectDBX Classes	0
@@ -32,7 +32,7 @@ DxfEllipse	Ellipse	AcDbEllipse	ELLIPSE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfEntity	(Entity)	AcDbEntity	-	AcDbObject	-	-	0
 DxfFace	Face	AcDbFace	3DFACE	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfFaceRecord	FaceRecord	AcDbFaceRecord	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
-DxfField	-	AcDbField	FIELD	AcDbObject	25.20	ObjectDBX Classes	1152
+DxfField	Field	AcDbField	FIELD	AcDbObject	25.20	ObjectDBX Classes	1152
 DxfGeoData	-	AcDbGeoData	GEODATA	AcDbObject	27.45	ObjectDBX Classes	4095
 DxfGroup	-	AcDbGroup	GROUP	AcDbObject	19.0	ObjectDBX Classes	0
 DxfHatch	-	AcDbHatch	HATCH	AcDbEntity	20.0	ObjectDBX Classes	0
@@ -45,10 +45,10 @@ DxfLine	Line	AcDbLine	LINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfLineAngularDimension2	-	AcDb2LineAngularDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfLinetypeTable	-	AcDbLinetypeTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfLinetypeTableRecord	-	AcDbLinetypeTableRecord	LTYPE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
-DxfMInsertBlock	-	AcDbMInsertBlock	INSERT	AcDbBlockReference	19.0	ObjectDBX Classes	0
+DxfMInsertBlock	MInsertBlock	AcDbMInsertBlock	INSERT	AcDbBlockReference	19.0	ObjectDBX Classes	0
 DxfMLeader	-	AcDbMLeader	MULTILEADER	AcDbEntity	33.174	ACDB_MLEADER_CLASS	1025
 DxfMLeaderStyle	-	AcDbMLeaderStyle	MLEADERSTYLE	AcDbObject	33.174	ACDB_MLEADERSTYLE_CLASS	4095
-DxfMText	-	AcDbMText	MTEXT	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfMText	MText	AcDbMText	MTEXT	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfMlineStyle	-	AcDbMlineStyle	MLINESTYLE	AcDbObject	19.0	ObjectDBX Classes	0
 DxfOle2Frame	-	AcDbOle2Frame	OLE2FRAME	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfOrdinateDimension	-	AcDbOrdinateDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
@@ -79,8 +79,8 @@ DxfSymbolTable	(SymbolTable)	AcDbSymbolTable	-	AcDbObject	-	-	0
 DxfSymbolTableRecord	(SymbolTableRecord)	AcDbSymbolTableRecord	-	AcDbObject	-	-	0
 DxfTable	-	AcDbTable	ACAD_TABLE	AcDbBlockReference	25.20	ObjectDBX Classes	1025
 DxfTableStyle	-	AcDbTableStyle	TABLESTYLE	AcDbObject	25.20	ObjectDBX Classes	4095
-DxfTextStyleTable	-	AcDbTextStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
-DxfTextStyleTableRecord	-	AcDbTextStyleTableRecord	STYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
+DxfTextStyleTable	TextStyleTable	AcDbTextStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+DxfTextStyleTableRecord	TextStyleTableRecord	AcDbTextStyleTableRecord	STYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfTolerance	-	AcDbFcf	TOLERANCE	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfUcsTable	-	AcDbUCSTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfUcsTableRecord	-	AcDbUCSTableRecord	UCS	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
