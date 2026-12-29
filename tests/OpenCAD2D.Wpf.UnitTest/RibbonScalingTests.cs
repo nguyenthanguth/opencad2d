@@ -65,7 +65,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         try
                         {
                             Layout(workspace, 3200);
-                            // Settings is a row of flat buttons, not panels: it has no strip.
+                            // The strip of the tab shown; the tab with no extension is Home, whose data context is the view model.
                             RibbonStrip strip =
                                 chosen == null
                                     ? Descendants(workspace)

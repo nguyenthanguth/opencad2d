@@ -401,7 +401,7 @@ namespace OpenCAD2D
         {
             byte[] bytes;
             IDictionary<string, int> left;
-            database = ForWriting(database, false);
+            database = ForWriting(database, false, version);
 
             try
             {
@@ -450,7 +450,7 @@ namespace OpenCAD2D
         )
         {
             IReadOnlyList<string> said = Array.Empty<string>();
-            database = ForWriting(database, true);
+            database = ForWriting(database, true, version);
 
             WriteAtomically(
                 path,
@@ -636,10 +636,72 @@ namespace OpenCAD2D
             return CopyOf(database, text);
         }
 
-        // What is written: the drawing itself, or, where it holds a name of an external reference that AutoCAD 2021 does not
-        // take, a copy rid of it. The drawing is not changed by being saved, as AutoCAD's is not.
-        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf) =>
-            HoldsRefusedNames(database, dxf) ? WithoutRefusedNames(CopyOf(database), dxf) : database;
+        // What is written: the drawing itself, or a copy of it put right for AutoCAD 2021, rid of a name of an external
+        // reference it does not take, and of an annotative flag that would hide an object. The drawing is not changed by being
+        // saved, as AutoCAD's is not.
+        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf, string version)
+        {
+            DxfDatabase written = HoldsRefusedNames(database, dxf)
+                ? WithoutRefusedNames(CopyOf(database), dxf)
+                : database;
+
+            // A DXF of R12 holds no scales, and AutoCAD 2021 writes one with no annotative flag at all.
+            bool r12 = dxf && string.Equals(version, "AC1009", StringComparison.OrdinalIgnoreCase);
+
+            if (!Unflagged(written, r12).Any())
+            {
+                return written;
+            }
+
+            if (ReferenceEquals(written, database))
+            {
+                written = CopyOf(database);
+            }
+
+            foreach (DxfEntity entity in Unflagged(written, r12).ToList())
+            {
+                entity.Annotative = DxfAnnotativeStates.False;
+            }
+
+            return written;
+        }
+
+        // The objects written as not annotative: those that lost their scales to a copy, which AutoCAD 2021 would draw nowhere
+        // (C68), and in a DXF of R12 every annotative one.
+        private static IEnumerable<DxfEntity> Unflagged(DxfDatabase database, bool r12)
+        {
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                // What an external reference holds is not written.
+                if (block.IsFromExternalReference || CadCommands.IsOfReference(block.Name))
+                {
+                    continue;
+                }
+
+                // Only a record that can say it is annotative is made an object of, as in NamingObjects.
+                foreach (DxfItem item in block.AllItems())
+                {
+                    if (!DisplayBuilder.MayBeAnnotative(item))
+                    {
+                        continue;
+                    }
+
+                    DxfEntity entity = DxfEntity.Of(item);
+
+                    if (
+                        DisplayBuilder.HasLostItsScales(entity)
+                        || (
+                            r12
+                            && entity.Annotative == DxfAnnotativeStates.True
+                            && CadCommands.CanMakeAnnotative(entity)
+                        )
+                    )
+                    {
+                        yield return entity;
+                    }
+                }
+            }
+        }
 
         // AutoCAD 2021 keeps a record xr|NAME of the drawing's own in a DWG, and opens no DXF that has one: there it takes such a
         // name only where the record's flags say it is a reference's (16), and no dimension style of such a name at all. A

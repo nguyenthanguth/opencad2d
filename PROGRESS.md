@@ -32,7 +32,7 @@ Release 6.0.0 (int171), each bundle coded and then reviewed by another agent:
 Left by the bundles of 6.0.0:
 
 - [x] C60: Dimensions after random sequences: 488 of 5 000 pictures unlike AutoCAD's (577 before; the aim was under 500). Ties to polylines drawn as one.
-- [x] C58 (a tied spline, block or xline saved as DXF or DWG: G52, in review): Constraints: STRETCH of tied and tangent sets, chains with a GCFIX in them, two lines joined at their starts with a value picked from the second's end; an elliptical arc is written without its ends (one AUDIT error).
+- [x] C58, and G52 (a tied spline, block or xline saved as DXF or DWG): Constraints: STRETCH of tied and tangent sets, chains with a GCFIX in them, two lines joined at their starts with a value picked from the second's end; an elliptical arc is written without its ends (one AUDIT error).
 - [x] C58: Programs: a number `command` gives at a point prompt is a direct distance in AutoCAD; `grread` in a SCRIPT; the table beside a drawing in the Plot dialog's list, to be measured in the window.
 - [x] C59: JOIN and PEDIT Join of many objects no longer grow with the square (20 000 in 133 s, now 1.1; a mesh of 20 200 lines 19 s, now 1.9); FIND, CHPROP, MATCHPROP, COPYCLIP and WBLOCK hear Esc (the last two after 2 to 2.7 s of 100 000 objects: C61 goes on).
 - [x] C59: shares that are slow or silent: some fifty more file reads asked first, warnings in Remote, MCP and Python where a file fell back.
@@ -41,7 +41,11 @@ Left by the bundles of 6.0.0:
 - [x] (G50 and C61: 11 ms now) `UndoStepCostTests.TwentyEdits...`: 20 edits in 200 000 objects take 40 to 45 ms on this machine, the limit is 40.
 - [x] G50: boxes of sweeps turned by odd angles and scaled: no way found in five rounds, left for good and said in the guide.
 - [x] G50 and C61: Periodic splines: the save 6 ms for 184, grips, STRETCH and SPLINEDIT as AutoCAD.
-- [ ] (running: C62) Small things the last reviews saw: BREAK of a closed old polyline, JOIN of a mixed selection, SPLINEDIT Add, words of radii after STRETCH, a coincidence with an elliptical arc's end.
+- [x] G53: The library: constrained objects moved with their drawing (one tied object moved alone keeps its tie in a DWG only, as in AutoCAD), words of MTEXT with heights and TrueType fractions, a stop in the last long copies; the slower INSERT did not show again.
+- [ ] (running) G54: tables read whole after each write, 500 regions united in 109 s, erased objects written and brought back; then G55: what tools set and the library cannot (page setups, views, multileaders, margins of tables).
+- [x] C63: System variables that programs use and were missing: USERS1 to USERS5, PICKBOX, AUTOSNAP; INSBASE keeps no Z.
+- [ ] (running) C64: FILLET and other commands given names of entities by a program, ties of dimensions through PEDIT Join, BREAK and TRIM, U of PEDIT Multiple.
+- [x] C62: Small things the last reviews saw: BREAK of a closed old polyline, JOIN of a mixed selection, SPLINEDIT Add, words of radii after STRETCH, a coincidence with an elliptical arc's end.
 - [x] G50: booleans of polygons with holes that touch the outline by more than rounding: no answer that bends no side; the guide says how to move the corner first. Spirals stay as they are.
 
 W1, reviewed: measured in AutoCAD's window and done so here (the red frame of a refused field and the Viewports dialog in a layout wait for their design):
@@ -50,6 +54,27 @@ W1, reviewed: measured in AutoCAD's window and done so here (the red frame of a 
 - [x] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
 - [x] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
 
+## Feedback of 2026-12-29 (the maintainer; notes and pictures in `.reports/feedback-2026-12-29`), first
+
+Given by the maintainer at 16:10.
+
+- [x] C68, a drawing of his: some hatches at the top left are drawn here and not in AutoCAD 2021.
+- [x] C65, points in dimensions (`dim`): AutoCAD shows the definition points of a dimension as dots while the Point Style is another (PDMODE 35 in his drawing); here they take the
+  Point Style.
+  - [x] Measure in AutoCAD how far PDMODE and PDSIZE reach: a POINT in model and paper space, in a dimension's `*D` block, on Defpoints outside one, in a plain, a nested and a dynamic block, in an xref,
+    in tables and leaders, exploded, while a grip is dragged, and in a plot. Write the table into `docs/presenter/display.md`.
+  - [x] Draw each as measured on the canvas, in PDF and pictures, in `CadRender` and the Viewer; picking, Node snap and extents follow what is drawn. A test for each row of the table.
+- [x] C66, the preview of the styles and the window by drag (`dim-style`, `drag`):
+  - [x] The preview of Modify Dimension Style can be moved: a drag of the left or the wheel button moves the sample, a click without a drag still goes to the field of the part, the wheel zooms at the
+    pointer, a double click or Fit shows all, a new value keeps the view. One control serves the dimension and the multileader styles, so all four windows get it.
+  - [x] Window selection method "Both - Automatic detection" (PICKDRAG 2): a press begins as click and click and turns into press and drag only when the button is held for a short time. Today the
+    distance alone decides, no time is measured. Measure AutoCAD's time and distance first; tests with a clock of their own, for a window, a crossing and a lasso, PICKDRAG 0 and 1 unchanged.
+- [x] C67, the ribbon's Settings tab and the DRAWINGS panel (`ribbon`, `ui-panel`), designed in the Design artifact first:
+  - [x] Settings: one button for each tab of Options, by the same names and in the same order (Files, Display, Open and Save, Plot and Publish, System, User Preferences, Drafting, Selection, Profiles,
+    OpenCAD2D), and beside them the windows people look for by name (Units, Text Style, Shortcuts, Security).
+  - [x] DRAWINGS (the maintainer agreed 2026-12-29): closed in a new profile and after the update, the drawing area gets its width; the file tabs serve the open drawings. The panel stays one click away (View, `DRAWINGS`) for what
+    the tabs cannot do: the other files of the folder and the buttons plugins add. Taking it out for good would be BREAKING for plugins (`FileListButtons`), so it stays.
+
 ## OpenCAD2D.Mgd, begun on the maintainer's word of 2026-12-29
 
 A C# tool written for AutoCAD runs here after its namespaces are changed (`Autodesk.AutoCAD` to `OpenCAD2D`) and it is built for .NET 8. One DLL and one package over OpenCAD2D.Core, which stays as it is; the whole
@@ -57,10 +82,10 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 - [x] Phase 0: [x] M01 calls that wait for the user and NETLOAD; [x] M02 transactions, object ids and drawings open in the background; [x] gate 0: ten tools give AutoCAD 2021's drawing and transcript; [x] the join reviewed, six changes of the ground.
 - [x] Phase 1, the base: [x] M03 every enum (336), the generator, the comparison of names; [x] M05 points, vectors, matrices, planes and lists; [x] M04 Runtime and Colors, joined with the others; [x] M06 the curves of Geometry; [x] M06B what was left of Geometry.
-- [ ] Phase 2, the drawing: (in review) M07 objects, entities and the drawing, M08 curves, M09 texts, blocks and attributes; (running) M10 layers, layouts and viewports, M12 hatches, regions and images; then M11, M13 to M15.
-- [ ] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); (running) M16 the other questions, UCS, commands run by a tool; then M18, M19.
+- [ ] Phase 2, the drawing: [x] M07 objects, entities and the drawing, [x] M08 curves, [x] M09 texts, blocks and attributes, [x] M10 layers, layouts and viewports; [x] the speed of all of them (read at twice the library's time, the aim is 1.2); [x] M12 hatches, regions and images; [x] M11 dimensions and leaders, [x] M14 copies between drawings and xrefs; (M13, done but for its last review) M13 tables; (running) M15 constraints, arrays, multilines.
+- [ ] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); [x] M16 the other questions, UCS, commands run by a tool; [x] M18 documents, dialogs and events; [x] M19 loading, LISP functions, .bundle folders. To be tried in the app's real window: the seven points of dialogs, before Mgd is offered for release.
 - [ ] Phase 4, the conversion of a tool: [x] M20 the converter, its engine and command line (its dialog after a design); M21.
-- [ ] Phase 5, windows and cursor: M22 to M28.
+- [ ] Phase 5, windows and cursor: (running) M22 jigs, (running) M26 ribbon tabs and buttons; then M23 to M25, M27, M28.
 - [ ] Phase 6, the deeper parts: M29 to M34.
 
 ## Parked (left out, the maintainer 2026-12-28: not taken up, also when the open list is empty, unless he asks)
@@ -80,6 +105,13 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 ## Done
 
+- **int173** (2026-12-29): the maintainer's feedback of the day, reviewed: C65 points on Defpoints are dots, C66 press and drag after a hold as measured in AutoCAD and the preview of the styles moved, C67 the Settings
+  tab after Options' tabs and the Drawings list closed by default (a drawing in a folder of 2 000 files opens in 0.17 s with the list shown, 3.5 before), C68 annotative objects with no scale hidden as AutoCAD hides them
+  (343 of 4 064 in ten real drawings, none hidden that AutoCAD shows). C62 joins, breaks, SPLINEDIT and constrained elliptical arcs, C63 system variables. OpenCAD2D.Mgd: M07 to M12, M14, M16 to M19, the speed of its
+  wrappers, the converter's second part (8 of 13 projects of real tools build, 3 before).
+  F3INT173 (b47f99296): Unit 34 407 of 34 408 (hidden fonts 34 404, none red), Wpf 6 952 of 6 954 (two skipped, none red), Python 1 931 twice, Mcp 1 197,
+  Remote 627, Plugins 189 + 142, Mgd 1 387, Converter 195, PyStubs 77, Viewer 74 twice; timing 332 of 335 under load: two of the three green three times alone, 250 edits
+  red now and then, in turns with main as fast (least of five runs 184 to 201 ms, main 167 to 256). GeometryHelper stays 0cf2ddf8 here; its main 1f5d6004 (G52, G53): 26 688 of 26 690.
 - **int171, release 6.0.0** (2026-12-29): a click on a layout tab shows the layout (lost since 3.0.0). C53 dead network shares, Esc in long commands, GCTANGENT. C54 dimensions (577 of 5 000 unlike AutoCAD's, 735 before). C55 and C57
   constraints: Esc, values, MIRROR, lines turned with their chain, edits of one of tied objects. C56 get functions inside `(command)`, scripts of routines, LAYOUT and VISUALSTYLE by `entmake`. GeometryHelper 15.1.0, released, with G45, G48, G49 and G47: dynamic
   blocks, periodic splines, hatches with loose loops, lost edits of tables in a DWG, annotation taken off. F3INT171: Unit 33 912 of 33 913 (hidden fonts 33 909, none red), Wpf 6 836 of

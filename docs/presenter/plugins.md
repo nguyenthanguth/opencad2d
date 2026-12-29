@@ -215,6 +215,60 @@ A .dll or a folder at a place of your own, such as a build output, loads for the
 beside a .dll is read there, and where there is none the plugin is named after the `.dll` file without its extension), and at every start from
 the startup list below. A place of your own is outside the trusted folders, so at SECURELOAD 1 the first load asks Always Load, Load Once or Do Not Load, and at 2 it is refused; put the build folder in TRUSTEDPATHS (`C:\Dev\Labels\bin\...`) to build and `PLUGINRELOAD` with no question ([Trusted folders and SECURELOAD](#loading-and-unloading)).
 
+## What a plugin brings with it
+
+A library beside the `.dll` is found, and each plugin has its own, so two plugins may run two versions of one. A library
+under `runtimes\win-x64` or `runtimes\win` (`lib\net8.0`, or `native`) is taken ahead of a file of the same name beside
+the plugin, which in a NuGet package built for several systems is a stub. The `.pdb` beside the `.dll` goes with it, so an
+exception names the source file and line, and the file you built is not held.
+
+A plugin that calls `Assembly.LoadFrom` on a tool built over OpenCAD2D.Mgd has that tool's commands and LISP functions when
+the call returns, as in AutoCAD 2021. That is the plugin's own code loading a file, so SECURELOAD and the trusted folders
+are not asked: trust a plugin only as far as you trust what it loads. .NET frees nothing loaded this way: `PLUGINUNLOAD`
+takes its commands away, and `PLUGINRELOAD` gives back the same build until the app restarts. A call on a thread of the
+plugin's own registers nothing. `OpenCAD2D.Runtime.ExtensionLoader.Load(path)` loads as `NETLOAD` does, behind the trusted
+folders. A tool still built against AutoCAD's libraries is refused, and told to use [the converter](converter.md).
+
+For the folder of a plugin, a library under `runtimes` that runs in the place of one beside the plugin is asked about too,
+so TRUSTEDPATHS needs `D:\Tools\Stairs\...`, not `D:\Tools\Stairs`, to load it without a question.
+
+A command run by a program (Remote, the MCP server, the Python package) takes its answers from what is sent with it
+(`SendCommand("STAIRS\n3000\n")`); one that waits for more returns at the timeout with its prompt, and a tool's dialog is
+refused there, with words the program gets back.
+
+## `.bundle` folders
+
+A folder `Stairs.bundle` with a `PackageContents.xml`, as AutoCAD's autoloader reads it, is loaded at start when it lies in
+one of three `ApplicationPlugins` folders: beside `OpenCAD2D.exe`, `%ProgramData%\OpenCAD2D\ApplicationPlugins` (every
+user) and `%AppData%\OpenCAD2D\ApplicationPlugins`. AutoCAD's own folders are not read.
+
+```xml
+<ApplicationPackage SchemaVersion="1.0" Name="Stairs" AppVersion="1.0">
+  <Components>
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R24.0"/>
+    <ComponentEntry ModuleName="./Contents/Stairs.dll" LoadOnCommandInvocation="True">
+      <Commands><Command Global="STAIRS" Local="STAIRS"/></Commands>
+    </ComponentEntry>
+    <ComponentEntry ModuleName="./Contents/stairs.lsp"/>
+  </Components>
+</ApplicationPackage>
+```
+
+- A `Components` block is taken where its `RuntimeRequirements` allow Windows (`Win64`), AutoCAD (or `OpenCAD2D`) and the
+  series R24.0, AutoCAD 2021's; what a file does not say, it does not ask for.
+- A `.dll` loads as a plugin; with `LoadOnCommandInvocation` and no `LoadOnAutoCADStartup`, at the first start of one of
+  the commands it lists. Those names are known from the start, and a name the app has already is left to the app.
+- A `.lsp` loads into every drawing opened, after the `Lisps` folder.
+- CUIX menus, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
+- A bundle is trusted no more than any other folder: only one beside `OpenCAD2D.exe` loads without SECURELOAD's question.
+  Where the answer is no, a command that waits writes why, runs nothing and asks again the next time.
+- A `ModuleName` that leads out of the bundle's folder is not looked for. A `PackageContents.xml` with a DTD, or larger
+  than 4 MB, is not read.
+- [Load/Unload Applications](lisp.md#appload) names each part's bundle and state: `Stairs: loaded`,
+  `Stairs: loads with its command`, `Stairs: not loaded` or `Stairs: left out`.
+- The trusted folders and SECURELOAD hold as for any plugin: unlike AutoCAD, which trusts its own `ApplicationPlugins`
+  folders, only the one beside the app is trusted without a question, unless `TRUSTEDPATHS` lists the others.
+
 ## A plugin as C# source
 
 A command plugin can be given as a folder of C# source with a `.csproj`, and no build: the app reads the `.csproj`, compiles
@@ -295,6 +349,7 @@ none), written into the assembly as the SDK writes it.
 | `DefineConstants`, `AllowUnsafeBlocks` | as in the SDK |
 | a `.xaml` file in the folder | not compiled: `Stairs.csproj: XAML is not compiled (View.xaml): build the views in code.` is said, and the sources are built without it |
 | `<PackageReference>` to `OpenCAD2D.Core`, `OpenCAD2D.Remote`, `OpenCAD2D.Rendering`, `OpenCAD2D.Wpf` or `GeometryHelper` | the app's own: the plugin is built against the app's copy and nothing is downloaded, never asked of nuget.org. A version above the app's gives a line and the compile goes on against the app's: `Stairs was written for OpenCAD2D.Core 1.2.0; this app has 1.0.0.` |
+| `<PackageReference>` or `<Reference>` to `OpenCAD2D.Mgd` | the app's own library of tools written for AutoCAD: the plugin is built against it only where the project names it |
 | any other `<PackageReference>` | a NuGet package, restored from nuget.org after asking (see *NuGet packages* below); one with `PrivateAssets="all"`, or an `IncludeAssets` with none of `compile`, `runtime` and `all` (an analyzer, `CSharpier.MsBuild`), is for the build alone and is skipped |
 | `<Reference Include="...">` | a name of the app's own (the five above, or an assembly of .NET or WPF) is the app's, and its `HintPath` is ignored, so a project that points at `C:\Program Files\OpenCAD2D\OpenCAD2D.Core.dll` loads unchanged; any other needs a `HintPath` to a .dll inside the plugin's folder |
 | `<Compile Remove="...">` | takes files out of the sources |

@@ -313,6 +313,12 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // The entity seen along a plane's normal: a line by its ends, what lies in a plane like it by moving it there.
+        private static DxfEntity Seen(DxfCurve curve, Plane plane) =>
+            curve.GetProjectedCurve(
+                new GeoPlane3(Wrapping.To(plane.PointOnPlane), Wrapping.To(plane.Normal)),
+                Wrapping.To(plane.Normal)
+            );
+
         private static DxfEntity Flattened(DxfEntity entity, Plane plane)
         {
             Vector3d normal = plane.Normal;
@@ -326,12 +332,19 @@ namespace OpenCAD2D.DatabaseServices
                 return new DxfLine(Wrapping.To(start), Wrapping.To(end));
             }
 
+            if (entity is DxfRay or DxfXline or DxfCurve { IsPlanar: false })
+            {
+                return Seen((DxfCurve)entity, plane);
+            }
+
             if (!entity.IsPlanar || !Wrapping.From(entity.GetPlane().Normal).IsParallelTo(normal))
             {
-                throw new Exception(
-                    ErrorStatus.NotImplementedYet,
-                    "A curve at a slant to the plane is not projected yet."
-                );
+                return entity is DxfCurve curve
+                    ? Seen(curve, plane)
+                    : throw new Exception(
+                        ErrorStatus.NotImplementedYet,
+                        "Only a curve at a slant to the plane is projected yet."
+                    );
             }
 
             Point3d on = Wrapping.From(entity.GetPlane().Origin);
@@ -568,9 +581,26 @@ namespace OpenCAD2D.DatabaseServices
         /// <exception cref="Runtime.Exception">eNotApplicable where the two are not joined.</exception>
         public void JoinEntity(Entity secondaryEntity)
         {
-            ArgumentNullException.ThrowIfNull(secondaryEntity);
+            // A null is AutoCAD 2021's NullReferenceException for what joins, and eNotApplicable for what does not.
+            if (secondaryEntity == null)
+            {
+                throw Shape is DxfLine or DxfArc or DxfEllipse or DxfPolyline or DxfSpline
+                    ? new NullReferenceException()
+                    : new Exception(ErrorStatus.NotApplicable);
+            }
+
             DxfEntity other = secondaryEntity.Shape;
-            Change<DxfEntity>(e => Joining(() => e.JoinEntity(other)));
+            Change<DxfEntity>(e =>
+            {
+                try
+                {
+                    e.JoinEntity(other);
+                }
+                catch (System.Exception refused) when (refused is ArgumentException or InvalidOperationException)
+                {
+                    throw new Exception(NotJoined(e, new[] { other }), refused.Message);
+                }
+            });
         }
 
         /// <summary>Joins other curves into this one, those that do not join left out.</summary>
@@ -588,29 +618,34 @@ namespace OpenCAD2D.DatabaseServices
 
             var joined = new IntegerCollection();
             Change<DxfEntity>(e =>
-                Joining(() =>
+            {
+                try
                 {
                     foreach (int index in e.JoinEntities(others))
                     {
                         joined.Add(index);
                     }
-                })
-            );
+                }
+                catch (System.Exception refused) when (refused is ArgumentException or InvalidOperationException)
+                {
+                    throw new Exception(NotJoined(e, others), refused.Message);
+                }
+
+                // AutoCAD 2021 answers no join at all with a refusal, not with an empty list.
+                if (joined.Count == 0)
+                {
+                    throw new Exception(NotJoined(e, others));
+                }
+            });
             return joined;
         }
 
-        // What JOIN does not join is eNotApplicable in AutoCAD 2021, not eInvalidInput.
-        private static void Joining(Action join)
-        {
-            try
-            {
-                join();
-            }
-            catch (ArgumentException refused)
-            {
-                throw new Exception(ErrorStatus.NotApplicable, refused.Message);
-            }
-        }
+        // What AutoCAD 2021 says of a join that joins nothing, measured for every pair of its curves: eInvalidInput for an
+        // arc and an ellipse, and for a line given anything but lines; eNotApplicable for the others.
+        private static ErrorStatus NotJoined(DxfEntity primary, IReadOnlyList<DxfEntity> others) =>
+            primary is DxfArc or DxfEllipse || (primary is DxfLine && others.Any(other => other is not DxfLine))
+                ? ErrorStatus.InvalidInput
+                : ErrorStatus.NotApplicable;
 
         /// <summary>Gets the hyperlinks of the entity.</summary>
         public HyperLinkCollection Hyperlinks => new HyperLinkCollection(this);
@@ -633,6 +668,7 @@ namespace OpenCAD2D.DatabaseServices
             DxfDatabase drawing = sourceDatabase.Drawing;
             Change<DxfEntity>(e => e.SetDatabaseDefaults(drawing));
             Set |= Given.Layer | Given.Color | Given.Linetype | Given.LinetypeScale | Given.LineWeight;
+            TakeCurrentWords(drawing);
         }
 
         /// <summary>Gives the entity the layer, colour, linetype, lineweight, scale and the like of another.</summary>

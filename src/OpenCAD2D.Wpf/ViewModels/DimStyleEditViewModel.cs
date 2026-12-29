@@ -212,7 +212,8 @@ namespace OpenCAD2D.Wpf
                             _document.Database,
                             () => _values,
                             () => SampleOf(_tab),
-                            key => AllFields().FirstOrDefault(f => f.PreviewKey == key)?.ValueText
+                            key => AllFields().FirstOrDefault(f => f.PreviewKey == key)?.ValueText,
+                            key => AllFields().FirstOrDefault(f => f.PreviewKey == key)?.Label
                         ),
                         _document.Fonts
                     )

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -51,6 +52,12 @@ namespace OpenCAD2D.Plugins
         public const string ReloadCommand = "PLUGINRELOAD";
 
         private const string LoadAlias = "NETLOAD";
+
+        private readonly List<string> _bundleLisps = new List<string>();
+
+        // The parts of bundles that wait for their first command, each with what stands for its commands until then.
+        private readonly List<KeyValuePair<CadBundlePart, List<CadCommand>>> _waiting =
+            new List<KeyValuePair<CadBundlePart, List<CadCommand>>>();
 
         private readonly CadPluginLoader _loader;
         private readonly List<CadLoadedPlugin> _plugins = new List<CadLoadedPlugin>();
@@ -125,6 +132,10 @@ namespace OpenCAD2D.Plugins
         /// <summary>Called with the path and the result of a load or a reload a command made, once any question about its packages is answered, for the window to keep what stopped it.</summary>
         internal Action<string, CadPluginResult> AfterCommandLoad { get; set; }
 
+        /// <summary>Gets the manager a load of which runs on this thread, for what a plugin does as it is loaded; null where none does.</summary>
+        [field: ThreadStatic]
+        internal static CadPluginManager Loading { get; private set; }
+
         /// <summary>Gets or sets the drawings of the window the plugins are loaded into, which each plugin's <see cref="CadPluginHost.Documents"/> is; null (an empty list that raises nothing) where no window holds them.</summary>
         internal CadDocuments Documents { get; set; }
 
@@ -133,6 +144,19 @@ namespace OpenCAD2D.Plugins
 
         /// <summary>Gets the JSON file of the startup list and the trusted folders.</summary>
         public string SettingsPath { get; }
+
+        // The folders of .bundle folders loaded at start, as AutoCAD's ApplicationPlugins: none until the app names its own. A
+        // bundle's files stand behind the same trusted folders and SECURELOAD as any other.
+        internal List<string> BundleFolders { get; } = new List<string>();
+
+        // The bundles read at start, which Load/Unload Applications lists.
+        internal List<CadBundle> Bundles { get; } = new List<CadBundle>();
+
+        // Whether a part of a bundle waits for the first of its commands.
+        internal bool IsWaiting(string path) => _waiting.Exists(w => SamePath(w.Key.Path, path));
+
+        // The AutoLISP files of the bundles, which every drawing opened loads.
+        internal IReadOnlyList<string> BundleLisps => _bundleLisps.ToArray();
 
         /// <summary>Gets the folder the plugins' files are copied to and loaded from.</summary>
         public string ShadowFolder { get; }
@@ -225,6 +249,7 @@ namespace OpenCAD2D.Plugins
             }
 
             _registries.Add(registry);
+            registry.Manager = this;
 
             foreach (CadCommand command in _commands)
             {
@@ -249,6 +274,11 @@ namespace OpenCAD2D.Plugins
                 AddDistinct(refused, plugin.Plugin.AddTo(registry));
             }
 
+            foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting)
+            {
+                AddStubs(registry, waiting.Value);
+            }
+
             return refused;
         }
 
@@ -268,9 +298,16 @@ namespace OpenCAD2D.Plugins
                 return false;
             }
 
+            registry.Manager = null;
+
             foreach (CadLoadedPlugin plugin in _plugins)
             {
                 plugin.Plugin?.RemoveFrom(registry);
+            }
+
+            foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting)
+            {
+                RemoveStubs(registry, waiting.Value);
             }
 
             foreach (CadCommand command in _commands)
@@ -323,6 +360,103 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>
+        /// Takes in an assembly a plugin loaded itself, as with <c>Assembly.LoadFrom</c>: its commands, functions and entry
+        /// point, as AutoCAD 2021 takes those of any assembly loaded. Nothing is asked: the code that loaded it runs already.
+        /// An assembly that is none of a plugin, or one of a name or file loaded already, is left alone.
+        /// </summary>
+        /// <param name="assembly">The assembly.</param>
+        internal void Adopt(Assembly assembly)
+        {
+            string path = assembly.Location;
+            string name = assembly.GetName().Name;
+
+            if (
+                path.Length == 0
+                || _plugins.Exists(p =>
+                    p.IsLoaded
+                    && (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase) || SamePath(p.Path, path))
+                )
+            )
+            {
+                return;
+            }
+
+            CadPlugin plugin;
+
+            try
+            {
+                plugin = CadPlugin.MakeFrom(name, new[] { assembly }, null, Path.GetDirectoryName(path), Documents);
+                plugin.LeaveOutClashes(LoadedPlugins());
+            }
+            catch (CadPluginException exception)
+            {
+                GeometryHelperLog.Debug("CadPluginManager: " + path + " is no plugin: " + exception.Message);
+                return;
+            }
+
+            var warnings = new List<string>(plugin.Problems);
+
+            foreach (CadCommandRegistry registry in _registries)
+            {
+                AddDistinct(warnings, plugin.AddTo(registry));
+            }
+
+            bool trusted = IsTrusted(path);
+            _plugins.RemoveAll(p => !p.IsLoaded && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            _plugins.Add(
+                new CadLoadedPlugin(name, path, null, IsInThePluginFolder(path), trusted, false)
+                {
+                    Plugin = plugin,
+                    Assemblies = new[] { assembly },
+                    ShadowFolder = Path.Combine(ShadowFolder, "adopted"),
+                    LoadSequence = ++_loads,
+                    Adopted = assembly,
+                }
+            );
+            _plugins.Sort(Compare);
+            Record(
+                CadPluginAction.Load,
+                name,
+                path,
+                trusted,
+                true,
+                "Loaded " + name + ". " + string.Join(" ", warnings)
+            );
+            Changed();
+        }
+
+        /// <summary>
+        /// The assembly of the .dll at a full path, loaded now as NETLOAD loads it where it is not: AutoCAD's
+        /// <c>ExtensionLoader.Load</c>.
+        /// </summary>
+        /// <exception cref="FileNotFoundException">Thrown where there is no such file.</exception>
+        /// <exception cref="FileLoadException">Thrown where it is not loaded, with the reason.</exception>
+        internal Assembly LoadAssembly(string path)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("Could not load file or assembly '" + path + "'.", path);
+            }
+
+            Assembly loaded = AssemblyAt(path);
+
+            if (loaded != null)
+            {
+                return loaded;
+            }
+
+            CadPluginResult result = Load(path);
+            return AssemblyAt(path) ?? throw new FileLoadException(result.Message, path);
+        }
+
+        /// <summary>The assembly of the .dll at a path among the plugins loaded; null where it is of none.</summary>
+        internal Assembly AssemblyAt(string path)
+        {
+            CadLoadedPlugin plugin = _plugins.Find(p => p.IsLoaded && SamePath(p.Path, path));
+            return plugin?.Assemblies.Count > 0 ? plugin.Assemblies[0] : null;
+        }
+
+        /// <summary>
         /// Unloads a plugin, as PLUGINUNLOAD does: its commands go from every registry, and a run of one going on fails at its
         /// next step. On .NET 8 its load context is freed; on .NET Framework its code stays loaded, switched off, until the
         /// presenter restarts. It stays in <see cref="Plugins"/>, so that it can be loaded again.
@@ -344,8 +478,9 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
+            bool freed = CanUnload && plugin.Adopted == null;
             UnloadQuietly(plugin);
-            string message = CanUnload
+            string message = freed
                 ? "Unloaded " + plugin.Name + "."
                 : "Switched "
                     + plugin.Name
@@ -580,7 +715,158 @@ namespace OpenCAD2D.Plugins
                 }
             }
 
+            foreach (string folder in BundleFolders)
+            {
+                foreach (string bundle in CadBundle.In(folder))
+                {
+                    Announce(bundle);
+                    LoadBundle(bundle, results);
+                }
+            }
+
             return results;
+        }
+
+        private void LoadBundle(string folder, List<CadPluginResult> results)
+        {
+            CadBundle bundle;
+
+            try
+            {
+                bundle = CadBundle.Read(folder);
+            }
+            catch (Exception exception)
+                when (exception is System.Xml.XmlException
+                    || exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                results.Add(
+                    Refuse(
+                        CadPluginAction.Load,
+                        Path.GetFileName(folder),
+                        folder,
+                        IsTrusted(folder),
+                        "The bundle " + folder + " cannot be read: " + exception.Message,
+                        exception
+                    )
+                );
+                return;
+            }
+
+            Bundles.Add(bundle);
+
+            foreach (CadBundlePart part in bundle.Parts)
+            {
+                if (part.IsLisp)
+                {
+                    if (!_bundleLisps.Exists(p => SamePath(p, part.Path)))
+                    {
+                        _bundleLisps.Add(part.Path);
+                    }
+                }
+                else if (part.OnDemand)
+                {
+                    Wait(part);
+                }
+                else if (!IsLoaded(part.Path))
+                {
+                    results.Add(LoadFrom(part.Path, CadPluginAction.Load, CadDownloadMode.Ask));
+                }
+            }
+
+            if (bundle.LeftOut.Count > 0)
+            {
+                string message = "Bundle " + bundle.Name + ", left out: " + bundle.LeftOutLine + ".";
+                Record(CadPluginAction.Load, bundle.Name, folder, IsTrusted(folder), true, message);
+                results.Add(new CadPluginResult(true, message, null, null));
+            }
+        }
+
+        private void Wait(CadBundlePart part)
+        {
+            var stubs = new List<CadCommand>();
+
+            foreach (string name in part.Commands)
+            {
+                stubs.Add(
+                    new CadCommand(name, c => Enumerable.Empty<CadPrompt>())
+                    {
+                        IsTool = true,
+                        Demand = session => Demanded(part, session),
+                    }
+                );
+            }
+
+            _waiting.Add(new KeyValuePair<CadBundlePart, List<CadCommand>>(part, stubs));
+
+            foreach (CadCommandRegistry registry in _registries)
+            {
+                AddStubs(registry, stubs);
+            }
+        }
+
+        private static void AddStubs(CadCommandRegistry registry, List<CadCommand> stubs)
+        {
+            foreach (CadCommand stub in stubs)
+            {
+                if (registry.FindByName(stub.Name) == null)
+                {
+                    registry.Add(stub);
+                }
+            }
+        }
+
+        private static void RemoveStubs(CadCommandRegistry registry, List<CadCommand> stubs)
+        {
+            foreach (CadCommand stub in stubs)
+            {
+                if (ReferenceEquals(registry.FindByName(stub.Name), stub))
+                {
+                    registry.Remove(stub.Name);
+                }
+            }
+        }
+
+        // A command of a bundle part not loaded yet is started: the part is loaded, its commands taking the stubs' place. Where
+        // it is refused the reason is written and the stubs stay, so that the next start tries again. A name another part
+        // that waits lists too is that part's from here on, where the one loaded has no command of it.
+        private void Demanded(CadBundlePart part, CadCommandSession session)
+        {
+            int at = _waiting.FindIndex(w => ReferenceEquals(w.Key, part));
+
+            if (at < 0)
+            {
+                return;
+            }
+
+            List<CadCommand> stubs = _waiting[at].Value;
+            _waiting.RemoveAt(at);
+
+            foreach (CadCommandRegistry registry in _registries)
+            {
+                RemoveStubs(registry, stubs);
+            }
+
+            CadPluginResult result = InSession(session, () =>
+                LoadFrom(part.Path, CadPluginAction.Load, CadDownloadMode.Ask)
+            );
+
+            if (!result.Succeeded && !IsLoaded(part.Path))
+            {
+                session.Write(result.Message);
+                Wait(part);
+            }
+
+            foreach (CadCommandRegistry registry in _registries)
+            {
+                foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting)
+                {
+                    AddStubs(registry, waiting.Value);
+                }
+            }
         }
 
         /// <summary>Unloads every plugin and deletes the copies of their files that can be deleted; a copy the runtime still holds is deleted at a later start.</summary>
@@ -604,6 +890,21 @@ namespace OpenCAD2D.Plugins
 
         private CadPluginResult LoadFrom(string path, CadPluginAction action, CadDownloadMode mode)
         {
+            CadPluginManager was = Loading;
+            Loading = this;
+
+            try
+            {
+                return LoadNow(path, action, mode);
+            }
+            finally
+            {
+                Loading = was;
+            }
+        }
+
+        private CadPluginResult LoadNow(string path, CadPluginAction action, CadDownloadMode mode)
+        {
             string full;
 
             try
@@ -617,6 +918,20 @@ namespace OpenCAD2D.Plugins
                 )
             {
                 return Refuse(action, path, path, false, "\"" + path + "\" is not a path: " + exception.Message);
+            }
+
+            Assembly adopted = _plugins.Find(p => !p.IsLoaded && p.Adopted != null && SamePath(p.Path, full))?.Adopted;
+
+            if (adopted != null)
+            {
+                Adopt(adopted);
+                CadLoadedPlugin again = _plugins.Find(p => p.IsLoaded && SamePath(p.Path, full));
+
+                if (again != null)
+                {
+                    string said = "Loaded " + again.Name + " as a tool loaded it: a new build is read after a restart.";
+                    return new CadPluginResult(true, said, again, null);
+                }
             }
 
             string extension = Path.GetExtension(full);
@@ -696,6 +1011,13 @@ namespace OpenCAD2D.Plugins
 
             List<string> sources = null;
             List<string> code = LoadSecurity == null ? null : CodeFilesOf(full, isFolder, projects, out sources);
+
+            // A library of a plugin's folder may run another file, below the folder: that one is asked about as well.
+            if (code != null && isFolder && projects.Count == 0)
+            {
+                code.AddRange(code.Select(_loader.RunsInstead).Where(f => f != null).ToList());
+            }
+
             bool trusted =
                 IsTrusted(full) || (code != null && code.Count > 0 && code.TrueForAll(LoadSecurity.IsTrusted));
             CadPluginManifest manifest = null;
@@ -875,6 +1197,20 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
+            // A part of a bundle loaded some other way, as by NETLOAD, waits no more: its commands take their names.
+            foreach (KeyValuePair<CadBundlePart, List<CadCommand>> waiting in _waiting.ToArray())
+            {
+                if (SamePath(waiting.Key.Path, full))
+                {
+                    _waiting.Remove(waiting);
+
+                    foreach (CadCommandRegistry registry in _registries)
+                    {
+                        RemoveStubs(registry, waiting.Value);
+                    }
+                }
+            }
+
             foreach (CadCommandRegistry registry in _registries)
             {
                 AddDistinct(warnings, plugin.AddTo(registry));
@@ -887,7 +1223,7 @@ namespace OpenCAD2D.Plugins
                     || string.Equals(p.Path, full, StringComparison.OrdinalIgnoreCase)
                 )
             );
-            bool installed = IsInThePluginFolder(full);
+            bool installed = IsInThePluginFolder(full) || BundleFolders.Exists(f => IsIn(full, Path.GetFullPath(f)));
             var entry = new CadLoadedPlugin(name, full, manifest, installed, trusted, isFolder)
             {
                 IsSource = project != null,

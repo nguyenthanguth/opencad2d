@@ -847,6 +847,16 @@ segment`; parallel segments are `Lines are parallel`. The first and last segment
 beyond its two ends close it at that corner: (30, 0), (0, 100), (100, 100), (70, 0) filleted by 8 starts at
 (42.337, -41.125), keeps both corners at the top and comes back by the arc from (57.663, -41.125). With TRIMMODE 0 the arc or line is added and the polyline kept.
 
+An object given to FILLET, CHAMFER or BREAK by its name alone, an entity name in `(command "_.FILLET" e1 e2)` or
+`FeedSelection`, has no pick point. FILLET and CHAMFER then take two crossing lines by their middles, as AutoCAD 2021 does,
+so the longer parts stay: lines from (95, 100) to (120, 100) and from (100, 95) to (100, 120) keep their parts from 100 to
+120. Parallel lines and other objects are taken from (0, 0), and by their middles where nothing comes of that; which of
+several fillets of an arc or a circle is made then can differ from AutoCAD's. A line given with a polyline is taken at its
+middle, and two lightweight polylines a routine gives by their entity names, with points or without, are left as they are.
+`_L` answers FILLET, CHAMFER and BREAK with the object made last. BREAK asks `Specify first break point:`, so
+`(command "_.BREAK" e '(3 0) '(6 0))` takes out 3 to 6. TRIM, EXTEND, LENGTHEN and BLEND work from (0, 0), as AutoCAD
+does. DIMLINEAR's `<select object>` dimensions an object given so, where AutoCAD 2021 ends the command and draws nothing.
+
 FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
 to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set. CHAMFER on two adjacent segments of one polyline applies Dist1 (or Length and Angle) to the segment picked first and Dist2 to the segment picked second, and refuses invalid chamfer angles (negative, clockwise under ANGDIR = 1, 180 degrees or more, or angles whose sum with the corner angle reaches 180 degrees) with `Invalid chamfer angle.`, matching AutoCAD 2021. A closed polyline whose first vertex is rounded or cut (by Polyline or by two segments picked at that vertex) starts at the end of that corner and finishes at its beginning, as AutoCAD 2021 writes it: a closed 20 by 20 square from (0, 0) filleted by 3 reads (3, 0), (17, 0), (20, 3) and so on to (0, 17), (0, 3). FILLET and CHAMFER also join a lightweight or old-style 2D polyline with a line or a second polyline into one polyline in Trim mode (a line and a closed polyline, as AutoCAD 2021 leaves them, make one open polyline that goes on in the direction the polyline had, and two polylines one in the direction of the first picked: with a closed square (0, 0), (100, 0), (100, 100), (0, 100) and a line from (50, -50) to (50, 50), FILLET R5 picked at (80, 0) and (50, -30) reads (50, -50), (50, -5), arc, (55, 0), (100, 0), (100, 100), (0, 100), (0, 0), and picked at (20, 0) reads (0, 0), (45, 0), arc, (50, -5), (50, -50); the side picked decides which part of the ring is kept) (keeping the surviving polyline's handle, type and layer, or adding a standalone arc/line in No trim mode), support `Polyline` (`_P`) and pairwise corners on old-style 2D polylines (`DxfPolyline2d`, preserving spline-fit group 70 and control-frame vertices on `FILLET`/`CHAMFER` Polyline, refusing two segments of one curve-fit polyline with `Cannot fillet polyline arc segments.` / `Cannot chamfer polyline arc segments.`, and refusing fitted heavy polylines paired with a line with `Cannot fillet a line with a splined or curved polyline.` / `Cannot chamfer a line with a splined or curved polyline.` or with another polyline with `Cannot fillet between these two entities.` / `Cannot chamfer between these two entities.`), reporting `N was/were parallel` for collinear corners of any polyline, and on polylines containing arc (`bulge`) segments (preserving arc radius on chamfer and exact tangent arcs on fillet), and FILLET rounds or meets a planar spline with a line, arc or circle (extending along AutoCAD's extension path or trimming the spline in place). Collinear lines write `Collinear lines connot be filleted.` / `Collinear lines connot be chamfered.`, parallel lines in CHAMFER write `Lines are parallel` and `*Invalid*`, picking an arc or circle in CHAMFER writes `Chamfer requires 2 lines (not arc segments).` and re-prompts, and invalid pairs with a polyline write `Cannot fillet between these two entities.`. With `Edge = Extend`, TRIM and EXTEND in Standard `<select all>` mode also check non-overlapping objects whose extensions cross the picked object (while Quick mode leaves `Edge = Extend` off, matching AutoCAD 2021).
 LENGTHEN (shortening), TRIM and BREAK keep the handle of a line, an arc, a ray, a LWPOLYLINE, an elliptical arc and a spline: the
@@ -2725,7 +2735,13 @@ moved, turned, scaled or lengthened; the ends of its leader (16 and 17) and its 
 them. Each dimension that follows writes the middle of its words (group 11) and its measurement (42) anew, as AutoCAD
 writes them when it updates one. An aligned dimension keeps its line as far from
 the line measured, square to it: 20 above (0, 0)-(100, 0), the end stretched to (120, 30), its line point goes to
-(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
+(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK or TRIM of a lightweight polyline sends a tied point it cuts
+away to the cut, as AutoCAD 2021 does (a corner at (40, 0) cut away by a break from (20, 0) to (40, 15) goes to (20, 0)),
+and keeps a point that stays on the piece that holds it; TRIM of the middle of a line ties its far end to the second piece.
+The middle of a segment and the centre of an arc segment stay tied on the first piece alone: where the segment has a new
+number there they are found on it, and where their number is past the piece's end they are tied no more.
+PEDIT Join keeps the dimensions of a polyline on their points where it takes lines at its start, and keeps the tie of
+the far end of a line it takes reversed, which AutoCAD 2021 drops; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
 axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an angle of two lines keeps its arc as far from
 the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
 or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
@@ -4860,7 +4876,9 @@ GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add noth
 GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
-the one that starts there), as AutoCAD 2021 does. GCCOINCIDENT of a point and an object moves the object of the second
+the one that starts there), as AutoCAD 2021 does. Where GCFIX holds the second point, the first object is moved so to
+it: the end (45, -5) of a line from (0, 0) put on a fixed (60, 50) takes the line to (15, 55) - (60, 50), not stretched.
+GCCOINCIDENT of a point and an object moves the object of the second
 pick the same way, straight onto the other, or the first where GCFIX holds the second whole: a line from (50, 10) to
 (70, 60) whose start is put on the line y = 0 goes to (50, 0) - (70, 50).
 GCTANGENT takes lines, circles, arcs and
@@ -5517,8 +5535,16 @@ multileader style dialogs are drawn at the real size of their frame and the real
 Override dialog is 860 by 660 and the Modify Multileader Style dialog 960 by 660 (they were 800 by 640); both can be resized from
 the grip at the corner and never get smaller. The multileader dialog's preview is 432 wide and about 300 high at that size and grows
 with the window; the dimension style dialog's is 300 wide and about 190 high, at the top right, and stays that size (see below). A toolbar in the preview's title row has Fit (a double click on the preview does the same), the zoom in percent of Fit
-and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, and
-a change of a value keeps the zoom you chose unless what the sample draws grows or shrinks by more than a fifth, or the tab changes.
+and two swatches for the ground, black or white (kept until the app closes); the wheel zooms about the pointer by 1.2 a notch, from
+a quarter of Fit to 40 times it.
+
+A drag of the left button or of the wheel button moves the sample under the pointer, the cursor a hand meanwhile; a left button let
+go within the system's drag distance is still the click that goes to the part's field. A double click of either button, or Fit,
+shows the whole sample again. With the keyboard focus in the preview (Tab, or a click where there is no part) the arrows move the
+sample 32 pixels, + and - zoom and Home shows it whole. Some of the sample always stays in the frame, however far it is dragged or
+zoomed. Esc while the button is held puts the sample back and leaves the dialog open. The tooltip, and a magnifier in a corner of
+the frame, are put away while the sample moves. A change of a value keeps the view you moved or zoomed to; while you have done neither, and on another
+tab, the whole sample is shown.
 
 The New, Modify and Override dimension style dialog sets each tab in group boxes as AutoCAD 2021 does, each a 1 px bordered box with
 its title in the top line: the left column's boxes beside the preview, the right column's boxes under it (Arc length symbol, Radius jog
@@ -5533,11 +5559,16 @@ title before its fields.
 The preview is linked to the fields. The field under the pointer, else the one with the keyboard focus, is the field active: the
 parts it sets are drawn in the accent (#3D9BFF on black, #0A6BD6 on white) and the rest faded to a third, and a distance it sets
 is measured on the sample as a callout 18 pixels off the part: DIMEXE reads DIMEXE = 1.25 along the first extension line, and
-where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom in the
-corner with least drawn under it. A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so in a chip, as
-Every part · DIMSCALE = 1; a formatting field of the units and tolerance tabs puts a chip over the words it sets with the value
-and the result (DIMDEC = 0.00 · 28,38); a part the style leaves out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost
-of where it would be with the chip Suppressed. The multileader's callouts are labelled in the field's own words (Landing gap = 2).
+nothing is written on the drawing. One line under the frame says the field and its value (Text height  DIMTXT = 2.5, Landing
+gap = 2). A field that sets no part (DIMSCALE, Annotative, DIMUPT, the break size) says so there, as Every part · DIMSCALE = 1; a
+formatting field of the units and tolerance tabs says the value and the result (DIMDEC = 0.00 · 28,38); a part the style leaves
+out (DIMSE1 on, no fill, no landing) is drawn as a dashed ghost of where it would be and the line says Suppressed. A line too
+long for the preview leaves out the field's name, then the variable's, and its tooltip says it whole.
+
+Where the callout is under 16 pixels long a magnifier (x4, x8 under 6 pixels) shows the region drawn again at that zoom: in the
+Modify Multileader Style dialog in a frame of its own under the line; in the dimension style dialog, which has no room for that,
+in the corner of the frame that holds no lit part, the callout nor the region shown, with least drawn under it, at 100 by 76
+pixels, or 80 by 60 where only that fits, and not at all where no corner is free. It goes once you have zoomed to twice Fit.
 It works the other way too: the part under the pointer (within 6 pixels) lights with a halo and a tooltip names it and the
 variables that set it (Arrowhead 2 · DIMBLK2, DIMASZ, DIMCLRD, DIMLWD, DIMATFIT · click to edit, those of the tab shown first),
 the rows of the tab that set it get an accent bar and a ground, and a tab that holds others shows a dot on its chip; a click goes

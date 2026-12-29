@@ -482,6 +482,23 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // As AutoCAD 2021: the current style, and TEXTSIZE where no height is given, a style of fixed height or not.
+        private protected override void TakeCurrentWords(DxfDatabase drawing)
+        {
+            bool given = (Set & Given.Height) != 0;
+            Change<DxfMText>(text =>
+            {
+                text.TextStyleName = drawing.Textstyle;
+
+                if (!given && drawing.Textsize > 0.0)
+                {
+                    text.TextHeight = drawing.Textsize;
+                }
+            });
+            _styled = true;
+            Set |= Given.Height;
+        }
+
         private T Measure<T>(Func<T> read)
         {
             Database drawing = Home ?? _styles ?? HostApplicationServices.WorkingDatabase;

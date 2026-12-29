@@ -11,7 +11,9 @@ is otherwise, is in the files of [Differences](Differences), one a namespace.
 - No body of Autodesk's is decompiled, and no text or file of theirs goes into the repository. The XML documentation is in
   our own words.
 - A type made is made whole, or has a row in Differences. A member that is not made is not there, so the tool's build
-  says so: no member that does nothing.
+  says so: no member that does nothing. The exception is a member that asks for what is true already:
+  `QueueForGraphicsFlush`, `FlushGraphics` and `EnableGraphicsFlush` do nothing, since OpenCAD2D draws a change once it
+  is made, and a tool that calls them means nothing more. Each has its row under Differs.
 - No public member names a type of OpenCAD2D.Core or GeometryHelper (`PublicSurfaceTests`).
 
 ## Where the code is
@@ -97,6 +99,22 @@ Every class is a row of `Tables/Classes.tsv`, with its name, DXF name, parent, v
 object is named in its row's second cell, and `RuntimeTests` is red for a `DBObject` of ours that has none. A class the
 library has no type for (`3DSOLID`, a proxy) is a row with `-` as its type, told by its DXF name. A type AutoCAD derives from `DisposableWrapper` derives from
 ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
+
+## The object behind a wrapper
+
+A wrapper keeps the drawing's cell of its handle (`Database.Met`, `DBObject.Keep`), with how often the cell had changed,
+the class the object had and the thread that asked. It reads the object in the cell while all of this holds
+(`Database.Still`), and looks the handle up where it does not:
+
+- the cells are of the drawing as it is: U, REDO, an abort, a savepoint and a read give another `DxfDatabase`;
+- the object still stands for its record there (`CadDocument.Stands`): not handed over (`HandOverTo`, `SwapIdWith`, a
+  command such as FILLET), not written anew (AUDIT);
+- the cell holds the object the wrapper saw, and the thread is the one that asked, or runs a command.
+
+Nothing has to be told of a change, so there is nothing to forget: keep no `Dxf*` object in a field of a wrapper
+beside this, read it through `Dxf`. A wrapper a tool holds keeps no `DxfDatabase` of its own alive: after `Dispose`, and
+after U as soon as the drawing is next asked anything, the drawing before is let go. Where the kind under the handle is
+another, the wrapper is eNotThatKindOfClass.
 
 ## Errors
 

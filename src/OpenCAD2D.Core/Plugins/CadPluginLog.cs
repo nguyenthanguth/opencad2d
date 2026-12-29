@@ -209,6 +209,10 @@ namespace OpenCAD2D.Plugins
 
         internal string ShadowFolder { get; set; }
 
+        // The assembly a tool's own Assembly.LoadFrom loaded into the app's context, from which .NET frees nothing and into
+        // which a plugin's context takes no second copy of the name: loading it again registers this one; null for another.
+        internal Assembly Adopted { get; set; }
+
         /// <summary>The order it was loaded in, counted over the session; a reload gives a new, higher number.</summary>
         internal int LoadSequence { get; set; }
 

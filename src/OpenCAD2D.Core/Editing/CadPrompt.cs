@@ -1957,6 +1957,9 @@ namespace OpenCAD2D
         /// <summary>Whether the one object of a selection was picked on the canvas, its <see cref="Point"/> the point it was picked at; false where it was given by its handle.</summary>
         internal bool IsPickedAt { get; set; }
 
+        /// <summary>Whether a routine gave the one object by its entity name, <c>(list e p)</c> too, whose point <see cref="IsPickedAt"/> tells of.</summary>
+        internal bool IsNamed { get; set; }
+
         /// <summary>The handle of the paper-space viewport through which a model-space entity was picked at an entity prompt; null for a direct pick in the working space.</summary>
         internal string ViewportHandle { get; set; }
 

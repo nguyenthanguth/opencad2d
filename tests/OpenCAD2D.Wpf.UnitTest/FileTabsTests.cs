@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private static MainViewModel Open(params string[] names)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
 
             foreach (string name in names)
             {

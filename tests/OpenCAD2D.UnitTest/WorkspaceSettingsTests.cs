@@ -29,6 +29,29 @@ namespace OpenCAD2D.UnitTest
             string.Join("|", settings.Workspaces.Select(w => w.Name));
 
         [Fact]
+        public void TheDrawingsListIsClosed_ForANewProfileAndOnceForAFileOfBefore_ASavedWorkspaceKeepsWhatItSays()
+        {
+            Assert.False(new GlobalSettings().DrawingsShown);
+
+            // "drawings" was written true by every run that never touched the list: it counts only in a saved workspace.
+            GlobalSettings old = Read(
+                "{ \"window\": { \"drawings\": true }, \"workspaces\": { \"list\": [ { \"name\": \"Mine\", "
+                    + "\"arrangement\": { \"window\": { \"drawings\": true } } } ] } }"
+            );
+            Assert.False(old.DrawingsShown);
+            Assert.True(old.FindWorkspace("Mine").Arrangement.DrawingsShown);
+            Assert.Null(old.FindWorkspace("Drafting & Annotation").Arrangement);
+
+            old.DrawingsShown = true;
+            old.Save(File_);
+            string written = File.ReadAllText(File_);
+            Assert.DoesNotContain("\"drawings\"", written);
+            GlobalSettings read = GlobalSettings.Load(File_);
+            Assert.True(read.DrawingsShown);
+            Assert.True(read.FindWorkspace("Mine").Arrangement.DrawingsShown);
+        }
+
+        [Fact]
         public void AFileOfBeforeWorkspaces_ReadsAsDraftingAndAnnotationAlone()
         {
             GlobalSettings settings = Read("{ \"panels\": { \"propertiesWidth\": 400 } }");
@@ -390,7 +413,7 @@ namespace OpenCAD2D.UnitTest
             };
             full.RibbonShown = false;
             full.PropertiesShown = false;
-            full.DrawingsShown = false;
+            full.DrawingsShown = true;
             full.CommandLineShown = false;
             full.OpenPalettes = GlobalSettings.PaletteNames.ToList();
             int order = 1;

@@ -2775,6 +2775,7 @@ namespace OpenCAD2D
                 Flag("standards", "checkMultileaderStyles", v => _s.StandardsCheckMultileaderStyles = v);
                 Flag("standards", "checkTextStyles", v => _s.StandardsCheckTextStyles = v);
                 Flag("options", "showToolTips", v => _s.ShowToolTips = v);
+                Text("options", "lastTab", v => _s.OptionsTab = v);
                 Flag("options", "showShortcutKeysInToolTips", v => _s.ShowShortcutKeysInToolTips = v);
                 Flag("options", "showPrintableArea", v => _s.ShowPrintableArea = v);
                 Flag("options", "showPaperBackground", v => _s.ShowPaperBackground = v);

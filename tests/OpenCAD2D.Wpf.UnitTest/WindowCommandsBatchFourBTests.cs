@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     {
         private static MainViewModel Open()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
             return model;
         }

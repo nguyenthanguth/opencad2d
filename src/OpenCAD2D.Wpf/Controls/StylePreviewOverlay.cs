@@ -95,26 +95,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Draws the callout of a distance from <paramref name="a"/> to <paramref name="b"/>: the measure stood off the part on the side
-        /// away from <paramref name="away"/>, its witness lines, a tick at each end and the label in a chip beside it.
+        /// away from <paramref name="away"/>, its witness lines and a tick at each end. Its words stand under the frame, not on the drawing.
         /// </summary>
         /// <param name="dc">The drawing context.</param>
         /// <param name="a">Where the distance starts.</param>
         /// <param name="b">Where it ends.</param>
         /// <param name="away">A point the callout stands away from: the middle of the sample.</param>
-        /// <param name="label">The words, as <c>DIMEXE = 1.25</c>.</param>
         /// <param name="ground">The ground of the preview.</param>
-        /// <param name="pixelsPerDip">The display's scale.</param>
-        /// <param name="within">The rectangle the label is kept inside.</param>
-        internal static void Callout(
-            DrawingContext dc,
-            Point a,
-            Point b,
-            Point away,
-            string label,
-            StylePreviewGround ground,
-            double pixelsPerDip,
-            Rect within
-        )
+        internal static void Callout(DrawingContext dc, Point a, Point b, Point away, StylePreviewGround ground)
         {
             Vector line = b - a;
             double length = line.Length;
@@ -135,24 +123,10 @@ namespace OpenCAD2D.Wpf
             Vector tick = normal * (TickLength / 2.0);
             dc.DrawLine(pen, a2 - tick, a2 + tick);
             dc.DrawLine(pen, b2 - tick, b2 + tick);
-            ChipBox(label, new Point(0, 0), pixelsPerDip, within, out FormattedText measured);
-            double reach =
-                (measured.Width + 12.0) / 2.0 * Math.Abs(normal.X)
-                + (measured.Height + 6.0) / 2.0 * Math.Abs(normal.Y)
-                + 4.0;
-            Point at = a2 + (b2 - a2) / 2.0 + normal * (side * reach);
-            Chip(dc, label, at, ground, pixelsPerDip, within);
         }
 
-        /// <summary>Draws the callout of an angle: an arc through the points given, a tick at each end and the label in a chip at its middle.</summary>
-        internal static void ArcCallout(
-            DrawingContext dc,
-            IReadOnlyList<Point> arc,
-            string label,
-            StylePreviewGround ground,
-            double pixelsPerDip,
-            Rect within
-        )
+        /// <summary>Draws the callout of an angle: an arc through the points given, a dot at its end.</summary>
+        internal static void ArcCallout(DrawingContext dc, IReadOnlyList<Point> arc, StylePreviewGround ground)
         {
             if (arc.Count < 2)
             {
@@ -167,10 +141,7 @@ namespace OpenCAD2D.Wpf
                 dc.DrawLine(pen, arc[i - 1], arc[i]);
             }
 
-            Point middle = arc[arc.Count / 2];
-            Point end = arc[arc.Count - 1];
-            dc.DrawEllipse(Solid(Lit(ground)), null, end, 2.0, 2.0);
-            Chip(dc, label, new Point(middle.X + 40.0, middle.Y - 14.0), ground, pixelsPerDip, within);
+            dc.DrawEllipse(Solid(Lit(ground)), null, arc[arc.Count - 1], 2.0, 2.0);
         }
 
         /// <summary>Draws the ghost of a part left out: a dashed line in the lit colour from <paramref name="a"/> to <paramref name="b"/>.</summary>

@@ -88,7 +88,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 using (var folder = new TestFolder())
                 {
-                    var model = new MainViewModel();
+                    var model = new MainViewModel { IsFileListShown = true };
                     Assert.True(model.Open(folder.Write("first.dxf", TestFiles.Room(out _, out _))));
                     Assert.True(model.Open(folder.Write("second.dxf", TestFiles.Room(out _, out _))));
                     var workspace = new CadWorkspace { DataContext = model };

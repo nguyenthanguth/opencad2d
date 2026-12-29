@@ -519,6 +519,9 @@ public class OpenCAD2D.Runtime.Exception : System.Exception, System.Runtime.Seri
 public sealed class OpenCAD2D.Runtime.ExtensionApplicationAttribute : System.Attribute
     public ExtensionApplicationAttribute(System.Type entryPointType)
     public System.Type Type { get; }
+public sealed class OpenCAD2D.Runtime.ExtensionLoader
+    public static bool IsLoaded(string fileName)
+    public static System.Reflection.Assembly Load(string fileName)
 public enum OpenCAD2D.Runtime.ExtractionType : int
     OutLine = 0
     AllLine = 1

@@ -296,3 +296,15 @@ I["GhIconFlatten"] = [p("g", "s", "M3 25h26"), p("c", "t", P((9, 19), (15, 7), (
 I["GhIconViewportScale"] = [p("k", "s", R(3, 5, 26, 16)), p("c", "t", R(9, 9, 8, 8)), p("c", "s", R(9, 9, 8, 8)),
                             p("y", "s", "M5 27h22M11 25v4M17 25v4M23 25v4")]
 I["GhIconCommandAliases"] = [p("k", "s", R(3, 5, 26, 22)), p("b", "s", "M9 11l5 5-5 5"), p("y", "s", "M17 21h6")]
+
+# ---------------- The Settings tab (C67): the tabs of Options without an icon of their own ----------------
+I["GhIconUserPreferences"] = [p("k", "s", O(13, 9, 5) + "M3 27v-3a7 7 0 0 1 7-7h6"), p("b", "s", "M18 21h11M18 27h11"),
+                              p("y", "f", R(21, 18.5, 3, 5) + R(25, 24.5, 3, 5))]
+# The window of a selection, solid, and the crossing, dashed (dashes as filled squares: a square cap would close the gaps).
+I["GhIconSelectionOptions"] = [p("b", "s", "M4 4h17v13"),
+                               p("b", "f", R(3, 5, 2, 3) + R(3, 10, 2, 3) + R(3, 15, 2, 3) + R(3, 20, 2, 2) + R(7, 20, 4, 2)),
+                               p("k", "f", "M15 13 28 19 22.5 21.5 20 27z"), p("k", "s", "M15 13 28 19 22.5 21.5 20 27z")]
+I["GhIconProfiles"] = [p("b", "t", R(3, 6, 26, 20)), p("k", "s", R(3, 6, 26, 20)),
+                       p("k", "s", O(10.5, 13, 3) + "M6 22v-1a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v1"), p("y", "s", "M19 12h7M19 17h7")]
+_APP = "M9 3h14a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6h-14a6 6 0 0 1-6-6v-14a6 6 0 0 1 6-6z"
+I["GhIconOpenCad"] = [p("b", "t", _APP), p("b", "s", _APP), p("k", "w", "M21 11.5a7 7 0 1 0 0 9")]

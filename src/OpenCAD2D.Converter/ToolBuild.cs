@@ -20,10 +20,36 @@ namespace OpenCAD2D.Converter
             @"^\s*(?:\d+>)?(?<file>.+?)(?:\((?<line>\d+),(?<column>\d+)(?:,\d+,\d+)?\))?\s*: (?:[A-Za-z ]+ )?(?<severity>error|warning)\s*(?<code>[A-Z]+\d+)?\s*:\s*(?<message>.*?)(?:\s+\[(?<project>[^\[\]]+proj)(?:::[^\]]*)?\])?\s*$"
         );
 
+        private static readonly List<string> Sdks = new List<string>();
+
+        /// <summary>
+        /// The folders whose files are the machine's own: the NuGet package folder every build here uses, and where the SDKs
+        /// are, as <see cref="Lack"/> found them.
+        /// </summary>
+        public static IEnumerable<string> MachineFolders() => Sdks.Prepend(Packages());
+
+        private static string Packages() =>
+            Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } set
+                ? set
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+
         /// <summary>Why nothing can be built on this machine; null where there is an SDK of .NET 8 or later.</summary>
         public static string Lack()
         {
             (int exit, string output) = Run(new[] { "--list-sdks" }, Path.GetTempPath(), TimeSpan.FromMinutes(1));
+            // "8.0.100 [C:\Program Files\dotnet\sdk]": the folder above the SDKs'.
+            foreach (Match sdk in Regex.Matches(output, @"\[(?<folder>[^\]\r\n]+)\]"))
+            {
+                string root = Path.GetDirectoryName(sdk.Groups["folder"].Value);
+                lock (Sdks)
+                {
+                    if (root != null && !Sdks.Contains(root))
+                    {
+                        Sdks.Add(root);
+                    }
+                }
+            }
+
             bool has =
                 exit == 0
                 && output
@@ -158,11 +184,7 @@ namespace OpenCAD2D.Converter
             // Packages go to the user's own folder, whatever a nuget.config of the tool says.
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NUGET_PACKAGES")))
             {
-                start.Environment["NUGET_PACKAGES"] = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".nuget",
-                    "packages"
-                );
+                start.Environment["NUGET_PACKAGES"] = Packages();
             }
 
             // Set by a dotnet that started this program; a build under it is to find its own.

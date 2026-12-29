@@ -50,6 +50,12 @@ namespace OpenCAD2D
         public const int RecentFilesOpenMost = 9;
 
         /// <summary>
+        /// Gets or sets the tab of the Options dialog shown last, as AutoCAD 2021 keeps its own in the profile; empty before
+        /// the first. Kept as <c>options.lastTab</c>.
+        /// </summary>
+        internal string OptionsTab { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets the keys of the drawing window colours that are kept as colours chosen by the drawer, in the order Drawing Window
         /// Colors lists them: those of 2D model space, then of the layout, of the Block Editor and of the plot preview. The
         /// background of model space, the paper and the Block Editor's background have their own settings
@@ -292,6 +298,7 @@ namespace OpenCAD2D
         private void WriteOptions(JsonText w)
         {
             w.Open("options");
+            w.Value("lastTab", OptionsTab);
             w.Value("showToolTips", ShowToolTips);
             w.Value("showShortcutKeysInToolTips", ShowShortcutKeysInToolTips);
             w.Value("showPrintableArea", ShowPrintableArea);

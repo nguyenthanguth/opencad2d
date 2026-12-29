@@ -97,7 +97,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             // Registers the pack scheme, which the XAML of the controls is loaded through, with no Application running.
             _ = PackUriHelper.UriSchemePack;
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(file));
             var workspace = new CadWorkspace { DataContext = model };
 

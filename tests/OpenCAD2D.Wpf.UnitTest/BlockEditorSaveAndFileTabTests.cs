@@ -184,7 +184,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void FileRowMenuAndFileListMenu_New_RunsNewWithSelectTemplate()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.StubDialogs();
             model.NewDrawing();
             FileRowViewModel row = model.FileRows.Single(r => !r.IsHeader);
@@ -278,7 +278,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private MainViewModel OpenSavedDrawingWithBlockInBedit(out string path)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             model.StubDialogs();
             model.NewDrawing();
             MakeBlock(model);

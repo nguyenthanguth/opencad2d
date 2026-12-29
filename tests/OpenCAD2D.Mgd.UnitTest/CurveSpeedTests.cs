@@ -14,9 +14,9 @@ namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>
     /// The members of the curves read against the same read of the library's objects, both of a drawing in memory, run in
-    /// turns. A read through a wrapper finds its object by its handle each time, so it is not as fast: measured 1.3 times as
-    /// long for the nearest points, 1.5 for the lengths and 2.1 for the vertices (10 000 polylines of 20: 34 ms against 16).
-    /// The limit is wide, against a regression.
+    /// turns. A wrapper keeps the object it found, so a read costs little more: measured 1.1 times as long for the nearest
+    /// points, 1.1 to 1.5 for the lengths and 1.2 to 1.5 for the vertices (10 000 polylines of 20: 11 ms against 9), where
+    /// each read that looked the handle up took 2.1 to 2.8 times as long.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class CurveSpeedTests
@@ -146,8 +146,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             double a = 0;
             double b = 0;
 
-            // The first pair is the compiler's.
-            for (int run = 0; run < 6; run++)
+            // The first pairs are the compiler's: it takes some runs to make the reads as fast as they get.
+            for (int run = 0; run < 16; run++)
             {
                 library.Add(
                     Time(() =>
@@ -182,10 +182,10 @@ namespace OpenCAD2D.Mgd.UnitTest
             );
 
             // A few milliseconds are not held against it: the reads themselves take tens.
-            Assert.True(other <= (direct * 3.0) + 5.0, typeof(TOurs).Name + ": " + said);
+            Assert.True(other <= (direct * 1.5) + 5.0, typeof(TOurs).Name + ": " + said);
         }
 
-        private static double Median(List<double> runs) => runs.Skip(1).OrderBy(x => x).ElementAt(runs.Count / 2 - 1);
+        private static double Median(List<double> runs) => runs.Skip(6).OrderBy(x => x).ElementAt((runs.Count - 6) / 2);
 
         private static double Time(Action work)
         {
