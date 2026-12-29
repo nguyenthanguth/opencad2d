@@ -37,6 +37,7 @@ public sealed class OpenCAD2D.ApplicationServices.Document : OpenCAD2D.Runtime.D
     public event OpenCAD2D.ApplicationServices.CommandEventHandler CommandWillStart
     public OpenCAD2D.DatabaseServices.Database Database { get; }
     public OpenCAD2D.EditorInput.Editor Editor { get; }
+    public object GetLispSymbol(string name)
     public event System.EventHandler ImpliedSelectionChanged
     public bool IsActive { get; }
     public bool IsNamedDrawing { get; }
@@ -50,6 +51,7 @@ public sealed class OpenCAD2D.ApplicationServices.Document : OpenCAD2D.Runtime.D
     public OpenCAD2D.ApplicationServices.DocumentLockMode LockMode(bool bIncludeMyLocks)
     public string Name { get; }
     public void SendStringToExecute(string command, bool activate, bool wrapUpInactiveDoc, bool echoCommand)
+    public void SetLispSymbol(string name, object value)
     public OpenCAD2D.ApplicationServices.TransactionManager TransactionManager { get; }
     public OpenCAD2D.DatabaseServices.Database TryGetDatabase()
     public event OpenCAD2D.ApplicationServices.UnknownCommandEventHandler UnknownCommand

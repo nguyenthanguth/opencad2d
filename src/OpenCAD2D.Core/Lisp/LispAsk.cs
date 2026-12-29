@@ -55,6 +55,12 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         Input,
 
+        /// <summary>
+        /// A question a tool's <c>[LispFunction]</c> asks: <see cref="LispAsk.Prompt"/> is asked as it is, and the answer is
+        /// the <see cref="CadInput"/> itself.
+        /// </summary>
+        Code,
+
         /// <summary>The <c>PAUSE</c> of <c>command</c>: the user answers the prompt the command running asks; nothing is answered to the wait.</summary>
         Pause,
     }
@@ -71,6 +77,9 @@ namespace OpenCAD2D.Lisp
     {
         /// <summary>Gets or sets what is asked.</summary>
         internal LispAskKind Kind { get; set; }
+
+        /// <summary>Gets or sets, for a <see cref="LispAskKind.Code"/>, the prompt asked.</summary>
+        internal CadPrompt Prompt { get; set; }
 
         /// <summary>Gets or sets the message as the routine gave it, <c>\n</c> included; null for none.</summary>
         internal string Message { get; set; }
