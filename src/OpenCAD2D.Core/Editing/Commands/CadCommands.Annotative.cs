@@ -572,7 +572,7 @@ namespace OpenCAD2D
                     {
                         foreach (DxfAnnotationScale scale in adding.Select(n => ScaleNamed(s.Database, n)))
                         {
-                            if (scale != null && !entity.HasContext(scale))
+                            if (scale != null && !entity.HasContext(scale) && !GiveLostScale(s.Database, entity, scale))
                             {
                                 AddScaleTo(s.Database, entity, scale);
                             }
@@ -719,6 +719,45 @@ namespace OpenCAD2D
             ChangeScale(c, handles, scale, add);
         }
 
+        // An annotative object that lost its scales (C68: it is drawn nowhere) is given the one asked for as AutoCAD 2021's
+        // OBJECTSCALE Add gives it, its record taken for that of 1:1 whatever CANNOSCALE says: a TEXT 200 high is 400 high at
+        // 1:2 and 10000 at 1:50, a hatch keeps its pattern. False for any other object, and for a dimension, a leader and a
+        // tolerance, which are not put right this way: Annotative No shows them.
+        private static bool GiveLostScale(DxfDatabase database, DxfEntity entity, DxfAnnotationScale scale)
+        {
+            DxfAnnotationScale one = ScaleNamed(database, "1:1");
+
+            if (
+                one == null
+                || !(entity is DxfDBText || entity is DxfMText || entity is DxfHatch || entity is DxfMLeader)
+                || !DisplayBuilder.HasNoAnnotationScale(entity)
+            )
+            {
+                return false;
+            }
+
+            string current = database.Cannoscale;
+
+            try
+            {
+                database.Cannoscale = one.Name;
+                SetAnnotative(database, entity, false);
+                MakeAnnotative(database, entity);
+            }
+            finally
+            {
+                database.Cannoscale = current;
+            }
+
+            if (scale.Handle != one.Handle && entity.HasContext(one))
+            {
+                AddScaleTo(database, entity, scale);
+                RemoveScaleFrom(entity, one);
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Adds a scale to the objects, or takes it from them, in one undo step, and says what came of it in AutoCAD's words:
         /// the number updated or removed and, for Delete, those that do not support the scale and so cannot remove it.
@@ -821,7 +860,10 @@ namespace OpenCAD2D
                     {
                         if (add)
                         {
-                            AddScaleTo(s.Database, entity, own);
+                            if (!GiveLostScale(s.Database, entity, own))
+                            {
+                                AddScaleTo(s.Database, entity, own);
+                            }
 
                             done++;
                         }

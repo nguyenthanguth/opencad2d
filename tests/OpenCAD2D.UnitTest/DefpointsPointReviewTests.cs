@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
     {
         private const double Size = 10.0;
 
-        private static CadDocument Styled(params string[] layers)
+        internal static CadDocument Styled(params string[] layers)
         {
             var database = new DxfDatabase("AC1027") { Pdmode = 35, Pdsize = Size };
 
@@ -29,7 +29,7 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "points.dxf");
         }
 
-        private static DxfDBPoint Point(DxfBlockTableRecord owner, double x, double y, string layer)
+        internal static DxfDBPoint Point(DxfBlockTableRecord owner, double x, double y, string layer)
         {
             var point = new DxfDBPoint(new GeoPoint3(x, y, 0));
             owner.AppendEntity(point);
@@ -62,7 +62,7 @@ namespace OpenCAD2D.UnitTest
                     Math.Abs(a.Cx - x) < 1E-6 && Math.Abs(a.Cy - y) < 1E-6 && Math.Abs(a.Radius - Size / 2) < 1E-6
                 );
 
-        private static bool Dotted(CadDocument document, double x, double y) =>
+        internal static bool Dotted(CadDocument document, double x, double y) =>
             !Marked(document, x, y)
             && Drawn(document)
                 .OfType<DisplayPolyline2>()
@@ -222,35 +222,6 @@ namespace OpenCAD2D.UnitTest
             Assert.All(plotted, i => Assert.Equal(moved.Handle, i.Handle));
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void DefpointsOffOrFrozenShowsNoDot(bool frozen)
-        {
-            CadDocument document = Styled("Defpoints");
-            Point(document.Database.ModelSpace, 0, 0, "Defpoints");
-            Assert.True(Dotted(document, 0, 0));
-
-            Run(Session(document), "-LAYER", frozen ? "Freeze" : "OFf", "Defpoints", Enter);
-
-            CadRenderImage image = CadRender.Draw(
-                document,
-                new CadRenderOptions
-                {
-                    Width = 100,
-                    Height = 100,
-                    Box = new DisplayBox(-5, -5, 5, 5),
-                }
-            );
-
-            byte[] rgb = image.Rgb;
-
-            for (int i = 0; i < rgb.Length; i += 3)
-            {
-                Assert.True(rgb[i] == rgb[0] && rgb[i + 1] == rgb[1] && rgb[i + 2] == rgb[2]);
-            }
-        }
-
         // At PDMODE 1 a point shows nothing and the culling of a clipped block takes it for empty; one on Defpoints is not.
         [Fact]
         public void AtPdmodeOneADotOfAClippedBlockIsNotCulledAway()
@@ -269,6 +240,50 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "XCLIP", new[] { insert.Handle }, Enter, "New", "Rectangular", P(-5, -5), P(5, 5));
 
             Assert.Contains(Drawn(document), i => i is DisplayPolyline2 p && p.Count == 1 && p.BlockClip != null);
+        }
+    }
+
+    /// <summary>The dot of a point whose layer is off or frozen, in a picture; alone, since a picture sets the measure of letters.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class DefpointsHiddenLayerPictureTests
+    {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DefpointsOffOrFrozenShowsNoDot(bool frozen)
+        {
+            CadDocument document = DefpointsPointReviewTests.Styled("Defpoints");
+            DefpointsPointReviewTests.Point(document.Database.ModelSpace, 0, 0, "Defpoints");
+            Assert.True(DefpointsPointReviewTests.Dotted(document, 0, 0));
+
+            Run(Session(document), "-LAYER", frozen ? "Freeze" : "OFf", "Defpoints", Enter);
+
+            Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
+            CadRenderImage image;
+
+            try
+            {
+                image = CadRender.Draw(
+                    document,
+                    new CadRenderOptions
+                    {
+                        Width = 100,
+                        Height = 100,
+                        Box = new DisplayBox(-5, -5, 5, 5),
+                    }
+                );
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = measure;
+            }
+
+            byte[] rgb = image.Rgb;
+
+            for (int i = 0; i < rgb.Length; i += 3)
+            {
+                Assert.True(rgb[i] == rgb[0] && rgb[i + 1] == rgb[1] && rgb[i + 2] == rgb[2]);
+            }
         }
     }
 }
