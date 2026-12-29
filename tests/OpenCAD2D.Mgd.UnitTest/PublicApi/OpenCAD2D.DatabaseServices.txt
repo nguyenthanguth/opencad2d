@@ -29,6 +29,18 @@ public enum OpenCAD2D.DatabaseServices.ApplicationLoadReasons : int
     OnLoadRequest = 8
     LoadDisabled = 16
     TransparentlyLoadable = 32
+public class OpenCAD2D.DatabaseServices.Arc : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public Arc()
+    public Arc(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, double radius, double startAngle, double endAngle)
+    public Arc(OpenCAD2D.Geometry.Point3d center, double radius, double startAngle, double endAngle)
+    public OpenCAD2D.Geometry.Point3d Center { get; set; }
+    public double EndAngle { get; set; }
+    public double Length { get; }
+    public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
+    public double Radius { get; set; }
+    public double StartAngle { get; set; }
+    public double Thickness { get; set; }
+    public double TotalAngle { get; }
 public class OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup
 public enum OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup.SolutionStatusType : int
     WellDefined = 0
@@ -146,6 +158,21 @@ public enum OpenCAD2D.DatabaseServices.BooleanOperationType : int
     BoolUnite = 0
     BoolIntersect = 1
     BoolSubtract = 2
+public sealed class OpenCAD2D.DatabaseServices.BulgeVertex
+    public double Bulge { get; set; }
+    public BulgeVertex(OpenCAD2D.Geometry.Point2d point, double bulge)
+    public OpenCAD2D.Geometry.Point2d Vertex { get; set; }
+[DefaultMember("Item")]
+public class OpenCAD2D.DatabaseServices.BulgeVertexCollection : System.Collections.CollectionBase, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public int Add(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public BulgeVertexCollection()
+    public bool Contains(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.BulgeVertex[] array, int index)
+    public int IndexOf(OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public void Insert(int index, OpenCAD2D.DatabaseServices.BulgeVertex value)
+    public OpenCAD2D.DatabaseServices.BulgeVertex this[int index] { get; set; }
+    protected virtual void OnValidate(object value)
+    public void Remove(OpenCAD2D.DatabaseServices.BulgeVertex value)
 public enum OpenCAD2D.DatabaseServices.CellAlignment : int
     TopLeft = 1
     TopCenter = 2
@@ -235,8 +262,11 @@ public class OpenCAD2D.DatabaseServices.Circle : OpenCAD2D.DatabaseServices.Curv
     public OpenCAD2D.Geometry.Point3d Center { get; set; }
     public Circle()
     public Circle(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, double radius)
+    public double Circumference { get; set; }
+    public double Diameter { get; set; }
     public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
     public double Radius { get; set; }
+    public double Thickness { get; set; }
 public enum OpenCAD2D.DatabaseServices.ClipBoundaryType : int
     Invalid = 0
     Rectangle = 1
@@ -266,6 +296,45 @@ public enum OpenCAD2D.DatabaseServices.ContentType : int
     MTextContent = 2
     ToleranceContent = 3
 public abstract class OpenCAD2D.DatabaseServices.Curve : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
+    public virtual double Area { get; }
+    public bool Closed { get; }
+    public static OpenCAD2D.DatabaseServices.Curve CreateFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve)
+    public static OpenCAD2D.DatabaseServices.Curve CreateFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Tolerance tolerance)
+    public static OpenCAD2D.DatabaseServices.Curve CreateFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Vector3d __unnamed001)
+    public static OpenCAD2D.DatabaseServices.Curve CreateFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Vector3d __unnamed001, OpenCAD2D.Geometry.Tolerance tolerance)
+    public virtual double EndParam { get; }
+    public virtual OpenCAD2D.Geometry.Point3d EndPoint { get; set; }
+    public virtual void Extend(bool extendStart, OpenCAD2D.Geometry.Point3d toPoint)
+    public virtual void Extend(double newParameter)
+    public virtual OpenCAD2D.Geometry.Point3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d givenPoint, OpenCAD2D.Geometry.Vector3d direction, bool extend)
+    public virtual OpenCAD2D.Geometry.Point3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d givenPoint, bool extend)
+    public virtual double GetDistAtPoint(OpenCAD2D.Geometry.Point3d point)
+    public virtual double GetDistanceAtParameter(double value)
+    public virtual OpenCAD2D.Geometry.Vector3d GetFirstDerivative(OpenCAD2D.Geometry.Point3d point)
+    public virtual OpenCAD2D.Geometry.Vector3d GetFirstDerivative(double value)
+    public OpenCAD2D.Geometry.Curve3d GetGeCurve()
+    public OpenCAD2D.Geometry.Curve3d GetGeCurve(OpenCAD2D.Geometry.Tolerance tolerance)
+    public virtual OpenCAD2D.DatabaseServices.DBObjectCollection GetOffsetCurves(double offsetDist)
+    public virtual OpenCAD2D.DatabaseServices.DBObjectCollection GetOffsetCurvesGivenPlaneNormal(OpenCAD2D.Geometry.Vector3d normal, double offsetDist)
+    public virtual OpenCAD2D.DatabaseServices.Curve GetOrthoProjectedCurve(OpenCAD2D.Geometry.Plane planeToProjectOn)
+    public virtual double GetParameterAtDistance(double dist)
+    public virtual double GetParameterAtPoint(OpenCAD2D.Geometry.Point3d point)
+    public virtual OpenCAD2D.Geometry.Point3d GetPointAtDist(double value)
+    public virtual OpenCAD2D.Geometry.Point3d GetPointAtParameter(double value)
+    public virtual OpenCAD2D.DatabaseServices.Curve GetProjectedCurve(OpenCAD2D.Geometry.Plane planeToProjectOn, OpenCAD2D.Geometry.Vector3d projectionDirection)
+    public virtual OpenCAD2D.Geometry.Vector3d GetSecondDerivative(OpenCAD2D.Geometry.Point3d point)
+    public virtual OpenCAD2D.Geometry.Vector3d GetSecondDerivative(double value)
+    public virtual OpenCAD2D.DatabaseServices.DBObjectCollection GetSplitCurves(OpenCAD2D.Geometry.DoubleCollection value)
+    public virtual OpenCAD2D.DatabaseServices.DBObjectCollection GetSplitCurves(OpenCAD2D.Geometry.Point3dCollection points)
+    public virtual bool IsPeriodic { get; }
+    public virtual void ReverseCurve()
+    public void SetFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve)
+    public void SetFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Tolerance tolerance)
+    public void SetFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Vector3d __unnamed001)
+    public void SetFromGeCurve(OpenCAD2D.Geometry.Curve3d geCurve, OpenCAD2D.Geometry.Vector3d __unnamed001, OpenCAD2D.Geometry.Tolerance tolerance)
+    public virtual OpenCAD2D.DatabaseServices.Spline Spline { get; }
+    public virtual double StartParam { get; }
+    public virtual OpenCAD2D.Geometry.Point3d StartPoint { get; set; }
 [DefaultMember("Item")]
 public class OpenCAD2D.DatabaseServices.DBDictionary : OpenCAD2D.DatabaseServices.DBObject, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
     public bool Contains(OpenCAD2D.DatabaseServices.ObjectId objId)
@@ -1007,6 +1076,24 @@ public enum OpenCAD2D.DatabaseServices.DynamicBlockReferencePropertyUnitsType : 
     Angular = 1
     Distance = 2
     Area = 3
+public class OpenCAD2D.DatabaseServices.Ellipse : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d Center { get; set; }
+    public Ellipse()
+    public Ellipse(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d unitNormal, OpenCAD2D.Geometry.Vector3d majorAxis, double radiusRatio, double startAngle, double endAngle)
+    public double EndAngle { get; set; }
+    public virtual double EndParam { get; set; }
+    public double GetAngleAtParameter(double value)
+    public double GetParameterAtAngle(double angle)
+    public bool IsNull { get; }
+    public OpenCAD2D.Geometry.Vector3d MajorAxis { get; }
+    public double MajorRadius { get; }
+    public OpenCAD2D.Geometry.Vector3d MinorAxis { get; }
+    public double MinorRadius { get; }
+    public OpenCAD2D.Geometry.Vector3d Normal { get; }
+    public double RadiusRatio { get; set; }
+    public void Set(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d unitNormal, OpenCAD2D.Geometry.Vector3d majorAxis, double radiusRatio, double startAngle, double endAngle)
+    public double StartAngle { get; set; }
+    public virtual double StartParam { get; set; }
 public enum OpenCAD2D.DatabaseServices.EndCap : int
     None = 0
     Round = 1
@@ -1097,6 +1184,23 @@ public struct OpenCAD2D.DatabaseServices.Extents3d : System.IFormattable
     public void TransformBy(OpenCAD2D.Geometry.Matrix3d mat)
     public static bool op_Equality(OpenCAD2D.DatabaseServices.Extents3d a, OpenCAD2D.DatabaseServices.Extents3d b)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.Extents3d a, OpenCAD2D.DatabaseServices.Extents3d b)
+public class OpenCAD2D.DatabaseServices.Face : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
+    public Face()
+    public Face(OpenCAD2D.Geometry.Point3d pointer1, OpenCAD2D.Geometry.Point3d pointer2, OpenCAD2D.Geometry.Point3d pointer3, OpenCAD2D.Geometry.Point3d pointer4, bool value1, bool value2, bool value3, bool value4)
+    public Face(OpenCAD2D.Geometry.Point3d pointer1, OpenCAD2D.Geometry.Point3d pointer2, OpenCAD2D.Geometry.Point3d pointer3, bool value1, bool value2, bool value3, bool value4)
+    public OpenCAD2D.Geometry.Point3d GetVertexAt(short value)
+    public bool IsEdgeVisibleAt(short vertexIndex)
+    public void MakeEdgeInvisibleAt(short vertexIndex)
+    public void MakeEdgeVisibleAt(short vertexIndex)
+    public void SetVertexAt(short vertexIndex, OpenCAD2D.Geometry.Point3d vertexPosition)
+public class OpenCAD2D.DatabaseServices.FaceRecord : OpenCAD2D.DatabaseServices.Vertex, System.ICloneable, System.IDisposable
+    public FaceRecord()
+    public FaceRecord(short vertex0, short vertex1, short vertex2, short vertex3)
+    public short GetVertexAt(short faceIndex)
+    public bool IsEdgeVisibleAt(short faceIndex)
+    public void MakeEdgeInvisibleAt(short faceIndex)
+    public void MakeEdgeVisibleAt(short faceIndex)
+    public void SetVertexAt(short faceIndex, short vertexIndex)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.FieldCodeFlags : int
     FieldCode = 1
@@ -1177,6 +1281,22 @@ public enum OpenCAD2D.DatabaseServices.FindFileHint : int
     ArxApplication = 7
     FontMapFile = 8
     UnderlayFile = 9
+public struct OpenCAD2D.DatabaseServices.FitData
+    public int Degree { get; set; }
+    public OpenCAD2D.Geometry.Vector3d EndTangent { get; set; }
+    public bool Equals(object obj)
+    public FitData()
+    public double FitTolerance { get; set; }
+    public OpenCAD2D.Geometry.Point3dCollection GetFitPoints()
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.FitData other)
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.FitData other, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.KnotParameterizationEnum KnotParam { get; set; }
+    public bool Periodic { get; set; }
+    public OpenCAD2D.Geometry.Vector3d StartTangent { get; set; }
+    public bool TangentsExist { get; set; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.FitData a, OpenCAD2D.DatabaseServices.FitData b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.FitData a, OpenCAD2D.DatabaseServices.FitData b)
 public enum OpenCAD2D.DatabaseServices.FlowDirection : int
     NotSet = 0
     LeftToRight = 1
@@ -1342,6 +1462,19 @@ public enum OpenCAD2D.DatabaseServices.HatchStyle : int
     Normal = 0
     Outer = 1
     Ignore = 2
+public class OpenCAD2D.DatabaseServices.Helix : OpenCAD2D.DatabaseServices.Spline, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Vector3d AxisVector { get; set; }
+    public double BaseRadius { get; set; }
+    public OpenCAD2D.DatabaseServices.ConstrainType Constrain { get; set; }
+    public OpenCAD2D.Geometry.Point3d GetAxisPoint()
+    public double Height { get; set; }
+    public Helix()
+    public virtual OpenCAD2D.Geometry.Point3d StartPoint { get; set; }
+    public double TopRadius { get; set; }
+    public double TotalLength { get; }
+    public double TurnHeight { get; set; }
+    public double Turns { get; set; }
+    public bool Twist { get; set; }
 public abstract class OpenCAD2D.DatabaseServices.HostApplicationServices
     protected HostApplicationServices()
     public static OpenCAD2D.DatabaseServices.Database WorkingDatabase { get; set; }
@@ -1468,11 +1601,15 @@ public enum OpenCAD2D.DatabaseServices.LeaderType : int
     StraightLeader = 1
     SplineLeader = 2
 public class OpenCAD2D.DatabaseServices.Line : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public double Angle { get; }
+    public OpenCAD2D.Geometry.Vector3d Delta { get; }
     public virtual OpenCAD2D.Geometry.Point3d EndPoint { get; set; }
     public double Length { get; }
     public Line()
     public Line(OpenCAD2D.Geometry.Point3d pointer1, OpenCAD2D.Geometry.Point3d pointer2)
+    public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
     public virtual OpenCAD2D.Geometry.Point3d StartPoint { get; set; }
+    public double Thickness { get; set; }
 public enum OpenCAD2D.DatabaseServices.LineSpacingStyle : int
     AtLeast = 1
     Exactly = 2
@@ -1724,6 +1861,22 @@ public enum OpenCAD2D.DatabaseServices.NewLayerNotification : int
     NotifyOnLayerStateRestore = 8
     NotifyOnSave = 16
     NotifyOnInsert = 32
+public struct OpenCAD2D.DatabaseServices.NurbsData
+    public bool Closed { get; }
+    public double ControlPointTolerance { get; }
+    public int Degree { get; }
+    public bool Equals(object obj)
+    public OpenCAD2D.Geometry.Point3dCollection GetControlPoints()
+    public int GetHashCode()
+    public OpenCAD2D.Geometry.DoubleCollection GetKnots()
+    public OpenCAD2D.Geometry.DoubleCollection GetWeights()
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.NurbsData other)
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.NurbsData other, OpenCAD2D.Geometry.Tolerance tolerance)
+    public double KnotTolerance { get; }
+    public bool Periodic { get; }
+    public bool Rational { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.NurbsData a, OpenCAD2D.DatabaseServices.NurbsData b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.NurbsData a, OpenCAD2D.DatabaseServices.NurbsData b)
 public readonly struct OpenCAD2D.DatabaseServices.ObjectId : System.IComparable<OpenCAD2D.DatabaseServices.ObjectId>, System.IEquatable<OpenCAD2D.DatabaseServices.ObjectId>
     public int CompareTo(OpenCAD2D.DatabaseServices.ObjectId other)
     public OpenCAD2D.DatabaseServices.Database Database { get; }
@@ -1850,11 +2003,126 @@ public enum OpenCAD2D.DatabaseServices.Poly3dType : int
     SimplePoly = 0
     QuadSplinePoly = 1
     CubicSplinePoly = 2
+public class OpenCAD2D.DatabaseServices.PolyFaceMesh : OpenCAD2D.DatabaseServices.Entity, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectId AppendFaceRecord(OpenCAD2D.DatabaseServices.FaceRecord toAppend)
+    public OpenCAD2D.DatabaseServices.ObjectId AppendVertex(OpenCAD2D.DatabaseServices.PolyFaceMeshVertex vertexToAppend)
+    public virtual System.Collections.IEnumerator GetEnumerator()
+    public int NumFaces { get; }
+    public int NumVertices { get; }
+    public PolyFaceMesh()
+public class OpenCAD2D.DatabaseServices.PolyFaceMeshVertex : OpenCAD2D.DatabaseServices.Vertex, System.ICloneable, System.IDisposable
+    public PolyFaceMeshVertex()
+    public PolyFaceMeshVertex(OpenCAD2D.Geometry.Point3d position)
+    public OpenCAD2D.Geometry.Point3d Position { get; set; }
 public enum OpenCAD2D.DatabaseServices.PolyMeshType : int
     SimpleMesh = 0
     QuadSurfaceMesh = 5
     CubicSurfaceMesh = 6
     BezierSurfaceMesh = 8
+public class OpenCAD2D.DatabaseServices.PolygonMesh : OpenCAD2D.DatabaseServices.Entity, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectId AppendVertex(OpenCAD2D.DatabaseServices.PolygonMeshVertex toAppend)
+    public void ConvertToPolyMeshType(OpenCAD2D.DatabaseServices.PolyMeshType newVal)
+    public System.Collections.IEnumerator GetEnumerator()
+    public bool IsMClosed { get; }
+    public bool IsNClosed { get; }
+    public short MSize { get; set; }
+    public short MSurfaceDensity { get; set; }
+    public void MakeMClosed()
+    public void MakeMOpen()
+    public void MakeNClosed()
+    public void MakeNOpen()
+    public short NSize { get; set; }
+    public short NSurfaceDensity { get; set; }
+    public OpenCAD2D.DatabaseServices.PolyMeshType PolyMeshType { get; set; }
+    public PolygonMesh()
+    public PolygonMesh(OpenCAD2D.DatabaseServices.PolyMeshType type, int size, int sizeValue, OpenCAD2D.Geometry.Point3dCollection vertices, bool closedValue, bool closed)
+    public void Straighten()
+    public void SurfaceFit()
+    public void SurfaceFit(OpenCAD2D.DatabaseServices.PolyMeshType surfType, int surfU, int surfV)
+public class OpenCAD2D.DatabaseServices.PolygonMeshVertex : OpenCAD2D.DatabaseServices.Vertex, System.ICloneable, System.IDisposable
+    public PolygonMeshVertex()
+    public PolygonMeshVertex(OpenCAD2D.Geometry.Point3d point)
+    public OpenCAD2D.Geometry.Point3d Position { get; set; }
+    public OpenCAD2D.DatabaseServices.Vertex3dType VertexType { get; }
+public class OpenCAD2D.DatabaseServices.Polyline : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public void AddVertexAt(int index, OpenCAD2D.Geometry.Point2d pt, double bulge, double startWidth, double endWidth)
+    public bool Closed { get; set; }
+    public double ConstantWidth { get; set; }
+    public void ConvertFrom(OpenCAD2D.DatabaseServices.Entity entity, bool transferId)
+    public OpenCAD2D.DatabaseServices.Polyline2d ConvertTo(bool transferId)
+    public double Elevation { get; set; }
+    public OpenCAD2D.Geometry.CircularArc2d GetArcSegment2dAt(int index)
+    public OpenCAD2D.Geometry.CircularArc3d GetArcSegmentAt(int index)
+    public double GetBulgeAt(int index)
+    public double GetEndWidthAt(int index)
+    public OpenCAD2D.Geometry.LineSegment2d GetLineSegment2dAt(int index)
+    public OpenCAD2D.Geometry.LineSegment3d GetLineSegmentAt(int index)
+    public OpenCAD2D.Geometry.Point2d GetPoint2dAt(int index)
+    public OpenCAD2D.Geometry.Point3d GetPoint3dAt(int value)
+    public OpenCAD2D.DatabaseServices.SegmentType GetSegmentType(int index)
+    public double GetStartWidthAt(int index)
+    public bool HasBulges { get; }
+    public bool HasWidth { get; }
+    public bool IsOnlyLines { get; }
+    public double Length { get; }
+    public void MaximizeMemory()
+    public void MinimizeMemory()
+    public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
+    public int NumberOfVertices { get; }
+    public virtual bool OnSegmentAt(int index, OpenCAD2D.Geometry.Point2d pt2d, double value)
+    public bool Plinegen { get; set; }
+    public Polyline()
+    public Polyline(int vertices)
+    public void RemoveVertexAt(int index)
+    public void Reset(bool reuse, int vertices)
+    public void SetBulgeAt(int index, double bulge)
+    public void SetEndWidthAt(int index, double endWidth)
+    public void SetPointAt(int index, OpenCAD2D.Geometry.Point2d pt)
+    public void SetStartWidthAt(int index, double startWidth)
+    public double Thickness { get; set; }
+public class OpenCAD2D.DatabaseServices.Polyline2d : OpenCAD2D.DatabaseServices.Curve, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectId AppendVertex(OpenCAD2D.DatabaseServices.Vertex2d vertexToAppend)
+    public bool Closed { get; set; }
+    public double ConstantWidth { get; set; }
+    public void ConvertToPolyType(OpenCAD2D.DatabaseServices.Poly2dType newVal)
+    public void CurveFit()
+    public double DefaultEndWidth { get; set; }
+    public double DefaultStartWidth { get; set; }
+    public double Elevation { get; set; }
+    public virtual System.Collections.IEnumerator GetEnumerator()
+    public OpenCAD2D.DatabaseServices.ObjectId InsertVertexAt(OpenCAD2D.DatabaseServices.ObjectId vertexId, OpenCAD2D.DatabaseServices.Vertex2d newVertex)
+    public void InsertVertexAt(OpenCAD2D.DatabaseServices.Vertex2d indexVertex, OpenCAD2D.DatabaseServices.Vertex2d newVertex)
+    public double Length { get; }
+    public bool LinetypeGenerationOn { get; set; }
+    public void NonDBAppendVertex(OpenCAD2D.DatabaseServices.Vertex2d vertexToAppend)
+    public OpenCAD2D.Geometry.Vector3d Normal { get; set; }
+    public OpenCAD2D.DatabaseServices.Poly2dType PolyType { get; set; }
+    public Polyline2d()
+    public Polyline2d(OpenCAD2D.DatabaseServices.Poly2dType type, OpenCAD2D.Geometry.Point3dCollection vertices, double elevation, bool closed, double startWidth, double endWidth, OpenCAD2D.Geometry.DoubleCollection bulges)
+    public void SplineFit()
+    public void SplineFit(OpenCAD2D.DatabaseServices.Poly2dType value, int segments)
+    public void Straighten()
+    public double Thickness { get; set; }
+    public OpenCAD2D.Geometry.Point3d VertexPosition(OpenCAD2D.DatabaseServices.Vertex2d vertex)
+public class OpenCAD2D.DatabaseServices.Polyline3d : OpenCAD2D.DatabaseServices.Curve, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public OpenCAD2D.DatabaseServices.ObjectId AppendVertex(OpenCAD2D.DatabaseServices.PolylineVertex3d vertexToAppend)
+    public bool Closed { get; set; }
+    public void ConvertToPolyType(OpenCAD2D.DatabaseServices.Poly3dType newVal)
+    public virtual System.Collections.IEnumerator GetEnumerator()
+    public OpenCAD2D.DatabaseServices.ObjectId InsertVertexAt(OpenCAD2D.DatabaseServices.ObjectId indexVertexId, OpenCAD2D.DatabaseServices.PolylineVertex3d newVertex)
+    public void InsertVertexAt(OpenCAD2D.DatabaseServices.PolylineVertex3d indexVertex, OpenCAD2D.DatabaseServices.PolylineVertex3d newVertex)
+    public double Length { get; }
+    public OpenCAD2D.DatabaseServices.Poly3dType PolyType { get; set; }
+    public Polyline3d()
+    public Polyline3d(OpenCAD2D.DatabaseServices.Poly3dType type, OpenCAD2D.Geometry.Point3dCollection vertices, bool closed)
+    public void SplineFit()
+    public void SplineFit(OpenCAD2D.DatabaseServices.Poly3dType value, int segments)
+    public void Straighten()
+public class OpenCAD2D.DatabaseServices.PolylineVertex3d : OpenCAD2D.DatabaseServices.Vertex, System.ICloneable, System.IDisposable
+    public PolylineVertex3d()
+    public PolylineVertex3d(OpenCAD2D.Geometry.Point3d param0)
+    public OpenCAD2D.Geometry.Point3d Position { get; set; }
+    public OpenCAD2D.DatabaseServices.Vertex3dType VertexType { get; }
 public class OpenCAD2D.DatabaseServices.RadiusDiameterConstraint
 public enum OpenCAD2D.DatabaseServices.RadiusDiameterConstraint.RadDiaConstrType : int
     CircleRadius = 0
@@ -2018,6 +2286,50 @@ public enum OpenCAD2D.DatabaseServices.SourceType : int
     InventorSource = 1
     FusionSource = 2
     ModelSpaceSource = 3
+public class OpenCAD2D.DatabaseServices.Spline : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public int Degree { get; }
+    public void ElevateDegree(int newDegree)
+    public OpenCAD2D.Geometry.Vector3d EndFitTangent { get; }
+    public OpenCAD2D.DatabaseServices.FitData FitData { get; set; }
+    public double FitTolerance { get; set; }
+    public OpenCAD2D.Geometry.Point3d GetControlPointAt(int index)
+    public OpenCAD2D.Geometry.Point3d GetFitPointAt(int index)
+    public bool HasFitData { get; }
+    public OpenCAD2D.Runtime.ErrorStatus InsertControlPointAt(double knotParam, OpenCAD2D.Geometry.Point3d controlPoint, double weight)
+    public void InsertFitPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public void InsertKnot(double value)
+    public bool IsNull { get; }
+    public virtual bool IsPlanar { get; }
+    public bool IsRational { get; }
+    public OpenCAD2D.Runtime.ErrorStatus ModifyPositionAndTangent(double param, OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d deriv)
+    public int NumControlPoints { get; }
+    public int NumFitPoints { get; }
+    public OpenCAD2D.DatabaseServices.NurbsData NurbsData { get; set; }
+    public void PurgeFitData()
+    public OpenCAD2D.Runtime.ErrorStatus Rebuild(int degree, int numCtrlPts)
+    public OpenCAD2D.Runtime.ErrorStatus RemoveControlPointAt(int index)
+    public void RemoveFitPointAt(int index)
+    public void SetControlPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public void SetFitPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public void SetWeightAt(int index, double weight)
+    public Spline()
+    public Spline(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d unitNormal, OpenCAD2D.Geometry.Vector3d majorAxis, double radiusRatio, double startAngle, double endAngle)
+    public Spline(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, int degree, double fitTolerance)
+    public Spline(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, int degree, double fitTolerance)
+    public Spline(OpenCAD2D.Geometry.Point3dCollection fitPoints, bool isPeriodic, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, int degree, double fitTolerance)
+    public Spline(OpenCAD2D.Geometry.Point3dCollection point, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, int order, double fitTolerance)
+    public Spline(OpenCAD2D.Geometry.Point3dCollection point, int order, double fitTolerance)
+    public Spline(int degree, bool rational, bool closed, bool periodic, OpenCAD2D.Geometry.Point3dCollection controlPoints, OpenCAD2D.Geometry.DoubleCollection knots, OpenCAD2D.Geometry.DoubleCollection weights, double controlPointTolerance, double knotTolerance)
+    public OpenCAD2D.Geometry.Vector3d StartFitTangent { get; }
+    public OpenCAD2D.DatabaseServices.Curve ToPolyline()
+    public OpenCAD2D.DatabaseServices.Curve ToPolyline(bool bConvertAsArcs, bool bToLWPolyline)
+    public OpenCAD2D.DatabaseServices.Curve ToPolyline(uint numOfVertices)
+    public OpenCAD2D.DatabaseServices.Curve ToPolyline(uint numOfVertices, bool bConvertAsArcs, bool bToLWPolyline)
+    public OpenCAD2D.DatabaseServices.Curve ToPolylineWithPrecision(int precision)
+    public OpenCAD2D.DatabaseServices.Curve ToPolylineWithPrecision(int precision, bool bConvertAsArcs, bool bToLWPolyline)
+    public OpenCAD2D.DatabaseServices.SplineType Type { get; set; }
+    public void UpdateFitData()
+    public double WeightAt(int index)
 public enum OpenCAD2D.DatabaseServices.SplineType : int
     FitPoints = 0
     ControlPoints = 1
@@ -2575,6 +2887,17 @@ public enum OpenCAD2D.DatabaseServices.UpdateOption : int
     OverwriteFormatModifiedAfterUpdate = 8388608
     ForPreview = 16777216
     IncludeXrefs = 33554432
+public class OpenCAD2D.DatabaseServices.Vertex : OpenCAD2D.DatabaseServices.Entity, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Vertex2d : OpenCAD2D.DatabaseServices.Vertex, System.ICloneable, System.IDisposable
+    public double Bulge { get; set; }
+    public double EndWidth { get; set; }
+    public OpenCAD2D.Geometry.Point3d Position { get; set; }
+    public double StartWidth { get; set; }
+    public double Tangent { get; set; }
+    public bool TangentUsed { get; set; }
+    public Vertex2d()
+    public Vertex2d(OpenCAD2D.Geometry.Point3d position, double bulge, double startWidth, double endWidth, double tangent)
+    public OpenCAD2D.DatabaseServices.Vertex2dType VertexType { get; }
 public enum OpenCAD2D.DatabaseServices.Vertex2dType : int
     SimpleVertex = 0
     SplineControlVertex = 1
@@ -2593,6 +2916,11 @@ public enum OpenCAD2D.DatabaseServices.ViewStyleType : int
 public enum OpenCAD2D.DatabaseServices.Visibility : int
     Invisible = 1
     Visible = 0
+public class OpenCAD2D.DatabaseServices.Xline : OpenCAD2D.DatabaseServices.Curve, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    public OpenCAD2D.Geometry.Point3d SecondPoint { get; set; }
+    public OpenCAD2D.Geometry.Vector3d UnitDir { get; set; }
+    public Xline()
 public class OpenCAD2D.DatabaseServices.Xrecord : OpenCAD2D.DatabaseServices.DBObject, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.TypedValue>, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
     public void Append(OpenCAD2D.DatabaseServices.ResultBuffer data)
     public OpenCAD2D.DatabaseServices.ResultBuffer Data { get; set; }
