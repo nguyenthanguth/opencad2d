@@ -100,16 +100,19 @@ ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
 
 ## The object behind a wrapper
 
-A wrapper keeps the `Dxf*` object it found (`DBObject.Keep`), with the drawing it was found in and the thread that
-asked. It reads it again while all of this holds (`Database.Still`), and looks the handle up where it does not:
+A wrapper keeps the drawing's cell of its handle (`Database.Met`, `DBObject.Keep`), with how often the cell had changed,
+the class the object had and the thread that asked. It reads the object in the cell while all of this holds
+(`Database.Still`), and looks the handle up where it does not:
 
-- the drawing is that one: U, REDO, an abort, a savepoint and a read give another `DxfDatabase`;
+- the cells are of the drawing as it is: U, REDO, an abort, a savepoint and a read give another `DxfDatabase`;
 - the object still stands for its record there (`CadDocument.Stands`): not handed over (`HandOverTo`, `SwapIdWith`, a
   command such as FILLET), not written anew (AUDIT);
-- the thread is the one that asked, or runs a command.
+- the cell holds the object the wrapper saw, and the thread is the one that asked, or runs a command.
 
 Nothing has to be told of a change, so there is nothing to forget: keep no `Dxf*` object in a field of a wrapper
-beside this, read it through `Dxf`. Where the kind under the handle is another, the wrapper is eNotThatKindOfClass.
+beside this, read it through `Dxf`. A wrapper a tool holds keeps no `DxfDatabase` of its own alive: after `Dispose`, and
+after U as soon as the drawing is next asked anything, the drawing before is let go. Where the kind under the handle is
+another, the wrapper is eNotThatKindOfClass.
 
 ## Errors
 

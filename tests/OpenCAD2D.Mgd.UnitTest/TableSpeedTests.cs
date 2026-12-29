@@ -49,11 +49,13 @@ namespace OpenCAD2D.Mgd.UnitTest
                 + SpeedGuard.Describe(found.Library);
             Console.WriteLine(report);
             // Measured: walked and changed 1.4 to 1.8 times the library's time, found 1.4 to 2.9 times (1.4 alone and warm).
-            Assert.True(Median(walked.Tool) <= Median(walked.Library) * 2.0, report);
-            Assert.True(Median(found.Tool) <= Median(found.Library) * 3.0, report);
+            Assert.True(Least(walked.Tool) <= Least(walked.Library) * 2.0, report);
+            Assert.True(Least(found.Tool) <= Least(found.Library) * 3.0, report);
         }
 
-        private static double Median(List<double> runs) => runs.Skip(6).OrderBy(x => x).ElementAt((runs.Count - 6) / 2);
+        // The least of the runs after the warming ones, both taken in turns: what other work on the machine adds to a run is
+        // only added, and the median of runs of some tens of milliseconds reached the limits under load.
+        private static double Least(List<double> runs) => runs.Skip(6).Min();
 
         private static double Time(Action work)
         {

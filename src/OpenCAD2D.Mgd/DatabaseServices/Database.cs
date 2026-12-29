@@ -25,7 +25,7 @@ namespace OpenCAD2D.DatabaseServices
 
         // The objects met, by handle, all of the drawing _met: where it was read back they are looked up again together, so
         // that no drawing but the one before is kept for them. Walked only for that, in no order that shows.
-        private readonly Dictionary<ulong, Entry> _entries = new Dictionary<ulong, Entry>();
+        private readonly Dictionary<ulong, Met> _entries = new Dictionary<ulong, Met>();
         private DxfDatabase _met;
 
         // The document whose drawing this is; for one in the background that records undo, one of its own.
@@ -376,7 +376,15 @@ namespace OpenCAD2D.DatabaseServices
 
             TransactionManager.End();
             IsDisposed = true;
+
+            // A wrapper a tool still holds has its cell, and through an object in it would keep the drawing.
+            foreach (Met met in _entries.Values)
+            {
+                met.Set(null, true);
+            }
+
             _entries.Clear();
+            _met = null;
             _own = null;
             _document = null;
         }
@@ -497,12 +505,12 @@ namespace OpenCAD2D.DatabaseServices
         {
             Meet();
 
-            if (_entries.TryGetValue(handle, out Entry entry))
+            if (_entries.TryGetValue(handle, out Met entry))
             {
                 // What a command put in the object's place (HandOverTo, AUDIT) is what the handle names now.
                 if (!entry.Gone && !CadDocument.Stands(entry.Object) && Look(handle) is DxfDBObject now)
                 {
-                    _entries[handle] = entry = new Entry(now, false) { Block = entry.Block };
+                    entry.Set(now, false, entry.Block);
                 }
 
                 gone = entry.Gone;
@@ -514,30 +522,39 @@ namespace OpenCAD2D.DatabaseServices
 
             if (found != null)
             {
-                _entries[handle] = new Entry(found, false);
+                _entries[handle] = new Met(found);
             }
 
             return found;
         }
 
+        // The cell of a handle, for one who has just found its object in the drawing as it is now.
+        internal Met MetOf(ulong handle, DxfDBObject found)
+        {
+            Meet(Current);
+
+            if (!_entries.TryGetValue(handle, out Met met))
+            {
+                _entries[handle] = met = new Met(found);
+            }
+
+            return met;
+        }
+
         // The drawing as it is now, without asking the thread: for one who has just found an object in it.
         internal DxfDatabase Current => _document?.Database ?? _own;
 
-        // Whether an object a wrapper kept is what a look-up of its handle gives: the drawing is the one it was found in and
-        // the object stands for its record there. The thread is asked once an open: the thread that asked is not asked
+        // Whether the cell a wrapper kept holds what a look-up of its handle gives: the cells are of the drawing as it is,
+        // and the object stands for its record there. The thread is asked once an open: the thread that asked is not asked
         // again, and another one is, by the look-up.
-        internal bool Still(DxfDBObject kept, DxfDatabase drawing, int thread)
+        internal bool Still(Met kept, int seen, int thread)
         {
             CadDocument document = _document;
 
-            if (document == null)
-            {
-                return ReferenceEquals(_own, drawing) && CadDocument.Stands(kept);
-            }
-
-            return ReferenceEquals(document.Database, drawing)
-                && (thread == Environment.CurrentManagedThreadId || CadCodeRun.Current != null)
-                && CadDocument.Stands(kept);
+            return kept.Changes == seen
+                && ReferenceEquals(document?.Database ?? _own, _met)
+                && (document == null || thread == Environment.CurrentManagedThreadId || CadCodeRun.Current != null)
+                && CadDocument.Stands(kept.Object);
         }
 
         // Where the drawing was read back since it was last met, the objects met are looked up in it again.
@@ -567,15 +584,15 @@ namespace OpenCAD2D.DatabaseServices
 
         private void LookAgain(ulong handle)
         {
-            Entry entry = _entries[handle];
+            Met entry = _entries[handle];
 
             if (Look(handle) is DxfDBObject found)
             {
-                _entries[handle] = new Entry(found, false);
+                entry.Set(found, false);
             }
             else if (!entry.Gone)
             {
-                _entries[handle] = new Entry(Copy(entry.Object), true);
+                entry.Set(Copy(entry.Object), true);
             }
         }
 
@@ -599,7 +616,19 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // A handle whose object was replaced by another.
-        internal void Replaced(ulong handle, DxfEntity made) => _entries[handle] = new Entry(made, false);
+        internal void Replaced(ulong handle, DxfEntity made) => Meeting(handle, made);
+
+        private void Meeting(ulong handle, DxfDBObject found, DxfBlockTableRecord block = null)
+        {
+            if (_entries.TryGetValue(handle, out Met met))
+            {
+                met.Set(found, false, block);
+            }
+            else
+            {
+                _entries[handle] = new Met(found) { Block = block };
+            }
+        }
 
         // Whether U or an abort took the object out of the drawing: what is found of it is a copy.
         internal bool IsGone(ulong handle) => Find(handle, out bool gone) == null || gone;
@@ -626,9 +655,9 @@ namespace OpenCAD2D.DatabaseServices
             // Met first, so that the objects of a drawing read back are not taken for this one's.
             Meet(drawing ?? Drawing);
 
-            if (!_entries.TryGetValue(handle, out Entry met) || !ReferenceEquals(met.Object, found) || met.Gone)
+            if (!_entries.TryGetValue(handle, out Met met) || !ReferenceEquals(met.Object, found) || met.Gone)
             {
-                _entries[handle] = new Entry(found, false);
+                Meeting(handle, found);
             }
 
             return new ObjectId(this, handle);
@@ -760,19 +789,6 @@ namespace OpenCAD2D.DatabaseServices
                 : throw new Exception(ErrorStatus.KeyNotFound);
         }
 
-        // What a block holds is about to be drawn anew.
-        internal void Redrawing(DxfBlockTableRecord block)
-        {
-            if (block != null)
-            {
-                var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: block.Name)
-                {
-                    RedrawsUsersOfBlock = true,
-                };
-                Edit?.Table(change);
-            }
-        }
-
         // An object of the drawing is about to be written.
         internal void Changing(DxfDBObject changed)
         {
@@ -814,7 +830,7 @@ namespace OpenCAD2D.DatabaseServices
                     }
 
                     Refusals.Run(entity.Erase);
-                    _entries[handle] = new Entry(entity, false) { Block = block };
+                    Meeting(handle, entity, block);
                 }
                 else
                 {
@@ -1106,21 +1122,33 @@ namespace OpenCAD2D.DatabaseServices
             _filename = Path.GetFullPath(fileName);
         }
 
-        private readonly struct Entry
+        // What the drawing has of a handle: one cell a handle for as long as the drawing is open, changed in place, as the
+        // wrappers of the handle hold it.
+        internal sealed class Met
         {
-            public Entry(DxfDBObject found, bool gone)
-            {
-                Object = found;
-                Gone = gone;
-                Block = null;
-            }
+            public Met(DxfDBObject found) => Object = found;
 
-            public DxfDBObject Object { get; }
+            public DxfDBObject Object { get; private set; }
 
-            public bool Gone { get; }
+            // Counts the times another object was put in the cell: a wrapper that saw the same count has seen the object.
+            public int Changes { get; private set; }
+
+            public bool Gone { get; private set; }
 
             // The block an erased entity was in.
-            public DxfBlockTableRecord Block { get; init; }
+            public DxfBlockTableRecord Block { get; set; }
+
+            public void Set(DxfDBObject found, bool gone, DxfBlockTableRecord block = null)
+            {
+                if (!ReferenceEquals(found, Object))
+                {
+                    Changes++;
+                }
+
+                Object = found;
+                Gone = gone;
+                Block = block;
+            }
         }
     }
 }

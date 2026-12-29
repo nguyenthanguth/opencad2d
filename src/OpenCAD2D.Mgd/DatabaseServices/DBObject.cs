@@ -16,11 +16,15 @@ namespace OpenCAD2D.DatabaseServices
         // The object while it is in no drawing; null once it is, when it is found by its handle.
         private DxfDBObject _own;
 
-        // What the handle last named, the drawing it was found in and the thread that asked. Read again while the drawing is
-        // that one (U, REDO, an abort and a read give another) and the object still stands for its record there
-        // (CadDocument.Stands), so that nothing has to be told of a change: what is kept answers for itself.
-        private DxfDBObject _kept;
-        private DxfDatabase _keptIn;
+        // The drawing's cell of the handle, how often it had changed when this wrapper last looked, the class of the library
+        // the object was first found as and the thread that asked. The cell's object is read again while it is the one seen,
+        // the drawing is the one the cells are of (U, REDO, an abort and a read give another) and the object still stands for
+        // its record there (CadDocument.Stands), so that nothing has to be told of a change: what is kept answers for
+        // itself. A cell is kept and not an object, so that a wrapper a tool holds keeps no state of a drawing that the
+        // drawing itself has let go.
+        private Database.Met _kept;
+        private int _seen;
+        private Type _kind;
         private int _keptOn;
 
         private protected DBObject(DxfDBObject own)
@@ -104,15 +108,18 @@ namespace OpenCAD2D.DatabaseServices
                     return _own;
                 }
 
-                return _kept != null && Home.Still(_kept, _keptIn, _keptOn) ? _kept : LookUp();
+                Database.Met kept = _kept;
+                return kept != null && Home.Still(kept, _seen, _keptOn) ? kept.Object : LookUp();
             }
         }
 
         // Keeps what a look-up or an open just found.
         internal void Keep(DxfDBObject found)
         {
-            _kept = found;
-            _keptIn = Home.Current;
+            _kept = Home.MetOf(Number, found);
+            _kind ??= found.GetType();
+            // Where the cell holds something else than what was found, it is looked up each time.
+            _seen = ReferenceEquals(_kept.Object, found) ? _kept.Changes : -1;
             _keptOn = Environment.CurrentManagedThreadId;
         }
 
@@ -128,7 +135,7 @@ namespace OpenCAD2D.DatabaseServices
         // is of the kind before and reads nothing of it, until U brings the kind back.
         private void RequireSameKind(DxfDBObject found)
         {
-            if (_kept != null && !_kept.GetType().IsInstanceOfType(found))
+            if (_kind != null && !_kind.IsInstanceOfType(found))
             {
                 throw new Exception(
                     ErrorStatus.NotThatKindOfClass,
@@ -282,12 +289,15 @@ namespace OpenCAD2D.DatabaseServices
         {
             Home = database;
             Number = handle;
-            // What was of no drawing is what the handle names now. A wrapper moved to another handle looks it up: what it
-            // kept of the other is of no drawing for it, and says only of what kind the wrapper is.
-            _kept = _own ?? _kept;
-            _keptIn = _own == null ? null : database.Current;
-            _keptOn = Environment.CurrentManagedThreadId;
-            _own = null;
+            // What was of no drawing is what the handle names now. A wrapper moved to another handle looks it up, and keeps
+            // of the other only of what kind it is.
+            _kept = null;
+
+            if (_own != null)
+            {
+                Keep(_own);
+                _own = null;
+            }
         }
 
         private protected void RequireWrite()
