@@ -12,13 +12,16 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     public sealed partial class LispInterpreter
     {
-        private readonly Dictionary<CadLispExport, LispBuiltin> _toolFunctions =
-            new Dictionary<CadLispExport, LispBuiltin>();
+        private readonly Dictionary<CadLispExport, ToolBinding> _toolFunctions =
+            new Dictionary<CadLispExport, ToolBinding>();
 
-        // What a name held before the first tool took it.
-        private readonly Dictionary<string, object> _beforeTools = new Dictionary<string, object>(
-            StringComparer.Ordinal
-        );
+        // What a tool's function is bound to, and what its name held, and was made by defun as, when it was bound.
+        private sealed class ToolBinding
+        {
+            internal LispBuiltin Function;
+            internal object Previous;
+            internal object PreviousDefined;
+        }
 
         private readonly HashSet<string> _exposed = new HashSet<string>(StringComparer.Ordinal);
 
@@ -28,48 +31,87 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets <c>T</c>.</summary>
         internal object True => _true;
 
+        /// <summary>Gets or sets <c>command</c> as the drawing's interpreter made it, whatever the name holds now.</summary>
+        internal LispFunction CommandFunction { get; set; }
+
         /// <summary>Binds the name of a tool's function to its body.</summary>
         internal void AddToolFunction(CadLispExport export, Func<object[], object> body)
         {
             LispSymbol symbol = Intern(export.Name.ToUpperInvariant());
-
-            if (!_beforeTools.ContainsKey(symbol.Name))
-            {
-                _beforeTools[symbol.Name] = symbol.Value;
-            }
-
             var function = new LispBuiltin(symbol.Name, 0, -1, body);
-            _toolFunctions[export] = function;
+            _defined.TryGetValue(symbol, out object defined);
+            _toolFunctions[export] = new ToolBinding
+            {
+                Function = function,
+                Previous = symbol.Value,
+                PreviousDefined = defined,
+            };
             Bind(symbol, function);
         }
 
-        /// <summary>Gives a name back where it still holds the function of the export: to the last tool's left, else to what it held before.</summary>
-        internal void RemoveToolFunction(CadLispExport export, IReadOnlyList<CadLispExport> left)
+        /// <summary>
+        /// Takes the function of the export out. Where its name still holds it, the name gets back what it held when the
+        /// function was bound: an earlier tool's function, a <c>defun</c> or nothing. Where another tool's function was bound
+        /// over it, that one hands the same back when it goes.
+        /// </summary>
+        internal void RemoveToolFunction(CadLispExport export)
         {
-            if (!_toolFunctions.TryGetValue(export, out LispBuiltin function))
+            if (!_toolFunctions.TryGetValue(export, out ToolBinding gone))
             {
                 return;
             }
 
             _toolFunctions.Remove(export);
-            LispSymbol symbol = Intern(function.Name);
+            LispSymbol symbol = Intern(gone.Function.Name);
 
-            if (!ReferenceEquals(symbol.Value, function))
+            if (ReferenceEquals(symbol.Value, gone.Function))
             {
+                symbol.Value = gone.Previous;
+
+                if (gone.PreviousDefined == null)
+                {
+                    _defined.Remove(symbol);
+                }
+                else
+                {
+                    _defined[symbol] = gone.PreviousDefined;
+                }
+
                 return;
             }
 
-            for (int i = left.Count - 1; i >= 0; i--)
+            foreach (ToolBinding over in _toolFunctions.Values)
             {
-                if (_toolFunctions.TryGetValue(left[i], out LispBuiltin other) && other.Name == symbol.Name)
+                if (ReferenceEquals(over.Previous, gone.Function))
                 {
-                    Bind(symbol, other);
-                    return;
+                    over.Previous = gone.Previous;
+                    over.PreviousDefined = gone.PreviousDefined;
                 }
             }
+        }
 
-            symbol.Value = _beforeTools[symbol.Name];
-            _beforeTools.Remove(symbol.Name);
+        /// <summary>
+        /// Calls a function by its name from code that runs inside an evaluation, as <c>Application.Invoke</c> in a tool's
+        /// <c>[LispFunction]</c> does. An error is written as at the top level, and the evaluation goes on, as in AutoCAD 2021.
+        /// </summary>
+        /// <returns>Whether it gave a value; false after an error, which has been written.</returns>
+        internal bool TryCall(string name, object[] arguments, out object value)
+        {
+            int depth = _depth;
+            value = null;
+
+            try
+            {
+                value = Apply(Callable(Intern(name.ToUpperInvariant()), catchAll: false, takesValue: true), arguments);
+                return true;
+            }
+            catch (LispException error) when (!error.IsHard)
+            {
+                Report(error);
+                WriteFreshLine();
+                _depth = depth;
+                return false;
+            }
         }
 
         // A c: function of a tool is a command typed, as one made by defun.
@@ -93,7 +135,20 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            return _exposed.Contains(upper) || (function is LispBuiltin made && _toolFunctions.ContainsValue(made));
+            if (_exposed.Contains(upper))
+            {
+                return true;
+            }
+
+            foreach (ToolBinding binding in _toolFunctions.Values)
+            {
+                if (ReferenceEquals(binding.Function, function))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void DefineToolFunctions()

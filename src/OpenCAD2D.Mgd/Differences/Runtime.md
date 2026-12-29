@@ -33,7 +33,7 @@
 | `Runtime.RXClass.Create` | answers `object`, as `DBObject` is not an `RXObject` here yet, and so has no `GetRXClass`: `ObjectId.ObjectClass` gives the class | M07 |
 | `Runtime.Dictionary.Item` | read only | M19 |
 | `Runtime.Dictionary` | the members of `IDictionary` are explicit ones; only the classes OpenCAD2D knows are in the class dictionary (AutoCAD 2021 has some 1,450) | M19 |
-| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the properties are not virtual; a function runs no command (`Editor.Command` in it is eInvalidInput) | none |
+| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the properties are not virtual | none |
 | `Runtime.Utilities.GetRedirectedRegistryValue`, `Runtime.Utilities.GetRedirectedRegistryValueMap` | there is no product key in the registry | M18 |
 | `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | without the COM interface `_Attribute` | M04 |
 

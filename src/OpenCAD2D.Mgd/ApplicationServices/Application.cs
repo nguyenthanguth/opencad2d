@@ -28,7 +28,12 @@ namespace OpenCAD2D.ApplicationServices
             {
                 Document document = DocumentManager.MdiActiveDocument
                     ?? throw new Runtime.Exception(ErrorStatus.InvalidInput);
-                return document.OnOwner(() => LispCall.Run(document.Session, args?.AsArray()));
+                TypedValue[] values = args?.AsArray();
+
+                // In a [LispFunction] the evaluation going on calls it, as AutoCAD 2021 lets a function call another.
+                return CadCodeRun.Current is { IsInLisp: true } run && run.Session == document.Session
+                    ? LispCall.Nested(document, values)
+                    : document.OnOwner(() => LispCall.Run(document.Session, values));
             }
 
             /// <summary>Gets the drawings open in the app.</summary>

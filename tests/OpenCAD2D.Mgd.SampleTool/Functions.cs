@@ -109,10 +109,6 @@ namespace SampleTool
             return id;
         }
 
-        [LispFunction("m19command")]
-        public static void RunsACommand(ResultBuffer arguments) =>
-            Document.Editor.Command("_.LINE", new Point3d(0, 0, 0), new Point3d(3, 0, 0), "");
-
         /// <summary>Sets symbols and reads them back.</summary>
         [CommandMethod("M19SYMBOLS")]
         public void Symbols()

@@ -61,6 +61,9 @@ namespace OpenCAD2D
 
         // The interpreter whose thread the code runs on, for a tool's [LispFunction]; null for a command.
         private readonly LispInterpreter _lisp;
+
+        // Whether the evaluation was ended from outside while a tool's [LispFunction] waited for an answer.
+        private bool _cancelledInLisp;
         private bool _ending;
         private bool _abandoned;
         private bool _done;
@@ -212,6 +215,13 @@ namespace OpenCAD2D
                 return true;
             });
             run.Run(() => result = code());
+
+            // The function was told Cancel and has returned: the routine that called it goes no further.
+            if (run._cancelledInLisp)
+            {
+                throw new LispException("Function cancelled");
+            }
+
             run._failure?.Throw();
             return result;
         }
@@ -298,22 +308,7 @@ namespace OpenCAD2D
 
             if (_lisp != null)
             {
-                var ask = new LispAsk
-                {
-                    Kind = LispAskKind.Code,
-                    Prompt = prompt.ReturningOnEscape().AskedByCode(this),
-                };
-                CadCodeRun asking = _current;
-                _current = null;
-
-                try
-                {
-                    return (CadInput)_lisp.Ask(ask);
-                }
-                finally
-                {
-                    _current = asking;
-                }
+                return AskInLisp(prompt);
             }
 
             // The app is closing: there is no loop to wait in, and a tool that asks again would spin.
@@ -388,6 +383,52 @@ namespace OpenCAD2D
                 GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " did not end when it was cancelled.");
             }
         }
+
+        // The question of a tool's [LispFunction], asked as a get function asks. Esc is the answer's Cancel and the routine
+        // goes on, as AutoCAD 2021; an end from outside is Cancel too, and the routine ends when the function returns.
+        private CadInput AskInLisp(CadPrompt prompt)
+        {
+            if (_ending)
+            {
+                if (++_cancelled > CancelledAsks)
+                {
+                    throw new OperationCanceledException("The command was cancelled.");
+                }
+
+                return CadInput.Escaped;
+            }
+
+            var ask = new LispAsk { Kind = LispAskKind.Code, Prompt = prompt.ReturningOnEscape().AskedByCode(this) };
+            CadCodeRun asking = _current;
+            _current = null;
+
+            try
+            {
+                return (CadInput)_lisp.Ask(ask);
+            }
+            catch (LispException error) when (!error.IsHard && error.Message == "Function cancelled")
+            {
+                _ending = true;
+                _cancelledInLisp = true;
+
+                // As for a command: what is open is aborted, but where another command is to start.
+                if (!Session.IsEndingForNext)
+                {
+                    Ended?.Invoke();
+                }
+
+                return CadInput.Escaped;
+            }
+            finally
+            {
+                _current = asking;
+            }
+        }
+
+        /// <summary>
+        /// Runs AutoLISP's <c>command</c> with the values, from a tool's <c>[LispFunction]</c> on the thread that evaluates.
+        /// </summary>
+        internal void RunLispCommands(object[] values) => _lisp.Apply(_lisp.CommandFunction, values);
 
         /// <summary>
         /// Runs what reads or changes the drawing or the command line on the caller's thread, whose events the window takes

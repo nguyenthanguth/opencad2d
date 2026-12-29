@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Lisp;
 
@@ -62,6 +63,12 @@ namespace OpenCAD2D.ApplicationServices
                 return method.ReturnType == typeof(void)
                     ? lisp.Nothing
                     : CadCodeRun.Current.OnOwner(() => LispValues.Answer(lisp, answer));
+            }
+            catch (Runtime.Exception exception) when (exception.InnerException is LispException stopped)
+            {
+                // Esc or an error stopped what Editor.Command ran: the evaluation ends as it ends for command.
+                ExceptionDispatchInfo.Throw(stopped);
+                throw;
             }
             catch (System.Exception exception) when (exception is not LispException)
             {

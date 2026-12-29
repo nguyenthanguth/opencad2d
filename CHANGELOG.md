@@ -142,11 +142,12 @@ makes, shows and closes drawings, `Document` has the command, LISP and close eve
 `Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
 **NEW.** A tool's `[LispFunction]` is called from AutoLISP, takes and returns values as in AutoCAD 2021 (a whole number
-returned keeps 16 bits: 100000 is -31072) and may ask the user. `Application.Invoke` calls it, `c:` commands and what
-`vl-acad-defun` now offers, and `Document.GetLispSymbol` and `SetLispSymbol` read and set symbols. `CommandFlags` `Session`,
-`DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`, `NoUndoMarker`, `NoMultiple`,
-`NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools' commands of one name the later
-runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
+returned keeps 16 bits: 100000 is -31072), may ask the user, run commands with `Editor.Command` and call other
+functions. `Application.Invoke` calls it, `c:` commands and what `vl-acad-defun` now offers (one that fails writes its
+error and gives Void, and the tool goes on), and `Document.GetLispSymbol` and `SetLispSymbol` read and set symbols.
+`CommandFlags` `Session`, `DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`,
+`NoUndoMarker`, `NoMultiple`, `NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools'
+commands of one name the later runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
 lines meet the dimension's arc, as AutoCAD 2021.

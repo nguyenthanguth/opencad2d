@@ -118,8 +118,7 @@ namespace OpenCAD2D.EditorInput
             CadCodeRun run = CadCodeRun.Current;
             ToolRun tool = ToolRun.Current;
 
-            // A [LispFunction] is no command: it runs none.
-            if (run == null || run.IsInLisp || tool == null || tool.IsSession || !ReferenceEquals(run.Session, Session))
+            if (run == null || tool == null || tool.IsSession || !ReferenceEquals(run.Session, Session))
             {
                 throw new Runtime.Exception(ErrorStatus.InvalidInput);
             }
@@ -128,6 +127,24 @@ namespace OpenCAD2D.EditorInput
             if (tool.IsOver)
             {
                 throw new Runtime.Exception(ErrorStatus.UserBreak);
+            }
+
+            // In a [LispFunction] it is AutoLISP's command, PAUSE and all, as AutoCAD 2021 runs it there.
+            if (run.IsInLisp)
+            {
+                if (values.Count > 0)
+                {
+                    try
+                    {
+                        run.RunLispCommands(values.Select(v => v ?? string.Empty).ToArray());
+                    }
+                    catch (Lisp.LispException stopped)
+                    {
+                        throw new Runtime.Exception(ErrorStatus.UserBreak, stopped.Message, stopped);
+                    }
+                }
+
+                return;
             }
 
             if (values.Count == 0 || Document.OnOwner(() => Session.IsInsideTransparent))

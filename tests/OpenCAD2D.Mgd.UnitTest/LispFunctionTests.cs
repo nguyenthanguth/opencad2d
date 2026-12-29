@@ -126,18 +126,6 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
-        public void AFunctionRunsNoCommand_AndSaysWhy()
-        {
-            CadCommandSession session = Tool.Session();
-
-            string said = Tool.Type(session, "(m19command)");
-
-            Assert.Contains("OpenCAD2D.Runtime.Exception: eInvalidInput", said);
-            Assert.Empty(session.Document.Database.ModelSpace);
-            Tool.AssertEnded(session);
-        }
-
-        [Fact]
         public void SymbolsAreSetAndRead_AsAutoCadTakesThem()
         {
             CadCommandSession session = Tool.Session();
@@ -166,7 +154,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             string said = Tool.Type(session, "M19INVOKE");
 
             Assert.Contains(
-                "m19kinds=5003:4; c:m19lcmd=null; c:m19made=InvalidInput; m19offered=8; m19plain=InvalidInput; "
+                "m19kinds=5003:4; c:m19lcmd=null; c:m19made=-1; m19offered=8; m19plain=InvalidInput; "
                     + "c:nothing=InvalidInput; M19TT=InvalidInput; ",
                 said
             );

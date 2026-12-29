@@ -102,7 +102,7 @@ namespace OpenCAD2D
             }
             else
             {
-                _lisp.RemoveToolFunction(export, Registry.LispExports);
+                _lisp.RemoveToolFunction(export);
             }
         }
 
