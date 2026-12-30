@@ -17,7 +17,7 @@ built for `net8.0-windows`, x64.
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="OpenCAD2D.Mgd" Version="6.0.0" ExcludeAssets="runtime;contentFiles" />
+        <PackageReference Include="OpenCAD2D.Mgd" Version="7.0.0" ExcludeAssets="runtime;contentFiles" />
     </ItemGroup>
 </Project>
 ```

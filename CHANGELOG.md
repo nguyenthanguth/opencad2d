@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 7.0.0 (2026-12-30)
+
+A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.2.0.
+
 **FIXED.** Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with
 UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
 viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
@@ -15,7 +19,7 @@ one. A drawing of one viewport is written as before, but that the current UCS go
 **FIXED.** A name typed with a space is taken whole at the layer state prompts, at the layer named by LAYDEL and LAYMRG and
 at -VIEW sEttings' Layer snapshot. A multiline style's name ends at the space at MLINE STyle, as AutoCAD 2021 reads it.
 
-**CHANGED.** SCRIPT, NETLOAD and CUILOAD look for a file named with no folder on the support path, as AutoCAD 2021 does: the
+**BREAKING.** SCRIPT, NETLOAD and CUILOAD look for a file named with no folder on the support path, as AutoCAD 2021 does: the
 current folder and, for SCRIPT and NETLOAD, the drawing's folder are searched only with LEGACYCODESEARCH 1. SCRIPT ran a
 script lying beside the drawing, and the three took a file of the current folder.
 
