@@ -179,8 +179,10 @@ namespace OpenCAD2D.Wpf
         /// of its own.
         /// </summary>
         /// <param name="args">
-        /// The command-line arguments: a DXF file to open, <c>--screenshot</c> and its options, <c>--register</c> or
-        /// <c>--unregister</c>.
+        /// The command-line arguments: DXF and DWG files to open; <c>--plugin path</c>, any number of times, to load a tool
+        /// once those drawings are shown, as NETLOAD loads it; <c>--screenshot</c> and its options, <c>--register</c> or
+        /// <c>--unregister</c>. A start with <c>--plugin</c> makes a window of its own, the app running or not, as a debugger
+        /// that starts a tool needs.
         /// </param>
         /// <returns>
         /// The exit code: the window's; 0 for a file handed to the running app; for a screenshot 0 when written and 2 for
@@ -431,7 +433,7 @@ namespace OpenCAD2D.Wpf
                     model.UsePython(Dispatcher.CurrentDispatcher);
                 }
 
-                string[] files = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                IReadOnlyList<string> files = CadLaunchChannel.DrawingsOf(args);
 
                 // The window answers while a drawing is read and drawn; the drawing given here is shown once the window runs.
                 model.OpensInBackground = true;
@@ -449,9 +451,20 @@ namespace OpenCAD2D.Wpf
                     model.Open(file);
                 }
 
+                // The tools of --plugin, once the drawings of the command line are read, so that a tool's start finds one shown.
+                var tools = new Queue<string>(CadLaunchChannel.PluginsOf(args));
+
                 // A drawing handed over by a later start opens when no other is opening and no dialog is up, and is tried again
                 // when either ends; a command running does not hold it back, as clicking another drawing's tab does not.
-                Action retry = forwarded.Retry;
+                Action retry = () =>
+                {
+                    while (tools.Count > 0 && !model.IsOpening)
+                    {
+                        model.LoadPlugin(tools.Dequeue());
+                    }
+
+                    forwarded.Retry();
+                };
                 model.PropertyChanged += (s, e) =>
                 {
                     if (

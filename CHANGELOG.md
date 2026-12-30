@@ -4,6 +4,32 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A guide for programmers who come from AutoCAD (docs/presenter/from-autocad.md), and three sample tools of
+OpenCAD2D.Mgd in `Samples` beside the app, one source each for both programs: `BOLTROWS` (rows of bolts, with tests),
+`PLATE` and `PLATEPALETTE` (a jig, a ribbon tab, a palette, settings) and `DRAWINGSCHEDULE` (the blocks of a folder of
+drawings in a table).
+
+**NEW.** `OpenCAD2D.exe --plugin Tool.dll plan.dwg` starts the app with a tool loaded, in a window of its own, as a
+debugger needs; the samples' `launchSettings.json` use it for F5 in Visual Studio.
+
+**NEW.** `OpenCAD2D.Hosting.HeadlessDrawing` runs a tool's commands with no window, for the tool's own tests.
+
+**NEW.** The setup installs the converter, `OpenCAD2D.Converter.exe`, beside the app.
+
+**NEW.** The NuGet package `OpenCAD2D.Mgd`, from 7.0.0: a tool written for AutoCAD builds against it with no app
+installed (`dotnet add package OpenCAD2D.Mgd`; `ExcludeAssets="runtime;contentFiles"` for a tool the app loads).
+
+**FIXED.** The app of the setup loads a plugin given as C# source (DrawingInfo, DrawRandom and HelloWorld among them):
+the setup of 6.0.0 held version 8.0 of `System.Collections.Immutable.dll` and `System.Reflection.Metadata.dll` where the
+compiler needs 9.0, and each such plugin was refused with "Could not load file or assembly".
+
+**FIXED.** `HostApplicationServices.WorkingDatabase` of OpenCAD2D.Mgd holds what a tool sets only until its command ends
+or another drawing is made current, as in AutoCAD 2021; it kept it for every drawing, so that a command in one drawing
+could work in another.
+
+**FIXED.** A vertical or horizontal cell margin of 1.5 set on a table of OpenCAD2D.Mgd before it is appended is kept;
+the table style's took its place.
+
 **FIXED.** PUBLISH of many large drawings no longer ran the app out of memory. Every drawing of the list was held until
 the last sheet; now they are held while the memory allows (a quarter of what is free), the first of the list first, and
 any other is read again as its page comes. A list that fits publishes as fast as before (twelve drawings of 200,000

@@ -491,6 +491,11 @@ are the ones AutoCAD users know:
 | `PLUGINUNLOAD` | | unloads a plugin by name: its commands go from every drawing |
 | `PLUGINRELOAD` | | loads it again from its file: change the code, build, reload, without restarting |
 
+`OpenCAD2D.exe --plugin C:\tools\Posts\bin\Posts.dll plan.dwg` starts the app with the drawing and loads the plugin once
+it is shown, asking as `PLUGINLOAD` does where the folder is not trusted; `--plugin` may be given more than once. Such a
+start opens a window of its own even where the app runs, which is what a debugger needs
+([Coming from AutoCAD](from-autocad.md#debugging)).
+
 The window's PLUGINLOAD shows a file dialog; the manager's own, which `Attach(registry)` adds to a command line, asks for a
 path on the line. `SetLoadAtStartup(name, true)` puts a plugin on the startup list, which a plugin of the `Plugins` folder
 needs not, as it loads at every start anyway; `LoadAtStart()` loads each .dll and each folder of the plugin folder, in the

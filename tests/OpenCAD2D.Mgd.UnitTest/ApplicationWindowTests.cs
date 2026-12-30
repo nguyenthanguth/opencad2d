@@ -88,6 +88,37 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(new[] { "created b.dxf", "activated b.dxf", "going b.dxf", "activated a.dxf" }, told);
         }
 
+        [Fact]
+        public void A_working_database_set_in_one_drawing_of_the_window_does_not_follow_to_another()
+        {
+            MainViewModel model = null;
+            using var side = new DatabaseServices.Database(true, true);
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.ShowMissingShx = null;
+                    model.Open(Drawing("a.dxf"));
+                },
+                () =>
+                {
+                    Document first = Application.DocumentManager.MdiActiveDocument;
+                    DatabaseServices.HostApplicationServices.WorkingDatabase = side;
+                    Assert.Same(side, DatabaseServices.HostApplicationServices.WorkingDatabase);
+
+                    model.Open(Drawing("b.dxf"));
+                    Assert.Same(
+                        Application.DocumentManager.MdiActiveDocument.Database,
+                        DatabaseServices.HostApplicationServices.WorkingDatabase
+                    );
+
+                    Application.DocumentManager.MdiActiveDocument = first;
+                    Assert.Same(first.Database, DatabaseServices.HostApplicationServices.WorkingDatabase);
+                }
+            );
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

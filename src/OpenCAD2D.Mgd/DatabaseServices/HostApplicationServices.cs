@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using OpenCAD2D.Runtime;
 using Path = System.IO.Path;
 
@@ -13,7 +14,26 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Makes the services of a program, as AutoCAD's constructor; none is asked anything yet.</summary>
         protected HostApplicationServices() { }
 
-        private static Database _working;
+        // What a tool set, for the drawing its code ran in: kept no longer than the command that set it, and not past
+        // another drawing made current, as AutoCAD 2021.
+        private sealed class Working
+        {
+            internal Database Database;
+
+            // How many drawings had been made current when it was set.
+            internal int Arrival;
+
+            // How many commands of the drawing run, one inside another or waiting.
+            internal int Commands;
+        }
+
+        private static readonly ConditionalWeakTable<CadDocument, Working> Set =
+            new ConditionalWeakTable<CadDocument, Working>();
+
+        // What was set where there is no drawing: by a test outside its commands.
+        private static Database _nowhere;
+
+        private static int _arrivals;
 
         private static HostApplicationServices _current;
 
@@ -26,21 +46,67 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>
         /// Gets or sets the drawing new objects look names up in before they are appended: the active document's until another
-        /// is set.
+        /// is set. What is set holds until the command ends, the commands it runs inside it included, or until another
+        /// drawing is made current; a command starts with its own drawing's, as in AutoCAD 2021.
         /// </summary>
         public static Database WorkingDatabase
         {
             get
             {
-                if (_working != null && !_working.IsDisposed)
+                CadDocument active = Active;
+                Database set =
+                    active == null ? _nowhere
+                    : Set.TryGetValue(active, out Working working) && working.Arrival == _arrivals ? working.Database
+                    : null;
+
+                if (set != null && !set.IsDisposed)
                 {
-                    return _working;
+                    return set;
                 }
 
-                CadDocument active = ActiveDocument != null ? ActiveDocument() : Here()?.Document;
                 return active == null ? null : Database.Of(active);
             }
-            set => _working = value;
+            set
+            {
+                CadDocument active = Active;
+
+                if (active == null)
+                {
+                    _nowhere = value;
+                    return;
+                }
+
+                // So that another drawing made current is heard of, whether or not a tool asked for its events.
+                ApplicationServices.Core.Application.DocumentManager.Listen();
+                Working working = Set.GetOrCreateValue(active);
+                working.Database = value;
+                working.Arrival = _arrivals;
+            }
+        }
+
+        private static CadDocument Active => ActiveDocument != null ? ActiveDocument() : Here()?.Document;
+
+        // Another drawing was made current: what was set before is nobody's.
+        internal static void Arrived() => _arrivals++;
+
+        internal static void CommandStarts(CadDocument document)
+        {
+            Working working = Set.GetOrCreateValue(document);
+
+            if (working.Commands++ == 0)
+            {
+                working.Database = null;
+            }
+        }
+
+        internal static void CommandEnds(CadDocument document)
+        {
+            Working working = Set.GetOrCreateValue(document);
+
+            if (--working.Commands == 0)
+            {
+                working.Database = null;
+            }
         }
 
         /// <summary>Gets the product's name, OpenCAD2D.</summary>

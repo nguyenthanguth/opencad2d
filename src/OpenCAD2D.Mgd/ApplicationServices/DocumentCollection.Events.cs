@@ -24,6 +24,8 @@ namespace OpenCAD2D.ApplicationServices
             Hook(Source);
         }
 
+        internal void Listen() => Hook(Source);
+
         // The window gives its drawings before it loads a plugin, so a handler added in Initialize hears them.
         internal void Hook(CadDocuments documents)
         {
@@ -36,6 +38,8 @@ namespace OpenCAD2D.ApplicationServices
             documents.DocumentCreated += (s, e) => Tell(_created, documents, e.Document);
             documents.DocumentActivated += (s, e) =>
             {
+                // Before any handler of a tool: it finds the drawing now shown.
+                DatabaseServices.HostApplicationServices.Arrived();
                 Tell(_activated, documents, e.Document);
                 Tell(_becameCurrent, documents, e.Document);
             };

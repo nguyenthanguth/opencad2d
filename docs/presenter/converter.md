@@ -1,8 +1,8 @@
 # Converting an AutoCAD tool from the command line
 
 `OpenCAD2D.Converter` makes a copy of a C# tool written for AutoCAD that builds for OpenCAD2D, and says by file and line
-what is missing. The library it builds the copy over, `OpenCAD2D.Mgd`, is being written: it is not yet part of the
-installed app, so until it is, build both from this repository and name the library's folder.
+what is missing. It is installed beside the app, as is the library it builds the copy over, `OpenCAD2D.Mgd`
+([Coming from AutoCAD](from-autocad.md)). From this repository, build both and name the library's folder:
 
 ```
 dotnet build src\OpenCAD2D.Converter -c Release
@@ -180,8 +180,8 @@ A report line (exit code 1 where something is missing):
 A tool that builds is loaded by `NETLOAD`. Its `IExtensionApplication.Initialize` and the handlers it adds
 (`Application.Idle`) run as in AutoCAD. What `Initialize` throws is said with the class, the file and the line:
 `The plugin Stairs's Initialize failed: Stairs.App.Initialize, App.cs line 12: ...`; a handler that throws ends its
-line `(Stairs.App.OnIdle, App.cs line 20)`. A ribbon tab a tool builds by `Autodesk.Windows` is not there yet, so such a
-tool does not build, and the report names each ribbon type with its file and line.
+line `(Stairs.App.OnIdle, App.cs line 20)`. A ribbon tab a tool builds by
+`Autodesk.Windows` is one of [the ribbon of a tool](plugins.md#the-ribbon-of-a-tool-written-for-autocad).
 
 Building needs the .NET SDK 8 or later; without it the copy is made all the same and the report says that nothing was
 built. A build lists what the compiler sees at once: after a missing type is cured, further errors can come into sight,
