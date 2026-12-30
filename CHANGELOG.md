@@ -4,6 +4,26 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
+AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
+where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched
+on in the drawing. -VIEW Restore into a viewport restored the snapshot to the drawing's layers, colours and all; MVIEW
+NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
+view into it, and -VIEW Save through a clipped viewport keeps the clipping.
+
+**CHANGED.** Restoring a named view's layer snapshot sets on, frozen and the current layer alone, as AutoCAD 2021 does:
+colours, linetypes, lineweights, locks, transparency and plot settings are left as they are (they were restored), and a
+layer made since the view was saved is frozen.
+
+**FIXED.** The words of the sample on the Symbols and Arrows and Text pages of the dimension styles stand clear of one
+another in 100 random styles, where 19 and 2 of them ran together.
+
+**FIXED.** A tool's ribbon panel narrowed to one button shows its first item's picture where that is a vector picture
+(`DrawingImage`), not the icon of the plugins; a picture given after the panel was drawn is shown too.
+
+**FIXED.** Many transient graphics of a tool are drawn faster: those that do not meet are drawn together, the picture the
+same.
+
 **NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
 `PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
 so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and

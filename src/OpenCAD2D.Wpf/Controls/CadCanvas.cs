@@ -5439,28 +5439,6 @@ namespace OpenCAD2D.Wpf
             return preview.ShowsBand;
         }
 
-        /// <summary>What tools show over the drawing (transients), the lowest first; a highlighted one in the colour of the selection.</summary>
-        private void DrawTransients(DrawingContext dc, CadView view, double scale)
-        {
-            IReadOnlyList<CadTransient> shown = Document == null ? null : CadTransients.Shown?.Invoke(Document);
-
-            if (shown == null || WorkSpace == null)
-            {
-                return;
-            }
-
-            DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
-
-            foreach (CadTransient transient in shown)
-            {
-                if (transient.Items.Count > 0)
-                {
-                    int? tint = transient.Highlight ? Options.SelectionColor : (int?)null;
-                    DrawLoose(dc, view, scale, transient.Items, grown, false, tint);
-                }
-            }
-        }
-
         /// <summary>What a tool that follows the cursor drew at its last move, and its words beside the cursor.</summary>
         private void DrawWatched(DrawingContext dc, CadView view, double scale)
         {

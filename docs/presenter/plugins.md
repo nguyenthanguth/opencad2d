@@ -803,7 +803,7 @@ private void MakeTab()
 - A button shows no words until `ShowText` is true, as in AutoCAD. Items of a panel stand side by side; put them in a
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
-  one button.
+  one button, which shows the picture of its first item that has one, a bitmap or a `DrawingImage`.
 - A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
   AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
   item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
