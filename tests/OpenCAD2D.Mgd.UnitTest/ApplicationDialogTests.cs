@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Windows.Interop;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Hosting;
@@ -100,6 +101,41 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Contains(Session.History, line => line.Contains("needs the window of OpenCAD2D"));
 
             Assert.StartsWith("modal b owner 1234", Assert.Single(_shown));
+        }
+
+        // A command run on a thread of its own (a macro with words left, a program's text) shows a modeless WPF window there.
+        // Left to the thread's end, the window's dispatcher took the process down now and then ("infinite recursion" in
+        // HwndSubclass), and the app could not close: the window's place was read from the window's thread.
+        [Fact]
+        public void AModelessWindowOfACommandsOwnThread_EndsWithTheThread_AndTheAppStillCloses()
+        {
+            MgdHost.Register();
+            CadCodeHost.MainWindow = new IntPtr(1234);
+            Action<System.Windows.Window> show = Dialogs.ShowModelessWindow;
+            System.Windows.Window made = null;
+            // A window with a handle, which is not shown.
+            Dialogs.ShowModelessWindow = window => new WindowInteropHelper(window).EnsureHandle();
+
+            try
+            {
+                Session.Start(new CadCommand("TOOL", context => CadCodeRun.Body(context, () =>
+                        {
+                            made = new System.Windows.Window { Title = "modeless" };
+                            Application.ShowModelessWindow(made);
+                        })));
+
+                Assert.NotNull(made);
+                Assert.False(made.Dispatcher.Thread.IsAlive);
+                Assert.True(
+                    made.Dispatcher.HasShutdownFinished,
+                    "the thread ended with its window's dispatcher running"
+                );
+                Dialogs.KeepLeft();
+            }
+            finally
+            {
+                Dialogs.ShowModelessWindow = show;
+            }
         }
 
         [Fact]

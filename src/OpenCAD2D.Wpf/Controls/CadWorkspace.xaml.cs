@@ -765,7 +765,10 @@ namespace OpenCAD2D.Wpf
             }
             else if (key == Key.Escape && (!inEditor || Keyboard.FocusedElement is RichTextBox))
             {
-                if (!CanvasView.CancelGesture())
+                // The implied window ends with its box at one Esc, as the canvas' own Esc ends both.
+                bool window = CanvasView.IsWindowDrawn;
+
+                if (!CanvasView.CancelGesture() || window)
                 {
                     _model.Escape();
                 }

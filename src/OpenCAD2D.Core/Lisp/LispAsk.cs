@@ -109,6 +109,9 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets or sets, for a <see cref="LispAskKind.Pause"/>, whether the pause came from <c>command-s</c>, where Esc ends the command and returns nil rather than raising <c>Function cancelled</c>.</summary>
         internal bool FromStack { get; set; }
 
+        /// <summary>Gets or sets, for a <see cref="LispAskKind.Pause"/>, whether it waits for a tool's code and not for the user.</summary>
+        internal bool ForCode { get; set; }
+
         /// <summary>Gets or sets, for a <see cref="LispAskKind.Input"/>, whether the moves of the cursor are answered too, as <c>(grread T)</c> asks.</summary>
         internal bool Moves { get; set; }
 

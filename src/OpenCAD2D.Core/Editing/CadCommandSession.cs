@@ -4338,8 +4338,15 @@ namespace OpenCAD2D
             RaisePrompting(Prompt);
             Changed();
 
-            // The command a routine's PAUSE waits at asked its next prompt: the routine goes on with its next argument.
-            if (_lispPause && !_pauseUntilEnd && _pauseCommand != null && ReferenceEquals(Current, _pauseCommand))
+            // The command a routine's PAUSE waits at asked its next prompt: the routine goes on with its next argument. A
+            // tool's code still at work has asked nothing yet.
+            if (
+                _lispPause
+                && !_pauseUntilEnd
+                && _pauseCommand != null
+                && ReferenceEquals(Current, _pauseCommand)
+                && Prompt?.IsCodeAtWork != true
+            )
             {
                 ResumePause(CadCommandOutcome.Completed);
             }

@@ -218,7 +218,17 @@ namespace OpenCAD2D
                 _codeSaid.Add(text);
             }
 
+            // Code that goes on after its command was ended under it: the Command prompt the end left for AutoLISP's next
+            // text is not the line this is written on.
+            string held = null;
+
+            if (CadCodeRun.Current is { IsInLoop: true, IsEnding: true })
+            {
+                (held, _lispPrefix) = (_lispPrefix, null);
+            }
+
             WriteLines(text);
+            _lispPrefix = held ?? _lispPrefix;
             TellCodeWrote();
         }
 

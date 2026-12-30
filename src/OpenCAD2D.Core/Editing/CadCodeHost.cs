@@ -116,6 +116,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
+
+        /// <summary>Gets or sets what is told on a command's own thread as it ends, so that what the tool made there goes in order.</summary>
+        internal static Action ToolThreadEnding { get; set; }
     }
 
     /// <summary>A message loop that can be run inside a call, as WPF's dispatcher runs a frame.</summary>

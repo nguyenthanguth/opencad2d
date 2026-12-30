@@ -52,13 +52,19 @@ ones, and no password. Lists saved by earlier versions are read as before.
 has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
 written.
 
-**FIXED.** Four faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by
-AutoLISP's `command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave
-nil; it has run now when `command` returns, on a thread of its own, as one that asks questions did already. A command sent
-with `SendStringToExecute("PLATE ")`, as a ribbon button of a tool sends it, ran on such a thread too: its dialog belonged to
-no window while the app's window stood still, and it runs on the window's thread now, as a typed one. What
-`Editor.WriteMessage` wrote with no command running, or from a button of a tool's dialog, showed only at the next prompt. And
-the app ended with "Unrecoverable system error" as it closed with a tool's pane on the status bar.
+**FIXED.** Faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by AutoLISP's
+`command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave nil;
+`command` waits for it now, and it runs on the window's thread, so that the palettes and modeless windows it shows are the
+app's and stay, from a line typed or a `c:` command. A command sent with `SendStringToExecute("PLATE ")`, as a ribbon
+button of a tool sends it, ran on a thread of its own: its dialog belonged to no window while the app's window stood
+still, and it runs on the window's thread now, as a typed one; one that sends itself is still stopped after 100 texts.
+What `Editor.WriteMessage` wrote with no command running, or from a button of a tool's dialog, showed only at the next
+prompt. A modeless WPF window shown by a command that runs on a thread of its own (a macro with words left, say) took the
+app down now and then, or left it unable to close. And the app ended with "Unrecoverable system error" as it closed with a
+tool's pane on the status bar.
+
+**FIXED.** One Esc at the command line ends the window started by a click in empty space, its box and its "Specify
+opposite corner" prompt together, as AutoCAD 2021; the first Esc dropped the box only.
 
 **FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
 drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at

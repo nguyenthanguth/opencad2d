@@ -1976,7 +1976,7 @@ namespace OpenCAD2D.Wpf
         public void Cancel()
         {
             CadCommandSession session = Session;
-            bool window = _boxOpen && session != null && session.IsWindowOpen;
+            bool window = IsWindowDrawn;
 
             if (CancelGesture())
             {
@@ -2000,6 +2000,9 @@ namespace OpenCAD2D.Wpf
 
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
+
+        /// <summary>Gets whether the box of the implied window follows the cursor, its opposite corner asked.</summary>
+        internal bool IsWindowDrawn => _boxOpen && Session != null && Session.IsWindowOpen;
 
         /// <summary>Stops a pan, a box being dragged, or turns the grips Shift made hot cold, as the first Esc does.</summary>
         /// <returns>Whether there was one to stop.</returns>

@@ -437,7 +437,18 @@ namespace OpenCAD2D
             _lispAnswers = false;
             _lispPrefix = null;
             _openLine = -1;
-            LispResult result = run();
+            _hostedRuns++;
+            LispResult result;
+
+            try
+            {
+                result = run();
+            }
+            finally
+            {
+                _hostedRuns--;
+            }
+
             LispContinue(result, finished);
             return result;
         }
@@ -552,6 +563,15 @@ namespace OpenCAD2D
         private int _sentWhileTyping;
 
         /// <summary>
+        /// Gets or sets whether what runs now is a tool's command that a sent text started and that runs from the window's loop,
+        /// after the text was typed: what its code or a reaction to its end sends is still one text sending the next.
+        /// </summary>
+        internal bool IsRunningSentCommand { get; set; }
+
+        /// <summary>Gets whether a command that starts now comes of a sent text.</summary>
+        internal bool StartsOfSentText => _typingSent || IsRunningSentCommand;
+
+        /// <summary>
         /// Keeps the text of the object model's <c>SendCommand</c> to be typed once no routine runs: a space and the end of a
         /// line are each Enter, as in a script, and the end of the text is one too; the characters 27 (Esc) and 3 (Ctrl+C)
         /// cancel. An empty text is nothing typed.
@@ -565,7 +585,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (_typingSent && ++_sentWhileTyping > ScriptChainLimit)
+            // A text sent by a click or a timer starts afresh; one sent by what a sent text started counts towards the limit.
+            if (!StartsOfSentText)
+            {
+                _sentWhileTyping = _sentCommands.Count + _heldCommands.Count + _afterScript.Count + 1;
+            }
+            else if (++_sentWhileTyping > ScriptChainLimit)
             {
                 if (_sentWhileTyping == ScriptChainLimit + 1)
                 {
@@ -690,7 +715,6 @@ namespace OpenCAD2D
             }
 
             _typingSent = true;
-            _sentWhileTyping = _sentCommands.Count + _heldCommands.Count + _afterScript.Count;
 
             try
             {
