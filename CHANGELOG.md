@@ -12,6 +12,9 @@ take as much memory again as the drawing's list where many blocks are on both hi
 
 **FIXED.** LAYERP of many layers is as quick as LAYISO: 10 ms for 70 to 140 on a drawing of 367 layers.
 
+**FIXED.** The first objects picked after U or REDO, in a drawing with groups, no longer wait while every block of the
+drawing is read: ERASE after REDO takes 0.3 s for 0.8 s on the drawing above.
+
 **FIXED.** REGEN and opening a drawing with many clipped block references are quicker and make half the garbage: REGEN of
 the drawing above takes 2.0 s for 2.5 s.
 

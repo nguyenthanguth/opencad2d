@@ -415,12 +415,20 @@ namespace OpenCAD2D
         {
             var layers = new List<KeyValuePair<string, List<DxfTypedValue>>>();
             List<DxfTypedValue> current = null;
+            Dictionary<string, string> byHandle = null;
 
             foreach (DxfTypedValue group in data)
             {
                 if (group.TypeCode == 330 || group.TypeCode == 8)
                 {
-                    string name = group.TypeCode == 8 ? group.Value : LayerOfHandle(database, group.Value);
+                    string name = group.TypeCode == 8 ? group.Value : null;
+
+                    if (group.TypeCode == 330)
+                    {
+                        byHandle = byHandle ?? LayerNamesByHandle(database);
+                        byHandle.TryGetValue(HandleKey(group.Value), out name);
+                    }
+
                     current = new List<DxfTypedValue>();
                     layers.Add(new KeyValuePair<string, List<DxfTypedValue>>(name, current));
                 }
@@ -433,10 +441,26 @@ namespace OpenCAD2D
             return layers;
         }
 
-        private static string LayerOfHandle(DxfDatabase database, string handle) =>
-            database.TryGetObject(handle ?? string.Empty, out DxfDBObject found) && found is DxfLayerTableRecord layer
-                ? layer.Name
-                : null;
+        // The layers by handle, from the layer table: DxfDatabase.TryGetObject looks for an entity of the handle first, which
+        // walks every block of a drawing the first time, 450 ms of a LAYUNISO of 38 000 entities after a U.
+        private static Dictionary<string, string> LayerNamesByHandle(DxfDatabase database)
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                string key = HandleKey(layer.Handle);
+
+                if (key.Length > 0 && !names.ContainsKey(key))
+                {
+                    names.Add(key, layer.Name);
+                }
+            }
+
+            return names;
+        }
+
+        private static string HandleKey(string handle) => (handle ?? string.Empty).Trim().TrimStart('0');
 
         /// <summary>Whether every layer of the state is as the drawing has it, in the properties of the mask.</summary>
         private static bool Same(DxfDatabase database, IReadOnlyList<DxfTypedValue> data, int mask)
