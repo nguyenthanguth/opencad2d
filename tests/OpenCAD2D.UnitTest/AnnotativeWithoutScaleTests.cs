@@ -369,9 +369,9 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // AutoCAD 2021 writes a DXF of R12 with no AcadAnnotative at all.
+        // A DXF of R12 holds no scales: an object that said it is annotative would be drawn nowhere.
         [Fact]
-        public void A_DXF_of_R12_is_written_with_no_annotative_flag()
+        public void A_DXF_of_R12_says_its_objects_are_not_annotative()
         {
             CadDocument document = Annotated(out _);
             string path = Path.Combine(Path.GetTempPath(), "c68-" + Guid.NewGuid().ToString("N") + ".dxf");
@@ -379,8 +379,14 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 document.SaveAs(path, "AC1009", null);
-                Assert.DoesNotContain("AnnotativeData", File.ReadAllText(path));
                 CadDocument again = CadDocument.Open(path);
+                Assert.All(again.Database.ModelSpace, e => Assert.NotEqual(DxfAnnotativeStates.True, e.Annotative));
+
+                // As AutoCAD 2021 at SAVEFIDELITY 1: the flag stands with 0.
+                Assert.Matches(
+                    @"AnnotativeData\r?\n1002\r?\n\{\r?\n1070\r?\n *1\r?\n1070\r?\n *0\r?\n",
+                    File.ReadAllText(path)
+                );
                 Assert.True(Drawn(again, again.Database.ModelSpace.OfType<DxfDBText>().Single()));
 
                 // The drawing saved is as it was.

@@ -58161,8 +58161,8 @@
             name and <c>_1</c> (or <c>_2</c> and on, the first the list has not): a context of S7 of 1:3 copied into a drawing
             whose S7 is 1:7 stands on an S7_1 of 1:3 added for it (check D35d). A drawing that holds no list of scales, older
             than R2000, takes the copy without them, given the placing it is read at; one of R2000 or R2004 takes them, as
-            AutoCAD 2021 saves them there, and one of R12 no mark of an annotative object either. The extents of the header are not grown by
-            what is appended to a block.
+            AutoCAD 2021 saves them there, and one of R12, which holds no scales, no mark of an annotative object either. The extents of
+            the header are not grown by what is appended to a block.
             </para>
             <para>
             A drawing of an older version than the entity's is given what it can hold, as AutoCAD's SAVEAS to that version gives
@@ -81002,6 +81002,16 @@
             those Named holds and the layers and applications of the records.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Unnamed">
+            <summary>
+            Where a text style name (group 7) would go in each TEXT, MTEXT, ATTDEF and ATTRIB that has none, after its words
+            (1) and those of the MTEXT embedded in it; null where the first style the STYLE table names is Standard, when none
+            is ever written (<see cref="M:GeometryHelper.Dxf.DxfFile.NameFirstStyle(System.String)"/>).
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.StyleLate">
+            <summary>Whether that style was met only after records of BLOCKS or ENTITIES, whose texts went unnoted.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Word(System.Int32,System.Int32)">
             <summary>The value of a group 0, trimmed as the reader trims it, kept once for each word.</summary>
         </member>
@@ -83733,9 +83743,11 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LayerStateRecords">
             <summary>
-            The handles of the XRECORDs in <c>ACAD_LAYERSTATES</c> (including <c>ACAD_VIEWS_*</c> view layer snapshots):
-            AutoCAD 2021 purges layers and linetypes whose handles appear as soft pointers (330/331) in a layer state and
-            leaves the pointers dangling in the XRECORD. Null where the drawing has no layer states.
+            The handles of the XRECORDs in <c>ACAD_LAYERSTATES</c> (including <c>ACAD_VIEWS_*</c> view layer snapshots), and of
+            the layer group filters (<c>AcLyLayerGroup</c> in the <c>ACLYDICTIONARY</c> of the layer table's extension
+            dictionary, those nested in one another with them): AutoCAD 2021 purges layers and linetypes whose handles appear as
+            soft pointers (330/331) in one. A layer state keeps the pointer dangling; a group filter is cleaned of it
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.Clean"/>). Null where the drawing has neither.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.NamedTable(System.Boolean,System.String,System.Int32)">
@@ -84436,6 +84448,24 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.JoinedImage.Of">
             <summary>The records the bytes were copied from: the piece holding others, the copy is of no use.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CarriedHandles">
+            <summary>
+            The handles of the tables and table styles written into the drawing before it was kept as the state it was read from
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.TakeWritten"/>), which count as written still (<see cref="M:GeometryHelper.Dxf.DxfFile.WrittenHandles(System.String,System.String)"/>); null for none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NoteWrittenAfter(System.IO.Stream)">
+            <summary>
+            Notes after a state, where the drawing holds any, the handles of the tables and table styles written into it, which
+            the drawing read from the state takes back (<see cref="M:GeometryHelper.Dxf.DxfFile.TakeWritten"/>).
+            </summary>
+            <param name="stream">The stream the state was written to.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TakeWritten">
+            <summary>
+            Takes the note <see cref="M:GeometryHelper.Dxf.DxfFile.NoteWrittenAfter(System.IO.Stream)"/> left off the end of a state just read, before anything is written.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SaveState(System.IO.Stream,System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
             Writes the file as a step of an undo list keeps it: the bytes of <see cref="M:GeometryHelper.Dxf.DxfFile.Save(System.IO.Stream)"/>, or of
@@ -84515,21 +84545,29 @@
             STYLE table, those of shape files left out, as AutoCAD 2021 reads one; Standard where the table has none.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.NameUnnamedStyles(System.String,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.NameUnnamedStyles(System.String)">
             <summary>
             Writes a text style name (group 7) into each TEXT, MTEXT, ATTDEF and ATTRIB that has none, and into the MTEXT an
             attribute of several lines holds embedded: what named a style by naming nothing, as Standard when it is renamed, and
             the first style of a drawing read where that is not Standard.
             </summary>
             <param name="name">The style.</param>
-            <param name="keepAsRead">Whether the records named are still to be saved as they stood (<see cref="M:GeometryHelper.Dxf.DxfFile.AsRead"/>): a
-            naming that only says what the file already means.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NameFirstStyle(System.String)">
+            <summary>
+            Writes the first text style of a drawing just read (group 7) into each TEXT, MTEXT, ATTDEF and ATTRIB that names
+            none, as <see cref="M:GeometryHelper.Dxf.DxfFile.NameUnnamedStyles(System.String)"/> does, but into a second buffer of the whole file, at the places the walk
+            found: record by record, 50 000 texts made the opening, each save and each state some 100 ms longer. The bytes read
+            are kept, and saved where nothing has changed them (<see cref="M:GeometryHelper.Dxf.DxfFile.AsRead"/>). Call it before anything is written.
+            </summary>
+            <param name="name">The style.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AsRead">
             <summary>
-            Puts back, while the file is written, each text record that was only named the first text style as the drawing was
-            read, so that what is not edited is saved as it was: disposed, they are named again. Null where there is none, or the
-            first style is another by now, when the records say what a file without the name would not.
+            The file to write this one from: itself, or, where the first text style was only written into its texts that name
+            none (<see cref="M:GeometryHelper.Dxf.DxfFile.NameFirstStyle(System.String)"/>) and is the first still, a view of it over the bytes it was read from, so that
+            what is not edited is saved as it was. A first style that is another by now is written, as the records then say what
+            a file without the name would not. The file itself is not touched: another thread may read it while it is written.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Usage">
@@ -85913,6 +85951,12 @@
             <summary>
             What a copy in no file of an INSERT of a dynamic block carries of the values its original is set to, until the copy
             is added to a drawing; null for any other item.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.ClippedAs">
+            <summary>
+            The INSERT a piece in no file of an exploded reference was made of, one that opens with an extension dictionary,
+            whose clip the piece is given once it is added to a drawing; null for any other item.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.CopiedHistory">
@@ -89794,7 +89838,9 @@
             <c>_</c> made an underscore (a <c>*</c> first, as an anonymous block has it, kept), the name cut to 26 characters
             (31 for an <c>APPID</c>, cutting to 26 when longer than 31):
             <c>{18b73a54-fa43-428c-adcb-c1c7bbdf2c84}</c> is <c>_18B73A54-FA43-428C-ADCB-C</c> and <c>With space</c> is
-            <c>WITH_SPACE</c>. A name R12 does not allow makes AutoCAD discard the drawing: "Improper table entry name".
+            <c>WITH_SPACE</c>. Each half of a letter beyond U+FFFF is one underscore, as AutoCAD 2021 writes it, however the name
+            holds it: <c>LA</c>, a smiling face and <c>Z</c> is <c>LA__Z</c>. A name R12 does not allow makes AutoCAD discard
+            the drawing: "Improper table entry name".
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MakeNamesUnique(GeometryHelper.Dxf.DxfVersionConverter.Section,GeometryHelper.Dxf.DxfVersionConverter.Section)">
@@ -89921,7 +89967,8 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HatchData(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
             The applications of the extended data of the INSERT a hatch is broken into: those the hatch holds but <c>ACAD</c>, in
-            capitals, then the hatch as <c>ACAD</c> holds it; the old ones alone where the hatch cannot be read.
+            capitals, then the hatch as <c>ACAD</c> holds it; the old ones alone where the hatch cannot be read. The mark of an
+            annotative hatch says on the INSERT that it is not annotative (1070 1 and 1070 0), as AutoCAD 2021's DXF of R12.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Plain(System.Double)">
@@ -92502,6 +92549,14 @@
             Holds on a copy in no file what the INSERT of a dynamic block is set to, as AutoCAD 2021's COPY, deep clone and
             WblockCloneObjects keep it, until the copy is added to a drawing (<see cref="M:GeometryHelper.Dxf.DxfBlockReference.WriteCopiedRepresentation(GeometryHelper.Dxf.DxfBlockReference.HeldEntry)"/>).
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.WriteCopiedClip(GeometryHelper.Dxf.DxfBlockReference)">
+            <summary>
+            Writes the clip a piece of an exploded reference carried (<see cref="M:GeometryHelper.Dxf.DxfBlockReference.KeepsClipsOfNested"/>), once it is in a
+            drawing.
+            </summary>
+            <param name="nested">The INSERT the piece was made of, taken from the piece before it was added; null for none. Its
+            clip is read only now: an explode made to draw or measure by reads none.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.WriteCopiedRepresentation(GeometryHelper.Dxf.DxfBlockReference.HeldEntry)">
             <summary>
@@ -113557,9 +113612,9 @@
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="column">The column, from nought.</param>
-            <param name="tooltip">The words, one line.</param>
+            <param name="tooltip">The words; a line break is kept, as AutoCAD 2021 keeps it, a DXF writing <c>^J</c> and
+            <c>^M</c>.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the words are null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the words have a line break in them.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or in no drawing, or is of a drawing
             before R2007 (AC1021), which keeps no tooltip.</exception>
@@ -113609,13 +113664,13 @@
             <param name="value">The value.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the key or the value is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the key is empty, has a line break or is AutoCAD's own, or the value
-            is of another type, a number that is not finite, or words of more than one line.</exception>
+            is of another type or a number that is not finite.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the cell is not one of the table's.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or in no drawing, or is of a drawing
             before R2007 (AC1021), which keeps no custom data.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.HeldCellData">
-            <summary>The tooltips and custom data of the cells that have any; null where none has.</summary>
+            <summary>The tooltips and custom data of the cells that have any, and the styles and custom data rows and columns have of their own; null where none has.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.MoveHeldData(System.Boolean,System.Func{System.Int32,System.Int32,System.Int32[]})">
             <summary>Takes the data a copy holds along as rows or columns go into it or out of it before it is in a drawing.</summary>
@@ -114782,6 +114837,96 @@
             <c>280 1</c>, <c>281 1</c>, <c>141 ...</c>; one shown again its 280 or 281 taken out with its flag, as AutoCAD
             wrote <c>93 0</c> and neither (D28e s4, x12); the record written once, nothing where it comes out the same.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.GetRowCellStyleId(System.Int32)">
+            <summary>
+            Gets the id of the cell style of a row, as AutoCAD's <c>Rows[row].Style</c> names it: 1 Title, 2 Header, 3 Data,
+            101 on those a user made, the ids of <see cref="M:GeometryHelper.Dxf.DxfTableStyle.GetCellStyleId(System.String)"/>; 0 where the table has no
+            TABLECONTENT to name one. A cell that names none of its own (<see cref="M:GeometryHelper.Dxf.DxfTable.GetCellStyleId(System.Int32,System.Int32)"/> 0) takes it.
+            </summary>
+            <param name="row">The row, from nought.</param>
+            <returns>The id; 0 for none.</returns>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the row is not one of the table's.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetRowCellStyleId(System.Int32,System.Int32)">
+            <summary>
+            Gives a row a cell style, as AutoCAD's <c>Rows[row].Style</c> set: the id written into the row's TABLEROW_BEGIN. What
+            kind of row it is (<see cref="M:GeometryHelper.Dxf.DxfTable.RowType(System.Int32)"/>) does not change.
+            </summary>
+            <param name="row">The row, from nought.</param>
+            <param name="id">The id of a cell style of the table's style.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the row is not one of the table's.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or not in a drawing, the drawing is one
+            before R2007, or the TABLECONTENT has no such row.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.GetColumnCellStyleId(System.Int32)">
+            <summary>
+            Gets the id of the cell style of a column, as AutoCAD's <c>Columns[column].Style</c> names it; 0 where the column
+            names none. The ids are those of <see cref="M:GeometryHelper.Dxf.DxfTable.GetRowCellStyleId(System.Int32)"/>.
+            </summary>
+            <param name="column">The column, from nought.</param>
+            <returns>The id; 0 for none.</returns>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the column is not one of the table's.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetColumnCellStyleId(System.Int32,System.Int32)">
+            <summary>Gives a column a cell style, as AutoCAD's <c>Columns[column].Style</c> set; 0 for none.</summary>
+            <param name="column">The column, from nought.</param>
+            <param name="id">The id of a cell style of the table's style; 0 for none.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the column is not one of the table's.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or not in a drawing, the drawing is one
+            before R2007, or the TABLECONTENT has no such column.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.GetRowCustomData(System.Int32,System.String)">
+            <summary>
+            Gets an item of a row's own custom data by its key, as AutoCAD's <c>Rows[row].GetCustomData(key)</c>: an
+            <see cref="T:System.Int32"/>, a <see cref="T:System.Double"/> or a <see cref="T:System.String"/>. It is not the data of any of its cells.
+            </summary>
+            <param name="row">The row, from nought.</param>
+            <param name="key">The key, told apart by its case.</param>
+            <returns>The value.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the key is null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the row is not one of the table's.</exception>
+            <exception cref="T:System.Collections.Generic.KeyNotFoundException">Thrown when the row has no item of the key.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetRowCustomData(System.Int32,System.String,System.Object)">
+            <summary>
+            Sets an item of a row's own custom data, as AutoCAD's <c>Rows[row].SetCustomData(key, value)</c>, as
+            <see cref="M:GeometryHelper.Dxf.DxfTable.SetCustomData(System.Int32,System.Int32,System.String,System.Object)"/> sets one of a cell.
+            </summary>
+            <param name="row">The row, from nought.</param>
+            <param name="key">The key: one line, not empty, and none of AutoCAD's own, which start <c>ACAD_ROUNDTRIP</c>.</param>
+            <param name="value">The value: an <see cref="T:System.Int32"/>, a finite <see cref="T:System.Double"/> or a <see cref="T:System.String"/>.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the key or the value is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the key or the value is not such.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the row is not one of the table's.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or in no drawing, or is of a drawing
+            before R2007 (AC1021), which keeps no custom data.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.GetColumnCustomData(System.Int32,System.String)">
+            <summary>
+            Gets an item of a column's own custom data by its key, as AutoCAD's <c>Columns[column].GetCustomData(key)</c>, as
+            <see cref="M:GeometryHelper.Dxf.DxfTable.GetRowCustomData(System.Int32,System.String)"/> gets one of a row.
+            </summary>
+            <param name="column">The column, from nought.</param>
+            <param name="key">The key, told apart by its case.</param>
+            <returns>The value.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the key is null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the column is not one of the table's.</exception>
+            <exception cref="T:System.Collections.Generic.KeyNotFoundException">Thrown when the column has no item of the key.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.SetColumnCustomData(System.Int32,System.String,System.Object)">
+            <summary>
+            Sets an item of a column's own custom data, as AutoCAD's <c>Columns[column].SetCustomData(key, value)</c>, as
+            <see cref="M:GeometryHelper.Dxf.DxfTable.SetRowCustomData(System.Int32,System.String,System.Object)"/> sets one of a row.
+            </summary>
+            <param name="column">The column, from nought.</param>
+            <param name="key">The key.</param>
+            <param name="value">The value.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the key or the value is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the key or the value is not one custom data takes.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the column is not one of the table's.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased or in no drawing, or is of a drawing
+            before R2007 (AC1021), which keeps no custom data.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellMargins(System.Int32,System.Int32,System.Double@,System.Double@)">
             <summary>
@@ -120102,6 +120247,12 @@
             A text with its escapes read as <see cref="M:GeometryHelper.Dxf.DxfReader.Decode(System.String)"/> reads them, or, plain, as AutoCAD 2021's
             <c>MText.Text</c> reads them before the formatting: <c>\U+0000</c> then the character nought, which the plain words
             leave out, and a multibyte code whose first byte is a letter alone that letter.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.JoinSurrogates(System.String)">
+            <summary>
+            A text with the two escapes of a letter beyond U+FFFF, as <c>\U+D83D\U+DE00</c> of a smiling face, read as the
+            letter, and every other escape as it is: how AutoCAD 2021 reads such a letter in a DXF of any version.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.EscapeAt(System.String,System.Int32)">
