@@ -8,7 +8,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// The .DBL lock file AutoCAD 2021 keeps beside a sheet set while it is open for editing (58 bytes of text with
-    /// <c>\r\r\n</c> line ends for the user InuYasha on INUYASHA-MEV, as measured), and a set that opens read-only where its
+    /// <c>\r\r\n</c> line ends for the user Engineer on STUDIO-PC-07, as measured), and a set that opens read-only where its
     /// file is read-only or another user holds the lock (A12-D21).
     /// </summary>
     public sealed class SheetSetLockTests : IDisposable
