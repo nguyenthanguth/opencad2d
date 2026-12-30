@@ -78,11 +78,25 @@ takes back. `SpatialFilter` under `ACAD_FILTER`, `SPATIAL` clips a block referen
 for picks and snaps; its bounds and intersection tests answer as AutoCAD's. Unlike AutoCAD, `Inverted` set on a filter just
 added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#layer-filters-and-clips-of-a-tool-written-for-autocad).
 
+**CHANGED.** The core library is GeometryHelper ebf7e172. What ERASE took is brought back where it stood in the draw order,
+whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
+attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,
+and the file keeps no name in it where not edited. A dimension style that names no text style reads Standard.
+
+**NEW.** A tool of OpenCAD2D.Mgd names a plot style by its object (`PlotStyleDescriptor`; `PlotStyleNameId` of the
+drawing, an entity, a layer and a layer in a viewport; `PlotStyleName` of an entity in a drawing of named plot styles),
+gives the drawing its preview picture (`Database.ThumbnailBitmap`), and shades the plot of a layout or a viewport by a
+visual style or a render preset (`SetShadePlot`, `ShadePlotId`).
+
+**FIXED.** The tables of OpenCAD2D.Mgd where AutoCAD 2021 does otherwise: `SetOverrides` takes a content number of -1 or
+past 0; the inside lines of one cell are passed over; a line round a range that names nothing to set is not an error;
+`Columns[i].Style` of cells that differ reads empty; `GetCustomData` of several cells is null; custom data takes a `short`.
+
 **NEW.** A tool of OpenCAD2D.Mgd reads and writes the last names of AutoCAD's tables: the cell style of a cell
 (`CellRange.Style`, `Table.GetCellStyle`, `SetCellStyle`), what a cell and a table set over their style
 (`GetStyleOverrides`, `CellStyleOverrides`, `TableStyleOverrides`, `ClearTableStyleOverrides`, `GetOverrides`,
 `SetOverrides`), `GetGridProperty` and `SetGridProperty`, `SetCellType`, `GetValue` with a format option, tooltips and
-custom data of cells; also `Ole2Frame.Position3d`, `Viewport.SetShadePlot`, `Database.IsEmr`, `IsBeingDestroyed` and
+custom data of cells; also `Ole2Frame.Position3d`, `Database.IsEmr`, `IsBeingDestroyed` and
 `OriginalFileSavedByMaintenanceVersion`. The converter's guide says what stands for each COM call.
 
 **CHANGED.** OpenCAD2D.Mgd does as AutoCAD 2021 does where the library now can: an erased object opened with `openErased`

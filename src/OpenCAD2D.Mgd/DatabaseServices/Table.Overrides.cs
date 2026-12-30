@@ -93,7 +93,12 @@ namespace OpenCAD2D.DatabaseServices
                 return KindName(t.RowType(range.TopRow));
             }
 
-            return same ? first : null;
+            if (range is Column && !same)
+            {
+                return string.Empty;
+            }
+
+            return same ? first ?? string.Empty : null;
         }
 
         internal void PutCellStyle(CellRange range, string name)
@@ -228,7 +233,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The bits; Invalid for none.</returns>
         [Obsolete("Use Cells[row, column].Borders.")]
         public virtual CellProperties GetOverrides(int row, int column, GridLineType gridLineType) =>
-            In(row, column)
+            In(row, column) && !IsInside(gridLineType)
                 ? (CellProperties)
                     (int)
                         Wrapping.Made(() =>
@@ -242,14 +247,33 @@ namespace OpenCAD2D.DatabaseServices
         /// </summary>
         /// <param name="row">The row.</param>
         /// <param name="column">The column.</param>
-        /// <param name="contentIndex">0.</param>
+        /// <param name="contentIndex">
+        /// 0; -1 adds the alignment and background to what the cell has; 1 or more is taken for 0, as AutoCAD 2021 takes it
+        /// on a cell of one content.
+        /// </param>
         /// <param name="override">The properties; Invalid takes the colour, text style, height and data type away.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eInvalidInput for the alignment or background of a content past the first, and for anything else of -1.
+        /// </exception>
         [Obsolete("Use Cells[row, column].Overrides.")]
         public virtual void SetOverrides(int row, int column, int contentIndex, CellProperties @override)
         {
-            First(contentIndex);
+            const CellProperties cell = CellProperties.Alignment | CellProperties.BackgroundColor;
+
+            if (
+                contentIndex < -1
+                || (contentIndex > 0 && (@override & cell) != 0)
+                || (contentIndex < 0 && (@override & ~cell) != 0)
+            )
+            {
+                throw new Exception(ErrorStatus.InvalidInput, "A cell of OpenCAD2D holds one content.");
+            }
+
             Cell(row, column);
-            Edit(t => t.SetOverrides(row, column, 0, (DxfCellProperties)(int)@override));
+            var named = (DxfCellProperties)(int)@override;
+            Edit(t =>
+                t.SetOverrides(row, column, 0, contentIndex < 0 ? t.GetOverrides(row, column, 0) | named : named)
+            );
         }
 
         /// <summary>Not taken: a line's properties are set by <see cref="SetGridProperty(int,int,GridLineType,GridPropertyParameter)"/>.</summary>
@@ -276,17 +300,25 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="gridLineType">The line.</param>
         /// <returns>The colour, lineweight and showing.</returns>
         public virtual GridPropertyParameter GetGridProperty(int row, int column, GridLineType gridLineType) =>
-            Wrapping.Made(() =>
-                new GridPropertyParameter
+            IsInside(gridLineType)
+                ? new GridPropertyParameter
                 {
-                    PropertyMask = (GridProperties)
-                        (int)Data.GetGridProperty(row, column, (DxfGridLineType)(int)gridLineType).PropertyMask,
-                    Color = GridColorOf(Data, row, column, gridLineType),
-                    LineWeight = GridWeightOf(Data, row, column, gridLineType),
-                    Visibility = GridShows(Data, row, column, gridLineType) ? Visibility.Visible : Visibility.Invisible,
-                    LineStyle = GridLineStyle.Single,
+                    Color = Color.FromColorIndex(ColorMethod.ByBlock, 0),
+                    LineWeight = OpenCAD2D.DatabaseServices.LineWeight.ByBlock,
                 }
-            );
+                : Wrapping.Made(() =>
+                    new GridPropertyParameter
+                    {
+                        PropertyMask = (GridProperties)
+                            (int)Data.GetGridProperty(row, column, (DxfGridLineType)(int)gridLineType).PropertyMask,
+                        Color = GridColorOf(Data, row, column, gridLineType),
+                        LineWeight = GridWeightOf(Data, row, column, gridLineType),
+                        Visibility = GridShows(Data, row, column, gridLineType)
+                            ? Visibility.Visible
+                            : Visibility.Invisible,
+                        LineStyle = GridLineStyle.Single,
+                    }
+                );
 
         /// <summary>Sets what the mask names on lines of a cell: colour, lineweight and showing.</summary>
         /// <param name="row">The row.</param>
@@ -305,7 +337,9 @@ namespace OpenCAD2D.DatabaseServices
         )
         {
             Cell(row, column);
-            PutGrid(row, column, row, column, (_, _) => (DxfGridLineType)(int)gridLineType, gridProperty);
+            // The inside lines are none of one cell's, and are passed over.
+            var own = gridLineType & ~(GridLineType.HorizontalInside | GridLineType.VerticalInside);
+            PutGrid(row, column, row, column, (_, _) => (DxfGridLineType)(int)own, gridProperty);
         }
 
         /// <summary>
@@ -329,6 +363,18 @@ namespace OpenCAD2D.DatabaseServices
                 bottom = rangeIn.BottomRow,
                 right = rangeIn.RightColumn;
             var wanted = (DxfGridLineType)(int)gridLineTypes;
+            bool several = bottom > top || right > left;
+
+            if (
+                several
+                && (
+                    (gridLineTypes == GridLineType.HorizontalInside && bottom == top)
+                    || (gridLineTypes == GridLineType.VerticalInside && right == left)
+                )
+            )
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
 
             // The edges of a cell of the range that are among the lines asked for.
             DxfGridLineType Edges(int r, int c)
@@ -385,9 +431,15 @@ namespace OpenCAD2D.DatabaseServices
             const GridProperties kept = GridProperties.Color | GridProperties.LineWeight | GridProperties.Visibility;
             GridProperties mask = prop.PropertyMask;
 
+            // A mask that names nothing writes nothing, as AutoCAD 2021; it stops at one with no colour either.
             if (mask == GridProperties.Invalid)
             {
-                throw new Exception(ErrorStatus.InvalidInput, "The mask of the properties names none.");
+                if (prop.Color is null)
+                {
+                    throw new Exception(ErrorStatus.InvalidInput, "The mask of the properties names none.");
+                }
+
+                return;
             }
 
             if ((mask & ~kept) != 0)
@@ -560,7 +612,8 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(value);
             RequireWrite();
-            Edit(t => t.SetCustomData(row, column, key, value));
+            object kept = value is short small ? (int)small : value;
+            Edit(t => t.SetCustomData(row, column, key, kept));
         }
     }
 }

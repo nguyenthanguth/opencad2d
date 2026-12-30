@@ -1226,6 +1226,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public OpenCAD2D.DatabaseServices.ObjectId PlotSettingsDictionaryId { get; }
     public bool PlotStyleMode { get; }
     public OpenCAD2D.DatabaseServices.ObjectId PlotStyleNameDictionaryId { get; }
+    public OpenCAD2D.DatabaseServices.PlotStyleDescriptor PlotStyleNameId { get; set; }
     public string ProjectName { get; set; }
     public bool Psltscale { get; set; }
     public double PsolHeight { get; set; }
@@ -1294,7 +1295,7 @@ public sealed class OpenCAD2D.DatabaseServices.Database : OpenCAD2D.Runtime.RXOb
     public double Textsize { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId Textstyle { get; set; }
     public double Thickness { get; set; }
-    public System.Drawing.Bitmap ThumbnailBitmap { get; }
+    public System.Drawing.Bitmap ThumbnailBitmap { get; set; }
     public bool TileMode { get; set; }
     public int TileModeLightSynch { get; set; }
     public OpenCAD2D.DatabaseServices.TimeZone TimeZone { get; set; }
@@ -1957,6 +1958,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public void MoveGripPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
     public void MoveStretchPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
     public string PlotStyleName { get; set; }
+    public OpenCAD2D.DatabaseServices.PlotStyleDescriptor PlotStyleNameId { get; set; }
     public void RecordGraphicsModified(bool setModified)
     public void SetDatabaseDefaults()
     public void SetDatabaseDefaults(OpenCAD2D.DatabaseServices.Database sourceDatabase)
@@ -2655,6 +2657,7 @@ public class OpenCAD2D.DatabaseServices.LayerTableRecord : OpenCAD2D.DatabaseSer
     public OpenCAD2D.DatabaseServices.LineWeight LineWeight { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId LinetypeObjectId { get; set; }
     public string PlotStyleName { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId PlotStyleNameId { get; set; }
     public void RemoveAllOverrides()
     public OpenCAD2D.Colors.Transparency Transparency { get; set; }
     public bool ViewportVisibilityDefault { get; set; }
@@ -2668,6 +2671,7 @@ public sealed class OpenCAD2D.DatabaseServices.LayerViewportProperties
     public OpenCAD2D.DatabaseServices.LineWeight LineWeight { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId LinetypeObjectId { get; set; }
     public string PlotStyleName { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId PlotStyleNameId { get; set; }
     public void RemoveOverrides()
     public OpenCAD2D.Colors.Transparency Transparency { get; set; }
 public class OpenCAD2D.DatabaseServices.Layout : OpenCAD2D.DatabaseServices.PlotSettings, System.ICloneable, System.IDisposable
@@ -3636,6 +3640,16 @@ public sealed class OpenCAD2D.DatabaseServices.PlotSettingsValidator : OpenCAD2D
     public void SetStdScale(OpenCAD2D.DatabaseServices.PlotSettings plotSet, double standardScale)
     public void SetStdScaleType(OpenCAD2D.DatabaseServices.PlotSettings plotSet, OpenCAD2D.DatabaseServices.StdScaleType scaleType)
     public void SetUseStandardScale(OpenCAD2D.DatabaseServices.PlotSettings plotSet, bool useStandard)
+public struct OpenCAD2D.DatabaseServices.PlotStyleDescriptor
+    public bool Equals(object unmanagedObjPtr)
+    public int GetHashCode()
+    public OpenCAD2D.DatabaseServices.ObjectId Id { get; }
+    public PlotStyleDescriptor(OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.DatabaseServices.PlotStyleNameType type)
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public OpenCAD2D.DatabaseServices.PlotStyleNameType Type { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.PlotStyleDescriptor a, OpenCAD2D.DatabaseServices.PlotStyleDescriptor b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.PlotStyleDescriptor a, OpenCAD2D.DatabaseServices.PlotStyleDescriptor b)
 public enum OpenCAD2D.DatabaseServices.PlotStyleNameType : int
     PlotStyleNameByLayer = 0
     PlotStyleNameByBlock = 1
@@ -5121,6 +5135,7 @@ public class OpenCAD2D.DatabaseServices.Viewport : OpenCAD2D.DatabaseServices.En
     public void SetUcsToWorld()
     public void SetViewDirection(OpenCAD2D.DatabaseServices.OrthographicView view)
     public OpenCAD2D.DatabaseServices.ShadePlotType ShadePlot { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId ShadePlotId { get; }
     public double SnapAngle { get; set; }
     public OpenCAD2D.Geometry.Point2d SnapBasePoint { get; set; }
     public OpenCAD2D.Geometry.Vector2d SnapIncrement { get; set; }

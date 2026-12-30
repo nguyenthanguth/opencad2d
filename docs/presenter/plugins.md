@@ -867,6 +867,15 @@ clip, and `Inverted` on an external reference shows all of the drawing reference
 `Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
 two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
 
+## Plot styles, preview pictures and shade plots of a tool written for AutoCAD
+
+In a drawing of named plot styles a tool names a plot style by its object (`PlotStyleDescriptor`), as in AutoCAD 2021:
+`entity.PlotStyleNameId = new PlotStyleDescriptor(normal, PlotStyleNameType.PlotStyleNameById)`, where `normal` is
+`Normal` of the dictionary `db.PlotStyleNameDictionaryId`; the drawing's current one is `db.PlotStyleNameId` and a
+layer's `LayerTableRecord.PlotStyleNameId`. A drawing whose plot styles go by colour takes none on an entity
+(`ePlotStyleInColorDependentMode`). `db.ThumbnailBitmap = picture` gives the drawing its preview picture, kept with
+8 bits a pixel, and `SetShadePlot` of a layout or a viewport takes a visual style or a render preset of the drawing.
+
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
 A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,

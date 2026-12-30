@@ -41,6 +41,6 @@
 | Name | Why |
 |---|---|
 | `Windows.LayerTransparencyDialog` | the app has no dialog of its own that asks for a transparency |
-| `Windows.PlotStyleDialog` | plot styles of objects are not made in OpenCAD2D.Mgd (no `PlotStyleNameId`), so there is nothing to give the name to |
+| `Windows.PlotStyleDialog` | there is no dialog that picks a plot style; a tool gives the name or the id itself |
 | `Windows.OpenFileOrFolderDialog` | Windows has no dialog that picks a file or a folder at once; `OpenFileDialog` with `AllowFoldersOnly` picks a folder |
 | `Windows.DocumentWindow` | a tool's own tabs among the drawings': the tabs along the drawing are the drawings' alone |

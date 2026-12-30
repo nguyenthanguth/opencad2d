@@ -106,9 +106,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             }
 
             Refused(Runtime.ErrorStatus.InvalidInput, () => setup.ShadePlot = PlotSettingsShadePlotType.VisualStyle);
-            Refused(Runtime.ErrorStatus.InvalidInput, () =>
-                setup.SetShadePlot(PlotSettingsShadePlotType.Hidden, _db.LayerZero)
-            );
+            // AutoCAD 2021 (M34's review, q7) takes an object given with Hidden and drops it.
+            setup.SetShadePlot(PlotSettingsShadePlotType.Hidden, _db.LayerZero);
             Assert.True(setup.ShadePlotId.IsNull);
             Assert.False(setup.PlotTransparency);
             setup.PlotTransparency = true;

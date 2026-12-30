@@ -355,7 +355,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The overrides; null where there is none.</returns>
         public TableStyleOverride[] GetStyleOverrides() => ParentTable.OverridesOf(TopRow, LeftColumn);
 
-        /// <summary>Gets an item of the custom data of the first cell of the range.</summary>
+        /// <summary>Gets an item of the custom data of a cell; null for a range of several, as AutoCAD 2021.</summary>
         /// <param name="key">The key, told by its case.</param>
         /// <returns>An int, a double or a string.</returns>
         /// <exception cref="Runtime.Exception">
@@ -364,7 +364,9 @@ namespace OpenCAD2D.DatabaseServices
         public object GetCustomData(string key)
         {
             NoLineData();
-            return ParentTable.CustomDataOf(TopRow, LeftColumn, key);
+            return TopRow == BottomRow && LeftColumn == RightColumn
+                ? ParentTable.CustomDataOf(TopRow, LeftColumn, key)
+                : null;
         }
 
         /// <summary>Sets an item of the custom data of every cell of the range.</summary>
