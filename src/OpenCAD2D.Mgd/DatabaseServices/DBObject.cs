@@ -1,6 +1,7 @@
 using System;
 using GeometryHelper.Dxf;
 using OpenCAD2D.GraphicsInterface;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -23,6 +24,9 @@ namespace OpenCAD2D.DatabaseServices
         // itself. A cell is kept and not an object, so that a wrapper a tool holds keeps no state of a drawing that the
         // drawing itself has let go.
         private Database.Met _kept;
+
+        // Whether the handlers were told that the object is about to be written, since it was opened.
+        private bool _toldOpening;
         private int _seen;
         private Type _kind;
         private int _keptOn;
@@ -85,13 +89,34 @@ namespace OpenCAD2D.DatabaseServices
 
         internal ulong Number { get; private set; }
 
+        // Whether an event gave the object to a handler, which may then upgrade it; whether it was appended since it was
+        // opened; whether SetObjectIdsInFlux was called.
+        internal bool IsGiven { get; set; }
+
+        internal bool JustAppended { get; set; }
+
+        private bool _idsInFlux;
+
+        // Whether a record or an entry was added to this table or dictionary since it was opened.
+        internal bool ReceivedChild { get; set; }
+
+        // What the close of a written object is told by, where no step tells it.
+        internal OpenedObject AsOpened =>
+            new OpenedObject(Number, JustAppended, _eraseToggled, IsErased, _modified, ReceivedChild);
+
         // The level of the open edit and whether ObjectId.Open opened the object, for Close and Cancel to end.
         internal bool OpenedByItself { get; set; }
 
         internal CadDocument.CadOpenLevel Level { get; set; }
 
         // The wrapper is closed: what was changed while it was open is forgotten.
-        internal void Closed() => Settle();
+        internal void Closed()
+        {
+            _toldOpening = false;
+            JustAppended = false;
+            ReceivedChild = false;
+            Settle();
+        }
 
         internal DxfDBObject Dxf
         {
@@ -196,11 +221,18 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             RequireWrite();
+            TellOpening();
 
             // U or an abort took the object away: there is nothing of the drawing left to erase or bring back.
             if (Home.IsGone(Number))
             {
                 throw new Exception(ErrorStatus.WasErased);
+            }
+
+            // An ObjectOverrule is told, and a throw of its refuses; one that erases the object itself is not told again.
+            if (OwnOf<Action<bool>>.For(this) == null && Overruled.First<ObjectOverrule>(this) is { } first)
+            {
+                OwnOf<Action<bool>>.With(this, _ => { }, () => first.Erase(this, erasing));
             }
 
             bool was = IsErased;
@@ -339,6 +371,7 @@ namespace OpenCAD2D.DatabaseServices
 
             RequireSameKind(found);
             T dxf = (T)found;
+            TellOpening();
             Home.OnOwner(() =>
             {
                 Home.Changing(dxf);

@@ -116,6 +116,11 @@ namespace OpenCAD2D.Lisp
         /// <returns>The encoding.</returns>
         internal static Encoding AnsiWithEscapes() => s_ansiWithEscapes.Value;
 
+        /// <summary>Makes the encoding that writes every character beyond ASCII as <c>\U+XXXX</c>.</summary>
+        /// <returns>The encoding.</returns>
+        internal static Encoding AsciiWithEscapes() =>
+            Encoding.GetEncoding("us-ascii", new EscapeFallback(), DecoderFallback.ReplacementFallback);
+
         /// <summary>
         /// Reads UTF-8 as <c>open</c> does with <c>"utf8"</c>: each byte that is not part of a well-formed sequence becomes a
         /// question mark, one for one, so that an ANSI <c>é</c> read as UTF-8 is <c>?</c> and the text round-trips in length.

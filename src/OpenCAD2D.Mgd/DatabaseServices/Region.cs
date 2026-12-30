@@ -80,7 +80,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>
         /// Gets the box the region fills; a box from 1E20 back to -1E20, which holds nothing, for a region of nothing.
         /// </summary>
-        public override Extents3d GeometricExtents => IsNull ? new Extents3d() : base.GeometricExtents;
+        public override Extents3d GeometricExtents => Asked(() => IsNull ? new Extents3d() : base.GeometricExtents);
 
         /// <summary>Gets the plane of the region, at a point of its first loop.</summary>
         /// <returns>The plane; the XY plane for a region of nothing.</returns>
@@ -338,7 +338,7 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected override void Transformed(Matrix3d by) => Kept.Changes++;
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             if (Kept.Empty && copy is Region region)
             {

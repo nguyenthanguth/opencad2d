@@ -4,13 +4,15 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `EditorInput.Editor.PointMonitor`, `EditorInput.Editor.PointFilter`, `EditorInput.Editor.Rollover`, `EditorInput.Editor.MouseHasMoved` | what follows the cursor | M24 |
 | `EditorInput.Editor.GetCurrentView`, `EditorInput.Editor.SetCurrentView`, `EditorInput.Editor.UpdateTiledViewportsFromDatabase`, `EditorInput.Editor.UpdateTiledViewportsInDatabase` | views and the records of the tiled viewports | M10 |
 | `EditorInput.Editor.ApplyCurDwgLayerTableChanges`, `EditorInput.Editor.PostCommandPrompt`, `EditorInput.Editor.TurnForcedPickOn`, `EditorInput.Editor.TurnForcedPickOff`, `EditorInput.Editor.TurnSubentityWindowSelectionOn`, `EditorInput.Editor.TurnSubentityWindowSelectionOff`, `EditorInput.Editor.UseCommandLineInterface` | rarely used; no tool surveyed calls them | M18 |
 | `EditorInput.Editor` | its base `MarshalByRefObject` | M18 |
 | `EditorInput.SelectionAddedEventArgs.AddSubEntity`, `EditorInput.SelectionAddedEventArgs.RemoveSubEntity`, `EditorInput.SelectionAddedEventArgs.Highlight`, `EditorInput.SelectionRemovedEventArgs.RemoveSubentity`, `EditorInput.PromptForSelectionEndingEventArgs.AddSubEntity`, `EditorInput.PromptForSelectionEndingEventArgs.RemoveSubEntity`, `EditorInput.SelectedSubObject.SelectedSubObject`, `EditorInput.SelectedSubObject.FullSubentityPath` | parts of solids, which are out of scope; `GetSubentities` gives null, as AutoCAD 2021 does for 2D objects | none |
 | `EditorInput.Jig.GetDynamicDimensionData`, `EditorInput.Jig.OnDimensionValueChanged` | dimensions of the dynamic input of a tool's own | none |
 | `EditorInput.JigPromptOptions.CalculateResult`, `EditorInput.JigPromptOptions.CommonInit` | AutoCAD's own plumbing of the question | none |
+| `EditorInput.InputPointContext.CartesianSnappedPoint`, `EditorInput.InputPointContext.GrippedPoint`, `EditorInput.InputPointContext.GetAlignmentPaths`, `EditorInput.InputPointContext.GetCustomObjectSnapModes`, `EditorInput.InputPointContext.GetCustomObjectSnapOverrides`, `EditorInput.InputPointContext.GetKeyPointEntities`, `EditorInput.InputPointContext.ObjectSnapMask`, `EditorInput.InputPointContext.ObjectSnapOverrides` | not made: the app gives no alignment paths, key point entities or snap masks of a point, and no custom snaps of AutoCAD's kind | none |
+| `EditorInput.PointFilterResult.DisplayObjectSnapGlyph`, `EditorInput.RolloverEventArgs.Highlighted` | not made: the glyph of a snap and the object highlighted under the cursor are the app's | none |
+| `EditorInput.InputPointContext.Dispose`, `EditorInput.PointFilterEventArgs.Dispose`, `EditorInput.PointFilterResult.Dispose`, `EditorInput.PointMonitorEventArgs.Dispose` | no `Dispose(bool)`: there is no native object | none |
 
 ## Differs
 
@@ -46,3 +48,6 @@
 | `EditorInput.JigPromptOptions.Cursor` | the crosshairs stay as they are; `RubberBand` draws the band | M22 |
 | `EditorInput.PromptDragOptions.Cursor` | the app's cursor | M22 |
 | `EditorInput.DragCallback` | the matrix is applied in world coordinates (under a turned UCS not measured in AutoCAD) | M22 |
+| `EditorInput.Editor.PointFilter`, `EditorInput.Editor.PointMonitor` | raised by the move of the cursor over the drawing and by a point taken at a prompt for a point; `ObjectSnappedPoint` is `ComputedPoint`, and a point taken by a command of the app as it runs is not filtered twice | M24 |
+| `EditorInput.Editor.TurnForcedPickOn`, `EditorInput.Editor.TurnForcedPickOff` | the objects under the cursor are given always | M24 |
+| `EditorInput.Editor.Rollover` | raised as the cursor moves onto an object, between commands and in them | M24 |

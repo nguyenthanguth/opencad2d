@@ -51,6 +51,52 @@ public enum OpenCAD2D.PlottingServices.DeviceType : int
     PC3File = 1
     OneOffConfig = 2
     Uninitialized = -1
+public sealed class OpenCAD2D.PlottingServices.DsdData : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public string CategoryName { get; set; }
+    public OpenCAD2D.PlottingServices.DsdData Copy()
+    public string DestinationName { get; set; }
+    public DsdData()
+    public OpenCAD2D.PlottingServices.DsdEntryCollection GetDsdEntryCollection()
+    public bool IsHomogeneous { get; set; }
+    public bool IsSheetSet { get; set; }
+    public string LogFilePath { get; set; }
+    public int MajorVersion { get; set; }
+    public int MinorVersion { get; set; }
+    public int NoOfCopies { get; set; }
+    public string Password { get; set; }
+    public bool PlotStampOn { get; set; }
+    public string ProjectPath { get; set; }
+    public bool PromptForDwfName { get; set; }
+    public void ReadDsd(string fileName)
+    public string SelectionSetName { get; set; }
+    public void SetDsdEntryCollection(OpenCAD2D.PlottingServices.DsdEntryCollection entries)
+    public void SetUnrecognizedData(System.Collections.Specialized.StringCollection sectionNames, System.Collections.Specialized.StringCollection sectionData)
+    public void SetUnrecognizedData(string sectionName, string sectionData)
+    public string SheetSetName { get; set; }
+    public OpenCAD2D.PlottingServices.SheetType SheetType { get; set; }
+    public System.Collections.Specialized.StringCollection UnrecognizedDataSectionNames { get; }
+    public System.Collections.Specialized.StringCollection UnrecognizedDataSections { get; }
+    public void WriteDsd(string fileName)
+public sealed class OpenCAD2D.PlottingServices.DsdEntry : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public OpenCAD2D.PlottingServices.DsdEntry Copy()
+    public DsdEntry()
+    public string DwgName { get; set; }
+    public string Layout { get; set; }
+    public string Nps { get; set; }
+    public string NpsSourceDwg { get; set; }
+    public string OriginalSheetPath { get; }
+    public string Title { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.PlottingServices.DsdEntryCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.IDisposable
+    public int Add(OpenCAD2D.PlottingServices.DsdEntry value)
+    public void Clear()
+    public void CopyTo(OpenCAD2D.PlottingServices.DsdEntry[] array, int index)
+    public int Count { get; }
+    public DsdEntryCollection()
+    public System.Collections.IEnumerator GetEnumerator()
+    public void Insert(int index, OpenCAD2D.PlottingServices.DsdEntry value)
+    public OpenCAD2D.PlottingServices.DsdEntry this[int index] { get; set; }
+    public void RemoveAt(int index)
 public class OpenCAD2D.PlottingServices.EndDocumentEventArgs : System.EventArgs
     public EndDocumentEventArgs(OpenCAD2D.PlottingServices.PlotCancelStatus status)
     public OpenCAD2D.PlottingServices.PlotCancelStatus Status { get; }

@@ -174,6 +174,9 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.AlreadyInDB);
             }
 
+            TellOpening();
+            ReceivedChild = true;
+
             if (newValue is MlineStyle style)
             {
                 Change<DxfDBDictionary>(entries =>

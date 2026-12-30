@@ -604,6 +604,30 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(refused);
             }
 
+            // A handler told that the objects are about to be written may write others: outside a command this edit's step
+            // is then one U with the handler's. Nothing is opened around the edit for it, so that what listens to Changed
+            // finds the drawing as it does with no handler.
+            bool heard = ObjectsOpening != null && _groupDepth == 0;
+            CadUndoStep last = heard ? LastStep : null;
+            TellOpening(CadChangeKind.Edit, planned);
+            _joinsHandler = heard && !ReferenceEquals(last, LastStep);
+
+            try
+            {
+                return Planned(name, planned, apply);
+            }
+            finally
+            {
+                _joinsHandler = false;
+            }
+        }
+
+        // Whether the next step made joins the one a handler made before it was written.
+        private bool _joinsHandler;
+
+        // What ApplyEdit writes once the edit is let through.
+        private CadEditResult Planned(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
+        {
             _shownState = null;
             StopReading();
             PassGivenHandles();
@@ -1229,6 +1253,13 @@ namespace OpenCAD2D
 
             // What an open edit appended before the savepoint is an object of the drawing just read, no longer the one it was.
             OpenEdit?.Reread();
+
+            // And what a command appended, where the abort is that of a tool's overrule asked while the command writes.
+            if (CadObjectOverrules.Writing is { } writing && writing.Document == this)
+            {
+                writing.Reread(FindKept);
+            }
+
             AnnounceRollback(_groupName, dropped);
         }
 
@@ -1652,6 +1683,8 @@ namespace OpenCAD2D
 
             NoteGivenHandles();
             List<CadUndoStep> undone = StepsToUndo(out int position);
+            // Latest first, as they are taken back.
+            TellOpening(CadChangeKind.Undo, Enumerable.Reverse(undone).SelectMany(s => s.Records));
             _position = position;
             UndoneWasBase = undone.Exists(s => s.IsBase);
             // Back at the start of a group still open, what is made next is in the group and no step with what came before it.
@@ -1695,6 +1728,7 @@ namespace OpenCAD2D
             }
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
+            TellOpening(CadChangeKind.Redo, redone.SelectMany(step => step.Records));
             _position = position;
             RedoneCount++;
 
@@ -2454,6 +2488,10 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the drawing is read-only and the path is its own file.</exception>
         public IReadOnlyList<string> SaveCopy(string path, string version) => SaveCopy(path, version, null);
 
+        // What OpenCAD2D.Mgd raises Database.BeginDxfOut and its sisters from: told the file and null as a DXF copy of the
+        // drawing begins to be written, then whether it was.
+        internal event Action<string, bool?> CopyingOut;
+
         /// <summary>Writes a DXF copy as <see cref="SaveCopy(string, string)"/> does, applying command-line DXF options.</summary>
         internal IReadOnlyList<string> SaveCopy(string path, string version, CadDxfSaveOptions dxfOptions)
         {
@@ -2479,18 +2517,24 @@ namespace OpenCAD2D
             // The objects ISOLATEOBJECTS hid are hidden for the session only: the copy has them shown, as a save has.
             List<DxfEntity> hidden = ShowIsolated();
 
+            CopyingOut?.Invoke(path, null);
+            bool written = false;
+
             try
             {
                 using (MinimizedForOutput())
                 using (ReleasedToWrite(path))
                 {
                     IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false, dxfOptions);
+                    written = true;
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
                 }
             }
             finally
             {
+                CopyingOut?.Invoke(path, written);
+
                 foreach (DxfEntity entity in hidden)
                 {
                     entity.Visible = false;
@@ -2837,6 +2881,9 @@ namespace OpenCAD2D
         /// <summary>Makes the edits one step: the drawing after them kept, the steps undone before forgotten.</summary>
         private void Commit(string name, List<CadEditRecord> records, bool joinsPrevious = false)
         {
+            joinsPrevious |= _joinsHandler;
+            _joinsHandler = false;
+
             // A zoom or a pan of a space's view changes nothing in the drawing, and a setting kept in the drawing, or the view
             // through a viewport, is put back by its own records: such a step shares the state before it, so that no drawing is
             // saved for it, and a real-time zoom or pan straight after another joins that step.
@@ -5059,6 +5106,7 @@ namespace OpenCAD2D
                     ObjectItems = items,
                 }
             );
+            TellStepped(kind, items, tables);
         }
     }
 

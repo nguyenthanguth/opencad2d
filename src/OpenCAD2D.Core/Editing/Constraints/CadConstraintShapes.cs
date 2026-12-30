@@ -291,14 +291,15 @@ namespace OpenCAD2D
         private static bool Level(double z) => Math.Abs(z) < 1E-9;
 
         /// <summary>
-        /// Whether two sets of numbers differ by more than a hair, which the objects are then written back for: 1E-10 of the number
-        /// where it is up to 1E6 (1E-4 mm at most), so that a correction of 0.1 mm of a coordinate at 2.3E9 is not taken for rounding.
+        /// Whether a solve gave an object numbers other than it has, which it is then written back for: more than 1E-12 and the
+        /// rounding of the number (4E-10 at 1E6). AutoCAD 2021 drops a constraint off by 3E-10 or more when it reads a DXF: a
+        /// point 500 from the origin that a solve moved by 2E-9 and that was left where it stood lost its constraint.
         /// </summary>
         internal static bool Differ(double[] a, double[] b)
         {
             for (int i = 0; i < a.Length; i++)
             {
-                if (Differs(a[i], b[i]))
+                if (Writes(a[i], b[i]))
                 {
                     return true;
                 }
@@ -307,7 +308,13 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>Whether two coordinates differ past the solver's write-back tolerance.</summary>
+        /// <summary>Whether one number of an object is written back, as <see cref="Differ"/> says.</summary>
+        internal static bool Writes(double a, double b) => Math.Abs(a - b) > 1E-12 + 4E-16 * Math.Abs(a);
+
+        /// <summary>
+        /// Whether two coordinates are apart by more than a hair: 1E-10 of the number where it is up to 1E6 (1E-4 mm at most), so
+        /// that a correction of 0.1 mm of a coordinate at 2.3E9 is not taken for rounding.
+        /// </summary>
         internal static bool Differs(double a, double b) =>
             Math.Abs(a - b) > 1E-10 * Math.Max(1.0, Math.Min(Math.Abs(a), 1E6));
 

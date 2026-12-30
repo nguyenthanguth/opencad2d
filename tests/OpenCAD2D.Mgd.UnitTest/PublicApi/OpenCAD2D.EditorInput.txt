@@ -100,7 +100,10 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public bool IsQuiescent { get; }
     public bool IsQuiescentForTransparentCommand { get; }
     public event System.EventHandler LeavingQuiescentState
+    public bool MouseHasMoved { get; }
     public const string PauseToken = "\\"
+    public event OpenCAD2D.EditorInput.PointFilterEventHandler PointFilter
+    public event OpenCAD2D.EditorInput.PointMonitorEventHandler PointMonitor
     public System.Windows.Point PointToScreen(OpenCAD2D.Geometry.Point3d pt, int viewportNumber)
     public OpenCAD2D.Geometry.Point3d PointToWorld(System.Windows.Point pt)
     public OpenCAD2D.Geometry.Point3d PointToWorld(System.Windows.Point pt, int viewportNumber)
@@ -129,6 +132,7 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public event OpenCAD2D.EditorInput.PromptSelectionOptionsEventHandler PromptingForSelection
     public event OpenCAD2D.EditorInput.PromptStringOptionsEventHandler PromptingForString
     public void Regen()
+    public event OpenCAD2D.EditorInput.RolloverEventHandler Rollover
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectAll()
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectAll(OpenCAD2D.EditorInput.SelectionFilter filter)
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectCrossingPolygon(OpenCAD2D.Geometry.Point3dCollection polygon)
@@ -156,6 +160,8 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public void SwitchToModelSpace()
     public void SwitchToPaperSpace()
     public OpenCAD2D.DatabaseServices.DBObjectCollection TraceBoundary(OpenCAD2D.Geometry.Point3d seedPoint, bool detectIslands)
+    public int TurnForcedPickOff()
+    public int TurnForcedPickOn()
     public void UpdateScreen()
     public OpenCAD2D.DatabaseServices.ObjectId ViewportIdFromNumber(int viewportNumber)
     public void WriteMessage(string message)
@@ -181,6 +187,18 @@ public abstract class OpenCAD2D.EditorInput.EntityJig : OpenCAD2D.EditorInput.Ji
 public sealed class OpenCAD2D.EditorInput.FenceSelectedObject : OpenCAD2D.EditorInput.SelectedObject
     public FenceSelectedObject(OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.EditorInput.SelectionMethod method, System.IntPtr gsMarker, OpenCAD2D.EditorInput.PickPointDescriptor[] descriptors)
     public OpenCAD2D.EditorInput.PickPointDescriptor[] GetIntersectionPoints()
+public sealed class OpenCAD2D.EditorInput.InputPointContext : System.IDisposable
+    public OpenCAD2D.Geometry.Point3d ComputedPoint { get; }
+    public void Dispose()
+    public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public OpenCAD2D.GraphicsInterface.ViewportDraw DrawContext { get; }
+    public OpenCAD2D.DatabaseServices.FullSubentityPath[] GetPickedEntities()
+    public OpenCAD2D.EditorInput.PointHistoryBits History { get; }
+    public OpenCAD2D.Geometry.Point3d LastPoint { get; }
+    public OpenCAD2D.Geometry.Point3d ObjectSnappedPoint { get; }
+    public bool PointComputed { get; }
+    public OpenCAD2D.Geometry.Point3d RawPoint { get; }
+    public string ToolTipText { get; }
 public abstract class OpenCAD2D.EditorInput.Jig
     protected abstract OpenCAD2D.EditorInput.SamplerStatus Sampler(OpenCAD2D.EditorInput.JigPrompts prompts)
 public sealed class OpenCAD2D.EditorInput.JigPromptAngleOptions : OpenCAD2D.EditorInput.JigPromptGeometryOptions
@@ -299,6 +317,18 @@ public enum OpenCAD2D.EditorInput.PickPointKind : int
 public sealed class OpenCAD2D.EditorInput.PickPointSelectedObject : OpenCAD2D.EditorInput.SelectedObject
     public OpenCAD2D.EditorInput.PickPointDescriptor PickPoint { get; }
     public PickPointSelectedObject(OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.EditorInput.SelectionMethod method, System.IntPtr gsMarker, OpenCAD2D.EditorInput.PickPointDescriptor descriptor)
+public sealed class OpenCAD2D.EditorInput.PointFilterEventArgs : System.EventArgs, System.IDisposable
+    public bool CallNext { get; set; }
+    public OpenCAD2D.EditorInput.InputPointContext Context { get; }
+    public void Dispose()
+    public OpenCAD2D.EditorInput.PointFilterResult Result { get; }
+public delegate OpenCAD2D.EditorInput.PointFilterEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PointFilterEventArgs e)
+public sealed class OpenCAD2D.EditorInput.PointFilterResult : System.IDisposable
+    public void Dispose()
+    public OpenCAD2D.Geometry.Point3d NewPoint { get; set; }
+    public bool Retry { get; set; }
+    public string ToolTipText { get; set; }
 [Flags]
 public enum OpenCAD2D.EditorInput.PointHistoryBits : int
     Tablet = 1
@@ -324,6 +354,12 @@ public enum OpenCAD2D.EditorInput.PointHistoryBits : int
     CoordinatePending = 458752
     FromKeyboard = 524288
     NotInteractive = 1048576
+public sealed class OpenCAD2D.EditorInput.PointMonitorEventArgs : System.EventArgs, System.IDisposable
+    public void AppendToolTipText(string value)
+    public OpenCAD2D.EditorInput.InputPointContext Context { get; }
+    public void Dispose()
+public delegate OpenCAD2D.EditorInput.PointMonitorEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.PointMonitorEventArgs e)
 public sealed class OpenCAD2D.EditorInput.PromptAngleOptions : OpenCAD2D.EditorInput.PromptEditorOptions
     public bool AllowArbitraryInput { get; set; }
     public bool AllowNone { get; set; }
@@ -603,6 +639,10 @@ public sealed class OpenCAD2D.EditorInput.PromptStringResultEventArgs : System.E
     public OpenCAD2D.EditorInput.PromptResult Result { get; }
 public delegate OpenCAD2D.EditorInput.PromptStringResultEventHandler
     void Invoke(object sender, OpenCAD2D.EditorInput.PromptStringResultEventArgs e)
+public sealed class OpenCAD2D.EditorInput.RolloverEventArgs : System.EventArgs
+    public OpenCAD2D.DatabaseServices.FullSubentityPath Picked { get; }
+public delegate OpenCAD2D.EditorInput.RolloverEventHandler
+    void Invoke(object sender, OpenCAD2D.EditorInput.RolloverEventArgs e)
 public enum OpenCAD2D.EditorInput.SamplerStatus : int
     OK = 0
     NoChange = 1

@@ -37,9 +37,11 @@ namespace OpenCAD2D.DatabaseServices
         /// </summary>
         /// <exception cref="Runtime.Exception">eNullExtents for a definition in a block that is not constant.</exception>
         public override Extents3d GeometricExtents =>
-            !Definition.Constant && !(Definition.Owner is DxfBlockTableRecord { IsLayout: true })
-                ? throw new Exception(ErrorStatus.NullExtents)
-                : base.GeometricExtents;
+            Asked(() =>
+                !Definition.Constant && !(Definition.Owner is DxfBlockTableRecord { IsLayout: true })
+                    ? throw new Exception(ErrorStatus.NullExtents)
+                    : base.GeometricExtents
+            );
 
         /// <summary>Gets or sets the name attributes made of it are found by.</summary>
         public string Tag

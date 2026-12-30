@@ -489,6 +489,78 @@ namespace OpenCAD2D
         /// <summary>Gets or sets where the cursor is, in drawing units, so that a number typed at a point prompt is a distance along the rubber band, as AutoCAD's direct distance entry.</summary>
         public GeoPoint2? Cursor { get; set; }
 
+        // What a tool that follows the cursor made of its last move or of the last point taken; null where none does.
+        internal CadPointSeen PointSeen { get; private set; }
+
+        // Where the cursor last was, and the object it was on: what Rollover tells of once.
+        private GeoPoint2? _watched;
+        private string _rolledOnto;
+
+        // The cursor left the drawing: what a tool drew and said at its last move goes with it. False where nothing stood.
+        internal bool LeaveWatched()
+        {
+            bool stood = PointSeen != null;
+            PointSeen = null;
+            _watched = null;
+            return stood;
+        }
+
+        // The cursor moved over the drawing: the point it stands for, as a tool's PointFilter makes it.
+        internal GeoPoint2 WatchCursor(CadPointAt at, string under)
+        {
+            if (CadPointWatch.Current is not { } watch)
+            {
+                PointSeen = null;
+                return at.Computed;
+            }
+
+            _watched = at.Raw;
+
+            if (!string.Equals(under, _rolledOnto, StringComparison.OrdinalIgnoreCase))
+            {
+                _rolledOnto = under;
+
+                if (under != null)
+                {
+                    watch.Rolled(this, under);
+                }
+            }
+
+            PointSeen = watch.See(this, at);
+            return PointSeen?.Point ?? at.Computed;
+        }
+
+        // A point is about to be taken: false where a tool asks for another.
+        private bool WatchTaken(ref GeoPoint2 point, bool typed)
+        {
+            if (CadPointWatch.Current is not { } watch)
+            {
+                return true;
+            }
+
+            CadPointSeen seen = watch.See(
+                this,
+                new CadPointAt
+                {
+                    Raw = typed ? point : _watched ?? point,
+                    Computed = point,
+                    Snap = _snapFed?.Kind ?? CadSnapKind.None,
+                    Aperture = SnapAperture,
+                    Taken = true,
+                    Typed = typed,
+                }
+            );
+            PointSeen = seen;
+
+            if (seen == null)
+            {
+                return true;
+            }
+
+            point = seen.Point;
+            return !seen.Retry;
+        }
+
         /// <summary>Gets the command running, or null.</summary>
         public CadCommand Current { get; private set; }
 
@@ -1111,7 +1183,8 @@ namespace OpenCAD2D
             _hotGrips = hot;
             _cycleHandle = null;
 
-            if (hot.Count == 1 && EnabledGripItems(hot[0].Key, hot[0].Value).Count >= 2)
+            // A tool's items are chosen from the menu alone: Ctrl cycles the app's.
+            if (hot.Count == 1 && EnabledGripItems(hot[0].Key, hot[0].Value).Count(item => item.Item == null) >= 2)
             {
                 _cycleHandle = hot[0].Key;
                 _cycleGrip = hot[0].Value;
@@ -1153,8 +1226,48 @@ namespace OpenCAD2D
             }
 
             List<CadGripMenuItem> items = EnabledGripItems(handle, gripIndex);
-            int at = items.FindIndex(item => item.Action == action);
+            int at = items.FindIndex(item => item.Item == null && item.Action == action);
             return at >= 0 && StartGripOption(handle, gripIndex, action, at, false);
+        }
+
+        // What a tool adds to the right-click menu while the grips it gave are hot, as AutoCAD 2021's GripData.OnRightClick.
+        internal IReadOnlyList<CadToolGripItem> HotGripItems()
+        {
+            var hot = new List<CadToolGrip>();
+
+            if (CadObjectOverrules.Current != null)
+            {
+                foreach (KeyValuePair<string, int> grip in HotGrips)
+                {
+                    if (
+                        Document.FindEntity(grip.Key) is DxfEntity entity
+                        && CadGrips.FindByIndex(CadGrips.ShownAt(Document, entity, GripUnitsPerPixel), grip.Value)?.Tool
+                            is { } tool
+                    )
+                    {
+                        hot.Add(tool);
+                    }
+                }
+            }
+
+            return hot.Count == 0 ? Array.Empty<CadToolGripItem>() : hot[0].RightClick(Document, hot);
+        }
+
+        // A choice in the menu the window shows: a tool's item is told from the others by its place.
+        internal bool ChooseGripItem(string handle, int gripIndex, CadGripMenuItem chosen)
+        {
+            if (chosen.Item == null)
+            {
+                return StartGripAction(handle, gripIndex, chosen.Action);
+            }
+
+            if (IsRunning)
+            {
+                return false;
+            }
+
+            chosen.Item.Choose?.Invoke();
+            return !chosen.Item.Stretches || StartGripEdit(new[] { new KeyValuePair<string, int>(handle, gripIndex) });
         }
 
         /// <summary>Gets whether the command running is a grip edit (<see cref="StartGripEdit"/>), whose hot grips the canvas keeps showing.</summary>
@@ -3652,6 +3765,11 @@ namespace OpenCAD2D
             bool shift = false
         )
         {
+            if (Prompt.Kind != CadPromptKind.Point && !WatchTaken(ref point, typed))
+            {
+                return false;
+            }
+
             switch (Prompt.Kind)
             {
                 case CadPromptKind.Point:
@@ -3775,6 +3893,20 @@ namespace OpenCAD2D
 
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
+            // A tool's PointFilter and PointMonitor are told of every point taken, typed or picked, and may move it.
+            if (input.Kind == CadInputKind.Point && CadPointWatch.Current != null)
+            {
+                GeoPoint2 taken = input.Point;
+
+                if (!WatchTaken(ref taken, input.Text != null || input.IsTypedPoint))
+                {
+                    return false;
+                }
+
+                point = point.HasValue ? taken : point;
+                input.Point = taken;
+            }
+
             if (_fieldsRelative.HasValue && input.IsPoint)
             {
                 input.IsTypedPoint = true;

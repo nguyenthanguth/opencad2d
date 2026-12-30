@@ -244,7 +244,8 @@ namespace OpenCAD2D.DatabaseServices
         /// boxes of the visible attributes, as AutoCAD 2021 gives it; looser than <see cref="GeometryExtentsBestFit()"/> for a
         /// turned reference.
         /// </summary>
-        public override Extents3d GeometricExtents => Dxf is DxfBlockReference ? Measured(Box) : base.GeometricExtents;
+        public override Extents3d GeometricExtents =>
+            Asked(() => Dxf is DxfBlockReference ? Measured(Box) : base.GeometricExtents);
 
         private T Measured<T>(Func<T> read)
         {

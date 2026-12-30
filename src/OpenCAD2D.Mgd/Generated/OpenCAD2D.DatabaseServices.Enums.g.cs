@@ -5126,161 +5126,6 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
-    /// <summary>AutoCAD's <c>GripData</c>: only the enums nested in it are made yet.</summary>
-    public partial class GripData
-    {
-        private GripData() { }
-
-        /// <summary>In what setting a grip is being dragged.</summary>
-        public enum Context
-        {
-            /// <summary>Shared grip.</summary>
-            SharedGrip = 1,
-
-            /// <summary>Multi hot grip.</summary>
-            MultiHotGrip = 2,
-        }
-
-        /// <summary>How a grip is being drawn.</summary>
-        public enum DrawType
-        {
-            /// <summary>Warm grip.</summary>
-            WarmGrip = 0,
-
-            /// <summary>Hover grip.</summary>
-            HoverGrip = 1,
-
-            /// <summary>Hot grip.</summary>
-            HotGrip = 2,
-
-            /// <summary>Drag image grip.</summary>
-            DragImageGrip = 3,
-        }
-
-        /// <summary>What a grip answers after it was acted on.</summary>
-        public enum ReturnValue
-        {
-            /// <summary>OK.</summary>
-            Ok = 0,
-
-            /// <summary>Failure.</summary>
-            Failure = 1,
-
-            /// <summary>No redraw grip.</summary>
-            NoRedrawGrip = 2,
-
-            /// <summary>Grip hot to warm.</summary>
-            GripHotToWarm = 3,
-
-            /// <summary>Get new grip points.</summary>
-            GetNewGripPoints = 4,
-        }
-
-        /// <summary>What happened to a grip.</summary>
-        public enum Status
-        {
-            /// <summary>Grip start.</summary>
-            GripStart = 0,
-
-            /// <summary>Grip end.</summary>
-            GripEnd = 1,
-
-            /// <summary>Grip abort.</summary>
-            GripAbort = 2,
-
-            /// <summary>Stretch.</summary>
-            Stretch = 3,
-
-            /// <summary>Move.</summary>
-            Move = 4,
-
-            /// <summary>Rotate.</summary>
-            Rotate = 5,
-
-            /// <summary>Scale.</summary>
-            Scale = 6,
-
-            /// <summary>Mirror.</summary>
-            Mirror = 7,
-
-            /// <summary>Dim focus changed.</summary>
-            DimFocusChanged = 8,
-
-            /// <summary>Pop up menu.</summary>
-            PopUpMenu = 9,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>GripMode</c>: only the enums nested in it are made yet.</summary>
-    public partial class GripMode
-    {
-        private GripMode() { }
-
-        /// <summary>What choosing a grip mode does.</summary>
-        public enum ActionType
-        {
-            /// <summary>Drag on.</summary>
-            DragOn = 0,
-
-            /// <summary>Immediate.</summary>
-            Immediate = 1,
-
-            /// <summary>Command.</summary>
-            Command = 2,
-        }
-
-        /// <summary>The badge the cursor shows in a grip mode.</summary>
-        public enum CursorType
-        {
-            /// <summary>Cursor none.</summary>
-            CursorNone = 0,
-
-            /// <summary>Cursor crosshair plus.</summary>
-            CursorCrosshairPlus = 1,
-
-            /// <summary>Cursor crosshair minus.</summary>
-            CursorCrosshairMinus = 2,
-
-            /// <summary>Cursor crosshair curve.</summary>
-            CursorCrosshairCurve = 3,
-
-            /// <summary>Cursor crosshair line.</summary>
-            CursorCrosshairLine = 4,
-
-            /// <summary>Cursor crosshair angle.</summary>
-            CursorCrosshairAngle = 5,
-        }
-
-        /// <summary>The number that tells a grip mode from the others.</summary>
-        public enum ModeIdentifier
-        {
-            /// <summary>None.</summary>
-            None = 0,
-
-            /// <summary>Move.</summary>
-            Move = 1,
-
-            /// <summary>Custom start.</summary>
-            CustomStart = 100,
-        }
-    }
-
-    /// <summary>AutoCAD's <c>MultiModesGripPE</c>: only the enums nested in it are made yet.</summary>
-    public abstract partial class MultiModesGripPE
-    {
-        private protected MultiModesGripPE() { }
-
-        /// <summary>Whether a grip offers the modes itself.</summary>
-        public enum GripType
-        {
-            /// <summary>Primary.</summary>
-            Primary = 0,
-
-            /// <summary>Secondary.</summary>
-            Secondary = 1,
-        }
-    }
-
     /// <summary>AutoCAD's <c>TextEditor</c>: only the enums nested in it are made yet.</summary>
     public partial class TextEditor
     {
@@ -5611,6 +5456,152 @@ namespace OpenCAD2D.DatabaseServices
 
             /// <summary>Held where it is.</summary>
             Fix = 13,
+        }
+    }
+
+    public partial class GripData
+    {
+        /// <summary>In what setting a grip is being dragged.</summary>
+        public enum Context
+        {
+            /// <summary>Shared grip.</summary>
+            SharedGrip = 1,
+
+            /// <summary>Multi hot grip.</summary>
+            MultiHotGrip = 2,
+        }
+
+        /// <summary>How a grip is being drawn.</summary>
+        public enum DrawType
+        {
+            /// <summary>Warm grip.</summary>
+            WarmGrip = 0,
+
+            /// <summary>Hover grip.</summary>
+            HoverGrip = 1,
+
+            /// <summary>Hot grip.</summary>
+            HotGrip = 2,
+
+            /// <summary>Drag image grip.</summary>
+            DragImageGrip = 3,
+        }
+
+        /// <summary>What a grip answers after it was acted on.</summary>
+        public enum ReturnValue
+        {
+            /// <summary>OK.</summary>
+            Ok = 0,
+
+            /// <summary>Failure.</summary>
+            Failure = 1,
+
+            /// <summary>No redraw grip.</summary>
+            NoRedrawGrip = 2,
+
+            /// <summary>Grip hot to warm.</summary>
+            GripHotToWarm = 3,
+
+            /// <summary>Get new grip points.</summary>
+            GetNewGripPoints = 4,
+        }
+
+        /// <summary>What happened to a grip.</summary>
+        public enum Status
+        {
+            /// <summary>Grip start.</summary>
+            GripStart = 0,
+
+            /// <summary>Grip end.</summary>
+            GripEnd = 1,
+
+            /// <summary>Grip abort.</summary>
+            GripAbort = 2,
+
+            /// <summary>Stretch.</summary>
+            Stretch = 3,
+
+            /// <summary>Move.</summary>
+            Move = 4,
+
+            /// <summary>Rotate.</summary>
+            Rotate = 5,
+
+            /// <summary>Scale.</summary>
+            Scale = 6,
+
+            /// <summary>Mirror.</summary>
+            Mirror = 7,
+
+            /// <summary>Dim focus changed.</summary>
+            DimFocusChanged = 8,
+
+            /// <summary>Pop up menu.</summary>
+            PopUpMenu = 9,
+        }
+    }
+
+    public partial class GripMode
+    {
+        /// <summary>What choosing a grip mode does.</summary>
+        public enum ActionType
+        {
+            /// <summary>Drag on.</summary>
+            DragOn = 0,
+
+            /// <summary>Immediate.</summary>
+            Immediate = 1,
+
+            /// <summary>Command.</summary>
+            Command = 2,
+        }
+
+        /// <summary>The badge the cursor shows in a grip mode.</summary>
+        public enum CursorType
+        {
+            /// <summary>Cursor none.</summary>
+            CursorNone = 0,
+
+            /// <summary>Cursor crosshair plus.</summary>
+            CursorCrosshairPlus = 1,
+
+            /// <summary>Cursor crosshair minus.</summary>
+            CursorCrosshairMinus = 2,
+
+            /// <summary>Cursor crosshair curve.</summary>
+            CursorCrosshairCurve = 3,
+
+            /// <summary>Cursor crosshair line.</summary>
+            CursorCrosshairLine = 4,
+
+            /// <summary>Cursor crosshair angle.</summary>
+            CursorCrosshairAngle = 5,
+        }
+
+        /// <summary>The number that tells a grip mode from the others.</summary>
+        public enum ModeIdentifier
+        {
+            /// <summary>None.</summary>
+            None = 0,
+
+            /// <summary>Move.</summary>
+            Move = 1,
+
+            /// <summary>Custom start.</summary>
+            CustomStart = 100,
+        }
+    }
+
+    public partial class MultiModesGripPE
+    {
+        /// <summary>Whether a grip offers the modes itself.</summary>
+        public enum GripType
+        {
+            /// <summary>Primary.</summary>
+            Primary = 0,
+
+            /// <summary>Secondary.</summary>
+            Secondary = 1,
         }
     }
 

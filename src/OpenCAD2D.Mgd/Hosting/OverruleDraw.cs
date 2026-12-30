@@ -54,7 +54,8 @@ namespace OpenCAD2D.Hosting
         // Puts in force what is added now, and draws every drawing shown again.
         internal static void Refresh()
         {
-            bool any = Overrule.Overruling && Overrule.Added.Any(a => a.Overrule is DrawableOverrule);
+            bool any =
+                Overrule.Overruling && Overrule.Added.Any(a => a.Overrule is DrawableOverrule or VisibilityOverrule);
 
             if (!any && Current == null)
             {
@@ -193,6 +194,22 @@ namespace OpenCAD2D.Hosting
             {
                 // Set before the filters are asked, so that one that throws is told where the drawing is.
                 _into = context.Document;
+                // What a VisibilityOverrule hides is not drawn.
+                if (
+                    Overrule.Added.Any(a => a.Overrule is VisibilityOverrule)
+                    && Wrapper() is { } seen
+                    && Overruled.First<VisibilityOverrule>(seen) is { } visibility
+                )
+                {
+                    bool shown = true;
+                    Told_Run(visibility, "Visibility", () => shown = visibility.Visibility(seen) == Visibility.Visible);
+
+                    if (!shown)
+                    {
+                        return new CadDrawnParts { Parts = Array.Empty<CadDrawnPart>(), Done = () => { } };
+                    }
+                }
+
                 DrawableOverrule[] chain = Of(entity, Wrapper);
 
                 if (chain == null || Wrapper() == null)

@@ -75,6 +75,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip to drag.");
             }
 
+            if (FindByIndex(grips, unique[0]).Tool != null)
+            {
+                return DragTool(document, handle, unique.Select(i => FindByIndex(grips, i)).ToList(), offset);
+            }
+
             if (unique.Count == 1)
             {
                 return DragAt(document, handle, unique[0], FindByIndex(grips, unique[0]).Point + offset, unitsPerPixel);

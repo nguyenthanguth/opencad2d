@@ -788,25 +788,24 @@ namespace OpenCAD2D.DatabaseServices
             });
 
         /// <summary>Gets the box of the table's cells.</summary>
-        public override Extents3d GeometricExtents
-        {
-            get
-            {
-                var box = new Extents3d();
+        public override Extents3d GeometricExtents => Asked(FilledBox);
 
-                foreach (int row in new[] { 0, RowCount - 1 })
+        private Extents3d FilledBox()
+        {
+            var box = new Extents3d();
+
+            foreach (int row in new[] { 0, RowCount - 1 })
+            {
+                foreach (int column in new[] { 0, ColumnCount - 1 })
                 {
-                    foreach (int column in new[] { 0, ColumnCount - 1 })
+                    foreach (GeoPoint3 corner in Wrapping.Made(() => Data.GetCellExtents(row, column, true)))
                     {
-                        foreach (GeoPoint3 corner in Wrapping.Made(() => Data.GetCellExtents(row, column, true)))
-                        {
-                            box.AddPoint(Wrapping.From(corner));
-                        }
+                        box.AddPoint(Wrapping.From(corner));
                     }
                 }
-
-                return box;
             }
+
+            return box;
         }
 
         /// <summary>Adds the corners of a cell: top left, top right, bottom left, bottom right.</summary>

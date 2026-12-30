@@ -101,7 +101,22 @@ namespace OpenCAD2D.DatabaseServices
             mapping.DeepCloneContext = DeepCloneType.WblockObjects;
             mapping.DuplicateRecordCloning = cloning;
 
-            target.Bulk(() => new Cloning(this, target, cloning, mapping).Copy(originals, owner));
+            // Told of the drawing copied from, with the pairs filled as the copies are made.
+            _wblocking = true;
+
+            try
+            {
+                TellDeepCloneBegins(mapping);
+                TellWblockObjects(mapping);
+                target.Bulk(() => new Cloning(this, target, cloning, mapping).Copy(originals, owner));
+                TellTranslation(mapping);
+                TellDeepCloneEnded();
+                Tell(() => Raise(_wblockEnded));
+            }
+            finally
+            {
+                _wblocking = false;
+            }
         }
 
         // A change of many objects at once through the library: one undo step of a document's drawing, told as a change of its

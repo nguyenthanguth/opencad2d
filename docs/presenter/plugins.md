@@ -867,6 +867,50 @@ clip, and `Inverted` on an external reference shows all of the drawing reference
 `Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
 two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
 
+## The other overrules of a tool written for AutoCAD, and what follows the cursor
+
+The commands of the app ask a tool's overrules where AutoCAD 2021's do. This one keeps lines from being erased:
+
+```csharp
+public class Keep : ObjectOverrule
+{
+    public override void Erase(DBObject dbObject, bool erasing)
+    {
+        if (erasing)
+        {
+            throw new OpenCAD2D.Runtime.Exception(ErrorStatus.NotApplicable);
+        }
+
+        base.Erase(dbObject, erasing);
+    }
+}
+
+Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
+```
+
+| Overrule | Asked by |
+|---|---|
+| `ObjectOverrule` | opening an object, ERASE and OOPS, COPY, MIRROR and ARRAY (`DeepClone`), WBLOCK |
+| `TransformOverrule` | MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY (`TransformBy`), EXPLODE |
+| `GripOverrule` | the grips of a selected object, their drags, STRETCH |
+| `OsnapOverrule` | object snaps of an entity under the aperture |
+| `PropertiesOverrule` | LIST and DBLIST |
+| `GeometryOverrule` | `Entity.GeometricExtents` and `IntersectWith` alone, as in AutoCAD: not ZOOM Extents or TRIM |
+| `HighlightOverrule`, `VisibilityOverrule` | `Entity.Highlight`; `Entity.Visible` and the drawing of the screen and plots |
+
+- A throw refuses: the command leaves that object as it is and goes on. A `Runtime.Exception` is silent, as in AutoCAD;
+  anything else is told once on the command line.
+- A `TransformOverrule` whose `TransformBy` does not call the base leaves the object where it was. ERASE erases though
+  `Erase` does not call the base.
+- What a tool writes beside, in an overrule, is part of the command's one undo step.
+- A grip is given by `GetGripPoints` with points and indices, or with `GripData`, which can draw itself, have a tooltip,
+  answer a click and have a menu; `MultiModesGripPE`, given a class by `AddX`, adds modes to that menu. What
+  `OnRightClick` gives stands in the right-click menu while the grip is hot, as in AutoCAD.
+- An object snap asks the overrule of the object under the aperture. An entity inside a block is not asked of its own.
+- `Editor.PointMonitor` is raised as the cursor moves and as a point is taken: append words to show beside the cursor,
+  draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
+  another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
+
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
 A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,
@@ -1494,6 +1538,49 @@ public sealed class CircleCounter : ICadPluginApplication
     }
 }
 ```
+
+## The events of objects for a tool written for AutoCAD
+
+A tool of OpenCAD2D.Mgd adds handlers to its drawing (`db.ObjectModified`) or to one object, and is told of every change:
+its own, those of the app's commands and grips, of AutoLISP, and of U and REDO. A handler on an object stays on it after
+the transaction it was added in.
+
+A handler may read the drawing and write another object in a transaction of its own; one U takes that back with the edit
+it answers, also an edit of the Properties palette or a grip. A handler of the object may not open it for write
+(`eWasNotifying`); a handler of the drawing may call `UpgradeOpen` on the object it is given and write it, as AutoCAD
+2021 allows. During U and REDO a handler writes nothing. A handler that throws is named on the command line; the other
+handlers run and the edit stands. A handler that sends a command (`SendStringToExecute`) while a command makes the edit
+is answered once that command ends; `GetPoint` and `Editor.Command` are refused there.
+
+```csharp
+db.ObjectModified += (sender, e) =>
+{
+    // Keep the label one above the start of the line.
+    if (e.DBObject.ObjectId != lineId || e.DBObject.IsUndoing)
+    {
+        return;
+    }
+
+    using Transaction tr = db.TransactionManager.StartTransaction();
+    var line = (Line)tr.GetObject(lineId, OpenMode.ForRead);
+    var label = (DBText)tr.GetObject(textId, OpenMode.ForWrite);
+    label.Position = line.StartPoint + new Vector3d(0, 1, 0);
+    tr.Commit();
+};
+```
+
+A layer, a linetype, a style or a block record changed in place raises `ObjectModified` like an entity, and an object
+appended tells the block it went into modified first. An object opened for write and left as it was is told modified to
+the drawing's handlers alone. A drawing a tool opens in the background raises the same events for what is opened for
+write.
+
+The drawing also tells what is copied into, out of and inside it (`BeginDeepClone` to `DeepCloneEnded` with the
+`IdMapping`, `BeginInsert` to `InsertEnded`, `WblockNotice` to `WblockEnded`, the events of external references), its DXF
+copies (`BeginDxfOut`, `DxfOutComplete`), its variables (`SystemVariableChanged`) and its end (`DatabaseToBeDestroyed`,
+`Disposed`); `Database.DatabaseConstructed` tells of each new one. `LayoutManager.Current` raises the events of the layouts
+of every drawing shown and a `LayerStateManager` those of its drawing's layer states, whether a tool, a command, a tab or
+a dialog does the work. One object also raises `Copied`, `ModifiedXData` and `SubObjectModified` (an attribute, a vertex).
+What differs from AutoCAD 2021 is in `Differences/DatabaseServices.md` of the library.
 
 ## See also
 

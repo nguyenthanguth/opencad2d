@@ -173,6 +173,7 @@ namespace OpenCAD2D
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
+                OverrulesOf = session.Document,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
                 IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
             };
@@ -318,6 +319,7 @@ namespace OpenCAD2D
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
+                OverrulesOf = session.Document,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
                 IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
             };
@@ -394,6 +396,7 @@ namespace OpenCAD2D
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
                 EntityOf = session.Document.FindEntity,
+                OverrulesOf = session.Document,
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
                 IgnoreExtensionLines = (OsnapOptions(session) & 4) != 0,
                 ExtendedIntersections = kind == CadSnapKind.Intersection,
