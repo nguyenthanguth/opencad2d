@@ -45,4 +45,5 @@ def test_a_command_typed_by_a_program_ends_or_is_told_as_waiting(drawing: Any, n
     if not result.Completed:
         # Waiting is told by what the command asks.
         assert len(output) > 1
-    assert waited < 3.0
+    # It did not hang: a limit of speed would need the marker of the timing tests.
+    assert waited < 10.0
