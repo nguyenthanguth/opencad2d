@@ -90,5 +90,55 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { "Shared: First,Second", "Of first: ", "Of second: " }, Palettes(path));
         }
+
+        [Fact]
+        public void TwoCopiesSavingAtOnce_LoseNothing_AndADamagedFileIsWrittenAgain()
+        {
+            string path = At("ToolPalettes.json");
+            CadToolPalettes made = CadToolPalettes.Load(path);
+            made.Touch();
+            made.Save(path);
+            CadToolPalettes[] copies = { CadToolPalettes.Load(path), CadToolPalettes.Load(path) };
+            var failures = new Exception[2];
+            var threads = new System.Threading.Thread[2];
+
+            for (int k = 0; k < 2; k++)
+            {
+                int copy = k;
+                threads[k] = new System.Threading.Thread(() =>
+                {
+                    try
+                    {
+                        for (int i = 0; i < 20; i++)
+                        {
+                            copies[copy].Add("copy " + copy + " palette " + i);
+                            copies[copy].Save(path);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        failures[copy] = e;
+                    }
+                });
+                threads[k].Start();
+            }
+
+            foreach (System.Threading.Thread thread in threads)
+            {
+                thread.Join();
+            }
+
+            Assert.All(failures, Assert.Null);
+            Assert.Equal(
+                40,
+                CadToolPalettes.Load(path).Palettes.Count(p => p.Name.StartsWith("copy ", StringComparison.Ordinal))
+            );
+
+            File.WriteAllText(path, "{ damaged");
+            copies[0].Add("after the damage");
+            copies[0].Save(path);
+
+            Assert.Contains(CadToolPalettes.Load(path).Palettes, p => p.Name == "after the damage");
+        }
     }
 }

@@ -908,6 +908,17 @@ namespace OpenCAD2D
         /// <summary>Puts back the tiles and configurations <see cref="State"/> wrote.</summary>
         internal void Load(string state)
         {
+            // Put again on a drawing read back, the split must not take from the tiles what each was given since it was made,
+            // nor make another current.
+            Dictionary<int, IReadOnlyList<DxfTypedValue>> live = null;
+            int current = 0;
+
+            if (_document.IsReplayingSettings)
+            {
+                live = _tiles.ToDictionary(tile => tile.Id, tile => tile.Own);
+                current = Current.Id;
+            }
+
             _tiles.Clear();
             _saved.Clear();
 
@@ -932,16 +943,39 @@ namespace OpenCAD2D
                 }
             }
 
+            if (live != null)
+            {
+                foreach (CadTiledViewport tile in _tiles)
+                {
+                    if (live.TryGetValue(tile.Id, out IReadOnlyList<DxfTypedValue> own))
+                    {
+                        tile.Own = own;
+                    }
+                }
+
+                int at = _tiles.FindIndex(tile => tile.Id == current);
+
+                if (at > 0)
+                {
+                    CadTiledViewport kept = _tiles[at];
+                    _tiles.RemoveAt(at);
+                    _tiles.Insert(0, kept);
+                }
+            }
+
             _changed = true;
             Enter();
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>
-        /// The drawing was read again, by undo or redo: with several tiles, the current one takes its settings from the record
-        /// of its corners in the drawing read, which may hold the tiles in another order, and every record is given its tile's.
+        /// The drawing was read again: with several tiles, every record of it is given its tile's settings and the current
+        /// one's are shown. An undo or a redo keeps what the tiles hold (<see cref="LeaveForRead"/> before the reading); an
+        /// edit taken back has the current tile take its record's, from the one of its corners in the drawing read, which may
+        /// hold the tiles in another order.
         /// </summary>
-        internal void Rebound()
+        /// <param name="kept">Whether the drawing was read by an undo or a redo.</param>
+        internal void Rebound(bool kept)
         {
             if (!IsTiled)
             {
@@ -950,22 +984,189 @@ namespace OpenCAD2D
 
             DxfFile file = _document.Database.File;
             CadTiledViewport current = Current;
-            DxfItem found = ActiveItems(file)
-                .FirstOrDefault(i =>
-                    Near(Number(file, i, 10, 0.0), current.Left)
-                    && Near(Number(file, i, 20, 0.0), current.Bottom)
-                    && Near(Number(file, i, 11, 1.0), current.Right)
-                    && Near(Number(file, i, 21, 1.0), current.Top)
-                );
+            DxfItem found = kept
+                ? null
+                : ActiveItems(file)
+                    .FirstOrDefault(i =>
+                        Near(Number(file, i, 10, 0.0), current.Left)
+                        && Near(Number(file, i, 20, 0.0), current.Bottom)
+                        && Near(Number(file, i, 11, 1.0), current.Right)
+                        && Near(Number(file, i, 21, 1.0), current.Top)
+                    );
 
             if (found != null)
             {
                 current.Own = Kept(file, found, current.Own);
 
-                // The UCS is not part of the state: its own steps put it back.
-                Enter(false);
+                // The elevation of the drawing read may be another tile's, the one current when it was kept.
+                if (current.UcsPerViewport)
+                {
+                    _document.Database.Elevation = Number(file, found, 146, 0.0);
+                }
+            }
+
+            // The UCS of an undo or a redo is the one shown; that of an edit taken back is put back by its own records.
+            Enter(kept);
+        }
+
+        /// <summary>
+        /// Before an undo or a redo reads the drawing again: the current tile keeps what it shows. With one tile nothing is
+        /// written into the drawing, its record only read, for a split the reading puts again to start from.
+        /// </summary>
+        internal void LeaveForRead()
+        {
+            if (IsTiled)
+            {
+                Leave();
+                return;
+            }
+
+            DxfFile file = _document.Database.File;
+            Keep(file, ActiveItems(file));
+        }
+
+        /// <summary>
+        /// At the end of a step: the groups of the tiles' records the step changed, each with its tile, what it was and what it
+        /// is; null where nothing of a tile's own changed. With one tile the record is only read, as <see cref="LeaveForRead"/>
+        /// reads it.
+        /// </summary>
+        internal IReadOnlyList<CadTileChange> Changes()
+        {
+            var was = _tiles.Select(t => (t.Id, t.Own)).ToList();
+            LeaveForRead();
+            List<CadTileChange> changes = null;
+
+            foreach ((int id, IReadOnlyList<DxfTypedValue> before) in was)
+            {
+                IReadOnlyList<DxfTypedValue> now = _tiles.Find(t => t.Id == id)?.Own;
+
+                if (before == null || now == null || ReferenceEquals(before, now))
+                {
+                    continue;
+                }
+
+                foreach (int code in Order.Distinct())
+                {
+                    // The corners and the view are the tile itself, which zooms and splits take along.
+                    if (GeometryCodes.Contains(code))
+                    {
+                        continue;
+                    }
+
+                    DxfTypedValue? old = Group(before, code);
+                    DxfTypedValue? given = Group(now, code);
+
+                    if (!Equals(old?.Value, given?.Value))
+                    {
+                        (changes ?? (changes = new List<CadTileChange>())).Add(new CadTileChange(id, code, old, given));
+                    }
+                }
+            }
+
+            return changes;
+        }
+
+        private static string Text(DxfTypedValue group) => Convert.ToString(group.Value, CultureInfo.InvariantCulture);
+
+        // The first group of a code, null where there is none.
+        private static DxfTypedValue? Group(IReadOnlyList<DxfTypedValue> groups, int code)
+        {
+            foreach (DxfTypedValue group in groups)
+            {
+                if (group.TypeCode == code)
+                {
+                    return group;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Gives the tiles back what a step changed of their settings, or gives them the change again.</summary>
+        internal void Put(IReadOnlyList<CadTileChange> changes, bool forward)
+        {
+            bool written = false;
+
+            foreach (IGrouping<int, CadTileChange> ofTile in changes.GroupBy(c => c.Tile))
+            {
+                CadTiledViewport tile = _tiles.Find(t => t.Id == ofTile.Key);
+
+                if (tile == null)
+                {
+                    continue;
+                }
+
+                var own = new List<DxfTypedValue>(tile.Own ?? Array.Empty<DxfTypedValue>());
+
+                foreach (CadTileChange change in ofTile)
+                {
+                    DxfTypedValue? value = forward ? change.After : change.Before;
+                    int at = own.FindIndex(g => g.TypeCode == change.Code);
+
+                    if (value == null)
+                    {
+                        if (at >= 0)
+                        {
+                            own.RemoveAt(at);
+                        }
+                    }
+                    else if (at >= 0)
+                    {
+                        own[at] = value.Value;
+                    }
+                    else
+                    {
+                        own.Add(value.Value);
+                    }
+                }
+
+                _kept.Add(own);
+                tile.Own = own;
+                written = true;
+
+                if (!IsTiled)
+                {
+                    // The one tile's record is the drawing's own: only what the step changed is written into it.
+                    DxfFile file = _document.Database.File;
+                    DxfItem first = ActiveItems(file).FirstOrDefault();
+                    var values = ofTile
+                        .Select(c => Group(own, c.Code))
+                        .Where(g => g != null)
+                        .Select(g => new KeyValuePair<int, string>(g.Value.TypeCode, Text(g.Value)))
+                        .ToList();
+
+                    if (first != null)
+                    {
+                        Set(file, first, values);
+                    }
+                }
+            }
+
+            // The records are written as the tiles hold them, so a save has nothing of this to write anew.
+            if (written && IsTiled)
+            {
+                Enter();
+                Changed?.Invoke(this, EventArgs.Empty);
             }
         }
+
+        // Writes groups into a record, one that holds the number already left as it is written there ("10.0" stays so).
+        private static void Set(DxfFile file, DxfItem record, List<KeyValuePair<int, string>> values)
+        {
+            values.RemoveAll(p =>
+                Numbers.TryRead(file.ValueOf(record, p.Key), out double held)
+                && Numbers.TryRead(p.Value, out double given)
+                && held.Equals(given)
+            );
+
+            if (values.Count > 0)
+            {
+                file.SetValues(record, values, Order, false);
+            }
+        }
+
+        // The groups of a record that are its corners, view centre and size, not a setting of its own.
+        private static readonly int[] GeometryCodes = { 2, 70, 100, 10, 20, 11, 21, 12, 22, 40, 41, 65, 71, 43, 44 };
 
         private static double Number(DxfFile file, DxfItem item, int code, double fallback) =>
             Numbers.TryRead(file.ValueOf(item, code), out double v) && Guard.IsFinite(v) ? v : fallback;
@@ -1003,15 +1204,32 @@ namespace OpenCAD2D
         /// Before another tile is current, or the tiles change: the UCS, elevation and UCSICON shown are written into the first
         /// <c>*Active</c> record, and the current tile keeps that record's settings.
         /// </summary>
-        private void Leave()
+        /// <param name="saving">Set by a save of a drawing with one tile, whose record is given a UCS only where it has
+        /// one: the header holds it, and a record with none is written as it was read.</param>
+        private void Leave(bool saving = false)
         {
             DxfFile file = _document.Database.File;
-            DxfItem first = ActiveItems(file).FirstOrDefault();
+            List<DxfItem> records = ActiveItems(file);
 
-            if (first != null)
+            if (records.Count > 0)
             {
-                _document.Ucs.WriteTile(file, first, Current.UcsPerViewport);
-                Current.Own = Kept(file, first, Current.Own);
+                _document.Ucs.WriteTile(
+                    file,
+                    records[0],
+                    Current.UcsPerViewport && (!saving || file.ValueOf(records[0], 111) != null)
+                );
+                Keep(file, records);
+            }
+        }
+
+        // The records stand in the order of the tiles; where their number is not the tiles', only the current one's is known.
+        private void Keep(DxfFile file, List<DxfItem> records)
+        {
+            int count = records.Count == _tiles.Count ? records.Count : Math.Min(1, records.Count);
+
+            for (int i = 0; i < count; i++)
+            {
+                _tiles[i].Own = Kept(file, records[i], _tiles[i].Own);
             }
         }
 
@@ -1029,9 +1247,23 @@ namespace OpenCAD2D
                 return;
             }
 
+            Place(file, records, 0);
+
+            if (readUcs)
+            {
+                _document.Ucs.ReadTile(file, ActiveItems(file)[0], Current.UcsPerViewport);
+            }
+        }
+
+        /// <summary>
+        /// Writes the tiles from <paramref name="from"/> on into the <c>*Active</c> records, each into the one in its place,
+        /// with its own settings; records are added and removed only where their number is not the tiles'.
+        /// </summary>
+        private void Place(DxfFile file, List<DxfItem> records, int from)
+        {
             IReadOnlyList<DxfTypedValue> template = file.GroupsOf(records[0]);
 
-            for (int i = 0; i < _tiles.Count; i++)
+            for (int i = from; i < _tiles.Count; i++)
             {
                 CadTiledViewport tile = _tiles[i];
 
@@ -1048,12 +1280,7 @@ namespace OpenCAD2D
                 {
                     if (Order.Contains(group.TypeCode) && given.Add(group.TypeCode))
                     {
-                        values.Add(
-                            new KeyValuePair<int, string>(
-                                group.TypeCode,
-                                Convert.ToString(group.Value, CultureInfo.InvariantCulture)
-                            )
-                        );
+                        values.Add(new KeyValuePair<int, string>(group.TypeCode, Text(group)));
                     }
                 }
 
@@ -1067,17 +1294,12 @@ namespace OpenCAD2D
                     }
                 }
 
-                file.SetValues(records[i], values, Order, false);
+                Set(file, records[i], values);
             }
 
             foreach (DxfItem item in records.Skip(_tiles.Count))
             {
                 file.RemoveTableRecord(item, "VPORT");
-            }
-
-            if (readUcs)
-            {
-                _document.Ucs.ReadTile(file, ActiveItems(file)[0], Current.UcsPerViewport);
             }
         }
 
@@ -1119,7 +1341,7 @@ namespace OpenCAD2D
             // The current tile's record holds the UCS shown, as AutoCAD 2021 saves it with its viewport.
             if (ReferenceEquals(database, _document.Database) && _document.Ucs.ChangedSystem(true) != null)
             {
-                Leave();
+                Leave(!IsTiled);
             }
 
             if (IsTiled && ReadView != null)
@@ -1155,21 +1377,18 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (DxfItem item in records)
+            // The records of configurations are written anew; those of the tiles keep their places.
+            List<DxfItem> active = ActiveItems(file);
+
+            foreach (DxfItem item in records.Except(active))
             {
-                if (item != first)
-                {
-                    file.RemoveTableRecord(item, "VPORT");
-                }
+                file.RemoveTableRecord(item, "VPORT");
             }
 
+            // The current tile's record holds its settings already, a change since it was last left included.
             file.SetValues(first, Values(Current, null), Order, false);
             IReadOnlyList<DxfTypedValue> template = file.GroupsOf(first);
-
-            foreach (CadTiledViewport tile in _tiles.Skip(1))
-            {
-                Add(file, tile.Own ?? template, "*Active", tile);
-            }
+            Place(file, active, 1);
 
             foreach (KeyValuePair<string, List<CadTiledViewport>> pair in _saved)
             {
@@ -1262,28 +1481,47 @@ namespace OpenCAD2D
         private static void Add(DxfFile file, IReadOnlyList<DxfTypedValue> template, string name, CadTiledViewport tile)
         {
             Dictionary<int, string> values = Values(tile, name).ToDictionary(p => p.Key, p => p.Value);
+            var groups = template
+                .Where(g => IsData(g.TypeCode))
+                .Select(g =>
+                    values.TryGetValue(g.TypeCode, out string value)
+                        ? new KeyValuePair<int, string>(g.TypeCode, value)
+                        : new KeyValuePair<int, string>(g.TypeCode, Text(g))
+                )
+                .ToList();
+
+            // Each where Order has it, before the first group that comes after it there.
+            foreach (int code in Order.Distinct())
+            {
+                if (values.TryGetValue(code, out string value) && !groups.Any(g => g.Key == code))
+                {
+                    int rank = Rank(code);
+                    int at = groups.FindIndex(g => Rank(g.Key) > rank);
+                    groups.Insert(at < 0 ? groups.Count : at, new KeyValuePair<int, string>(code, value));
+                }
+            }
+
             file.AddTableRecord("VPORT", "AcDbViewportTableRecord", b =>
             {
-                foreach (DxfTypedValue group in template)
+                foreach (KeyValuePair<int, string> group in groups)
                 {
-                    int code = group.TypeCode;
-
-                    if (
-                        code == 0
-                        || code == 5
-                        || code == 100
-                        || code == 102
-                        || code == 330
-                        || code == 360
-                        || code >= 1000
-                    )
-                    {
-                        continue;
-                    }
-
-                    b.Group(code, values.TryGetValue(code, out string value) ? value : group.Value);
+                    b.Group(group.Key, group.Value);
                 }
             });
+        }
+
+        // Where Order has a code; a code it has not comes after every one of it.
+        private static int Rank(int code)
+        {
+            for (int i = 0; i < Order.Count; i++)
+            {
+                if (Order[i] == code)
+                {
+                    return i;
+                }
+            }
+
+            return int.MaxValue;
         }
 
         private static List<KeyValuePair<int, string>> Values(CadTiledViewport tile, string name)

@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Export;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -1780,29 +1781,31 @@ namespace OpenCAD2D
         /// </summary>
         private void Move(List<CadUndoStep> steps, IReadOnlyList<CadEditRecord> records, bool undo)
         {
-            // A step that changed a viewport's own settings makes that viewport current again first, as AutoCAD 2021's U does
-            // after a click in another: the change is taken back from the viewport that got it.
-            CadUndoStep made = undo ? steps.Find(s => s.Tile > 0) : steps.FindLast(s => s.Tile > 0);
-
-            if (made != null)
-            {
-                _tiles?.MakeCurrent(made.Tile);
-            }
-
             bool shared = steps.TrueForAll(s => SharesState(s));
-
             if (shared)
             {
                 ReadAround(afterEdit: false);
             }
             else
             {
-                Reload(_states[_position], records);
-                ReplaySettings();
+                ReadKeepingTiles(records);
             }
 
             foreach (CadUndoStep step in steps)
             {
+                // A step that changed a viewport's own settings makes that viewport current again first, as AutoCAD 2021's U
+                // does after a click in another: the change is taken back from the viewport that got it. Steps taken back
+                // together, as UNDO 2, may be of different ones.
+                if (step.Tile > 0)
+                {
+                    _tiles?.MakeCurrent(step.Tile);
+                }
+
+                if (step.TileChanges != null)
+                {
+                    _tiles?.Put(step.TileChanges, !undo);
+                }
+
                 // On U/REDO, MoveViews runs before CTAB space switches so landing in a layout clears paper-space
                 // ZOOM Previous history, matching AutoCAD 2021 (view-restore-redo-l2.out).
                 MoveViews(step.Records, undo);
@@ -1819,7 +1822,50 @@ namespace OpenCAD2D
                 }
             }
 
+            if (!shared && _tiles != null)
+            {
+                ShowElevationBack(steps, undo);
+            }
+
             ReadFirstDrawingAgain(records, undo);
+        }
+
+        // Where the drawing was read for steps that changed the elevation, it is the one they leave: a split taken back with
+        // them shows its tile's, which may be the one they are taking back.
+        private void ShowElevationBack(List<CadUndoStep> steps, bool undo)
+        {
+            static bool IsElevation(CadEditRecord r) => r.Property?.TrimStart('$') == "ELEVATION";
+            // A step of a tile is of model space; a layout's elevation is not the header's here.
+            CadUndoStep last = steps.FindLast(s => s.Tile > 0 && s.Records.Any(IsElevation));
+
+            if (last == null || !WorkingSpace.IsModel)
+            {
+                return;
+            }
+
+            CadEditRecord record = undo ? last.Records.First(IsElevation) : last.Records.Last(IsElevation);
+
+            if (Numbers.TryRead(undo ? record.OldValue : record.NewValue, out double elevation))
+            {
+                Database.Elevation = elevation;
+            }
+        }
+
+        // Reads the drawing of the position for an undo or a redo, the tiles of model space keeping what each holds.
+        private void ReadKeepingTiles(IReadOnlyList<CadEditRecord> records)
+        {
+            _tiles?.LeaveForRead();
+            _keepTiles = true;
+
+            try
+            {
+                Reload(_states[_position], records);
+                ReplaySettings();
+            }
+            finally
+            {
+                _keepTiles = false;
+            }
         }
 
         /// <summary>
@@ -1831,8 +1877,7 @@ namespace OpenCAD2D
         {
             if (undo && records.Any(record => record.AddsToDrawing) && SettingsRunStart() == 0)
             {
-                Reload(_states[_position], records);
-                ReplaySettings();
+                ReadKeepingTiles(records);
             }
         }
 
@@ -2877,6 +2922,8 @@ namespace OpenCAD2D
         {
             if (_states.Count == 0)
             {
+                // The tiles of model space are read before the first step, which notes what it changes of a tile's settings.
+                _ = TiledViewports;
                 _states.Add(Keep());
                 _savedPosition = 0;
 
@@ -2905,14 +2952,30 @@ namespace OpenCAD2D
             "ELEVATION",
         };
 
-        /// <summary>The tile of several in model space whose own settings the records changed; 0 for none.</summary>
-        private int TileChanged(IReadOnlyList<CadEditRecord> records) =>
-            _tiles != null
-            && _tiles.IsTiled
-            && WorkingSpace.IsModel
-            && records.Any(r => r.Property != null && TileSettings.Contains(r.Property.TrimStart('$')))
-                ? _tiles.Current.Id
-                : 0;
+        // Set while an undo or a redo reads the drawing again: the tiles keep what they hold.
+        private bool _keepTiles;
+
+        private static bool IsTileSetting(CadEditRecord record) =>
+            record.Property != null && TileSettings.Contains(record.Property.TrimStart('$'));
+
+        /// <summary>
+        /// The tile of model space whose own settings the records changed; 0 for none. It is kept with one tile too: a split
+        /// made later gives the new tiles numbers of their own, and a change made before it is not theirs to take again.
+        /// </summary>
+        private CadUndoStep NoteTile(CadUndoStep step)
+        {
+            if (WorkingSpace.IsModel)
+            {
+                step.TileChanges = _tiles?.Changes();
+
+                if (step.Records.Any(IsTileSetting) || step.TileChanges?.Any(c => c.Tile == _tiles.Current.Id) == true)
+                {
+                    step.Tile = _tiles?.Current.Id ?? 2;
+                }
+            }
+
+            return step;
+        }
 
         /// <summary>Makes the edits one step: the drawing after them kept, the steps undone before forgotten.</summary>
         private void Commit(string name, List<CadEditRecord> records, bool joinsPrevious = false)
@@ -2948,6 +3011,7 @@ namespace OpenCAD2D
                 {
                     GroupId = before.GroupId,
                     Tile = before.Tile,
+                    TileChanges = before.TileChanges,
                 };
 
                 if (!_realTimeStep.IsInMemoryOnly)
@@ -2967,8 +3031,8 @@ namespace OpenCAD2D
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
-                Tile = TileChanged(records),
             };
+            NoteTile(step);
             TieLayerSets(step);
             _steps.Add(step);
             _states.Add(Keep());
@@ -3102,6 +3166,7 @@ namespace OpenCAD2D
                 {
                     GroupId = last.GroupId,
                     Tile = last.Tile,
+                    TileChanges = last.TileChanges,
                 };
                 _modifiedSinceSave = true;
                 return;
@@ -3139,8 +3204,8 @@ namespace OpenCAD2D
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
-                Tile = TileChanged(records),
             };
+            NoteTile(step);
             _steps.Add(step);
             _states.Add(_states[_position]);
             _position++;
@@ -4093,7 +4158,7 @@ namespace OpenCAD2D
             Selection.Set(alive);
 
             // The drawing read may hold the tiles of model space in another order than they stand in now.
-            _tiles?.Rebound();
+            _tiles?.Rebound(_keepTiles);
         }
 
         /// <summary>

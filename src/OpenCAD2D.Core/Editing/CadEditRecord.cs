@@ -6,6 +6,26 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
+    /// <summary>A group of a tile's VPORT record that a step changed: what it was and what it became, null for absent.</summary>
+    internal readonly struct CadTileChange
+    {
+        public CadTileChange(int tile, int code, DxfTypedValue? before, DxfTypedValue? after)
+        {
+            Tile = tile;
+            Code = code;
+            Before = before;
+            After = after;
+        }
+
+        public int Tile { get; }
+
+        public int Code { get; }
+
+        public DxfTypedValue? Before { get; }
+
+        public DxfTypedValue? After { get; }
+    }
+
     /// <summary>What an edit does to one entity, or to the drawing's tables and settings.</summary>
     public enum CadEditRecordKind
     {
@@ -324,6 +344,9 @@ namespace OpenCAD2D
         /// elevation), which its undo and redo make current again; 0 for none.
         /// </summary>
         internal int Tile { get; set; }
+
+        /// <summary>The groups of the tiles' records the step changed, which its undo and redo put back; null for none.</summary>
+        internal IReadOnlyList<CadTileChange> TileChanges { get; set; }
 
         private CadUndoStep(string name)
         {

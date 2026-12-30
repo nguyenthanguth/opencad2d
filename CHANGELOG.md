@@ -22,7 +22,9 @@ opposite corner" prompt together, as AutoCAD 2021; the first Esc dropped the box
 UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
 viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
 the viewport's view direction, twist, lens, visual style, UCS and elevation, and U takes a change of them back from the
-viewport that got it, which becomes current again.
+viewport that got it, which becomes current again. A U or a REDO of anything else leaves every viewport its own, and a
+saved viewport configuration is written with the settings of its viewports, where a save made them copies of the current
+one. A drawing of one viewport is written as before, but that the current UCS goes into its record where that has one.
 
 **FIXED.** A name typed with a space is taken whole at the layer state prompts, at the layer named by LAYDEL and LAYMRG and
 at -VIEW sEttings' Layer snapshot. A multiline style's name ends at the space at MLINE STyle, as AutoCAD 2021 reads it.
