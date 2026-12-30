@@ -53,7 +53,7 @@ Left by the bundles of 6.0.0:
 - [x] C76: U to the very start with AutoLISP between, XCLIP's Invert on xrefs, variables set by dialogs told to tools, each once.
 - [x] C77: PUBLISH opens one drawing after another (each of a long list was held to the end, some 100 MB a big drawing).
 - [x] C78: a viewport made by a named view is locked as AutoCAD locks it, the ribbon's view box, the last overlaps of the dimension sample.
-- [ ] Release 7.0.0 with GeometryHelper 15.2.0 and, for the first time, the NuGet package OpenCAD2D.Mgd, on the maintainer's word of 2026-12-30, once all below and above is in; then installed on the maintainer's machine.
+- [x] GeometryHelper 15.2.0 released on 2026-12-30 at 14:20 and OpenCAD2D 7.0.0 at 15:41, with the NuGet package OpenCAD2D.Mgd for the first time; 7.0.0 installed on the maintainer's machine at 15:50 (6.0.0 before), the settings kept.
 - [x] C79: an inverted clip that AutoCAD sees as one, variables set at a command's prompt told to tools, REDO's order in the header.
 - [x] C80: each tile of the Model tab keeps its own direction, UCS, snap and grid; the other names typed with a space; two running apps keep each other's lists.
 - [x] G61: the library, 15.2.0: annotative hatches in R12, layers of group filters, letters past U+FFFF.
@@ -70,6 +70,10 @@ W1, reviewed: measured in AutoCAD's window and done so here (the red frame of a 
 - [x] Grip locks: a third lock at DYNDIVIS 2, a locked field typed again, Length against Length change, a refused Enter's text and caret.
 - [x] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
 - [x] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
+
+## Feedback of 2026-12-30 (the maintainer, on 7.0.0)
+
+- [x] C81, version 7.0.1: LAYERP after LAYISO took 3.3 s in the window on a drawing of 38,712 entities and takes 0.15 (LAYUNISO, LAYON, U and the layer box in the same way): the list of before the layers were hidden is kept. The first pick after U 450 ms, now 2 to 25.
 
 ## Feedback of 2026-12-29 (the maintainer; notes and pictures in `.reports/feedback-2026-12-29`), first
 
@@ -122,6 +126,11 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 ## Done
 
+- **int177, version 7.0.1** (2026-12-30): C81, layers shown again, told by the maintainer on 7.0.0 the same day. Left: LAYON of a layer inside blocks draws each reference whole (1.6 to 1.9 s on a drawing of 309 134
+  entities), U and LAYUNISO as commands (0.2 to 1.3 s, the library reads and writes the whole state), LAYERP with a tool's overrule registered.
+  F3INT177 (8fa387385): Unit 35 082 of 35 083 (one skipped), timing 351 of 351, Wpf 7 093 of 7 096 (two skipped; one limit of memory set anew, for a page takes less now), Python 1 951 twice, Mcp 1 217,
+  Remote 628, Plugins 193 + 142, Mgd 2 174 (as many with the fonts hidden), Converter 196, PyStubs 77, Viewer 78 twice; hidden fonts 35 070 of 35 081 (ten skipped; the test of many threads that ran out of
+  time in int175 did so again, green 31 times by itself), csharpier clean.
 - **int176, version 7.0.0** (2026-12-30): the plan of OpenCAD2D.Mgd is done, M33 and the COM objects left out: M21 the guide, samples, F5 and the package, M24 overrules, M31 publishing, M32 menus of a CUIX, M34 the
   last names, M35 tools in the app's real window. C75 to C80: named views, U to the very start, PUBLISH within the memory, clips as AutoCAD, each tile's own settings. The library 15.2.0 (G60, G61). The setup of 6.0.0
   loaded no C# source plugin: cured, and the publish checks the versions its programs share.
