@@ -4,6 +4,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** The first objects picked after U or REDO, in a drawing with groups, no longer wait while every block of the
+drawing is read: ERASE after REDO takes 0.3 s for 0.8 s on the drawing above.
+
 **FIXED.** Layers shown again are drawn at once. LAYERP after LAYISO, LAYUNISO, LAYON, LAYTHW, U and a layer switched
 back on drew again every object of the layers shown: on a drawing of 38 712 objects and 1 100 000 lines and curves to
 draw, LAYERP took 3.3 s to the painted window and now 0.15 s, the picture the same pixel for pixel. The display list of

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.UnitTest;
@@ -425,6 +426,38 @@ namespace OpenCAD2D.UnitTest
 
             Run(Session(document), "LAYERP");
 
+            AssertSameItems(before, document.GetDisplay(document.ModelSpace));
+        }
+
+        [Fact]
+        public void TheListALayisoHasJustKept_IsNotWeighedAgainstItself()
+        {
+            CadDocument document = Isolated(out List<DisplayItem2> _);
+
+            // Weighing a list walks its runs and compares the looks of every layer, 3 ms for 38 000 runs: the list the
+            // edit itself kept is the current one, and can be no nearer.
+            Assert.Equal(1, document.EarlierDisplayCount);
+            Assert.Equal(0, document.EarlierListsWeighed);
+
+            Run(Session(document), "LAYERP");
+            document.GetDisplay(document.ModelSpace);
+            Assert.Equal(1, document.EarlierListsWeighed);
+        }
+
+        [Fact]
+        public void Layuniso_ReadsItsStateWithoutTheLibraryIndexingEveryEntityOfTheDrawing()
+        {
+            CadDocument document = Isolated(out List<DisplayItem2> before);
+            DxfDatabase database = document.Database;
+            FieldInfo index = typeof(DxfDatabase).GetField("_entities", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(index);
+            index.SetValue(database, null);
+
+            // The state names its layers by handle: asked of the library, the first walks every block of the drawing, 450 ms
+            // for 38 000 entities, which a LAYUNISO after a U paid.
+            Run(Session(document), "LAYUNISO");
+
+            Assert.Null(index.GetValue(database));
             AssertSameItems(before, document.GetDisplay(document.ModelSpace));
         }
 

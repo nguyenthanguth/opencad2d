@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using GeometryHelper.Dxf;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -60,6 +61,24 @@ namespace OpenCAD2D.UnitTest
         {
             Assert.Equal(expected, Taken(session, 0));
             Assert.Equal(expected, Clicked(session, "a"));
+        }
+
+        [Fact]
+        public void TheGroupsAfterAU_AreReadWithoutTheLibraryIndexingEveryEntityOfTheDrawing()
+        {
+            CadCommandSession session = Grouped();
+            string a = Value(session, "(cdr (assoc 5 (entget a)))").Trim('"');
+            session.Feed("(command \"_.ERASE\" d \"\")");
+            session.Feed("U");
+            DxfDatabase database = session.Document.Database;
+            FieldInfo index = typeof(DxfDatabase).GetField("_entities", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(index);
+            index.SetValue(database, null);
+
+            // The first look-up of a handle in the library walks every block of the drawing, 450 ms for 38 000 entities,
+            // which the first selection after a U paid.
+            Assert.Equal(2, session.Document.WithGroups(new[] { a }).Count);
+            Assert.Null(index.GetValue(database));
         }
 
         [Fact]

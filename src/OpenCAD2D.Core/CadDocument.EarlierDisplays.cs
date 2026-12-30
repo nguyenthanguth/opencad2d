@@ -31,6 +31,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets how the bytes free now are asked for, for a test.</summary>
         internal Func<long> FreeMemory { get; set; } = CadFreeMemory.Bytes;
 
+        /// <summary>How many kept lists have been weighed against the current one, each a walk of its runs, for a test.</summary>
+        internal int EarlierListsWeighed { get; private set; }
+
         /// <summary>How many lists are kept from before layers were hidden, in every space.</summary>
         internal int EarlierDisplayCount => _earlier.Values.Sum(lists => lists.Count);
 
@@ -158,11 +161,13 @@ namespace OpenCAD2D
         {
             changed = null;
 
-            // A current list with no layer to draw again is the nearest there is.
+            // A current list with no layer to draw again is the nearest there is, and the one an edit has just kept is the
+            // current one.
             if (
                 (stale != null && stale.Layers.Count == 0)
                 || (space.IsModel && stale == null)
                 || !_earlier.TryGetValue(space, out List<StaleDisplay> lists)
+                || (lists.Count == 1 && lists[0] == stale)
             )
             {
                 return null;
@@ -182,6 +187,12 @@ namespace OpenCAD2D
             for (int i = lists.Count - 1; i >= 0; i--)
             {
                 StaleDisplay earlier = lists[i];
+
+                if (earlier == stale)
+                {
+                    continue;
+                }
+
                 HashSet<string> differs = now.ChangedSince(earlier.Looks);
                 differs.UnionWith(earlier.Renamed);
 
@@ -192,6 +203,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                EarlierListsWeighed++;
                 int again = ToDrawAgain(earlier.List, differs, earlier.Handles);
 
                 if (again < best)
