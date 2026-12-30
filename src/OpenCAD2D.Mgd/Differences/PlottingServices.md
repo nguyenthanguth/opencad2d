@@ -4,7 +4,8 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `PlottingServices.DsdData`, `PlottingServices.DsdEntry`, `PlottingServices.DsdEntryCollection` | sheet lists of publishing | M31 |
+| `PlottingServices.DsdData.Dwf3dOptions` | 3D DWF: DWF is not written here, and `Publisher` refuses a list of a DWF kind with eNotApplicable | none |
+| `PlottingServices.DsdEntryCollection.DeleteUnmanagedObject` | there is no native object behind a wrapper | none |
 | `PlottingServices.HostAppServices`, `PlottingServices.PlotLogger` | the plot log: OpenCAD2D keeps none but the plot stamp's | none |
 | `PlottingServices.PlotConfig.SaveToPC3` | OpenCAD2D describes no device in a file | none |
 | `PlottingServices.PlotInfoValidator.IsCustomPossible` | sheets of a size of their own, which need a PC3 file to hold them | none |
@@ -28,3 +29,5 @@
 | `PlottingServices.PlotPageInfo.*` | the counts are of the objects of the space itself, and one for the sheet | none |
 | `PlottingServices.PlotProgress`, `PlottingServices.PlotProgressDialog` | shown by the app's panel of a long work, with its title and one Cancel; Esc cancels the plot. With no window nothing is shown and nothing cancels | none |
 | `PlottingServices.PlotReactorManager` | a handler added to any manager hears every plot. For the app's own plots BeginPlot carries no progress and the settings are the layout's with the device plotted on; each file the app writes is a plot of its own | none |
+| `PlottingServices.DsdData` | `WriteDsd` writes a page setup a sheet names (`Setup=Big\|b.dwg`), where AutoCAD 2021 leaves `Setup=` empty, and keeps keys it does not know within the known sections of a list it read; `ReadDsd` keeps a sheet whose page setup drawing is not there, which AutoCAD 2021 drops. `LogFilePath` is kept and no log is written | none |
+| `PlottingServices.DsdEntryCollection`, `PlottingServices.DsdEntryCollection.Count` | `IEnumerable`, which `ICollection` brings; `Count` is not virtual, which no code of a tool can tell of a sealed class | none |

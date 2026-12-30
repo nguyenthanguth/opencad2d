@@ -28,6 +28,9 @@ namespace OpenCAD2D
         /// <summary>Gets the space plotted.</summary>
         public CadSpace Space { get; }
 
+        /// <summary>Gets or sets the step of the publish the page is of; null for a plot that is no publish.</summary>
+        internal CadPublishStep Step { get; set; }
+
         /// <summary>Gets or sets how it is plotted: a dialog that asks for a window sets what it shows here, to be shown again after.</summary>
         /// <exception cref="ArgumentNullException">Thrown when the settings set are null.</exception>
         public CadPlotSettings Settings

@@ -4,6 +4,26 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd publishes as one of AutoCAD: `Application.Publisher` with `PublishExecute` and `PublishDsd`,
+`DsdData`, `DsdEntry` and `DsdEntryCollection`, read and written as AutoCAD 2021 writes a .dsd file, and the events of a
+publish (`AboutToBeginPublishing`, `BeginPublishingSheet`, `BeginSheet`, `EndSheet`, `EndPublish`,
+`CancelledOrFailedPublishing`), which the app's own PUBLISH raises too. The sheets go to PDF through the app's PUBLISH; DWF
+is refused in words. 50 layouts of ten drawings publish as fast as with PUBLISH.
+
+**FIXED.** A tool's handlers of the plot events are no longer run on the worker thread while a sheet set is published to
+PDF: they run on the window's thread.
+
+**FIXED.** A sheet list (.dsd) that AutoCAD wrote with names in other languages is read: its `\U+XXXX` letters were taken
+as they stand, and letters of the system's code page as Latin-1.
+
+**CHANGED.** Save List of the Publish dialog writes a .dsd file as AutoCAD 2021 does, so that AutoCAD reads our lists: in
+the system's ANSI code page with `\U+XXXX` for other letters (it was UTF-16), square brackets in a sheet's name as round
+ones, and no password. Lists saved by earlier versions are read as before.
+
+**FIXED.** Two sheets published to a PDF each whose names make one file name (`a:b` and `a_b`) went into one file; each now
+has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
+written.
+
 **FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
 drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
 500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of

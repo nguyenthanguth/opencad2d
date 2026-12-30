@@ -3610,6 +3610,9 @@ namespace OpenCAD2D.Wpf
                 case "-PUBLISH":
                     OnPublishRequested(sender, e);
                     break;
+                case "PUBLISHTOOL":
+                    OnToolPublishRequested(sender, e);
+                    break;
                 case "ETRANSMIT":
                     OnEtransmitRequested(e);
                     break;
