@@ -378,7 +378,10 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             WindowTests.InWindow(() =>
             {
-                using var other = new HwndSource(new HwndSourceParameters("a dialog of the tool"));
+                // A window Windows is asked for, off the screen: no test shows anything to the user.
+                using var other = new HwndSource(
+                    new HwndSourceParameters("a dialog of the tool") { PositionX = 30000, PositionY = 30000 }
+                );
 
                 Assert.Contains(other.Handle, CadDispatcherLoop.ThreadWindows());
             });

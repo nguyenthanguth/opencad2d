@@ -4693,7 +4693,7 @@ namespace OpenCAD2D
             // The file is read again, as SCRIPT reads it, so an edit made to it between the two runs is seen.
             string[] read = string.IsNullOrEmpty(_lastScriptPath)
                 ? null
-                : CadCommands.ReadScriptLines(Document, _lastScriptPath, out _);
+                : CadCommands.ReadScriptLines(_lastScriptPath, out _);
             List<string> lines = read == null ? null : new List<string>(read);
 
             if (lines != null)

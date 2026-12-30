@@ -134,7 +134,8 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter mline style name or [?]");
+                        // A style's name ends at a space here, as AutoCAD 2021 reads "ml a" as "ml" and then "a".
+                        yield return CadPrompt.ForString("Enter mline style name or [?]").EndingAtSpace();
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (typed.Length == 0)

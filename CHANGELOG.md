@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with
+UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
+viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
+the viewport's view direction, twist, lens, visual style, UCS and elevation, and U takes a change of them back from the
+viewport that got it, which becomes current again. A U or a REDO of anything else leaves every viewport its own, and a
+saved viewport configuration is written with the settings of its viewports, where a save made them copies of the current
+one. A drawing of one viewport is written as before, but that the current UCS goes into its record where that has one.
+
+**FIXED.** A name typed with a space is taken whole at the layer state prompts, at the layer named by LAYDEL and LAYMRG and
+at -VIEW sEttings' Layer snapshot. A multiline style's name ends at the space at MLINE STyle, as AutoCAD 2021 reads it.
+
+**CHANGED.** SCRIPT, NETLOAD and CUILOAD look for a file named with no folder on the support path, as AutoCAD 2021 does: the
+current folder and, for SCRIPT and NETLOAD, the drawing's folder are searched only with LEGACYCODESEARCH 1. SCRIPT ran a
+script lying beside the drawing, and the three took a file of the current folder.
+
+**FIXED.** With two copies of the app running, a tool palette, a tool, a trusted folder or a plugin loaded at start added or
+taken away in one is no longer undone when the other saves after it. The lists of the settings file were merged already.
+
 **FIXED.** XCLIP Invert clip, and the arrow of a clip's grip, write a clip turned inside out as AutoCAD 2021 does, so
 that AutoCAD reads it as inverted (`290` 1) where it read an ordinary clip of 11 points: the boundary as picked is kept
 under `ACAD_XREC_ROUNDTRIP` of the filter's extension dictionary, in DXF and DWG, and copies keep it.

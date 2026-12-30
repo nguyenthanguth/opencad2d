@@ -276,6 +276,9 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>Whether the settings of the steps since the state kept are being put on a drawing read back.</summary>
+        internal bool IsReplayingSettings => _replayingSettings;
+
         /// <summary>
         /// Puts on the drawing just read from the state kept at the position the settings changed since that state, in the
         /// order they were changed: a step of settings alone keeps no drawing of its own, so the drawing read back for an undo
@@ -293,9 +296,13 @@ namespace OpenCAD2D
             {
                 for (int i = start; i < _position; i++)
                 {
+                    // The settings another tile was given are its own, and not the current one's to take.
+                    bool otherTiles =
+                        _steps[i].Tile > 0 && _tiles != null && _tiles.IsTiled && _steps[i].Tile != _tiles.Current.Id;
+
                     foreach (CadEditRecord record in _steps[i].Records)
                     {
-                        if (record.Replay != null)
+                        if (record.Replay != null && !(otherTiles && IsTileSetting(record)))
                         {
                             _shownState = null;
                             record.Replay(this, true);

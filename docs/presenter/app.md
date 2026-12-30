@@ -415,7 +415,9 @@ has the rule each setting feeds.
   becomes `D:\Lisp\...` and trusts the folders below it too. An entry whose folder is missing, or that does not start at a
   drive or a share, is marked "(not found)" and trusts nothing.
 - **When searching for executable files:** `Exclude the Start In or drawing folders (recommended)` (LEGACYCODESEARCH 0)
-  and `Include the Start In and drawing folders` (1).
+  and `Include the Start In and drawing folders` (1). At 0 a file of code named with no folder, at `load`, `findfile`,
+  SCRIPT, NETLOAD or CUILOAD, is looked for on the support path alone, as AutoCAD 2021 looks for it: `SCRIPT zz` with
+  `zz.scr` beside the drawing answers `"zz.scr": Can't find file.`
 - **Files always loaded: 3** counts the files answered Always Load, and Forget empties the list, so each is asked about
   again; AutoCAD gives no way to take such an answer back.
 
@@ -1059,7 +1061,7 @@ their own setting.
 | Key | Does |
 |---|---|
 | Esc | closes the AutoComplete list; then cancels the command; then clears the selection |
-| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
+| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) and the name prompts of `-LAYER State`, LAYDEL and LAYMRG (`Name`) and `-VIEW` keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
 | Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end); pressed with the drawing holding the keyboard, they recall the same lines into the command line, which then takes the keys |
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
@@ -1641,6 +1643,9 @@ Table, the dimensions Linear, Aligned, Angular, Radius, Diameter, Baseline and C
 to ANSI38, a solid fill, a linear gradient and ten materials), **Architectural Hatches** (AR-B816, AR-BRSTD, AR-CONC,
 AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND, at their size in millimetres) and **ISO Hatches** (ACAD_ISO02W100 to
 ACAD_ISO15W100). No file, picture or icon of AutoCAD's is used, and its `.atc` files are not read.
+
+Where two copies of the app run, each keeps what the other added: a palette or a tool added or removed in one stays so when
+the other writes after it, and of a value both changed the last one written is kept.
 
 **The file.** The palettes are kept in `ToolPalettes.json` beside the settings (`%AppData%\OpenCAD2D\`, the folder
 of `MainViewModel.SettingsPath`), written after every change: UTF-8 JSON, two spaces of indent, LF. A file that is missing or does

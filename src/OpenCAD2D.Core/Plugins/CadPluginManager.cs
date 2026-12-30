@@ -67,6 +67,10 @@ namespace OpenCAD2D.Plugins
         private readonly List<string> _startup = new List<string>();
         private readonly List<string> _trusted = new List<string>();
 
+        // The lists as they were last read or written here, which a save tells its own changes from.
+        private List<string> _startupRead = new List<string>();
+        private List<string> _trustedRead = new List<string>();
+
         // The settings file, where it could not be opened: it is left alone while it is there.
         private string _notRead;
         private readonly HashSet<string> _confirmed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1856,6 +1860,18 @@ namespace OpenCAD2D.Plugins
             // A source plugin that did not compile is refused with a line per error.
             string text = Unquote(c.Input.Text);
 
+            // A name with no folder is looked for on the support path, as AutoCAD 2021's NETLOAD does, not in the current
+            // folder, unless LEGACYCODESEARCH is on.
+            string found = c.Session.FindCodeFile(text);
+
+            if (found == null)
+            {
+                c.Write("Unable to load " + text + " assembly.");
+                yield break;
+            }
+
+            text = found;
+
             foreach (CadPrompt prompt in Settle(c, text, m => LoadFrom(text, CadPluginAction.Load, m)))
             {
                 yield return prompt;
@@ -2045,6 +2061,57 @@ namespace OpenCAD2D.Plugins
                     _notRead = SettingsPath;
                 }
             }
+
+            _startupRead = new List<string>(_startup);
+            _trustedRead = new List<string>(_trusted);
+        }
+
+        // A list of the file as another running copy left it, with what this one added to its own since it read it and without
+        // what it took away.
+        private static List<string> Merged(List<string> read, List<string> own, IEnumerable<string> disk)
+        {
+            var merged = new List<string>();
+
+            foreach (string path in disk)
+            {
+                bool takenHere = read.Exists(p => SamePath(p, path)) && !own.Exists(p => SamePath(p, path));
+
+                if (!takenHere && !merged.Exists(p => SamePath(p, path)))
+                {
+                    merged.Add(path);
+                }
+            }
+
+            merged.AddRange(own.Where(p => !read.Exists(r => SamePath(r, p)) && !merged.Exists(m => SamePath(m, p))));
+            return merged;
+        }
+
+        // The file as it is now, or null where it is not there or does not read.
+        private Settings ReadOthers()
+        {
+            try
+            {
+                string settingsPath = CadSettingsFile.LongIfNeeded(SettingsPath);
+
+                if (!File.Exists(settingsPath))
+                {
+                    return null;
+                }
+
+                using (var stream = new MemoryStream(File.ReadAllBytes(settingsPath)))
+                {
+                    return (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(stream);
+                }
+            }
+            catch (Exception exception)
+                when (exception is SerializationException || exception is System.Xml.XmlException)
+            {
+                GeometryHelperLog.Warn(
+                    "CadPluginManager: " + SettingsPath + " does not read; it is written again.",
+                    exception
+                );
+                return null;
+            }
         }
 
         private void WriteSettings()
@@ -2056,29 +2123,47 @@ namespace OpenCAD2D.Plugins
 
             try
             {
-                var settings = new Settings
+                CadSettingsFile.WithLock(SettingsPath, () =>
                 {
-                    Startup = new List<string>(_startup),
-                    Trusted = new List<string>(_trusted),
-                };
-
-                using (var stream = new MemoryStream())
-                {
-                    using (
-                        var writer = JsonReaderWriterFactory.CreateJsonWriter(stream, Encoding.UTF8, false, true, "  ")
-                    )
+                    // Another running copy's plugins and trusted folders are kept: the last to save does not take them away.
+                    Settings others = ReadOthers();
+                    var settings = new Settings
                     {
-                        new DataContractJsonSerializer(typeof(Settings)).WriteObject(writer, settings);
+                        Startup =
+                            others == null
+                                ? new List<string>(_startup)
+                                : Merged(_startupRead, _startup, others.Startup ?? new List<string>()),
+                        Trusted =
+                            others == null
+                                ? new List<string>(_trusted)
+                                : Merged(_trustedRead, _trusted, others.Trusted ?? new List<string>()),
+                    };
+
+                    using (var stream = new MemoryStream())
+                    {
+                        using (
+                            var writer = JsonReaderWriterFactory.CreateJsonWriter(
+                                stream,
+                                Encoding.UTF8,
+                                false,
+                                true,
+                                "  "
+                            )
+                        )
+                        {
+                            new DataContractJsonSerializer(typeof(Settings)).WriteObject(writer, settings);
+                        }
+
+                        string json =
+                            Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n";
+                        CadSettingsFile.Write(SettingsPath, json, new UTF8Encoding(false));
                     }
 
-                    string json =
-                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n";
-                    CadSettingsFile.WithLock(SettingsPath, () =>
-                        CadSettingsFile.Write(SettingsPath, json, new UTF8Encoding(false))
-                    );
-                    _notRead = null;
-                    LastSettingsError = null;
-                }
+                    _startupRead = new List<string>(_startup);
+                    _trustedRead = new List<string>(_trusted);
+                });
+                _notRead = null;
+                LastSettingsError = null;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {

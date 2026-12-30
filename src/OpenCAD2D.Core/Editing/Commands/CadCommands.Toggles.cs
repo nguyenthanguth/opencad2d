@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -253,7 +254,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Space.IsModel)
                 {
-                    foreach (DxfViewportTableRecord record in ActiveTiles(s.Database))
+                    if (ActiveTiles(s.Database).FirstOrDefault() is DxfViewportTableRecord record)
                     {
                         record.SnapEnabled = on;
                         record.SnapIncrements = spacing;
