@@ -4015,8 +4015,14 @@ namespace OpenCAD2D
 
                 // The state read carries the header it was kept with, and the space shown may be another (a space shown with
                 // no step, or the space a step of the layout was made in): the header follows the space shown.
+                // A header with no tile mode yet, a switch of space to be replayed on it, is left to that switch.
                 var asRead = new HeaderAsRead(database);
-                SyncHeaderWithSpace(CurrentSpace);
+
+                if (database.GetHeader("$TILEMODE") != null || !SwitchToReplay())
+                {
+                    SyncHeaderWithSpace(CurrentSpace);
+                }
+
                 _headerAsRead = asRead.Changed ? asRead : null;
 
                 foreach (CadSpace space in drop)

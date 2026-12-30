@@ -259,6 +259,23 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>Whether <see cref="ReplaySettings"/> has a switch of space to replay on the state kept at the position.</summary>
+        private bool SwitchToReplay()
+        {
+            for (int i = SettingsRunStart(); i < _position; i++)
+            {
+                foreach (CadEditRecord record in _steps[i].Records)
+                {
+                    if (record.Replay != null && record.Property == "CTAB")
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Puts on the drawing just read from the state kept at the position the settings changed since that state, in the
         /// order they were changed: a step of settings alone keeps no drawing of its own, so the drawing read back for an undo

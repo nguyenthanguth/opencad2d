@@ -164,7 +164,7 @@ namespace OpenCAD2D
             {
                 var written = (DxfBlockReference)document.FindEntity(handle);
                 DxfSpatialFilter filter = written.SpatialFilter;
-                filter.SetPoints(shape.IsInverted ? Keyhole(document, written, filter, boundary) : boundary);
+                SetClipBoundary(document, written, filter, boundary, shape.IsInverted);
                 return true;
             });
         }
@@ -297,6 +297,26 @@ namespace OpenCAD2D
             }
 
             return area;
+        }
+
+        /// <summary>
+        /// Writes a boundary into a filter as the grips leave it: as it stands, or turned inside out, its ring and what tells
+        /// AutoCAD that it is one (<see cref="CadSpatialClips.MarkInverted"/>). Run inside an edit.
+        /// </summary>
+        private static void SetClipBoundary(
+            CadDocument document,
+            DxfBlockReference insert,
+            DxfSpatialFilter filter,
+            IReadOnlyList<GeoPoint2> boundary,
+            bool inverted
+        )
+        {
+            filter.SetPoints(inverted ? Keyhole(document, insert, filter, boundary) : boundary);
+
+            if (inverted)
+            {
+                CadSpatialClips.MarkInverted(filter, boundary);
+            }
         }
 
         /// <summary>
@@ -467,7 +487,7 @@ namespace OpenCAD2D
                 {
                     var written = (DxfBlockReference)document.FindEntity(handle);
                     DxfSpatialFilter filter = written.SpatialFilter;
-                    filter.SetPoints(inverted ? inner : Keyhole(document, written, filter, inner));
+                    SetClipBoundary(document, written, filter, inner, !inverted);
                     return true;
                 }
             );

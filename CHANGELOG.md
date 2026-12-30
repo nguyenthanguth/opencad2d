@@ -4,6 +4,30 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** XCLIP Invert clip, and the arrow of a clip's grip, write a clip turned inside out as AutoCAD 2021 does, so
+that AutoCAD reads it as inverted (`290` 1) where it read an ordinary clip of 11 points: the boundary as picked is kept
+under `ACAD_XREC_ROUNDTRIP` of the filter's extension dictionary, in DXF and DWG, and copies keep it.
+
+**FIXED.** EXPLODE, XPLODE, BURST and REFEDIT keep the clips of the block references a block holds, where each clip was
+lost. As AutoCAD 2021 does, an explode keeps them where the exploded reference's scales are alike in size (-1, 1, 1 and
+2, 2, 2) and drops them where they are not (2, 3, 2).
+
+**FIXED.** INSERT with explode (`*block`), an associative array of clipped references with its copy, EXPLODE and BURST,
+and a tool's `ExplodeToOwnerSpace` keep the clips, as AutoCAD 2021 does, where each lost them.
+
+**FIXED.** A command's option that sets a system variable tells it to tools, AutoLISP reactors, plugins and Remote, as
+AutoCAD 2021 does: MLINE STyle (`CMLSTYLE`), -LWEIGHT, SKETCH, SPLINE Method and Knots, EXTEND mOde, ELEV, LIMITS, BASE,
+FILL, QTEXT, UCSICON, ATTDISP, TRACE, WIPEOUT Frames, DIM LAyer and SPLINE Degree (`SPLDEGREE`). A switch of layout
+tells none of the variables each space has a value of its own for.
+
+**FIXED.** The Style option of -ATTDEF makes the style current (`TEXTSTYLE`), as AutoCAD 2021 does.
+
+**FIXED.** A command that is refused or fails after a switch to a layout leaves the header in the order the switch wrote
+it, so that REDO of U writes the same bytes.
+
+**CHANGED.** A clip turned inside out on an external reference no longer walks the drawing referenced at every REGEN: of
+a REGEN of 500,000 lines, 0.6 s of 0.9 s went to it.
+
 **CHANGED.** The core library is GeometryHelper 15.2.0. A layer that only a layer group filter names is erased and purged, as
 in AutoCAD 2021. Letters past U+FFFF, such as an emoji, stand in the names and texts of a DWG, where AutoCAD showed their
 escapes. A new name of a layer, block or style refuses the invisible characters AutoCAD refuses (U+200B, U+200D and the
