@@ -911,6 +911,15 @@ Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
   draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
   another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
 
+## Plot styles, preview pictures and shade plots of a tool written for AutoCAD
+
+In a drawing of named plot styles a tool names a plot style by its object (`PlotStyleDescriptor`), as in AutoCAD 2021:
+`entity.PlotStyleNameId = new PlotStyleDescriptor(normal, PlotStyleNameType.PlotStyleNameById)`, where `normal` is
+`Normal` of the dictionary `db.PlotStyleNameDictionaryId`; the drawing's current one is `db.PlotStyleNameId` and a
+layer's `LayerTableRecord.PlotStyleNameId`. A drawing whose plot styles go by colour takes none on an entity
+(`ePlotStyleInColorDependentMode`). `db.ThumbnailBitmap = picture` gives the drawing its preview picture, kept with
+8 bits a pixel, and `SetShadePlot` of a layout or a viewport takes a visual style or a render preset of the drawing.
+
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
 A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,

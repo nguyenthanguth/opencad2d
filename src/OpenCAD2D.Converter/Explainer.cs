@@ -16,7 +16,8 @@ namespace OpenCAD2D.Converter
             "AutoCAD has this and OpenCAD2D.Mgd does not yet: leave it out for now, or ask for it to be added.";
         public const string ThreeDAdvice = "3D is outside what OpenCAD2D covers: take this part out of the tool.";
         public const string ComAdvice =
-            "COM automation of AutoCAD is not there: use the .NET names (Document, Database, Editor) instead.";
+            "COM automation of AutoCAD is not there: use the .NET names (Document, Database, Editor) instead, as the "
+            + "converter's guide lists them (In COM, here instead).";
         public const string NativeAdvice =
             "OpenCAD2D has none of AutoCAD's native libraries: replace the call with managed code or take the command out.";
         public const string VerticalAdvice = "Civil 3D, Architecture and Map are outside what OpenCAD2D covers.";

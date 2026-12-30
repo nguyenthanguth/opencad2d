@@ -74,9 +74,10 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Gets or sets the plot style's name. A drawing whose plot styles go by colour has ByLayer and takes no other
-        /// (ePlotStyleInColorDependentMode); the names of a drawing of named plot styles are not read yet.
+        /// Gets or sets the plot style's name: ByLayer, ByBlock or an entry of the drawing's plot style names, as Normal. A
+        /// drawing whose plot styles go by colour has ByLayer and takes no other (ePlotStyleInColorDependentMode).
         /// </summary>
+        /// <exception cref="Runtime.Exception">eKeyNotFound for a name the drawing has no plot style of.</exception>
         public string PlotStyleName
         {
             get
@@ -86,18 +87,45 @@ namespace OpenCAD2D.DatabaseServices
                     return string.Empty;
                 }
 
-                return Home.Drawing.PlotStyleMode
-                    ? "ByLayer"
-                    : throw new Exception(ErrorStatus.NotImplementedYet, "Named plot styles are not read yet.");
+                if (Home.Drawing.PlotStyleMode)
+                {
+                    return "ByLayer";
+                }
+
+                PlotStyleDescriptor held = PlotStyleNameId;
+                return held.Type switch
+                {
+                    PlotStyleNameType.PlotStyleNameByBlock => "ByBlock",
+                    PlotStyleNameType.PlotStyleNameById when !held.Id.IsNull => Home.PlotStyleEntry(
+                        held.Id,
+                        ErrorStatus.KeyNotFound
+                    ).Name,
+                    _ => "ByLayer",
+                };
             }
             set
             {
                 Database drawing = Home ?? HostApplicationServices.WorkingDatabase;
-                throw new Exception(
-                    drawing?.Drawing.PlotStyleMode == false
-                        ? ErrorStatus.NotImplementedYet
-                        : ErrorStatus.PlotStyleInColorDependentMode
-                );
+
+                if (drawing?.Drawing.PlotStyleMode != false)
+                {
+                    throw new Exception(ErrorStatus.PlotStyleInColorDependentMode);
+                }
+
+                ArgumentNullException.ThrowIfNull(value);
+                PlotStyleNameType type =
+                    value.Equals("ByLayer", StringComparison.OrdinalIgnoreCase) ? PlotStyleNameType.PlotStyleNameByLayer
+                    : value.Equals("ByBlock", StringComparison.OrdinalIgnoreCase)
+                        ? PlotStyleNameType.PlotStyleNameByBlock
+                    : PlotStyleNameType.PlotStyleNameById;
+                ObjectId id = type == PlotStyleNameType.PlotStyleNameById ? drawing.PlotStyleId(value) : ObjectId.Null;
+
+                if (type == PlotStyleNameType.PlotStyleNameById && id.IsNull)
+                {
+                    throw new Exception(ErrorStatus.KeyNotFound);
+                }
+
+                PlotStyleNameId = new PlotStyleDescriptor(id, type);
             }
         }
 

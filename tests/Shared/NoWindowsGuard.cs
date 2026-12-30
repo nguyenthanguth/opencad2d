@@ -58,8 +58,23 @@ namespace OpenCAD2D
         {
             var window = sender as Window;
 
-            if (window == null || PresentationSource.FromVisual(window) == null || IsAllowed(window))
+            if (window == null || PresentationSource.FromVisual(window) == null)
             {
+                return;
+            }
+
+            if (IsAllowed(window))
+            {
+                // A window centred over an owner off the screen is put back onto it by Windows: it is moved off again.
+                if (
+                    !(window.Left >= OffScreen)
+                    && (window.WindowStartupLocation != WindowStartupLocation.Manual || double.IsNaN(window.Left))
+                )
+                {
+                    window.Left = OffScreen;
+                    window.Top = OffScreen;
+                }
+
                 return;
             }
 

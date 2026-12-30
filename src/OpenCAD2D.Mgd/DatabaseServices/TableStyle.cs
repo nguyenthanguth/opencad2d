@@ -136,7 +136,7 @@ namespace OpenCAD2D.DatabaseServices
             new ArrayList(Wrapping.Made(() => Style.GetCellStyleNames()).Select(AsAutoCadName).ToArray());
 
         // The library names the three cell styles Title, Header and Data; AutoCAD's tools _TITLE, _HEADER and _DATA.
-        private static string AsAutoCadName(string name) =>
+        internal static string AsAutoCadName(string name) =>
             name is "Title" or "Header" or "Data" ? "_" + name.ToUpperInvariant() : name;
 
         private bool Has(string styleName) =>

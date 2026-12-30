@@ -1249,9 +1249,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(color);
             DxfColor colour = color.ToDxf();
-            EditCells(row, column, row, column, (t, r, c) =>
-                t.SetGridColor(r, c, (DxfGridLineType)(int)gridLineType, colour)
-            );
+            EditLines(row, column, gridLineType, (t, lines) => t.SetGridColor(row, column, lines, colour));
         }
 
         /// <summary>Sets the weight of lines of a cell.</summary>
@@ -1261,8 +1259,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="lineWeight">The weight.</param>
         [Obsolete("Use Cells[row, column].Borders.")]
         public virtual void SetGridLineWeight(int row, int column, GridLineType gridLineType, LineWeight lineWeight) =>
-            EditCells(row, column, row, column, (t, r, c) =>
-                t.SetGridLineWeight(r, c, (DxfGridLineType)(int)gridLineType, (DxfLineWeight)(int)lineWeight)
+            EditLines(row, column, gridLineType, (t, lines) =>
+                t.SetGridLineWeight(row, column, lines, (DxfLineWeight)(int)lineWeight)
             );
 
         /// <summary>Shows or hides lines of a cell.</summary>
@@ -1272,8 +1270,24 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="visibility">Visible or invisible.</param>
         [Obsolete("Use Cells[row, column].Borders.")]
         public virtual void SetGridVisibility(int row, int column, GridLineType gridLineType, Visibility visibility) =>
-            EditCells(row, column, row, column, (t, r, c) =>
-                t.SetGridVisibility(r, c, (DxfGridLineType)(int)gridLineType, visibility == Visibility.Visible)
+            EditLines(row, column, gridLineType, (t, lines) =>
+                t.SetGridVisibility(row, column, lines, visibility == Visibility.Visible)
             );
+
+        // Whether the lines named are inside ones only, which one cell has none of.
+        internal static bool IsInside(GridLineType lines) =>
+            lines != 0 && (lines & ~(GridLineType.HorizontalInside | GridLineType.VerticalInside)) == 0;
+
+        // Writes the lines of one cell among those named; its four alone are its own.
+        private void EditLines(int row, int column, GridLineType line, Action<DxfTable, DxfGridLineType> write)
+        {
+            GridLineType own = line & ~(GridLineType.HorizontalInside | GridLineType.VerticalInside);
+            RequireWrite();
+
+            if (!IsInside(line))
+            {
+                Edit(t => write(t, (DxfGridLineType)(int)own));
+            }
+        }
     }
 }

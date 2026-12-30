@@ -107,6 +107,9 @@ namespace OpenCAD2D.DatabaseServices
         // The level of the open edit and whether ObjectId.Open opened the object, for Close and Cancel to end.
         internal bool OpenedByItself { get; set; }
 
+        // Opened with openErased: an erased object is written through this wrapper, as AutoCAD 2021 writes one.
+        internal bool OpenedErased { get; set; }
+
         internal CadDocument.CadOpenLevel Level { get; set; }
 
         // The wrapper is closed: what was changed while it was open is forgotten.
@@ -364,7 +367,7 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfDBObject found = Home.Find(Number, out bool gone) ?? throw new Exception(ErrorStatus.NotInDatabase);
 
-            if (gone || found.IsErased)
+            if (gone || (found.IsErased && !OpenedErased))
             {
                 throw new Exception(ErrorStatus.WasErased);
             }

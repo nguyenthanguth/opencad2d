@@ -4,6 +4,37 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** The core library is GeometryHelper ebf7e172. What ERASE took is brought back where it stood in the draw order,
+whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
+attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,
+and the file keeps no name in it where not edited. A dimension style that names no text style reads Standard.
+
+**NEW.** A tool of OpenCAD2D.Mgd names a plot style by its object (`PlotStyleDescriptor`; `PlotStyleNameId` of the
+drawing, an entity, a layer and a layer in a viewport; `PlotStyleName` of an entity in a drawing of named plot styles),
+gives the drawing its preview picture (`Database.ThumbnailBitmap`), and shades the plot of a layout or a viewport by a
+visual style or a render preset (`SetShadePlot`, `ShadePlotId`).
+
+**FIXED.** The tables of OpenCAD2D.Mgd where AutoCAD 2021 does otherwise: `SetOverrides` takes a content number of -1 or
+past 0; the inside lines of one cell are passed over; a line round a range that names nothing to set is not an error;
+`Columns[i].Style` of cells that differ reads empty; `GetCustomData` of several cells is null; custom data takes a `short`.
+
+**NEW.** A tool of OpenCAD2D.Mgd reads and writes the last names of AutoCAD's tables: the cell style of a cell
+(`CellRange.Style`, `Table.GetCellStyle`, `SetCellStyle`), what a cell and a table set over their style
+(`GetStyleOverrides`, `CellStyleOverrides`, `TableStyleOverrides`, `ClearTableStyleOverrides`, `GetOverrides`,
+`SetOverrides`), `GetGridProperty` and `SetGridProperty`, `SetCellType`, `GetValue` with a format option, tooltips and
+custom data of cells; also `Ole2Frame.Position3d`, `Database.IsEmr`, `IsBeingDestroyed` and
+`OriginalFileSavedByMaintenanceVersion`. The converter's guide says what stands for each COM call.
+
+**CHANGED.** OpenCAD2D.Mgd does as AutoCAD 2021 does where the library now can: an erased object opened with `openErased`
+is written (U takes the erasure back as before, a write to an erased object is not kept for U and REDO); a multiline style
+of no element goes into the drawing and may be emptied or reset there; a multiline keeps a vertex given twice. A multiline
+is still drawn by no style of no element, and MLINE says so.
+
+**CHANGED.** A copy of annotative objects from a drawing before R2007 is made in the drawing's own version, which keeps
+their scales.
+
+**FIXED.** `entmod` of a text style's font file (group 3) keeps the style's typeface, as AutoCAD 2021's does.
+
 **FIXED.** `Database.SaveAs` of a tool raises `AbortSave` whatever stops a save that raised `BeginSave`.
 
 **FIXED.** U back to the start gives the first drawing back to the byte where a first step switched to a layout: after
