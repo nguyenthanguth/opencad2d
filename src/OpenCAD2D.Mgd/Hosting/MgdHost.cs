@@ -22,6 +22,9 @@ namespace OpenCAD2D.Hosting
             CadCodeHost.DocumentClosed = DatabaseServices.Database.LetGo;
             CadCodeHost.DocumentClosing = ApplicationServices.Core.Application.DocumentManager.MayClose;
             CadCodeHost.Quitting = ApplicationServices.Core.Application.Quitting;
+            // A WPF window left on a thread that ends takes the process down when it is collected or told anything.
+            CadCodeHost.ToolThreadEnding = () =>
+                System.Windows.Threading.Dispatcher.FromThread(System.Threading.Thread.CurrentThread)?.InvokeShutdown();
             CadCodeHost.ToolRibbon = ToolRibbon.Instance;
             CadCodeHost.PaletteSets = Windows.PaletteSets.Models;
             CadCodeHost.PluginEnded = assemblies =>

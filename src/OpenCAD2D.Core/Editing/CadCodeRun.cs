@@ -13,13 +13,14 @@ namespace OpenCAD2D
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Where the window's loop is there (<see cref="CadCodeHost.Loop"/>) and the user typed or clicked the command, the code
-    /// runs on the window's thread, so that the windows it makes are the window's own: it is run once the call that started
-    /// the command has returned, and <see cref="Ask"/> shows the prompt and runs the loop until it is answered.
+    /// Where the window's loop is there (<see cref="CadCodeHost.Loop"/>) and the user typed or clicked the command, or a
+    /// line of AutoLISP they typed names it with <c>command</c>, which then waits for it, the code runs on the window's
+    /// thread, so that the windows it makes are the window's own: it is run once the call that started the command has
+    /// returned, and <see cref="Ask"/> shows the prompt and runs the loop until it is answered.
     /// </para>
     /// <para>
-    /// Where the answers are given by calls that come one after another (a test, the MCP server, Remote, a script, AutoLISP's
-    /// <c>command</c>, a macro with words left), the code runs on a thread of its own that takes turns with the caller's, as
+    /// Where the answers are given by calls that come one after another (a test, the MCP server, Remote, a startup file of
+    /// AutoLISP, a macro with words left), the code runs on a thread of its own that takes turns with the caller's, as
     /// the interpreter of AutoLISP does: exactly one of the two runs at any time, and what the code does to the drawing it does
     /// on the caller's thread (<see cref="OnOwner{T}"/>). So it is too for a command started in a second drawing while another
     /// waits in the loop, since a loop inside a loop ends first.
@@ -67,6 +68,9 @@ namespace OpenCAD2D
         private bool _ending;
         private bool _abandoned;
         private bool _done;
+
+        // Whether a sent text started the command, or a command that such a one sent.
+        private bool _sent;
 
         // How many handlers of RunAs are running: the command line waits for them, so they ask nothing.
         private int _handling;
@@ -187,14 +191,16 @@ namespace OpenCAD2D
         internal static IEnumerable<CadPrompt> Body(CadCommandContext context, Action code)
         {
             CadCommandSession session = context.Session;
-            var run = new CadCodeRun(context);
+            var run = new CadCodeRun(context) { _sent = session.StartsOfSentText };
             // As AutoCAD: what the tool committed before it failed stays, one step U takes back.
             context.Command.KeepsWorkWhenItFails = true;
             ICadCodeLoop loop = CadCodeHost.Loop;
             bool looping =
                 loop != null
                 && loop.CanRun
-                && !session.IsAnsweredByProgram
+                && !session.HasMoreToFeed
+                // AutoLISP's command goes on once the command has run or asks: it waits where its evaluation can.
+                && (!session.RunsForLisp || session.CanLispWaitForCode)
                 && (_looping == null || _looping.TrueForAll(other => ReferenceEquals(other, session)));
             return looping ? run.InLoop(loop, code) : run.OnThread(code);
         }
@@ -490,6 +496,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether the code runs on the window's thread and waits in its loop.</summary>
         internal bool IsInLoop => _thread == null && _lisp == null;
 
+        /// <summary>Gets whether the command was ended under its code, which is answered Esc from now on.</summary>
+        internal bool IsEnding => _ending;
+
         /// <summary>Answers every question from now on with Esc: the command is to end once its code has returned.</summary>
         internal void End() => _ending = true;
 
@@ -535,11 +544,21 @@ namespace OpenCAD2D
                     return;
                 }
 
-                Run(code);
+                bool was = Session.IsRunningSentCommand;
+                Session.IsRunningSentCommand = _sent;
 
-                if (!Session.ResumeCode(_command) && _failure != null)
+                try
                 {
-                    GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " failed.", _failure.SourceException);
+                    Run(code);
+
+                    if (!Session.ResumeCode(_command) && _failure != null)
+                    {
+                        GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " failed.", _failure.SourceException);
+                    }
+                }
+                finally
+                {
+                    Session.IsRunningSentCommand = was;
                 }
             });
 
@@ -602,6 +621,18 @@ namespace OpenCAD2D
                 }
                 finally
                 {
+                    try
+                    {
+                        CadCodeHost.ToolThreadEnding?.Invoke();
+                    }
+                    catch (Exception exception)
+                    {
+                        GeometryHelperLog.Warn(
+                            "CadCodeRun: the end of " + _command.Name + "'s thread failed.",
+                            exception
+                        );
+                    }
+
                     if (!_abandoned)
                     {
                         Interlocked.Decrement(ref _threads);

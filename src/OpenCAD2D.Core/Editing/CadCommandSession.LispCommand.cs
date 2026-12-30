@@ -72,8 +72,23 @@ namespace OpenCAD2D
         private bool _lispPause;
         private bool _pauseUntilEnd;
         private bool _pauseNoCancelError;
+        private bool _pauseForCode;
         private CadCommand _pauseCommand;
         private Action<LispResult> _pauseFinished;
+
+        // How many evaluations a host runs now and takes the value of at once (APPLOAD, a startup file, Application.Invoke):
+        // none of them can wait for a tool's command, which then runs on a thread of its own.
+        private int _hostedRuns;
+
+        /// <summary>Gets whether the evaluation that runs now can wait, as at a <c>PAUSE</c>, for a tool's command it starts.</summary>
+        internal bool CanLispWaitForCode => _hostedRuns == 0;
+
+        /// <summary>
+        /// Gets whether the command running is a tool's command whose code has still to run, or to go on after an answer, on
+        /// the window's thread: <c>command</c> then waits until it asks or ends, so that what it did is there for the routine
+        /// and the windows it shows are the app's.
+        /// </summary>
+        internal bool IsLispToWaitForCode => CanLispWaitForCode && HasLispCommand && Prompt.IsCodeAtWork;
 
         /// <summary>Whether CMDECHO is on, as it is until a routine or the user sets it to 0.</summary>
         private bool CommandEchoOn => !(Remembered.TryGetValue("cmdecho", out double echo) && echo == 0.0);
@@ -218,7 +233,7 @@ namespace OpenCAD2D
             {
                 _lispPrefix = null;
             }
-            else if (CommandEchoOn && HasLispCommand)
+            else if (CommandEchoOn && HasLispCommand && !Prompt.IsCodeAtWork)
             {
                 // AutoCAD writes the next prompt as soon as it is asked: what the routine writes while the next argument is
                 // evaluated, and the prompt of a get function there, follow it.
@@ -873,7 +888,7 @@ namespace OpenCAD2D
         /// </summary>
         internal void EndLispCommand()
         {
-            if (HasLispCommand && CommandEchoOn && !PromptsMuted)
+            if (HasLispCommand && !Prompt.IsCodeAtWork && CommandEchoOn && !PromptsMuted)
             {
                 _lispPrefix = Prompt.Text + " ";
             }
@@ -926,6 +941,7 @@ namespace OpenCAD2D
         private void BeginPause(Action<LispResult> finished)
         {
             _lispPrefix = null;
+            _pauseForCode = Lisp.Waiting.ForCode;
 
             if (!HasLispCommand)
             {
@@ -957,6 +973,14 @@ namespace OpenCAD2D
             _pauseNoCancelError = false;
             _pauseCommand = null;
             _pauseFinished = null;
+
+            // The tool's command asks: as after any argument, its prompt is where the routine's next text goes on from.
+            if (_pauseForCode && HasLispCommand && CommandEchoOn && !PromptsMuted)
+            {
+                _lispPrefix = Prompt.Text + " ";
+            }
+
+            _pauseForCode = false;
 
             // command-s (whether at PAUSE or waiting for the end of the command) ends cleanly with nil on Esc.
             LispResult result =
