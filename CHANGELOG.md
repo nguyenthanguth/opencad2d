@@ -86,13 +86,12 @@ takes back. `SpatialFilter` under `ACAD_FILTER`, `SPATIAL` clips a block referen
 for picks and snaps; its bounds and intersection tests answer as AutoCAD's. Unlike AutoCAD, `Inverted` set on a filter just
 added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#layer-filters-and-clips-of-a-tool-written-for-autocad).
 
-**FIXED.** PUBLISH of many large drawings no longer holds every one of them until the last sheet, which ended the app:
-a drawing read from a file is kept while there is room (128 MB) and read again when its page comes. Twelve drawings of
-200,000 lines peak at 450 to 650 MB as a PDF each and 900 MB as one PDF, where they peaked at 2 GB (one such drawing
-alone: 290 MB); they take some 1.5 times as long, and drawings that fit, such as fifty sheets of ten small ones, take as
-long as before. The PDFs, events and
-messages are the same. A drawing too large to be kept and written over between Add Sheets and Publish is published as its
-file holds it then, and one deleted is `Drawing not found`.
+**FIXED.** PUBLISH of many large drawings no longer ran the app out of memory. Every drawing of the list was held until
+the last sheet; now they are held while the memory allows (a quarter of what is free), the first of the list first, and
+any other is read again as its page comes. A list that fits publishes as fast as before (twelve drawings of 200,000
+lines, 0.9 times); in a process held to 4 GB the same twelve take 1.1 to 1.2 times as long and peak at 1.7 to 1.9 GB, and sixty
+are published where they ran out of memory. The PDFs, events and messages are the same, but that a drawing written over
+between Add Sheets and Publish is now published as its file holds it, and one deleted is `Drawing not found`.
 
 **NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
 WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,

@@ -22,6 +22,7 @@ namespace OpenCAD2D
         private readonly long _length;
         private readonly DateTime _written;
         private CadDocument _standIn;
+        private long _measured;
 
         internal CadPublishDrawing(CadPublishList list, string path, CadDocument document)
         {
@@ -62,7 +63,7 @@ namespace OpenCAD2D
         /// <summary>The bytes of memory the held drawing is taken to weigh.</summary>
         internal long Weight { get; set; }
 
-        /// <summary>When the drawing was last asked for: the one asked for longest ago is let go first.</summary>
+        /// <summary>When the drawing was last asked for.</summary>
         internal long Used { get; set; }
 
         /// <summary>Gets whether the file is gone, or written since the list read it.</summary>
@@ -72,6 +73,19 @@ namespace OpenCAD2D
             {
                 Stamp(Path, out long length, out DateTime written);
                 return length != _length || written != _written;
+            }
+        }
+
+        /// <summary>
+        /// Weighs the held drawing with the external references it attaches, each file as <see cref="WeightOf"/> weighs a
+        /// drawing: roughly what they hold once they are read. Weighed again only where it was asked for since.
+        /// </summary>
+        internal void Measure()
+        {
+            if (Document != null && _measured != Used)
+            {
+                _measured = Used;
+                Weight = Math.Max(Weight, WeightOf(Path) + Document.Xrefs.ReferenceFiles().Sum(WeightOf));
             }
         }
 

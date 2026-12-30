@@ -68,6 +68,8 @@ namespace OpenCAD2D
         );
         private readonly object _reading = new object();
         private long _clock;
+        private int _reads;
+        private List<CadPublishSheet> _ahead;
         private CadDsdFile _kept;
         private CadPublishOptions _options = new CadPublishOptions();
         private Dictionary<CadPublishSheet, DisplayBox> _capturedDisplays;
@@ -84,10 +86,18 @@ namespace OpenCAD2D
         public CadDocument Current { get; }
 
         /// <summary>
-        /// Gets or sets the bytes of memory the drawings the list reads from files are held by together, the one asked for
-        /// last whatever it weighs: 128 MB, one drawing of 200 000 lines or ten of 20 000.
+        /// Gets or sets the bytes of memory the drawings the list reads from files are held by together, the one asked for last, and
+        /// the one a publish wants next, whatever they weigh. Where it is not set they are held by the machine's memory
+        /// (<see cref="FreeMemory"/>): a quarter of what they hold and what is still free, so that with 16 GB free some forty
+        /// drawings of 200 000 lines stay, and fewer as the memory grows short.
         /// </summary>
-        internal long Budget { get; set; } = 128L * 1024 * 1024;
+        internal long? Budget { get; set; }
+
+        /// <summary>Gets or sets what says the bytes of memory still free.</summary>
+        internal Func<long> FreeMemory { get; set; } = CadFreeMemory.Bytes;
+
+        /// <summary>Gets how many times the list has read a drawing from its file.</summary>
+        internal int Reads => _reads;
 
         /// <summary>
         /// Gets or sets the folder the plot style tables are read from for the drawings the list opens itself, so that a sheet of
@@ -469,6 +479,12 @@ namespace OpenCAD2D
 
             lock (_reading)
             {
+                // Read meanwhile by another thread, as a tool's handler on the window's: a drawing is never read twice at once.
+                if (_read.TryGetValue(full, out read))
+                {
+                    return true;
+                }
+
                 MakeRoom(CadPublishDrawing.WeightOf(full), null);
                 CadDocument opened = ReadFile(full, out problem);
 
@@ -487,6 +503,7 @@ namespace OpenCAD2D
         private CadDocument ReadFile(string full, out string problem)
         {
             problem = null;
+            _reads++;
 
             try
             {
@@ -530,25 +547,99 @@ namespace OpenCAD2D
             }
         }
 
-        // Lets drawings go, the one asked for longest ago first, until what is about to be read has room in the budget.
+        /// <summary>
+        /// Says the order the drawings of sheets are to be asked for in, until what is returned is disposed: while there is
+        /// no room for all, those wanted last are let go first. A telling inside another, as of a publish a tool's handler
+        /// starts, gives the order back to the one outside.
+        /// </summary>
+        internal IDisposable Ahead(IEnumerable<CadPublishSheet> sheets)
+        {
+            lock (_reading)
+            {
+                var ordered = new Ordered(this, _ahead);
+                _ahead = sheets.ToList();
+                return ordered;
+            }
+        }
+
+        /// <summary>Says the order told by <see cref="Ahead"/> has come to a sheet: those before it are done with.</summary>
+        internal void Reached(CadPublishSheet sheet)
+        {
+            lock (_reading)
+            {
+                int at = _ahead?.IndexOf(sheet) ?? -1;
+
+                if (at > 0)
+                {
+                    _ahead.RemoveRange(0, at);
+                }
+            }
+        }
+
+        // Lets drawings go until what is about to be read has room in the budget: those no sheet ahead wants, the one asked
+        // for last first, then the one wanted latest. With no order told, the one asked for last goes first: the drawings
+        // first read stay, and a list published in its order reads again only those there was no room for.
         private void MakeRoom(long incoming, CadPublishDrawing keep)
         {
+            // Where each drawing is next wanted in the order told, and how long the one about to be read is.
+            var next = new Dictionary<CadPublishDrawing, int>();
+            int until = -1;
+
+            for (int i = 0; i < (_ahead?.Count ?? 0); i++)
+            {
+                CadPublishDrawing source = _ahead[i].Source;
+
+                if (source != null && !next.ContainsKey(source))
+                {
+                    next.Add(source, i);
+                }
+
+                // One wanted again before the last sheet of the one about to be read is one its sheets take turns with.
+                if (source != null && source == keep)
+                {
+                    until = i;
+                }
+            }
+
             var held = _read
                 .Values.Where(d => d.Document != null && d != keep)
-                .OrderBy(d => d.Used)
-                .ThenBy(d => d.Path, StringComparer.Ordinal)
+                .Select(d => (Drawing: d, Next: next.TryGetValue(d, out int at) ? at : int.MaxValue))
+                .OrderByDescending(h => h.Next)
+                .ThenByDescending(h => h.Drawing.Used)
+                .ThenBy(h => h.Drawing.Path, StringComparer.Ordinal)
                 .ToList();
-            long total = held.Sum(d => d.Weight);
 
-            foreach (CadPublishDrawing drawing in held)
+            foreach ((CadPublishDrawing drawing, _) in held)
             {
-                if (total + incoming <= Budget)
+                drawing.Measure();
+            }
+
+            long total = held.Sum(h => h.Drawing.Weight);
+            // The rest of the memory is for the PDF being made and whatever else runs.
+            long budget = Budget ?? ((FreeMemory() + total) / 4);
+            long gone = 0;
+
+            for (int i = 0; i < held.Count; i++)
+            {
+                (CadPublishDrawing drawing, int wanted) = held[i];
+
+                // The last looked at is the one wanted soonest: of two drawings that take turns it stays whatever it
+                // weighs, so that neither is read for every sheet.
+                if (total + incoming <= budget || (i == held.Count - 1 && wanted < until))
                 {
                     break;
                 }
 
                 total -= drawing.Weight;
+                gone += drawing.Weight;
                 LetGo(drawing);
+            }
+
+            // Much let go is collected now: left to the runtime, it is still there as the next is read. Beside the reading
+            // and not before it, so that the window does not stand still for it.
+            if (gone > 0 && gone >= Math.Min(budget / 4, 32L * 1024 * 1024))
+            {
+                GC.Collect(2, GCCollectionMode.Forced, false);
             }
         }
 
@@ -571,13 +662,6 @@ namespace OpenCAD2D
                 {
                     sheet.Facts = Note(sheet, document);
                 }
-            }
-
-            // A large one is collected now: left to the runtime, it is still there as the next is read.
-            if (drawing.Weight >= Budget / 4)
-            {
-                document = null;
-                GC.Collect();
             }
         }
 
@@ -614,14 +698,11 @@ namespace OpenCAD2D
             }
         }
 
-        // A drawing let go whose file was written or taken away since is read as it is now, with its sheets.
+        // A drawing whose file was written or taken away since it was read is read as it is now, with its sheets, whether it
+        // is held or not: what is published does not depend on what the list had room for.
         private void ReadChanged()
         {
-            var changed = _sheets
-                .Select(s => s.Source)
-                .Where(d => d != null && d.Document == null && d.Changed)
-                .Distinct()
-                .ToList();
+            var changed = _sheets.Select(s => s.Source).Where(d => d != null).Distinct().Where(d => d.Changed).ToList();
 
             foreach (CadPublishDrawing drawing in changed)
             {
@@ -632,6 +713,7 @@ namespace OpenCAD2D
         private void Forget(CadPublishDrawing drawing)
         {
             _read.Remove(drawing.Path);
+            _imported.Remove(drawing.Path);
 
             foreach (CadPublishSheet sheet in _sheets)
             {
@@ -1218,6 +1300,27 @@ namespace OpenCAD2D
             return new SheetsOnCopies(swapped);
         }
 
+        /// <summary>Gives the order of <see cref="Ahead"/> back to what it was.</summary>
+        private sealed class Ordered : IDisposable
+        {
+            private readonly CadPublishList _list;
+            private readonly List<CadPublishSheet> _outer;
+
+            internal Ordered(CadPublishList list, List<CadPublishSheet> outer)
+            {
+                _list = list;
+                _outer = outer;
+            }
+
+            public void Dispose()
+            {
+                lock (_list._reading)
+                {
+                    _list._ahead = _outer;
+                }
+            }
+        }
+
         /// <summary>A sheet and the live drawing and space it was pointed away from.</summary>
         private sealed class Swap
         {
@@ -1284,9 +1387,12 @@ namespace OpenCAD2D
             string multi = !toPlotter && _options.MultiSheet ? MultiSheetFile() : null;
             var steps = new List<CadPublishStep>();
             var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Twice over: the sheets planned are wanted again when they are drawn.
+            using IDisposable order = Ahead(_sheets.Concat(_sheets));
 
             foreach (CadPublishSheet sheet in _sheets)
             {
+                Reached(sheet);
                 var step = new CadPublishStep(sheet);
                 steps.Add(step);
                 // Of a drawing let go, what was noted while it was held: the publish reads it again to draw it.

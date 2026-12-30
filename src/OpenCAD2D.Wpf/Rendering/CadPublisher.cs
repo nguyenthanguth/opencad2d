@@ -125,6 +125,7 @@ namespace OpenCAD2D.Wpf
             }
 
             using CadPlotListening.Publishing told = CadPlotListening.Publish(list, steps);
+            using IDisposable order = list.Ahead(AsPlotted(steps));
 
             try
             {
@@ -146,6 +147,7 @@ namespace OpenCAD2D.Wpf
                     else if (step.Printer != null)
                     {
                         progress?.Report(new CadPublishProgress(done + 1, total, step.Sheet.Name));
+                        list.Reached(step.Sheet);
                         Print(list, step, known, result);
                         done++;
                     }
@@ -156,8 +158,10 @@ namespace OpenCAD2D.Wpf
                             .Where(s => s.File != null && SameFile(s.File, step.File))
                             .ToList();
                         int before = done;
+                        list.Reached(pages[0].Sheet);
                         WritePdf(list, step.File, pages, result, i =>
                         {
+                            list.Reached(pages[i].Sheet);
                             cancel.ThrowIfCancellationRequested();
                             progress?.Report(new CadPublishProgress(before + i + 1, total, pages[i].Sheet.Name));
                         });
@@ -186,6 +190,30 @@ namespace OpenCAD2D.Wpf
             }
 
             return result;
+        }
+
+        /// <summary>The sheets in the order they are drawn: all the pages of a PDF where its first one stands.</summary>
+        private static IEnumerable<CadPublishSheet> AsPlotted(IReadOnlyList<CadPublishStep> steps)
+        {
+            ILookup<string, CadPublishStep> files = steps
+                .Where(s => s.Skipped == null && s.Printer == null)
+                .ToLookup(s => s.File, StringComparer.OrdinalIgnoreCase);
+            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadPublishStep step in steps.Where(s => s.Skipped == null))
+            {
+                if (step.Printer != null)
+                {
+                    yield return step.Sheet;
+                }
+                else if (written.Add(step.File))
+                {
+                    foreach (CadPublishStep page in files[step.File])
+                    {
+                        yield return page.Sheet;
+                    }
+                }
+            }
         }
 
         /// <summary>
