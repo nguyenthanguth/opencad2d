@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    Tests of BoltRows that run its command in a drawing with no window: dotnet test. They need OpenCAD2D installed, or
+    OpenCAD2DDir naming a folder that holds OpenCAD2D.Mgd.dll.
+  -->
+    <PropertyGroup>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <UseWPF>true</UseWPF>
+        <IsPackable>false</IsPackable>
+        <OpenCAD2DDir Condition="'$(OpenCAD2DDir)' == ''">$(LOCALAPPDATA)\Programs\OpenCAD2D</OpenCAD2DDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+        <PackageReference Include="xunit" Version="2.9.2" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\BoltRows\BoltRows.csproj" />
+        <Reference Include="OpenCAD2D.Mgd">
+            <HintPath>$(OpenCAD2DDir)\OpenCAD2D.Mgd.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+</Project>

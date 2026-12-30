@@ -1,0 +1,9 @@
+public sealed class OpenCAD2D.Hosting.HeadlessDrawing : System.IDisposable
+    public OpenCAD2D.DatabaseServices.Database Database { get; }
+    public void Dispose()
+    public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public HeadlessDrawing()
+    public HeadlessDrawing(string file)
+    public bool IsRunning { get; }
+    public string Load(System.Reflection.Assembly tool)
+    public string Run(params string[] lines)

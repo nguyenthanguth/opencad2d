@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A guide for programmers who come from AutoCAD (docs/presenter/from-autocad.md), and three sample tools of
+OpenCAD2D.Mgd in `Samples` beside the app, one source each for both programs: `BOLTROWS` (rows of bolts, with tests),
+`PLATE` and `PLATEPALETTE` (a jig, a ribbon tab, a palette, settings) and `DRAWINGSCHEDULE` (the blocks of a folder of
+drawings in a table).
+
+**NEW.** `OpenCAD2D.exe --plugin Tool.dll plan.dwg` starts the app with a tool loaded, in a window of its own, as a
+debugger needs; the samples' `launchSettings.json` use it for F5 in Visual Studio.
+
+**NEW.** `OpenCAD2D.Hosting.HeadlessDrawing` runs a tool's commands with no window, for the tool's own tests.
+
+**NEW.** The setup installs the converter, `OpenCAD2D.Converter.exe`, beside the app.
+
 **NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
 Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
 panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a

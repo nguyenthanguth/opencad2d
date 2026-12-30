@@ -6,6 +6,8 @@ name: Publish NuGet
 # so the wheel and the packages of a version go out together, and attaches the packages to that release. Run by hand, it
 # publishes the version of Directory.Build.props and attaches the packages to the release named in `tag`, if any. The
 # model is GeometryHelper's release.yml.
+# OpenCAD2D.Mgd, which runs tools written for AutoCAD, is left out until the maintainer sets the repository variable
+# PUBLISH_MGD to true, after letting this workflow publish a new package of that name on nuget.org.
 # The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
 # branch other than main (unless allow_branch is set).
 #
@@ -51,7 +53,8 @@ jobs:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
           REF: ${{ github.ref }}
           ALLOW_BRANCH: ${{ inputs.allow_branch }}
-        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH
+          PUBLISH_MGD: ${{ vars.PUBLISH_MGD }}
+        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH -PublishMgd $env:PUBLISH_MGD
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -71,12 +74,20 @@ jobs:
           dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Viewer.UnitTest/OpenCAD2D.Viewer.UnitTest.csproj -c Release --no-build --filter $filter
 
+      - name: Test OpenCAD2D.Mgd
+        if: vars.PUBLISH_MGD == 'true'
+        run: dotnet test tests/OpenCAD2D.Mgd.UnitTest/OpenCAD2D.Mgd.UnitTest.csproj -c Release --no-build --filter 'Category!=Timing'
+
       - name: Pack against the GeometryHelper package
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet pack src/OpenCAD2D.Remote/OpenCAD2D.Remote.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
           dotnet pack src/OpenCAD2D.Core/OpenCAD2D.Core.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
           dotnet pack src/OpenCAD2D.Viewer/OpenCAD2D.Viewer.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
+
+      - name: Pack OpenCAD2D.Mgd
+        if: vars.PUBLISH_MGD == 'true'
+        run: dotnet pack src/OpenCAD2D.Mgd/OpenCAD2D.Mgd.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
 
       - uses: actions/upload-artifact@v7
         with:

@@ -16,6 +16,14 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     </PropertyGroup>
 
+    <!--
+    The version the app's folder holds (OpenCAD2D.App.csproj): published beside the app, the converter runs on that file,
+    and its deps.json must list what that version needs.
+  -->
+    <ItemGroup>
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    </ItemGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="OpenCAD2D.Converter.UnitTest" />
     </ItemGroup>

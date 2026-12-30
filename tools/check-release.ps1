@@ -23,6 +23,10 @@ github.ref, as refs/heads/main.
 .PARAMETER AllowBranch
 'true' to allow a run by hand from a branch other than main.
 
+.PARAMETER PublishMgd
+The repository variable PUBLISH_MGD. Only at 'true' is the package OpenCAD2D.Mgd published, and then its readme must name
+the version released; else it is left out.
+
 .EXAMPLE
 pwsh tools/check-release.ps1 -EventName release -Tag v2.1.1 -Ref refs/heads/main
 #>
@@ -30,7 +34,8 @@ param(
     [string]$EventName,
     [string]$Tag,
     [string]$Ref,
-    [string]$AllowBranch
+    [string]$AllowBranch,
+    [string]$PublishMgd
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +55,16 @@ if ($EventName -eq 'release' -and -not $Tag) {
 }
 if ($EventName -eq 'workflow_dispatch' -and $Ref -ne 'refs/heads/main' -and $AllowBranch -ne 'true') {
     throw "A run by hand from $Ref is refused: only main publishes. Pick main, or set allow_branch."
+}
+if ($PublishMgd -eq 'true') {
+    $readme = Get-Content (Join-Path $root 'src/OpenCAD2D.Mgd/PACKAGE.md') -Raw
+    if (-not $readme.Contains("Include=`"OpenCAD2D.Mgd`" Version=`"$version`"")) {
+        throw "src/OpenCAD2D.Mgd/PACKAGE.md does not name version $version of OpenCAD2D.Mgd. Set it there, merge it, and publish again."
+    }
+    Write-Host 'OpenCAD2D.Mgd is published with this release.'
+}
+else {
+    Write-Host 'OpenCAD2D.Mgd is left out: set the repository variable PUBLISH_MGD to true to publish it.'
 }
 
 Write-Host "Release check passed: version $version, event $EventName, tag '$Tag', ref $Ref."
