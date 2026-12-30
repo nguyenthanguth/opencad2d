@@ -22,6 +22,15 @@ namespace OpenCAD2D.Runtime
                 typeof(RXObject)
             );
             Add(
+                "AcDbMultiModesGripPE",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxObject",
+                null
+            );
+            Add(
                 "AcDbTransactionManager",
                 "",
                 "",
@@ -163,7 +172,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DatabaseServices.Filters.Filter)
             );
             Add(
                 "AcDbGeoData",
@@ -175,6 +184,24 @@ namespace OpenCAD2D.Runtime
                 null
             );
             Add(
+                "AcDbGeometryOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
+                "AcDbGripOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
                 "AcDbGroup",
                 "GROUP",
                 "ObjectDBX Classes",
@@ -182,6 +209,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbObject",
                 typeof(Group)
+            );
+            Add(
+                "AcDbHighlightOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
             );
             Add(
                 "AcDbMLeaderStyle",
@@ -202,6 +238,24 @@ namespace OpenCAD2D.Runtime
                 typeof(MlineStyle)
             );
             Add(
+                "AcDbObjectOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
+                "AcDbOsnapOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
                 "AcDbPlotSettings",
                 "PLOTSETTINGS",
                 "ObjectDBX Classes",
@@ -209,6 +263,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbObject",
                 typeof(PlotSettings)
+            );
+            Add(
+                "AcDbPropertiesOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
             );
             Add(
                 "AcDbRasterImageDef",
@@ -283,6 +346,15 @@ namespace OpenCAD2D.Runtime
                 typeof(TableStyle)
             );
             Add(
+                "AcDbTransformOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
                 "AcDbUnderlayDefinition",
                 "",
                 "",
@@ -290,6 +362,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbObject",
                 typeof(UnderlayDefinition)
+            );
+            Add(
+                "AcDbVisibilityOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
             );
             Add(
                 "AcDbWipeoutVariables",
@@ -676,7 +757,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbFilter",
-                null
+                typeof(DatabaseServices.Filters.SpatialFilter)
             );
             Add(
                 "AcDbSubDMesh",

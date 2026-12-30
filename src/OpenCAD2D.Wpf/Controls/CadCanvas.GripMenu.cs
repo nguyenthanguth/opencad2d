@@ -289,13 +289,13 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadGripAction action = _menu[row].Action;
+            CadGripMenuItem chosen = _menu[row];
             GripAt grip = _grips[_menuGrip];
             CloseGripMenu();
             var hot = new KeyValuePair<string, int>(grip.Handle, grip.Grip.Index);
             _hot.Clear();
             _hot.Add(hot);
-            _gripEditing = Session != null && Session.StartGripAction(hot.Key, hot.Value, action);
+            _gripEditing = Session != null && Session.ChooseGripItem(hot.Key, hot.Value, chosen);
 
             if (!_gripEditing)
             {

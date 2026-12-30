@@ -178,6 +178,9 @@ namespace OpenCAD2D
             SubIndex = subIndex;
         }
 
+        // What a tool's GripOverrule keeps of a grip it gave; null for the app's own.
+        internal CadToolGrip Tool { get; set; }
+
         /// <summary>Internal target role for block sub-grips, array grips and secondary text grips.</summary>
         internal CadGripRole Role { get; }
 
@@ -758,6 +761,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + gripIndex + ".");
             }
 
+            if (grip.Tool != null)
+            {
+                return DragTool(document, handle, new[] { grip }, to - grip.Point);
+            }
+
             if (CadMlineEdit.IsMline(entity))
             {
                 return DragMline(document, (DxfUnknownEntity)entity, handle, gripIndex, grip.Point, to);
@@ -1184,6 +1192,28 @@ namespace OpenCAD2D
                 );
                 return true;
             });
+        }
+
+        // Grips of a tool's GripOverrule, moved by the overrule.
+        private static CadEditResult DragTool(
+            CadDocument document,
+            string handle,
+            IReadOnlyList<CadGrip> hot,
+            GeoVector2 offset
+        )
+        {
+            GeoPoint2 from = hot[0].Point;
+            var record = new CadEditRecord(
+                CadEditRecordKind.Reshaped,
+                handle,
+                "Grip " + hot[0].Index,
+                CadCommands.Values(from.X, from.Y),
+                CadCommands.Values(from.X + offset.X, from.Y + offset.Y)
+            );
+            var by = new GeoVector3(offset.X, offset.Y, 0.0);
+            return document.ApplyEdit("GRIP", new[] { record }, s =>
+                CadObjectOverrules.Current?.MoveGrips(s, document.FindEntity(handle), hot, by)
+            );
         }
 
         private static CadEditResult Move(

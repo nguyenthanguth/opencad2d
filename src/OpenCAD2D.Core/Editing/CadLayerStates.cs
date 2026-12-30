@@ -284,7 +284,9 @@ namespace OpenCAD2D
                 states = Dictionary(database);
             }
 
-            states.SetAt(name, new DxfXrecord { Data = data });
+            var made = new DxfXrecord { Data = data };
+            states.SetAt(name, made);
+            CadNotices.Tell(CadNotice.StateCreated, database, made.Handle, name);
         }
 
         /// <summary>
@@ -556,11 +558,32 @@ namespace OpenCAD2D
         /// <paramref name="turnOffMissing"/> says so, and the state marked as the one restored last.
         /// </summary>
         /// <remarks>
-        /// A named view's snapshot, a hidden state AutoCAD 2021 saves with the mask 0x8200, is restored in every property, as
-        /// AutoCAD restores a view's layers, and marked as AutoCAD 2021 marked it, 98816 (0x18200).
+        /// A named view's snapshot, a hidden state AutoCAD 2021 saves with the mask 0x8200, is restored in every property here;
+        /// restoring the view itself restores on and frozen alone (<see cref="RestoreViewSnapshot"/>).
         /// </remarks>
         /// <returns>The names of the layers changed, in ordinal order.</returns>
-        internal static List<string> Restore(DxfDatabase database, string name, bool turnOffMissing)
+        internal static List<string> Restore(DxfDatabase database, string name, bool turnOffMissing) =>
+            Restoring(database, name, () => RestoreNow(database, name, turnOffMissing));
+
+        // Tells of the restore of a state that is there, around it.
+        private static List<string> Restoring(DxfDatabase database, string name, Func<List<string>> restore)
+        {
+            DxfXrecord record = Find(database, name);
+
+            if (record == null)
+            {
+                return restore();
+            }
+
+            string handle = record.Handle;
+            string key = NameOf(database, name);
+            CadNotices.Tell(CadNotice.StateToBeRestored, database, handle, key);
+            List<string> changed = restore();
+            CadNotices.Tell(CadNotice.StateRestored, database, handle, key);
+            return changed;
+        }
+
+        private static List<string> RestoreNow(DxfDatabase database, string name, bool turnOffMissing)
         {
             DxfXrecord record = Find(database, name);
             var changed = new SortedSet<string>(StringComparer.Ordinal);
@@ -659,6 +682,13 @@ namespace OpenCAD2D
         /// </summary>
         /// <returns>The names of the layers changed in the viewport, in ordinal order.</returns>
         internal static List<string> RestoreAsOverrides(
+            DxfDatabase database,
+            string name,
+            DxfViewport viewport,
+            bool turnOffMissing
+        ) => Restoring(database, name, () => OverrideNow(database, name, viewport, turnOffMissing));
+
+        private static List<string> OverrideNow(
             DxfDatabase database,
             string name,
             DxfViewport viewport,
@@ -849,6 +879,106 @@ namespace OpenCAD2D
             return changed.ToList();
         }
 
+        /// <summary>
+        /// Restores a named view's layer snapshot, in model space or into a viewport, as AutoCAD 2021 does: on, frozen and the
+        /// current layer only, never a colour, linetype, lineweight, lock or plot setting. A layer the snapshot does not name,
+        /// or names with no flags, is frozen. In model space the layers take the snapshot's on and frozen. Through a viewport
+        /// the layers it has off or frozen are frozen in the viewport and their own state is left as it is, and the layers it
+        /// has shown are thawed in the viewport and thawed and switched on in the drawing. A snapshot of L1 frozen, with N1
+        /// added since, leaves L1 and N1 frozen.
+        /// </summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="name">The name of the state, as <c>ACAD_VIEWS_V</c>.</param>
+        /// <param name="viewport">The viewport; null for model space.</param>
+        /// <param name="current">Whether the snapshot's current layer is made current, which MVIEW NAmed does not.</param>
+        internal static void RestoreViewSnapshot(DxfDatabase database, string name, DxfViewport viewport, bool current)
+        {
+            DxfXrecord record = Find(database, name);
+
+            if (record == null)
+            {
+                return;
+            }
+
+            var saved = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, List<DxfTypedValue>> pair in Layers(database, record.Data))
+            {
+                int flags = Whole(pair.Value, 90);
+
+                if (pair.Key != null && flags != int.MinValue)
+                {
+                    saved[pair.Key] = flags;
+                }
+            }
+
+            // The current layer first, so that one the snapshot shows is not the layer a freeze passes over.
+            string wanted = Text(record.Data, 302);
+
+            if (
+                current
+                && !string.IsNullOrEmpty(wanted)
+                && database.LayerTable.Has(wanted)
+                && saved.TryGetValue(wanted, out int its)
+                && (its & FrozenFlags) == 0
+                && !database.LayerTable[wanted].IsDependent
+                && !string.Equals(database.Clayer, database.LayerTable[wanted].Name, StringComparison.Ordinal)
+            )
+            {
+                database.Clayer = database.LayerTable[wanted].Name;
+            }
+
+            var freeze = new List<DxfLayerTableRecord>();
+            var thaw = new List<DxfLayerTableRecord>();
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                bool named = saved.TryGetValue(layer.Name, out int flags);
+                bool frozen = !named || (flags & FrozenFlags) != 0;
+                bool off = named && (flags & 1) != 0;
+
+                if (viewport != null)
+                {
+                    bool hidden = frozen || off;
+
+                    if (hidden != viewport.IsLayerFrozenInViewport(layer))
+                    {
+                        (hidden ? freeze : thaw).Add(layer);
+                    }
+
+                    if (hidden)
+                    {
+                        continue;
+                    }
+                }
+
+                if (
+                    layer.IsFrozen != frozen
+                    && !(frozen && string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase))
+                )
+                {
+                    layer.IsFrozen = frozen;
+                }
+
+                if (named && layer.IsOff != off)
+                {
+                    layer.IsOff = off;
+                }
+            }
+
+            if (freeze.Count > 0)
+            {
+                viewport.FreezeLayersInViewport(freeze);
+            }
+
+            if (thaw.Count > 0)
+            {
+                viewport.ThawLayersInViewport(thaw);
+            }
+
+            MarkRestored(database, record);
+        }
+
         private static string PlotStyleOf(DxfDatabase database, List<DxfTypedValue> groups)
         {
             if (database.PlotStyleMode || database.PlotStyleNameDictionary == null)
@@ -1029,7 +1159,10 @@ namespace OpenCAD2D
                 return false;
             }
 
+            string handle = Find(database, key)?.Handle;
+            CadNotices.Tell(CadNotice.StateToBeDeleted, database, handle, key);
             Dictionary(database).Remove(key);
+            CadNotices.Tell(CadNotice.StateDeleted, database, handle, key);
             return true;
         }
 
@@ -1043,7 +1176,10 @@ namespace OpenCAD2D
                 return false;
             }
 
+            string handle = Find(database, key)?.Handle;
+            CadNotices.Tell(CadNotice.StateToBeRenamed, database, handle, key, newName: newName);
             Dictionary(database).SetName(key, newName);
+            CadNotices.Tell(CadNotice.StateRenamed, database, handle, key, newName: newName);
             return true;
         }
 

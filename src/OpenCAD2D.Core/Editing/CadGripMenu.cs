@@ -90,6 +90,9 @@ namespace OpenCAD2D
 
         /// <summary>A user-defined hatch's grip: asks for the spacing between its lines.</summary>
         HatchSpacing,
+
+        /// <summary>An item a tool gave its own grip: a mode of the grip, or a choice of the tool's menu.</summary>
+        Tool,
     }
 
     /// <summary>One item of a multi-functional grip's hover menu.</summary>
@@ -101,6 +104,11 @@ namespace OpenCAD2D
             Text = text;
             Enabled = enabled;
         }
+
+        // A tool's item and its place in the menu, which names it among the others of Tool.
+        internal CadToolGripItem Item { get; set; }
+
+        internal int Place { get; set; } = -1;
 
         /// <summary>Gets what choosing the item does.</summary>
         public CadGripAction Action { get; }
@@ -146,6 +154,28 @@ namespace OpenCAD2D
             if (entity != null && CadGrips.ShowsNoGrips(document, entity))
             {
                 return items;
+            }
+
+            // The grips of a tool's GripOverrule have the menu the tool gives them and no other.
+            if (entity != null && CadObjectOverrules.Current != null)
+            {
+                CadGrip grip = CadGrips.FindByIndex(CadGrips.ShownAt(document, entity, 0.0), gripIndex);
+
+                if (grip?.Tool != null)
+                {
+                    foreach (CadToolGripItem item in grip.Tool.Menu(document))
+                    {
+                        items.Add(
+                            new CadGripMenuItem(CadGripAction.Tool, item.Text, true)
+                            {
+                                Place = items.Count,
+                                Item = item,
+                            }
+                        );
+                    }
+
+                    return items;
+                }
             }
 
             if (entity is DxfLine || entity is DxfArc)

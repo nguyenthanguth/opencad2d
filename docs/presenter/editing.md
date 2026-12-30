@@ -1722,7 +1722,8 @@ are made there, one undo step, a named view chosen for a tile shown whole in its
 extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
 area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
 viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW. MVIEW NAmed gives its
-viewport the view's target and twist too. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
+viewport the view's target and twist too. Both give it the view's UCS, clipping and layer snapshot as -VIEW Restore into a
+viewport does. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
 
 A dialog is shown to the user at the screen alone. Run by AutoLISP's `command`, a script, a program (Remote, a Python tool,
 MCP, a file dropped) or a tool's `Editor.Command`, a command that has a way on the command line asks there, as PURGE asks
@@ -4911,7 +4912,21 @@ object, the second picked, or the first where the second is fixed: beside a circ
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
 its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
 fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
-console, and the files written here were loaded into it.
+console, and the files written here were loaded into it. What a solve corrects is written however small the correction is
+beside the coordinates: AutoCAD drops a constraint of a DXF that is off by 3E-10 mm or more.
+
+**What follows an edit.** A MOVE, STRETCH or ROTATE keeps what was edited where it was put and moves what is tied to it: an
+arc tangent to a line moved away goes whole after it, its angles kept, and of a symmetry the first object and the axis stay
+where the edit can be met so (of two circles the axis). After a STRETCH of a line a second line with one end joined to it,
+put on it, or level or upright with it keeps its other end and its length where it can: stretch the end (100, 20) of a line
+from (0, 0) by (15, 35), and a line from (150, 20) to (230, 80) whose start is level with that end turns about (230, 80),
+its start going to (133.18, 55). What is not tied to anything edited does not move at all.
+
+Where AutoCAD 2021 is not matched: of two parallel or perpendicular lines it turns the other one about one of its ends after
+a STRETCH, not always the start as OpenCAD2D does; a circle stretched by its whole takes a tangent line with it here, where
+AutoCAD turns the line about its far end; and it may turn or slide another object of a symmetry, of a collinearity or of a
+point on a curve than OpenCAD2D does. Of 200 random drawings 74 differ somewhere after a MOVE of one object; the constraints
+hold in both.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
@@ -5533,8 +5548,9 @@ line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25), the words of the 
 the second, as two tolerances one over the other do; Symbols and arrows a linear 32, a circle of 10 with its radius and
 centre mark, an arc of 90 degrees with its arc length dimension, a jogged radius and a leader drawn with DIMLDRBLK's arrowhead
 (the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows; its circle, and
-the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words); Text a linear 32 and a
-vertical 20 on the left of the part; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
+the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words, and so the
+jogged radius where the arc length's would); Text a linear 32 and a
+vertical 20 on the left of the part, its line farther out where its words would reach those of the 32; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
 were put by hand to the right of its line; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
 drawn as two parts, the half from the first extension line to the middle and the half from the middle to the second, and a line that
 runs whole across the middle is both. The extension line a style leaves out is not in the sample (it is given by `Measures` as the
@@ -6923,6 +6939,17 @@ step. -VIEW Restore in the same space records a view undo step as ZOOM does (one
 Model tab, as AutoCAD 2021's console does. A view saved in a layout remembers it (the group 330 of its XRECORD
 ADSK_XREC_VTRVIEWINFO, `DxfViewTableRecord.Layout`), and -VIEW Restore shows that layout: a view saved in Sheet 2 and restored from
 the Model tab or from Layout1 shows Sheet 2; a view of a file that names no layout is shown in the layout on screen, else the first.
+A viewport a view of model space is shown in (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) takes, as AutoCAD
+2021's: the view's UCS where the view keeps one and the viewport keeps its own (UCSVP; with UCSVP 0 only the current UCS
+changes), its front and back clip, which a view without them turns off, and its layer snapshot, in one undo step: the layers
+the snapshot has off or frozen, and those made since it was saved, are frozen in that viewport and left as they are in the
+drawing, and the layers it shows are thawed there and thawed and switched on in the drawing. On the Model tab a snapshot
+sets on and frozen, and the layers made since it was saved are frozen. Either way the snapshot's current layer is made
+current (MVIEW NAmed and the Viewports dialog leave it), and colours, linetypes, lineweights, locks and plot settings are
+not restored, as AutoCAD 2021 restores none. Set Current of the View Manager while a viewport is worked through puts the
+view into that viewport. -VIEW Save through a clipped viewport keeps its clipping. The UCS written to a viewport is in the
+file, as AutoCAD reads it; the presenter keeps one UCS for model space, so MSPACE into a viewport that AutoCAD would show in
+its own UCS goes on in the current one (UCS NAmed or UCS OBject turns it by hand).
 A view of model space restored in a layout says `Restoring Model space view.` and asks `Select Viewport for view:` (the sheet's own
 viewport, and a pick that is no viewport, ask again); the viewport shows the whole view, its centre the view's and its height the
 view's or the view's width over the viewport's shape where that is more (a view 600 by 400 into a viewport 200 by 100 is shown 400
@@ -8132,7 +8159,15 @@ New VP Freeze, Description, VP Freeze) and a preview of the layers that pass, ke
 passes a row when it passes every cell of it, and the filter when it passes one row; Add row adds another way to pass. A text
 cell takes AutoCAD's wild cards (`*`, `?`, `[AB]`, a leading `~` for not; a comma is not "or"), letters of either case the
 same: `1_Arch*` in Name, `1*` in Colour (an index, `10,20,30` for a true colour, or a name of Red to White), `50` in
-Transparency. The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
+Transparency. A definition written elsewhere is read as AutoCAD 2021 tests it: `!=` compares the text as it is, with no
+wild cards, so that `NAME!="A*"` passes every layer; `NAME==""` passes none; a text with no `==` or `!=` passes every
+layer; `USED` is a layer drawn on or the current one; `UNRECONCILED` never counts layer 0 or Defpoints. Where AutoCAD 2021
+passes no layer for a definition it shows, the app lists them: a pattern of Description or Plot Style (`steel*` lists the
+layers described "steel beams") and Lineweight `Default`. The dialog writes the plot style as `PLOTSTYLENAME`, AutoCAD's
+name of it. A drawing AutoCAD 2004 saved keeps its filters in `ACAD_LAYERFILTERS`; they are listed with the definitions
+AutoCAD 2021 gives them, and one of the name of a newer filter wins over it. Of two filters of one name beside each other,
+which only a program can write, the tree shows the first, and it shows none without a name; both stay in the drawing.
+The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
 NAME=="*dim"`. A definition the rows cannot show (a property twice in a row, `!=`) is shown as text and edited as text. A group
 filter (New Group Filter, named Group Filter1 or the first free, its name open for a new one) is given layers by dragging
 them from the table onto it, by "Add to Group Filter" of a layer's right-click menu, or by Select Layers, Add or Replace,

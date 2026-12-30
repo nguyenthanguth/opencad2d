@@ -89,10 +89,195 @@ namespace OpenCAD2D.UnitTest
         [InlineData("NAME == \"A*\" and OFF == \"FALSE\"", "A1")]
         [InlineData("( NAME== \"A*\" )", "A1,A2")]
         [InlineData("NAME==\"A*\" AND (COLOR==\"1\" OR COLOR==\"3\")", "A1,A2")]
-        [InlineData("NAME!=\"A*\"", "0,B1,T1,Wall")]
+        // AutoCAD 2021's != compares the text as it is, with no wild cards: NAME!="A*" passed every layer.
+        [InlineData("NAME!=\"A*\"", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("NAME!=\"a1\"", "0,A2,B1,T1,Wall")]
+        [InlineData("FOO!=\"1\"", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("NAME==\"\"", "")]
+        [InlineData("TRANSPARENCY==\"\"", "")]
+        [InlineData("PLOTSTYLENAME==\"Color_1\"", "A1")]
+        [InlineData("UNRECONCILED==\"True\"", "A1,A2,B1,T1,Wall")]
+        [InlineData("USED==\"True\"", "0")]
         public void AnExpression_PassesTheLayersAutoCad2021PassedForIt(string expression, string passes)
         {
             Assert.Equal(passes, Pass(Probe(), expression));
+        }
+
+        // A filter the drawing keeps with this text, as a tool writes one: the layers the Layer manager lists for it.
+        private static string Listed(CadDocument document, string expression)
+        {
+            DxfLayerTable table = document.Database.LayerTable;
+
+            if (table.ExtensionDictionary == null)
+            {
+                table.CreateExtensionDictionary();
+            }
+
+            table.ExtensionDictionary.SetAt("ACLYDICTIONARY", new DxfDBDictionary());
+            var kept = (DxfDBDictionary)table.ExtensionDictionary.GetAt("ACLYDICTIONARY");
+            kept.SetAt(
+                "*A1",
+                new DxfXrecord
+                {
+                    Data = new[]
+                    {
+                        new DxfTypedValue(1, "AcLyLayerFilter"),
+                        new DxfTypedValue(90, "1"),
+                        new DxfTypedValue(300, "T"),
+                        new DxfTypedValue(301, expression),
+                    },
+                }
+            );
+            return string.Join(
+                ",",
+                CadLayerFilters.Visible(document.Database, new[] { "T" }, false, null).OrderBy(n => n)
+            );
+        }
+
+        [Theory]
+        [InlineData("garbage", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("A XOR B", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("NAME OR COLOR", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("AND", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("xx NAME==\"A*\"", "A1,A2")]
+        [InlineData("xx yy (NAME==\"A*\")", "A1,A2")]
+        [InlineData("garbage AND NAME==\"A*\"", "A1,A2")]
+        [InlineData("NAME==\"A*\" AND garbage", "A1,A2")]
+        [InlineData("NAME==\"A*\" OR garbage", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("NAME!=x", "0,A1,A2,B1,T1,Wall")]
+        [InlineData("NAME==x", "")]
+        [InlineData("NAME==\"A*\" AND", "")]
+        [InlineData("NAME==\"A*\" xx", "")]
+        public void ATextAutoCadTookThoughItIsNoExpression_ListsWhatAutoCadLists(string text, string passes)
+        {
+            Assert.Equal(passes, Listed(Probe(), text));
+        }
+
+        [Fact]
+        public void UsedLayers_AreThoseDrawnOnAndTheCurrentOne()
+        {
+            CadDocument document = Probe();
+            document.Database.Clayer = "A2";
+            document.Database.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = "B1" }
+            );
+            Assert.Equal("A2,B1", Pass(document, "USED==\"True\""));
+        }
+
+        [Fact]
+        public void DefpointsAndLayer0_AreNeverUnreconciled()
+        {
+            CadDocument document = Probe();
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "Defpoints" });
+            Assert.Equal("A1,A2,B1,T1,Wall", Pass(document, "UNRECONCILED==\"True\""));
+        }
+
+        // ACAD_LAYERFILTERS as AutoCAD 2004 writes it, no extended data: the expressions AutoCAD 2021 made of the same records.
+        [Theory]
+        [InlineData("*", "*", "*", 0, "*", "*", "NAME==\"*\"")]
+        [InlineData(
+            "A*,S*",
+            "1",
+            "Cont*",
+            0,
+            "0.50 mm",
+            "Normal",
+            "( NAME== \"A*\" or NAME== \"S*\" ) and ( COLOR== \"1\" ) and ( LINETYPE== \"Cont*\" ) and ( LINEWEIGHT== \"0.50\" ) and ( PLOTSTYLENAME== \"Normal\" )"
+        )]
+        [InlineData(
+            "~A*",
+            "red",
+            "*",
+            3,
+            "Default",
+            "*",
+            "( NAME== \"~A*\" ) and ( COLOR== \"1\" ) and OFF == \"TRUE\" and ( LINEWEIGHT== \"Default\" )"
+        )]
+        [InlineData(
+            "",
+            "red,white,10",
+            "",
+            1365,
+            "",
+            "",
+            "( COLOR== \"1\" or COLOR== \"7\" or COLOR== \"10\" ) and OFF == \"FALSE\" and FROZEN == \"TRUE\" and VPFROZEN == \"TRUE\" and NEWVPFROZEN == \"TRUE\" and LOCKED == \"TRUE\" and PLOTTABLE == \"TRUE\""
+        )]
+        [InlineData(
+            "*",
+            "*",
+            "*",
+            4095,
+            "*",
+            "*",
+            "OFF == \"TRUE\" and FROZEN == \"FALSE\" and VPFROZEN == \"FALSE\" and NEWVPFROZEN == \"FALSE\" and LOCKED == \"FALSE\" and PLOTTABLE == \"FALSE\""
+        )]
+        [InlineData("*", "*", "*", 2730, "*", "*", "NAME==\"*\"")]
+        public void ARecordOfAutoCad2004_IsReadAsAutoCad2021ReadsIt(
+            string names,
+            string colors,
+            string linetypes,
+            int flags,
+            string weights,
+            string styles,
+            string expression
+        )
+        {
+            CadDocument document = Probe();
+            Old(document, "Old", names, colors, linetypes, flags, weights, styles);
+            Assert.Equal(expression, CadLayerFilters.Read(document.Database).Single().Expression);
+        }
+
+        [Fact]
+        public void TheRecordOfAutoCad2004_WinsOverAFilterOfItsName_AndARenameKeepsItsDefinition()
+        {
+            CadDocument document = Probe();
+            Assert.True(CadLayerFilters.AddProperty(document, null, "Both", "NAME==\"A*\"").Succeeded);
+            Old(document, "Both", "B*", "*", "*", 0, "*", "*");
+
+            Assert.Equal("( NAME== \"B*\" )", CadLayerFilters.Read(document.Database).Single().Expression);
+            Assert.True(CadLayerFilters.Rename(document, new[] { "Both" }, "Renamed").Succeeded);
+
+            CadLayerFilter renamed = CadLayerFilters.Read(document.Database).Single();
+            Assert.Equal("Renamed", renamed.Name);
+            Assert.Equal("( NAME== \"B*\" )", renamed.Expression);
+        }
+
+        private static void Old(
+            CadDocument document,
+            string name,
+            string names,
+            string colors,
+            string linetypes,
+            int flags,
+            string weights,
+            string styles
+        )
+        {
+            DxfLayerTable table = document.Database.LayerTable;
+
+            if (table.ExtensionDictionary == null)
+            {
+                table.CreateExtensionDictionary();
+            }
+
+            table.ExtensionDictionary.SetAt("ACAD_LAYERFILTERS", new DxfDBDictionary());
+            var old = (DxfDBDictionary)table.ExtensionDictionary.GetAt("ACAD_LAYERFILTERS");
+            old.SetAt(
+                name,
+                new DxfXrecord
+                {
+                    Data = new[]
+                    {
+                        new DxfTypedValue(1, name),
+                        new DxfTypedValue(1, names),
+                        new DxfTypedValue(1, colors),
+                        new DxfTypedValue(1, linetypes),
+                        new DxfTypedValue(70, flags.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        new DxfTypedValue(1, weights),
+                        new DxfTypedValue(1, styles),
+                    },
+                }
+            );
         }
 
         [Theory]
@@ -365,14 +550,14 @@ namespace OpenCAD2D.UnitTest
                 new[] { "0", "A1" },
                 Sorted(CadLayerFilters.Visible(db, new[] { "All Used Layers" }, false, null))
             );
-            // Unreconciled New Layers agrees with -LAYER rEconcile ?: layers without ADSK_XREC_LAYER_RECONCILED pass until reconciled.
+            // Layers without ADSK_XREC_LAYER_RECONCILED pass until reconciled; AutoCAD 2021's filter never passes layer 0.
             Assert.Equal(
-                new[] { "0", "A1", "A2", "B1", "T1", "Wall" },
+                new[] { "A1", "A2", "B1", "T1", "Wall" },
                 Sorted(CadLayerFilters.Visible(db, new[] { "Unreconciled New Layers" }, false, null))
             );
             Assert.True(CadLayerEditor.Reconcile(document, "A1").Succeeded);
             Assert.Equal(
-                new[] { "0", "A2", "B1", "T1", "Wall" },
+                new[] { "A2", "B1", "T1", "Wall" },
                 Sorted(CadLayerFilters.Visible(db, new[] { "Unreconciled New Layers" }, false, null))
             );
             Assert.Empty(CadLayerFilters.Visible(db, new[] { "Viewport Overrides" }, false, null));

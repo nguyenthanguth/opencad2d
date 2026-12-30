@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -51,7 +52,28 @@ namespace OpenCAD2D
             return name.Length == 0 ? "Normal" : name;
         }
 
-        internal bool IsUsed(DxfLayerTableRecord layer) => layer.IsUsed;
+        // As AutoCAD 2021's USED: an object is drawn on the layer, or it is the current one. The library's IsUsed also counts
+        // layer 0 and Defpoints, which are never erased.
+        // Whether an object is on layer 0, by the set of layers drawn on it was asked beside: the library makes that set anew
+        // when the drawing changes.
+        private static readonly ConditionalWeakTable<HashSet<string>, StrongBox<bool>> ZeroDrawnOn =
+            new ConditionalWeakTable<HashSet<string>, StrongBox<bool>>();
+
+        internal bool IsUsed(DxfLayerTableRecord layer) =>
+            layer.Item != null
+            && (
+                string.Equals(layer.Item.File.Database?.Clayer, layer.Name, StringComparison.OrdinalIgnoreCase)
+                // The BLOCK records of the spaces are on layer 0 and are no objects of it.
+                || (
+                    layer.Name == "0"
+                        ? ZeroDrawnOn
+                            .GetValue(layer.Item.File.LayersDrawnOn(), _ => new StrongBox<bool>(
+                                _database.BlockTable.Any(b => b.Any(e => e.Layer == "0"))
+                            ))
+                            .Value
+                        : layer.Item.File.LayersDrawnOn().Contains(layer.Name)
+                )
+            );
     }
 
     /// <summary>
@@ -95,6 +117,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether only ACAD_LAYERFILTERS, the dictionary of AutoCAD 2004 and earlier, keeps it.</summary>
         public bool IsLegacy { get; internal set; }
+
+        // Whether the definition is that of ACAD_LAYERFILTERS and not the one of the filter's own record.
+        internal bool IsOverridden { get; set; }
 
         /// <summary>Gets the names from the top to this filter, as <c>Steel</c>, <c>Beams</c>.</summary>
         public IReadOnlyList<string> Path
@@ -172,15 +197,9 @@ namespace OpenCAD2D
             {
                 foreach (DxfDBDictionaryEntry entry in old)
                 {
-                    if (top.Any(f => Same(f.Name, entry.Key)) || entry.Value == null)
-                    {
-                        continue;
-                    }
+                    string expression = LegacyExpression(entry.Value);
 
-                    IReadOnlyList<DxfTypedValue> data = entry.Value.GetXDataForApplication("ACAD");
-                    string expression = data?.Where(g => g.TypeCode == 1000).Select(g => g.Value).FirstOrDefault();
-
-                    if (expression != null && CadLayerExpression.TryParse(expression, out _))
+                    if (expression != null && !top.Any(f => Same(f.Name, entry.Key)))
                     {
                         top.Add(
                             new CadLayerFilter(entry.Key, CadLayerFilterKind.Property, null)
@@ -191,11 +210,299 @@ namespace OpenCAD2D
                         );
                     }
                 }
+
+                LetLegacyWin(old, top);
             }
 
             Sort(top);
             return top;
         }
+
+        // Where ACAD_LAYERFILTERS keeps a filter of the name of a property filter at the top, AutoCAD 2021 reads that one's
+        // definition: a drawing AutoCAD 2004 changed has the newer one there.
+        private static void LetLegacyWin(DxfDBDictionary old, List<CadLayerFilter> top)
+        {
+            var kept = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDBDictionaryEntry entry in old)
+            {
+                string expression = LegacyExpression(entry.Value);
+
+                if (expression != null)
+                {
+                    kept[entry.Key] = expression;
+                }
+            }
+
+            foreach (CadLayerFilter filter in top)
+            {
+                if (
+                    !filter.IsLegacy
+                    && filter.Kind == CadLayerFilterKind.Property
+                    && kept.TryGetValue(filter.Name, out string expression)
+                    && !string.Equals(filter.Expression, expression, StringComparison.Ordinal)
+                    // What AutoCAD writes beside its own filter says the same in brackets.
+                    && !SameRules(filter.Expression, expression)
+                )
+                {
+                    filter.Expression = expression;
+                    filter.IsOverridden = true;
+                }
+            }
+        }
+
+        private static bool SameRules(string a, string b) =>
+            CadLayerExpression.TryParse(a, out CadLayerExpression first)
+            && CadLayerExpression.TryParse(b, out CadLayerExpression second)
+            && string.Equals(first.ToString(), second.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        // The expression of a record of ACAD_LAYERFILTERS: the one AutoCAD 2005 and later write in its extended data, else
+        // the one AutoCAD 2021 makes of the groups AutoCAD 2004 wrote; null for a record that is no filter.
+        private static string LegacyExpression(DxfDBObject record)
+        {
+            if (record == null)
+            {
+                return null;
+            }
+
+            string written = record
+                .GetXDataForApplication("ACAD")
+                ?.Where(g => g.TypeCode == 1000)
+                .Select(g => g.Value)
+                .FirstOrDefault();
+
+            if (written != null)
+            {
+                return CadLayerExpression.TryParse(written, out _) ? written : null;
+            }
+
+            return record is DxfXrecord groups ? ExpressionOfGroups(groups.Data) : null;
+        }
+
+        // The name, the names, the colours and the linetypes (group 1 each), the bits 70, the lineweights and the plot styles.
+        private static string ExpressionOfGroups(IReadOnlyList<DxfTypedValue> data)
+        {
+            var texts = data.Where(g => g.TypeCode == 1).Select(g => g.Value ?? string.Empty).ToList();
+            string bits = data.Where(g => g.TypeCode == 70).Select(g => g.Value).FirstOrDefault();
+
+            if (
+                texts.Count < 6
+                || !int.TryParse(bits, NumberStyles.Integer, CultureInfo.InvariantCulture, out int flags)
+                || texts.Skip(1).Any(t => t.IndexOf('"') >= 0)
+            )
+            {
+                return null;
+            }
+
+            var clauses = new List<string>();
+            Clause(clauses, "NAME", texts[1], v => v);
+            Clause(clauses, "COLOR", texts[2], ColorIndexOf);
+            Clause(clauses, "LINETYPE", texts[3], v => v);
+
+            // A pair of bits each: whether the property is tested, and which way. On/off says True with the second bit, the
+            // others without it.
+            string[] tested = { "OFF", "FROZEN", "VPFROZEN", "NEWVPFROZEN", "LOCKED", "PLOTTABLE" };
+
+            for (int i = 0; i < tested.Length; i++)
+            {
+                if ((flags & (1 << (2 * i))) != 0)
+                {
+                    bool second = (flags & (2 << (2 * i))) != 0;
+                    clauses.Add(tested[i] + " == \"" + ((i == 0) == second ? "TRUE" : "FALSE") + "\"");
+                }
+            }
+
+            Clause(clauses, "LINEWEIGHT", texts[4], v =>
+                v.EndsWith(" mm", StringComparison.Ordinal) ? v.Substring(0, v.Length - 3) : v
+            );
+            Clause(clauses, "PLOTSTYLENAME", texts[5], v => v);
+            return clauses.Count == 0 ? "NAME==\"*\"" : string.Join(" and ", clauses);
+        }
+
+        // A list of values with commas between them, any of which will do; "*" and nothing ask nothing.
+        private static void Clause(List<string> into, string variable, string list, Func<string, string> value)
+        {
+            if (list.Length > 0 && list != "*")
+            {
+                into.Add(
+                    "( " + string.Join(" or ", list.Split(',').Select(v => variable + "== \"" + value(v) + "\"")) + " )"
+                );
+            }
+        }
+
+        private static string ColorIndexOf(string color)
+        {
+            string[] names = { "red", "yellow", "green", "cyan", "blue", "magenta", "white" };
+            int at = Array.FindIndex(names, n => Same(n, color));
+            return at < 0 ? color : (at + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Reads the filters as the drawing keeps them, for what writes the whole tree back (OpenCAD2D.Mgd): in the order of the
+        /// keys of the dictionary, as AutoCAD lists them (*A1, *A10, *A2), a filter without a name and one of a name a sibling
+        /// has among them, then those only ACAD_LAYERFILTERS keeps.
+        /// </summary>
+        internal static List<CadLayerFilter> ReadKept(DxfDatabase database)
+        {
+            var top = new List<CadLayerFilter>();
+            DxfDBDictionary kept = KeptIn(database.LayerTable, false);
+
+            if (kept != null)
+            {
+                ReadLevel(database, kept, null, top, true);
+            }
+
+            top.AddRange(Read(database).Where(f => f.IsLegacy && !top.Any(t => Same(t.Name, f.Name))));
+            DxfDBDictionary extension = database.LayerTable.ExtensionDictionary;
+
+            if (extension != null && extension.Contains(Legacy) && extension.GetAt(Legacy) is DxfDBDictionary old)
+            {
+                LetLegacyWin(old, top);
+            }
+
+            return top;
+        }
+
+        /// <summary>
+        /// Writes the whole tree in place of what the drawing keeps, as AutoCAD 2021 does when a tool sets
+        /// <c>Database.LayerFilters</c>: the filters of ACLYDICTIONARY anew under *A1, *A2 in the order given, and the records
+        /// ACAD_LAYERFILTERS keeps of the filters the drawing had or takes dropped. Run inside an edit.
+        /// </summary>
+        internal static void WriteKept(DxfDatabase database, IReadOnlyList<CadLayerFilter> filters)
+        {
+            var names = new HashSet<string>(
+                ReadKept(database).Concat(filters).Select(f => f.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+            DxfDBDictionary extension = database.LayerTable.ExtensionDictionary;
+
+            if (extension != null && extension.Contains(Legacy) && extension.GetAt(Legacy) is DxfDBDictionary old)
+            {
+                foreach (string key in old.Select(e => e.Key).Where(names.Contains).ToList())
+                {
+                    old.Remove(key);
+                }
+            }
+
+            var others = new List<KeyValuePair<List<string>, DxfXrecord>>();
+            CollectOthers(database.LayerTable, new List<string>(), others);
+            WriteLevel(database.LayerTable, filters);
+
+            foreach (KeyValuePair<List<string>, DxfXrecord> other in others)
+            {
+                DxfDBObject owner = database.LayerTable;
+
+                foreach (string name in other.Key)
+                {
+                    owner =
+                        owner == null || KeptIn(owner, false) is not DxfDBDictionary level
+                            ? null
+                            : level
+                                .Where(e =>
+                                    IsFilter(e.Value) && Same(NameOf(((DxfXrecord)e.Value).Data) ?? string.Empty, name)
+                                )
+                                .OrderBy(e => e.Key, StringComparer.Ordinal)
+                                .Select(e => e.Value)
+                                .FirstOrDefault();
+                }
+
+                // Its filter is gone, and it with it.
+                if (owner != null)
+                {
+                    DxfDBDictionary into = KeptIn(owner, true);
+                    into.SetAt(FreeKey(into), other.Value);
+                }
+            }
+        }
+
+        // What a filter's own ACLYDICTIONARY keeps that is no filter, as a record of a program that is not here: by the names
+        // of the filters above it, which the tree is written again by.
+        private static void CollectOthers(
+            DxfDBObject owner,
+            List<string> path,
+            List<KeyValuePair<List<string>, DxfXrecord>> into
+        )
+        {
+            DxfDBDictionary level = KeptIn(owner, false);
+
+            if (level == null)
+            {
+                return;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in level.OrderBy(e => e.Key, StringComparer.Ordinal).ToList())
+            {
+                if (IsFilter(entry.Value))
+                {
+                    var below = new List<string>(path) { NameOf(((DxfXrecord)entry.Value).Data) ?? string.Empty };
+                    CollectOthers(entry.Value, below, into);
+                }
+                else if (path.Count > 0 && entry.Value is DxfXrecord record)
+                {
+                    into.Add(new KeyValuePair<List<string>, DxfXrecord>(path, new DxfXrecord { Data = record.Data }));
+                }
+            }
+        }
+
+        private static void WriteLevel(DxfDBObject owner, IReadOnlyList<CadLayerFilter> filters)
+        {
+            DxfDBDictionary level = KeptIn(owner, filters.Count > 0);
+
+            if (level == null)
+            {
+                return;
+            }
+
+            foreach (string key in level.Where(e => IsFilter(e.Value)).Select(e => e.Key).ToList())
+            {
+                level.Remove(key);
+            }
+
+            int number = 1;
+
+            foreach (CadLayerFilter filter in filters)
+            {
+                while (level.Contains("*A" + number.ToString(CultureInfo.InvariantCulture)))
+                {
+                    number++;
+                }
+
+                string key = "*A" + number.ToString(CultureInfo.InvariantCulture);
+                var data = new List<DxfTypedValue>();
+                bool group = filter.Kind == CadLayerFilterKind.Group;
+
+                if (filter.IsCurrent)
+                {
+                    data.Add(new DxfTypedValue(290, "1"));
+                }
+
+                data.Add(new DxfTypedValue(1, group ? GroupMark : PropertyMark));
+                data.Add(new DxfTypedValue(90, "1"));
+
+                // AutoCAD 2021 writes neither an empty name nor an empty definition.
+                if (filter.Name.Length > 0)
+                {
+                    data.Add(new DxfTypedValue(300, filter.Name));
+                }
+
+                if (!group && filter.Expression.Length > 0)
+                {
+                    data.Add(new DxfTypedValue(301, filter.Expression));
+                }
+
+                data.AddRange(filter.Handles.Select(h => new DxfTypedValue(330, h)));
+                level.SetAt(key, new DxfXrecord { Data = data });
+
+                if (filter.Children.Count > 0)
+                {
+                    WriteLevel(level.GetAt(key), filter.Children);
+                }
+            }
+        }
+
+        private static bool IsFilter(DxfDBObject value) =>
+            value is DxfXrecord record
+            && record.Data.Any(g => g.TypeCode == 1 && (g.Value == PropertyMark || g.Value == GroupMark));
 
         /// <summary>Finds a filter by its names from the top, letters of either case the same.</summary>
         /// <param name="filters">The filters under All.</param>
@@ -697,8 +1004,7 @@ namespace OpenCAD2D
                 return layer.Handle != null && filter.Handles.Contains(layer.Handle, StringComparer.OrdinalIgnoreCase);
             }
 
-            return CadLayerExpression.TryParse(filter.Expression, out CadLayerExpression expression)
-                && expression.Matches(layer, context);
+            return CadLayerExpression.Tested(filter.Expression)?.Matches(layer, context) == true;
         }
 
         private static CadEditResult Add(
@@ -836,6 +1142,13 @@ namespace OpenCAD2D
                     DxfDatabase database = s.Database;
                     CadLayerFilter now = Find(Read(database), path);
                     DxfXrecord record = now.IsLegacy ? Promote(database, now) : Record(database, now.Path);
+
+                    // The record of AutoCAD 2004 goes with the change: what it said is kept in the filter's own.
+                    if (now.IsOverridden)
+                    {
+                        record.Data = Replace(record.Data, 301, now.Expression);
+                    }
+
                     change(database, now, record);
                     if (now.Parent == null)
                     {
@@ -1036,10 +1349,15 @@ namespace OpenCAD2D
             DxfDatabase database,
             DxfDBDictionary level,
             CadLayerFilter parent,
-            List<CadLayerFilter> into
+            List<CadLayerFilter> into,
+            bool asKept = false
         )
         {
-            foreach (DxfDBDictionaryEntry entry in level)
+            IEnumerable<DxfDBDictionaryEntry> entries = asKept
+                ? level.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Key, StringComparer.Ordinal)
+                : level;
+
+            foreach (DxfDBDictionaryEntry entry in entries)
             {
                 if (!(entry.Value is DxfXrecord record))
                 {
@@ -1050,13 +1368,13 @@ namespace OpenCAD2D
                 string mark = data.Where(g => g.TypeCode == 1).Select(g => g.Value).FirstOrDefault();
                 string name = NameOf(data);
 
-                if (string.IsNullOrEmpty(name) || (mark != PropertyMark && mark != GroupMark))
+                if ((!asKept && string.IsNullOrEmpty(name)) || (mark != PropertyMark && mark != GroupMark))
                 {
                     continue;
                 }
 
                 var filter = new CadLayerFilter(
-                    name,
+                    name ?? string.Empty,
                     mark == GroupMark ? CadLayerFilterKind.Group : CadLayerFilterKind.Property,
                     parent
                 )
@@ -1079,7 +1397,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (into.Any(f => Same(f.Name, name)))
+                if (!asKept && into.Any(f => Same(f.Name, name)))
                 {
                     continue;
                 }
@@ -1088,8 +1406,12 @@ namespace OpenCAD2D
 
                 if (nested != null)
                 {
-                    ReadLevel(database, nested, filter, filter.ChildrenMutable);
-                    Sort(filter.ChildrenMutable);
+                    ReadLevel(database, nested, filter, filter.ChildrenMutable, asKept);
+
+                    if (!asKept)
+                    {
+                        Sort(filter.ChildrenMutable);
+                    }
                 }
 
                 into.Add(filter);

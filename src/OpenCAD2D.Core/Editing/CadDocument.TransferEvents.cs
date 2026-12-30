@@ -27,6 +27,9 @@ namespace OpenCAD2D
         XrefSubCommandStart,
         XrefSubCommandEnd,
         XrefSubCommandAborted,
+
+        /// <summary>A wblock is about to start: no event of C# here, OpenCAD2D.Mgd's <c>Database.WblockNotice</c>.</summary>
+        WblockNotice,
     }
 
     /// <summary>
@@ -146,11 +149,20 @@ namespace OpenCAD2D
         /// <summary>Raised in place of <see cref="XrefSubCommandEnd"/> where the operation did nothing: the file is not found, the name is refused, the placing was cancelled. As AutoCAD 2021's <c>Database.XrefSubCommandAborted</c>.</summary>
         public event EventHandler<CadXrefSubCommandEventArgs> XrefSubCommandAborted;
 
+        // What OpenCAD2D.Mgd raises a tool's events from: told after the handlers above and outside their guard, as its
+        // handlers may write, as AutoCAD 2021's may.
+        internal event Action<CadTransferEvent, EventArgs> TransferHeard;
+
         /// <summary>Gets whether a handler of C# is added to an event of the transfer family.</summary>
         /// <param name="which">The event.</param>
         /// <returns>True where one is.</returns>
         internal bool Hears(CadTransferEvent which)
         {
+            if (TransferHeard != null)
+            {
+                return true;
+            }
+
             switch (which)
             {
                 case CadTransferEvent.BeginDeepClone:
@@ -193,6 +205,8 @@ namespace OpenCAD2D
                     return XrefSubCommandStart != null;
                 case CadTransferEvent.XrefSubCommandEnd:
                     return XrefSubCommandEnd != null;
+                case CadTransferEvent.WblockNotice:
+                    return false;
                 default:
                     return XrefSubCommandAborted != null;
             }
@@ -206,6 +220,12 @@ namespace OpenCAD2D
         /// <param name="which">The event.</param>
         /// <param name="arguments">The arguments, of the type the event has.</param>
         internal void RaiseTransfer(CadTransferEvent which, EventArgs arguments)
+        {
+            RunOwnHandlers(which, arguments);
+            TransferHeard?.Invoke(which, arguments);
+        }
+
+        private void RunOwnHandlers(CadTransferEvent which, EventArgs arguments)
         {
             switch (which)
             {
@@ -288,6 +308,8 @@ namespace OpenCAD2D
                         nameof(XrefSubCommandEnd),
                         (CadXrefSubCommandEventArgs)arguments
                     );
+                    break;
+                case CadTransferEvent.WblockNotice:
                     break;
                 default:
                     RunTransferHandlers(

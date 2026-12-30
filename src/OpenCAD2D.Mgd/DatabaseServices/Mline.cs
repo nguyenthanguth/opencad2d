@@ -379,29 +379,28 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Gets the box of the multiline's lines; nothing for one of fewer than two vertices.</summary>
-        public override Extents3d GeometricExtents
+        public override Extents3d GeometricExtents => Asked(FilledBox);
+
+        private Extents3d FilledBox()
         {
-            get
+            (IReadOnlyList<DxfEntity> lines, _) = Lines(false);
+
+            if (lines.Count == 0)
             {
-                (IReadOnlyList<DxfEntity> lines, _) = Lines(false);
-
-                if (lines.Count == 0)
-                {
-                    return new Extents3d();
-                }
-
-                var box = new Extents3d();
-
-                // The arcs of the caps have their own boxes.
-                foreach (DxfEntity line in lines)
-                {
-                    GeoAabb3 one = line.GeometricExtents;
-                    box.AddPoint(Wrapping.From(one.Min));
-                    box.AddPoint(Wrapping.From(one.Max));
-                }
-
-                return box;
+                return new Extents3d();
             }
+
+            var box = new Extents3d();
+
+            // The arcs of the caps have their own boxes.
+            foreach (DxfEntity line in lines)
+            {
+                GeoAabb3 one = line.GeometricExtents;
+                box.AddPoint(Wrapping.From(one.Min));
+                box.AddPoint(Wrapping.From(one.Max));
+            }
+
+            return box;
         }
 
         // The vertices as they are, of the draft or of the record.
@@ -537,12 +536,12 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfEntity record = null;
             Refusals.Run(() => record = ((DxfEntity)Dxf).Clone());
-            var copy = (Mline)Copied(Detached(record));
+            var copy = (Mline)AsCopied(Detached(record));
             Turn(copy.Kept, by);
             return copy;
         }
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             Drafts.AddOrUpdate((DxfEntity)copy.Dxf, Kept is { } own ? own.Copy() : Taken());
             return copy;

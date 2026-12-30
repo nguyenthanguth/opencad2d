@@ -1927,7 +1927,7 @@ namespace OpenCAD2D
         public CadInputKind Kind { get; }
 
         /// <summary>Gets the point of a point answer, the point picked for a distance or an angle, and the point one object was picked at on the canvas.</summary>
-        public GeoPoint2 Point { get; }
+        public GeoPoint2 Point { get; internal set; }
 
         /// <summary>Gets the number of a distance, an angle (in radians) or a whole number.</summary>
         public double Number { get; }

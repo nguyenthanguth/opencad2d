@@ -19,6 +19,7 @@ namespace OpenCAD2D.DatabaseServices
             TransactionManager = new ApplicationServices.TransactionManager(this);
             _own = made;
             _read = true;
+            Constructed();
         }
 
         /// <summary>Gets a copy of the whole drawing in the background, its groups left out, as AutoCAD 2021's WBLOCK *.</summary>
@@ -59,6 +60,7 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.NullObjectId);
             }
 
+            TellWblockNotice(this);
             return new Database(made);
         }
 
@@ -156,6 +158,7 @@ namespace OpenCAD2D.DatabaseServices
                     made.Insbase = basePoint;
                 })
             );
+            TellWblockNotice(this);
             return new Database(made);
         }
 
@@ -178,38 +181,39 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             DxfBlockTableRecord made = null;
-            Bulk(() =>
-            {
-                GeoPoint3 insbase = source.Insbase;
-                var move = GeoTransform3.Translation(GeoPoint3.Origin - insbase);
-
-                if (Drawing.BlockTable.Has(blockName))
+            Inserting(dataBase, mapped => Bulk(() =>
                 {
-                    made = Drawing.BlockTable[blockName];
+                    GeoPoint3 insbase = source.Insbase;
+                    var move = GeoTransform3.Translation(GeoPoint3.Origin - insbase);
 
-                    if (made.IsLayout)
+                    if (Drawing.BlockTable.Has(blockName))
                     {
-                        throw new Exception(ErrorStatus.SelfReference);
+                        made = Drawing.BlockTable[blockName];
+
+                        if (made.IsLayout)
+                        {
+                            throw new Exception(ErrorStatus.SelfReference);
+                        }
+
+                        CadCommands.Redefine(made, source, null);
+                    }
+                    else
+                    {
+                        made = Drawing.Insert(blockName, source, true);
                     }
 
-                    CadCommands.Redefine(made, source, null);
-                }
-                else
-                {
-                    made = Drawing.Insert(blockName, source, true);
-                }
-
-                if (insbase.X != 0.0 || insbase.Y != 0.0 || insbase.Z != 0.0)
-                {
-                    foreach (DxfEntity entity in made.ToList())
+                    if (insbase.X != 0.0 || insbase.Y != 0.0 || insbase.Z != 0.0)
                     {
-                        entity.TransformBy(move);
+                        foreach (DxfEntity entity in made.ToList())
+                        {
+                            entity.TransformBy(move);
+                        }
                     }
-                }
 
-                made.Origin = GeoPoint3.Origin;
-                made.Units = DxfUnits.Undefined;
-            });
+                    made.Origin = GeoPoint3.Origin;
+                    made.Units = DxfUnits.Undefined;
+                    mapped();
+                }));
             return IdOf(made);
         }
 
@@ -236,21 +240,23 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfBlockTableRecord from = source.BlockTable[sourceBlockName];
             DxfBlockTableRecord made = null;
-            Bulk(() =>
-            {
-                if (Drawing.BlockTable.Has(destinationBlockName))
+            Inserting(dataBase, mapped => Bulk(() =>
                 {
-                    throw new Exception(ErrorStatus.SelfReference);
-                }
+                    if (Drawing.BlockTable.Has(destinationBlockName))
+                    {
+                        throw new Exception(ErrorStatus.SelfReference);
+                    }
 
-                made = new DxfBlockTableRecord { Name = destinationBlockName };
-                Drawing.BlockTable.Add(made);
+                    made = new DxfBlockTableRecord { Name = destinationBlockName };
+                    Drawing.BlockTable.Add(made);
 
-                if (from.Any())
-                {
-                    source.WblockCloneObjects(from.ToList(), made);
-                }
-            });
+                    if (from.Any())
+                    {
+                        source.WblockCloneObjects(from.ToList(), made);
+                    }
+
+                    mapped();
+                }));
             return IdOf(made);
         }
 
@@ -270,17 +276,19 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfDatabase source = Inserted(dataBase);
             GeoTransform3 move = Wrapping.To(transform);
-            Bulk(() =>
-            {
-                DxfBlockTableRecord space = Drawing.ModelSpace;
-                var before = new HashSet<DxfEntity>(space);
-                Drawing.Insert(move, source, true);
-
-                foreach (DxfEntity entity in space.Where(e => !before.Contains(e)).ToList())
+            Inserting(dataBase, mapped => Bulk(() =>
                 {
-                    Noted(space, entity);
-                }
-            });
+                    DxfBlockTableRecord space = Drawing.ModelSpace;
+                    var before = new HashSet<DxfEntity>(space);
+                    Drawing.Insert(move, source, true);
+
+                    foreach (DxfEntity entity in space.Where(e => !before.Contains(e)).ToList())
+                    {
+                        Noted(space, entity);
+                    }
+
+                    mapped();
+                }));
         }
 
         private DxfDatabase Inserted(Database dataBase)

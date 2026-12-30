@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Colors;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using CoordinateSystem3d = OpenCAD2D.Geometry.CoordinateSystem3d;
 using Exception = OpenCAD2D.Runtime.Exception;
@@ -903,21 +904,52 @@ namespace OpenCAD2D.DatabaseServices
             var copies = new List<DxfEntity>(originals.Count);
             var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            TellDeepCloneBegins(mapping);
             OnOwner(() =>
             {
                 // One step for them all, also where no transaction is open: the copies are then closed, as AutoCAD's are.
                 CadDocument.CadOpenLevel together = _document?.OpenForEdit("Database");
+                bool done = false;
+                _deepCopying = true;
 
                 try
                 {
                     foreach ((ObjectId one, DxfEntity original) in originals)
                     {
                         DxfEntity copy = null;
-                        Refusals.Run(() => copy = original.Clone());
-                        var wrapper = (Entity)DBObject.Detached(copy);
-                        Append(owner, wrapper);
-                        CadEntityCopy.KeepExtension(copy, original);
-                        mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+                        Entity wrapper = null;
+
+                        DBObject Cloned()
+                        {
+                            Refusals.Run(() => copy = original.Clone());
+                            wrapper = (Entity)DBObject.Detached(copy);
+                            Append(owner, wrapper);
+                            CadEntityCopy.KeepExtension(copy, original);
+                            DeepCopied(wrapper.ObjectId.Number);
+                            mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+                            return wrapper;
+                        }
+
+                        var source = (Entity)Wrap(one.Number, original);
+
+                        if (Overruled.First<ObjectOverrule>(source) is { } first)
+                        {
+                            source.IsReadEnabled = true;
+                            var into = Wrap(id.Number, owner);
+                            OwnOf<Func<DBObject>>.With(source, Cloned, () =>
+                                first.DeepClone(source, into, mapping, true)
+                            );
+
+                            // Nothing is copied where the base was not called.
+                            if (copy == null)
+                            {
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            Cloned();
+                        }
 
                         if (original is DxfBlockReference insert && copy is DxfBlockReference made)
                         {
@@ -945,12 +977,21 @@ namespace OpenCAD2D.DatabaseServices
 
                     // As AutoCAD 2021: what a copy names among the objects copied, it names the copy of.
                     Refusals.Run(() => copies.ForEach(copy => PointAtCopies(copy, renamed)));
+                    TellTranslation(mapping);
                     together?.Commit();
                     together = null;
+                    TellDeepCloneEnded();
+                    done = true;
                 }
                 finally
                 {
+                    _deepCopying = false;
                     together?.Abort();
+
+                    if (!done)
+                    {
+                        TellDeepCloneAborted();
+                    }
                 }
             });
         }
@@ -1200,16 +1241,16 @@ namespace OpenCAD2D.DatabaseServices
 
             try
             {
-                OnOwner(() =>
-                {
-                    // The drawing shown keeps its UCS and tiles beside it until it is saved: they are saved with it.
-                    using IDisposable readied = InDocument ? _document.ReadiedForCopy() : null;
-                    CadDrawingFile.WriteAtomically(
-                        fileName,
-                        temporary => Refusals.Run(() => Drawing.Save(temporary, named)),
-                        false
-                    );
-                });
+                Exchanging(true, () => OnOwner(() =>
+                    {
+                        // The drawing shown keeps its UCS and tiles beside it until it is saved: they are saved with it.
+                        using IDisposable readied = InDocument ? _document.ReadiedForCopy() : null;
+                        CadDrawingFile.WriteAtomically(
+                            fileName,
+                            temporary => Refusals.Run(() => Drawing.Save(temporary, named)),
+                            false
+                        );
+                    }));
             }
             catch (System.Exception refused) when (refused is IOException || refused is UnauthorizedAccessException)
             {

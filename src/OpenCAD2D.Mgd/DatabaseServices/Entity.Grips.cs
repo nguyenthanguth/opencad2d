@@ -4,6 +4,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Geometry;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 using Point3d = OpenCAD2D.Geometry.Point3d;
@@ -30,6 +31,17 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(gripPoints);
 
+            if (Overruled.First<GripOverrule>(this) is { } first)
+            {
+                first.GetGripPoints(this, gripPoints, snapModes, geometryIds);
+                return;
+            }
+
+            GripPointsOwn(gripPoints);
+        }
+
+        internal void GripPointsOwn(Point3dCollection gripPoints)
+        {
             foreach (Point3d point in this is Mline mline ? mline.Points() : Grips(Shape))
             {
                 gripPoints.Add(point);
@@ -43,6 +55,17 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(stretchPoints);
 
+            if (OwnOf<Action<Point3dCollection>>.For(this) == null && Overruled.First<GripOverrule>(this) is { } first)
+            {
+                first.GetStretchPoints(this, stretchPoints);
+                return;
+            }
+
+            StretchPointsOwn(stretchPoints);
+        }
+
+        internal void StretchPointsOwn(Point3dCollection stretchPoints)
+        {
             foreach (Point3d point in this is Mline mline ? mline.Points() : Stretches(Shape))
             {
                 stretchPoints.Add(point);
@@ -52,12 +75,76 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Moves grips of the entity by an offset, as dragging them does.</summary>
         /// <param name="indices">Which of <see cref="GetGripPoints(Point3dCollection, IntegerCollection, IntegerCollection)"/>, from 0.</param>
         /// <param name="offset">How far.</param>
-        public void MoveGripPointsAt(IntegerCollection indices, Vector3d offset) => Drag(indices, offset, false);
+        public void MoveGripPointsAt(IntegerCollection indices, Vector3d offset)
+        {
+            if (Overruled.First<GripOverrule>(this) is { } first)
+            {
+                RequireWrite();
+                first.MoveGripPointsAt(this, indices, offset);
+                return;
+            }
+
+            MoveGripsOwn(indices, offset);
+        }
+
+        internal void MoveGripsOwn(IntegerCollection indices, Vector3d offset) => Drag(indices, offset, false);
 
         /// <summary>Moves stretch points of the entity by an offset, as STRETCH does.</summary>
         /// <param name="indices">Which of <see cref="GetStretchPoints"/>, from 0.</param>
         /// <param name="offset">How far.</param>
-        public void MoveStretchPointsAt(IntegerCollection indices, Vector3d offset) => Drag(indices, offset, true);
+        public void MoveStretchPointsAt(IntegerCollection indices, Vector3d offset)
+        {
+            if (
+                OwnOf<Action<IntegerCollection, Vector3d>>.For(this) == null
+                && Overruled.First<GripOverrule>(this) is { } first
+            )
+            {
+                RequireWrite();
+                first.MoveStretchPointsAt(this, indices, offset);
+                return;
+            }
+
+            MoveStretchOwn(indices, offset);
+        }
+
+        internal void MoveStretchOwn(IntegerCollection indices, Vector3d offset) => Drag(indices, offset, true);
+
+        /// <summary>
+        /// Adds to a list the grips a <see cref="GripOverrule"/> gives the entity as <see cref="GripData"/>. The entity has
+        /// none of this kind of its own, as AutoCAD 2021's line has none.
+        /// </summary>
+        /// <param name="grips">Where the grips are added.</param>
+        /// <param name="curViewUnitSize">The drawing units of one pixel.</param>
+        /// <param name="gripSize">GRIPSIZE, in pixels.</param>
+        /// <param name="curViewDir">The way the view looks.</param>
+        /// <param name="bitFlags">Which grips are asked for.</param>
+        /// <returns>True where a grip was added.</returns>
+        public bool GetGripPoints(
+            GripDataCollection grips,
+            double curViewUnitSize,
+            int gripSize,
+            Vector3d curViewDir,
+            GetGripPointsFlags bitFlags
+        )
+        {
+            ArgumentNullException.ThrowIfNull(grips);
+            int before = grips.Count;
+            Overruled
+                .First<GripOverrule>(this)
+                ?.GetGripPoints(this, grips, curViewUnitSize, gripSize, curViewDir, bitFlags);
+            return grips.Count > before;
+        }
+
+        /// <summary>Moves grips a <see cref="GripOverrule"/> gave as <see cref="GripData"/>.</summary>
+        /// <param name="grips">The grips.</param>
+        /// <param name="offset">How far.</param>
+        /// <param name="bitFlags">How the point was found.</param>
+        public void MoveGripPointsAt(GripDataCollection grips, Vector3d offset, MoveGripPointsFlags bitFlags)
+        {
+            ArgumentNullException.ThrowIfNull(grips);
+            RequireWrite();
+            Overruled.First<GripOverrule>(this)?.MoveGripPointsAt(this, grips, offset, bitFlags);
+        }
 
         private void Drag(IntegerCollection indices, Vector3d offset, bool stretch)
         {
