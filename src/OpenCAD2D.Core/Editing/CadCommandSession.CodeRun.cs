@@ -187,6 +187,17 @@ namespace OpenCAD2D
         internal bool IsAnsweredByProgram =>
             _lispFeeding || _script != null || _programFeeding || _typingSent || _moreInput > 0;
 
+        // Whether the line of a sent text being typed is the last of all that was sent.
+        private bool _typingLast;
+
+        /// <summary>
+        /// Gets whether a command that starts now has answers still to come from whoever starts it, so that it cannot wait in
+        /// the window's loop: as <see cref="IsAnsweredByProgram"/>, but not the last line of a sent text. A ribbon button's
+        /// <c>SendStringToExecute("PLATE ")</c> has nothing after it, and its command runs on the window's thread as a typed one.
+        /// </summary>
+        internal bool HasMoreToFeed =>
+            _lispFeeding || _script != null || _programFeeding || (_typingSent && !_typingLast) || _moreInput > 0;
+
         /// <summary>Says that the caller has more to feed after what it feeds now, until the value returned is disposed of.</summary>
         /// <returns>What ends it.</returns>
         internal IDisposable FeedingMore()
@@ -208,6 +219,31 @@ namespace OpenCAD2D
             }
 
             WriteLines(text);
+            TellCodeWrote();
+        }
+
+        // Raised on the window's thread once a tool's code has written, so that the window shows it when no prompt follows:
+        // a button of the tool's own window, a timer, a click on its pane.
+        internal event EventHandler CodeWrote;
+
+        private bool _codeWroteTold;
+
+        // Posted, and once for all that is written meanwhile: a loop of 10 000 lines in a command is shown once.
+        private void TellCodeWrote()
+        {
+            ICadCodeLoop loop = CadCodeHost.Loop;
+
+            if (CodeWrote == null || _codeWroteTold || loop == null || !loop.CanRun)
+            {
+                return;
+            }
+
+            _codeWroteTold = true;
+            loop.Post(() =>
+            {
+                _codeWroteTold = false;
+                CodeWrote?.Invoke(this, EventArgs.Empty);
+            });
         }
 
         // What a tool wrote while AutoLISP fed its command, written again where CMDECHO 0 takes the echo back.

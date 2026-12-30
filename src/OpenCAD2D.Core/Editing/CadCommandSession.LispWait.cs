@@ -774,7 +774,20 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    FeedScriptLine(lines[i], false, true, out string remainder);
+                    _typingLast =
+                        p == parts.Length - 1
+                        && i == lines.Length - 1
+                        && _sentCommands.Count + _heldCommands.Count + _afterScript.Count == 0;
+                    string remainder;
+
+                    try
+                    {
+                        FeedScriptLine(lines[i], false, true, out remainder);
+                    }
+                    finally
+                    {
+                        _typingLast = false;
+                    }
 
                     // A SCRIPT started inside a script runs once that one has: the rest of the text is held for after it.
                     if (_scriptNext != null)

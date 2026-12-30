@@ -194,7 +194,9 @@ namespace OpenCAD2D
             bool looping =
                 loop != null
                 && loop.CanRun
-                && !session.IsAnsweredByProgram
+                && !session.HasMoreToFeed
+                // AutoLISP's command goes on once it has started the command, which has to have run by then.
+                && !session.RunsForLisp
                 && (_looping == null || _looping.TrueForAll(other => ReferenceEquals(other, session)));
             return looping ? run.InLoop(loop, code) : run.OnThread(code);
         }

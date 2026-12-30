@@ -525,6 +525,7 @@ namespace OpenCAD2D.Wpf
             }
 
             file.Session.PromptChanged -= OnPromptChanged;
+            file.Session.CodeWrote -= OnCodeWrote;
             file.Session.UiRequested -= OnUiRequested;
             file.Standards?.Dispose();
             file.Standards = null;

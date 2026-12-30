@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Four faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by
+AutoLISP's `command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave
+nil; it has run now when `command` returns, on a thread of its own, as one that asks questions did already. A command sent
+with `SendStringToExecute("PLATE ")`, as a ribbon button of a tool sends it, ran on such a thread too: its dialog belonged to
+no window while the app's window stood still, and it runs on the window's thread now, as a typed one. What
+`Editor.WriteMessage` wrote with no command running, or from a button of a tool's dialog, showed only at the next prompt. And
+the app ended with "Unrecoverable system error" as it closed with a tool's pane on the status bar.
+
 **FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
 drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
 500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
