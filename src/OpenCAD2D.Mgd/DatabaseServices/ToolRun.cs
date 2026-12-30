@@ -46,6 +46,8 @@ namespace OpenCAD2D.DatabaseServices
             var run = new ToolRun { _flags = flags };
             command.Kept = run;
             command.Ended = run.End;
+            CadDocument drawing = command.Session.Document;
+            HostApplicationServices.CommandStarts(drawing);
 
             try
             {
@@ -61,6 +63,10 @@ namespace OpenCAD2D.DatabaseServices
             {
                 run.AbortOpen();
                 throw;
+            }
+            finally
+            {
+                HostApplicationServices.CommandEnds(drawing);
             }
         }
 

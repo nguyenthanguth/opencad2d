@@ -10,10 +10,7 @@
         <RootNamespace>OpenCAD2D</RootNamespace>
         <AssemblyName>OpenCAD2D.Mgd</AssemblyName>
         <Description>Runs C# tools written for AutoCAD in OpenCAD2D. Not affiliated with Autodesk.</Description>
-        <!--
-        Packed to be tried; published only once the maintainer sets the repository variable PUBLISH_MGD
-        (.github/workflows/publish-nuget.yml).
-      -->
+        <!-- On nuget.org from 7.0.0, published while the repository variable PUBLISH_MGD is true (publish-nuget.yml). -->
         <IsPackable>true</IsPackable>
         <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
         <PackageTags>autocad migration cad dwg</PackageTags>

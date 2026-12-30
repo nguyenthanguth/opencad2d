@@ -37,6 +37,20 @@ debugger needs; the samples' `launchSettings.json` use it for F5 in Visual Studi
 
 **NEW.** The setup installs the converter, `OpenCAD2D.Converter.exe`, beside the app.
 
+**NEW.** The NuGet package `OpenCAD2D.Mgd`, from 7.0.0: a tool written for AutoCAD builds against it with no app
+installed (`dotnet add package OpenCAD2D.Mgd`; `ExcludeAssets="runtime;contentFiles"` for a tool the app loads).
+
+**FIXED.** The app of the setup loads a plugin given as C# source (DrawingInfo, DrawRandom and HelloWorld among them):
+the setup of 6.0.0 held version 8.0 of `System.Collections.Immutable.dll` and `System.Reflection.Metadata.dll` where the
+compiler needs 9.0, and each such plugin was refused with "Could not load file or assembly".
+
+**FIXED.** `HostApplicationServices.WorkingDatabase` of OpenCAD2D.Mgd holds what a tool sets only until its command ends
+or another drawing is made current, as in AutoCAD 2021; it kept it for every drawing, so that a command in one drawing
+could work in another.
+
+**FIXED.** A vertical or horizontal cell margin of 1.5 set on a table of OpenCAD2D.Mgd before it is appended is kept;
+the table style's took its place.
+
 **NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
 Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
 panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a

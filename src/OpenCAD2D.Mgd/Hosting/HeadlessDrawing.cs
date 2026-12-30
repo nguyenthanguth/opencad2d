@@ -12,7 +12,11 @@ namespace OpenCAD2D.Hosting
     /// A drawing with its command line and no window, in which a tool's own tests run its commands. AutoCAD has no such
     /// class: it is the one thing of this library that a tool's tests use and the tool itself never does. What a tool
     /// keeps through <c>Application.UserConfigurationManager</c> goes to a folder of the test run under the temporary
-    /// folder, not to the user's settings.
+    /// folder, not to the user's settings. As in AutoCAD a tool is one for the program: two drawings that loaded it share
+    /// its static fields and its handlers, and its <c>Terminate</c> runs once the last of them is let go. The library is
+    /// not safe for two threads at once, so a test project of a tool runs its tests one after another:
+    /// <c>[assembly: CollectionBehavior(DisableTestParallelization = true)]</c> in xUnit. A window the tool shows through
+    /// <c>Application</c> is refused with words; one it shows by itself (<c>MessageBox.Show</c>) is shown.
     /// </summary>
     /// <example>
     /// A test that runs the command LINEIT of a tool and answers its two points:
@@ -26,7 +30,12 @@ namespace OpenCAD2D.Hosting
     public sealed class HeadlessDrawing : IDisposable
     {
         private readonly CadCommandSession _session;
-        private readonly List<CadPlugin> _tools = new List<CadPlugin>();
+        private readonly List<(Assembly Assembly, CadPlugin Plugin)> _tools = new List<(Assembly, CadPlugin)>();
+        private bool _disposed;
+
+        // How many drawings hold each tool, and those of a tool that wait to end with the last of them.
+        private static readonly Dictionary<Assembly, int> Held = new Dictionary<Assembly, int>();
+        private static readonly List<(Assembly Assembly, CadPlugin Plugin)> Waiting = new List<(Assembly, CadPlugin)>();
 
         /// <summary>Makes a new metric drawing, with nothing in model space.</summary>
         public HeadlessDrawing()
@@ -67,8 +76,11 @@ namespace OpenCAD2D.Hosting
         /// <returns>What was written on the command line meanwhile and what was left out, a line each.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the assembly is null.</exception>
         /// <exception cref="InvalidOperationException">Thrown when the assembly has no command and no application.</exception>
+        /// <exception cref="ObjectDisposedException">Thrown when the drawing was let go.</exception>
         public string Load(Assembly tool)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
             if (tool == null)
             {
                 throw new ArgumentNullException(nameof(tool));
@@ -82,7 +94,13 @@ namespace OpenCAD2D.Hosting
             {
                 CadPlugin plugin = CadPlugin.FromAssemblies(tool.GetName().Name, new[] { tool });
                 IReadOnlyList<string> refused = plugin.AddTo(_session.Registry);
-                _tools.Add(plugin);
+                _tools.Add((tool, plugin));
+
+                lock (Held)
+                {
+                    Held[tool] = Held.GetValueOrDefault(tool) + 1;
+                }
+
                 return string.Join("\n", _session.History.Skip(from).Concat(plugin.Problems).Concat(refused));
             }
             catch (CadPluginException exception)
@@ -100,45 +118,87 @@ namespace OpenCAD2D.Hosting
         /// <c>"\u001b"</c> is Esc.
         /// </summary>
         /// <param name="lines">The lines.</param>
-        /// <returns>What the command line wrote from the first line on.</returns>
+        /// <returns>
+        /// What the command line wrote from the first line on, and last, where a command still waits, what it asks.
+        /// </returns>
+        /// <exception cref="ObjectDisposedException">Thrown when the drawing was let go.</exception>
         public string Run(params string[] lines)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             int from = _session.History.Count;
 
-            foreach (string line in lines ?? Array.Empty<string>())
+            // As the app: what a handler of the tool asks for between commands is this drawing, the one shown.
+            Func<CadCommandSession> shown = CadCodeHost.ActiveSession;
+            CadCodeHost.ActiveSession = () => _session;
+
+            try
             {
-                if (line == "\u001b")
+                foreach (string line in lines ?? Array.Empty<string>())
                 {
-                    _session.Escape();
-                }
-                else if (string.IsNullOrEmpty(line))
-                {
-                    _session.Enter();
-                }
-                else
-                {
-                    _session.Feed(line);
+                    if (line == "\u001b")
+                    {
+                        _session.Escape();
+                    }
+                    else if (string.IsNullOrEmpty(line))
+                    {
+                        _session.Enter();
+                    }
+                    else
+                    {
+                        _session.Feed(line);
+                    }
                 }
             }
+            finally
+            {
+                CadCodeHost.ActiveSession = shown;
+            }
 
-            return string.Join("\n", _session.History.Skip(from));
+            IEnumerable<string> said = _session.History.Skip(from);
+
+            if (_session.IsRunning && _session.Prompt?.Text is { Length: > 0 } asked)
+            {
+                said = said.Append(asked);
+            }
+
+            return string.Join("\n", said);
         }
 
         /// <summary>Ends a command that still waits, ends the tools as the app's close does, and lets the drawing go.</summary>
         public void Dispose()
         {
-            if (_session.IsRunning)
+            if (_disposed)
             {
-                _session.Escape();
+                return;
             }
 
-            foreach (CadPlugin tool in _tools)
+            _disposed = true;
+            // As the app's close of a drawing: a command that asks again when told Cancel is ended too.
+            _session.EndCommands(CadEndReason.DrawingClosed);
+            var ended = new List<CadPlugin>();
+
+            lock (Held)
+            {
+                foreach ((Assembly assembly, CadPlugin plugin) in _tools)
+                {
+                    Waiting.Add((assembly, plugin));
+
+                    if (--Held[assembly] == 0)
+                    {
+                        Held.Remove(assembly);
+                        ended.AddRange(Waiting.Where(w => w.Assembly == assembly).Select(w => w.Plugin));
+                        Waiting.RemoveAll(w => w.Assembly == assembly);
+                    }
+                }
+            }
+
+            foreach (CadPlugin tool in ended)
             {
                 tool.Terminate();
             }
 
             _tools.Clear();
-            // A working database a tool set would stay for the drawings of the tests that follow.
+            // What a test set outside its commands would stay for the tests that follow.
             HostApplicationServices.WorkingDatabase = null;
             CadCodeHost.DocumentClosed?.Invoke(_session.Document);
         }

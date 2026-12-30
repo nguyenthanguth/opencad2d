@@ -21,6 +21,7 @@ A free 2D CAD app for Windows that works like AutoCAD 2021.
 ```bash
 pip install opencad2d               # Python: the library, and a client for a running app
 dotnet add package OpenCAD2D.Core   # .NET: the engine with no UI, and OpenCAD2D.Remote
+dotnet add package OpenCAD2D.Mgd    # .NET 8: to build C# tools written for AutoCAD (docs/presenter/from-autocad.md)
 ```
 
 Windows x64 only. The wheel needs CPython 3.11 to 3.15, 64-bit (the range of pythonnet 3.2.1); the setup of the app

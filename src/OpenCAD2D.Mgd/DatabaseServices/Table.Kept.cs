@@ -25,9 +25,9 @@ namespace OpenCAD2D.DatabaseServices
         private readonly List<(int Row, int Column, CellMargins Sides, double Value)> _margins =
             new List<(int, int, CellMargins, double)>();
 
-        // Whether a margin of the table's own was set: until then a table in no drawing reads its style's.
-        private bool _ownHorizontal;
-        private bool _ownVertical;
+        // The margins of the table's own as they were set: until then a table in no drawing reads its style's.
+        private double? _ownHorizontal;
+        private double? _ownVertical;
 
         /// <summary>Gets or sets whether the table has no title row.</summary>
         [Obsolete("Use Rows[row].Style.")]
@@ -51,13 +51,13 @@ namespace OpenCAD2D.DatabaseServices
         public virtual double HorizontalCellMargin
         {
             get =>
-                Home == null && !_ownHorizontal && Style is { } style
+                Home == null && _ownHorizontal == null && Style is { } style
                     ? style.HorizontalCellMargin
                     : Data.HorizontalCellMargin;
             set
             {
                 Edit(t => t.HorizontalCellMargin = value);
-                _ownHorizontal = true;
+                _ownHorizontal = value;
             }
         }
 
@@ -67,13 +67,13 @@ namespace OpenCAD2D.DatabaseServices
         public virtual double VerticalCellMargin
         {
             get =>
-                Home == null && !_ownVertical && Style is { } style
+                Home == null && _ownVertical == null && Style is { } style
                     ? style.VerticalCellMargin
                     : Data.VerticalCellMargin;
             set
             {
                 Edit(t => t.VerticalCellMargin = value);
-                _ownVertical = true;
+                _ownVertical = value;
             }
         }
 

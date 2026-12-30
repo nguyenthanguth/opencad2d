@@ -249,7 +249,16 @@ namespace OpenCAD2D.DatabaseServices
             if (!wanted.IsNull && Home.Find(wanted.Number) is DxfTableStyle style)
             {
                 DxfTable table = Data;
-                Home.OnOwner(() => Refusals.Run(() => table.TableStyle = style));
+                // Margins of the table's own are set again: the style's would take the place of one that was what a table
+                // of no drawing starts with, 1.5.
+                Home.OnOwner(() =>
+                    Refusals.Run(() =>
+                    {
+                        table.TableStyle = style;
+                        table.HorizontalCellMargin = _ownHorizontal ?? table.HorizontalCellMargin;
+                        table.VerticalCellMargin = _ownVertical ?? table.VerticalCellMargin;
+                    })
+                );
                 _style = ObjectId.Null;
             }
 

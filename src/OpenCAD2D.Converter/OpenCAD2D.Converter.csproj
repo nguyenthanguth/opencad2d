@@ -22,6 +22,10 @@
   -->
     <ItemGroup>
         <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <!-- The versions the app's compiler of source plugins needs: the runtime pack's 8.0 files, published into the same
+        folder, took their place and no source plugin of the installed app compiled. -->
+        <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+        <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
     </ItemGroup>
 
     <ItemGroup>

@@ -220,8 +220,9 @@ and `entget.diff` (the drawings as AutoCAD reads them, handles and owners left o
 
 ## The package
 
-- Name of the project, DLL and NuGet package: `OpenCAD2D.Mgd`. It is packed by `dotnet pack` (`PackageTests`), and
-  published by `publish-nuget.yml` only while the repository variable `PUBLISH_MGD` is `true`. Its readme, `PACKAGE.md`,
+- Name of the project, DLL and NuGet package: `OpenCAD2D.Mgd`, on nuget.org from 7.0.0. It is packed by `dotnet pack`
+  (`PackageTests`), and published by `publish-nuget.yml` while the repository variable `PUBLISH_MGD` is `true`. Its
+  readme, `PACKAGE.md`,
   names its version, which `tools/check-release.ps1` holds to the release's.
 - No "Autodesk" or "AutoCAD" in the package's name or namespaces.
 - Description: "Runs C# tools written for AutoCAD in OpenCAD2D. Not affiliated with Autodesk." Tags: `autocad`,

@@ -20,7 +20,8 @@ of which you have only the DLL cannot be moved. OpenCAD2D is not affiliated with
 | COM | nothing | `AcadApplication` and the other automation objects, also late bound; see [In COM, here instead](converter.md#in-com-here-instead) |
 | Civil 3D, Architecture, Map, native ARX | nothing | their classes, `acad.exe` and ARX functions called by P/Invoke |
 
-A member that is not there is not there at all, so the build says so: nothing answers a call and does nothing.
+A member that is not there is not there at all, so the build says so. The few that are there and do nothing, such as
+`FlushGraphics`, whose work is done already, are named in the Differences files.
 
 ## From a tool to its first run
 
@@ -35,7 +36,9 @@ A member that is not there is not there at all, so the build says so: nothing an
 
    It exits with 0 where the copy builds, and writes `conversion-report.md` in the copy.
 
-2. **Build.** `dotnet build` of the copy, or open it in Visual Studio. The tool's DLL is in its `bin` folder.
+2. **Build.** `dotnet build` of the copy, or open it in Visual Studio. The tool's DLL is in its `bin` folder. The copy
+   looks for `OpenCAD2D.Mgd.dll` where the setup puts the app, `%LOCALAPPDATA%\Programs\OpenCAD2D`; installed
+   elsewhere, name the folder: `dotnet build -p:OpenCAD2DDir=D:\Apps\OpenCAD2D`.
 3. **Load.** In OpenCAD2D type `NETLOAD`, choose the DLL, and type the tool's command. A folder outside the trusted
    folders asks first ([SECURELOAD](#trust)).
 4. **Keep it.** A DLL or a folder in `Plugins` beside `OpenCAD2D.exe` loads at every start
@@ -54,6 +57,9 @@ steps. [converter.md](converter.md#what-the-copy-is) lists all of it. By hand:
 | COM (`dynamic acad`, `AcadApplication`) | [the .NET names](converter.md#in-com-here-instead) |
 | Libraries built against AutoCAD | convert their source too, or do without |
 
+A palette of OpenCAD2D is dark: a WPF panel with the black text WPF gives a label needs a background of its own, as the
+palette of the sample `PlateJig` has.
+
 What .NET 8 lacks or does otherwise than .NET Framework 4.8:
 
 - Remoting, application domains (`AppDomain.CreateDomain`), `Thread.Abort`, WebForms and WCF hosting are gone.
@@ -65,6 +71,14 @@ What .NET 8 lacks or does otherwise than .NET Framework 4.8:
   about `WindowsBase` where warnings are errors.
 - Compare geometry with a `Tolerance` as before; numbers are computed by .NET 8, and `ToString` of a `double` writes up
   to 17 digits where .NET Framework wrote 15.
+
+### The package
+
+The library is also the NuGet package `OpenCAD2D.Mgd`, from OpenCAD2D 7.0.0, for a machine that builds a tool without the
+app installed: `dotnet add package OpenCAD2D.Mgd` in place of the reference to the DLL. The app brings its own
+`OpenCAD2D.Mgd.dll`, `OpenCAD2D.Core.dll`, `OpenCAD2D.Remote.dll`, `GeometryHelper.dll`, fonts, hatches and linetypes, so
+a tool the app loads must not copy them beside itself: give the `PackageReference` the attribute
+`ExcludeAssets="runtime;contentFiles"`. A test project of the tool takes the package without it.
 
 ## One source for AutoCAD and OpenCAD2D
 

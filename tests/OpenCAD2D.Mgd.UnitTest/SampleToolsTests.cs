@@ -188,6 +188,10 @@ namespace OpenCAD2D.Mgd.UnitTest
                         var model = Assert.Single(Windows.PaletteSets.Models(), m => m.Name == "Plates");
                         Assert.True(model.Open);
                         Assert.Equal("Plates", Assert.Single(model.Tabs).Name);
+                        // The palette is dark and a label's text black: the panel brings a light background of its own.
+                        var holder = (System.Windows.Controls.Border)Assert.Single(model.Tabs).View();
+                        var panel = (System.Windows.Controls.StackPanel)holder.Child;
+                        Assert.Same(System.Windows.SystemColors.ControlBrush, panel.Background);
                         // Unloading the tool takes its palette away.
                         Assert.True(manager.Unload("PlateJig").Succeeded);
                         Assert.DoesNotContain(Windows.PaletteSets.Models(), m => m.Name == "Plates");
@@ -260,6 +264,14 @@ namespace OpenCAD2D.Mgd.UnitTest
             var space = (BlockTableRecord)
                 transaction.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(drawing.Database), OpenMode.ForRead);
             Assert.False(space.GetEnumerator().MoveNext());
+            var styles = (TextStyleTable)transaction.GetObject(drawing.Database.TextStyleTableId, OpenMode.ForRead);
+
+            // A font that does not come with the app or Windows asks for it at every F5: "Missing SHX files".
+            foreach (ObjectId id in styles)
+            {
+                var style = (TextStyleTableRecord)transaction.GetObject(id, OpenMode.ForRead);
+                Assert.EndsWith(".ttf", style.FileName, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         [Fact]

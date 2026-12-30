@@ -24,7 +24,8 @@ namespace PlateJig
             if (_palettes == null)
             {
                 _palettes = new PaletteSet("Plates", new Guid("6f0f4f57-5d0e-4a53-9b35-3c6b7b0f9a21"));
-                var panel = new StackPanel { Margin = new Thickness(8) };
+                // A background of its own: a palette may be dark, and the text of a label is black.
+                var panel = new StackPanel { Margin = new Thickness(8), Background = SystemColors.ControlBrush };
                 var chamfer = new TextBox { Text = PlateSettings.Chamfer.ToString(CultureInfo.InvariantCulture) };
                 var layer = new TextBox { Text = PlateSettings.Layer };
 
