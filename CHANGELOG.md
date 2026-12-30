@@ -26,6 +26,14 @@ PDF: they run on the window's thread.
 **FIXED.** A sheet list (.dsd) that AutoCAD wrote with names in other languages is read: its `\U+XXXX` letters were taken
 as they stand, and letters of the system's code page as Latin-1.
 
+**CHANGED.** Save List of the Publish dialog writes a .dsd file as AutoCAD 2021 does, so that AutoCAD reads our lists: in
+the system's ANSI code page with `\U+XXXX` for other letters (it was UTF-16), square brackets in a sheet's name as round
+ones, and no password. Lists saved by earlier versions are read as before.
+
+**FIXED.** Two sheets published to a PDF each whose names make one file name (`a:b` and `a_b`) went into one file; each now
+has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
+written.
+
 **NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
 `PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
 app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the

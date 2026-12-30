@@ -32,7 +32,8 @@ namespace OpenCAD2D.Publishing
         // The ids of layouts, kept while their objects live.
         private static readonly ConditionalWeakTable<object, string> Ids = new ConditionalWeakTable<object, string>();
 
-        // The publish under way, one at a time: the window's thread runs it, or waits for the one that does.
+        // The publish under way, run or waited for by the window's thread. A tool is refused a second one; the app's own,
+        // started while a sheet set's waits for a handler, stands over it until it ends.
         private static Job _job;
 
         internal static Publisher Instance { get; } = new Publisher();
@@ -195,9 +196,30 @@ namespace OpenCAD2D.Publishing
             bool handled = false;
             OnWindow(session, () =>
             {
-                CadPublishList list = CadCommands.NewPublishList(session, session.Document);
+                CadDocument document = session.Document;
+                CadPublishList list = CadCommands.NewPublishList(session, document);
                 load(list);
-                handled = session.Request("PUBLISHTOOL", session.Document, new CadToolPublishRequest(list, askName));
+
+                // What a transaction still open has written is not in the lists the writers draw: AutoCAD 2021 plots it. The
+                // lists are made again for the publish, and once more after it, as the plot engine does for a page.
+                bool uncommitted = document.OpenEdit?.WroteWhatDraws == true;
+
+                if (uncommitted)
+                {
+                    document.Regen();
+                }
+
+                try
+                {
+                    handled = session.Request("PUBLISHTOOL", document, new CadToolPublishRequest(list, askName));
+                }
+                finally
+                {
+                    if (uncommitted)
+                    {
+                        document.Regen();
+                    }
+                }
             });
 
             if (!handled)
@@ -208,7 +230,7 @@ namespace OpenCAD2D.Publishing
 
         internal static void Began(CadPublishList list, IReadOnlyList<CadPublishStep> steps)
         {
-            _job = new Job(list);
+            _job = new Job(list, _job);
 
             if (!AboutToBeginHandlers.IsEmpty)
             {
@@ -309,7 +331,7 @@ namespace OpenCAD2D.Publishing
             }
             finally
             {
-                _job = null;
+                _job = job.Outer;
             }
         }
 
@@ -320,9 +342,15 @@ namespace OpenCAD2D.Publishing
 
         private sealed class Job
         {
-            internal Job(CadPublishList list) => List = list;
+            internal Job(CadPublishList list, Job outer)
+            {
+                List = list;
+                Outer = outer;
+            }
 
             internal CadPublishList List { get; }
+
+            internal Job Outer { get; }
 
             internal PublishSheetEventArgs Sheet { get; set; }
         }

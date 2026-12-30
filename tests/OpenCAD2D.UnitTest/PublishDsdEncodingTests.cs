@@ -50,13 +50,58 @@ namespace OpenCAD2D.UnitTest
                 section.Set("Ver", "1");
                 section.Set("Name", "é 図.dwg");
                 list.Sections.Add(section);
-                list.WriteAsAutoCad(path);
+                list.Write(path);
 
                 byte[] written = File.ReadAllBytes(path);
                 Assert.Equal(LispTextEncoding.AnsiWithEscapes().GetBytes(list.ToText()), written);
                 Assert.Contains("\\U+56F3.dwg", Encoding.ASCII.GetString(written));
                 Assert.DoesNotContain((byte)0, written);
                 Assert.Equal("é 図.dwg", CadDsdFile.Read(path).Sections[0].Get("Name"));
+            });
+
+        [Theory]
+        [InlineData("Ø° 1")]
+        [InlineData("Đường Ø12 ± 5 😀 한글 日本")]
+        public void TheNamesOfAListWritten_AreReadBack(string name) => InFile(new byte[0], path =>
+            {
+                var list = new CadDsdFile();
+                var section = new CadDsdSection("DWF6Version");
+                section.Set("Ver", "1");
+                section.Set("Name", name);
+                list.Sections.Add(section);
+                list.Write(path);
+
+                Assert.Equal(name, CadDsdFile.Read(path).Sections[0].Get("Name"));
+            });
+
+        // A list an older version of the app saved, and one an editor marked, are read as before.
+        [Theory]
+        [InlineData("utf-16")]
+        [InlineData("utf-16BE")]
+        [InlineData("utf-8 with a mark")]
+        [InlineData("utf-8")]
+        public void AListOfAnEarlierForm_IsRead(string form)
+        {
+            Encoding encoding =
+                form == "utf-16" ? Encoding.Unicode
+                : form == "utf-16BE" ? Encoding.BigEndianUnicode
+                : new UTF8Encoding(form == "utf-8 with a mark");
+            byte[] bytes = encoding
+                .GetPreamble()
+                .Concat(encoding.GetBytes("[DWF6Version]\r\nVer=1\r\nName=Mặt bằng 図\r\n"))
+                .ToArray();
+            InFile(bytes, path => Assert.Equal("Mặt bằng 図", CadDsdFile.Read(path).Sections[0].Get("Name")));
+        }
+
+        [Fact]
+        public void APasswordAListSaid_IsNotSavedAgain() =>
+            InFile(Encoding.ASCII.GetBytes("[DWF6Version]\r\nVer=1\r\n[Target]\r\nType=6\r\nPWD=secret\r\n"), path =>
+            {
+                var list = new CadPublishList(null);
+                list.Load(path, false);
+                list.Save(path);
+
+                Assert.DoesNotContain("secret", File.ReadAllText(path));
             });
     }
 }

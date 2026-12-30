@@ -18,6 +18,7 @@ namespace OpenCAD2D.Wpf
         private bool _finished;
         private bool _waiting;
         private bool _closed;
+        private int _telling;
 
         /// <summary>Makes the window over its view model.</summary>
         /// <param name="model">The view model.</param>
@@ -83,7 +84,7 @@ namespace OpenCAD2D.Wpf
                 run = Task.Run(() =>
                 {
                     // A tool's handlers hear the sheets on this window's thread, while this one waits for them.
-                    using (CadPlotListening.Posting(window.Dispatcher.Invoke))
+                    using (CadPlotListening.Posting(window.Tell))
                     {
                         return CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays);
                     }
@@ -102,7 +103,8 @@ namespace OpenCAD2D.Wpf
                 host?.TrackPublishJob(
                     () => model.Cancel(),
                     () => window.WaitForPublish(run),
-                    () => run != null && run.IsCompleted
+                    () => run != null && run.IsCompleted,
+                    () => window._telling > 0
                 )
             )
             {
@@ -111,6 +113,22 @@ namespace OpenCAD2D.Wpf
                 return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
             }
         }
+
+        // Runs a telling of the publish on this thread while the worker waits for it.
+        private void Tell(Action telling) =>
+            Dispatcher.Invoke(() =>
+            {
+                _telling++;
+
+                try
+                {
+                    telling();
+                }
+                finally
+                {
+                    _telling--;
+                }
+            });
 
         /// <summary>Marks the publish complete and closes the progress window on the UI thread.</summary>
         internal void FinishPublish()

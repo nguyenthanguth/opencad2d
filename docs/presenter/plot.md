@@ -838,8 +838,10 @@ and `Publish complete: 3 sheets published.` A sheet that cannot be published, or
 
 **Load List…** and **Save List…** read and write a sheet list file, AutoCAD's `.dsd` (Drawing Set Description), which holds the
 sheets and where they go. A list loaded asks whether it replaces the sheets listed or is added after them. The file is
-text of the INI kind, written with CRLF lines (ASCII, or UTF-16 with its byte order mark where a name has other letters) and
-read as UTF-16 or UTF-8 by its byte order mark, else UTF-8, else Latin-1:
+text of the INI kind, written with CRLF lines as AutoCAD 2021 writes it: in the system's ANSI code page, a letter it lacks as
+`\U+XXXX` (`Mặt bằng` is `M\U+1EB7t b\U+1EB1ng` on a Western system), and `[` and `]` in a sheet's name as `(` and `)`,
+because AutoCAD reads a header only to its first bracket. No password is written. A file is read as UTF-16 or UTF-8 by its
+byte order mark (a list an earlier version saved), else as UTF-8 where that is valid, else in the ANSI code page:
 
 ```ini
 [DWF6Version]
@@ -1104,7 +1106,9 @@ PLOT and PUBLISH, a sheet PUBLISH sends to a printer among them.
 such a file in AutoCAD 2021's form. The sheets are published as PUBLISH publishes them: `SheetType.SinglePdf` writes a PDF
 of each sheet, named as its `Title`, into `ProjectPath`; `MultiPdf` one PDF, `DestinationName`, a page each at its own
 sheet size; `OriginalDevice` sends a sheet whose page setup names a printer there. DWF and DWFx are refused. A sheet
-that cannot be plotted is passed over and told on the command line, and the others are published.
+that cannot be plotted is passed over and told on the command line, and the others are published. Sheets whose
+titles make one file name (`a:b` and `a_b`) are a file each, the later one `a_b (2).pdf`. What a transaction still open
+has written is on the pages.
 
 As in AutoCAD, `PromptForDwfName` is true in a new `DsdData`, and the name of a `MultiPdf` is asked for unless a tool
 sets it to false. Three sheets of two drawings (ISO A4, ISO A3, ISO A4 landscape) make a PDF of three pages of those

@@ -130,6 +130,12 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (CadPublishStep step in steps)
                 {
+                    // A sheet of a file already written is done: a cancel that came with its last page is too late for it.
+                    if (step.Skipped == null && step.Printer == null && written.Contains(step.File))
+                    {
+                        continue;
+                    }
+
                     cancel.ThrowIfCancellationRequested();
 
                     if (step.Skipped != null)
@@ -143,8 +149,9 @@ namespace OpenCAD2D.Wpf
                         Print(list, step, known, result);
                         done++;
                     }
-                    else if (written.Add(step.File))
+                    else
                     {
+                        written.Add(step.File);
                         List<CadPublishStep> pages = steps
                             .Where(s => s.File != null && SameFile(s.File, step.File))
                             .ToList();

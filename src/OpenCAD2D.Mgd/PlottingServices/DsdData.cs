@@ -40,8 +40,8 @@ namespace OpenCAD2D.PlottingServices
         }
 
         /// <summary>
-        /// Gets or sets the sheet's name: the file of a sheet published by itself, and its name in the list. An empty one is
-        /// the drawing's name and the layout's, as <c>plan-Layout1</c>.
+        /// Gets or sets the sheet's name: the file of a sheet published by itself, and its name in the list. A sheet with an
+        /// empty one, published by itself, is the file <c>.pdf</c>, as AutoCAD 2021 writes it.
         /// </summary>
         public string Title
         {
@@ -339,7 +339,7 @@ namespace OpenCAD2D.PlottingServices
 
             try
             {
-                ToFile(true).WriteAsAutoCad(fileName);
+                ToFile(true).Write(fileName);
             }
             catch (System.Exception exception) when (IsFileFailure(exception))
             {

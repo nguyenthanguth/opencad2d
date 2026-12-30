@@ -888,6 +888,19 @@ namespace OpenCAD2D
             return Path.Combine(OutputFolder(), name + ".pdf");
         }
 
+        // Sheets a:b and a_b make one file name, and are a file each all the same: the later one is "a_b (2).pdf".
+        private static string Untaken(string file, HashSet<string> taken)
+        {
+            string tried = file;
+
+            for (int n = 2; !taken.Add(tried); n++)
+            {
+                tried = file.Substring(0, file.Length - ".pdf".Length) + " (" + n + ").pdf";
+            }
+
+            return tried;
+        }
+
         /// <summary>Replaces characters invalid in a file name with underscores.</summary>
         internal static string SafeFileName(string name)
         {
@@ -1011,6 +1024,7 @@ namespace OpenCAD2D
             bool toPlotter = _options.PublishTo == CadPublishTo.PlotterNamedInPageSetup;
             string multi = !toPlotter && _options.MultiSheet ? MultiSheetFile() : null;
             var steps = new List<CadPublishStep>();
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadPublishSheet sheet in _sheets)
             {
@@ -1044,7 +1058,7 @@ namespace OpenCAD2D
                 else
                 {
                     settings.UseDevice(CadPlotSettings.PdfDevice);
-                    step.File = multi ?? SheetFile(sheet);
+                    step.File = multi ?? Untaken(SheetFile(sheet), files);
                 }
 
                 DisplayBox display =
@@ -1386,7 +1400,8 @@ namespace OpenCAD2D
                     : folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? folder
                     : folder + Path.DirectorySeparatorChar
             );
-            target.Set("PWD", target.Get("PWD") ?? string.Empty);
+            // A password a list read said is not written again, as AutoCAD 2021 writes none.
+            target.Set("PWD", string.Empty);
             dsd.Sections.Add(target);
 
             if (_kept != null)

@@ -161,7 +161,8 @@ namespace OpenCAD2D
                 _open = true;
             }
 
-            private void End()
+            /// <summary>Tells that the page drawn last is over, before the next one is asked about.</summary>
+            internal void End()
             {
                 if (_open)
                 {

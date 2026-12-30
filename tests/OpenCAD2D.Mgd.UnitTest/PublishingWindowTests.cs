@@ -626,7 +626,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                 BeginSheetEventHandler set = (s, e) => sets.Add(Application.Publisher.CurrentPublishedSheetSetPath);
                 Application.Publisher.BeginSheet += set;
                 using var events = new Events();
-                CadPublishResult result = SheetSetPublishProgressWindow.Run(null, list, null);
+                CadPublishResult result = RunSheetSet(list);
                 Application.Publisher.BeginSheet -= set;
                 Assert.Equal(new[] { app.At("set.dst"), app.At("set.dst") }, sets);
                 Assert.Equal(string.Empty, Application.Publisher.CurrentPublishedSheetSetPath);
