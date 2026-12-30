@@ -43,14 +43,21 @@ Left by the bundles of 6.0.0:
 - [x] G50 and C61: Periodic splines: the save 6 ms for 184, grips, STRETCH and SPLINEDIT as AutoCAD.
 - [x] G53: The library: constrained objects moved with their drawing (one tied object moved alone keeps its tie in a DWG only, as in AutoCAD), words of MTEXT with heights and TrueType fractions, a stop in the last long copies; the slower INSERT did not show again.
 - [x] G54: tables read by the cell after a write, 500 regions united in under a second (30 to 39 before), erased records brought back.
-- [ ] ([x] G55, [x] G56, [x] G57, [x] G59; running: G60, the draw order of what is brought back, last leavings) The library: what tools set and it could not (page setups, views, multileaders, margins of tables); a switch for the app's own solver; heights of rows, erased objects written.
+- [x] (G55, G56, G57, G59 and G60, the draw order of what is brought back, smoothed meshes) The library: what tools set and it could not (page setups, views, multileaders, margins of tables); a switch for the app's own solver; heights of rows, erased objects written.
 - [x] C70: that library in the app: seams of closed splines, TRIM and EXTEND at fitted edges as AutoCAD (124 of 124 cases, 73 before; 112 of 112 more, 80 before), an object moved out of the plane of its constraints loses them.
 - [x] C69: dots of points and of hatches are one pixel on the screen, as AutoCAD's; pasted layers drawn by their look.
 - [x] C71: small things of the window: the magnifier of the style preview, the preview of table styles moved, the red frame of a refused field, the Viewports dialog in a layout.
 - [x] C72: the run without AutoCAD's fonts measures as CI's machine does; length and angle shown at the prompts of tools.
 - [x] C73: a table of 2 000 rows is first drawn in 1.5 s (44 before) and drawn again in 0.9 (1.6); VPORTS and 62 other commands ask prompts of a script or a program; MVIEW's named views keep target and twist.
-- [ ] (in review) C75: named views give a viewport their UCS, clip and layers; 1 000 drawings of a tool on the screen in 2 to 8 ms a frame (14 to 17); words of the dimension sample.
-- [ ] (running) C76: U to the very start with AutoLISP between, XCLIP's Invert on xrefs, variables set by dialogs told to tools.
+- [x] C75: named views give a viewport their UCS, clip and layers as AutoCAD; 1 000 drawings of a tool on the screen in 1 to 6 ms a frame (8 to 10); words of the dimension sample.
+- [x] C76: U to the very start with AutoLISP between, XCLIP's Invert on xrefs, variables set by dialogs told to tools, each once.
+- [x] C77: PUBLISH opens one drawing after another (each of a long list was held to the end, some 100 MB a big drawing).
+- [x] C78: a viewport made by a named view is locked as AutoCAD locks it, the ribbon's view box, the last overlaps of the dimension sample.
+- [ ] Release 7.0.0 with GeometryHelper 15.2.0 and, for the first time, the NuGet package OpenCAD2D.Mgd, on the maintainer's word of 2026-12-30, once all below and above is in; then installed on the maintainer's machine.
+- [x] C79: an inverted clip that AutoCAD sees as one, variables set at a command's prompt told to tools, REDO's order in the header.
+- [x] C80: each tile of the Model tab keeps its own direction, UCS, snap and grid; the other names typed with a space; two running apps keep each other's lists.
+- [x] G61: the library, 15.2.0: annotative hatches in R12, layers of group filters, letters past U+FFFF.
+- [x] M35: tools tried in the app's real window, before OpenCAD2D.Mgd is offered.
 - [x] C74: AutoCAD keeps every constraint of 1 200 files of ours (it dropped some from 14 of 800); an edit no longer moves constrained lines that are tied to nothing edited; 126 of 200 random drawings follow a MOVE as AutoCAD's (112 before).
 - [x] G58: tables copied with their formulas and fields; tables of R2004 copied into newer drawings keep their words.
 - [x] C63: System variables that programs use and were missing: USERS1 to USERS5, PICKBOX, AUTOSNAP; INSBASE keeps no Z.
@@ -93,10 +100,10 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 - [x] Phase 0: [x] M01 calls that wait for the user and NETLOAD; [x] M02 transactions, object ids and drawings open in the background; [x] gate 0: ten tools give AutoCAD 2021's drawing and transcript; [x] the join reviewed, six changes of the ground.
 - [x] Phase 1, the base: [x] M03 every enum (336), the generator, the comparison of names; [x] M05 points, vectors, matrices, planes and lists; [x] M04 Runtime and Colors, joined with the others; [x] M06 the curves of Geometry; [x] M06B what was left of Geometry.
 - [x] Phase 2, the drawing: [x] M07 objects, entities and the drawing, [x] M08 curves, [x] M09 texts, blocks and attributes, [x] M10 layers, layouts and viewports; [x] the speed of all of them (read at twice the library's time, the aim is 1.2); [x] M12 hatches, regions and images; [x] M11 dimensions and leaders, [x] M14 copies between drawings and xrefs; [x] M13 tables; [x] M15 constraints, arrays, multilines.
-- [ ] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); [x] M16 the other questions, UCS, commands run by a tool; [x] M18 documents, dialogs and events; [x] M19 loading, LISP functions, .bundle folders. To be tried in the app's real window: the seven points of dialogs, before Mgd is offered for release.
-- [ ] Phase 4, the conversion of a tool: [x] M20 the converter, its engine and command line (its dialog after a design); M21.
-- [ ] Phase 5, windows and cursor: [x] M22 jigs, [x] M26 ribbon tabs and buttons, also in the app's own tabs; [x] M28 dialogs, right-click menu, status bar; [x] M27 split buttons, combos, contextual tabs; [x] M23 transient graphics and overrules that draw; [x] M25 palettes; (in review) M24 the other overrules, grips of tools, what follows the cursor.
-- [ ] Phase 6, the deeper parts: [x] M30 plotting; [x] M29 events of objects, the drawing and layouts; [x] M31 layer filters and clips, (in review) its publishing; (running) M34 the last names of tables and what stands for COM, with the library of G57 to G59 in the app; (running) M32 the menus and ribbon of a tool's .cuix; M33 left out (no tool looked at uses it).
+- [x] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); [x] M16 the other questions, UCS, commands run by a tool; [x] M18 documents, dialogs and events; [x] M19 loading, LISP functions, .bundle folders. Tried in the app's real window by M35, the seven points of dialogs among it.
+- [x] Phase 4, the conversion of a tool: [x] M20 the converter, its engine and command line (its dialog after a design); [x] M21 the guide from AutoCAD, samples, F5, tests without a window, the package prepared.
+- [x] Phase 5, windows and cursor: [x] M22 jigs, [x] M26 ribbon tabs and buttons, also in the app's own tabs; [x] M28 dialogs, right-click menu, status bar; [x] M27 split buttons, combos, contextual tabs; [x] M23 transient graphics and overrules that draw; [x] M25 palettes; [x] M24 the other overrules, grips of tools, what follows the cursor.
+- [x] Phase 6, the deeper parts: [x] M30 plotting; [x] M29 events of objects, the drawing and layouts; [x] M31 layer filters, clips and publishing; [x] M34 the last names of tables and what stands for COM, with the library of G57 to G59 in the app; [x] M32 the menus and ribbon of a tool's .cuix; M33 left out (no tool looked at uses it).
 
 ## Parked (left out, the maintainer 2026-12-28: not taken up, also when the open list is empty, unless he asks)
 
@@ -115,6 +122,11 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 ## Done
 
+- **int176, version 7.0.0** (2026-12-30): the plan of OpenCAD2D.Mgd is done, M33 and the COM objects left out: M21 the guide, samples, F5 and the package, M24 overrules, M31 publishing, M32 menus of a CUIX, M34 the
+  last names, M35 tools in the app's real window. C75 to C80: named views, U to the very start, PUBLISH within the memory, clips as AutoCAD, each tile's own settings. The library 15.2.0 (G60, G61). The setup of 6.0.0
+  loaded no C# source plugin: cured, and the publish checks the versions its programs share.
+  F3INT176 (030c181da): Unit 35 058 of 35 059 (one skipped; hidden fonts 35 047 of 35 057, none red), timing 348 of 348, Wpf 7 093 of 7 095 (two skipped), Python 1 951 twice, Mcp 1 217, Remote 628,
+  Plugins 193 + 142, Mgd 2 174 (as many with the fonts hidden), Converter 196, PyStubs 77, Viewer 78 twice, csharpier clean.
 - **int173** (2026-12-29): the maintainer's feedback of the day, reviewed: C65 points on Defpoints are dots, C66 press and drag after a hold as measured in AutoCAD and the preview of the styles moved, C67 the Settings
   tab after Options' tabs and the Drawings list closed by default (a drawing in a folder of 2 000 files opens in 0.17 s with the list shown, 3.5 before), C68 annotative objects with no scale hidden as AutoCAD hides them
   (343 of 4 064 in ten real drawings, none hidden that AutoCAD shows). C62 joins, breaks, SPLINEDIT and constrained elliptical arcs, C63 system variables. OpenCAD2D.Mgd: M07 to M12, M14, M16 to M19, the speed of its
