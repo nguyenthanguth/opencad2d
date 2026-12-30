@@ -2957,6 +2957,7 @@ namespace OpenCAD2D.Wpf
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
+            file.Session.CodeWrote += OnCodeWrote;
             file.Session.VariableSetByProgram += (s, e) => KeepAppVariables(file.Session);
             file.Session.ScriptStepped = () => ShownAfterScriptStep(file.Session);
             file.Session.TypedWordTaker = word =>
@@ -3156,6 +3157,15 @@ namespace OpenCAD2D.Wpf
             TrimHistory();
             Raise(nameof(RecentHistory));
             RememberApplications();
+        }
+
+        private void OnCodeWrote(object sender, EventArgs e)
+        {
+            // Lines held back while AutoLISP runs, or another drawing's, are shown where they are now.
+            if (_current != null && sender == _current.Session && _deferHistory == 0 && !_current.Session.IsPumpingLisp)
+            {
+                SyncHistory();
+            }
         }
 
         private void OnPromptChanged(object sender, EventArgs e)

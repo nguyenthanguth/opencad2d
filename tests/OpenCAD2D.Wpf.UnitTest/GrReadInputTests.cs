@@ -183,6 +183,42 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        // As AutoCAD 2021: the corner picked in empty space and its prompt go with one Esc, which the workspace takes first.
+        [Fact]
+        public void OneEscAfterAClickInEmptySpace_EndsTheWindowAndItsBox()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Open();
+                var workspace = new CadWorkspace { DataContext = model };
+                using (HwndSource source = Host(workspace))
+                {
+                    CadCanvas canvas = workspace.DrawingCanvas;
+                    canvas.RenderNow();
+                    Point empty = CanvasMouseTests.At(canvas, 1700, 1700);
+                    canvas.Pointer = _ => empty;
+
+                    foreach (RoutedEvent routed in new[] { Mouse.MouseDownEvent, Mouse.MouseUpEvent })
+                    {
+                        canvas.RaiseEvent(
+                            new MouseButtonEventArgs(Mouse.PrimaryDevice, 1000, MouseButton.Left)
+                            {
+                                RoutedEvent = routed,
+                            }
+                        );
+                    }
+
+                    Assert.True(model.Session.IsWindowOpen);
+
+                    Press(workspace, source, Key.Escape);
+
+                    Assert.False(model.Session.IsWindowOpen);
+                    Assert.False(model.IsCommandRunning);
+                    Assert.Contains("*Cancel*", model.History.Last());
+                }
+            });
+        }
+
         [Fact]
         public void EscAtAGrReadPrompt_CancelsTheRoutine()
         {

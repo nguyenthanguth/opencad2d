@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by AutoLISP's
+`command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave nil;
+`command` waits for it now, and it runs on the window's thread, so that the palettes and modeless windows it shows are the
+app's and stay, from a line typed or a `c:` command. A command sent with `SendStringToExecute("PLATE ")`, as a ribbon
+button of a tool sends it, ran on a thread of its own: its dialog belonged to no window while the app's window stood
+still, and it runs on the window's thread now, as a typed one; one that sends itself is still stopped after 100 texts.
+What `Editor.WriteMessage` wrote with no command running, or from a button of a tool's dialog, showed only at the next
+prompt. A modeless WPF window shown by a command that runs on a thread of its own (a macro with words left, say) took the
+app down now and then, or left it unable to close. And the app ended with "Unrecoverable system error" as it closed with a
+tool's pane on the status bar.
+
+**FIXED.** One Esc at the command line ends the window started by a click in empty space, its box and its "Specify
+opposite corner" prompt together, as AutoCAD 2021; the first Esc dropped the box only.
+
 **FIXED.** Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with
 UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
 viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
