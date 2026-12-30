@@ -77,6 +77,13 @@ namespace OpenCAD2D
                         }
 
                         document.SetCurrentSpace(target, true);
+
+                        // Already shown where the drawing was read back under it (see Rebind): the header follows it here, after
+                        // the paper limits, in the order the switch first wrote them.
+                        if (target != null && ReferenceEquals(document.CurrentSpace, target))
+                        {
+                            document.SyncHeaderWithSpace(target);
+                        }
                     }
                     else
                     {

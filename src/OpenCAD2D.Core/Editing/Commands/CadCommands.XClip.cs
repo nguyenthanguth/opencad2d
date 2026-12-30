@@ -633,6 +633,11 @@ namespace OpenCAD2D
                         worldToClip,
                         s.Document.XrefBaseOf(reference)
                     );
+
+                    if (inverted)
+                    {
+                        CadSpatialClips.MarkInverted(reference.SpatialFilter, boundary);
+                    }
                 }
             });
         }
@@ -646,14 +651,16 @@ namespace OpenCAD2D
         )
         {
             // The block of an external reference holds nothing here: the slit goes round the drawing referenced.
-            if (CadSpatialClips.ReferencedCorners(document, reference) is List<GeoPoint3> held)
-            {
-                DxfBlockTableRecord block = reference.BlockTableRecord;
-                CadXrefContent content = block.IsFromExternalReference
+            DxfBlockTableRecord block = reference.BlockTableRecord;
+            CadXrefContent content =
+                block?.IsFromExternalReference == true
                     ? document.Xrefs.ContentOf(block, document.DrawingFolder, out _)
                     : null;
-                GeoTransform3 into = worldToClip.Multiply(CadDocument.PlacingOf(reference, content));
-                return CadSpatialClips.RingRound(boundary, held.ConvertAll(into.Transform));
+            GeoTransform3 into = worldToClip.Multiply(CadDocument.PlacingOf(reference, content));
+
+            if (CadSpatialClips.ReferencedExtent(document, reference, into) is CadSpatialClips.Extent held)
+            {
+                return CadSpatialClips.RingRound(boundary, held);
             }
 
             GeoAabb3 box;

@@ -322,6 +322,11 @@ corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT an
 and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
+EXPLODE, XPLODE and BURST of a block keep the clips (XCLIP) of the references the block holds, as AutoCAD 2021 does:
+each clip turns, scales and mirrors with its reference, one turned inside out stays so, and one switched off stays off. Where
+the exploded reference's scales are not alike in size (2, 3, 2; also 1.00000000001, 1, 1) its pieces have no clip. REFEDIT
+keeps the clips through its working set.
+
 EXPLODE of a mirrored INSERT leaves its TEXT as MIRRTEXT says, as AutoCAD 2021 does: readable at 0, the justified ones
 and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does, in its preview too (a selection of more than 200 texts, or
 20 dimensions, is previewed mirrored as it is, so that the cursor keeps up). At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes

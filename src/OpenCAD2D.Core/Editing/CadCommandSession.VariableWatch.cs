@@ -12,44 +12,82 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class CadCommandSession
     {
-        // The variables a command sets as its result, which AutoCAD 2021 tells of (the audit of 2026-12-12 and the probes of EV-1b):
-        // the current layer, colour, linetype and text style, the dimension style, the layout, the user coordinate system, the radius
-        // and distances of FILLET and CHAMFER, the polyline width, the multiline's justification and scale, the text's size and
-        // justification, the toggles of the drawing aids, the hatch settings and the units (-UNITS). The list is in ordinal order of the names.
-        // A variable a command only reads, or one AutoCAD
-        // does not tell of (LASTPOINT, OFFSETDIST, AREA), is not in the list.
+        // The variables a command sets as its result, which AutoCAD 2021 tells of (the audit of 2026-12-12, the probes of EV-1b and
+        // of C79 with vlr-sysvar-reactor): the current layer, colour, linetype, lineweight, text, dimension and multiline styles,
+        // the layout, the user coordinate system, the radius and distances of FILLET and CHAMFER, the widths of PLINE and TRACE,
+        // the multiline's justification and scale, the text's size and justification, the elevation and thickness, the limits and
+        // the insertion base, the toggles of the drawing aids and of what is filled and shown, the settings of HATCH, SKETCH,
+        // SPLINE and EXTEND, and the units (-UNITS). The list is in ordinal order of the names.
+        // A variable a command only reads, or one AutoCAD does not tell of (LASTPOINT, OFFSETDIST, AREA, TRIMMODE, CHAMMODE,
+        // EDGEMODE, PROJMODE, POLYSIDES, CIRCLERAD, DONUTID, INSNAME), is not in the list.
         private static readonly string[] WatchedVariables =
         {
             "ANGBASE",
             "ANGDIR",
+            "ATTMODE",
             "AUNITS",
             "AUPREC",
             "CECOLOR",
             "CELTYPE",
+            "CELWEIGHT",
             "CHAMFERA",
             "CHAMFERB",
             "CLAYER",
             "CMLJUST",
             "CMLSCALE",
+            "CMLSTYLE",
+            "DIMLAYER",
             "DIMSTYLE",
+            "ELEVATION",
             "FILLETRAD",
+            "FILLMODE",
             "GRIDMODE",
             "HPANG",
             "HPDOUBLE",
             "HPNAME",
             "HPSCALE",
             "HPSPACE",
+            "INSBASE",
+            "LIMCHECK",
+            "LIMMAX",
+            "LIMMIN",
             "LUNITS",
             "LUPREC",
             "ORTHOMODE",
             "OSMODE",
             "PLINEWID",
+            "QTEXTMODE",
+            "SKETCHINC",
+            "SKPOLY",
+            "SKTOLERANCE",
+            "SPLKNOTS",
+            "SPLMETHOD",
             "TEXTJUSTIFY",
             "TEXTSIZE",
             "TEXTSTYLE",
+            "THICKNESS",
             "TILEMODE",
+            "TRACEWID",
+            "TRIMEXTENDMODE",
+            "UCSICON",
             "UCSNAME",
+            "WIPEOUTFRAME",
         };
+
+        // The variables each space, or each viewport, has a value of its own for: a switch of the space shown changes what they
+        // read without any of them being set, so that a step that switches tells none of them.
+        private static readonly string[] SpaceVariables =
+        {
+            "ELEVATION",
+            "INSBASE",
+            "LIMCHECK",
+            "LIMMAX",
+            "LIMMIN",
+            "UCSICON",
+        };
+
+        // What WatchTake keeps the space shown under, beside the variables: no variable has an empty name.
+        private const string SpaceShown = "";
 
         // The variables told of while a step is watched, in the order they were told; a step reads the list from where it began.
         private readonly List<string> _toldNames = new List<string>();
@@ -126,7 +164,10 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var taken = new Dictionary<string, object>(names.Length, StringComparer.Ordinal);
+            var taken = new Dictionary<string, object>(names.Length + 1, StringComparer.Ordinal)
+            {
+                [SpaceShown] = (Document.CurrentSpace, Document.CurrentSpace?.Through),
+            };
 
             foreach (string name in names)
             {
@@ -160,10 +201,15 @@ namespace OpenCAD2D
 
             // What the step changed is read before any of it is told: a handler that sets a variable of its own has told it itself.
             var changed = new List<(string Name, object Was)>();
+            bool switched = !before[SpaceShown].Equals((Document.CurrentSpace, Document.CurrentSpace?.Through));
 
             foreach (string name in names)
             {
-                if (!before.TryGetValue(name, out object was) || already.Contains(name))
+                if (
+                    !before.TryGetValue(name, out object was)
+                    || already.Contains(name)
+                    || (switched && Array.IndexOf(SpaceVariables, name) >= 0)
+                )
                 {
                     continue;
                 }

@@ -510,7 +510,7 @@ namespace OpenCAD2D
                     {
                         var written = (DxfBlockReference)document.FindEntity(handle);
                         DxfSpatialFilter filter = written.SpatialFilter;
-                        filter.SetPoints(shape.IsInverted ? Keyhole(document, written, filter, boundary) : boundary);
+                        SetClipBoundary(document, written, filter, boundary, shape.IsInverted);
                         return true;
                     });
                 }

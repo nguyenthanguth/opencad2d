@@ -1049,6 +1049,7 @@ namespace OpenCAD2D
                 {
                     // A clipped block's copy is clipped the same, as AutoCAD's COPY and MIRROR keep a clip.
                     made.KeepClipOf(insert);
+                    CadSpatialClips.KeepInverted(insert, made);
 
                     // An associative array's copy is an array of its own, with blocks of its own.
                     if (space != null)

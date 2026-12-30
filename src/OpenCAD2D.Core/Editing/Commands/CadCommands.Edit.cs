@@ -1244,6 +1244,11 @@ namespace OpenCAD2D
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
                     }
 
+                    if (entity is DxfBlockReference clipper)
+                    {
+                        CadEntityCopy.KeepNestedClips(clipper, pieces);
+                    }
+
                     CadDrawPlaces place = places.Find(p => p.Key == space.Name).Value;
 
                     if (place == null)
