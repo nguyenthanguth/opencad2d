@@ -117,7 +117,7 @@ namespace OpenCAD2D.Wpf
             foreach (CadPublishSheet sheet in list.Sheets)
             {
                 if (
-                    ReferenceEquals(sheet.Document, document)
+                    ReferenceEquals(sheet.Held, document)
                     || (
                         document.HasFile
                         && !string.IsNullOrEmpty(sheet.DrawingFile)

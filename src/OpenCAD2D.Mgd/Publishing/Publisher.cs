@@ -259,7 +259,7 @@ namespace OpenCAD2D.Publishing
                 NpsSourceDwg = sheet.PageSetupFile,
                 OriginalSheetPath = sheet.DrawingFile,
             };
-            var args = new BeginPublishingSheetEventArgs(entry, IdOf(sheet.Document, page.Space));
+            var args = new BeginPublishingSheetEventArgs(entry, IdOf(sheet.Document, page));
             BeginPublishingSheetHandlers.Invoke(h => ((BeginPublishingSheetEventHandler)h)(Instance, args));
         }
 
@@ -279,7 +279,7 @@ namespace OpenCAD2D.Publishing
             {
                 Database = database,
                 PlotLayoutId = layout == null ? ObjectId.Null : database.IdOf(layout),
-                UniqueLayoutId = IdOf(document, page.Space),
+                UniqueLayoutId = IdOf(document, page),
                 DrawingScale = CadPlotPage.Compute(document, page.Space, page.Settings, page.Display).Scale,
                 PlotToFileName = page.Step.File == null ? string.Empty : Path.GetFileName(page.Step.File),
                 PlotToFilePath =
@@ -335,9 +335,11 @@ namespace OpenCAD2D.Publishing
             }
         }
 
-        private static string IdOf(CadDocument document, CadSpace space) =>
-            Ids.GetValue(CadPlotSettings.LayoutOf(document, space) ?? (object)space, _ =>
-                Guid.NewGuid().ToString("D").ToUpperInvariant()
+        // A drawing the list read may be read again between two sheets of one layout: the list's own key of it stays.
+        private static string IdOf(CadDocument document, CadPlotJob page) =>
+            Ids.GetValue(
+                page.Step.Sheet.LayoutKey ?? CadPlotSettings.LayoutOf(document, page.Space) ?? (object)page.Space,
+                _ => Guid.NewGuid().ToString("D").ToUpperInvariant()
             );
 
         private sealed class Job

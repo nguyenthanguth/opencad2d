@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PUBLISH of many large drawings no longer holds every one of them until the last sheet, which ended the app:
+a drawing read from a file is kept while there is room (128 MB) and read again when its page comes. Twelve drawings of
+200,000 lines peak at 450 to 650 MB as a PDF each and 900 MB as one PDF, where they peaked at 2 GB (one such drawing
+alone: 290 MB); they take some 1.5 times as long, and drawings that fit, such as fifty sheets of ten small ones, take as
+long as before. The PDFs, events and
+messages are the same. A drawing too large to be kept and written over between Add Sheets and Publish is published as its
+file holds it then, and one deleted is `Drawing not found`.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
 WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
 `Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its

@@ -48,14 +48,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the layout's own page setup, as the list shows it: <c>&lt;Default: None&gt;</c>, or <c>&lt;Default: A4 sheet&gt;</c> where the layout is set to a page setup of that name.</summary>
         public string DefaultText =>
-            "<Default: "
-            + (
-                Sheet.Document == null || Sheet.Space == null ? "None"
-                : CadPlotSettings.CurrentPageSetupName(Sheet.Document, Sheet.Space) is string name && name.Length > 0
-                    ? name
-                : "None"
-            )
-            + ">";
+            "<Default: " + (_owner.List.CurrentSetupOf(Sheet) is string name && name.Length > 0 ? name : "None") + ">";
 
         /// <summary>Gets the page setups to choose from: the layout's own, those of the sheet's drawing by name, the one imported where there is one, and Import….</summary>
         public IReadOnlyList<string> PageSetupChoices

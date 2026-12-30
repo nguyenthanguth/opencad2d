@@ -801,6 +801,11 @@ one opened from a DXF of R12, which a save does not write over; the publish goes
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or
   cannot be read, says so under the list (`Drawing not found`, `Drawing failed to load: …`) and the others are added.
   **Include when adding sheets** Model and Layouts decide which spaces are listed.
+- A publish needs the memory of its largest drawing and of the PDF it writes, not of all its drawings together: a drawing
+  read from a file is kept while there is room (128 MB, some ten drawings of 20,000 lines), else read again when its page
+  comes, so that twelve drawings of 200,000 lines take some 650 MB as a PDF each and 900 MB as one PDF, where they took
+  2 GB, and some 1.5 times as long;
+  a drawing written over in between is published as its file holds it then, and one deleted as `Drawing not found`.
 - **Remove**, **Remove All**, **Move Up** and **Move Down** change the list; sheets are published in its order. Several
   sheets are chosen with Ctrl and Shift; Remove takes them all, and Move Up and Move Down move them as blocks.
 - **Copy Selected Sheets** (also on the list's right-click menu) copies each sheet chosen, just below it, under the name
