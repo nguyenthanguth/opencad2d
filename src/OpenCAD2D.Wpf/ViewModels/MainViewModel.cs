@@ -4277,6 +4277,9 @@ namespace OpenCAD2D.Wpf
                 ClearCalcWaiting();
                 HideTableCell();
                 file.Document.Selection.Changed += OnSelectionChanged;
+
+                // A drawing that is no longer in front keeps no display list to show its hidden layers from.
+                old?.ForgetEarlierDisplays();
             }
 
             _current = file;

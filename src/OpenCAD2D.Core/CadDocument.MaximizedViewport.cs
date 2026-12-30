@@ -746,6 +746,7 @@ namespace OpenCAD2D
         private void DropDisplay(CadSpace space)
         {
             _displays.Remove(space);
+            ForgetEarlierDisplays(space);
             _stale.Remove(space);
             _indexes.Remove(space);
             ForgetPreviewDisplay();

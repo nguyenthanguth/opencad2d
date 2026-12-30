@@ -720,6 +720,8 @@ namespace OpenCAD2D
                 return result;
             }
 
+            // What a list kept from before drew of the block being edited, it drew with no original hidden.
+            ForgetEarlierDisplays();
             _refEdit = new CadRefEdit(this, header, start, _position)
             {
                 Skipped = skipped,
@@ -1193,6 +1195,7 @@ namespace OpenCAD2D
 
             RefEditNotes = (IReadOnlyList<string>)notes ?? Array.Empty<string>();
             _refEdit = null;
+            ForgetEarlierDisplays();
             Selection.Clear();
             Announce(CadChangeKind.Edit, closeName, new[] { redrawn });
             GeometryHelperLog.Info(

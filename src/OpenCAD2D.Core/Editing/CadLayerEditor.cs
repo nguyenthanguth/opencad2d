@@ -787,9 +787,8 @@ namespace OpenCAD2D
         /// writes it (an external reference's layer marks what the drawing changed). The current layer is not frozen, and a
         /// linetype the drawing no longer has is not given.
         /// </summary>
-        internal static void Restore(DxfDatabase database, CadLayerLook look)
+        internal static void Restore(DxfDatabase database, DxfLayerTableRecord layer, CadLayerLook look)
         {
-            DxfLayerTableRecord layer = database.LayerTable[look.Name];
             bool current = string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase);
 
             if (layer.Color.ToString() != look.Color.ToString())

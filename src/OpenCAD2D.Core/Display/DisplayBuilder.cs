@@ -414,6 +414,7 @@ namespace OpenCAD2D
         internal void TakeNewLayers()
         {
             _layersToken = _database.File.LayersToken;
+            _looks = null;
 
             foreach (DxfLayerTableRecord layer in _database.LayerTable)
             {
@@ -445,6 +446,41 @@ namespace OpenCAD2D
             foreach (DisplayBuilder referenced in _referenced.Values)
             {
                 referenced.ForgetLayerSlots();
+            }
+        }
+
+        private CadLayerLooks _looks;
+
+        /// <summary>How the layers the builder has read are drawn, as values: made on the first call and kept.</summary>
+        internal CadLayerLooks Looks
+        {
+            get
+            {
+                if (_looks == null)
+                {
+                    _looks = new CadLayerLooks(_layers.Count);
+
+                    // Each name is written once, whatever order the table gives them in.
+                    foreach (KeyValuePair<string, LayerState> pair in _layers)
+                    {
+                        LayerState state = pair.Value;
+                        _looks.Add(
+                            pair.Key,
+                            new CadLayerLooks.Look(
+                                state.Visible,
+                                state.Plottable,
+                                state.Rgb,
+                                state.ColorIndex,
+                                state.LineWeight,
+                                state.Linetype,
+                                state.Alpha,
+                                state.Overrides ?? -1
+                            )
+                        );
+                    }
+                }
+
+                return _looks;
             }
         }
 
@@ -1023,7 +1059,8 @@ namespace OpenCAD2D
             DisplayList2 older,
             ISet<string> handles,
             ulong layers,
-            IReadOnlyCollection<string> changedLayers = null
+            IReadOnlyCollection<string> changedLayers = null,
+            ICollection<string> renamedFrom = null
         )
         {
             // A point of a relative size takes the view as it stands when its space is drawn, as AutoCAD's at a regeneration.
@@ -1137,7 +1174,17 @@ namespace OpenCAD2D
                     // is drawn again in the order the table gives.
                     if (
                         older != null
-                        && TryPatchInPlace(space, older, list, handles, layers, overflowChanged, root, table)
+                        && TryPatchInPlace(
+                            space,
+                            older,
+                            list,
+                            handles,
+                            layers,
+                            overflowChanged,
+                            renamedFrom,
+                            root,
+                            table
+                        )
                     )
                     {
                         list.EndPatch(older);
@@ -2051,6 +2098,7 @@ namespace OpenCAD2D
             ISet<string> handles,
             ulong layers,
             bool[] overflowChanged,
+            ICollection<string> renamedFrom,
             Frame root,
             DxfDrawOrderTable table
         )
@@ -2305,12 +2353,13 @@ namespace OpenCAD2D
 
             if (layers != 0)
             {
+                // What read a name a layer was renamed from may be on another name now, and shown, though a hidden layer has
+                // taken the old one.
+                bool Hidden(string name) => !IsLayerVisible(name) && !(renamedFrom?.Contains(name) ?? false);
+
                 ulong lowLayers = overflowChanged != null ? (layers & ~DisplayList2.OverflowLayerBit) : layers;
-                hidden = lowLayers != 0 ? older.LayerMaskWhere(name => !IsLayerVisible(name), lowLayers) : 0;
-                overflowHidden =
-                    overflowChanged != null
-                        ? older.OverflowLayerSetWhere(name => !IsLayerVisible(name), overflowChanged)
-                        : null;
+                hidden = lowLayers != 0 ? older.LayerMaskWhere(Hidden, lowLayers) : 0;
+                overflowHidden = overflowChanged != null ? older.OverflowLayerSetWhere(Hidden, overflowChanged) : null;
                 older.AddRunsReading(layers, dirty, hidden, overflowChanged, overflowHidden);
             }
 
@@ -4683,36 +4732,50 @@ namespace OpenCAD2D
                 }
             }
 
-            // A helix is drawn as its spline; CEN takes the centre of its base and MID the point half way along its length,
-            // which a raised one has elsewhere than half way round what is seen from above.
+            // In a method of its own: a local function here would have the three it reads made an object for every entity drawn,
+            // 100 MB of a REGEN of a drawing of 1 100 000 items.
             if (entity is DxfHelix helix)
             {
-                GeoPoint2 Seen(GeoPoint3 point)
-                {
-                    if (lifting != null)
-                    {
-                        point = lifting.Transform(point);
-                        return new GeoPoint2(point.X, point.Y);
-                    }
-
-                    point = projection == null ? point : projection.Transform(point);
-                    return new GeoPoint2(under.X(point.X, point.Y), under.Y(point.X, point.Y));
-                }
-
-                for (int i = beforeShapes; i < list.Count; i++)
-                {
-                    // A helix of no data has no spline, and neither point.
-                    if (list.Items[i] is DisplayPolyline2 poly && poly.SnapMeta?.Spline != null)
-                    {
-                        double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
-                        poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
-                        poly.SnapMeta.CurveCenter = Seen(helix.AxisBasePoint);
-                    }
-                }
+                MarkHelix(helix, list, beforeShapes, lifting, projection, under);
             }
 
             _inBlock = false;
             _turnFrame = null;
+        }
+
+        // A helix is drawn as its spline; CEN takes the centre of its base and MID the point half way along its length, which a
+        // raised one has elsewhere than half way round what is seen from above.
+        private static void MarkHelix(
+            DxfHelix helix,
+            DisplayList2 list,
+            int beforeShapes,
+            GeoTransform3 lifting,
+            GeoTransform3 projection,
+            Affine2 under
+        )
+        {
+            GeoPoint2 Seen(GeoPoint3 point)
+            {
+                if (lifting != null)
+                {
+                    point = lifting.Transform(point);
+                    return new GeoPoint2(point.X, point.Y);
+                }
+
+                point = projection == null ? point : projection.Transform(point);
+                return new GeoPoint2(under.X(point.X, point.Y), under.Y(point.X, point.Y));
+            }
+
+            for (int i = beforeShapes; i < list.Count; i++)
+            {
+                // A helix of no data has no spline, and neither point.
+                if (list.Items[i] is DisplayPolyline2 poly && poly.SnapMeta?.Spline != null)
+                {
+                    double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
+                    poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
+                    poly.SnapMeta.CurveCenter = Seen(helix.AxisBasePoint);
+                }
+            }
         }
 
         // An annotative leader is drawn by its points at the scale of the space, its arrow and hook as large as that scale asks.

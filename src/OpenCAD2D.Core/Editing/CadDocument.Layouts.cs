@@ -150,6 +150,7 @@ namespace OpenCAD2D
             }
 
             _displays.Remove(space);
+            ForgetEarlierDisplays(space);
             _indexes.Remove(space);
             _stale.Remove(space);
             ForgetPreviewDisplay();

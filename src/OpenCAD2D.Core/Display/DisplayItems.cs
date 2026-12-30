@@ -405,7 +405,19 @@ namespace OpenCAD2D
                 inside = _inside;
             }
 
-            DisplayLook found = inside.GetOrAdd(layer, key => new DisplayLook(Style, Layer)
+            if (!inside.TryGetValue(layer, out DisplayLook found))
+            {
+                found = AddInside(inside, layer, held);
+            }
+
+            Volatile.Write(ref _lastInside, new ReferenceLook(layer, found));
+            return found;
+        }
+
+        // In a method of its own: the lambda reads the layers held, which would be made an object at every call above, 30 MB
+        // of a REGEN of a drawing of 1 100 000 items.
+        private DisplayLook AddInside(ConcurrentDictionary<string, DisplayLook> inside, string layer, string[] held) =>
+            inside.GetOrAdd(layer, key => new DisplayLook(Style, Layer)
             {
                 BlockClip = BlockClip,
                 PdfClipFrame = PdfClipFrame,
@@ -419,9 +431,6 @@ namespace OpenCAD2D
                 Chain = Chain,
                 ReferenceLayers = Appended(held, key),
             });
-            Volatile.Write(ref _lastInside, new ReferenceLook(layer, found));
-            return found;
-        }
 
         private static int IndexOfLayer(string[] layers, string layer)
         {
