@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PUBLISH of many large drawings no longer ran the app out of memory. Every drawing of the list was held until
+the last sheet; now they are held while the memory allows (a quarter of what is free), the first of the list first, and
+any other is read again as its page comes. A list that fits publishes as fast as before (twelve drawings of 200,000
+lines, 0.9 times); in a process held to 4 GB the same twelve take 1.1 to 1.2 times as long and peak at 1.7 to 1.9 GB, and sixty
+are published where they ran out of memory. The PDFs, events and messages are the same, but that a drawing written over
+between Add Sheets and Publish is now published as its file holds it, and one deleted is `Drawing not found`.
+
 **FIXED.** Faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by AutoLISP's
 `command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave nil;
 `command` waits for it now, and it runs on the window's thread, so that the palettes and modeless windows it shows are the

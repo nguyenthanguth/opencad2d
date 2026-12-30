@@ -503,6 +503,35 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The files of the external references the drawing attaches and of those read besides, nested ones too, each once
+        /// and in no order: what a sheet list weighs a drawing with. Nothing is read.
+        /// </summary>
+        internal IReadOnlyCollection<string> ReferenceFiles()
+        {
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord block in _document.Database.BlockTable)
+            {
+                if (block.IsFromExternalReference && !block.IsLayout && !IsUnloaded(block.Name))
+                {
+                    string found = Locate(block.PathName, DrawingFolder);
+
+                    if (found != null)
+                    {
+                        files.Add(found);
+                    }
+                }
+            }
+
+            lock (_loadedLock)
+            {
+                files.UnionWith(_loaded.Values.Where(c => c.Database != null).Select(c => c.FullPath));
+            }
+
+            return files;
+        }
+
         /// <summary>Gets a file already read without reading it from disk; false where it has not been read yet.</summary>
         internal bool TryGetLoaded(string fullPath, out CadXrefContent content)
         {

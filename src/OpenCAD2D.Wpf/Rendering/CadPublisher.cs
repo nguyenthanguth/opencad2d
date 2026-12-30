@@ -125,6 +125,7 @@ namespace OpenCAD2D.Wpf
             }
 
             using CadPlotListening.Publishing told = CadPlotListening.Publish(list, steps);
+            using IDisposable order = list.Ahead(AsPlotted(steps));
 
             try
             {
@@ -146,6 +147,7 @@ namespace OpenCAD2D.Wpf
                     else if (step.Printer != null)
                     {
                         progress?.Report(new CadPublishProgress(done + 1, total, step.Sheet.Name));
+                        list.Reached(step.Sheet);
                         Print(list, step, known, result);
                         done++;
                     }
@@ -156,8 +158,10 @@ namespace OpenCAD2D.Wpf
                             .Where(s => s.File != null && SameFile(s.File, step.File))
                             .ToList();
                         int before = done;
+                        list.Reached(pages[0].Sheet);
                         WritePdf(list, step.File, pages, result, i =>
                         {
+                            list.Reached(pages[i].Sheet);
                             cancel.ThrowIfCancellationRequested();
                             progress?.Report(new CadPublishProgress(before + i + 1, total, pages[i].Sheet.Name));
                         });
@@ -188,13 +192,37 @@ namespace OpenCAD2D.Wpf
             return result;
         }
 
+        /// <summary>The sheets in the order they are drawn: all the pages of a PDF where its first one stands.</summary>
+        private static IEnumerable<CadPublishSheet> AsPlotted(IReadOnlyList<CadPublishStep> steps)
+        {
+            ILookup<string, CadPublishStep> files = steps
+                .Where(s => s.Skipped == null && s.Printer == null)
+                .ToLookup(s => s.File, StringComparer.OrdinalIgnoreCase);
+            var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadPublishStep step in steps.Where(s => s.Skipped == null))
+            {
+                if (step.Printer != null)
+                {
+                    yield return step.Sheet;
+                }
+                else if (written.Add(step.File))
+                {
+                    foreach (CadPublishStep page in files[step.File])
+                    {
+                        yield return page.Sheet;
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// Says on the command line that the plot style table a sheet's page setup names is not in the plot style folder of its
         /// drawing nor one the presenter makes, as AutoCAD reports a table it cannot find; the sheet is plotted all the same.
         /// </summary>
         private static void SayMissingStyleTable(CadPublishStep step, CadPublishResult result)
         {
-            if (step.Skipped != null || step.Sheet.Document == null || step.Settings == null)
+            if (step.Skipped != null || !step.Sheet.HasDrawing || step.Settings == null)
             {
                 return;
             }
@@ -206,7 +234,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(step.Sheet.Document, name);
+            // Where the table is looked for is all that is asked of the drawing: one let go is not read again for it.
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(
+                step.Sheet.Held ?? step.Sheet.Source.StandIn(),
+                name
+            );
 
             if (resolver.Warning != null)
             {
@@ -240,10 +272,9 @@ namespace OpenCAD2D.Wpf
                     Directory.CreateDirectory(folder);
                 }
 
-                CadPdfWriter.WritePages(
+                CadPdfWriter.WritePublished(
                     file,
-                    pages.Select(p => p.Sheet.Document).ToList(),
-                    pages.Select(p => new CadPlotJob(p.Sheet.Space, p.Settings, p.Display, file) { Step = p }).ToList(),
+                    pages,
                     list.Options.CreateBookmarks ? Bookmarks(pages) : null,
                     beforePage
                 );
@@ -289,14 +320,22 @@ namespace OpenCAD2D.Wpf
                 IPlotPrinter printer = printers.First(p =>
                     string.Equals(p.Name, step.Printer, StringComparison.OrdinalIgnoreCase)
                 );
+                CadDocument document = sheet.Document;
+                CadSpace space = sheet.Space;
+
+                if (document == null || space == null)
+                {
+                    throw new IOException(sheet.DrawingFile + " could not be read again.");
+                }
+
                 IReadOnlyList<CadPaper> papers = printer.GetPapers();
                 step.Settings.Paper = PlotDialogViewModel.ClosestPaper(
                     papers == null || papers.Count == 0 ? CadPaper.Standard : papers,
                     step.Settings.Paper.IsPixels ? CadPaper.Default : step.Settings.Paper
                 );
                 DrawingVisual visual = CadPrintWriter.CreatePage(
-                    sheet.Document,
-                    sheet.Space,
+                    document,
+                    space,
                     step.Settings,
                     step.Display,
                     out CadPlotPage page
@@ -306,8 +345,8 @@ namespace OpenCAD2D.Wpf
                 // A sheet printed is a plot of its own, as the sheets written to files are: the tools hear of it.
                 using (
                     CadPlotListening.Told told = CadPlotListening.File(
-                        new[] { sheet.Document },
-                        new[] { new CadPlotJob(sheet.Space, step.Settings, step.Display, null) { Step = step } },
+                        new[] { document },
+                        new[] { new CadPlotJob(space, step.Settings, step.Display, null) { Step = step } },
                         string.Empty
                     )
                 )

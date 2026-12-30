@@ -137,7 +137,7 @@ namespace OpenCAD2D.Wpf
                 if (!ask || AskSaveChanges == null || (session?.IsScriptRunning ?? false))
                 {
                     // Sheets of the open drawing itself are plotted as it stands; those read from its file are not.
-                    if (list.Sheets.Any(s => s.Document != file.Document && IsSheetOf(s, file.Document)))
+                    if (list.Sheets.Any(s => IsSheetOf(s, file.Document) && s.Held != file.Document))
                     {
                         Say(file.Name + " has changes that are not saved: its sheets are published as last saved.");
                     }
