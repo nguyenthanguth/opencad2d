@@ -60,6 +60,7 @@ namespace OpenCAD2D
             "SKETCHINC",
             "SKPOLY",
             "SKTOLERANCE",
+            "SPLDEGREE",
             "SPLKNOTS",
             "SPLMETHOD",
             "TEXTJUSTIFY",
@@ -86,9 +87,6 @@ namespace OpenCAD2D
             "UCSICON",
         };
 
-        // What WatchTake keeps the space shown under, beside the variables: no variable has an empty name.
-        private const string SpaceShown = "";
-
         // The variables told of while a step is watched, in the order they were told; a step reads the list from where it began.
         private readonly List<string> _toldNames = new List<string>();
         private int _watching;
@@ -97,10 +95,24 @@ namespace OpenCAD2D
         private static bool SameValue(object now, object was) =>
             now is double[] point && was is double[] old ? point.SequenceEqual(old) : Equals(now, was);
 
+        // The watched variables, looked up once for the session: a command takes several steps, each read before and after.
+        private CadSystemVariable[] _watchedVariables;
+
+        private CadSystemVariable[] Watched => _watchedVariables ??= Found(WatchedVariables);
+
+        private CadSystemVariable[] Found(string[] names) => Array.ConvertAll(names, Registry.FindVariableByName);
+
+        /// <summary>What <see cref="WatchTake"/> read before a step.</summary>
+        private sealed class Taken
+        {
+            public object Space;
+            public object[] Values;
+        }
+
         /// <summary>Runs one step of a command body, and tells the variables it changed.</summary>
         private bool MoveNextWatched(IEnumerator<CadPrompt> body)
         {
-            Dictionary<string, object> watched = WatchTake(WatchedVariables, out int told);
+            Taken watched = WatchTake(out int told);
 
             try
             {
@@ -110,7 +122,7 @@ namespace OpenCAD2D
             {
                 if (watched != null)
                 {
-                    WatchGive(WatchedVariables, watched, told);
+                    WatchGive(WatchedVariables, Watched, watched, told);
                 }
             }
         }
@@ -135,7 +147,8 @@ namespace OpenCAD2D
                 .Select(v => v.Name)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
-            Dictionary<string, object> before = WatchTake(names, out int told);
+            CadSystemVariable[] variables = Found(names);
+            Taken before = WatchTake(out int told, variables);
 
             try
             {
@@ -145,7 +158,7 @@ namespace OpenCAD2D
             {
                 if (before != null)
                 {
-                    WatchGive(names, before, told);
+                    WatchGive(names, variables, before, told);
                 }
             }
         }
@@ -155,7 +168,7 @@ namespace OpenCAD2D
         /// angle is compared in radians whatever the angle units are), for a step that is about to run; null where nothing
         /// listens to variables (the usual case, which then costs nothing).
         /// </summary>
-        private Dictionary<string, object> WatchTake(string[] names, out int told)
+        private Taken WatchTake(out int told, CadSystemVariable[] variables = null)
         {
             told = _toldNames.Count;
 
@@ -164,19 +177,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var taken = new Dictionary<string, object>(names.Length + 1, StringComparer.Ordinal)
+            variables ??= Watched;
+            var taken = new Taken
             {
-                [SpaceShown] = (Document.CurrentSpace, Document.CurrentSpace?.Through),
+                Space = (Document.CurrentSpace, Document.CurrentSpace?.Through),
+                Values = new object[variables.Length],
             };
 
-            foreach (string name in names)
+            for (int i = 0; i < variables.Length; i++)
             {
-                CadSystemVariable variable = Registry.FindVariableByName(name);
-
-                if (variable != null)
-                {
-                    taken[name] = variable.ValueForLisp(this);
-                }
+                taken.Values[i] = variables[i]?.ValueForLisp(this);
             }
 
             _watching++;
@@ -189,7 +199,7 @@ namespace OpenCAD2D
         /// a handler of the events or of a reactor reads the new value in both; <see cref="CadCodeHost.VariableTold"/> is given the
         /// one it had. A variable the step already told of (SETVAR, its name typed) is left out.
         /// </summary>
-        private void WatchGive(string[] names, Dictionary<string, object> before, int told)
+        private void WatchGive(string[] names, CadSystemVariable[] variables, Taken before, int told)
         {
             _watching--;
             List<string> already = _toldNames.GetRange(told, _toldNames.Count - told);
@@ -201,24 +211,22 @@ namespace OpenCAD2D
 
             // What the step changed is read before any of it is told: a handler that sets a variable of its own has told it itself.
             var changed = new List<(string Name, object Was)>();
-            bool switched = !before[SpaceShown].Equals((Document.CurrentSpace, Document.CurrentSpace?.Through));
+            bool switched = !before.Space.Equals((Document.CurrentSpace, Document.CurrentSpace?.Through));
 
-            foreach (string name in names)
+            for (int i = 0; i < names.Length; i++)
             {
                 if (
-                    !before.TryGetValue(name, out object was)
-                    || already.Contains(name)
-                    || (switched && Array.IndexOf(SpaceVariables, name) >= 0)
+                    variables[i] == null
+                    || already.Contains(names[i])
+                    || (switched && Array.IndexOf(SpaceVariables, names[i]) >= 0)
                 )
                 {
                     continue;
                 }
 
-                CadSystemVariable variable = Registry.FindVariableByName(name);
-
-                if (variable != null && !SameValue(variable.ValueForLisp(this), was))
+                if (!SameValue(variables[i].ValueForLisp(this), before.Values[i]))
                 {
-                    changed.Add((name, was));
+                    changed.Add((names[i], before.Values[i]));
                 }
             }
 

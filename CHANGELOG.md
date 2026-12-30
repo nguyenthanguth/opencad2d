@@ -74,10 +74,15 @@ under `ACAD_XREC_ROUNDTRIP` of the filter's extension dictionary, in DXF and DWG
 lost. As AutoCAD 2021 does, an explode keeps them where the exploded reference's scales are alike in size (-1, 1, 1 and
 2, 2, 2) and drops them where they are not (2, 3, 2).
 
+**FIXED.** INSERT with explode (`*block`), an associative array of clipped references with its copy, EXPLODE and BURST,
+and a tool's `ExplodeToOwnerSpace` keep the clips, as AutoCAD 2021 does, where each lost them.
+
 **FIXED.** A command's option that sets a system variable tells it to tools, AutoLISP reactors, plugins and Remote, as
 AutoCAD 2021 does: MLINE STyle (`CMLSTYLE`), -LWEIGHT, SKETCH, SPLINE Method and Knots, EXTEND mOde, ELEV, LIMITS, BASE,
-FILL, QTEXT, UCSICON, ATTDISP, TRACE, WIPEOUT Frames and DIM LAyer. A switch of layout tells none of the variables each
-space has a value of its own for.
+FILL, QTEXT, UCSICON, ATTDISP, TRACE, WIPEOUT Frames, DIM LAyer and SPLINE Degree (`SPLDEGREE`). A switch of layout
+tells none of the variables each space has a value of its own for.
+
+**FIXED.** The Style option of -ATTDEF makes the style current (`TEXTSTYLE`), as AutoCAD 2021 does.
 
 **FIXED.** A command that is refused or fails after a switch to a layout leaves the header in the order the switch wrote
 it, so that REDO of U writes the same bytes.

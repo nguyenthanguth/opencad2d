@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -32,6 +33,46 @@ namespace OpenCAD2D
             {
                 made.KeepClipOf(insert);
                 CadSpatialClips.KeepInverted(insert, made);
+            }
+        }
+
+        // The clipped reference each copy made in no drawing came from, until the copy stands in one and can be clipped.
+        private static readonly ConditionalWeakTable<DxfEntity, DxfBlockReference> Awaiting =
+            new ConditionalWeakTable<DxfEntity, DxfBlockReference>();
+
+        /// <summary>
+        /// Notes, for a copy of a block reference made in no drawing, the clipped reference it is a copy of, or the one its
+        /// original was noted to be a copy of; <see cref="KeepClips"/> gives the copy its clip once it stands in the drawing.
+        /// Returns the copy.
+        /// </summary>
+        internal static DxfEntity Remember(DxfEntity copy, DxfEntity original)
+        {
+            if (copy is DxfBlockReference && !Awaiting.TryGetValue(copy, out _))
+            {
+                if (!Awaiting.TryGetValue(original, out DxfBlockReference clipped))
+                {
+                    clipped = original is DxfBlockReference insert && insert.SpatialFilter != null ? insert : null;
+                }
+
+                if (clipped != null)
+                {
+                    Awaiting.Add(copy, clipped);
+                }
+            }
+
+            return copy;
+        }
+
+        /// <summary>Gives the copies <see cref="Remember"/> noted their clips. Run inside an edit, the copies in the drawing.</summary>
+        internal static void KeepClips(IEnumerable<DxfEntity> copies)
+        {
+            foreach (DxfEntity copy in copies)
+            {
+                if (Awaiting.TryGetValue(copy, out DxfBlockReference original))
+                {
+                    Awaiting.Remove(copy);
+                    KeepClip(copy, original);
+                }
             }
         }
 

@@ -325,7 +325,8 @@ the first corner to the cursor. A prompt that draws a preview of its own (RECTAN
 EXPLODE, XPLODE and BURST of a block keep the clips (XCLIP) of the references the block holds, as AutoCAD 2021 does:
 each clip turns, scales and mirrors with its reference, one turned inside out stays so, and one switched off stays off. Where
 the exploded reference's scales are not alike in size (2, 3, 2; also 1.00000000001, 1, 1) its pieces have no clip. REFEDIT
-keeps the clips through its working set.
+keeps the clips through its working set, and INSERT with explode (`*block`) and an associative array (its source objects,
+a copy of it and its explode) keep them too.
 
 EXPLODE of a mirrored INSERT leaves its TEXT as MIRRTEXT says, as AutoCAD 2021 does: readable at 0, the justified ones
 and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does, in its preview too (a selection of more than 200 texts, or

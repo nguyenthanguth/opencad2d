@@ -1247,6 +1247,7 @@ namespace OpenCAD2D
                     if (entity is DxfBlockReference clipper)
                     {
                         CadEntityCopy.KeepNestedClips(clipper, pieces);
+                        CadEntityCopy.KeepClips(pieces);
                     }
 
                     CadDrawPlaces place = places.Find(p => p.Key == space.Name).Value;

@@ -145,7 +145,9 @@ namespace OpenCAD2D
         /// <param name="boundary">The polygon, or the two corners of a rectangle, in the clip coordinate system.</param>
         internal static void MarkInverted(DxfSpatialFilter filter, IReadOnlyList<GeoPoint2> boundary)
         {
-            var data = new List<DxfTypedValue>((boundary.Count + filter.Points.Count) * 3 + 2);
+            // Read once: each reading takes the points out of the record anew.
+            IReadOnlyList<GeoPoint2> ring = filter.Points;
+            var data = new List<DxfTypedValue>((boundary.Count + ring.Count) * 3 + 2);
 
             void Section(string marker, IReadOnlyList<GeoPoint2> points)
             {
@@ -160,7 +162,13 @@ namespace OpenCAD2D
             }
 
             Section("ACAD_INVERTEDCLIP_ROUNDTRIP", boundary);
-            Section("ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE", filter.Points);
+            Section("ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE", ring);
+            WriteRoundTrip(filter, data);
+        }
+
+        // Writes the groups of the round trip under the filter.
+        private static void WriteRoundTrip(DxfSpatialFilter filter, IReadOnlyList<DxfTypedValue> data)
+        {
             filter.CreateExtensionDictionary();
             DxfDBDictionary extension = filter.ExtensionDictionary;
 
@@ -191,13 +199,21 @@ namespace OpenCAD2D
         internal static void KeepInverted(DxfBlockReference original, DxfBlockReference copy)
         {
             if (
-                original.SpatialFilter is DxfSpatialFilter from
-                && from.IsInverted
-                && copy.SpatialFilter is DxfSpatialFilter to
-                && !to.IsInverted
+                !(original.SpatialFilter is DxfSpatialFilter from)
+                || !(from.ExtensionDictionary is DxfDBDictionary extension)
+                || !extension.Contains(RoundTrip)
+                || !(copy.SpatialFilter is DxfSpatialFilter to)
+                || to.ExtensionDictionary?.Contains(RoundTrip) == true
             )
             {
-                MarkInverted(to, from.InvertedBoundary);
+                return;
+            }
+
+            // The copy holds the points of its original, so that the record is the original's, group for group, as AutoCAD's
+            // copy of the filter has it; the points are not read again, which costs as much as the copy of the clip.
+            if (extension.GetAt(RoundTrip) is DxfXrecord record)
+            {
+                WriteRoundTrip(to, record.Data);
             }
         }
 
@@ -330,7 +346,8 @@ namespace OpenCAD2D
         /// </summary>
         private sealed class Walked
         {
-            private const int Kept = 256;
+            // One box a placing of the drawing with a clip of its own: 4096 of them are a megabyte or two.
+            private const int Kept = 4096;
 
             private readonly Dictionary<(GeoTransform3, GeoTransform3), Extent> _boxes =
                 new Dictionary<(GeoTransform3, GeoTransform3), Extent>();

@@ -236,6 +236,12 @@ namespace OpenCAD2D.DatabaseServices
                     Home.Append(owner, made);
                     made.Close();
                 }
+
+                // As AutoCAD 2021, which keeps the clips of the references the block holds here and not in Explode.
+                if (entity is DxfBlockReference exploded)
+                {
+                    CadEntityCopy.KeepNestedClips(exploded, pieces);
+                }
             });
         }
 

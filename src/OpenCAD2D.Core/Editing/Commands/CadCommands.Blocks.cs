@@ -2629,6 +2629,7 @@ namespace OpenCAD2D
                     CollectExplodedDimension(insert, piece, explodedDimensions);
                 }
 
+                CadEntityCopy.KeepNestedClips(insert, pieces);
                 CadLeaderNotes.TieExploded(noted);
                 insert.Erase();
                 if (held != null)
@@ -4143,6 +4144,8 @@ namespace OpenCAD2D
                         {
                             request.TextStyle = c.Database.TextStyleTable[name].Name;
                             request.Height = AttributeHeight(c, request.TextStyle);
+                            // Made current, as AutoCAD 2021's -ATTDEF does (TEXTSTYLE).
+                            SetTextStyleTyped(c, request.TextStyle);
                         }
                         else
                         {
