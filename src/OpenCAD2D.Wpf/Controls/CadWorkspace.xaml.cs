@@ -6,12 +6,14 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Microsoft.Win32;
+using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D.Wpf
 {
@@ -681,6 +683,8 @@ namespace OpenCAD2D.Wpf
             bool inEditor =
                 (Keyboard.FocusedElement is TextBoxBase box && box != CommandBox)
                 || Keyboard.FocusedElement is CadMTextEditBox
+                // A Windows Forms control of a tool's palette takes its keys as a box does.
+                || IsKeyboardInToolControl
                 || CommandBoxKeepsKey(
                     key,
                     modifiers,
@@ -1000,6 +1004,7 @@ namespace OpenCAD2D.Wpf
                 !(Keyboard.FocusedElement is TextBoxBase)
                 && !(Keyboard.FocusedElement is ComboBox)
                 && !(Keyboard.FocusedElement is CadMTextEditBox)
+                && !IsKeyboardInToolControl
                 && !string.IsNullOrEmpty(e.Text)
                 && !char.IsControl(e.Text[0])
                 && e.Text != " "
@@ -1147,6 +1152,7 @@ namespace OpenCAD2D.Wpf
                 || Keyboard.FocusedElement is TextBoxBase
                 || Keyboard.FocusedElement is ButtonBase
                 || Keyboard.FocusedElement is CadMTextEditBox
+                || IsKeyboardInToolControl
             )
             {
                 return;
@@ -1194,7 +1200,11 @@ namespace OpenCAD2D.Wpf
 
             // Files are taken in the Preview events, so that the command line's box, the ribbon and the palettes do not
             // swallow them; the transcript of the Python console takes its .py files first, as it did.
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
+            if (
+                e.Data.GetDataPresent(DataFormats.FileDrop)
+                && !e.Data.GetDataPresent(CadCodeHost.ToolDragFormat)
+                && !IsOverPythonTranscript(e.OriginalSource)
+            )
             {
                 e.Effects = DragDropEffects.Copy;
                 e.Handled = true;
@@ -1214,7 +1224,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
+            if (
+                e.Data.GetDataPresent(DataFormats.FileDrop)
+                && !e.Data.GetDataPresent(CadCodeHost.ToolDragFormat)
+                && !IsOverPythonTranscript(e.OriginalSource)
+            )
             {
                 if (_model != null && e.Data.GetData(DataFormats.FileDrop) is string[] files)
                 {
@@ -1274,6 +1288,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnDragOver(DragEventArgs e)
         {
             base.OnDragOver(e);
+
+            if (TakeToolDrag(e, drop: false))
+            {
+                return;
+            }
+
             e.Effects =
                 !IsOverPalette(e.OriginalSource)
                 && (
@@ -1290,6 +1310,11 @@ namespace OpenCAD2D.Wpf
         protected override void OnDrop(DragEventArgs e)
         {
             base.OnDrop(e);
+
+            if (TakeToolDrag(e, drop: true))
+            {
+                return;
+            }
 
             // A docked palette is in the window: what is let go over it is not placed in the drawing.
             if (IsOverPalette(e.OriginalSource))
@@ -2229,6 +2254,78 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// The upper part of a list button of a tool: split, it runs the current item; not split, it drops the list as the
+        /// arrow does.
+        /// </summary>
+        private void OnToolDropDown(object sender, RoutedEventArgs e)
+        {
+            if (((FrameworkElement)sender).DataContext is ToolRibbonItemViewModel view && view.IsSplit)
+            {
+                view.RunCommand.Execute(null);
+                return;
+            }
+
+            OnToolMenu(sender, e);
+        }
+
+        /// <summary>The arrow of a list button or gallery of a tool: its list, made as it drops.</summary>
+        private void OnToolMenu(object sender, RoutedEventArgs e) => ToolMenus.Open((Button)sender);
+
+        /// <summary>A button of the quick access toolbar a tool added: it drops its list, or runs.</summary>
+        private void OnToolQuick(object sender, RoutedEventArgs e)
+        {
+            var view = (ToolRibbonItemViewModel)((FrameworkElement)sender).DataContext;
+
+            if (view.Kind == CadToolItemKind.DropDown)
+            {
+                OnToolMenu(sender, e);
+            }
+            else
+            {
+                view.RunCommand.Execute(null);
+            }
+        }
+
+        /// <summary>A tool's combo box drops its list as high and wide as the tool set.</summary>
+        private void OnToolComboOpened(object sender, EventArgs e)
+        {
+            var box = (ComboBox)sender;
+
+            if (
+                box.DataContext is ToolRibbonItemViewModel view
+                && box.Template.FindName("PART_Popup", box) is Popup { Child: FrameworkElement list }
+            )
+            {
+                ToolMenus.Size(list, view.DropHeight, view.DropWidth);
+            }
+        }
+
+        /// <summary>Enter takes the words typed into a tool's combo box, Esc puts the old ones back.</summary>
+        private void OnToolComboKey(object sender, KeyEventArgs e)
+        {
+            var box = (ComboBox)sender;
+
+            if (!box.IsEditable || box.IsDropDownOpen || (e.Key != Key.Enter && e.Key != Key.Escape))
+            {
+                return;
+            }
+
+            BindingExpression binding = box.GetBindingExpression(ComboBox.TextProperty);
+
+            if (e.Key == Key.Enter)
+            {
+                binding?.UpdateSource();
+            }
+            else
+            {
+                binding?.UpdateTarget();
+            }
+
+            e.Handled = true;
+            QueueRibbonFocusReturn();
+        }
+
         /// <summary>View › Interface › Switch Windows: the open drawings dropped under the button, made anew each time.</summary>
         private void OnSwitchWindows(object sender, RoutedEventArgs e)
         {
@@ -2874,6 +2971,9 @@ namespace OpenCAD2D.Wpf
                 case nameof(MainViewModel.PromptRuns):
                     UpdatePromptExtraLines();
                     return;
+                case nameof(MainViewModel.IsCommandRunning):
+                    FollowToolPaletteCommands();
+                    break;
                 case nameof(MainViewModel.HasDocument):
                     OpenParkedPalettes();
                     ScheduleStatusBarOverflowFit();

@@ -581,6 +581,17 @@ public sealed class OpenCAD2D.Runtime.LispFunctionAttribute : System.Attribute, 
     public LispFunctionAttribute(string globalName, string localizedNameId, string helpFileName, string helpTopic)
     public LispFunctionAttribute(string globalName, string localizedNameId, string helpTopic)
     public string LocalizedNameId { get; }
+public abstract class OpenCAD2D.Runtime.Overrule : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public static void AddOverrule(OpenCAD2D.Runtime.RXClass targetClass, OpenCAD2D.Runtime.Overrule overrule, bool bAtLast)
+    public static bool HasOverrule(OpenCAD2D.Runtime.RXObject overruledSubject, OpenCAD2D.Runtime.RXClass targetClass)
+    public virtual bool IsApplicable(OpenCAD2D.Runtime.RXObject overruledSubject)
+    public static bool Overruling { get; set; }
+    public static void RemoveOverrule(OpenCAD2D.Runtime.RXClass targetClass, OpenCAD2D.Runtime.Overrule overrule)
+    public abstract void SetCustomFilter()
+    public abstract void SetExtensionDictionaryEntryFilter(string entryName)
+    public abstract void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public abstract void SetNoFilter()
+    public abstract void SetXDataFilter(string registeredApplicationName)
 public enum OpenCAD2D.Runtime.ProfileCurveType : int
     LineSeg = 0
     Arc = 1
@@ -606,8 +617,10 @@ public abstract class OpenCAD2D.Runtime.RXObject : OpenCAD2D.Runtime.DisposableW
     public virtual object Clone()
     public int CompareTo(object obj)
     public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
+    public static OpenCAD2D.Runtime.RXObject Create(System.IntPtr unmanagedPointer, bool autoDelete)
     public static OpenCAD2D.Runtime.RXClass GetClass(System.Type type)
     public OpenCAD2D.Runtime.RXClass GetRXClass()
+    public System.IntPtr QueryX(OpenCAD2D.Runtime.RXClass protocolClass)
 public sealed class OpenCAD2D.Runtime.Registry
     public static OpenCAD2D.Runtime.RegistryKey ClassesRoot { get; }
     public static OpenCAD2D.Runtime.RegistryKey CurrentConfig { get; }

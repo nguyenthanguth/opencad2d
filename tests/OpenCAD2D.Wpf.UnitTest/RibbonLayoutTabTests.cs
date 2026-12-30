@@ -193,13 +193,15 @@ namespace OpenCAD2D.Wpf.UnitTest
         #region The buttons of the tab
 
         [Fact]
-        public void TheTabHoldsLayoutAndLayoutViewports_WithNoLauncher()
+        public void TheTabHoldsLayoutAndLayoutViewports_TheSecondWithALauncher()
         {
             OnLayoutTab(
                 (model, workspace, strip) =>
                 {
                     Assert.Equal(new[] { "Layout", "Layout Viewports" }, Panels(strip).Select(p => p.Title));
-                    Assert.All(Panels(strip), p => Assert.Null(p.Launcher));
+                    // AutoCAD 2021's Layout Viewports has a launcher, VPORTS's dialog; Layout has none.
+                    Assert.Null(Panel(strip, "Layout").Launcher);
+                    Assert.NotNull(Panel(strip, "Layout Viewports").Launcher);
                     AssertControls(
                         new[] { "New|LAYOUT", "Page Setup|PAGESETUP" },
                         BodyControls(Panel(strip, "Layout"))

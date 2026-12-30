@@ -67,6 +67,15 @@ namespace OpenCAD2D.Runtime
                 typeof(DynamicLinker)
             );
             Add(
+                "AcRxOverruleBase",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxObject",
+                null
+            );
+            Add(
                 "AcTransaction",
                 "",
                 "",
@@ -83,6 +92,24 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcGiDrawable",
                 typeof(DBObject)
+            );
+            Add(
+                "AcRxOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverruleBase",
+                typeof(Overrule)
+            );
+            Add(
+                "AcDbAssocAction",
+                "ACDBASSOCACTION",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbObject",
+                null
             );
             Add(
                 "AcDbDataLink",
@@ -136,7 +163,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DatabaseServices.Filters.Filter)
             );
             Add(
                 "AcDbGeoData",
@@ -172,7 +199,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(MlineStyle)
             );
             Add(
                 "AcDbPlotSettings",
@@ -283,6 +310,15 @@ namespace OpenCAD2D.Runtime
                 typeof(Xrecord)
             );
             Add(
+                "AcGiDrawableOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
+            );
+            Add(
                 "AcDb3dSolid",
                 "3DSOLID",
                 "ObjectDBX Classes",
@@ -299,6 +335,33 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbSymbolTableRecord",
                 typeof(AbstractViewTableRecord)
+            );
+            Add(
+                "AcDbAssoc2dConstraintGroup",
+                "ACDBASSOC2DCONSTRAINTGROUP",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                typeof(Assoc2dConstraintGroup)
+            );
+            Add(
+                "AcDbAssocNetwork",
+                "ACDBASSOCNETWORK",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                typeof(AssocNetwork)
+            );
+            Add(
+                "AcDbAssocVariable",
+                "ACDBASSOCVARIABLE",
+                "ObjectDBX Classes",
+                "27.45.0.0",
+                1025,
+                "AcDbAssocAction",
+                typeof(AssocVariable)
             );
             Add(
                 "AcDbBlockReference",
@@ -496,7 +559,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Mline)
             );
             Add(
                 "AcDbOle2Frame",
@@ -613,7 +676,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbFilter",
-                null
+                typeof(DatabaseServices.Filters.SpatialFilter)
             );
             Add(
                 "AcDbSubDMesh",

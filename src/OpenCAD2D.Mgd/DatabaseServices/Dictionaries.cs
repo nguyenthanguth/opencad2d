@@ -174,6 +174,38 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.AlreadyInDB);
             }
 
+            TellOpening();
+            ReceivedChild = true;
+
+            if (newValue is MlineStyle style)
+            {
+                Change<DxfDBDictionary>(entries =>
+                {
+                    if (entries.Contains(key))
+                    {
+                        Discard(entries, key);
+                    }
+                });
+                DxfDBObject put = null;
+                Change<DxfDBDictionary>(_ => put = style.PutInto(this, key));
+                Home.Adopt(newValue, put);
+                return newValue.ObjectId;
+            }
+
+            if (newValue is Filters.SpatialFilter clip)
+            {
+                Change<DxfDBDictionary>(entries =>
+                {
+                    if (entries.Contains(key))
+                    {
+                        Discard(entries, key);
+                    }
+                });
+                Change<DxfDBDictionary>(entries => clip.PutInto(entries, key));
+                Home.Adopt(clip, clip.Dxf);
+                return clip.ObjectId;
+            }
+
             DxfDBObject made = newValue.Dxf;
 
             if (made is DxfEntity)

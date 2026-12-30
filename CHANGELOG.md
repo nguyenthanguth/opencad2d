@@ -4,6 +4,136 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
+drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
+500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
+200 random drawings 6 had one AUDIT error and 8 drawings lost a constraint in DXF; of 1200 files of 300 new drawings none
+loses one or has an error. A horizontal or vertical constraint between two points that lie on each other is still dropped
+from a DXF: AutoCAD's own DXF of such a drawing loses it too.
+
+**FIXED.** An edit no longer moves constrained objects that are not tied to what was edited. Moving one of two parallel lines
+moved two collinear lines elsewhere in the drawing by 8E-5 mm, and by 3E-4 mm after a few hundred edits.
+
+**FIXED.** A line symmetric to another keeps its length when the other is rotated or stretched about a symmetry line that
+stays: rotated by 30 degrees about (0, 0), a line 102 long left its partner, 100 long, only 87 long.
+
+**CHANGED.** After a MOVE or another edit, more of what is tied follows as in AutoCAD 2021: an arc goes whole after the line
+it touches (its angles kept), and of a symmetry of two points or two lines the first object and the axis stay where they are
+where the edit can be met so, of two circles the axis. After a STRETCH, a line with one end joined to the stretched line,
+put on it, or level or upright with it, turns about its other end instead of moving off the way it ran. Of 200 random
+drawings 126 look as AutoCAD's after a MOVE of one object (112 before).
+
+**NEW.** OpenCAD2D.Mgd raises the events of the objects of a document's drawing, as AutoCAD 2021:
+`Database.ObjectOpenedForModify`, `ObjectAppended`, `ObjectModified`, `ObjectErased`, `ObjectUnappended`,
+`ObjectReappended`, `BeginSave`, `SaveComplete`, `AbortSave` and `DatabaseToBeDestroyed`, and on one object
+`OpenedForModify`, `Modified`, `Erased`, `ModifyUndone`, `Unappended`, `Reappended`, `Cancelled`, `ObjectClosed` and
+`Goodbye`, with `IsUndoing` and `IsNotifying`. They are raised for what tools write and for what the app's commands,
+AutoLISP, U and REDO write. A handler may read and may write another object, which one U takes back with the edit it
+answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), and during U and REDO every write is
+(eWasOpenForUndo).
+
+**NEW.** The other events of a tool's drawing: `ObjectModified` for a layer or another record changed in place, for an
+object opened for write and left as it was and for the block something is appended to; the object events of a drawing
+opened in the background; `UpgradeOpen` on the object a drawing's handler is given; `Copied`, `ModifiedXData` and
+`SubObjectModified`; the deep clone, insert, wblock, external reference, DXF, variable, construction and disposal events
+of `Database`; and the events of `LayoutManager` and `LayerStateManager`. An object
+that was there before a tool added its handler is told of when U removes it, and no handler writes it during U or REDO.
+
+**CHANGED.** A status bar switch or its key (ORTHO, GRID, SNAP, OSNAP, POLAR, OTRACK, DYN, LWT) tells its system variable
+to tools, AutoLISP reactors and Remote, as typing the variable does.
+
+**CHANGED.** A property filter of layers is tested as AutoCAD 2021 tests it: `!=` compares the text with no wild cards
+(`NAME!="A*"` passes every layer, where it passed those not beginning with A), `NAME==""` passes none, a text with no
+`==` or `!=` passes every layer, All Used Layers lists layer 0 and Defpoints only where something is on them or they are
+current, and Unreconciled New Layers never lists the two. New Property Filter writes the plot style as
+`PLOTSTYLENAME`, which AutoCAD reads.
+
+**FIXED.** The layer filters of a drawing saved by AutoCAD 2004, kept only in `ACAD_LAYERFILTERS` with no extended data,
+are listed by the Layer manager.
+
+**NEW.** OpenCAD2D.Mgd has layer filters and clips. `Database.LayerFilters` is read and set as in AutoCAD 2021, with
+`LayerFilter`, `LayerGroup`, nested filters and the current one: a tool that groups the layers `A-WALL`, `A-DOOR` and
+`S-BEAM` under filters `NAME=="A-*"` and `NAME=="S-*"` gives the tree the Layer Properties palette shows at once, one step U
+takes back. `SpatialFilter` under `ACAD_FILTER`, `SPATIAL` clips a block reference as XCLIP does, on the screen, in plots and
+for picks and snaps; its bounds and intersection tests answer as AutoCAD's. Unlike AutoCAD, `Inverted` set on a filter just
+added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#layer-filters-and-clips-of-a-tool-written-for-autocad).
+
+**NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
+WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
+`Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
+palettes are tabs along the edge from the second on, and Clean Screen and HIDEPALETTES hide it. With a Guid it opens where
+it was left, workspaces keep it, what the tool writes in `Save` is given back in `Load`, and one made with a command is shown
+by that command at the next start where it was left open and its tool is loaded. A Windows Forms control keeps its keys
+(typing, Delete, Ctrl+Z, Esc) as a box of the app's palettes does; after a button of the palette has drawn or asked for a
+point, the drawing has the keyboard. `Application.DoDragDrop` with a `DropTarget` drags a block or a row from a palette onto
+the drawing. There is no auto-hide, roll-up, opacity, docking at top or bottom or HTML palette.
+
+**NEW.** A tool of OpenCAD2D.Mgd plots as one of AutoCAD: `PlotFactory`, `PlotEngine`, `PlotInfo`,
+`PlotInfoValidator`, `PlotProgressDialog`, `PlotConfigManager`, preview and the events of `PlotReactorManager`, which the
+app's own PLOT and PUBLISH raise too. A page is drawn by the app's one plot path: a page a tool plots is, byte for byte, the
+PDF -PLOT writes of the same page setup. `PlotSettingsValidator` lists the printers of Windows and the PNG and JPG writers;
+`PlotSettings` has `PlotTransparency`, `SetShadePlot`, `PlotAsRaster`, `PlotWireframe` and `ShadePlotId`,
+`BlockTableRecord.LayoutId` and `Database.ThumbnailBitmap` are read. A model space page setup a tool adds to the drawing
+stays one of model space, and a page setup in no drawing takes a view of the working one.
+
+**FIXED.** A table of many rows whose words make its rows higher is drawn anew in seconds, not in most of a minute: a table
+of 2,000 rows by 8 columns took 44 s the first time and now takes 1.5 s. A table drawn before is drawn again faster too,
+its words laid out once for all the cells that hold the same, and the next time only the changed ones: one cell changed in
+2,000 rows takes 1.5 s in place of 2.2 s. The block drawn is the same.
+
+**FIXED.** A script, a Remote client, a Python tool, MCP and a command nested in a tool's are shown no dialog by PURGE,
+LAYER, INSERT, VPORTS and the other commands that have a way on the command line: they ask there, as AutoCAD 2021's scripts
+do and as `(command ...)` did. A tool's nested command showed a file dialog at its first prompt (PNGOUT, SAVEAS).
+
+**FIXED.** MVIEW NAmed gives its viewport the view's target and twist.
+
+**NEW.** The launcher of Layout Viewports, in the Layout tab of the ribbon, opens the Viewports dialog (VPORTS).
+
+**FIXED.** The words of the sample in the dimension style previews ran into one another with two tolerances one over the
+other (Deviation, Limits) and with alternate units beside a tolerance.
+
+**NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
+`Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
+objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,
+plots and pictures, at once when it is added or removed and again when an object of it changes. Picking, snaps and extents
+stay the object's own, and with no overrule nothing is slower. `TransientManager` shows entities and drawables of a tool over
+the drawing, never saved, picked or plotted; `WorldDraw` and `ViewportDraw` draw arcs, ellipses, polygons filled,
+polylines with widths, rays, dots, text in a text style, pictures of plain pixels, under transformations and clip rings.
+`Editor.DrawVector` and `DrawVectors`, `Entity.Highlight` and `Unhighlight`, `Group.SetHighlight` and
+`DrawJig.ViewportDraw` are there too; vectors and highlights stay on the screen until REDRAW or REGEN. Unlike AutoCAD, a
+tool cannot write to the drawing or regenerate it while it draws (eWasNotifying), and Esc stops one that draws without
+end. [What a tool draws](docs/presenter/plugins.md#what-a-tool-written-for-autocad-draws).
+
+**NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
+rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
+makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of
+arrays are degrees, as there. The parameters of the constraints are read and changed with `AssocNetwork` and
+`AssocVariable` (name, expression, value): `d1` set to `width*2` with `width` 25 makes its line 50 long at once.
+Geometric constraints are added as the well known samples add them, with `Assoc2dConstraintGroup`,
+`AssocPersSubentityIdPE` and `AddGeometricalConstraint` (horizontal, vertical, parallel, perpendicular, coincident,
+collinear, tangent, concentric, equal, symmetric, fix), read back and deleted. As in AutoCAD 2021 nothing moves until the
+network is evaluated: a line (0, 0) to (100, 10) made horizontal then starts at (-0.4988, 10). With one constraint or a
+few in the group the object that moves is AutoCAD's: of two lines the one added to the group later, its end kept, whichever
+the constraint names first; a line tied to a circle moves to it. A drawing saved before the evaluation is solved at the next
+one. Dimensional constraints a drawing has are read; a tool does not make one yet, and a space has one constraint group.
+
+**CHANGED.** A parameter of the constraints keeps its handle when the constraints are solved or changed, as AutoCAD 2021
+keeps a variable; it was written anew under a new handle each time.
+
+**NEW.** The rest of a tool's ribbon, as AutoCAD 2021 answers it: split buttons, menu buttons and menus, radio button
+groups, combo boxes and galleries (in the panel, behind a box or behind a button), contextual tabs
+(`ShowContextualTab`, `HideContextualTab`), drawn in the green of the app's own, and buttons of the quick access toolbar in
+the title bar (`ComponentManager.QuickAccessToolBar`). A click on the upper part of a split button runs the current item's
+command, a click on a gallery item makes it current and runs it. Spinners, sliders, flow and fold panels, forms, window
+items, the application menu and InfoCenter are not there; `Differences/UI.md` of the library lists the rest.
+
+**FIXED.** A panel of a tool's tab that was folded is measured again when the tool changes what it holds: a shorter text no
+longer leaves it folded at the same window width.
+
+**FIXED.** A plugin that was unloaded stayed in memory once a window had drawn: WPF keeps the name of every assembly loaded
+when it looks a XAML address up, and the ribbon's binding kept rows it had drawn. Ten reloads of a tool with every kind of
+list now give each of the eleven assemblies back.
+
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
 corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the
@@ -55,7 +185,7 @@ row panels and their breaks, separators, buttons, toggle buttons, check boxes, l
 launcher and slide-out. A change of a property is drawn at once; a click gives the handler the item, on the window's thread,
 and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
 when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
-rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only.
 
 **NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
 `JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a

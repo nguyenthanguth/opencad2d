@@ -97,6 +97,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.AlreadyInDB);
             }
 
+            TellOpening();
+            ReceivedChild = true;
             Home.OnOwner(() => Put(value));
             return value.ObjectId;
         }
@@ -311,6 +313,13 @@ namespace OpenCAD2D.DatabaseServices
             set => Change<DxfBlockTableRecord>(block => block.Origin = new GeoPoint3(value.X, value.Y, value.Z));
         }
 
+        /// <summary>Gets the layout whose space the block is; null for a block that is no space.</summary>
+        public ObjectId LayoutId =>
+            Home?.Drawing.Layouts.FirstOrDefault(l => !l.IsErased && ReferenceEquals(l.BlockTableRecord, Block))
+                is DxfLayout layout
+                ? Home.IdOf(layout)
+                : ObjectId.Null;
+
         /// <summary>Gets whether the block is that of a layout, model space among them.</summary>
         public bool IsLayout => Home != null && Block.IsLayout;
 
@@ -343,6 +352,7 @@ namespace OpenCAD2D.DatabaseServices
                 );
             }
 
+            TellOpening();
             Home.OnOwner(() => Home.Append(Block, entity));
             return entity.ObjectId;
         }

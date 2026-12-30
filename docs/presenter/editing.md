@@ -1721,7 +1721,14 @@ with Change view to and Visual Style. OK leaves the paper current and asks `Spec
 are made there, one undo step, a named view chosen for a tile shown whole in its viewport, any other viewport showing the
 extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
 area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
-viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW.
+viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW. MVIEW NAmed gives its
+viewport the view's target and twist too. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
+
+A dialog is shown to the user at the screen alone. Run by AutoLISP's `command`, a script, a program (Remote, a Python tool,
+MCP, a file dropped) or a tool's `Editor.Command`, a command that has a way on the command line asks there, as PURGE asks
+-PURGE's prompts, and one that names its "-" form says so: `The Dimension Style Manager is shown by the window.` `(initdia)`
+brings the dialog back for the next command. Palettes opened and closed (PROPERTIES, the tool palettes) and dialogs with no
+other way (DWGPROPS, OPTIONS, the Field dialog, FIND, QSELECT) are shown as before.
 
 VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
@@ -4904,7 +4911,21 @@ object, the second picked, or the first where the second is fixed: beside a circ
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
 its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
 fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
-console, and the files written here were loaded into it.
+console, and the files written here were loaded into it. What a solve corrects is written however small the correction is
+beside the coordinates: AutoCAD drops a constraint of a DXF that is off by 3E-10 mm or more.
+
+**What follows an edit.** A MOVE, STRETCH or ROTATE keeps what was edited where it was put and moves what is tied to it: an
+arc tangent to a line moved away goes whole after it, its angles kept, and of a symmetry the first object and the axis stay
+where the edit can be met so (of two circles the axis). After a STRETCH of a line a second line with one end joined to it,
+put on it, or level or upright with it keeps its other end and its length where it can: stretch the end (100, 20) of a line
+from (0, 0) by (15, 35), and a line from (150, 20) to (230, 80) whose start is level with that end turns about (230, 80),
+its start going to (133.18, 55). What is not tied to anything edited does not move at all.
+
+Where AutoCAD 2021 is not matched: of two parallel or perpendicular lines it turns the other one about one of its ends after
+a STRETCH, not always the start as OpenCAD2D does; a circle stretched by its whole takes a tangent line with it here, where
+AutoCAD turns the line about its far end; and it may turn or slide another object of a symmetry, of a collinearity or of a
+point on a curve than OpenCAD2D does. Of 200 random drawings 74 differ somewhere after a MOVE of one object; the constraints
+hold in both.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
@@ -5522,9 +5543,11 @@ Each tab of the dimension style dialogs has a sample of its own for the preview 
 commands use, the entities of each dimension's block are copied into model space with a handle of their own, and the dimension is
 erased, so that the display list names the part an item belongs to (`CadStyleSample.PartOf`). The Overview (the Manager's and
 Purge's) is the picture `Samples` draws, item for item. Lines shows a baseline pair across the part, 20 and 32 long, the second
-line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25); Symbols and arrows a linear 32, a circle of 10 with its radius and
+line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25), the words of the 20 below their line where they would reach
+the second, as two tolerances one over the other do; Symbols and arrows a linear 32, a circle of 10 with its radius and
 centre mark, an arc of 90 degrees with its arc length dimension, a jogged radius and a leader drawn with DIMLDRBLK's arrowhead
-(the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows); Text a linear 32 and a
+(the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows; its circle, and
+the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words); Text a linear 32 and a
 vertical 20 on the left of the part; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
 were put by hand to the right of its line; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
 drawn as two parts, the half from the first extension line to the middle and the half from the middle to the second, and a line that
@@ -8123,7 +8146,15 @@ New VP Freeze, Description, VP Freeze) and a preview of the layers that pass, ke
 passes a row when it passes every cell of it, and the filter when it passes one row; Add row adds another way to pass. A text
 cell takes AutoCAD's wild cards (`*`, `?`, `[AB]`, a leading `~` for not; a comma is not "or"), letters of either case the
 same: `1_Arch*` in Name, `1*` in Colour (an index, `10,20,30` for a true colour, or a name of Red to White), `50` in
-Transparency. The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
+Transparency. A definition written elsewhere is read as AutoCAD 2021 tests it: `!=` compares the text as it is, with no
+wild cards, so that `NAME!="A*"` passes every layer; `NAME==""` passes none; a text with no `==` or `!=` passes every
+layer; `USED` is a layer drawn on or the current one; `UNRECONCILED` never counts layer 0 or Defpoints. Where AutoCAD 2021
+passes no layer for a definition it shows, the app lists them: a pattern of Description or Plot Style (`steel*` lists the
+layers described "steel beams") and Lineweight `Default`. The dialog writes the plot style as `PLOTSTYLENAME`, AutoCAD's
+name of it. A drawing AutoCAD 2004 saved keeps its filters in `ACAD_LAYERFILTERS`; they are listed with the definitions
+AutoCAD 2021 gives them, and one of the name of a newer filter wins over it. Of two filters of one name beside each other,
+which only a program can write, the tree shows the first, and it shows none without a name; both stay in the drawing.
+The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
 NAME=="*dim"`. A definition the rows cannot show (a property twice in a row, `!=`) is shown as text and edited as text. A group
 filter (New Group Filter, named Group Filter1 or the first free, its name open for a new one) is given layers by dragging
 them from the table onto it, by "Add to Group Filter" of a layer's right-click menu, or by Select Layers, Add or Replace,

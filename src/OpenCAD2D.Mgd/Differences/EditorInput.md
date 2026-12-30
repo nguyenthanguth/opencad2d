@@ -5,12 +5,10 @@
 | Name | What is not there | Bundle |
 |---|---|---|
 | `EditorInput.Editor.PointMonitor`, `EditorInput.Editor.PointFilter`, `EditorInput.Editor.Rollover`, `EditorInput.Editor.MouseHasMoved` | what follows the cursor | M24 |
-| `EditorInput.Editor.DrawVector`, `EditorInput.Editor.DrawVectors` | temporary graphics | M23 |
 | `EditorInput.Editor.GetCurrentView`, `EditorInput.Editor.SetCurrentView`, `EditorInput.Editor.UpdateTiledViewportsFromDatabase`, `EditorInput.Editor.UpdateTiledViewportsInDatabase` | views and the records of the tiled viewports | M10 |
 | `EditorInput.Editor.ApplyCurDwgLayerTableChanges`, `EditorInput.Editor.PostCommandPrompt`, `EditorInput.Editor.TurnForcedPickOn`, `EditorInput.Editor.TurnForcedPickOff`, `EditorInput.Editor.TurnSubentityWindowSelectionOn`, `EditorInput.Editor.TurnSubentityWindowSelectionOff`, `EditorInput.Editor.UseCommandLineInterface` | rarely used; no tool surveyed calls them | M18 |
 | `EditorInput.Editor` | its base `MarshalByRefObject` | M18 |
 | `EditorInput.SelectionAddedEventArgs.AddSubEntity`, `EditorInput.SelectionAddedEventArgs.RemoveSubEntity`, `EditorInput.SelectionAddedEventArgs.Highlight`, `EditorInput.SelectionRemovedEventArgs.RemoveSubentity`, `EditorInput.PromptForSelectionEndingEventArgs.AddSubEntity`, `EditorInput.PromptForSelectionEndingEventArgs.RemoveSubEntity`, `EditorInput.SelectedSubObject.SelectedSubObject`, `EditorInput.SelectedSubObject.FullSubentityPath` | parts of solids, which are out of scope; `GetSubentities` gives null, as AutoCAD 2021 does for 2D objects | none |
-| `EditorInput.DrawJig.ViewportDraw` | what is drawn for each viewport | M23 |
 | `EditorInput.Jig.GetDynamicDimensionData`, `EditorInput.Jig.OnDimensionValueChanged` | dimensions of the dynamic input of a tool's own | none |
 | `EditorInput.JigPromptOptions.CalculateResult`, `EditorInput.JigPromptOptions.CommonInit` | AutoCAD's own plumbing of the question | none |
 

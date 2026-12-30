@@ -133,6 +133,66 @@ namespace OpenCAD2D
             }
         }
 
+        // What OpenCAD2D.Mgd raises a tool's events from. Both are told outside the guard of the handlers above: its handlers may
+        // write, as AutoCAD 2021's may.
+        private Action<CadChangeKind, IReadOnlyList<CadObjectItem>, bool> _objectsStepped;
+
+        /// <summary>
+        /// Told what a change did to each object it touched, and whether it changed a table, after <see cref="Changed"/>.
+        /// </summary>
+        internal event Action<CadChangeKind, IReadOnlyList<CadObjectItem>, bool> ObjectsStepped
+        {
+            add
+            {
+                lock (_objectEventLock)
+                {
+                    _objectsStepped += value;
+                    ObjectObserversChanged();
+                }
+            }
+            remove
+            {
+                lock (_objectEventLock)
+                {
+                    _objectsStepped -= value;
+                    ObjectObserversChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Told the handles of the objects an edit (<see cref="ApplyEdit"/>), U or REDO is about to write, before it writes
+        /// them. What an open edit of a tool writes is not told here: the tool's library tells it itself.
+        /// </summary>
+        internal event Action<CadChangeKind, IReadOnlyList<string>> ObjectsOpening;
+
+        // The handles the records name, each once, in the order of the records.
+        private void TellOpening(CadChangeKind kind, IEnumerable<CadEditRecord> records)
+        {
+            Action<CadChangeKind, IReadOnlyList<string>> opening = ObjectsOpening;
+
+            if (opening == null || records == null || IsPreviewScratch)
+            {
+                return;
+            }
+
+            var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var handles = new List<string>();
+
+            foreach (CadEditRecord record in records)
+            {
+                if (record.Handle != null && named.Add(record.Handle))
+                {
+                    handles.Add(record.Handle);
+                }
+            }
+
+            if (handles.Count > 0)
+            {
+                opening(kind, handles);
+            }
+        }
+
         // Handlers are added and taken off under a lock, as the accessors the compiler writes for an event are thread-safe.
         private readonly object _objectEventLock = new object();
         private EventHandler<CadObjectEventArgs> _objectAppended;
@@ -157,7 +217,11 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether anything hears the objects a step touched: a handler of C# or a reactor of AutoLISP.</summary>
         private bool HasObjectObservers =>
-            _objectAppended != null || _objectModified != null || _objectErased != null || _objectReactorSessions > 0;
+            _objectAppended != null
+            || _objectModified != null
+            || _objectErased != null
+            || _objectsStepped != null
+            || _objectReactorSessions > 0;
 
         /// <summary>Notes that a command line has, or has no longer, a reactor of AutoLISP that hears objects.</summary>
         /// <param name="hears">True where it has one now.</param>
@@ -373,6 +437,18 @@ namespace OpenCAD2D
         private void RaiseChanged(CadDocumentChangedEventArgs arguments)
         {
             ChangeCount++;
+
+            // Another layout shown changes nothing that is drawn.
+            if (
+                arguments.StepName != "LAYOUT"
+                || arguments.Handles.Count > 0
+                || arguments.Spaces.Count > 0
+                || arguments.TablesChanged
+            )
+            {
+                DrawnChangeCount++;
+            }
+
             ForgetPreviewDisplay();
             EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
 
@@ -396,6 +472,9 @@ namespace OpenCAD2D
 
         /// <summary>How many times the drawing has been told as changed, by which a preview kept knows it is still of the drawing as it stands.</summary>
         internal long ChangeCount { get; private set; }
+
+        /// <summary>As <see cref="ChangeCount"/>, but for a layout shown in place of another, which changes nothing drawn: the list of model space a PDF keeps from page to page is of the drawing until this goes on.</summary>
+        internal long DrawnChangeCount { get; private set; }
 
         /// <summary>Calls each handler of an object event, or of <see cref="Changed"/>, in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
         private void RunObjectHandlers<T>(Delegate[] handlers, string name, T arguments)
@@ -448,6 +527,24 @@ namespace OpenCAD2D
                     ObjectItems = items,
                 }
             );
+            TellStepped(
+                CadChangeKind.Rollback,
+                items,
+                dropped == null || dropped.Any(r => r.Kind == CadEditRecordKind.TableChanged)
+            );
+        }
+
+        /// <summary>Told last of every change, after <see cref="ObjectsStepped"/>: what is raised once its objects are told.</summary>
+        internal event Action<CadChangeKind> StepTold;
+
+        private void TellStepped(CadChangeKind kind, List<CadObjectItem> items, bool tables)
+        {
+            if (items != null || tables)
+            {
+                _objectsStepped?.Invoke(kind, items ?? new List<CadObjectItem>(), tables);
+            }
+
+            StepTold?.Invoke(kind);
         }
     }
 }

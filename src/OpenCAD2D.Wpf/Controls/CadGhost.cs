@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public IReadOnlyList<double[]> Paths(CadDocument document, CadSpace space, double tolerance)
         {
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
 
             if (
                 _built
@@ -250,7 +250,7 @@ namespace OpenCAD2D.Wpf
             double tolerance
         )
         {
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
 
             if (
                 ReferenceEquals(handles, _movedHandles)

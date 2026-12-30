@@ -650,7 +650,7 @@ namespace OpenCAD2D.DatabaseServices
             _normal = normal;
         }
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             // The library copies the pattern alone; the loops are the wrapper's own.
             var polygon = new MPolygon();

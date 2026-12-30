@@ -1390,6 +1390,14 @@ namespace OpenCAD2D.Wpf
             return Write(path, Document, Space, _settings, _job.Display);
         }
 
+        // The telling of a plot to a printer, which no writer of a file sees: null where nobody listens.
+        internal CadPlotListening.Told Listened() =>
+            CadPlotListening.File(
+                new[] { Document },
+                new[] { new CadPlotJob(Space, _settings, _job.Display, null) },
+                string.Empty
+            );
+
         /// <summary>A plot written by the writer of its device: the image writer for OpenCAD2D PNG and JPG, else the PDF writer.</summary>
         internal static CadPlotPage Write(
             string path,

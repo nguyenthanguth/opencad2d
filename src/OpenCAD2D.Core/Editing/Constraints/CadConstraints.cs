@@ -247,7 +247,8 @@ namespace OpenCAD2D
             bool mild = false,
             ISet<string> keepRadii = null,
             CadKeep keep = CadKeep.Arcs,
-            ISet<string> edited = null
+            ISet<string> edited = null,
+            ISet<string> turning = null
         )
         {
             using CadProgressMeter meter = LongSolve(work);
@@ -343,6 +344,7 @@ namespace OpenCAD2D
                 edited: edited,
                 locked: work.Locked,
                 heldNumbers: work.Held,
+                turning: turning,
                 // No edit placed anything and no constraint is being put on: a value made or changed. Measured in AutoCAD 2021
                 // in model space only, so the constraints of a block definition are solved as before.
                 dimensioned: work.Space.Block.IsLayout
@@ -1966,11 +1968,92 @@ namespace OpenCAD2D
             return result.Succeeded ? result : throw new InvalidOperationException(CannotSatisfy);
         }
 
-        // The same, a solve that failed given back as it is.
+        // The same, a solve that failed given back as it is. Of a symmetry AutoCAD 2021 keeps the first object where it is, the
+        // axis over the second, and of two circles the axis over both: tried so, and as ever where the edit cannot be met so.
         private static CadSolveResult TrySolveEdited(
             Work work,
             HashSet<string> editedMine,
             HashSet<CadRef> unplaced = null
+        )
+        {
+            foreach (HashSet<string> standing in Standing(work, editedMine))
+            {
+                CadSolveResult held = TrySolveEdited(work, editedMine, unplaced, standing);
+
+                // What the edit placed stays where it was put.
+                if (
+                    held.Succeeded
+                    && !editedMine.Any(h =>
+                        held.Values.TryGetValue(h, out double[] now)
+                        && work.Shapes[h].Values.Where((v, i) => CadConstraintShapes.Differs(v, now[i])).Any()
+                    )
+                )
+                {
+                    return held;
+                }
+            }
+
+            return TrySolveEdited(work, editedMine, unplaced, null);
+        }
+
+        // The objects of the symmetries no edit touched that are tried held where they are, the most first.
+        private static IEnumerable<HashSet<string>> Standing(Work work, HashSet<string> editedMine)
+        {
+            var first = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var axes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var roundAxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint c in work.Set.Geometric)
+            {
+                if (c.Kind != CadGeoKind.Symmetric || c.Refs.Count != 3)
+                {
+                    continue;
+                }
+
+                CadRef a = c.Refs[0];
+
+                if (
+                    !a.IsPoint
+                    && work.Shapes.TryGetValue(a.Handle, out CadShape shape)
+                    && (
+                        shape.Kind == CadShapeKind.Circle
+                        || shape.Kind == CadShapeKind.Arc
+                        || (shape.Kind == CadShapeKind.Polyline && shape.IsArc(a.Segment))
+                    )
+                )
+                {
+                    roundAxes.Add(c.Refs[2].Handle);
+                }
+                else
+                {
+                    first.Add(a.Handle);
+                    axes.Add(c.Refs[2].Handle);
+                }
+            }
+
+            first.ExceptWith(editedMine);
+            axes.ExceptWith(editedMine);
+            roundAxes.ExceptWith(editedMine);
+            var all = new HashSet<string>(first, StringComparer.OrdinalIgnoreCase);
+            all.UnionWith(axes);
+            all.UnionWith(roundAxes);
+
+            if (all.Count > 0)
+            {
+                yield return all;
+            }
+
+            if (first.Count > 0 && first.Count < all.Count)
+            {
+                yield return first;
+            }
+        }
+
+        private static CadSolveResult TrySolveEdited(
+            Work work,
+            HashSet<string> editedMine,
+            HashSet<CadRef> unplaced,
+            HashSet<string> standing
         )
         {
             var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1987,6 +2070,7 @@ namespace OpenCAD2D
                 ),
                 StringComparer.OrdinalIgnoreCase
             );
+            work.Locked.UnionWith(standing ?? Enumerable.Empty<string>());
 
             // The objects an edit placed anew other than by a step: rotated, mirrored or scaled.
             var rotated = new List<string>();
@@ -2062,6 +2146,9 @@ namespace OpenCAD2D
             }
 
             work.GivesWay = NamedSecond(work, part, rotated);
+            Dictionary<string, HashSet<int>> followers = Followers(work, editedMine, part, rotated);
+            var turning =
+                followers == null ? null : new HashSet<string>(followers.Keys, StringComparer.OrdinalIgnoreCase);
             KeepSides(work, editedMine);
             Dictionary<string, CadShape> turned = TurnEdited(work, rotated, byEnd);
 
@@ -2119,7 +2206,16 @@ namespace OpenCAD2D
 
             if (result == null || !result.Succeeded)
             {
-                result = Solve(work, pinned, null, pinnedVars, keep: CadKeep.Shapes, edited: part);
+                result = Solve(
+                    work,
+                    pinned,
+                    null,
+                    pinnedVars,
+                    followers,
+                    keep: CadKeep.Shapes,
+                    edited: part,
+                    turning: turning
+                );
             }
 
             if (!result.Succeeded)
@@ -2165,6 +2261,117 @@ namespace OpenCAD2D
 
             second.ExceptWith(first);
             return second.Count > 0 ? second : null;
+        }
+
+        // The lines no edit touched that follow a STRETCH by one of their ends, each with the other end, which stands: a line
+        // with an end joined to a point of what was stretched, level or upright with it, or put on it turns about its other end,
+        // its length kept where it can be, as AutoCAD 2021 turns it, rather than moving off the way it ran. Null where nothing
+        // was stretched to another direction (SCALE leaves the directions, and AutoCAD then moves what follows whole) or no line
+        // follows.
+        private static Dictionary<string, HashSet<int>> Followers(
+            Work work,
+            HashSet<string> editedMine,
+            HashSet<string> part,
+            List<string> rotated
+        )
+        {
+            var stretched = new HashSet<string>(
+                part.Where(h =>
+                    !rotated.Contains(h) && work.Shapes.TryGetValue(h, out CadShape shape) && Turned(work, h, shape)
+                ),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            if (stretched.Count == 0)
+            {
+                return null;
+            }
+
+            var stands = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+            var both = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint g in work.Set.Geometric)
+            {
+                if (
+                    g.Refs.Count != 2
+                    || (
+                        g.Kind != CadGeoKind.Coincident
+                        && g.Kind != CadGeoKind.PointOnCurve
+                        && g.Kind != CadGeoKind.Horizontal
+                        && g.Kind != CadGeoKind.Vertical
+                    )
+                )
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < 2; i++)
+                {
+                    CadRef line = g.Refs[1 - i];
+
+                    if (
+                        !stretched.Contains(g.Refs[i].Handle)
+                        || (line.Part != CadPart.Start && line.Part != CadPart.End)
+                        || editedMine.Contains(line.Handle)
+                        || work.Locked.Contains(line.Handle)
+                        || !work.Shapes.TryGetValue(line.Handle, out CadShape shape)
+                        || shape.Kind != CadShapeKind.Line
+                    )
+                    {
+                        continue;
+                    }
+
+                    int end = line.Part == CadPart.Start ? 2 : 0;
+                    var numbers = new HashSet<int> { end, end + 1 };
+
+                    // A line asked to stand at each of its ends is left as any other.
+                    if (!stands.TryGetValue(line.Handle, out HashSet<int> had))
+                    {
+                        stands.Add(line.Handle, numbers);
+                    }
+                    else if (!had.SetEquals(numbers))
+                    {
+                        both.Add(line.Handle);
+                    }
+                }
+            }
+
+            foreach (string handle in both)
+            {
+                stands.Remove(handle);
+            }
+
+            return stands.Count > 0 ? stands : null;
+        }
+
+        // Whether an edit left a side of a line or a polyline running another way than it ran.
+        private static bool Turned(Work work, string handle, CadShape shape)
+        {
+            if (
+                (shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
+                || !work.Set.Cached.TryGetValue(handle, out Dictionary<int, double> cached)
+            )
+            {
+                return false;
+            }
+
+            double Was(int i) => cached.TryGetValue(i, out double v) ? v : shape.Values[i];
+            int sides = shape.Kind == CadShapeKind.Line ? 1 : shape.Segments;
+
+            for (int i = 0; i < sides; i++)
+            {
+                int p = 2 * i;
+                int q = shape.Kind == CadShapeKind.Line ? 2 : 2 * ((i + 1) % shape.Vertices);
+                var was = new GeoVector2(Was(q) - Was(p), Was(q + 1) - Was(p + 1));
+                var now = new GeoVector2(shape.Values[q] - shape.Values[p], shape.Values[q + 1] - shape.Values[p + 1]);
+
+                if (Math.Abs(was.X * now.Y - was.Y * now.X) > 1E-9 * was.Length * now.Length)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Whether a dimension measures a line, or it is held level or upright.
@@ -2592,6 +2799,15 @@ namespace OpenCAD2D
             }
 
             return moved;
+        }
+
+        /// <summary>Takes the constraints on objects that are gone out of the work, and the dimensions of the dimensional ones.</summary>
+        internal static void Drop(Work work, IEnumerable<string> gone)
+        {
+            foreach (string handle in gone)
+            {
+                RemoveOn(work, handle, null);
+            }
         }
 
         /// <summary>Takes the constraints on an object out of the work, and the dimensions of the dimensional ones; true where there were any.</summary>

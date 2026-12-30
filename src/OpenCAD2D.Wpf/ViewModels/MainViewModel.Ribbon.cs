@@ -184,10 +184,10 @@ namespace OpenCAD2D.Wpf
         internal AnnotateRibbonViewModel(MainViewModel model)
         {
             Model = model;
-            TextLauncherCommand = Launcher("STYLE");
-            DimensionsLauncherCommand = Launcher("DIMSTYLE");
-            LeadersLauncherCommand = Launcher("MLEADERSTYLE");
-            TablesLauncherCommand = Launcher("TABLESTYLE");
+            TextLauncherCommand = Launcher(model, "STYLE");
+            DimensionsLauncherCommand = Launcher(model, "DIMSTYLE");
+            LeadersLauncherCommand = Launcher(model, "MLEADERSTYLE");
+            TablesLauncherCommand = Launcher(model, "TABLESTYLE");
         }
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
@@ -205,10 +205,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the launcher of Tables: TABLESTYLE, the Table Style dialog.</summary>
         public ICommand TablesLauncherCommand { get; }
 
-        private ICommand Launcher(string command)
+        /// <summary>The command of a panel's launcher: <paramref name="command"/> started as its button starts it, while a drawing is shown.</summary>
+        internal static ICommand Launcher(MainViewModel model, string command)
         {
-            var launcher = new DelegateCommand(_ => Model.StartButtonCommand(command), _ => Model.HasDocument);
-            Model.PropertyChanged += (s, e) =>
+            var launcher = new DelegateCommand(_ => model.StartButtonCommand(command), _ => model.HasDocument);
+            model.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.HasDocument))
                 {

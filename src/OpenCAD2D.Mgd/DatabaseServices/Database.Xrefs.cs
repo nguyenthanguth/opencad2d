@@ -388,6 +388,32 @@ namespace OpenCAD2D.DatabaseServices
                 });
         }
 
+        // The database of a drawing this one references, however deep; null where it references none such.
+        internal Database ReferenceOf(DxfDatabase referenced) => ReferenceOf(referenced, new HashSet<DxfDatabase>());
+
+        private Database ReferenceOf(DxfDatabase referenced, HashSet<DxfDatabase> seen)
+        {
+            foreach (DxfBlockTableRecord block in Drawing.BlockTable)
+            {
+                if (ReferenceOf(block) is not Database reference || !seen.Add(reference.Drawing))
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(reference.Drawing, referenced))
+                {
+                    return reference;
+                }
+
+                if (reference.ReferenceOf(referenced, seen) is Database nested)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
         // The drawing whose external reference this one is; null for any other.
         internal Database ReferencedBy { get; private set; }
 

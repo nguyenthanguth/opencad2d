@@ -133,6 +133,8 @@ namespace OpenCAD2D.ApplicationServices
                     Dialogs.KeepLeft();
                 }
 
+                Windows.PaletteSets.Quitting(starts);
+
                 (starts ? QuitWillStartHandlers : QuitAbortedHandlers).Invoke(h =>
                     ((EventHandler)h)(null, EventArgs.Empty)
                 );

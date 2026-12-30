@@ -804,9 +804,68 @@ private void MakeTab()
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
   one button.
+- A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
+  AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
+  item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
+  window draws the list, and the events start from then. `Clear()` on a drawn list leaves no current item, and filling it
+  again picks none. An editable combo box takes the words of what is made current. An item cannot be put into its own
+  list, nor into the list of an item under it.
+- A tab with `IsContextualTab` is drawn in green after the others, from when it is added until
+  `HideContextualTab`; `ShowContextualTab(tab, false, true)` shows it and switches to it. Show it from the drawing's
+  `ImpliedSelectionChanged` for a selection.
+- `ComponentManager.QuickAccessToolBar.AddStandardItem(button)` puts a button in the title bar, after Redo; give it an
+  `Image`. The app's own New, Open, Save, Undo and Redo are not in `Items`.
 - Two tools may share a tab by its `Id` (`FindTab`). Unloading a tool takes away what it added and leaves what the other did.
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 
+
+## What a tool written for AutoCAD draws
+
+`Autodesk.AutoCAD.GraphicsInterface` is `OpenCAD2D.GraphicsInterface`. An overrule draws objects otherwise than they draw
+themselves; this one draws a circle of radius 6 at the start of every line, and the line itself by the base:
+
+```csharp
+public class Ends : DrawableOverrule
+{
+    public override bool WorldDraw(Drawable drawable, WorldDraw wd)
+    {
+        wd.Geometry.Circle(((Line)drawable).StartPoint, 6, Vector3d.ZAxis);
+        return base.WorldDraw(drawable, wd);
+    }
+}
+
+Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Ends(), false);
+```
+
+- What it draws is looked at, plotted and put in pictures, in model space, layouts and viewports, for objects inside blocks
+  and external references too. Picking, snaps and extents stay the object's own.
+- It is asked when the object's drawing is made: when the overrule is added or removed, when the object changes, at REGEN.
+  It is not asked at a zoom.
+- It cannot write to the drawing or regenerate it while it draws (eWasNotifying). Esc stops one that draws without end, and
+  one that throws is told once on the command line, the object then drawn as it is.
+- `TransientManager.CurrentTransientManager` shows entities and drawables of the tool over the drawing: never saved,
+  picked, snapped or plotted. It is shown until `EraseTransient`, the drawing is closed or the tool is unloaded.
+- The pixels of an `ImageBGRA32` are read row by row from the bottom one up, as AutoCAD plots them.
+- `Editor.DrawVector` and `DrawVectors`, `Entity.Highlight` and `Group.SetHighlight` mark the screen until REDRAW or REGEN.
+
+Where it differs from AutoCAD is listed name by name in `src/OpenCAD2D.Mgd/Differences`.
+
+## Layer filters and clips of a tool written for AutoCAD
+
+`Database.LayerFilters` of OpenCAD2D.Mgd gives the tree of the Layer Properties palette: All, the property and group filters
+nested in it, and those AutoCAD makes (All Used Layers, Unreconciled New Layers, Viewport Overrides, and with external
+references Xref, All non-Xref Layers and Xref Overrides). As in AutoCAD it is a copy: add a `LayerFilter` with
+`FilterExpression` `NAME=="S-*"`, or a `LayerGroup` with `LayerIds`, to `Root.NestedFilters` and set the tree back. The
+palette shows it at once (a filter made `Current` is the one it then lists), it is one step U takes back, and AutoCAD 2021
+reads the same tree from the DWG or DXF.
+
+A tool clips a block reference as XCLIP does by putting a `SpatialFilter` under `SPATIAL` in a dictionary `ACAD_FILTER` of the
+reference's extension dictionary. The points of its `SpatialFilterDefinition` are in the block's coordinates (a point of the
+drawing is taken there with `BlockTransform.Inverse()`), two for a rectangle or three and more for a polygon. The screen,
+plots, picking and snaps show what the boundary holds at once, and XCLIP sees it. `DeepCloneObjects` gives a copy its
+clip, and `Inverted` on an external reference shows all of the drawing referenced that lies outside the boundary. Unlike AutoCAD 2021, which passes over
+`Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
+two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
 
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
@@ -1431,6 +1490,49 @@ public sealed class CircleCounter : ICadPluginApplication
     }
 }
 ```
+
+## The events of objects for a tool written for AutoCAD
+
+A tool of OpenCAD2D.Mgd adds handlers to its drawing (`db.ObjectModified`) or to one object, and is told of every change:
+its own, those of the app's commands and grips, of AutoLISP, and of U and REDO. A handler on an object stays on it after
+the transaction it was added in.
+
+A handler may read the drawing and write another object in a transaction of its own; one U takes that back with the edit
+it answers, also an edit of the Properties palette or a grip. A handler of the object may not open it for write
+(`eWasNotifying`); a handler of the drawing may call `UpgradeOpen` on the object it is given and write it, as AutoCAD
+2021 allows. During U and REDO a handler writes nothing. A handler that throws is named on the command line; the other
+handlers run and the edit stands. A handler that sends a command (`SendStringToExecute`) while a command makes the edit
+is answered once that command ends; `GetPoint` and `Editor.Command` are refused there.
+
+```csharp
+db.ObjectModified += (sender, e) =>
+{
+    // Keep the label one above the start of the line.
+    if (e.DBObject.ObjectId != lineId || e.DBObject.IsUndoing)
+    {
+        return;
+    }
+
+    using Transaction tr = db.TransactionManager.StartTransaction();
+    var line = (Line)tr.GetObject(lineId, OpenMode.ForRead);
+    var label = (DBText)tr.GetObject(textId, OpenMode.ForWrite);
+    label.Position = line.StartPoint + new Vector3d(0, 1, 0);
+    tr.Commit();
+};
+```
+
+A layer, a linetype, a style or a block record changed in place raises `ObjectModified` like an entity, and an object
+appended tells the block it went into modified first. An object opened for write and left as it was is told modified to
+the drawing's handlers alone. A drawing a tool opens in the background raises the same events for what is opened for
+write.
+
+The drawing also tells what is copied into, out of and inside it (`BeginDeepClone` to `DeepCloneEnded` with the
+`IdMapping`, `BeginInsert` to `InsertEnded`, `WblockNotice` to `WblockEnded`, the events of external references), its DXF
+copies (`BeginDxfOut`, `DxfOutComplete`), its variables (`SystemVariableChanged`) and its end (`DatabaseToBeDestroyed`,
+`Disposed`); `Database.DatabaseConstructed` tells of each new one. `LayoutManager.Current` raises the events of the layouts
+of every drawing shown and a `LayerStateManager` those of its drawing's layer states, whether a tool, a command, a tab or
+a dialog does the work. One object also raises `Copied`, `ModifiedXData` and `SubObjectModified` (an attribute, a vertex).
+What differs from AutoCAD 2021 is in `Differences/DatabaseServices.md` of the library.
 
 ## See also
 

@@ -49,6 +49,60 @@ namespace OpenCAD2D.UI
             }
         }
 
+        /// <summary>
+        /// Shows a contextual tab: it is added to <see cref="Tabs"/> where it is not there, and made contextual and visible.
+        /// </summary>
+        /// <param name="tab">The tab.</param>
+        /// <param name="mergedTab">Kept as the tab's <see cref="RibbonTab.IsMergedContextualTab"/>.</param>
+        /// <param name="activate">Whether the ribbon shows the tab now.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the tab is null.</exception>
+        /// <exception cref="InvalidOperationException">Thrown for a tab of the app's own.</exception>
+        public void ShowContextualTab(RibbonTab tab, bool mergedTab, bool activate)
+        {
+            Contextual(tab);
+
+            if (!Tabs.Contains(tab))
+            {
+                Tabs.Add(tab);
+            }
+
+            tab.IsContextualTab = true;
+            tab.IsMergedContextualTab = mergedTab;
+            tab.IsVisible = true;
+
+            if (activate)
+            {
+                ActiveTab = tab;
+            }
+        }
+
+        /// <summary>Hides a contextual tab, which stays in <see cref="Tabs"/>; one shown gives Home back.</summary>
+        /// <param name="tab">The tab.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the tab is null.</exception>
+        /// <exception cref="InvalidOperationException">Thrown for a tab of the app's own.</exception>
+        public void HideContextualTab(RibbonTab tab)
+        {
+            Contextual(tab);
+
+            if (Tabs.Contains(tab))
+            {
+                tab.IsVisible = false;
+            }
+        }
+
+        private static void Contextual(RibbonTab tab)
+        {
+            if (tab == null)
+            {
+                throw new ArgumentNullException(nameof(tab));
+            }
+
+            if (tab.AppId != null)
+            {
+                throw AppParts.Refusal("The " + tab.Title + " tab");
+            }
+        }
+
         /// <summary>Finds the first tab of an identity; case matters.</summary>
         /// <param name="id">The identity.</param>
         /// <returns>The tab; null where there is none.</returns>

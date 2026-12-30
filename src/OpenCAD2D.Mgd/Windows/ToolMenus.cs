@@ -142,6 +142,19 @@ namespace OpenCAD2D.Windows
                 .ToList();
         }
 
+        // The items a tool adds to another menu of the app's, a palette's.
+        internal static List<CadToolMenuItem> Made(IReadOnlyList<MenuItem> items)
+        {
+            var menu = new ContextMenuExtension();
+
+            foreach (MenuItem item in items)
+            {
+                menu.MenuItems.Add(item);
+            }
+
+            return Made(menu.MenuItems, new HashSet<Menu> { menu });
+        }
+
         // An item that holds itself, at any depth, is shown once.
         private static List<CadToolMenuItem> Made(MenuItemCollection items, HashSet<Menu> above)
         {

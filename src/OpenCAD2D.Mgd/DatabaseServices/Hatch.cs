@@ -70,7 +70,7 @@ namespace OpenCAD2D.DatabaseServices
         // True of a hatch made here and given no pattern yet; one of a drawing, or copied from a named one, is not.
         private bool _blank;
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             if (copy is Hatch hatch)
             {

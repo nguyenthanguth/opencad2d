@@ -187,7 +187,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbMText")
             ),
             [typeof(DxfMlineStyle)] = new ObjectClass(
-                null,
+                (database, handle) => new MlineStyle(database, handle),
                 RXClasses.Named("AcDbMlineStyle")
             ),
             [typeof(DxfOle2Frame)] = new ObjectClass(
@@ -279,7 +279,7 @@ namespace OpenCAD2D.DatabaseServices
                 RXClasses.Named("AcDbSolid")
             ),
             [typeof(DxfSpatialFilter)] = new ObjectClass(
-                null,
+                (database, handle) => new DatabaseServices.Filters.SpatialFilter(database, handle),
                 RXClasses.Named("AcDbSpatialFilter")
             ),
             [typeof(DxfSpline)] = new ObjectClass(

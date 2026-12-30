@@ -10,7 +10,7 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>
     /// The layouts of the working drawing, as AutoCAD's <c>LayoutManager</c>: made, copied, renamed, deleted and shown.
     /// </summary>
-    public class LayoutManager : RXObject
+    public partial class LayoutManager : RXObject
     {
         private const string Model = "Model";
 
@@ -35,8 +35,17 @@ namespace OpenCAD2D.DatabaseServices
 
         // A change of the layouts, in the open edit where there is one, else a step of its own.
         private void Write(Action write) =>
-            _database.Write(new CadEditRecord(CadEditRecordKind.TableChanged, null) { ChangesLayouts = true }, () =>
-                Refusals.Run(write)
+            StateWatch.Act(_database, () =>
+                _database.Write(new CadEditRecord(CadEditRecordKind.TableChanged, null) { ChangesLayouts = true }, () =>
+                    Refusals.Run(write)
+                )
+            );
+
+        // What is about to be done to a layout by a call of the tool's, told before it is.
+        private void About(CadNotice kind, DxfLayout layout, string newName = null) =>
+            _database.RaiseState(
+                new CadNoticeEventArgs(kind, Drawing, layout.Handle, layout.LayoutName, null, newName),
+                false
             );
 
         /// <summary>Gets how many layouts the drawing has, model space among them.</summary>
@@ -111,6 +120,7 @@ namespace OpenCAD2D.DatabaseServices
         public void CopyLayout(string copyName, string newName)
         {
             DxfLayout source = Source(copyName, newName);
+            About(CadNotice.LayoutToBeCopied, source);
             Write(() => CadCommands.CopyLayout(Drawing, source, newName));
         }
 
@@ -121,6 +131,7 @@ namespace OpenCAD2D.DatabaseServices
         public void CloneLayout(string copyName, string newName, int newTabOrder)
         {
             DxfLayout source = Source(copyName, newName);
+            About(CadNotice.LayoutToBeCopied, source);
             Write(() =>
             {
                 DxfLayout made = CadCommands.CopyLayout(Drawing, source, newName);
@@ -157,7 +168,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.RenameLayoutAlreadyExists);
             }
 
-            Write(() => layout.LayoutName = newName);
+            About(CadNotice.LayoutToBeRenamed, layout, newName);
+            Write(() => CadNotices.RenameLayout(Drawing, layout, newName));
         }
 
         /// <summary>
@@ -172,6 +184,7 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             DxfLayout layout = Named(deleteName) ?? throw new Exception(ErrorStatus.DelDoesNotExist);
+            About(CadNotice.LayoutToBeRemoved, layout);
 
             // In a transaction the document lists its spaces at the commit, and AutoCAD 2021 shows another at once: shown
             // before the delete, so that an abort shows this one again.

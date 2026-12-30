@@ -99,6 +99,21 @@ namespace OpenCAD2D.DatabaseServices
         public ObjectId[] GetAllEntityIds() =>
             Home == null ? Array.Empty<ObjectId>() : Own.GetAllEntityIds().Select(Home.IdOf).ToArray();
 
+        /// <summary>Highlights the entities of the group, or takes their highlight away, as <see cref="Entity.Highlight()"/>.</summary>
+        /// <param name="value">Whether they are highlighted.</param>
+        public void SetHighlight(bool value)
+        {
+            foreach (ObjectId id in GetAllEntityIds())
+            {
+                if (id.Database?.Find(id.Number, out bool gone) is DxfEntity entity && !gone)
+                {
+                    Home.OnOwner(() =>
+                        HostApplicationServices.SessionFor(Home.Document)?.Highlight(entity.Handle, value)
+                    );
+                }
+            }
+        }
+
         // The entity an id names; what is no entity of the drawing is eNotAnEntity.
         // A group in no drawing takes the entities of any: the drawing it is put into says which are its own.
         private DxfEntity Member(ObjectId id) =>

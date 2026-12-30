@@ -582,7 +582,7 @@ namespace OpenCAD2D
                             ChangesLayouts = true,
                         },
                     },
-                    s => layout.LayoutName = name
+                    s => CadNotices.RenameLayout(s.Database, layout, name)
                 )
             );
             return new[] { name };
