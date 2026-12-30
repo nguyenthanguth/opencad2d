@@ -2814,6 +2814,7 @@ namespace OpenCAD2D
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
+            ForgetEarlierDisplays();
             _shown = null;
             _textStylesRead.Clear();
             _linetypesRead.Clear();
@@ -2856,11 +2857,12 @@ namespace OpenCAD2D
 
             _indexes.Remove(space);
             ForgetOffTextExtents(new[] { handle });
+            ForgetEarlierDisplays();
 
             if (_displays.TryGetValue(space, out DisplayList2 list))
             {
                 _displays.Remove(space);
-                _stale[space] = new StaleDisplay(list);
+                _stale[space] = new StaleDisplay(list, _builder.Looks);
             }
 
             if (_stale.TryGetValue(space, out StaleDisplay stale))
@@ -2868,7 +2870,7 @@ namespace OpenCAD2D
                 stale.Handles.Add(handle);
             }
 
-            StaleShown(space, new[] { handle }, Array.Empty<string>());
+            StaleShown(space, new[] { handle }, Array.Empty<string>(), Array.Empty<string>());
             CadSpace[] touched;
 
             if (space.IsModel && _spaces.Count > 1)
@@ -4135,10 +4137,12 @@ namespace OpenCAD2D
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
+                    ForgetEarlierDisplays(space);
                 }
 
                 if (records == null)
                 {
+                    ForgetEarlierDisplays();
                     _textStylesRead.Clear();
                     _linetypesRead.Clear();
                 }
@@ -4149,6 +4153,7 @@ namespace OpenCAD2D
                 // The drawing read back differs from the one shown by the records' entities alone.
                 HashSet<CadSpace> touched = Touched(records, out _, out bool everything, out var users);
                 Invalidate(records, older, touched, everything, users);
+                ForgetEarlierSources();
             }
 
             var alive = new List<string>();
@@ -4196,6 +4201,7 @@ namespace OpenCAD2D
                     _displays.Remove(gone);
                     _indexes.Remove(gone);
                     _stale.Remove(gone);
+                    ForgetEarlierDisplays(gone);
 
                     if (CurrentSpace == gone)
                     {
@@ -4241,6 +4247,7 @@ namespace OpenCAD2D
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
+                    ForgetEarlierDisplays(space);
 
                     if (ReferenceEquals(_lastPaperSpace, space))
                     {
@@ -4535,8 +4542,9 @@ namespace OpenCAD2D
         /// a layer's look alone (<see cref="CadEditRecord.IsLayerLook"/>), a space's list is kept with those handles and the
         /// layers drawn differently since <paramref name="older"/>, and the next <see cref="GetDisplay"/> draws only their
         /// entities again; when model space changes by entity edits alone, layouts keep their display lists and mark their
-        /// floating viewports stale so only the viewports are patched (layer-look edits still drop layouts whole); any other
-        /// edit drops the lists of the spaces it touched, as before.
+        /// floating viewports stale so only the viewports are patched (a layer-look edit drops the lists of the layouts); any other
+        /// edit drops the lists of the spaces it touched, as before. A list made before an edit hid a layer is kept beside
+        /// the current one (CadDocument.EarlierDisplays), told of what every later edit touches.
         /// </summary>
         private void Invalidate(
             IReadOnlyList<CadEditRecord> records,
@@ -4642,6 +4650,19 @@ namespace OpenCAD2D
                 }
             }
 
+            // The names a rename took and gave: a list kept from before draws the entities that read one again, though another
+            // layer may have the name since and look the same. Both, for an undo takes the record back: the name it gave is the
+            // one freed then, and an undo of a LAYMRG before it fills it again.
+            List<string> renamed = records
+                .Where(r => r.Property == "Rename layer")
+                .SelectMany(r => new[] { (string)r.OldValue, (string)r.NewValue })
+                .ToList();
+
+            if (RefEdit != null)
+            {
+                ForgetEarlierDisplays();
+            }
+
             // A layer's look changes no letter; anything else that draws everything again may have.
             if (
                 whole
@@ -4665,19 +4686,50 @@ namespace OpenCAD2D
             // with no record of an edit, as Defpoints under its first dimension.
             if (!whole && layers)
             {
-                changedLayers.AddRange(
-                    records.Where(r => r.Property == "Rename layer").Select(r => (string)r.OldValue)
-                );
+                changedLayers.AddRange(renamed);
             }
 
             bool modelChanged = touched.Contains(ModelSpace);
+
+            // Whether an object of model space was written or put in another order: a layer's look alone leaves what a
+            // viewport of a list kept shows as it is, where the layers come to look as they did.
+            bool modelEdited =
+                handles.ContainsKey(ModelSpace)
+                || records.Any(r => r.Kind == CadEditRecordKind.TableChanged && r.ReordersSpace);
+            bool hides = !whole && layers && _builder.Looks.HidesSince(older.Looks);
 
             foreach (CadSpace space in touched)
             {
                 _indexes.Remove(space);
 
-                if (whole || (!space.IsModel && layers) || (editorDrawn != null && editorDrawn.Contains(space)))
+                if (whole || (editorDrawn != null && editorDrawn.Contains(space)))
                 {
+                    _displays.Remove(space);
+                    _stale.Remove(space);
+                    ForgetEarlierDisplays(space);
+                    DropShown(space);
+                    continue;
+                }
+
+                if (!space.IsModel && layers)
+                {
+                    // A layout is drawn whole after a layer changed, or from a list kept in which every layer looks the same.
+                    _stale.TryGetValue(space, out StaleDisplay was);
+
+                    if (was == null && _displays.TryGetValue(space, out DisplayList2 drawn))
+                    {
+                        was = new StaleDisplay(drawn, older.Looks);
+                    }
+
+                    FollowEarlier(space, TouchedHandles(space, handles, modelEdited), renamed, was);
+
+                    if (hides && was != null)
+                    {
+                        was.Handles.UnionWith(TouchedHandles(space, handles, modelEdited));
+                        was.Renamed.UnionWith(renamed);
+                        KeepEarlier(space, was);
+                    }
+
                     _displays.Remove(space);
                     _stale.Remove(space);
                     DropShown(space);
@@ -4686,28 +4738,29 @@ namespace OpenCAD2D
 
                 if (_shown != null)
                 {
-                    StaleShown(space, ShownHandles(space, handles, modelChanged), changedLayers);
+                    StaleShown(space, TouchedHandles(space, handles, modelChanged), changedLayers, renamed);
                 }
 
                 if (_displays.TryGetValue(space, out DisplayList2 list))
                 {
                     _displays.Remove(space);
-                    _stale[space] = new StaleDisplay(list);
+                    _stale[space] = new StaleDisplay(list, older.Looks);
                 }
 
-                if (_stale.TryGetValue(space, out StaleDisplay stale))
+                _stale.TryGetValue(space, out StaleDisplay stale);
+
+                if (stale != null)
                 {
-                    if (handles.TryGetValue(space, out List<string> named))
-                    {
-                        stale.Handles.UnionWith(named);
-                    }
-
-                    if (!space.IsModel && modelChanged)
-                    {
-                        stale.Handles.UnionWith(FloatingViewports(space));
-                    }
-
+                    stale.Handles.UnionWith(TouchedHandles(space, handles, modelChanged));
                     stale.Layers.UnionWith(changedLayers);
+                    stale.Renamed.UnionWith(renamed);
+                }
+
+                FollowEarlier(space, TouchedHandles(space, handles, modelChanged), renamed, stale);
+
+                if (hides && stale != null)
+                {
+                    KeepEarlier(space, stale);
                 }
             }
         }
@@ -4729,7 +4782,8 @@ namespace OpenCAD2D
             }
         }
 
-        private static IEnumerable<string> ShownHandles(
+        // The entities of a space an edit touched: those it names, and a layout's viewports where model space changed.
+        private static IEnumerable<string> TouchedHandles(
             CadSpace space,
             Dictionary<CadSpace, List<string>> handles,
             bool modelChanged
@@ -4749,7 +4803,7 @@ namespace OpenCAD2D
         /// </summary>
         private bool InsertNaming(string block, IReadOnlyList<CadEditRecord> records)
         {
-            if (_displays.Count == 0 && _stale.Count == 0)
+            if (_displays.Count == 0 && _stale.Count == 0 && _earlier.Count == 0)
             {
                 return false;
             }
@@ -5092,7 +5146,7 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (StaleDisplay stale in _stale.Values)
+            foreach (StaleDisplay stale in _stale.Values.Concat(_earlier.Values.SelectMany(lists => lists)))
             {
                 if (stale.List.LayerMask(named) != 0)
                 {
@@ -5106,12 +5160,19 @@ namespace OpenCAD2D
         /// <summary>A display list an edit changed, with the handles of the entities and the layers it changed since the list was made.</summary>
         private sealed class StaleDisplay
         {
-            public StaleDisplay(DisplayList2 list)
+            public StaleDisplay(DisplayList2 list, CadLayerLooks looks)
             {
                 List = list;
+                Looks = looks;
             }
 
             public DisplayList2 List { get; }
+
+            /// <summary>How the layers were drawn in the list.</summary>
+            public CadLayerLooks Looks { get; }
+
+            /// <summary>The names layers were renamed from since the list was made.</summary>
+            public HashSet<string> Renamed { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             public HashSet<string> Handles { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

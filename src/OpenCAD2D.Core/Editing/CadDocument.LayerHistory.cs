@@ -774,14 +774,15 @@ namespace OpenCAD2D
 
             bool linetype = false;
 
+            // By one walk of the table, as ChangeTo: a name looked up in it walks it, 290 ms for a LAYERP of 366 layers.
+            Dictionary<string, DxfLayerTableRecord> byName = CadLayerEditor.LayersByName(database);
+
             foreach (CadLayerLook look in _looks)
             {
-                if (!database.LayerTable.Has(look.Name))
+                if (!byName.TryGetValue(look.Name, out DxfLayerTableRecord layer))
                 {
                     continue;
                 }
-
-                DxfLayerTableRecord layer = database.LayerTable[look.Name];
 
                 if (
                     !string.Equals(layer.LinetypeName, look.LinetypeName, StringComparison.OrdinalIgnoreCase)
@@ -851,27 +852,28 @@ namespace OpenCAD2D
                 }
             }
 
+            Dictionary<string, DxfLayerTableRecord> byName = CadLayerEditor.LayersByName(database);
+
             foreach (CadOverrideLook look in _overrides)
             {
                 if (
-                    database.LayerTable.Has(look.Layer)
+                    byName.TryGetValue(look.Layer, out DxfLayerTableRecord layer)
                     && scope.Document.FindEntity(look.Viewport) is DxfViewport viewport
                 )
                 {
-                    look.Apply(database.LayerTable[look.Layer], viewport);
+                    look.Apply(layer, viewport);
                 }
             }
 
-            if (_current != null && database.LayerTable.Has(_current))
+            if (_current != null && byName.TryGetValue(_current, out DxfLayerTableRecord target))
             {
-                DxfLayerTableRecord target = database.LayerTable[_current];
                 CadLayerLook targetLook = _looks.Find(l =>
                     string.Equals(l.Name, target.Name, StringComparison.OrdinalIgnoreCase)
                 );
 
                 if (targetLook != null)
                 {
-                    CadLayerEditor.Restore(database, targetLook);
+                    CadLayerEditor.Restore(database, target, targetLook);
                     thawedCurrent = targetLook;
                 }
 
@@ -888,9 +890,12 @@ namespace OpenCAD2D
 
             foreach (CadLayerLook look in _looks)
             {
-                if (!ReferenceEquals(look, thawedCurrent) && database.LayerTable.Has(look.Name))
+                if (
+                    !ReferenceEquals(look, thawedCurrent)
+                    && byName.TryGetValue(look.Name, out DxfLayerTableRecord restored)
+                )
                 {
-                    CadLayerEditor.Restore(database, look);
+                    CadLayerEditor.Restore(database, restored, look);
                 }
             }
         }

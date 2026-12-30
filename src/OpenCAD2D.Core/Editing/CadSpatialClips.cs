@@ -232,12 +232,14 @@ namespace OpenCAD2D
             DxfSpatialFilter filter
         )
         {
-            // The block is looked through first: that costs less than reading the filter, and no more than drawing the block.
+            // The filter is read first: looking through the block walks every entity of it and of the blocks it places, for
+            // each reference clipped, a fifth of what a REGEN of a drawing with such references made and threw away, and only
+            // a clip turned inside out needs it.
             if (
                 document != null
+                && InvertedPolygon(filter) is IReadOnlyList<GeoPoint2> polygon
                 && reference.BlockTableRecord is DxfBlockTableRecord block
                 && HoldsReferences(block, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
-                && InvertedPolygon(filter) is IReadOnlyList<GeoPoint2> polygon
                 && InvertedRing(document, reference, filter, polygon) is IReadOnlyList<GeoPoint2> ring
             )
             {

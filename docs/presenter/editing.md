@@ -7955,6 +7955,14 @@ OFF changes are no longer kept and LAYERP says `Layer-Previous is disabled. Use 
 edit in the Layer manager does. At most 100 sets are kept. LAYERPMODE is a command in AutoCAD 2021 and not a system variable (SETVAR says
 `Unknown variable name.`), and here too. What is done to layers in a layout's viewports is kept too, whichever way it is done (VPLAYER, LAYFRZ, the Layer manager): the layers frozen in each viewport and the overrides of colour, linetype, lineweight, transparency and plot style, put back from any tab. Whether a layer is frozen in new viewports (VPLAYER Vpvisdflt) is not kept.
 
+Showing layers again draws nothing anew: the display list of a space as it was before layers were switched off or frozen
+is kept, and LAYERP, LAYUNISO, U, LAYON, LAYTHW or the layer box take its objects back, drawing again only what was
+edited in between. The list is the one a REGEN would make. Up to three lists a space are kept, while the drawing is in
+front and memory allows: a list is kept where 1.5 GB stay free with 1 KB for each of its lines and curves taken off, and
+all are let go by the next edit once less than 1.5 GB is free. A REGEN, a change that redraws everything (LTSCALE,
+PDMODE, LWDEFAULT) and switching to another drawing let them go too, and the next showing draws the objects of the layers
+as before.
+
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every
 chosen layer, as one undo step; a row that is not among the chosen is changed alone, and so is a single chosen row. Delete Layer

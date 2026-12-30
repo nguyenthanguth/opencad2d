@@ -23,6 +23,7 @@ namespace OpenCAD2D
             public bool Stale;
             public readonly HashSet<string> Handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly HashSet<string> Renamed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>Raised when what is looked at changes with no edit of the drawing: an overrule added or removed, a transient shown.</summary>
@@ -103,7 +104,8 @@ namespace OpenCAD2D
                             kept.List,
                             kept.Handles,
                             kept.List.LayerMask(kept.Layers),
-                            kept.Layers
+                            kept.Layers,
+                            kept.Renamed
                         )
                         : _shownBuilder.Build(space.Block, isModel);
             }
@@ -164,7 +166,12 @@ namespace OpenCAD2D
         }
 
         // An edit changed these entities and layers of a space since its list was made.
-        private void StaleShown(CadSpace space, IEnumerable<string> handles, IEnumerable<string> layers)
+        private void StaleShown(
+            CadSpace space,
+            IEnumerable<string> handles,
+            IEnumerable<string> layers,
+            IEnumerable<string> renamed
+        )
         {
             if (_shown == null || !_shown.TryGetValue(space, out ShownList kept))
             {
@@ -174,6 +181,7 @@ namespace OpenCAD2D
             kept.Stale = true;
             kept.Handles.UnionWith(handles);
             kept.Layers.UnionWith(layers);
+            kept.Renamed.UnionWith(renamed);
         }
 
         private void DropShown(CadSpace space) => _shown?.Remove(space);
