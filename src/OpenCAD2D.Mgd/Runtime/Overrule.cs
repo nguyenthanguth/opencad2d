@@ -47,7 +47,7 @@ namespace OpenCAD2D.Runtime
                 if (s_overruling != value)
                 {
                     s_overruling = value;
-                    OverruleDraw.Refresh();
+                    Changed();
                 }
             }
         }
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Runtime
 
             var one = (targetClass, overrule);
             s_added = bAtLast ? s_added.Append(one).ToArray() : s_added.Prepend(one).ToArray();
-            OverruleDraw.Refresh();
+            Changed();
         }
 
         /// <summary>Takes an overrule away from a class; nothing happens where it was not added for it.</summary>
@@ -88,7 +88,7 @@ namespace OpenCAD2D.Runtime
             if (left.Length != s_added.Length)
             {
                 s_added = left;
-                OverruleDraw.Refresh();
+                Changed();
             }
         }
 
@@ -158,8 +158,15 @@ namespace OpenCAD2D.Runtime
 
             if (s_added.Any(a => ReferenceEquals(a.Overrule, this)))
             {
-                OverruleDraw.Refresh();
+                Changed();
             }
+        }
+
+        // What is added is put in force: for the drawing, and for the commands.
+        private static void Changed()
+        {
+            CommandOverrules.Refresh();
+            OverruleDraw.Refresh();
         }
 
         // Whether Takes runs code of the tool, which is called as a tool is.
@@ -191,18 +198,29 @@ namespace OpenCAD2D.Runtime
             }
         }
 
+        // Whether the filter may take an object, told of its data alone: false only where it certainly does not.
+        internal bool MayTake(DxfDBObject own) =>
+            _filter is not (Filter.XData or Filter.Dictionary) || Takes(own, null);
+
         // The overrules added, the first asked first.
         internal static IReadOnlyList<(RXClass Target, Overrule Overrule)> Added => s_added;
 
         // A tool that is unloaded leaves no overrule: it would hold the tool and run code that was terminated.
         internal static void Forget(IReadOnlyList<Assembly> assemblies)
         {
+            Overruled.Forget();
+
+            foreach (RXClass kind in RXClasses.All)
+            {
+                kind.ForgetX(assemblies);
+            }
+
             (RXClass, Overrule)[] left = s_added.Where(a => !assemblies.Contains(a.Item2.GetType().Assembly)).ToArray();
 
             if (left.Length != s_added.Length)
             {
                 s_added = left;
-                OverruleDraw.Refresh();
+                Changed();
             }
         }
     }

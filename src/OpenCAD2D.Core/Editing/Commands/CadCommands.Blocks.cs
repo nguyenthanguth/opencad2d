@@ -3461,6 +3461,12 @@ namespace OpenCAD2D
                     break;
             }
 
+            // A tool's ObjectOverrule may keep an object out of the file.
+            if (CadObjectOverrules.Current is { } overrules && request.Source != CadWriteBlockSource.EntireDrawing)
+            {
+                entities.RemoveAll(e => !overrules.Wblocks(c.Document, e));
+            }
+
             // An object the library cannot move (an extruded surface, a mesh, an MLINE without its style) stays where it
             // stands: the file keeps every object as it is, and the base point as its own INSBASE instead of moving the objects
             // to the origin, so that inserted at that base point it shows them where they were.

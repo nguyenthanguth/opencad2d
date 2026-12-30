@@ -803,7 +803,7 @@ private void MakeTab()
 - A button shows no words until `ShowText` is true, as in AutoCAD. Items of a panel stand side by side; put them in a
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
-  one button.
+  one button, which shows the picture of its first item that has one, a bitmap or a `DrawingImage`.
 - A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
   AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
   item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
@@ -866,6 +866,50 @@ plots, picking and snaps show what the boundary holds at once, and XCLIP sees it
 clip, and `Inverted` on an external reference shows all of the drawing referenced that lies outside the boundary. Unlike AutoCAD 2021, which passes over
 `Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
 two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
+
+## The other overrules of a tool written for AutoCAD, and what follows the cursor
+
+The commands of the app ask a tool's overrules where AutoCAD 2021's do. This one keeps lines from being erased:
+
+```csharp
+public class Keep : ObjectOverrule
+{
+    public override void Erase(DBObject dbObject, bool erasing)
+    {
+        if (erasing)
+        {
+            throw new OpenCAD2D.Runtime.Exception(ErrorStatus.NotApplicable);
+        }
+
+        base.Erase(dbObject, erasing);
+    }
+}
+
+Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
+```
+
+| Overrule | Asked by |
+|---|---|
+| `ObjectOverrule` | opening an object, ERASE and OOPS, COPY, MIRROR and ARRAY (`DeepClone`), WBLOCK |
+| `TransformOverrule` | MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY (`TransformBy`), EXPLODE |
+| `GripOverrule` | the grips of a selected object, their drags, STRETCH |
+| `OsnapOverrule` | object snaps of an entity under the aperture |
+| `PropertiesOverrule` | LIST and DBLIST |
+| `GeometryOverrule` | `Entity.GeometricExtents` and `IntersectWith` alone, as in AutoCAD: not ZOOM Extents or TRIM |
+| `HighlightOverrule`, `VisibilityOverrule` | `Entity.Highlight`; `Entity.Visible` and the drawing of the screen and plots |
+
+- A throw refuses: the command leaves that object as it is and goes on. A `Runtime.Exception` is silent, as in AutoCAD;
+  anything else is told once on the command line.
+- A `TransformOverrule` whose `TransformBy` does not call the base leaves the object where it was. ERASE erases though
+  `Erase` does not call the base.
+- What a tool writes beside, in an overrule, is part of the command's one undo step.
+- A grip is given by `GetGripPoints` with points and indices, or with `GripData`, which can draw itself, have a tooltip,
+  answer a click and have a menu; `MultiModesGripPE`, given a class by `AddX`, adds modes to that menu. What
+  `OnRightClick` gives stands in the right-click menu while the grip is hot, as in AutoCAD.
+- An object snap asks the overrule of the object under the aperture. An entity inside a block is not asked of its own.
+- `Editor.PointMonitor` is raised as the cursor moves and as a point is taken: append words to show beside the cursor,
+  draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
+  another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
 
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 

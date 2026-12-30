@@ -604,9 +604,11 @@ public class OpenCAD2D.Runtime.ProgressMeter : OpenCAD2D.Runtime.DisposableWrapp
     public virtual void Start(string displayString)
     public virtual void Stop()
 public sealed class OpenCAD2D.Runtime.RXClass : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public System.IntPtr AddX(OpenCAD2D.Runtime.RXClass runtimeClass, OpenCAD2D.Runtime.RXObject protocolExtension)
     public string AppName { get; }
     public System.Version ClassVersion { get; }
     public object Create()
+    public System.IntPtr DelX(OpenCAD2D.Runtime.RXClass runtimeClass)
     public string DxfName { get; }
     public System.Type GetRuntimeType()
     public bool IsDerivedFrom(OpenCAD2D.Runtime.RXClass runtimeClass)

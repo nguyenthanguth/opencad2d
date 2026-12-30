@@ -31,10 +31,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>The list a publish starts from: empty, given the session's plot stamp where it is on and the PDFSHX text.</summary>
-        private static CadPublishList NewPublishList(CadCommandContext c)
+        private static CadPublishList NewPublishList(CadCommandContext c) => NewPublishList(c.Session, c.Document);
+
+        internal static CadPublishList NewPublishList(CadCommandSession session, CadDocument document)
         {
-            var list = new CadPublishList(c.Document) { Session = c.Session };
-            WithOutputOptions(c, list);
+            var list = new CadPublishList(document) { Session = session };
+            WithOutputOptions(session, list);
             return list;
         }
 
@@ -55,11 +57,11 @@ namespace OpenCAD2D
             }
         }
 
-        private static void WithOutputOptions(CadCommandContext c, CadPublishList list)
+        private static void WithOutputOptions(CadCommandSession session, CadPublishList list)
         {
-            list.PlotStamp = c.Session.PlotStamp.On ? c.Session.PlotStamp.Clone() : null;
-            list.PdfShx = Kept(c.Session, "pdfshx", 0.0) != 0.0;
-            list.PlotTransparencyOverride = (int)Kept(c.Session, PlotTransparencyOverrideKey, 1.0);
+            list.PlotStamp = session.PlotStamp.On ? session.PlotStamp.Clone() : null;
+            list.PdfShx = Kept(session, "pdfshx", 0.0) != 0.0;
+            list.PlotTransparencyOverride = (int)Kept(session, PlotTransparencyOverrideKey, 1.0);
         }
 
         /// <summary>

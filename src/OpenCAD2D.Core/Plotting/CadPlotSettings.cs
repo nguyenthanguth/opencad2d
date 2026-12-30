@@ -1662,7 +1662,7 @@ namespace OpenCAD2D
             }
         }
 
-        private void Write(DxfDatabase database, DxfPlotSettings layout)
+        internal void Write(DxfDatabase database, DxfPlotSettings layout)
         {
             CadPaper paper = Paper;
             bool turned = CadPlotPage.IsTurned(this);

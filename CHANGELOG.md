@@ -4,6 +4,54 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
+AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
+where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched
+on in the drawing. -VIEW Restore into a viewport restored the snapshot to the drawing's layers, colours and all; MVIEW
+NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
+view into it, and -VIEW Save through a clipped viewport keeps the clipping.
+
+**CHANGED.** Restoring a named view's layer snapshot sets on, frozen and the current layer alone, as AutoCAD 2021 does:
+colours, linetypes, lineweights, locks, transparency and plot settings are left as they are (they were restored), and a
+layer made since the view was saved is frozen.
+
+**FIXED.** The words of the sample on the Symbols and Arrows and Text pages of the dimension styles stand clear of one
+another in 100 random styles, where 19 and 2 of them ran together.
+
+**FIXED.** A tool's ribbon panel narrowed to one button shows its first item's picture where that is a vector picture
+(`DrawingImage`), not the icon of the plugins; a picture given after the panel was drawn is shown too.
+
+**FIXED.** Many transient graphics of a tool are drawn faster: those that do not meet are drawn together, the picture the
+same.
+
+**NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
+`PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
+so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and
+`GripOverrule` with `GripData` and `MultiModesGripPE` give an entity snaps and grips of the tool's own, `GeometryOverrule`,
+`HighlightOverrule` and `VisibilityOverrule` what AutoCAD asks them. `Editor.PointMonitor`, `PointFilter` and `Rollover`
+follow the cursor: words beside it, temporary graphics, another point in place of the one picked or typed. With no such
+overrule and no handler the commands run as before.
+
+**NEW.** A tool of OpenCAD2D.Mgd publishes as one of AutoCAD: `Application.Publisher` with `PublishExecute` and `PublishDsd`,
+`DsdData`, `DsdEntry` and `DsdEntryCollection`, read and written as AutoCAD 2021 writes a .dsd file, and the events of a
+publish (`AboutToBeginPublishing`, `BeginPublishingSheet`, `BeginSheet`, `EndSheet`, `EndPublish`,
+`CancelledOrFailedPublishing`), which the app's own PUBLISH raises too. The sheets go to PDF through the app's PUBLISH; DWF
+is refused in words. 50 layouts of ten drawings publish as fast as with PUBLISH.
+
+**FIXED.** A tool's handlers of the plot events are no longer run on the worker thread while a sheet set is published to
+PDF: they run on the window's thread.
+
+**FIXED.** A sheet list (.dsd) that AutoCAD wrote with names in other languages is read: its `\U+XXXX` letters were taken
+as they stand, and letters of the system's code page as Latin-1.
+
+**CHANGED.** Save List of the Publish dialog writes a .dsd file as AutoCAD 2021 does, so that AutoCAD reads our lists: in
+the system's ANSI code page with `\U+XXXX` for other letters (it was UTF-16), square brackets in a sheet's name as round
+ones, and no password. Lists saved by earlier versions are read as before.
+
+**FIXED.** Two sheets published to a PDF each whose names make one file name (`a:b` and `a_b`) went into one file; each now
+has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
+written.
+
 **FIXED.** Four faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by
 AutoLISP's `command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave
 nil; it has run now when `command` returns, on a thread of its own, as one that asks questions did already. A command sent

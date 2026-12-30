@@ -62,6 +62,29 @@ namespace OpenCAD2D
                 return Array.Empty<CadGrip>();
             }
 
+            return CadObjectOverrules.Current is { } overrules
+                ? ToolShown(overrules, document, entity, unitsPerPixel, gripSize)
+                : AppShown(document, entity, unitsPerPixel, gripSize);
+        }
+
+        private static IReadOnlyList<CadGrip> ToolShown(
+            CadObjectOverrules overrules,
+            CadDocument document,
+            DxfEntity entity,
+            double unitsPerPixel,
+            int gripSize
+        ) =>
+            overrules.Grips(document, entity, unitsPerPixel, gripSize)
+            ?? AppShown(document, entity, unitsPerPixel, gripSize);
+
+        // The app's own grips of an entity that shows some.
+        private static IReadOnlyList<CadGrip> AppShown(
+            CadDocument document,
+            DxfEntity entity,
+            double unitsPerPixel,
+            int gripSize
+        )
+        {
             IReadOnlyList<CadGrip> grips = document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null;
 
             if (grips == null)

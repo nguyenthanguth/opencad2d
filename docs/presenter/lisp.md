@@ -3908,7 +3908,7 @@ Command: (setenv "ZZMyVar" "")
 Command: (getenv "ZZMyVar")
 nil
 Command: (getenv "COMPUTERNAME")
-"INUYASHA-MEV"
+"STUDIO-PC-07"
 ```
 
 `getcfg` and `setcfg` take a path with a folder in it, `AppData/MyTool/Last`: the text before the last slash is the folder and

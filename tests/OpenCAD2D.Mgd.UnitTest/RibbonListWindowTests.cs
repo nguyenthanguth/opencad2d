@@ -792,10 +792,6 @@ namespace Into
                     Assert.Equal(2, ran.Count);
                     Assert.NotEmpty(Lines());
                     Assert.Contains(Lines(), l => Math.Abs(l.EndPoint.X - 5) < 1e-9);
-                    File.WriteAllText(
-                        @"D:\GitHub\opencad2d\.claude\tmp\m27\review1\linepick.txt",
-                        string.Join("\n", ran) + "\n" + string.Join("\n", model.Session.History)
-                    );
                     model.Undo();
                     Assert.Empty(Lines());
                     model.Redo();

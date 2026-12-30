@@ -336,12 +336,12 @@ the palette is shown. A drawing with no mark, or whose set is gone or is no shee
 ## Who has a set open: the lock file
 
 A set the palette opens for editing gets a lock file beside it, as AutoCAD writes one: `Example Tower.DBL` for `Example Tower.dst`, 58
-bytes of text for the user InuYasha on the machine INUYASHA-MEV, with the lines ended `\r\r\n`:
+bytes of text for the user Engineer on the machine STUDIO-PC-07, with the lines ended `\r\r\n`:
 
 ```text
 [UserInfo]
-UserName=InuYasha
-Machine=INUYASHA-MEV
+UserName=Engineer
+Machine=STUDIO-PC-07
 (an empty line)
 ```
 

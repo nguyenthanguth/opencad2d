@@ -1916,6 +1916,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
     public void BoundingBoxIntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
     public virtual System.Nullable<OpenCAD2D.DatabaseServices.Extents3d> Bounds { get; }
+    public virtual bool CloneMeForDragging { get; }
     public virtual OpenCAD2D.DatabaseServices.CollisionType CollisionType { get; }
     public OpenCAD2D.Colors.Color Color { get; set; }
     public int ColorIndex { get; set; }
@@ -1924,6 +1925,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public OpenCAD2D.Colors.EntityColor EntityColor { get; }
     public void Explode(OpenCAD2D.DatabaseServices.DBObjectCollection entitySet)
     public virtual OpenCAD2D.DatabaseServices.Extents3d GeometricExtents { get; }
+    public bool GetGripPoints(OpenCAD2D.DatabaseServices.GripDataCollection grips, double curViewUnitSize, int gripSize, OpenCAD2D.Geometry.Vector3d curViewDir, OpenCAD2D.DatabaseServices.GetGripPointsFlags bitFlags)
     public void GetGripPoints(OpenCAD2D.Geometry.Point3dCollection gripPoints, OpenCAD2D.Geometry.IntegerCollection snapModes, OpenCAD2D.Geometry.IntegerCollection geometryIds)
     public virtual OpenCAD2D.Geometry.Plane GetPlane()
     public void GetStretchPoints(OpenCAD2D.Geometry.Point3dCollection stretchPoints)
@@ -1934,6 +1936,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     [Obsolete] public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, long thisGraphicSystemMarker, long otherGraphicSystemMarker)
     public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
     public void IntersectWith(OpenCAD2D.DatabaseServices.Entity entityPointer, OpenCAD2D.DatabaseServices.Intersect intersectType, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGraphicSystemMarker, System.IntPtr otherGraphicSystemMarker)
+    public bool IsContentSnappable()
     public virtual bool IsPlanar { get; }
     public OpenCAD2D.Geometry.IntegerCollection JoinEntities(OpenCAD2D.DatabaseServices.Entity[] otherEntities)
     public void JoinEntity(OpenCAD2D.DatabaseServices.Entity secondaryEntity)
@@ -1945,6 +1948,7 @@ public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServ
     public double LinetypeScale { get; set; }
     public string Material { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId MaterialId { get; set; }
+    public void MoveGripPointsAt(OpenCAD2D.DatabaseServices.GripDataCollection grips, OpenCAD2D.Geometry.Vector3d offset, OpenCAD2D.DatabaseServices.MoveGripPointsFlags bitFlags)
     public void MoveGripPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
     public void MoveStretchPointsAt(OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
     public string PlotStyleName { get; set; }
@@ -2192,6 +2196,16 @@ public enum OpenCAD2D.DatabaseServices.GeometricalConstraint.ConstraintType : in
     Symmetric = 11
     Smooth = 12
     Fix = 13
+public abstract class OpenCAD2D.DatabaseServices.GeometryOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    protected GeometryOverrule()
+    public virtual OpenCAD2D.DatabaseServices.Extents3d GetGeomExtents(OpenCAD2D.DatabaseServices.Entity entity)
+    public virtual void IntersectWith(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.Entity ent, OpenCAD2D.DatabaseServices.Intersect intType, OpenCAD2D.Geometry.Plane projPlane, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGsMarker, System.IntPtr otherGsMarker)
+    public virtual void IntersectWith(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.Entity ent, OpenCAD2D.DatabaseServices.Intersect intType, OpenCAD2D.Geometry.Point3dCollection points, System.IntPtr thisGsMarker, System.IntPtr otherGsMarker)
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.GetGripPointsFlags : int
     GripPointsOnly = 1
@@ -2245,7 +2259,19 @@ public enum OpenCAD2D.DatabaseServices.GridProperties : int
     Color = 8
     Visibility = 16
     DoubleLineSpacing = 32
-public class OpenCAD2D.DatabaseServices.GripData
+public class OpenCAD2D.DatabaseServices.GripData : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public System.Nullable<OpenCAD2D.Geometry.Point3d> AlternateBasePoint { get; set; }
+    public virtual string GetTooltip()
+    protected GripData()
+    public OpenCAD2D.Geometry.Point3d GripPoint { get; set; }
+    public bool HotGripInvokesRightClick { get; set; }
+    public virtual void OnGripStatusChanged(OpenCAD2D.DatabaseServices.ObjectId entityId, OpenCAD2D.DatabaseServices.GripData.Status newStatus)
+    public virtual OpenCAD2D.DatabaseServices.GripData.ReturnValue OnHotGrip(OpenCAD2D.DatabaseServices.ObjectId entityId, OpenCAD2D.DatabaseServices.GripData.Context contextFlags)
+    public virtual OpenCAD2D.DatabaseServices.GripData.ReturnValue OnHover(OpenCAD2D.DatabaseServices.ObjectId entityId, OpenCAD2D.DatabaseServices.GripData.Context contextFlags)
+    public virtual System.Collections.Generic.IEnumerable<OpenCAD2D.Runtime.IMenuItem> OnRightClick(OpenCAD2D.DatabaseServices.GripDataCollection hotGrips, OpenCAD2D.DatabaseServices.ObjectIdCollection entities)
+    public bool TriggerGrip { get; set; }
+    public virtual bool ViewportDraw(OpenCAD2D.GraphicsInterface.ViewportDraw worldDraw, OpenCAD2D.DatabaseServices.ObjectId entityId, OpenCAD2D.DatabaseServices.GripData.DrawType type, System.Nullable<OpenCAD2D.Geometry.Point3d> imageGripPoint, int gripSizeInPixels)
+    public virtual bool WorldDraw(OpenCAD2D.GraphicsInterface.WorldDraw worldDraw, OpenCAD2D.DatabaseServices.ObjectId entityId, OpenCAD2D.DatabaseServices.GripData.DrawType type, System.Nullable<OpenCAD2D.Geometry.Point3d> imageGripPoint, double dGripSize)
 public enum OpenCAD2D.DatabaseServices.GripData.Context : int
     SharedGrip = 1
     MultiHotGrip = 2
@@ -2271,7 +2297,23 @@ public enum OpenCAD2D.DatabaseServices.GripData.Status : int
     Mirror = 7
     DimFocusChanged = 8
     PopUpMenu = 9
-public class OpenCAD2D.DatabaseServices.GripMode
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.GripDataCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.Generic.ICollection<OpenCAD2D.DatabaseServices.GripData>, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.GripData>, System.Collections.IEnumerable, System.IDisposable
+    public void Add(OpenCAD2D.DatabaseServices.GripData gripData)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.GripData gripData)
+    public void CopyTo(OpenCAD2D.DatabaseServices.GripData[] A_0, int A_1)
+    public int Count { get; }
+    public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.GripData> GetEnumerator()
+    public GripDataCollection()
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.DatabaseServices.GripData this[int i] { get; }
+    public bool Remove(OpenCAD2D.DatabaseServices.GripData gripData)
+public class OpenCAD2D.DatabaseServices.GripMode : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public OpenCAD2D.DatabaseServices.GripMode.ActionType Action { get; set; }
+    public string DisplayString { get; set; }
+    public GripMode()
+    public uint ModeId { get; set; }
 public enum OpenCAD2D.DatabaseServices.GripMode.ActionType : int
     DragOn = 0
     Immediate = 1
@@ -2287,6 +2329,32 @@ public enum OpenCAD2D.DatabaseServices.GripMode.ModeIdentifier : int
     None = 0
     Move = 1
     CustomStart = 100
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.DatabaseServices.GripModeCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.Generic.ICollection<OpenCAD2D.DatabaseServices.GripMode>, System.Collections.Generic.IEnumerable<OpenCAD2D.DatabaseServices.GripMode>, System.Collections.IEnumerable, System.IDisposable
+    public void Add(OpenCAD2D.DatabaseServices.GripMode gripMode)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.GripMode gripMode)
+    public void CopyTo(OpenCAD2D.DatabaseServices.GripMode[] A_0, int A_1)
+    public int Count { get; }
+    public System.Collections.Generic.IEnumerator<OpenCAD2D.DatabaseServices.GripMode> GetEnumerator()
+    public GripModeCollection()
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.DatabaseServices.GripMode this[int i] { get; }
+    public bool Remove(OpenCAD2D.DatabaseServices.GripMode gripMode)
+public abstract class OpenCAD2D.DatabaseServices.GripOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual void GetGripPoints(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripDataCollection grips, double curViewUnitSize, int gripSize, OpenCAD2D.Geometry.Vector3d curViewDir, OpenCAD2D.DatabaseServices.GetGripPointsFlags bitFlags)
+    public virtual void GetGripPoints(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.Point3dCollection gripPoints, OpenCAD2D.Geometry.IntegerCollection snapModes, OpenCAD2D.Geometry.IntegerCollection geometryIds)
+    public virtual void GetStretchPoints(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.Point3dCollection stretchPoints)
+    protected GripOverrule()
+    public virtual void MoveGripPointsAt(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripDataCollection grips, OpenCAD2D.Geometry.Vector3d offset, OpenCAD2D.DatabaseServices.MoveGripPointsFlags bitFlags)
+    public virtual void MoveGripPointsAt(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
+    public virtual void MoveStretchPointsAt(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.IntegerCollection indices, OpenCAD2D.Geometry.Vector3d offset)
+    public virtual void OnGripStatusChanged(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripStatus status)
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
 public enum OpenCAD2D.DatabaseServices.GripStatus : int
     GripsDone = 0
     GripsToBeDeleted = 1
@@ -2442,6 +2510,15 @@ public class OpenCAD2D.DatabaseServices.Helix : OpenCAD2D.DatabaseServices.Splin
     public double TurnHeight { get; set; }
     public double Turns { get; set; }
     public bool Twist { get; set; }
+public abstract class OpenCAD2D.DatabaseServices.HighlightOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual void Highlight(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.FullSubentityPath subId, bool highlightAll)
+    protected HighlightOverrule()
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
+    public virtual void Unhighlight(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.FullSubentityPath subId, bool highlightAll)
 public class OpenCAD2D.DatabaseServices.HorizontalConstraint : OpenCAD2D.DatabaseServices.ParallelConstraint, System.ICloneable, System.IDisposable
 public abstract class OpenCAD2D.DatabaseServices.HostApplicationServices
     public virtual string AllUsersRootFolder { get; }
@@ -3356,7 +3433,12 @@ public enum OpenCAD2D.DatabaseServices.MoveType : int
     MoveAllPoints = 0
     MoveAllExceptArrowHeaderPoints = 1
     MoveContentAndDoglegPoints = 2
-public abstract class OpenCAD2D.DatabaseServices.MultiModesGripPE
+public abstract class OpenCAD2D.DatabaseServices.MultiModesGripPE : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.DatabaseServices.GripMode CurrentMode(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripData gripData)
+    public virtual uint CurrentModeId(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripData gripData)
+    public virtual bool GetGripModes(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripData gripData, OpenCAD2D.DatabaseServices.GripModeCollection modes, ref uint curMode)
+    public MultiModesGripPE()
+    public virtual bool SetCurrentMode(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.GripData gripData, uint curMode)
 public enum OpenCAD2D.DatabaseServices.MultiModesGripPE.GripType : int
     Primary = 0
     Secondary = 1
@@ -3454,6 +3536,19 @@ public sealed class OpenCAD2D.DatabaseServices.ObjectIdCollection : OpenCAD2D.Ru
     public ObjectIdCollection(OpenCAD2D.DatabaseServices.ObjectId[] values)
     public void Remove(OpenCAD2D.DatabaseServices.ObjectId value)
     public void RemoveAt(int index)
+public abstract class OpenCAD2D.DatabaseServices.ObjectOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual void Cancel(OpenCAD2D.DatabaseServices.DBObject dbObject)
+    public virtual void Close(OpenCAD2D.DatabaseServices.DBObject dbObject)
+    public virtual OpenCAD2D.DatabaseServices.DBObject DeepClone(OpenCAD2D.DatabaseServices.DBObject dbObject, OpenCAD2D.DatabaseServices.DBObject ownerObject, OpenCAD2D.DatabaseServices.IdMapping idMap, bool isPrimary)
+    public virtual void Erase(OpenCAD2D.DatabaseServices.DBObject dbObject, bool erasing)
+    protected ObjectOverrule()
+    public virtual void Open(OpenCAD2D.DatabaseServices.DBObject dbObject, OpenCAD2D.DatabaseServices.OpenMode mode)
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
+    public virtual OpenCAD2D.DatabaseServices.DBObject WblockClone(OpenCAD2D.DatabaseServices.DBObject dbObject, OpenCAD2D.Runtime.RXObject ownerObject, OpenCAD2D.DatabaseServices.IdMapping idMap, bool isPrimary)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.ObjectSnapModes : int
     ModeEnd = 1
@@ -3505,6 +3600,16 @@ public enum OpenCAD2D.DatabaseServices.OrthographicView : int
     BackView = 4
     LeftView = 5
     RightView = 6
+public abstract class OpenCAD2D.DatabaseServices.OsnapOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual void GetObjectSnapPoints(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.ObjectSnapModes snapMode, System.IntPtr gsSelectionMark, OpenCAD2D.Geometry.Point3d pickPoint, OpenCAD2D.Geometry.Point3d lastPoint, OpenCAD2D.Geometry.Matrix3d viewTransform, OpenCAD2D.Geometry.Point3dCollection snapPoints, OpenCAD2D.Geometry.IntegerCollection geometryIds)
+    public virtual void GetObjectSnapPoints(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.ObjectSnapModes snapMode, System.IntPtr gsSelectionMark, OpenCAD2D.Geometry.Point3d pickPoint, OpenCAD2D.Geometry.Point3d lastPoint, OpenCAD2D.Geometry.Matrix3d viewTransform, OpenCAD2D.Geometry.Point3dCollection snapPoints, OpenCAD2D.Geometry.IntegerCollection geometryIds, OpenCAD2D.Geometry.Matrix3d insertionMat)
+    public virtual bool IsContentSnappable(OpenCAD2D.DatabaseServices.Entity entity)
+    protected OsnapOverrule()
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
 public enum OpenCAD2D.DatabaseServices.PaperOrientationStates : int
     True = 0
     False = 1
@@ -3773,6 +3878,14 @@ public class OpenCAD2D.DatabaseServices.PolylineVertex3d : OpenCAD2D.DatabaseSer
     public PolylineVertex3d(OpenCAD2D.Geometry.Point3d param0)
     public OpenCAD2D.Geometry.Point3d Position { get; set; }
     public OpenCAD2D.DatabaseServices.Vertex3dType VertexType { get; }
+public abstract class OpenCAD2D.DatabaseServices.PropertiesOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual void List(OpenCAD2D.DatabaseServices.Entity entity)
+    protected PropertiesOverrule()
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
 public class OpenCAD2D.DatabaseServices.RadialDimension : OpenCAD2D.DatabaseServices.Dimension, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point3d Center { get; set; }
     public OpenCAD2D.Geometry.Point3d ChordPoint { get; set; }
@@ -4851,6 +4964,18 @@ public class OpenCAD2D.DatabaseServices.TransactionManager
     public virtual OpenCAD2D.DatabaseServices.OpenCloseTransaction StartOpenCloseTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction StartTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }
+public abstract class OpenCAD2D.DatabaseServices.TransformOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public virtual bool CloneMeForDragging(OpenCAD2D.DatabaseServices.Entity entity)
+    public virtual void Explode(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.DBObjectCollection entitySet)
+    public virtual OpenCAD2D.DatabaseServices.Entity GetTransformedCopy(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.Matrix3d transform)
+    public virtual bool HideMeForDragging(OpenCAD2D.DatabaseServices.Entity entity)
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
+    public virtual void TransformBy(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.Geometry.Matrix3d transform)
+    protected TransformOverrule()
 public enum OpenCAD2D.DatabaseServices.TypeOfCoordinates : int
     CoordinateTypeUnknown = 0
     CoordinateTypeLocal = 1
@@ -5126,6 +5251,15 @@ public class OpenCAD2D.DatabaseServices.ViewportTableRecord : OpenCAD2D.Database
 public enum OpenCAD2D.DatabaseServices.Visibility : int
     Invisible = 1
     Visible = 0
+public abstract class OpenCAD2D.DatabaseServices.VisibilityOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public virtual void SetVisibility(OpenCAD2D.DatabaseServices.Entity entity, OpenCAD2D.DatabaseServices.Visibility newVal, bool doSubents)
+    public void SetXDataFilter(string registeredApplicationName)
+    public virtual OpenCAD2D.DatabaseServices.Visibility Visibility(OpenCAD2D.DatabaseServices.Entity entity)
+    protected VisibilityOverrule()
 public sealed class OpenCAD2D.DatabaseServices.WblockNoticeEventArgs : System.EventArgs
     public OpenCAD2D.DatabaseServices.Database To { get; }
 public delegate OpenCAD2D.DatabaseServices.WblockNoticeEventHandler
