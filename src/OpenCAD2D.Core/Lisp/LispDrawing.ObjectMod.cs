@@ -237,7 +237,7 @@ namespace OpenCAD2D.Lisp
 
                 if (layout != null)
                 {
-                    layout.LayoutName = newName;
+                    CadNotices.RenameLayout(s.Database, layout, newName);
                 }
 
                 if (xdata != null)

@@ -2,9 +2,6 @@
 # holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
 holder	BlockPropertiesTable	class
 holder	CompoundObjectId	class
-holder	GripData	class
-holder	GripMode	class
-holder	MultiModesGripPE	abstract class
 holder	TextEditor	class
 holder	TextEditorParagraph	class
 holder	TextEditorParagraphTab	struct

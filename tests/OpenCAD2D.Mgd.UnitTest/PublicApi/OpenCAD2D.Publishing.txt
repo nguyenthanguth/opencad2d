@@ -1,0 +1,55 @@
+public class OpenCAD2D.Publishing.AboutToBeginPublishingEventArgs : System.EventArgs
+    public OpenCAD2D.PlottingServices.DsdData DsdData { get; }
+    public bool JobWillPublishInBackground { get; }
+public delegate OpenCAD2D.Publishing.AboutToBeginPublishingEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.AboutToBeginPublishingEventArgs e)
+public delegate OpenCAD2D.Publishing.AboutToEndPublishingEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.PublishEventArgs e)
+public class OpenCAD2D.Publishing.BeginPublishingSheetEventArgs : System.EventArgs
+    public OpenCAD2D.PlottingServices.DsdEntry DsdEntry { get; }
+    public string UniqueId { get; }
+public delegate OpenCAD2D.Publishing.BeginPublishingSheetEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.BeginPublishingSheetEventArgs e)
+public delegate OpenCAD2D.Publishing.BeginSheetEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.PublishSheetEventArgs e)
+public delegate OpenCAD2D.Publishing.CancelledOrFailedPublishingEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.PublishEventArgs e)
+public delegate OpenCAD2D.Publishing.EndPublishEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.PublishEventArgs e)
+public delegate OpenCAD2D.Publishing.EndSheetEventHandler
+    void Invoke(object sender, OpenCAD2D.Publishing.PublishSheetEventArgs e)
+public class OpenCAD2D.Publishing.PublishEventArgs : System.EventArgs
+    public string DwfFileName { get; }
+    public string DwfPassword { get; }
+    public bool IsMultiSheetDwf { get; }
+    public string TemporaryDwfFileName { get; }
+public class OpenCAD2D.Publishing.PublishSheetEventArgs : System.EventArgs
+    public bool AreLinesHidden { get; }
+    public bool ArePlottingLineWeights { get; }
+    public bool AreScalingLineWeights { get; }
+    public string CanonicalMediaName { get; }
+    public string Configuration { get; }
+    public OpenCAD2D.DatabaseServices.Database Database { get; }
+    public double DrawingScale { get; }
+    public bool IsModelLayout { get; }
+    public bool IsPlotJobCancelled { get; }
+    public OpenCAD2D.DatabaseServices.ObjectId PlotLayoutId { get; }
+    public OpenCAD2D.DatabaseServices.PlotPaperUnit PlotPaperUnit { get; }
+    public OpenCAD2D.DatabaseServices.PlotRotation PlotRotation { get; }
+    public string PlotToFileName { get; }
+    public string PlotToFilePath { get; }
+    public OpenCAD2D.DatabaseServices.PlotType PlotType { get; }
+    public bool PublishingTo3DDwf { get; }
+    public string UniqueLayoutId { get; }
+    public string ViewPlotted { get; }
+public sealed class OpenCAD2D.Publishing.Publisher : System.MarshalByRefObject
+    public event OpenCAD2D.Publishing.AboutToBeginPublishingEventHandler AboutToBeginPublishing
+    public event OpenCAD2D.Publishing.AboutToEndPublishingEventHandler AboutToEndPublishing
+    public event OpenCAD2D.Publishing.BeginPublishingSheetEventHandler BeginPublishingSheet
+    public event OpenCAD2D.Publishing.BeginSheetEventHandler BeginSheet
+    public event OpenCAD2D.Publishing.CancelledOrFailedPublishingEventHandler CancelledOrFailedPublishing
+    public string CurrentPublishedSheetSetPath { get; }
+    public event OpenCAD2D.Publishing.EndPublishEventHandler EndPublish
+    public event OpenCAD2D.Publishing.EndSheetEventHandler EndSheet
+    public int PublishDsd(string dsdFile, OpenCAD2D.PlottingServices.PlotProgressDialog plotProgressDialog)
+    public void PublishExecute(OpenCAD2D.PlottingServices.DsdData dsdData, OpenCAD2D.PlottingServices.PlotConfig plotConfig)

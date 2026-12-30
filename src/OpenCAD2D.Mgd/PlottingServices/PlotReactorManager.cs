@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using GeometryHelper;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Publishing;
 
 namespace OpenCAD2D.PlottingServices
 {
@@ -180,7 +182,9 @@ namespace OpenCAD2D.PlottingServices
                 PlotReactorManager.BeganDocument(Info(document, first), document.Title, 1, file.Length > 0, file)
             );
 
-        public void BeginPage(CadDocument document, CadPlotJob page, bool last) =>
+        public void BeginPage(CadDocument document, CadPlotJob page, bool last)
+        {
+            Published(() => Publisher.Sheet(page));
             Tell(() =>
             {
                 var counts = new PlotPageInfo();
@@ -192,8 +196,32 @@ namespace OpenCAD2D.PlottingServices
 
                 PlotReactorManager.BeganPage(counts, Info(document, page), last);
             });
+            Published(() => Publisher.SheetBegins(document, page));
+        }
 
-        public void EndPage() => Tell(() => PlotReactorManager.EndedPage(SheetCancelStatus.Continue));
+        public void EndPage()
+        {
+            Published(Publisher.SheetEnds);
+            Tell(() => PlotReactorManager.EndedPage(SheetCancelStatus.Continue));
+        }
+
+        public void BeginPublish(CadPublishList list, IReadOnlyList<CadPublishStep> steps) =>
+            Published(() => Publisher.Began(list, steps));
+
+        public void EndPublish(IReadOnlyList<string> files, bool failed) =>
+            Published(() => Publisher.Ended(files, failed));
+
+        private static void Published(Action raise)
+        {
+            try
+            {
+                raise();
+            }
+            catch (System.Exception exception)
+            {
+                GeometryHelperLog.Warn("OpenCAD2D.Mgd: a publish could not be told of.", exception);
+            }
+        }
 
         public void EndDocument(bool cancelled) => Tell(() => PlotReactorManager.EndedDocument(Status(cancelled)));
 

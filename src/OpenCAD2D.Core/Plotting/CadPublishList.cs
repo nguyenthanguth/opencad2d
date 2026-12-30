@@ -161,6 +161,9 @@ namespace OpenCAD2D
         /// </summary>
         public string SheetSetName { get; set; }
 
+        /// <summary>Gets or sets the file of the sheet set the sheets are of; null for a list of no sheet set.</summary>
+        internal string SheetSetFile { get; set; }
+
         /// <summary>
         /// Adds the Model and the layouts of the drawing open, as the Publish dialog lists them when it opens: Model first and
         /// the layouts in the order of their tabs, each as the drawing's name and the space's joined by a hyphen
@@ -885,6 +888,19 @@ namespace OpenCAD2D
             return Path.Combine(OutputFolder(), name + ".pdf");
         }
 
+        // Sheets a:b and a_b make one file name, and are a file each all the same: the later one is "a_b (2).pdf".
+        private static string Untaken(string file, HashSet<string> taken)
+        {
+            string tried = file;
+
+            for (int n = 2; !taken.Add(tried); n++)
+            {
+                tried = file.Substring(0, file.Length - ".pdf".Length) + " (" + n + ").pdf";
+            }
+
+            return tried;
+        }
+
         /// <summary>Replaces characters invalid in a file name with underscores.</summary>
         internal static string SafeFileName(string name)
         {
@@ -1008,6 +1024,7 @@ namespace OpenCAD2D
             bool toPlotter = _options.PublishTo == CadPublishTo.PlotterNamedInPageSetup;
             string multi = !toPlotter && _options.MultiSheet ? MultiSheetFile() : null;
             var steps = new List<CadPublishStep>();
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadPublishSheet sheet in _sheets)
             {
@@ -1041,7 +1058,7 @@ namespace OpenCAD2D
                 else
                 {
                     settings.UseDevice(CadPlotSettings.PdfDevice);
-                    step.File = multi ?? SheetFile(sheet);
+                    step.File = multi ?? Untaken(SheetFile(sheet), files);
                 }
 
                 DisplayBox display =
@@ -1088,8 +1105,16 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadDsdFile dsd = CadDsdFile.Read(path);
-            string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
+            return LoadRead(
+                CadDsdFile.Read(path),
+                Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty,
+                append
+            );
+        }
+
+        /// <summary>Loads a list already read, its relative paths taken from a folder.</summary>
+        internal IReadOnlyList<string> LoadRead(CadDsdFile dsd, string folder, bool append)
+        {
             var notes = new List<string>();
 
             if (!append)
@@ -1317,6 +1342,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadDsdFile dsd = ToDsd();
+            dsd.Write(path);
+            _kept = dsd;
+        }
+
+        /// <summary>The sheet list file of the sheets and the options, as <see cref="Save"/> writes it.</summary>
+        internal CadDsdFile ToDsd()
+        {
             var dsd = new CadDsdFile();
             AddSection(dsd, _kept?.Find("DWF6Version"), "DWF6Version", "Ver", "1");
             AddSection(dsd, _kept?.Find("DWF6MinorVersion"), "DWF6MinorVersion", "MinorVer", "1");
@@ -1367,7 +1400,8 @@ namespace OpenCAD2D
                     : folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? folder
                     : folder + Path.DirectorySeparatorChar
             );
-            target.Set("PWD", target.Get("PWD") ?? string.Empty);
+            // A password a list read said is not written again, as AutoCAD 2021 writes none.
+            target.Set("PWD", string.Empty);
             dsd.Sections.Add(target);
 
             if (_kept != null)
@@ -1431,8 +1465,7 @@ namespace OpenCAD2D
             properties.Set("ViewFile", _options.OpenInViewer ? "TRUE" : "FALSE");
             properties.Set("PlotStampOn", PlotStamp != null ? "TRUE" : "FALSE");
             dsd.Sections.Add(properties);
-            dsd.Write(path);
-            _kept = dsd;
+            return dsd;
         }
 
         private static void AddSection(CadDsdFile dsd, CadDsdSection kept, string name, string key, string value)

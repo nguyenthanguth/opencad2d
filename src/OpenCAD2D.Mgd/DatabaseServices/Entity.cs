@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Colors;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -171,9 +172,36 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets or sets whether the entity is shown.</summary>
         public bool Visible
         {
+            get =>
+                Overruled.First<VisibilityOverrule>(this) is { } first
+                    ? first.Visibility(this) == Visibility.Visible
+                    : VisibleOwn;
+            set
+            {
+                if (Overruled.First<VisibilityOverrule>(this) is { } first)
+                {
+                    RequireWrite();
+                    first.SetVisibility(this, value ? Visibility.Visible : Visibility.Invisible, true);
+                    return;
+                }
+
+                VisibleOwn = value;
+            }
+        }
+
+        internal bool VisibleOwn
+        {
             get => Shape.Visible;
             set => Change<DxfEntity>(e => e.Visible = value);
         }
+
+        /// <summary>Gets whether the entities inside a block reference are snapped to, as an <see cref="OsnapOverrule"/> says.</summary>
+        /// <returns>True where no overrule says otherwise.</returns>
+        public bool IsContentSnappable() => Overruled.First<OsnapOverrule>(this)?.IsContentSnappable(this) ?? true;
+
+        /// <summary>Gets whether a drag of the entity moves a copy of it, as a <see cref="TransformOverrule"/> says.</summary>
+        public virtual bool CloneMeForDragging =>
+            Overruled.First<TransformOverrule>(this)?.CloneMeForDragging(this) ?? true;
 
         /// <summary>Gets the id of the block the entity is in, as <see cref="DBObject.OwnerId"/>.</summary>
         public ObjectId BlockId =>

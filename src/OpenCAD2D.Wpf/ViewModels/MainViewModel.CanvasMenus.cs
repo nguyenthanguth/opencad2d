@@ -435,7 +435,7 @@ namespace OpenCAD2D.Wpf
         private List<CadMenuItemViewModel> GripsMenu(CadCommandSession session)
         {
             bool reference = session.Prompt != null && session.Prompt.Keywords.Contains("Reference");
-            return new List<CadMenuItemViewModel>
+            var items = new List<CadMenuItemViewModel>
             {
                 new CadMenuItemViewModel("Enter", Enter, accessKey: 'E'),
                 CadMenuItemViewModel.Separator(),
@@ -452,6 +452,21 @@ namespace OpenCAD2D.Wpf
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel("Exit", () => ChooseOption("eXit"), accessKey: 'x'),
             };
+
+            // What a tool's GripData adds for its grips made hot stands above the modes of the grip edit.
+            IReadOnlyList<CadToolGripItem> tools = session.HotGripItems();
+
+            if (tools.Count > 0)
+            {
+                items.InsertRange(
+                    2,
+                    tools
+                        .Select(t => new CadMenuItemViewModel(t.Text, () => t.Choose?.Invoke()))
+                        .Append(CadMenuItemViewModel.Separator())
+                );
+            }
+
+            return items;
         }
 
         /// <summary>"Repeat LINE" and its line, the first items of the Default and Edit menus once a command has run; else none.</summary>

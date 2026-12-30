@@ -4,6 +4,72 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
+`PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
+so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and
+`GripOverrule` with `GripData` and `MultiModesGripPE` give an entity snaps and grips of the tool's own, `GeometryOverrule`,
+`HighlightOverrule` and `VisibilityOverrule` what AutoCAD asks them. `Editor.PointMonitor`, `PointFilter` and `Rollover`
+follow the cursor: words beside it, temporary graphics, another point in place of the one picked or typed. With no such
+overrule and no handler the commands run as before.
+
+**NEW.** A tool of OpenCAD2D.Mgd publishes as one of AutoCAD: `Application.Publisher` with `PublishExecute` and `PublishDsd`,
+`DsdData`, `DsdEntry` and `DsdEntryCollection`, read and written as AutoCAD 2021 writes a .dsd file, and the events of a
+publish (`AboutToBeginPublishing`, `BeginPublishingSheet`, `BeginSheet`, `EndSheet`, `EndPublish`,
+`CancelledOrFailedPublishing`), which the app's own PUBLISH raises too. The sheets go to PDF through the app's PUBLISH; DWF
+is refused in words. 50 layouts of ten drawings publish as fast as with PUBLISH.
+
+**FIXED.** A tool's handlers of the plot events are no longer run on the worker thread while a sheet set is published to
+PDF: they run on the window's thread.
+
+**FIXED.** A sheet list (.dsd) that AutoCAD wrote with names in other languages is read: its `\U+XXXX` letters were taken
+as they stand, and letters of the system's code page as Latin-1.
+
+**CHANGED.** Save List of the Publish dialog writes a .dsd file as AutoCAD 2021 does, so that AutoCAD reads our lists: in
+the system's ANSI code page with `\U+XXXX` for other letters (it was UTF-16), square brackets in a sheet's name as round
+ones, and no password. Lists saved by earlier versions are read as before.
+
+**FIXED.** Two sheets published to a PDF each whose names make one file name (`a:b` and `a_b`) went into one file; each now
+has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
+written.
+
+**FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
+drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
+500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
+200 random drawings 6 had one AUDIT error and 8 drawings lost a constraint in DXF; of 1200 files of 300 new drawings none
+loses one or has an error. A horizontal or vertical constraint between two points that lie on each other is still dropped
+from a DXF: AutoCAD's own DXF of such a drawing loses it too.
+
+**FIXED.** An edit no longer moves constrained objects that are not tied to what was edited. Moving one of two parallel lines
+moved two collinear lines elsewhere in the drawing by 8E-5 mm, and by 3E-4 mm after a few hundred edits.
+
+**FIXED.** A line symmetric to another keeps its length when the other is rotated or stretched about a symmetry line that
+stays: rotated by 30 degrees about (0, 0), a line 102 long left its partner, 100 long, only 87 long.
+
+**CHANGED.** After a MOVE or another edit, more of what is tied follows as in AutoCAD 2021: an arc goes whole after the line
+it touches (its angles kept), and of a symmetry of two points or two lines the first object and the axis stay where they are
+where the edit can be met so, of two circles the axis. After a STRETCH, a line with one end joined to the stretched line,
+put on it, or level or upright with it, turns about its other end instead of moving off the way it ran. Of 200 random
+drawings 126 look as AutoCAD's after a MOVE of one object (112 before).
+
+**NEW.** OpenCAD2D.Mgd raises the events of the objects of a document's drawing, as AutoCAD 2021:
+`Database.ObjectOpenedForModify`, `ObjectAppended`, `ObjectModified`, `ObjectErased`, `ObjectUnappended`,
+`ObjectReappended`, `BeginSave`, `SaveComplete`, `AbortSave` and `DatabaseToBeDestroyed`, and on one object
+`OpenedForModify`, `Modified`, `Erased`, `ModifyUndone`, `Unappended`, `Reappended`, `Cancelled`, `ObjectClosed` and
+`Goodbye`, with `IsUndoing` and `IsNotifying`. They are raised for what tools write and for what the app's commands,
+AutoLISP, U and REDO write. A handler may read and may write another object, which one U takes back with the edit it
+answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), and during U and REDO every write is
+(eWasOpenForUndo).
+
+**NEW.** The other events of a tool's drawing: `ObjectModified` for a layer or another record changed in place, for an
+object opened for write and left as it was and for the block something is appended to; the object events of a drawing
+opened in the background; `UpgradeOpen` on the object a drawing's handler is given; `Copied`, `ModifiedXData` and
+`SubObjectModified`; the deep clone, insert, wblock, external reference, DXF, variable, construction and disposal events
+of `Database`; and the events of `LayoutManager` and `LayerStateManager`. An object
+that was there before a tool added its handler is told of when U removes it, and no handler writes it during U or REDO.
+
+**CHANGED.** A status bar switch or its key (ORTHO, GRID, SNAP, OSNAP, POLAR, OTRACK, DYN, LWT) tells its system variable
+to tools, AutoLISP reactors and Remote, as typing the variable does.
+
 **CHANGED.** A property filter of layers is tested as AutoCAD 2021 tests it: `!=` compares the text with no wild cards
 (`NAME!="A*"` passes every layer, where it passed those not beginning with A), `NAME==""` passes none, a text with no
 `==` or `!=` passes every layer, All Used Layers lists layer 0 and Defpoints only where something is on them or they are

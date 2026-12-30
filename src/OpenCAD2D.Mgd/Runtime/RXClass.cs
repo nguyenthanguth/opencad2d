@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenCAD2D.DatabaseServices;
 
 namespace OpenCAD2D.Runtime
 {
@@ -46,6 +49,65 @@ namespace OpenCAD2D.Runtime
 
         /// <summary>Gets the class this one derives from; null for <c>AcRxObject</c>.</summary>
         public RXClass MyParent { get; }
+
+        // What AddX gave the class, by protocol; looked up only.
+        private Dictionary<RXClass, RXObject> _extensions;
+
+        /// <summary>
+        /// Gives the class what does a part of its work, as a <see cref="MultiModesGripPE"/> for the grips of its objects
+        /// and of those of the classes below it; of the protocols of AutoCAD 2021 the app asks that one alone.
+        /// </summary>
+        /// <param name="runtimeClass">The protocol.</param>
+        /// <param name="protocolExtension">What does it.</param>
+        /// <returns><see cref="IntPtr.Zero"/>: there is no native object.</returns>
+        public IntPtr AddX(RXClass runtimeClass, RXObject protocolExtension)
+        {
+            ArgumentNullException.ThrowIfNull(runtimeClass);
+            ArgumentNullException.ThrowIfNull(protocolExtension);
+            (_extensions ??= new Dictionary<RXClass, RXObject>())[runtimeClass] = protocolExtension;
+            return IntPtr.Zero;
+        }
+
+        /// <summary>Takes away what <see cref="AddX"/> gave of a protocol.</summary>
+        /// <param name="runtimeClass">The protocol.</param>
+        /// <returns><see cref="IntPtr.Zero"/>.</returns>
+        public IntPtr DelX(RXClass runtimeClass)
+        {
+            ArgumentNullException.ThrowIfNull(runtimeClass);
+            _extensions?.Remove(runtimeClass);
+            return IntPtr.Zero;
+        }
+
+        // What AddX gave of a protocol, to this class or the nearest above it; null where none was given.
+        internal RXObject Extension(RXClass protocol)
+        {
+            for (RXClass at = this; at != null; at = at.MyParent)
+            {
+                if (at._extensions != null && at._extensions.TryGetValue(protocol, out RXObject found))
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        // A tool that is unloaded leaves nothing it gave a class.
+        internal void ForgetX(IReadOnlyList<System.Reflection.Assembly> assemblies)
+        {
+            if (_extensions == null)
+            {
+                return;
+            }
+
+            foreach (RXClass protocol in _extensions.Keys.ToArray())
+            {
+                if (assemblies.Contains(_extensions[protocol].GetType().Assembly))
+                {
+                    _extensions.Remove(protocol);
+                }
+            }
+        }
 
         /// <summary>Gets whether this class is the one given or derives from it.</summary>
         /// <param name="runtimeClass">The class.</param>

@@ -855,7 +855,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Why a sheet set cannot be changed, as "Read-only: The sheet set data file is read-only." or "Read-only: Locked for Edit by
-        /// InuYasha on INUYASHA-MEV.", or null where it can: the file is read-only, or another user holds the .DBL lock file
+        /// Engineer on STUDIO-PC-07.", or null where it can: the file is read-only, or another user holds the .DBL lock file
         /// AutoCAD and this program keep beside a set that is open for editing (<see cref="CadSheetSetFile.ReadOnlyReason"/>).
         /// </summary>
         internal static string LockReasonOf(CadSheetSetFile file)

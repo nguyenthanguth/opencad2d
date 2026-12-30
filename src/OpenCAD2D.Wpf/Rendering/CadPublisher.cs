@@ -124,10 +124,18 @@ namespace OpenCAD2D.Wpf
                 SayMissingStyleTable(step, result);
             }
 
+            using CadPlotListening.Publishing told = CadPlotListening.Publish(list, steps);
+
             try
             {
                 foreach (CadPublishStep step in steps)
                 {
+                    // A sheet of a file already written is done: a cancel that came with its last page is too late for it.
+                    if (step.Skipped == null && step.Printer == null && written.Contains(step.File))
+                    {
+                        continue;
+                    }
+
                     cancel.ThrowIfCancellationRequested();
 
                     if (step.Skipped != null)
@@ -141,8 +149,9 @@ namespace OpenCAD2D.Wpf
                         Print(list, step, known, result);
                         done++;
                     }
-                    else if (written.Add(step.File))
+                    else
                     {
+                        written.Add(step.File);
                         List<CadPublishStep> pages = steps
                             .Where(s => s.File != null && SameFile(s.File, step.File))
                             .ToList();
@@ -169,6 +178,13 @@ namespace OpenCAD2D.Wpf
                     + (result.Failed == 0 ? string.Empty : ", " + Count(result.Failed, "sheet") + " not published")
                     + "."
             );
+
+            if (told != null)
+            {
+                told.Files = result.Files;
+                told.Failed = result.Written + result.Printed == 0;
+            }
+
             return result;
         }
 
@@ -227,7 +243,7 @@ namespace OpenCAD2D.Wpf
                 CadPdfWriter.WritePages(
                     file,
                     pages.Select(p => p.Sheet.Document).ToList(),
-                    pages.Select(p => new CadPlotJob(p.Sheet.Space, p.Settings, p.Display, file)).ToList(),
+                    pages.Select(p => new CadPlotJob(p.Sheet.Space, p.Settings, p.Display, file) { Step = p }).ToList(),
                     list.Options.CreateBookmarks ? Bookmarks(pages) : null,
                     beforePage
                 );
@@ -291,7 +307,7 @@ namespace OpenCAD2D.Wpf
                 using (
                     CadPlotListening.Told told = CadPlotListening.File(
                         new[] { sheet.Document },
-                        new[] { new CadPlotJob(sheet.Space, step.Settings, step.Display, null) },
+                        new[] { new CadPlotJob(sheet.Space, step.Settings, step.Display, null) { Step = step } },
                         string.Empty
                     )
                 )

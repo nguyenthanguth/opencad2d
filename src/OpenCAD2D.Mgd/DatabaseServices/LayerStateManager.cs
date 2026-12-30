@@ -12,7 +12,7 @@ namespace OpenCAD2D.DatabaseServices
     /// The saved states of a drawing's layers, as AutoCAD's <c>LayerStateManager</c>: saved, put back, renamed, deleted,
     /// written to and read from .las files.
     /// </summary>
-    public sealed class LayerStateManager : RXObject
+    public sealed partial class LayerStateManager : RXObject
     {
         private readonly Database _database;
 
@@ -27,7 +27,23 @@ namespace OpenCAD2D.DatabaseServices
             CadLayerStates.Find(Drawing, name) ?? throw new Exception(ErrorStatus.KeyNotFound);
 
         private void Write(Action write) =>
-            _database.Write(new CadEditRecord(CadEditRecordKind.TableChanged, null), () => Refusals.Run(write));
+            StateWatch.Act(_database, () =>
+                _database.Write(new CadEditRecord(CadEditRecordKind.TableChanged, null), () => Refusals.Run(write))
+            );
+
+        // What is about to be done to a state by a call of the tool's, told before it is.
+        private void About(CadNotice kind, string name, string newName = null) =>
+            _database.RaiseState(
+                new CadNoticeEventArgs(
+                    kind,
+                    Drawing,
+                    CadLayerStates.Find(Drawing, name)?.Handle,
+                    CadLayerStates.NameOf(Drawing, name),
+                    null,
+                    newName
+                ),
+                false
+            );
 
         private static void RequireName(string name)
         {
@@ -98,6 +114,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             DxfXrecord state = Find(name);
             int saved = CadLayerStates.MaskOf(state.Data);
+            About(CadNotice.StateToBeRestored, name);
             Write(() =>
             {
                 CadLayerStates.SetMask(state, saved & (int)clientMask);
@@ -112,7 +129,8 @@ namespace OpenCAD2D.DatabaseServices
         {
             Find(name);
             string found = CadLayerStates.NameOf(Drawing, name);
-            Write(() => CadLayerStates.Dictionary(Drawing).Remove(found));
+            About(CadNotice.StateToBeDeleted, name);
+            Write(() => CadLayerStates.Delete(Drawing, found));
         }
 
         /// <summary>Gives a state another name.</summary>
@@ -129,7 +147,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.DuplicateKey);
             }
 
-            Write(() => CadLayerStates.Dictionary(Drawing).SetName(found, newName));
+            About(CadNotice.StateToBeRenamed, name, newName);
+            Write(() => CadLayerStates.Rename(Drawing, found, newName));
         }
 
         /// <summary>Gets what a state puts back.</summary>

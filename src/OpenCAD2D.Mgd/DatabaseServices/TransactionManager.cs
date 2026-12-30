@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -163,6 +164,7 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Release(DBObject wrapper)
         {
+            Closing(wrapper, true);
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
             wrapper.IsNewObject = false;
@@ -176,6 +178,23 @@ namespace OpenCAD2D.DatabaseServices
             {
                 _others?.Remove(new ObjectId(wrapper.Home, wrapper.Number));
             }
+        }
+
+        // Tells an ObjectOverrule that an object is closed, with what was done to it taken back or not. A throw here
+        // cannot refuse any more.
+        private static void Closing(DBObject wrapper, bool keep)
+        {
+            if (Overruled.First<ObjectOverrule>(wrapper) is not { } overrule)
+            {
+                return;
+            }
+
+            if (!keep)
+            {
+                Overruled.Change(overrule, "Cancel", () => overrule.Cancel(wrapper));
+            }
+
+            Overruled.Change(overrule, "Close", () => overrule.Close(wrapper));
         }
 
         // A transaction below the one given, outermost first.
@@ -200,6 +219,7 @@ namespace OpenCAD2D.DatabaseServices
         // An object just appended: held by the innermost transaction, else open until it is closed.
         internal void Appended(DBObject wrapper)
         {
+            wrapper.JustAppended = true;
             wrapper.IsReadEnabled = true;
             wrapper.IsWriteEnabled = true;
             wrapper.Appended();
@@ -243,7 +263,7 @@ namespace OpenCAD2D.DatabaseServices
 
             if (mode == OpenMode.ForWrite)
             {
-                CheckWrite(found, force);
+                CheckWrite(id.Number, found, force);
             }
 
             return found;
@@ -253,8 +273,15 @@ namespace OpenCAD2D.DatabaseServices
             !other.IsDisposed
             && (ReferenceEquals(other.ReferencedBy, _database) || (!_database.IsShown && !other.IsShown));
 
-        private void CheckWrite(DxfDBObject found, bool force)
+        // The number is asked beside the object: one that U has taken out of the drawing no longer says its handle.
+        private void CheckWrite(ulong number, DxfDBObject found, bool force, bool given = false)
         {
+            // An object whose events run is not opened for write, nor any while U or REDO is told.
+            if (!given && _database.Refuses)
+            {
+                _database.RequireNotNotifying(number);
+            }
+
             if (!(found is DxfEntity entity) || entity.IsErased)
             {
                 return;
@@ -301,6 +328,9 @@ namespace OpenCAD2D.DatabaseServices
             DBObject wrapper = _database.Wrap(id.Number, found);
             wrapper.OpenedByItself = true;
             wrapper.IsReadEnabled = true;
+
+            // An ObjectOverrule that throws refuses the open.
+            Overruled.First<ObjectOverrule>(wrapper)?.Open(wrapper, mode);
 
             if (mode == OpenMode.ForWrite)
             {
@@ -383,8 +413,11 @@ namespace OpenCAD2D.DatabaseServices
                 wrapper.BeforeClose();
             }
 
+            Closing(wrapper, keep);
             _byThemselves.Remove(wrapper);
             CadDocument.CadOpenLevel level = wrapper.Level;
+            Database home = keep && wrapper.IsWriteEnabled ? wrapper.Home : null;
+            OpenedObject opened = home == null ? default : wrapper.AsOpened;
             wrapper.Level = null;
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
@@ -392,7 +425,9 @@ namespace OpenCAD2D.DatabaseServices
             wrapper.IsDisposed = true;
             wrapper.Closed();
 
+            HashSet<ulong> outer = home?.BeginReport();
             End(level, keep);
+            home?.EndReport(outer, new[] { opened });
         }
 
         // Ends a level of the open edit, which changes the drawing and tells of it.
@@ -418,8 +453,19 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Upgrade(DBObject wrapper, bool force)
         {
-            CheckWrite(_database.Find(wrapper.Number), force);
+            // The object a handler of the drawing was given is opened for write by itself, and closed after the handlers.
+            bool given = wrapper.IsGiven && !wrapper.OpenedByItself && _database.MayUpgradeGiven(wrapper.Number);
+            CheckWrite(wrapper.Number, _database.Find(wrapper.Number), force, given);
             wrapper.IsWriteEnabled = true;
+
+            if (given)
+            {
+                wrapper.OpenedByItself = true;
+                _database.OnOwner(() => wrapper.Level = _database.Document?.OpenForEdit("Open"));
+                _byThemselves.Add(wrapper);
+                _database.Upgraded(wrapper);
+                return;
+            }
 
             if (wrapper.OpenedByItself)
             {
@@ -489,6 +535,33 @@ namespace OpenCAD2D.DatabaseServices
         }
     }
 
+    // An object opened for write as its close finds it: what the events of one no step told of go by.
+    internal readonly struct OpenedObject
+    {
+        internal OpenedObject(ulong handle, bool appended, bool toggled, bool erased, bool written, bool received)
+        {
+            Received = received;
+            Handle = handle;
+            Appended = appended;
+            Toggled = toggled;
+            Erased = erased;
+            Written = written;
+        }
+
+        internal ulong Handle { get; }
+
+        internal bool Appended { get; }
+
+        internal bool Toggled { get; }
+
+        internal bool Erased { get; }
+
+        internal bool Written { get; }
+
+        // A table or a dictionary that was added to, which AutoCAD 2021 does not tell modified for it.
+        internal bool Received { get; }
+    }
+
     /// <summary>
     /// A group of changes kept or taken back as one, as AutoCAD's <c>Transaction</c>: <see cref="Commit"/> keeps them;
     /// <see cref="Abort"/>, or a dispose with no commit, gives the drawing back as it was. Transactions nest, and the
@@ -548,10 +621,19 @@ namespace OpenCAD2D.DatabaseServices
             DBObject wrapper = _manager.Held(id);
             DxfDBObject found = _manager.Check(id, mode, openErased || wrapper != null, forceOpenOnLockedLayer);
 
-            if (wrapper == null)
+            bool held = wrapper != null;
+
+            if (!held)
             {
                 wrapper = id.Database.Wrap(id.Number, found);
                 wrapper.IsReadEnabled = true;
+            }
+
+            // An ObjectOverrule that throws refuses the open.
+            Overruled.First<ObjectOverrule>(wrapper)?.Open(wrapper, mode);
+
+            if (!held)
+            {
                 _manager.Hold(wrapper);
             }
 
@@ -698,6 +780,26 @@ namespace OpenCAD2D.DatabaseServices
 
         private static bool OuterWrote(Transaction[] below, DBObject wrapper) => below.Any(t => t.Wrote(wrapper));
 
+        // Whether any drawing the transaction wrote in is listened to: nothing is gathered for one that is not.
+        private bool AnyHeard()
+        {
+            if (_manager.Database.IsHeard)
+            {
+                return true;
+            }
+
+            // An object of another drawing opened here.
+            foreach (DBObject wrapper in _opened.Keys)
+            {
+                if (wrapper.Database is Database other && !ReferenceEquals(other, _manager.Database) && other.IsHeard)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void Finish(bool keep)
         {
             // The objects are closed by the outermost commit (and by that of an OpenCloseTransaction), before the edit ends;
@@ -717,6 +819,43 @@ namespace OpenCAD2D.DatabaseServices
                 }
             }
 
+            if (!keep && Overrule.Added.Count > 0)
+            {
+                foreach (
+                    DBObject wrapper in _opened
+                        .Where(o => o.Value)
+                        .Select(o => o.Key)
+                        .Where(w => w.Database != null)
+                        .OrderBy(w => w.Number)
+                        .ToArray()
+                )
+                {
+                    if (Overruled.First<ObjectOverrule>(wrapper) is { } overrule)
+                    {
+                        Overruled.Change(overrule, "Cancel", () => overrule.Cancel(wrapper));
+                    }
+                }
+            }
+
+            // What an abort takes back is told once the drawing is back.
+            List<DBObject> taken = keep
+                ? null
+                : _opened
+                    .Where(o => o.Value && o.Key.Database != null)
+                    .Select(o => o.Key)
+                    .OrderBy(w => w.Number)
+                    .ToList();
+            // What the outermost commit wrote is told where no step tells it, drawing by drawing.
+            var reports =
+                keep && (this is OpenCloseTransaction || !_manager.Below(this).Any()) && AnyHeard()
+                    ? _opened
+                        .Where(o => o.Value && o.Key.Database != null)
+                        .Select(o => o.Key)
+                        .OrderBy(w => w.Number)
+                        .GroupBy(w => w.Database)
+                        .Select(g => (Database: g.Key, Objects: g.Select(w => w.AsOpened).ToList()))
+                        .ToList()
+                    : null;
             _done = true;
             Run?.Finished(this);
             Transaction[] below = _manager.Below(this).ToArray();
@@ -724,7 +863,18 @@ namespace OpenCAD2D.DatabaseServices
 
             try
             {
+                var outer = reports?.Select(r => r.Database.BeginReport()).ToList();
                 _manager.End(Level, keep);
+
+                for (int i = 0; i < (reports?.Count ?? 0); i++)
+                {
+                    reports[i].Database.EndReport(outer[i], reports[i].Objects);
+                }
+
+                foreach (DBObject wrapper in taken ?? Enumerable.Empty<DBObject>())
+                {
+                    wrapper.Database.Aborted(wrapper.ObjectId.Number);
+                }
             }
             finally
             {

@@ -1348,6 +1348,12 @@ namespace OpenCAD2D
                         foreach (string handle in handles)
                         {
                             DxfEntity copy = AppendCopy(s, handle, move);
+
+                            if (copy == null)
+                            {
+                                continue;
+                            }
+
                             copies[handle] = copy;
                             CollectTurnedDimension(copy, move, c.Session.Tolerance, redrawDimensions);
                         }

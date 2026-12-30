@@ -574,7 +574,11 @@ namespace OpenCAD2D.UnitTest
             list.AddCurrentDrawing();
             Assert.Null(list.Rename(list.Sheets[0], "Mặt bằng tầng 2"));
             list.Save(file);
-            Assert.Equal(0xFF, File.ReadAllBytes(file)[0]);
+            // Written as AutoCAD 2021 writes one, for it to read: the code page of the machine, \U+XXXX beyond it, no mark.
+            byte[] written = File.ReadAllBytes(file);
+            Assert.Equal((byte)'[', written[0]);
+            Assert.DoesNotContain((byte)0, written);
+            Assert.Contains("\\U+1EB1", System.Text.Encoding.GetEncoding(28591).GetString(written));
             var again = new CadPublishList(null);
             again.Load(file, false);
 

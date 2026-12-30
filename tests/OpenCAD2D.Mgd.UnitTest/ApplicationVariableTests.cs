@@ -10,6 +10,8 @@ using OpenCAD2D.Geometry;
 using Xunit;
 using Application = OpenCAD2D.ApplicationServices.Core.Application;
 using ErrorStatus = OpenCAD2D.Runtime.ErrorStatus;
+using SystemVariableChangedEventHandler = OpenCAD2D.ApplicationServices.SystemVariableChangedEventHandler;
+using SystemVariableChangingEventHandler = OpenCAD2D.ApplicationServices.SystemVariableChangingEventHandler;
 
 namespace OpenCAD2D.Mgd.UnitTest
 {

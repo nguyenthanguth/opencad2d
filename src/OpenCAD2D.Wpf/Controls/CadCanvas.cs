@@ -468,6 +468,9 @@ namespace OpenCAD2D.Wpf
         // The tip of the custom grip under the cursor: "Width = 900.00 · snaps 800 / 900 / 1000"; null for none.
         private string _gripTip;
 
+        // Where the cursor was when a tool that follows it last answered.
+        private Point _watchAt;
+
         // The tooltip of the object with a hyperlink the cursor is over, and where the cursor is; null for none.
         private string _linkTip;
         private Point _linkTipAt;
@@ -2267,6 +2270,7 @@ namespace OpenCAD2D.Wpf
                 DrawActiveFrame(drawingContext);
                 DrawTemporaryGraphics(drawingContext, work, scale);
                 DrawTransients(drawingContext, work, scale);
+                DrawWatched(drawingContext, work, scale);
                 DrawGrips(drawingContext, work, scale);
                 DrawConstraintBars(drawingContext, work, scale);
                 DrawCells(drawingContext, work, scale);
@@ -2563,6 +2567,24 @@ namespace OpenCAD2D.Wpf
                     CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
                     if (
+                        (Modifiers & ModifierKeys.Shift) == 0
+                        && _grips[_hotGrip].Grip.Tool is { ClickOpensMenu: true }
+                        && OpenGripMenuNow(true)
+                    )
+                    {
+                        _swallowUp = true;
+                    }
+                    else if (
+                        (Modifiers & ModifierKeys.Shift) == 0
+                        && _grips[_hotGrip].Grip.Tool is { } tool
+                        && tool.Clicked(Document)
+                    )
+                    {
+                        // The tool did what a click on its grip does: no grip edit starts.
+                        _hot.Clear();
+                        _swallowUp = true;
+                    }
+                    else if (
                         (Modifiers & ModifierKeys.Shift) == 0
                         && (
                             kind == CadGripKind.CustomFlip
@@ -2898,6 +2920,11 @@ namespace OpenCAD2D.Wpf
             _rest?.Stop();
             _restAt = null;
             CloseGripMenu();
+
+            if (Session?.LeaveWatched() == true)
+            {
+                InvalidateVisual();
+            }
 
             if (_linkTip != null)
             {
@@ -5412,6 +5439,52 @@ namespace OpenCAD2D.Wpf
             return preview.ShowsBand;
         }
 
+        /// <summary>What a tool that follows the cursor drew at its last move, and its words beside the cursor.</summary>
+        private void DrawWatched(DrawingContext dc, CadView view, double scale)
+        {
+            if (Session?.PointSeen is not { } seen || WorkSpace == null)
+            {
+                return;
+            }
+
+            if (seen.Items is { Count: > 0 } items)
+            {
+                DrawLoose(
+                    dc,
+                    view,
+                    scale,
+                    items,
+                    view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit),
+                    false,
+                    null
+                );
+            }
+
+            if (string.IsNullOrEmpty(seen.ToolTip))
+            {
+                return;
+            }
+
+            var text = new FormattedText(
+                seen.ToolTip,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                GripTipFace,
+                11.0,
+                GripTipInk,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip
+            );
+            var box = new Rect(_watchAt.X + 16.0, _watchAt.Y + 18.0, text.Width + 16.0, text.Height + 6.0);
+
+            if (box.Right > ActualWidth && _watchAt.X - 16.0 - box.Width >= 0.0)
+            {
+                box.X = _watchAt.X - 16.0 - box.Width;
+            }
+
+            dc.DrawRoundedRectangle(GripTipFill, GripTipEdge, box, 2.0, 2.0);
+            dc.DrawText(text, new Point(box.X + 8.0, box.Y + 3.0));
+        }
+
         /// <summary>Draws items that are in no display list, as a preview's are: each in its colour, or all in <paramref name="tint"/>; faded where a piece is about to be cut away.</summary>
         private void DrawLoose(
             DrawingContext dc,
@@ -5840,6 +5913,25 @@ namespace OpenCAD2D.Wpf
 
             GeoPoint2 band = pointing ? BandEnd(cursor) : cursor;
 
+            // What a tool makes of the move: its filter may move the point, and what it draws stands until the next one.
+            if (session != null && !_panFrom.HasValue && (CadPointWatch.Current != null || session.PointSeen != null))
+            {
+                IReadOnlyList<string> under = document.GetPickIndex(WorkSpace).Pick(x, y, pick);
+                band = session.WatchCursor(
+                    new CadPointAt
+                    {
+                        Raw = cursor,
+                        Computed = band,
+                        Snap = pointing ? _snapped?.Kind ?? CadSnapKind.None : CadSnapKind.None,
+                        Aperture = pick,
+                        UnitsPerPixel = scale / view.PixelsPerUnit,
+                    },
+                    under.Count > 0 ? under[0] : null
+                );
+                _watchAt = p;
+                InvalidateVisual();
+            }
+
             if (session != null)
             {
                 session.Cursor = band;
@@ -6086,6 +6178,12 @@ namespace OpenCAD2D.Wpf
             {
                 _hotGrip = hot;
                 _gripTip = hot >= 0 && document.GripTips != 0 ? GripTip(document, _grips[hot]) : null;
+
+                if (hot >= 0)
+                {
+                    _grips[hot].Grip.Tool?.Hovered(document);
+                }
+
                 CloseGripMenu();
                 WaitForGripMenu();
                 InvalidateVisual();
@@ -8528,6 +8626,26 @@ namespace OpenCAD2D.Wpf
                 bool clicked =
                     GripShapes.Contains(_hot, _grips[i].Handle, _grips[i].Grip.Index)
                     || GripShapes.Contains(sessionHot, _grips[i].Handle, _grips[i].Grip.Index);
+
+                // What a tool draws for its grip stands in place of the square.
+                if (
+                    _grips[i]
+                        .Grip.Tool?.Picture(Document, scale / view.PixelsPerUnit, _gripSize, i == _hotGrip, clicked) is
+                    { } picture
+                )
+                {
+                    DrawLoose(
+                        dc,
+                        view,
+                        scale,
+                        picture,
+                        view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit),
+                        false,
+                        null
+                    );
+                    continue;
+                }
+
                 GripShapes.DrawGrip(
                     dc,
                     view,
@@ -8621,6 +8739,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static string GripTip(CadDocument document, GripAt grip)
         {
+            // A tool's grip says its own words.
+            if (grip.Grip.Tool is { } tool)
+            {
+                return tool.Tooltip;
+            }
+
             if (grip.Grip.Kind == CadGripKind.TableBreak)
             {
                 return "Table breaking";
