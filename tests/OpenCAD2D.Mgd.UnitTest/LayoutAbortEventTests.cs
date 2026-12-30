@@ -25,7 +25,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             layouts.AbortLayoutRename += Aborted;
         }
 
-        private void Renamed(object sender, LayoutRenamedEventArgs e) => _log.Add("renamed " + e.Name + " " + e.NewName);
+        private void Renamed(object sender, LayoutRenamedEventArgs e) =>
+            _log.Add("renamed " + e.Name + " " + e.NewName);
 
         private void Aborted(object sender, LayoutRenamedEventArgs e) => _log.Add("abort " + e.Name + " " + e.NewName);
 
@@ -93,9 +94,7 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             try
             {
-                Assert.ThrowsAny<System.Exception>(() =>
-                    side.SaveAs(Path.Combine(folder, "a.dwg"), DwgVersion.AC1032)
-                );
+                Assert.ThrowsAny<System.Exception>(() => side.SaveAs(Path.Combine(folder, "a.dwg"), DwgVersion.AC1032));
                 Assert.Equal(new[] { "begin", "aborted" }, told);
             }
             finally

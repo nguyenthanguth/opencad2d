@@ -685,7 +685,10 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            return Report(CadTextStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
+            return Report(
+                _document.TellingVariables(() => CadTextStyleEditor.SetCurrent(_document, _selected.Name)),
+                _selected.Name
+            );
         }
 
         /// <summary>Adds a style of a name, a copy of the one shown, and shows it, as New... does.</summary>
@@ -726,7 +729,10 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            return Report(CadTextStyleEditor.Rename(_document, _selected.Name, name), name.Trim());
+            return Report(
+                _document.TellingVariables(() => CadTextStyleEditor.Rename(_document, _selected.Name, name)),
+                name.Trim()
+            );
         }
 
         /// <summary>Writes the settings shown into the style, one undo step; a value that does not read, or one AutoCAD does not take, is said in <see cref="Notice"/>.</summary>

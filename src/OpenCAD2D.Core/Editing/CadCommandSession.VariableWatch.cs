@@ -93,7 +93,7 @@ namespace OpenCAD2D
             }
 
             string[] names = Registry
-                .Variables.Where(v => !v.IsReadOnly)
+                .Variables.Where(v => !v.IsReadOnly || Array.IndexOf(WatchedVariables, v.Name) >= 0)
                 .Select(v => v.Name)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
@@ -158,6 +158,9 @@ namespace OpenCAD2D
                 _toldNames.Clear();
             }
 
+            // What the step changed is read before any of it is told: a handler that sets a variable of its own has told it itself.
+            var changed = new List<(string Name, object Was)>();
+
             foreach (string name in names)
             {
                 if (!before.TryGetValue(name, out object was) || already.Contains(name))
@@ -169,9 +172,14 @@ namespace OpenCAD2D
 
                 if (variable != null && !SameValue(variable.ValueForLisp(this), was))
                 {
-                    RaiseSysVarChanging(name, was);
-                    RaiseSysVarChanged(name);
+                    changed.Add((name, was));
                 }
+            }
+
+            foreach ((string name, object was) in changed)
+            {
+                RaiseSysVarChanging(name, was);
+                RaiseSysVarChanged(name);
             }
         }
     }

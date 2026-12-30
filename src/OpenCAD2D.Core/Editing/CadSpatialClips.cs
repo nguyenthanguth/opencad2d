@@ -131,6 +131,48 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The ring a reference is clipped to as it is shown and picked, in the coordinates of its block
+        /// (<see cref="DxfBlockReference.ClipOutline"/>). A clip turned inside out on an external reference is drawn round what
+        /// the drawing referenced holds now, as AutoCAD 2021 draws it anew when it reads it: a circle added 2 m away to a
+        /// drawing attached at (100, 50) takes the box from (49.75, 9.75)-(1155.25, 895.25) to (-50.25, -75.25)-(3255.25,
+        /// 2680.25). The record keeps the points it has.
+        /// </summary>
+        internal static IReadOnlyList<GeoPoint2> ShownOutline(
+            CadDocument document,
+            DxfBlockReference reference,
+            DxfSpatialFilter filter
+        )
+        {
+            // The block is looked through first: that costs less than reading the filter, and no more than drawing the block.
+            if (
+                document != null
+                && reference.BlockTableRecord is DxfBlockTableRecord block
+                && HoldsReferences(block, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                && InvertedPolygon(filter) is IReadOnlyList<GeoPoint2> polygon
+                && InvertedRing(document, reference, filter, polygon) is IReadOnlyList<GeoPoint2> ring
+            )
+            {
+                return ring.Select(p => filter.ToBlock(p)).Select(p => new GeoPoint2(p.X, p.Y)).ToList();
+            }
+
+            return reference.ClipOutline;
+        }
+
+        // The boundary of a clip turned inside out, flagged (a tool's) or written as its ring alone (XCLIP's); null for another.
+        private static IReadOnlyList<GeoPoint2> InvertedPolygon(DxfSpatialFilter filter)
+        {
+            if (filter.IsInverted)
+            {
+                return filter.InvertedBoundary;
+            }
+
+            IReadOnlyList<GeoPoint2> points = filter.Points;
+            return points.Count > 2 && CadXClips.TryUninvert(points, out IReadOnlyList<GeoPoint2> polygon)
+                ? polygon
+                : null;
+        }
+
+        /// <summary>
         /// The ring of a clip turned inside out, round what the drawings the reference names hold; null where no external
         /// reference is in what it places, whose extents the library knows.
         /// </summary>

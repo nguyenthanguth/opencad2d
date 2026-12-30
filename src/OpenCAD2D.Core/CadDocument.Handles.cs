@@ -148,7 +148,8 @@ namespace OpenCAD2D
 
             bool r12 = version == null || string.CompareOrdinal(version, "AC1012") < 0;
 
-            if (wanting.Count == 0 && !r12)
+            // A drawing with no entity and no $HANDSEED is given one too: what is drawn in it later would have no handle.
+            if (wanting.Count == 0 && !r12 && seed >= 0)
             {
                 return database;
             }

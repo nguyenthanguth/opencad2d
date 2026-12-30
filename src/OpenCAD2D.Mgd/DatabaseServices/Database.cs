@@ -390,7 +390,11 @@ namespace OpenCAD2D.DatabaseServices
                     Told(_abortSave);
                 }
 
-                if (refused is IOException || refused is UnauthorizedAccessException || refused is NotSupportedException)
+                if (
+                    refused is IOException
+                    || refused is UnauthorizedAccessException
+                    || refused is NotSupportedException
+                )
                 {
                     throw new Exception(ErrorStatus.FilerError, refused.Message);
                 }

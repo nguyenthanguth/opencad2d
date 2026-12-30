@@ -170,7 +170,11 @@ namespace OpenCAD2D
                 // The clip is of the block's content, and not of the attributes.
                 DxfSpatialFilter filter = reference.DrawnFilter;
 
-                if (filter != null && filter.IsEnabled && reference.ClipOutline is IReadOnlyList<GeoPoint2> ring)
+                if (
+                    filter != null
+                    && filter.IsEnabled
+                    && CadSpatialClips.ShownOutline(_document, reference, filter) is IReadOnlyList<GeoPoint2> ring
+                )
                 {
                     _clips.Add(
                         (

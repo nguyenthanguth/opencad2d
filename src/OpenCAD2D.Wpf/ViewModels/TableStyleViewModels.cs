@@ -450,7 +450,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Standard();
-            Said(CadTableStyleEditor.SetCurrent(_document, _selected.Name));
+            Said(_document.TellingVariables(() => CadTableStyleEditor.SetCurrent(_document, _selected.Name)));
             Reload(_selected.Name);
             Raise(nameof(CurrentStyle));
         }

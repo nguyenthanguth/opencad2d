@@ -101,20 +101,23 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (Math.Abs(old - height) > TextSizeStep)
                     {
+                        CadDocument document = _current.Document;
                         SayRefused(
-                            _current.Document.ApplyEdit(
-                                "TEXTSIZE",
-                                new[]
-                                {
-                                    new CadEditRecord(
-                                        CadEditRecordKind.SettingChanged,
-                                        null,
-                                        "$TEXTSIZE",
-                                        old.ToString("R", CultureInfo.InvariantCulture),
-                                        height.ToString("R", CultureInfo.InvariantCulture)
-                                    ),
-                                },
-                                s => s.Database.Textsize = height
+                            document.TellingVariables(() =>
+                                document.ApplyEdit(
+                                    "TEXTSIZE",
+                                    new[]
+                                    {
+                                        new CadEditRecord(
+                                            CadEditRecordKind.SettingChanged,
+                                            null,
+                                            "$TEXTSIZE",
+                                            old.ToString("R", CultureInfo.InvariantCulture),
+                                            height.ToString("R", CultureInfo.InvariantCulture)
+                                        ),
+                                    },
+                                    s => s.Database.Textsize = height
+                                )
                             )
                         );
                     }
