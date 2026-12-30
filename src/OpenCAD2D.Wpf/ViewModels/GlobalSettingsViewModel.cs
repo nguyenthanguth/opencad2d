@@ -1788,7 +1788,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gives the window the settings edited, at once; nothing is saved.</summary>
         /// <returns>Whether they were applied: false while a value is refused, a layer does not read or a shortcut clashes.</returns>
-        public bool Apply()
+        public bool Apply() => _model.Document?.TellingVariables(ApplyAll) ?? ApplyAll();
+
+        private bool ApplyAll()
         {
             if (!Commit())
             {

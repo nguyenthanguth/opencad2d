@@ -719,7 +719,9 @@ namespace OpenCAD2D.Wpf
 
                 CadEditResult result = SelectedHandles() is List<string> selected
                     ? SetOnOpenLayers(selected, "Layer", value.Name)
-                    : CadLayerEditor.SetCurrent(_current.Document, value.Name);
+                    : _current.Document.TellingVariables(() =>
+                        CadLayerEditor.SetCurrent(_current.Document, value.Name)
+                    );
 
                 if (!result.Succeeded)
                 {

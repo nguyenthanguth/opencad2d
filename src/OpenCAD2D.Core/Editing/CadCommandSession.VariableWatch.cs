@@ -62,7 +62,7 @@ namespace OpenCAD2D
         /// <summary>Runs one step of a command body, and tells the variables it changed.</summary>
         private bool MoveNextWatched(IEnumerator<CadPrompt> body)
         {
-            Dictionary<string, object> watched = WatchTake(out int told);
+            Dictionary<string, object> watched = WatchTake(WatchedVariables, out int told);
 
             try
             {
@@ -72,7 +72,42 @@ namespace OpenCAD2D
             {
                 if (watched != null)
                 {
-                    WatchGive(watched, told);
+                    WatchGive(WatchedVariables, watched, told);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs what a dialog does at OK or Apply and tells each variable whose value it changed, once, in the order of the
+        /// names (Options' and Drafting Settings' switches, PTYPE's PDMODE, a dimension style's DIMTXT): as
+        /// <see cref="SystemVariableChanging"/> then <see cref="SystemVariableChanged"/>, to reactors, tools, plugins and Remote
+        /// alike. A dialog cancelled runs nothing and tells nothing.
+        /// </summary>
+        /// <param name="change">What OK or Apply does.</param>
+        internal void TellingVariables(Action change)
+        {
+            if (!HasSysVarObservers)
+            {
+                change();
+                return;
+            }
+
+            string[] names = Registry
+                .Variables.Where(v => !v.IsReadOnly)
+                .Select(v => v.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            Dictionary<string, object> before = WatchTake(names, out int told);
+
+            try
+            {
+                change();
+            }
+            finally
+            {
+                if (before != null)
+                {
+                    WatchGive(names, before, told);
                 }
             }
         }
@@ -82,7 +117,7 @@ namespace OpenCAD2D
         /// angle is compared in radians whatever the angle units are), for a step that is about to run; null where nothing
         /// listens to variables (the usual case, which then costs nothing).
         /// </summary>
-        private Dictionary<string, object> WatchTake(out int told)
+        private Dictionary<string, object> WatchTake(string[] names, out int told)
         {
             told = _toldNames.Count;
 
@@ -91,9 +126,9 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var taken = new Dictionary<string, object>(WatchedVariables.Length, StringComparer.Ordinal);
+            var taken = new Dictionary<string, object>(names.Length, StringComparer.Ordinal);
 
-            foreach (string name in WatchedVariables)
+            foreach (string name in names)
             {
                 CadSystemVariable variable = Registry.FindVariableByName(name);
 
@@ -108,12 +143,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Tells the watched variables whose value is not what <see cref="WatchTake"/> read, in the order of the list, as
+        /// Tells the variables of <paramref name="names"/> whose value is not what <see cref="WatchTake"/> read, in the order of the list, as
         /// <see cref="SystemVariableChanging"/> then <see cref="SystemVariableChanged"/> for each, once the step has written them:
         /// a handler of the events or of a reactor reads the new value in both; <see cref="CadCodeHost.VariableTold"/> is given the
         /// one it had. A variable the step already told of (SETVAR, its name typed) is left out.
         /// </summary>
-        private void WatchGive(Dictionary<string, object> before, int told)
+        private void WatchGive(string[] names, Dictionary<string, object> before, int told)
         {
             _watching--;
             List<string> already = _toldNames.GetRange(told, _toldNames.Count - told);
@@ -123,7 +158,7 @@ namespace OpenCAD2D
                 _toldNames.Clear();
             }
 
-            foreach (string name in WatchedVariables)
+            foreach (string name in names)
             {
                 if (!before.TryGetValue(name, out object was) || already.Contains(name))
                 {

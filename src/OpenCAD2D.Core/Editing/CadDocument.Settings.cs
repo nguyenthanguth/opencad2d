@@ -70,7 +70,8 @@ namespace OpenCAD2D
             bool joinsPrevious,
             bool always,
             bool inMemory = false,
-            bool marksModified = false
+            bool marksModified = false,
+            Func<bool> addsToDrawing = null
         )
         {
             if (name == null)
@@ -121,12 +122,21 @@ namespace OpenCAD2D
                 Replay = replay,
                 InMemory = inMemory,
                 MarksModified = marksModified,
+                AddsToDrawing = addsToDrawing?.Invoke() == true,
             };
+            // A switch that gave the first drawing something keeps the drawing, so that REDO reads it as it was; after a step
+            // that keeps one, the switch shares it, and U and REDO read no drawing.
+            record.KeepsDrawing = record.AddsToDrawing && SettingsRunStart() == 0;
             var records = new List<CadEditRecord> { record };
 
             if (_groupDepth > 0)
             {
                 _groupRecords.AddRange(records);
+            }
+            else if (record.KeepsDrawing)
+            {
+                // The step keeps the drawing, which no replay of the setting makes again (see SharesState).
+                Commit(name, records, joinsPrevious);
             }
             else
             {
@@ -139,7 +149,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether a step changes the view of spaces and settings kept in the drawing and nothing else, so that it shares the
-        /// state before it: every record is the view of a space or has a way to put its setting back.
+        /// state before it: every record is the view of a space or has a way to put its setting back, and none keeps the
+        /// drawing (<see cref="CadEditRecord.KeepsDrawing"/>).
         /// </summary>
         private static bool SharesState(IReadOnlyList<CadEditRecord> records)
         {
@@ -150,7 +161,7 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
-                if (!IsSpaceView(record) && record.Replay == null)
+                if (record.KeepsDrawing || (!IsSpaceView(record) && record.Replay == null))
                 {
                     return false;
                 }

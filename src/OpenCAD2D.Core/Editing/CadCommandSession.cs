@@ -239,6 +239,17 @@ namespace OpenCAD2D
                     }
                 };
                 Document.ProgressOf = () => owner.TryGetTarget(out CadCommandSession live) ? live.Progress : null;
+                Document.VariablesTeller = change =>
+                {
+                    if (owner.TryGetTarget(out CadCommandSession live))
+                    {
+                        live.TellingVariables(change);
+                    }
+                    else
+                    {
+                        change();
+                    }
+                };
                 Document.ObjectHandlerErrorWriter = line =>
                 {
                     if (owner.TryGetTarget(out CadCommandSession live))

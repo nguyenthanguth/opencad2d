@@ -564,20 +564,20 @@ namespace OpenCAD2D
 
             if (records.Count > 0)
             {
-                c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
-                    {
-                        s.Database.Lunits = request.LengthUnits;
-                        s.Database.Luprec = request.LengthPrecision;
-                        s.Database.Aunits = request.AngleUnits;
-                        s.Database.Auprec = request.AnglePrecision;
-                        s.Database.Angbase = request.BaseAngle;
-                        s.Database.Angdir = request.Clockwise;
-
-                        if (s.Database.Insunits != request.InsertionUnits)
+                c.Session.TellingVariables(() => c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
                         {
-                            SetInsunits(s.Database, request.InsertionUnits);
-                        }
-                    }));
+                            s.Database.Lunits = request.LengthUnits;
+                            s.Database.Luprec = request.LengthPrecision;
+                            s.Database.Aunits = request.AngleUnits;
+                            s.Database.Auprec = request.AnglePrecision;
+                            s.Database.Angbase = request.BaseAngle;
+                            s.Database.Angdir = request.Clockwise;
+
+                            if (s.Database.Insunits != request.InsertionUnits)
+                            {
+                                SetInsunits(s.Database, request.InsertionUnits);
+                            }
+                        })));
             }
         }
 

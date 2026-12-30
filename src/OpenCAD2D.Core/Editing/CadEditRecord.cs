@@ -277,6 +277,16 @@ namespace OpenCAD2D
         internal bool MarksModified { get; set; }
 
         /// <summary>
+        /// Gets or sets whether the setting gave the drawing something <see cref="Replay"/> does not take out again: a header
+        /// variable a space switch writes (<c>$TILEMODE</c> and the paper limits of a first LAYOUT Set in a new drawing), or the
+        /// page setup of a layout shown for the first time. An undo that leaves no step keeping a drawing reads the first one.
+        /// </summary>
+        internal bool AddsToDrawing { get; set; }
+
+        /// <summary>Gets or sets whether a record of <see cref="AddsToDrawing"/> makes its step keep the drawing, being the first that changes it.</summary>
+        internal bool KeepsDrawing { get; set; }
+
+        /// <summary>
         /// Gets or sets what the step of a view did to a ZOOM Previous list, so that U and REDO move the list with the view; null
         /// for every other record.
         /// </summary>

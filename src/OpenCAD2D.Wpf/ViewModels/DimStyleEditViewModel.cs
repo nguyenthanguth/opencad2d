@@ -419,23 +419,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadEditResult result;
-
-            switch (Mode)
-            {
-                case DimStyleEditMode.New:
-                    result = CadDimStyleEditor.Add(_document, StyleName, _startWith, _values);
-                    break;
-                case DimStyleEditMode.Modify:
-                    result = CadDimStyleEditor.Apply(_document, StyleName, _values);
-                    break;
-                default:
-                    IDictionary<string, object> changed = CadDimStyleEditor
-                        .Compare(Original.ToDictionary(v => v.Key, v => v.Value), _values)
-                        .ToDictionary(d => d.Key, d => _values[d.Key]);
-                    result = CadDimStyleEditor.Override(_document, _selection, changed);
-                    break;
-            }
+            CadEditResult result = _document.TellingVariables(Write);
 
             if (!result.Succeeded)
             {
@@ -445,6 +429,22 @@ namespace OpenCAD2D.Wpf
 
             CloseRequested?.Invoke(this, true);
             return true;
+        }
+
+        private CadEditResult Write()
+        {
+            switch (Mode)
+            {
+                case DimStyleEditMode.New:
+                    return CadDimStyleEditor.Add(_document, StyleName, _startWith, _values);
+                case DimStyleEditMode.Modify:
+                    return CadDimStyleEditor.Apply(_document, StyleName, _values);
+                default:
+                    IDictionary<string, object> changed = CadDimStyleEditor
+                        .Compare(Original.ToDictionary(v => v.Key, v => v.Value), _values)
+                        .ToDictionary(d => d.Key, d => _values[d.Key]);
+                    return CadDimStyleEditor.Override(_document, _selection, changed);
+            }
         }
 
         private void Refuse(string why)

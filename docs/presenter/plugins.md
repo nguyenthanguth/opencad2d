@@ -1176,6 +1176,10 @@ raises both), and one that changes a variable and puts it back is not told (Auto
 passing). `CLAYOUT` is no variable of OpenCAD2D, so a layout switched is told by `TILEMODE` where the model is left or reached, and by nothing
 between two layouts. Nobody listening, nothing is read.
 
+What a dialog changes is told the same way, once for each variable, when OK or Apply writes it: Options, Drafting Settings,
+Drawing Units, Point Style, the Dimension Style Manager and its dialogs, and a row of Properties with nothing selected. Point
+Style with a new shape and size tells `PDMODE` and `PDSIZE`; Cancel tells nothing.
+
 **A handler that throws.** The exception is caught where the event is raised, written to the command line as
 `; error in event handler: the message` and the log, and the next handler is called; the command or form goes on. The handlers of
 `SystemVariableChanged` used to pass an exception to the caller of `setvar` or `SetVariable`: they no longer do. Handlers run

@@ -629,7 +629,7 @@ namespace OpenCAD2D
                 {
                     var reference = (DxfBlockReference)s.Document.FindEntity(handle);
                     reference.ClipToBy(
-                        inverted ? InvertedAbout(reference, boundary, worldToClip) : boundary,
+                        inverted ? InvertedAbout(s.Document, reference, boundary, worldToClip) : boundary,
                         worldToClip,
                         s.Document.XrefBaseOf(reference)
                     );
@@ -639,11 +639,23 @@ namespace OpenCAD2D
 
         /// <summary>The boundary of an inverted clip of a reference: the polygon with a slit to the box that holds the reference, in the clip system.</summary>
         private static IReadOnlyList<GeoPoint2> InvertedAbout(
+            CadDocument document,
             DxfBlockReference reference,
             IReadOnlyList<GeoPoint2> boundary,
             GeoTransform3 worldToClip
         )
         {
+            // The block of an external reference holds nothing here: the slit goes round the drawing referenced.
+            if (CadSpatialClips.ReferencedCorners(document, reference) is List<GeoPoint3> held)
+            {
+                DxfBlockTableRecord block = reference.BlockTableRecord;
+                CadXrefContent content = block.IsFromExternalReference
+                    ? document.Xrefs.ContentOf(block, document.DrawingFolder, out _)
+                    : null;
+                GeoTransform3 into = worldToClip.Multiply(CadDocument.PlacingOf(reference, content));
+                return CadSpatialClips.RingRound(boundary, held.ConvertAll(into.Transform));
+            }
+
             GeoAabb3 box;
 
             try

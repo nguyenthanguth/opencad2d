@@ -720,6 +720,39 @@ namespace OpenCAD2D
         /// <summary>The meters of the command line of the drawing, on which a long work of an edit is shown; null for a drawing with none.</summary>
         internal Func<CadProgress> ProgressOf { get; set; }
 
+        /// <summary>Runs a change through the session of the drawing, which tells the variables it changes; null for a drawing with none.</summary>
+        internal Action<Action> VariablesTeller { get; set; }
+
+        /// <summary>
+        /// Runs what a dialog does at OK or Apply, or what a row of Properties writes, and tells each system variable it changed,
+        /// once, as <see cref="CadCommandSession.SystemVariableChanged"/> says.
+        /// </summary>
+        /// <param name="change">What is done.</param>
+        internal void TellingVariables(Action change)
+        {
+            if (VariablesTeller == null)
+            {
+                change();
+            }
+            else
+            {
+                VariablesTeller(change);
+            }
+        }
+
+        /// <summary>Runs a change as <see cref="TellingVariables(Action)"/> does and gives what it came to.</summary>
+        /// <param name="change">What is done.</param>
+        /// <returns>What <paramref name="change"/> gave.</returns>
+        internal T TellingVariables<T>(Func<T> change)
+        {
+            T result = default;
+            TellingVariables(() =>
+            {
+                result = change();
+            });
+            return result;
+        }
+
         /// <summary>Whether Esc stopped the solve of the constraints in the edit last applied by the command line.</summary>
         internal bool SolveStopped { get; set; }
 
@@ -1467,6 +1500,7 @@ namespace OpenCAD2D
                 {
                     MoveSettings(records, true);
                     MoveViews(records, true);
+                    ReadFirstDrawingAgain(records, true);
                 }
                 else
                 {
@@ -1740,6 +1774,22 @@ namespace OpenCAD2D
                     MoveUcs(step.Records, undo);
                     MoveSpaceAndViewport(step.Records, undo);
                 }
+            }
+
+            ReadFirstDrawingAgain(records, undo);
+        }
+
+        /// <summary>
+        /// Where the steps taken back gave the first drawing what no replay takes out (<see cref="CadEditRecord.AddsToDrawing"/>)
+        /// and the replays have put their settings back, reads the first drawing again, so that U to the start gives it to the
+        /// byte.
+        /// </summary>
+        private void ReadFirstDrawingAgain(IReadOnlyList<CadEditRecord> records, bool undo)
+        {
+            if (undo && records.Any(record => record.AddsToDrawing) && SettingsRunStart() == 0)
+            {
+                Reload(_states[_position], records);
+                ReplaySettings();
             }
         }
 

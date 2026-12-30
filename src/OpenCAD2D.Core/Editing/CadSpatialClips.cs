@@ -116,60 +116,172 @@ namespace OpenCAD2D
         {
             filter.IsInverted = inverted;
             DxfBlockReference reference = inverted ? ReferenceOf(filter) : null;
-            DxfBlockTableRecord block = reference?.BlockTableRecord;
 
-            if (block == null || !block.IsFromExternalReference)
+            if (reference?.BlockTableRecord == null)
             {
                 return;
             }
 
             document ??= CadDocument.From(filter.Item.File.Database);
-            CadXrefContent content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
-            IReadOnlyList<double> clip = filter.WorldToClip;
-            IReadOnlyList<double> block3 = filter.InverseBlockTransform;
 
-            if (content == null || !Matrix(block3).TryGetInverse(out GeoTransform3 outOfBlock, Tolerance.Default))
+            if (InvertedRing(document, reference, filter, filter.InvertedBoundary) is IReadOnlyList<GeoPoint2> ring)
             {
-                return;
+                filter.SetPoints(ring);
+            }
+        }
+
+        /// <summary>
+        /// The ring of a clip turned inside out, round what the drawings the reference names hold; null where no external
+        /// reference is in what it places, whose extents the library knows.
+        /// </summary>
+        internal static IReadOnlyList<GeoPoint2> InvertedRing(
+            CadDocument document,
+            DxfBlockReference reference,
+            DxfSpatialFilter filter,
+            IReadOnlyList<GeoPoint2> boundary
+        )
+        {
+            if (
+                ReferencedCorners(document, reference) is not List<GeoPoint3> corners
+                || !Matrix(filter.InverseBlockTransform).TryGetInverse(out GeoTransform3 outOfBlock, Tolerance.Default)
+            )
+            {
+                return null;
             }
 
-            GeoTransform3 into = Matrix(clip).Multiply(outOfBlock);
-            var box = new List<GeoPoint3>();
+            GeoTransform3 into = Matrix(filter.WorldToClip).Multiply(outOfBlock);
+            return RingRound(boundary, corners.Select(into.Transform).ToList());
+        }
 
-            foreach (DxfEntity entity in content.Database.ModelSpace)
+        /// <summary>The ring of a clip turned inside out round points of its clip system (<see cref="CadXClips.Inverted"/>).</summary>
+        internal static IReadOnlyList<GeoPoint2> RingRound(
+            IReadOnlyList<GeoPoint2> boundary,
+            IReadOnlyList<GeoPoint3> points
+        ) =>
+            CadXClips.Inverted(
+                boundary,
+                new GeoPoint2(points.Min(p => p.X), points.Min(p => p.Y)),
+                new GeoPoint2(points.Max(p => p.X), points.Max(p => p.Y))
+            );
+
+        /// <summary>
+        /// The corners of the boxes of what the block of a reference holds, in the block's coordinates (those of the drawing
+        /// referenced, for an external reference), where an external reference is among it: its block holds nothing in this
+        /// drawing, so that the library's extents of the reference are empty. References nested in it are followed, those to
+        /// drawings of their own too. Null where no external reference is in it, or none that is loaded holds anything.
+        /// </summary>
+        internal static List<GeoPoint3> ReferencedCorners(CadDocument document, DxfBlockReference reference)
+        {
+            DxfBlockTableRecord block = reference.BlockTableRecord;
+
+            if (block == null || !HoldsReferences(block, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
             {
-                try
-                {
-                    GeoAabb3 extents = entity.GeometricExtents;
+                return null;
+            }
 
-                    for (int corner = 0; corner < 8; corner++)
+            var corners = new List<GeoPoint3>();
+            Gather(document, block, document.DrawingFolder, GeoTransform3.Identity, corners, 0);
+            return corners.Count == 0 ? null : corners;
+        }
+
+        // Whether a block is an external reference or places one, however deep.
+        private static bool HoldsReferences(DxfBlockTableRecord block, HashSet<string> seen) =>
+            block.IsFromExternalReference
+            || (
+                seen.Add(block.Name)
+                && block
+                    .OfType<DxfBlockReference>()
+                    .Any(r => r.BlockTableRecord != null && HoldsReferences(r.BlockTableRecord, seen))
+            );
+
+        // The corners of what a block holds, put through the transformation; the depth ends a chain that goes round.
+        private static void Gather(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            string folder,
+            GeoTransform3 into,
+            List<GeoPoint3> corners,
+            int depth
+        )
+        {
+            IEnumerable<(DxfEntity Entity, GeoAabb3? Box)> objects;
+
+            if (block.IsFromExternalReference)
+            {
+                CadXrefContent content = document.Xrefs.ContentOf(block, folder, out _);
+
+                if (content?.Database == null)
+                {
+                    return;
+                }
+
+                objects = content.BoxedObjects();
+                folder = System.IO.Path.GetDirectoryName(content.FullPath);
+            }
+            else
+            {
+                objects = block.Select(e => (e, (GeoAabb3?)null));
+            }
+
+            foreach ((DxfEntity entity, GeoAabb3? box) in objects)
+            {
+                if (
+                    entity is DxfBlockReference inner
+                    && !(entity is DxfMInsertBlock)
+                    && inner.BlockTableRecord is DxfBlockTableRecord child
+                    && depth < 16
+                    && HoldsReferences(child, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                )
+                {
+                    CadXrefContent named = child.IsFromExternalReference
+                        ? document.Xrefs.ContentOf(child, folder, out _)
+                        : null;
+
+                    if (!child.IsFromExternalReference || named?.Database != null)
                     {
-                        box.Add(
-                            into.Transform(
-                                new GeoPoint3(
-                                    (corner & 1) == 0 ? extents.Min.X : extents.Max.X,
-                                    (corner & 2) == 0 ? extents.Min.Y : extents.Max.Y,
-                                    (corner & 4) == 0 ? extents.Min.Z : extents.Max.Z
-                                )
-                            )
-                        );
+                        GeoTransform3 placed = into.Multiply(CadDocument.PlacingOf(inner, named));
+                        Gather(document, child, folder, placed, corners, depth + 1);
+                    }
+
+                    continue;
+                }
+
+                GeoAabb3 extents;
+
+                if (box.HasValue)
+                {
+                    extents = box.Value;
+                }
+                else
+                {
+                    try
+                    {
+                        extents = entity.GeometricExtents;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // What has no extents, as a ray, bounds nothing.
+                        continue;
                     }
                 }
-                catch (InvalidOperationException)
-                {
-                    // What has no extents, as a ray, bounds nothing.
-                }
-            }
 
-            if (box.Count > 0)
-            {
-                filter.SetPoints(
-                    CadXClips.Inverted(
-                        filter.InvertedBoundary,
-                        new GeoPoint2(box.Min(p => p.X), box.Min(p => p.Y)),
-                        new GeoPoint2(box.Max(p => p.X), box.Max(p => p.Y))
-                    )
-                );
+                if (extents.IsEmpty)
+                {
+                    continue;
+                }
+
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    corners.Add(
+                        into.Transform(
+                            new GeoPoint3(
+                                (corner & 1) == 0 ? extents.Min.X : extents.Max.X,
+                                (corner & 2) == 0 ? extents.Min.Y : extents.Max.Y,
+                                (corner & 4) == 0 ? extents.Min.Z : extents.Max.Z
+                            )
+                        )
+                    );
+                }
             }
         }
 

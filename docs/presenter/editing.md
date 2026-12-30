@@ -7286,7 +7286,8 @@ clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline tak
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be
 hidden.` (and the first words again when chosen twice) and keeps the part cut away, as AutoCAD does: a polygon that goes out
-along a slit from the vertex nearest the edge of the block's 3D box (or the boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
+along a slit from the vertex nearest the edge of the block's 3D box (of an external reference, the box of what the drawing
+referenced holds, nested references followed; the boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
 the polygon, and back in, 4E-5 wide. A rectangle inverted on a block 100 by 100 at (1000, 500), scaled by 2 and turned by 30
 degrees, is the eleven points AutoCAD wrote. The boundary is kept in the UCS that is current, with its matrices, so that
 it goes with the reference when that is moved, turned, scaled or copied, as AutoCAD keeps it. Each run is one undo step,
