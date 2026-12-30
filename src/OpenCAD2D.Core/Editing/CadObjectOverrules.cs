@@ -29,7 +29,11 @@ namespace OpenCAD2D
         /// <summary>Puts what overrules now; null where nothing does.</summary>
         internal static void Set(CadObjectOverrules overrules) => s_current = overrules;
 
-        // The changes of a command. False where the overrule refused: the object is left as it was.
+        // What Explode gives where the tool's overrule left the set empty: the object is erased and nothing takes its place,
+        // told apart from the app's own answer of no pieces, which leaves it.
+        internal static readonly IReadOnlyList<DxfEntity> Emptied = new List<DxfEntity>().AsReadOnly();
+
+        // The changes of a command. False where the overrule refused: what it had not done is left undone.
 
         internal abstract bool Transform(
             CadEditScope scope,
@@ -40,12 +44,26 @@ namespace OpenCAD2D
 
         internal abstract bool Erase(CadEditScope scope, DxfEntity entity, bool erasing, Action own);
 
-        // The copy made; null where the overrule made none.
+        // The entity as the drawing holds it now: taken again by its handle where the drawing was read anew since it was
+        // found, as a tool's overrule that writes and aborts leaves it.
+        internal static T Live<T>(CadDocument document, DxfDatabase since, T entity)
+            where T : DxfEntity =>
+            ReferenceEquals(document.Database, since) ? entity : document.FindKept(entity.Handle) as T ?? entity;
+
+        // Whether an ObjectOverrule or a TransformOverrule may take the entity: any other is copied as with none.
+        internal abstract bool Copies(DxfEntity entity);
+
+        // Whether a TransformOverrule takes the entity: only then is its copy made where it stands and moved after.
+        internal abstract bool Moves(CadDocument document, DxfEntity entity);
+
+        // The copy made; null where the overrule made none. Refused: it threw after the copy was made, which then stays
+        // where its source is.
         internal abstract DxfEntity Copy(
             CadEditScope scope,
             DxfEntity source,
             DxfBlockTableRecord owner,
-            Func<DxfEntity> clone
+            Func<DxfEntity> clone,
+            out bool refused
         );
 
         // Whether an entity is written into a file WBLOCK makes.

@@ -448,7 +448,8 @@ namespace OpenCAD2D
                         later.Made = level.Made;
                     }
 
-                    if (_levels.Count > 0)
+                    // A command still writing around a tool's overrule goes on appending: not under the handles taken back.
+                    if (_levels.Count > 0 || CadObjectOverrules.Writing?.Document == _document)
                     {
                         _document.PassGivenHandles();
                     }

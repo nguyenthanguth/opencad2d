@@ -1196,6 +1196,13 @@ namespace OpenCAD2D
 
             // What an open edit appended before the savepoint is an object of the drawing just read, no longer the one it was.
             OpenEdit?.Reread();
+
+            // And what a command appended, where the abort is that of a tool's overrule asked while the command writes.
+            if (CadObjectOverrules.Writing is { } writing && writing.Document == this)
+            {
+                writing.Reread(FindKept);
+            }
+
             AnnounceRollback(_groupName, dropped);
         }
 

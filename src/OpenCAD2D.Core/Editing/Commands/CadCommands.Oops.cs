@@ -524,6 +524,7 @@ namespace OpenCAD2D
                     if (CadObjectOverrules.Current is { } overrules)
                     {
                         erased.RemoveAll(e => !overrules.Erase(s, e, false, () => { }));
+                        erased = erased.Select(e => s.Document.FindKept(e.Handle) ?? e).ToList();
                     }
 
                     s.Database.UneraseObjects(erased);

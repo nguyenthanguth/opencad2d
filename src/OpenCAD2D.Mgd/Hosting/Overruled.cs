@@ -143,15 +143,34 @@ namespace OpenCAD2D.Hosting
         [ThreadStatic]
         private static DxfDBObject _subject;
 
+        // The id of an object of a drawing: a tool that writes and aborts reads the drawing anew, the object another then.
+        [ThreadStatic]
+        private static ObjectId _id;
+
         [ThreadStatic]
         private static T _do;
 
+        // Objects whose overrules change each other are asked again and again. AutoCAD 2021 does so without end; stopped
+        // this deep, where the stack would overflow and take the app and the drawing with it.
+        private const int Deepest = 64;
+
+        [ThreadStatic]
+        private static int _depth;
+
         internal static void With(DBObject subject, T own, Action call)
         {
+            if (_depth >= Deepest)
+            {
+                throw new InvalidOperationException("The overrules of objects call each other without end.");
+            }
+
             DxfDBObject was = _subject;
+            ObjectId held = _id;
             T did = _do;
             _subject = subject.Dxf;
+            _id = subject.ObjectId;
             _do = own;
+            _depth++;
 
             try
             {
@@ -159,11 +178,14 @@ namespace OpenCAD2D.Hosting
             }
             finally
             {
+                _depth--;
                 _subject = was;
+                _id = held;
                 _do = did;
             }
         }
 
-        internal static T For(DBObject subject) => ReferenceEquals(_subject, subject.Dxf) ? _do : null;
+        internal static T For(DBObject subject) =>
+            _do != null && (_id.IsNull ? ReferenceEquals(_subject, subject.Dxf) : subject.ObjectId == _id) ? _do : null;
     }
 }

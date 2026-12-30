@@ -185,11 +185,16 @@ namespace OpenCAD2D.Mgd.UnitTest
             RXObject.GetClass(typeof(Line)).AddX(RXObject.GetClass(typeof(MultiModesGripPE)), new Modes { Of = grips });
 
             IReadOnlyList<CadGripMenuItem> items = CadGripMenus.Of(Document, handle, 0);
-            Assert.Equal(new[] { "Stretch end", "Mark", "Count" }, items.Select(i => i.Text));
+            Assert.Equal(new[] { "Stretch end", "Mark" }, items.Select(i => i.Text));
 
+            // As AutoCAD 2021, what OnRightClick gives is in the right-click menu of the grip made hot.
             Document.Selection.Add(new[] { handle });
-            Assert.True(Session.ChooseGripItem(handle, 0, items[2]));
+            Assert.True(Session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, 0) }));
+            CadToolGripItem count = Assert.Single(Session.HotGripItems());
+            Assert.Equal("Count", count.Text);
+            count.Choose();
             Assert.Equal(1, grips.Grip.Chosen);
+            Session.Escape();
 
             Assert.True(Session.ChooseGripItem(handle, 0, items[1]));
             Assert.Equal(1, ((GeometryHelper.Dxf.DxfLine)Document.FindEntity(handle)).Color.ColorIndex);

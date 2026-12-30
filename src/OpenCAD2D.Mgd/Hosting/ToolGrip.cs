@@ -120,13 +120,46 @@ namespace OpenCAD2D.Hosting
                 }
             });
 
+            // AutoCAD 2021 opens the right-click menu at a click on such a grip.
+            if (ClickOpensMenu)
+            {
+                items.AddRange(RightClick(document, new CadToolGrip[] { this }));
+            }
+
+            return items;
+        }
+
+        internal override IReadOnlyList<CadToolGripItem> RightClick(
+            CadDocument document,
+            IReadOnlyList<CadToolGrip> hot
+        )
+        {
+            var items = new List<CadToolGripItem>();
+
+            if (Data == null)
+            {
+                return items;
+            }
+
             Ask("OnRightClick", (entity, _) =>
             {
-                var hot = new GripDataCollection { Data };
+                var grips = new GripDataCollection();
                 var entities = new ObjectIdCollection();
-                entities.Add(entity.ObjectId);
 
-                foreach (IMenuItem item in Data.OnRightClick(hot, entities) ?? Array.Empty<IMenuItem>())
+                foreach (ToolGrip one in hot.OfType<ToolGrip>())
+                {
+                    if (one.Data != null && one.Entity is { } its)
+                    {
+                        grips.Add(one.Data);
+
+                        if (!entities.Contains(its.ObjectId))
+                        {
+                            entities.Add(its.ObjectId);
+                        }
+                    }
+                }
+
+                foreach (IMenuItem item in Data.OnRightClick(grips, entities) ?? Array.Empty<IMenuItem>())
                 {
                     if (item.Visible && item.Enabled)
                     {

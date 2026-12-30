@@ -185,13 +185,23 @@ namespace OpenCAD2D.Hosting
             });
         }
 
+        internal override bool Copies(DxfEntity entity) => May<ObjectOverrule, TransformOverrule>(entity);
+
+        internal override bool Moves(CadDocument document, DxfEntity entity) =>
+            May<TransformOverrule>(entity)
+            && Wrap(document, entity) is { } wrapper
+            && Overruled.First<TransformOverrule>(wrapper) != null;
+
         internal override DxfEntity Copy(
             CadEditScope scope,
             DxfEntity source,
             DxfBlockTableRecord owner,
-            Func<DxfEntity> clone
+            Func<DxfEntity> clone,
+            out bool refused
         )
         {
+            refused = false;
+
             if (
                 !May<ObjectOverrule>(source)
                 || Wrap(scope.Document, source) is not { } wrapper
@@ -225,16 +235,12 @@ namespace OpenCAD2D.Hosting
             {
                 DBObject into = owner == null ? null : database.Wrap(Handle(owner.Handle), owner);
 
-                if (
+                // As AutoCAD 2021, a throw after the base leaves the copy made, where its source is.
+                refused =
                     !Overruled.Change(first, "DeepClone", () =>
                         OwnOf<Func<DBObject>>.With(wrapper, Own, () => first.DeepClone(wrapper, into, map, true))
                     )
-                    && made != null
-                )
-                {
-                    made.Erase();
-                    made = null;
-                }
+                    && made != null;
             }
             finally
             {
@@ -290,10 +296,12 @@ namespace OpenCAD2D.Hosting
             }
 
             var set = new DBObjectCollection();
+            bool empty = false;
 
             void Own(DBObjectCollection into)
             {
                 IReadOnlyList<DxfEntity> pieces = own() ?? throw new Exception(ErrorStatus.NotApplicable);
+                empty = pieces.Count == 0;
 
                 foreach (DxfEntity piece in pieces)
                 {
@@ -304,7 +312,16 @@ namespace OpenCAD2D.Hosting
             bool done = Overruled.Change(first, "Explode", () =>
                 OwnOf<Action<DBObjectCollection>>.With(wrapper, Own, () => first.Explode(wrapper, set))
             );
-            return done && set.Count > 0 ? set.Cast<DBObject>().Select(o => (DxfEntity)o.Dxf).ToList() : null;
+
+            if (!done)
+            {
+                return null;
+            }
+
+            // As AutoCAD 2021, a set the tool left empty erases the object; the app's own answer of no pieces leaves it.
+            return set.Count > 0 ? set.Cast<DBObject>().Select(o => (DxfEntity)o.Dxf).ToList()
+                : empty ? null
+                : Emptied;
         }
 
         internal override void List(CadDocument document, DxfEntity entity, Action own)

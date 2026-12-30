@@ -22,8 +22,14 @@ namespace OpenCAD2D
         // It is clicked: true where the tool has done what the click does, and no grip edit is to start.
         internal abstract bool Clicked(CadDocument document);
 
-        // The items of its menu, its modes and the tool's own; empty for none.
+        // The items of its menu, its modes; with them the tool's own where a click on it opens the menu. Empty for none.
         internal abstract IReadOnlyList<CadToolGripItem> Menu(CadDocument document);
+
+        // The items a tool adds to the right-click menu of the grips made hot, this one the first of them.
+        internal abstract IReadOnlyList<CadToolGripItem> RightClick(
+            CadDocument document,
+            IReadOnlyList<CadToolGrip> hot
+        );
 
         // What the tool draws in place of the square; null for the square.
         internal abstract IReadOnlyList<DisplayItem2> Picture(

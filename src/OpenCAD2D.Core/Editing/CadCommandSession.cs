@@ -485,6 +485,15 @@ namespace OpenCAD2D
         private GeoPoint2? _watched;
         private string _rolledOnto;
 
+        // The cursor left the drawing: what a tool drew and said at its last move goes with it. False where nothing stood.
+        internal bool LeaveWatched()
+        {
+            bool stood = PointSeen != null;
+            PointSeen = null;
+            _watched = null;
+            return stood;
+        }
+
         // The cursor moved over the drawing: the point it stands for, as a tool's PointFilter makes it.
         internal GeoPoint2 WatchCursor(CadPointAt at, string under)
         {
@@ -1208,6 +1217,29 @@ namespace OpenCAD2D
             List<CadGripMenuItem> items = EnabledGripItems(handle, gripIndex);
             int at = items.FindIndex(item => item.Item == null && item.Action == action);
             return at >= 0 && StartGripOption(handle, gripIndex, action, at, false);
+        }
+
+        // What a tool adds to the right-click menu while the grips it gave are hot, as AutoCAD 2021's GripData.OnRightClick.
+        internal IReadOnlyList<CadToolGripItem> HotGripItems()
+        {
+            var hot = new List<CadToolGrip>();
+
+            if (CadObjectOverrules.Current != null)
+            {
+                foreach (KeyValuePair<string, int> grip in HotGrips)
+                {
+                    if (
+                        Document.FindEntity(grip.Key) is DxfEntity entity
+                        && CadGrips.FindByIndex(CadGrips.ShownAt(Document, entity, GripUnitsPerPixel), grip.Value)?.Tool
+                            is { } tool
+                    )
+                    {
+                        hot.Add(tool);
+                    }
+                }
+            }
+
+            return hot.Count == 0 ? Array.Empty<CadToolGripItem>() : hot[0].RightClick(Document, hot);
         }
 
         // A choice in the menu the window shows: a tool's item is told from the others by its place.

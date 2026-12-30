@@ -998,7 +998,7 @@ namespace OpenCAD2D
             Gather(index, cursor, aperture, basePoint ?? drawnFrom, found);
             List<Candidate> near = found.Near;
 
-            if (CadObjectOverrules.Current is { } overrules && Document != null && EntityOf != null)
+            if (CadObjectOverrules.Current is { } overrules && (Document ?? OverrulesOf) != null && EntityOf != null)
             {
                 SnapAsToolsSay(overrules, index, cursor, aperture, basePoint ?? drawnFrom, found);
             }
@@ -1030,6 +1030,9 @@ namespace OpenCAD2D
             return best == null ? null : ResultOf(best);
         }
 
+        // The drawing whose overrules are asked, where Document is left null so that no snap of a plugin is taken.
+        internal CadDocument OverrulesOf { get; set; }
+
         // The snaps a tool's OsnapOverrule may answer, each with the kind of point it gives. Intersections, extensions and
         // the geometric centre stay the app's: AutoCAD 2021 asks no overrule for them.
         private static readonly (CadSnapModes Mode, CadSnapKind Kind)[] AskedOfTools =
@@ -1056,6 +1059,7 @@ namespace OpenCAD2D
             Found found
         )
         {
+            CadDocument document = Document ?? OverrulesOf;
             var box = new DisplayBox(
                 cursor.X - aperture,
                 cursor.Y - aperture,
@@ -1090,11 +1094,11 @@ namespace OpenCAD2D
             // What a DrawableOverrule draws of an object can be snapped on where the object has snaps of a tool's.
             if (CadDrawOverrules.Current != null)
             {
-                foreach (CadSpace space in Document.Spaces)
+                foreach (CadSpace space in document.Spaces)
                 {
-                    if (ReferenceEquals(Document.GetPickIndex(space), index))
+                    if (ReferenceEquals(document.GetPickIndex(space), index))
                     {
-                        Under(Document.GetShownIndex(space));
+                        Under(document.GetShownIndex(space));
                         break;
                     }
                 }
@@ -1104,7 +1108,7 @@ namespace OpenCAD2D
             {
                 DxfEntity entity = EntityOf(handle);
 
-                if (entity == null || !overrules.TakesSnaps(Document, entity))
+                if (entity == null || !overrules.TakesSnaps(document, entity))
                 {
                     continue;
                 }
@@ -1122,7 +1126,7 @@ namespace OpenCAD2D
                     }
 
                     IReadOnlyList<GeoPoint3> points = overrules.SnapPoints(
-                        Document,
+                        document,
                         entity,
                         mode,
                         cursor,

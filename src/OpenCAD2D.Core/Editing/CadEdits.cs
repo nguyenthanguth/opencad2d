@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -106,6 +107,8 @@ namespace OpenCAD2D
                     var shared = new Lazy<HashSet<string>>(() => CadPropertyEditor.SharedPictures(s.Database));
 
                     // The copies of arrays list their actions at once.
+                    DxfDatabase started = s.Document.Database;
+
                     using (CadCenterMarks.Gather(s.Database.File))
                     {
                         foreach (string handle in handles)
@@ -116,6 +119,14 @@ namespace OpenCAD2D
                             }
 
                             DxfEntity entity = s.Document.FindEntity(handle);
+                            DxfDatabase read = s.Document.Database;
+
+                            // A tool's overrule asked for an object before may have erased this one.
+                            if (entity == null)
+                            {
+                                continue;
+                            }
+
                             CadCommands.ReadableMirror kept =
                                 readAhead != null && readAhead.TryGetValue(handle, out CadCommands.ReadableMirror ahead)
                                     ? ahead
@@ -200,6 +211,9 @@ namespace OpenCAD2D
 
                                     void Own(GeoTransform3 by)
                                     {
+                                        // A tool's overrule may have written and aborted, which reads the drawing anew.
+                                        entity = CadObjectOverrules.Live(s.Document, read, entity);
+
                                         // Before the move: a picture that is drawn anew whatever is not turned first.
                                         anew =
                                             kept == null
@@ -222,9 +236,15 @@ namespace OpenCAD2D
                                     {
                                         Own(applied);
                                     }
-                                    else if (!overrules.Transform(s, entity, applied, Own))
+                                    else
                                     {
-                                        continue;
+                                        bool moved = overrules.Transform(s, entity, applied, Own);
+                                        entity = CadObjectOverrules.Live(s.Document, read, entity);
+
+                                        if (!moved)
+                                        {
+                                            continue;
+                                        }
                                     }
                                 }
 
@@ -245,6 +265,19 @@ namespace OpenCAD2D
                                         redrawDimensions
                                     );
                                 }
+                            }
+                        }
+
+                        // What a tool's overrule wrote and aborted read the drawing anew: what was moved is taken again.
+                        if (!ReferenceEquals(s.Document.Database, started))
+                        {
+                            Retake(s.Document, transformed);
+                            Retake(s.Document, redrawDimensions);
+                            Retake(s.Document, clippedViewports);
+
+                            foreach (string handle in copies?.Keys.ToList() ?? new List<string>())
+                            {
+                                copies[handle] = s.Document.FindKept(copies[handle].Handle) ?? copies[handle];
                             }
                         }
                     }
@@ -394,6 +427,11 @@ namespace OpenCAD2D
                     {
                         DxfEntity entity = s.Document.FindEntity(handle);
 
+                        if (entity == null)
+                        {
+                            continue;
+                        }
+
                         if (CadObjectOverrules.Current is { } overrules)
                         {
                             EraseAsToolsSay(overrules, s, entity);
@@ -407,14 +445,27 @@ namespace OpenCAD2D
             });
         }
 
+        private static void Retake<T>(CadDocument document, List<T> entities)
+            where T : DxfEntity
+        {
+            for (int i = 0; i < entities.Count; i++)
+            {
+                entities[i] = document.FindKept(entities[i].Handle) as T ?? entities[i];
+            }
+        }
+
         private static void EraseOwn(DxfEntity entity)
         {
             CadDimAssociation.ReleaseBeforeErase(entity);
             entity.Erase();
         }
 
-        private static void EraseAsToolsSay(CadObjectOverrules overrules, CadEditScope s, DxfEntity entity) =>
-            overrules.Erase(s, entity, true, () => EraseOwn(entity));
+        private static void EraseAsToolsSay(CadObjectOverrules overrules, CadEditScope s, DxfEntity entity)
+        {
+            // A tool's overrule may have written and aborted, which reads the drawing anew.
+            DxfDatabase read = s.Document.Database;
+            overrules.Erase(s, entity, true, () => EraseOwn(CadObjectOverrules.Live(s.Document, read, entity)));
+        }
 
         /// <summary>
         /// Plans one pick of OFFSET: the curve offset to the side of a point (or through it where the distance is below

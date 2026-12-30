@@ -2921,6 +2921,11 @@ namespace OpenCAD2D.Wpf
             _restAt = null;
             CloseGripMenu();
 
+            if (Session?.LeaveWatched() == true)
+            {
+                InvalidateVisual();
+            }
+
             if (_linkTip != null)
             {
                 _linkTip = null;

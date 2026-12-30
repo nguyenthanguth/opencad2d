@@ -146,7 +146,8 @@ namespace OpenCAD2D
                     whole.Add(handle);
                 }
                 else if (
-                    !overruled.Contains(handle)
+                    // The drag of an object with a tool's points shows the entity's own stretch, where they are as many.
+                    (!overruled.Contains(handle) || held.Length == OwnStretchPoints(entity).Count)
                     && Array.Exists(held, h => h)
                     && c.Document.Owners.GetEditRule(entity) == CadEditRule.Free
                 )
@@ -278,10 +279,19 @@ namespace OpenCAD2D
 
                     DxfEntity entity = s.Document.FindEntity(one.Key);
 
+                    // A tool's overrule asked for an object before may have erased this one.
+                    if (entity == null)
+                    {
+                        continue;
+                    }
+
                     if (overruled.Contains(one.Key) && CadObjectOverrules.Current is { } overrules)
                     {
                         List<int> indices = Enumerable.Range(0, one.Value.Length).Where(i => one.Value[i]).ToList();
-                        overrules.Stretch(s, entity, indices, by, (indices2, way) => StretchOwn(entity, indices2, way));
+                        DxfDatabase read = s.Document.Database;
+                        overrules.Stretch(s, entity, indices, by, (taken, way) =>
+                            StretchOwn(CadObjectOverrules.Live(s.Document, read, entity), taken, way)
+                        );
                         continue;
                     }
 
@@ -579,12 +589,6 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>
-        /// Which points of an entity STRETCH moves, each true where it lies in a window: a line's two ends, a polyline's
-        /// vertices, an arc's two ends, a linear dimension's two origins and the point of its line, a viewport's four corners; one point for an entity
-        /// moved whole by it (a circle's or an ellipse's centre, the point a text, a block or a point is placed by); for any
-        /// other entity one point, true where all of its box lies inside.
-        /// </summary>
         // The points STRETCH moves of an entity, in the order Held asks about them.
         internal static IReadOnlyList<GeoPoint3> OwnStretchPoints(DxfEntity entity)
         {
@@ -620,6 +624,12 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Which points of an entity STRETCH moves, each true where it lies in a window: a line's two ends, a polyline's
+        /// vertices, an arc's two ends, a linear dimension's two origins and the point of its line, a viewport's four corners; one point for an entity
+        /// moved whole by it (a circle's or an ellipse's centre, the point a text, a block or a point is placed by); for any
+        /// other entity one point, true where all of its box lies inside.
+        /// </summary>
         private static bool[] Held(DxfEntity entity, Func<GeoPoint3, bool> inside)
         {
             switch (entity)

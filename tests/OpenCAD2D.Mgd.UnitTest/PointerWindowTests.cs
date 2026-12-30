@@ -147,6 +147,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     _ = PackUriHelper.UriSchemePack;
                     MgdHost.Register();
                     model = new MainViewModel { SettingsPath = Path.Combine(_folder, "settings.json") };
+                    WindowHooks.Silence(model);
                     var drawing = new DxfDatabase("AC1032");
                     drawing.ModelSpace.AppendEntity(
                         new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(200, 100, 0))
@@ -168,6 +169,15 @@ namespace OpenCAD2D.Mgd.UnitTest
                     workspace.DrawingCanvas.MoveCursorTo(130, 130);
                     Lay();
                     followed = Count("2-followed");
+
+                    // Off the drawing, what the handler drew goes with the cursor.
+                    var leave = new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+                    {
+                        RoutedEvent = UIElement.MouseLeaveEvent,
+                    };
+                    workspace.DrawingCanvas.RaiseEvent(leave);
+                    Lay();
+                    Assert.Equal((0, 0), Count("2b-left"));
                     editor.PointMonitor -= follow;
                     Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), _grips, false);
                     workspace.DrawingCanvas.MoveCursorTo(131, 131);

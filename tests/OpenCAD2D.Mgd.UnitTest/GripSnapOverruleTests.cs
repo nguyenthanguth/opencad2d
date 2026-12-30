@@ -314,6 +314,30 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal((0, 5, 10, 10), Ends(id));
         }
 
+        [Fact]
+        public void TheDragOfAStretchShowsAPartlyTakenObjectWithAToolsPoints()
+        {
+            Append(Db, NewLine(0));
+            Add(new Stretches());
+            Tool.Type(Session, "STRETCH", "C", "12,1", "9,-1", "", "0,0");
+            var drawn = Assert.IsType<DisplayPolyline2>(
+                Assert.Single(Session.Prompt.Preview.Items(new GeoPoint2(0, 5)))
+            );
+            Assert.Equal(new[] { 0.0, 0.0, 10.0, 5.0 }, drawn.Xy);
+            Session.Escape();
+        }
+
+        // The snap of one object, as a typed snap, (osnap) and the calculator take it, asks the overrule too.
+        [Fact]
+        public void ASnapTakenOfAnObjectByNameFindsAToolsPoint()
+        {
+            ObjectId id = Append(Db, NewLine(0));
+            var at = new GeoPoint2(9.9, 0);
+            Assert.Equal(new GeoPoint2(10, 0), CadCalcSnap.Snap(Session, CadSnapKind.Endpoint, Handle(id), at, null));
+            Add(new Snaps { Base = false });
+            Assert.Equal(new GeoPoint2(3, 7), CadCalcSnap.Snap(Session, CadSnapKind.Endpoint, Handle(id), at, null));
+        }
+
         private sealed class Closed : OsnapOverrule
         {
             public override bool IsContentSnappable(Entity entity) => false;

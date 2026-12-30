@@ -874,7 +874,7 @@ Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
 | Overrule | Asked by |
 |---|---|
 | `ObjectOverrule` | opening an object, ERASE and OOPS, COPY, MIRROR and ARRAY (`DeepClone`), WBLOCK |
-| `TransformOverrule` | MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY (`TransformBy`), EXPLODE |
+| `TransformOverrule` | MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY (`TransformBy`), EXPLODE |
 | `GripOverrule` | the grips of a selected object, their drags, STRETCH |
 | `OsnapOverrule` | object snaps of an entity under the aperture |
 | `PropertiesOverrule` | LIST and DBLIST |
@@ -887,7 +887,9 @@ Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
   `Erase` does not call the base.
 - What a tool writes beside, in an overrule, is part of the command's one undo step.
 - A grip is given by `GetGripPoints` with points and indices, or with `GripData`, which can draw itself, have a tooltip,
-  answer a click and have a menu; `MultiModesGripPE`, given a class by `AddX`, adds modes to that menu.
+  answer a click and have a menu; `MultiModesGripPE`, given a class by `AddX`, adds modes to that menu. What
+  `OnRightClick` gives stands in the right-click menu while the grip is hot, as in AutoCAD.
+- An object snap asks the overrule of the object under the aperture. An entity inside a block is not asked of its own.
 - `Editor.PointMonitor` is raised as the cursor moves and as a point is taken: append words to show beside the cursor,
   draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
   another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
