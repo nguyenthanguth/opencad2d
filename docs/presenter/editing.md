@@ -7958,8 +7958,10 @@ edit in the Layer manager does. At most 100 sets are kept. LAYERPMODE is a comma
 Showing layers again draws nothing anew: the display list of a space as it was before layers were switched off or frozen
 is kept, and LAYERP, LAYUNISO, U, LAYON, LAYTHW or the layer box take its objects back, drawing again only what was
 edited in between. The list is the one a REGEN would make. Up to three lists a space are kept, while the drawing is in
-front and 1.5 GB of memory are free; a REGEN, a change that redraws everything (LTSCALE, PDMODE) and switching to another
-drawing let them go, and the next showing draws the objects of the layers as before.
+front and memory allows: a list is kept where 1.5 GB stay free with 1 KB for each of its lines and curves taken off, and
+all are let go by the next edit once less than 1.5 GB is free. A REGEN, a change that redraws everything (LTSCALE,
+PDMODE, LWDEFAULT) and switching to another drawing let them go too, and the next showing draws the objects of the layers
+as before.
 
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every

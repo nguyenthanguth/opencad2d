@@ -4650,11 +4650,12 @@ namespace OpenCAD2D
                 }
             }
 
-            // What a layer renamed was named: a list kept from before draws the entities that read it again, though another
-            // layer may have taken the name since and look the same.
+            // The names a rename took and gave: a list kept from before draws the entities that read one again, though another
+            // layer may have the name since and look the same. Both, for an undo takes the record back: the name it gave is the
+            // one freed then, and an undo of a LAYMRG before it fills it again.
             List<string> renamed = records
                 .Where(r => r.Property == "Rename layer")
-                .Select(r => (string)r.OldValue)
+                .SelectMany(r => new[] { (string)r.OldValue, (string)r.NewValue })
                 .ToList();
 
             if (RefEdit != null)

@@ -1270,7 +1270,21 @@ namespace OpenCAD2D
         /// Gets or sets the width, in millimetres, a lineweight of Default is drawn with when a space is next drawn, as AutoCAD's
         /// LWDEFAULT: 0.25 until set. A display list already made keeps its widths until <see cref="Regen"/>.
         /// </summary>
-        public double DefaultLineWeight { get; set; } = 0.25;
+        public double DefaultLineWeight
+        {
+            get => _defaultLineWeight;
+            set
+            {
+                if (_defaultLineWeight != value)
+                {
+                    // A list is drawn with the weight set when it was made: none kept from before stands for it now.
+                    ForgetEarlierDisplays();
+                    _defaultLineWeight = value;
+                }
+            }
+        }
+
+        private double _defaultLineWeight = 0.25;
 
         private int _oleFrame = 2;
 

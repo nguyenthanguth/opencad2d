@@ -345,6 +345,52 @@ namespace OpenCAD2D.UnitTest
             AssertSameAsFresh(document, document.ModelSpace, "names swapped");
         }
 
+        // Found by the random lives of the review: undone, a rename gives its name back to a layer merged away before it,
+        // which looks as the layer renamed did. Only the name the rename gave tells that what a list kept drew under it is on
+        // another layer.
+        [Fact]
+        public void ARenameUndoneThatGivesItsNameBackToAMergedLayer_DrawsTheEntitiesByTheOldName()
+        {
+            CadDocument document = Open(Drawing(7));
+            CadCommandSession session = Session(document);
+            Run(session, "-LAYER", "N", "R", Enter);
+            CadLayerEditor.SetColor(document, "L1", 7);
+            Assert.True(CadLayerEditor.Merge(document, new[] { "R" }, "L3").Succeeded);
+            Assert.True(CadLayerEditor.Rename(document, "L1", "R").Succeeded);
+            document.GetDisplay(document.ModelSpace);
+            CadLayerEditor.SetOn(document, "L4", false);
+            document.GetDisplay(document.ModelSpace);
+
+            document.Undo();
+            document.Undo();
+            document.Undo();
+
+            Assert.True(document.Database.LayerTable.Has("R"));
+            AssertSameAsFresh(document, document.ModelSpace, "rename undone");
+        }
+
+        // A default lineweight is read when a list is made: the lists kept from before are of the one set then.
+        [Fact]
+        public void LwdefaultChangedWhileALayerIsOff_IsTheLineweightOfTheEntitiesShownAgain()
+        {
+            CadDocument document = Open(Drawing(7));
+            string handle = document.ModelSpace.Block.OfType<DxfLine>().First().Handle;
+            var line = (DxfLine)document.FindEntity(handle);
+            string layer = line.Layer;
+            CadLayerEditor.SetLineWeight(document, layer, DxfLineWeight.LineWeight050);
+            line.LineWeight = DxfLineWeight.ByLineWeightDefault;
+            document.Regen();
+            document.GetDisplay(document.ModelSpace);
+            CadLayerEditor.SetOn(document, layer, false);
+            document.GetDisplay(document.ModelSpace);
+
+            document.DefaultLineWeight = 1.0;
+            CadLayerEditor.SetOn(document, layer, true);
+
+            DisplayItem2 shown = document.GetDisplay(document.ModelSpace).Items.First(i => i.Handle == handle);
+            Assert.Equal(1.0, shown.Style.LineWeight);
+        }
+
         [Fact]
         public void RandomLives_DrawWhatARegenWouldDraw()
         {
@@ -486,6 +532,126 @@ namespace OpenCAD2D.UnitTest
             AssertSameAsFresh(document, document.ModelSpace, "no memory");
         }
 
+        // A list may hold about 1 KB an item beside the one shown: it is kept only where that leaves 1.5 GB free.
+        [Fact]
+        public void AListIsKept_OnlyWhereWhatItMayHoldLeavesMemoryFree()
+        {
+            CadDocument document = Open(Drawing(7));
+            long items = document.GetDisplay(document.ModelSpace).Count;
+
+            document.FreeMemory = () => (1536L << 20) + (items * 1024L) - 1L;
+            CadLayerEditor.SetOn(document, "L1", false);
+            Assert.Equal(0, document.EarlierDisplayCount);
+
+            CadLayerEditor.SetOn(document, "L1", true);
+            document.GetDisplay(document.ModelSpace);
+            document.FreeMemory = () => (1536L << 20) + (items * 1024L);
+            CadLayerEditor.SetOn(document, "L1", false);
+            Assert.Equal(1, document.EarlierDisplayCount);
+        }
+
+        // Memory may run short long after a list was kept: the next edit lets go of it, whatever it edits.
+        [Fact]
+        public void TheListsKept_AreLetGoByTheNextEditWhereMemoryHasRunShort()
+        {
+            CadDocument document = Isolated(out _);
+            Assert.Equal(1, document.EarlierDisplayCount);
+
+            document.FreeMemory = () => 100L << 20;
+            Run(Session(document), "LINE", P(0, 0), P(10, 10), Enter);
+
+            Assert.Equal(0, document.EarlierDisplayCount);
+            AssertSameAsFresh(document, document.ModelSpace, "memory ran short");
+        }
+
+        // A plot's list is patched from the one kept: stopped, or the canvas painting while the host is asked, leaves the lists
+        // kept and shown as they were.
+        [Fact]
+        public void APlotStoppedOrPaintedOver_WhileItsListIsMadeOfAKeptOne_LeavesEveryListRight()
+        {
+            CadDocument document = Isolated(out _);
+            Run(Session(document), "LAYERP");
+            var progress = new CadProgress();
+
+            using (CadProgressMeter meter = progress.Start("Plotting", null, true))
+            {
+                meter.Cancel();
+
+                try
+                {
+                    document.GetDisplayUnder(document.ModelSpace, meter);
+                }
+                catch (OperationCanceledException) { }
+            }
+
+            AssertSameAsFresh(document, document.ModelSpace, "stopped");
+
+            string line = document.ModelSpace.Block.OfType<DxfLine>().First().Handle;
+            Run(Session(document), "LAYISO", new[] { line }, Enter);
+            document.GetDisplay(document.ModelSpace);
+            Run(Session(document), "LAYERP");
+            int now = 0;
+            bool painted = false;
+            var asked = new CadProgress { Clock = () => now += 100 };
+            asked.CancelPoll = () =>
+            {
+                painted = true;
+                AssertSameAsFresh(document, document.ModelSpace, "painted while asked");
+                return false;
+            };
+
+            using (CadProgressMeter meter = asked.Start("Plotting", null, true))
+            {
+                document.GetDisplayUnder(document.ModelSpace, meter);
+            }
+
+            Assert.True(painted || document.KeepsDisplay(document.ModelSpace));
+            AssertSameAsFresh(document, document.ModelSpace, "painted over");
+        }
+
+        // A property of a layer shown, changed while another is off: the list kept drew the layer as it was.
+        [Theory]
+        [InlineData("linetype")]
+        [InlineData("lineweight")]
+        [InlineData("colour")]
+        public void APropertyOfALayerChangedWhileAnotherIsOff_IsDrawnWhenThatOneIsShownAgain(string what)
+        {
+            var database = TestDrawings.DrawingWithLinetypes(
+                TestDrawings.Linetype("CENTER", 12.0, -2.0, 2.0, -2.0),
+                TestDrawings.Layer("L1", 1) + TestDrawings.Layer("L2", 2),
+                string.Empty,
+                TestDrawings.Line(0, 0, 100, 0, "L1"),
+                TestDrawings.Line(0, 10, 100, 10, "L2")
+            );
+            CadDocument document = CadDocument.From(database, "properties.dxf");
+            document.GetDisplay(document.ModelSpace);
+            CadLayerEditor.SetOn(document, "L2", false);
+            document.GetDisplay(document.ModelSpace);
+
+            CadEditResult changed =
+                what == "linetype" ? CadLayerEditor.SetLinetype(document, "L1", "CENTER")
+                : what == "lineweight" ? CadLayerEditor.SetLineWeight(document, "L1", DxfLineWeight.LineWeight100)
+                : CadLayerEditor.SetColor(document, "L1", 5);
+            Assert.True(changed.Succeeded);
+            document.GetDisplay(document.ModelSpace);
+            CadLayerEditor.SetOn(document, "L2", true);
+
+            AssertSameAsFresh(document, document.ModelSpace, what);
+        }
+
+        // REGEN draws everything anew, with what was read since (OLEHIDE, the view a point of a relative size takes): no list
+        // made before it stands for one after.
+        [Fact]
+        public void Regen_LetsGoOfTheListsKept()
+        {
+            CadDocument document = Isolated(out _);
+            Assert.Equal(1, document.EarlierDisplayCount);
+
+            document.Regen();
+
+            Assert.Equal(0, document.EarlierDisplayCount);
+        }
+
         [Fact]
         public void TheListsKept_AreNoMoreThanThree()
         {
@@ -578,6 +744,80 @@ namespace OpenCAD2D.UnitTest
                     + string.Join(", ", shown.Select(t => t.ToString("0", CultureInfo.InvariantCulture)))
                     + " ms."
             );
+        }
+
+        // LAYERP's layers are found by one walk of the table: each name looked up walks it, 290 ms for 366 layers and 9 million
+        // records read for the 3 000 here.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void LayerpOfThousandsOfLayers_FindsThemInOneWalk()
+        {
+            const int count = 3000;
+            string layers = string.Concat(
+                Enumerable.Range(1, count).Select(i => TestDrawings.Layer(Name(i), 1 + (i % 7)))
+            );
+            string[] lines = Enumerable.Range(1, count).Select(i => TestDrawings.Line(0, i, 10, i, Name(i))).ToArray();
+            string text;
+
+            using (var stream = new MemoryStream())
+            {
+                TestDrawings.Drawing(layers, string.Empty, lines).Save(stream);
+                text = Encoding.UTF8.GetString(stream.ToArray());
+            }
+
+            CadDocument document = Open(text);
+            CadCommandSession session = Session(document);
+            string handle = document.ModelSpace.Block.First().Handle;
+            var best = TimeSpan.MaxValue;
+
+            for (int i = 0; i < 3; i++)
+            {
+                Run(session, "LAYISO", new[] { handle }, Enter);
+                var watch = Stopwatch.StartNew();
+                Run(session, "LAYERP");
+                watch.Stop();
+                best = watch.Elapsed < best ? watch.Elapsed : best;
+            }
+
+            Assert.True(best.TotalMilliseconds < 500, "LAYERP took " + best.TotalMilliseconds + " ms");
+        }
+
+        // A clip that is not turned inside out needs no look through the block it clips: with 20 000 references in the block,
+        // looking through it for each of 200 clipped references read 4 million of them at every REGEN.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TheOutlineOfAClippedReference_IsFoundWithoutWalkingItsBlock()
+        {
+            string blocks =
+                TestDrawings.Block("BIT", TestDrawings.Line(0, 0, 1, 1))
+                + TestDrawings.Block(
+                    "MANY",
+                    Enumerable.Range(0, 20000).Select(i => TestDrawings.Insert("BIT", i % 100, i / 100)).ToArray()
+                );
+            string text;
+
+            using (var stream = new MemoryStream())
+            {
+                TestDrawings
+                    .Drawing(string.Empty, blocks, TestDrawings.Insert("MANY", 0, 0, handle: "A1"))
+                    .Save(stream);
+                text = Encoding.UTF8.GetString(stream.ToArray());
+            }
+
+            CadDocument document = Open(text);
+            Run(Session(document), "XCLIP", new[] { "A1" }, Enter, "N", "R", P(0, 0), P(10, 10));
+            var reference = (DxfBlockReference)document.FindEntity("A1");
+            DxfSpatialFilter filter = reference.SpatialFilter;
+            Assert.NotNull(CadSpatialClips.ShownOutline(document, reference, filter));
+
+            var watch = Stopwatch.StartNew();
+
+            for (int i = 0; i < 200; i++)
+            {
+                CadSpatialClips.ShownOutline(document, reference, filter);
+            }
+
+            Assert.True(watch.ElapsedMilliseconds < 100, "200 outlines took " + watch.ElapsedMilliseconds + " ms");
         }
     }
 }

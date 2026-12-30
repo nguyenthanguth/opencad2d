@@ -7,8 +7,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **FIXED.** Layers shown again are drawn at once. LAYERP after LAYISO, LAYUNISO, LAYON, LAYTHW, U and a layer switched
 back on drew again every object of the layers shown: on a drawing of 38 712 objects and 1 100 000 lines and curves to
 draw, LAYERP took 3.3 s to the painted window and now 0.15 s, the picture the same pixel for pixel. The display list of
-before the layers were hidden is kept, up to three, while the drawing is in front and 1.5 GB of memory are free; it can
-take as much memory again as the drawing's list where many blocks are on both hidden and shown layers.
+before the layers were hidden is kept, up to three, while the drawing is in front and memory allows (1.5 GB free and
+1 KB for each line or curve of the list beside that); it can take as much memory again as the drawing's list where many
+blocks are on both hidden and shown layers.
 
 **FIXED.** LAYERP of many layers is as quick as LAYISO: 10 ms for 70 to 140 on a drawing of 367 layers.
 

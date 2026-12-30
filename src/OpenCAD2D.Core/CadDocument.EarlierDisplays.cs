@@ -18,8 +18,12 @@ namespace OpenCAD2D
         // LAYISO, LAYISO again, then LAYERP twice comes back to two lists, and the one pushed out is the one that draws least.
         private const int MostEarlierLists = 3;
 
-        // A list of the 38 000 entity drawing above is 700 MB: under this much free memory none is kept.
+        // Under this much free memory none is kept.
         private const long LeastFreeMemory = 1536L << 20;
+
+        // What an item of a list kept may hold where no other list shares it, taken high, so that nothing kept makes memory
+        // short: the lists kept of drawings of 800 000 to 1 100 000 items were measured to hold 20 to 150 MB.
+        private const long BytesAnItem = 1024L;
 
         // As many entities touched since a list was kept draw again as fast from the current list.
         private const int LeastTouchedToForget = 1000;
@@ -59,9 +63,17 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (FreeMemory() < LeastFreeMemory)
+            long free = FreeMemory();
+
+            if (free < LeastFreeMemory)
             {
                 ForgetEarlierDisplays();
+                return;
+            }
+
+            // Nor a list that may hold more than what is free beyond that.
+            if (free - LeastFreeMemory < entry.List.Count * BytesAnItem)
+            {
                 return;
             }
 
@@ -103,6 +115,13 @@ namespace OpenCAD2D
         {
             if (!_earlier.TryGetValue(space, out List<StaleDisplay> lists))
             {
+                return;
+            }
+
+            // Memory may have run short since they were kept.
+            if (FreeMemory() < LeastFreeMemory)
+            {
+                ForgetEarlierDisplays();
                 return;
             }
 
