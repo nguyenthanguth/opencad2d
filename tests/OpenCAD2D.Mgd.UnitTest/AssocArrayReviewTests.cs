@@ -215,16 +215,17 @@ namespace OpenCAD2D.Mgd.UnitTest
             }
         }
 
-        // The library writes no style of no element; AutoCAD 2021 does (Differences).
+        // AutoCAD 2021 keeps a style of no element (M34's q3), which the library of G58 writes.
         [Fact]
-        public void AStyleOfNoElement_GoesIntoNoDrawing()
+        public void AStyleOfNoElement_GoesIntoADrawing()
         {
             using Transaction tr = Db.TransactionManager.StartTransaction();
             var styles = (DBDictionary)tr.GetObject(Db.MLStyleDictionaryId, OpenMode.ForWrite);
             var style = new MlineStyle();
-            Exception refused = Assert.Throws<Exception>(() => styles.SetAt("EMPTY", style));
-            Assert.Equal(ErrorStatus.InvalidInput, refused.ErrorStatus);
-            Assert.False(styles.Contains("EMPTY"));
+            styles.SetAt("EMPTY", style);
+            tr.AddNewlyCreatedDBObject(style, true);
+            Assert.True(styles.Contains("EMPTY"));
+            Assert.Empty(style.Elements);
         }
 
         // A mirroring turns the normal over, so that a multiline in no drawing keeps its elements on their sides.

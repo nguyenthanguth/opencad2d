@@ -183,7 +183,9 @@ namespace OpenCAD2D.UnitTest
             );
             Run(s, "S2");
 
-            // AutoCAD 2021 probe5 CASE 2: S2 (Dimtxsty=Standard) vs ~Standard (Dimtxsty=null) writes right-side DIMTXSTY.
+            // STANDARD's record holds no text style, which is read as the style Standard (the library of G60): as in a
+            // drawing AutoCAD 2021 makes, whose STANDARD names it, DIMTXSTY is no difference. A file that holds no 340
+            // AutoCAD lists here with the left side blank; the library no longer tells the two apart.
             int beforeStd = s.History.Count;
             Run(s, "-DIMSTYLE", "Variables", "~Standard");
             Assert.Equal(NamePrompt, s.PromptText);
@@ -199,7 +201,6 @@ namespace OpenCAD2D.UnitTest
                     "DIMTAD      0                    1",
                     "DIMCLRD     BYBLOCK              1 (red)",
                     "DIMLUNIT    2                    4",
-                    "DIMTXSTY                         Standard",
                 },
                 s.History.Skip(beforeStd)
                     .Where(line =>

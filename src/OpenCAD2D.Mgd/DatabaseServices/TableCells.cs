@@ -337,6 +337,69 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>
+        /// Gets or sets the name of the cell style: <c>_TITLE</c>, <c>_HEADER</c>, <c>_DATA</c> or a style of the table style's
+        /// own. A cell given none reads empty and takes its row's look; a row with no cell given one reads the style of its
+        /// kind; null where the cells differ. Empty takes the style away.
+        /// </summary>
+        /// <exception cref="Runtime.Exception">
+        /// eKeyNotFound for a name the table style has not, eIsWriteProtected writing a cell that is not there.
+        /// </exception>
+        public string Style
+        {
+            get => ParentTable.CellStyleNameOf(this);
+            set => ParentTable.PutCellStyle(this, value);
+        }
+
+        /// <summary>Gets what the first cell of the range sets of its own over the table style.</summary>
+        /// <returns>The overrides; null where there is none.</returns>
+        public TableStyleOverride[] GetStyleOverrides() => ParentTable.OverridesOf(TopRow, LeftColumn);
+
+        /// <summary>Gets an item of the custom data of a cell; null for a range of several, as AutoCAD 2021.</summary>
+        /// <param name="key">The key, told by its case.</param>
+        /// <returns>An int, a double or a string.</returns>
+        /// <exception cref="Runtime.Exception">
+        /// eKeyNotFound where there is none, eNotImplementedYet for a row or a column, whose own data is not kept.
+        /// </exception>
+        public object GetCustomData(string key)
+        {
+            NoLineData();
+            return TopRow == BottomRow && LeftColumn == RightColumn
+                ? ParentTable.CustomDataOf(TopRow, LeftColumn, key)
+                : null;
+        }
+
+        /// <summary>Sets an item of the custom data of every cell of the range.</summary>
+        /// <param name="key">The key.</param>
+        /// <param name="value">An int, a double or a string of one line.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eInvalidInput for another value or an empty key, eNotImplementedYet for a row or a column.
+        /// </exception>
+        public void SetCustomData(string key, object value)
+        {
+            NoLineData();
+
+            for (int r = TopRow; r <= BottomRow; r++)
+            {
+                for (int c = LeftColumn; c <= RightColumn; c++)
+                {
+                    ParentTable.PutCustomData(r, c, key, value);
+                }
+            }
+        }
+
+        // AutoCAD keeps data on a row and a column of their own, which the library has no member for.
+        private void NoLineData()
+        {
+            if (this is Row || this is Column)
+            {
+                throw new Exception(
+                    ErrorStatus.NotImplementedYet,
+                    "The custom data of a row or a column is not kept: give it to its cells."
+                );
+            }
+        }
+
         /// <summary>Takes away what the cells set of their own over the table style.</summary>
         public void ClearStyleOverrides() => Write((t, r, c) => t.RemoveAllOverrides(r, c));
 
@@ -476,6 +539,20 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="formatOption">ForEditing for the words as edited; FormatOptionNone for those shown.</param>
         /// <returns>The words.</returns>
         public string GetTextString(FormatOption formatOption) => ParentTable.WordsOf(Row, Column, formatOption);
+
+        /// <summary>Gets the value: a number, words, a point or a date.</summary>
+        /// <param name="formatOption">FormatOptionNone; another answers null, as AutoCAD 2021.</param>
+        /// <returns>The value; null for an empty cell.</returns>
+        public object GetValue(FormatOption formatOption) =>
+            formatOption == FormatOption.FormatOptionNone ? Value : null;
+
+        /// <summary>Gets or sets the words shown when the pointer rests on the cell; empty where there are none.</summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput writing a cell not there, or a drawing before R2007.</exception>
+        public string ToolTip
+        {
+            get => ParentTable.ToolTipOf(Row, Column);
+            set => ParentTable.PutToolTip(Row, Column, value);
+        }
 
         /// <summary>Gets or sets the value: a number, words, a point or a date; null for an empty cell.</summary>
         public object Value

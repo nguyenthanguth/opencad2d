@@ -87,12 +87,13 @@ namespace OpenCAD2D.DatabaseServices
                 string file = face.TypeFace.Length == 0 ? null : FileOf(face);
                 Change<DxfTextStyleTableRecord>(style =>
                 {
-                    style.Font = face;
-
+                    // The file first: another file takes the typeface away.
                     if (file != null)
                     {
                         style.FileName = file;
                     }
+
+                    style.Font = face;
                 });
             }
         }

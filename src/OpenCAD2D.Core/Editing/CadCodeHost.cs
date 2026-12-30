@@ -97,6 +97,10 @@ namespace OpenCAD2D
         /// </summary>
         internal static Plugins.ICadToolRibbon ToolRibbon { get; set; }
 
+        /// <summary>Gets or sets what loads and unloads the CUIX files of the window of this thread; null where there is none.</summary>
+        [field: ThreadStatic]
+        internal static ICadPartialMenus PartialMenus { get; set; }
+
         /// <summary>
         /// Gets or sets the window that shows the tools' sets of palettes; null where there is none.
         /// </summary>
@@ -116,6 +120,18 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
+    }
+
+    /// <summary>The customization files of a window, as a tool's Application.LoadPartialMenu reaches them.</summary>
+    internal interface ICadPartialMenus
+    {
+        /// <summary>Loads a CUIX as CUILOAD does, and says whether it is loaded now.</summary>
+        /// <param name="file">The file's path or name.</param>
+        bool Load(string file);
+
+        /// <summary>Unloads a group as CUIUNLOAD does, by its file or its name, and says whether it was.</summary>
+        /// <param name="nameOrFile">The group's name or its file.</param>
+        bool Unload(string nameOrFile);
     }
 
     /// <summary>A message loop that can be run inside a call, as WPF's dispatcher runs a frame.</summary>

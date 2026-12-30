@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows.Threading;
 using OpenCAD2D.Plugins;
 
 namespace OpenCAD2D.Wpf
@@ -85,6 +86,11 @@ namespace OpenCAD2D.Wpf
                 AttachPlugins(file.Session.Registry);
             }
 
+            CadCodeHost.PartialMenus = this;
+
+            // The menus of a .bundle go to the window.
+            plugins.LoadMenu = LoadBundleMenu;
+
             IReadOnlyList<CadPluginResult> results = loadAtStart
                 ? plugins.LoadAtStart()
                 : Array.Empty<CadPluginResult>();
@@ -110,6 +116,17 @@ namespace OpenCAD2D.Wpf
 
             // After the plugins' Initialize ran, which saw no ribbon, as a tool's in AutoCAD at its start.
             AttachToolRibbon();
+            FlushToolRibbon();
+
+            // The files CUILOAD kept are loaded once the window is up: their reading and tabs are no part of its start.
+            if (loadAtStart && Settings.CustomizationFiles.Count > 0)
+            {
+                Dispatcher.CurrentDispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    new Action(LoadKeptCustomizations)
+                );
+            }
+
             Raise(nameof(Plugins));
             return results;
         }

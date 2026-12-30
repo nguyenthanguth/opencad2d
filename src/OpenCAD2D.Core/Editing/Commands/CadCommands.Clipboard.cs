@@ -129,11 +129,9 @@ namespace OpenCAD2D
             }
 
             // No new drawing is made in R12: the Clipboard's of one is of the current version, as a new drawing is.
-            // Nor is one of a drawing older than R2007 whose objects hold annotation scales, which it could not take (C68).
-            var fragment =
-                IsR12(document.Database) || HoldsScalesAnOlderCopyLoses(document.Database, entities)
-                    ? new DxfDatabase("AC1032")
-                    : new DxfDatabase(document.Database.Version);
+            var fragment = IsR12(document.Database)
+                ? new DxfDatabase("AC1032")
+                : new DxfDatabase(document.Database.Version);
             Keep(() => fragment.Insunits = document.Database.Insunits, fragment.Insunits != document.Database.Insunits);
             DxfBlockTableRecord into = fragment.ModelSpace;
 
@@ -185,42 +183,6 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> CutClip(CadCommandContext c) => Copying(c, true, false);
 
         private static IEnumerable<CadPrompt> CopyBase(CadCommandContext c) => Copying(c, false, true);
-
-        // Whether a drawing older than R2007 holds, among the objects or in the blocks they insert, one with annotation scales.
-        private static bool HoldsScalesAnOlderCopyLoses(DxfDatabase database, IEnumerable<DxfEntity> entities)
-        {
-            if (string.CompareOrdinal(database.Version, "AC1021") >= 0)
-            {
-                return false;
-            }
-
-            var left = new Stack<DxfEntity>(entities);
-            var seen = new HashSet<DxfBlockTableRecord>();
-
-            while (left.Count > 0)
-            {
-                DxfEntity entity = left.Pop();
-
-                if (DisplayBuilder.ScaleContextsOf(entity)?.Count > 0)
-                {
-                    return true;
-                }
-
-                if (
-                    entity is DxfBlockReference insert
-                    && insert.BlockTableRecord is DxfBlockTableRecord block
-                    && seen.Add(block)
-                )
-                {
-                    foreach (DxfEntity inside in block)
-                    {
-                        left.Push(inside);
-                    }
-                }
-            }
-
-            return false;
-        }
 
         /// <summary>
         /// COPYHIST: puts the lines of the command history on the Clipboard as text, the oldest first, as AutoCAD's does. The

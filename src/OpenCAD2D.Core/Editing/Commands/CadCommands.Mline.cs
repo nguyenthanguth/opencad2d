@@ -165,6 +165,13 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                // A style of no element, as AutoCAD 2021 keeps one, draws nothing and no multiline is made of it.
+                if (CurrentOrApartMlineStyle(c.Database) is { } drawn && drawn.Elements.Count == 0)
+                {
+                    c.Write("The multiline style " + drawn.Name + " has no element.");
+                    yield break;
+                }
+
                 points.Add(c.Input.Point);
                 break;
             }

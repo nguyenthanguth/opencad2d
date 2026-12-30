@@ -4,6 +4,68 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does, and so does the
+Viewports dialog for a viewport of a named view.
+
+**FIXED.** A view saved on the Model tab or on the paper takes the clipping of where it is saved from, as AutoCAD 2021's
+does: a new view saved from a clipped tile is clipped, and one saved over another no longer keeps the clip it had. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away, and each tile keeps its own clip
+distances when the drawing is saved.
+
+**FIXED.** A name typed with a space is taken whole at MVIEW NAmed and Restore, -VPORTS Save and Restore, -DIMSTYLE Save
+and the Style option of TEXT and MTEXT, as AutoCAD 2021 takes it; the name ended at the space.
+
+**FIXED.** A viewport given a named UCS that had not been written into the drawing yet names it: the UCS is written into
+the UCS table with it.
+
+**FIXED.** While a viewport is worked through, the named view box of the View tab lists the model views, shows a view
+picked in the viewport and keeps its name until that view is moved; it listed the views of the layout.
+
+**FIXED.** The words of the dimension style samples stand clear of one another where DIMTAD, DIMJUST, DIMTVP and the
+variables of fit are random too: of 600 such styles, 57 ran together on the Lines page, 28 on Symbols and Arrows and 1 on
+Fit. The other samples are drawn as before.
+
+**NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
+Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
+panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a
+panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`, and one that starts `*^C^C` repeats until Esc. A `.cuix` of a `.bundle` is loaded with the bundle;
+OpenCAD2D.Mgd has `Application.LoadPartialMenu` and `UnloadPartialMenu`. Toolbars, shortcut menus, keys and workspaces are
+counted and left out.
+
+**CHANGED.** A large button's name in a tool's ribbon is cut with "..." after two lines; "~" in a macro, where no command
+waits, is passed over.
+
+**CHANGED.** The core library is GeometryHelper ebf7e172. What ERASE took is brought back where it stood in the draw order,
+whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
+attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,
+and the file keeps no name in it where not edited. A dimension style that names no text style reads Standard.
+
+**NEW.** A tool of OpenCAD2D.Mgd names a plot style by its object (`PlotStyleDescriptor`; `PlotStyleNameId` of the
+drawing, an entity, a layer and a layer in a viewport; `PlotStyleName` of an entity in a drawing of named plot styles),
+gives the drawing its preview picture (`Database.ThumbnailBitmap`), and shades the plot of a layout or a viewport by a
+visual style or a render preset (`SetShadePlot`, `ShadePlotId`).
+
+**FIXED.** The tables of OpenCAD2D.Mgd where AutoCAD 2021 does otherwise: `SetOverrides` takes a content number of -1 or
+past 0; the inside lines of one cell are passed over; a line round a range that names nothing to set is not an error;
+`Columns[i].Style` of cells that differ reads empty; `GetCustomData` of several cells is null; custom data takes a `short`.
+
+**NEW.** A tool of OpenCAD2D.Mgd reads and writes the last names of AutoCAD's tables: the cell style of a cell
+(`CellRange.Style`, `Table.GetCellStyle`, `SetCellStyle`), what a cell and a table set over their style
+(`GetStyleOverrides`, `CellStyleOverrides`, `TableStyleOverrides`, `ClearTableStyleOverrides`, `GetOverrides`,
+`SetOverrides`), `GetGridProperty` and `SetGridProperty`, `SetCellType`, `GetValue` with a format option, tooltips and
+custom data of cells; also `Ole2Frame.Position3d`, `Database.IsEmr`, `IsBeingDestroyed` and
+`OriginalFileSavedByMaintenanceVersion`. The converter's guide says what stands for each COM call.
+
+**CHANGED.** OpenCAD2D.Mgd does as AutoCAD 2021 does where the library now can: an erased object opened with `openErased`
+is written (U takes the erasure back as before, a write to an erased object is not kept for U and REDO); a multiline style
+of no element goes into the drawing and may be emptied or reset there; a multiline keeps a vertex given twice. A multiline
+is still drawn by no style of no element, and MLINE says so.
+
+**CHANGED.** A copy of annotative objects from a drawing before R2007 is made in the drawing's own version, which keeps
+their scales.
+
+**FIXED.** `entmod` of a text style's font file (group 3) keeps the style's typeface, as AutoCAD 2021's does.
+
 **FIXED.** XCLIP Invert clip, and the arrow of a clip's grip, write a clip turned inside out as AutoCAD 2021 does, so
 that AutoCAD reads it as inverted (`290` 1) where it read an ordinary clip of 11 points: the boundary as picked is kept
 under `ACAD_XREC_ROUNDTRIP` of the filter's extension dictionary, in DXF and DWG, and copies keep it.

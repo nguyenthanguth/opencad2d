@@ -259,7 +259,9 @@ user) and `%AppData%\OpenCAD2D\ApplicationPlugins`. AutoCAD's own folders are no
 - A `.dll` loads as a plugin; with `LoadOnCommandInvocation` and no `LoadOnAutoCADStartup`, at the first start of one of
   the commands it lists. Those names are known from the start, and a name the app has already is left to the app.
 - A `.lsp` loads into every drawing opened, after the `Lisps` folder.
-- CUIX menus, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
+- A `.cuix` [shows its ribbon tabs and menus](app.md#the-menus-and-ribbon-of-a-tools-cuix) as long as the bundle is loaded:
+  it is not kept by itself, and CUIUNLOAD leaves it. One that cannot be read is left out with why.
+- `.cui` and `.mnu` menus, `.mnl`, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
 - A bundle is trusted no more than any other folder: only one beside `OpenCAD2D.exe` loads without SECURELOAD's question.
   Where the answer is no, a command that waits writes why, runs nothing and asks again the next time.
 - A `ModuleName` that leads out of the bundle's folder is not looked for. A `PackageContents.xml` with a DTD, or larger
@@ -819,6 +821,13 @@ private void MakeTab()
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 
 
+## The menus of a CUIX
+
+A tool that ships a partial CUIX needs no change: the user loads it with CUILOAD, or the tool's `.bundle` names it, or the
+tool calls `Application.LoadPartialMenu(path)` (and `UnloadPartialMenu`), which keeps it for the next start as CUILOAD does.
+See [the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix). The classes that build or edit a
+CUIX (`Autodesk.AutoCAD.Customization`) are not there.
+
 ## What a tool written for AutoCAD draws
 
 `Autodesk.AutoCAD.GraphicsInterface` is `OpenCAD2D.GraphicsInterface`. An overrule draws objects otherwise than they draw
@@ -910,6 +919,15 @@ Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
 - `Editor.PointMonitor` is raised as the cursor moves and as a point is taken: append words to show beside the cursor,
   draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
   another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
+
+## Plot styles, preview pictures and shade plots of a tool written for AutoCAD
+
+In a drawing of named plot styles a tool names a plot style by its object (`PlotStyleDescriptor`), as in AutoCAD 2021:
+`entity.PlotStyleNameId = new PlotStyleDescriptor(normal, PlotStyleNameType.PlotStyleNameById)`, where `normal` is
+`Normal` of the dictionary `db.PlotStyleNameDictionaryId`; the drawing's current one is `db.PlotStyleNameId` and a
+layer's `LayerTableRecord.PlotStyleNameId`. A drawing whose plot styles go by colour takes none on an entity
+(`ePlotStyleInColorDependentMode`). `db.ThumbnailBitmap = picture` gives the drawing its preview picture, kept with
+8 bits a pixel, and `SetShadePlot` of a layout or a viewport takes a visual style or a render preset of the drawing.
 
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 

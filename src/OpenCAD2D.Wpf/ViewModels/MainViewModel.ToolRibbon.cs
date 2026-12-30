@@ -27,6 +27,16 @@ namespace OpenCAD2D.Wpf
         private object _toolWanted;
         private bool _toolWants;
         private int _toolPosted;
+        private CuixRibbon _customizationRibbon;
+
+        // The ribbon of the customization files loaded (CuixRibbon.cs).
+        private CuixRibbon CustomizationRibbon =>
+            _customizationRibbon
+            ?? (
+                _customizationRibbon = new CuixRibbon(RunCustomizationMacro, FlushToolRibbon, label =>
+                    _current?.Session.ExpandMacroConditions("$M=" + label)
+                )
+            );
 
         /// <summary>
         /// Gets the panels tools added to the app's own ribbon tabs, by the tab's id as <c>ID_TabHome</c>; each tab's strip
@@ -76,24 +86,33 @@ namespace OpenCAD2D.Wpf
         {
             _toolPosted = 0;
 
-            if (_toolRibbon == null)
+            if (_toolRibbon == null && _customizations == null)
             {
                 return;
             }
 
-            IReadOnlyList<OpenCAD2D.Plugins.CadToolTab> reading;
-            IReadOnlyList<CadToolItem> quick;
+            IReadOnlyList<OpenCAD2D.Plugins.CadToolTab> reading = Array.Empty<OpenCAD2D.Plugins.CadToolTab>();
+            IReadOnlyList<CadToolItem> quick = Array.Empty<CadToolItem>();
 
             try
             {
-                reading = _toolRibbon.Read();
-                quick = _toolRibbon.ReadQuickAccess();
+                if (_toolRibbon != null)
+                {
+                    reading = _toolRibbon.Read();
+                    quick = _toolRibbon.ReadQuickAccess();
+                }
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 // A tool that changes its ribbon from another thread, while it is read, tells of the change again after.
                 GeometryHelperLog.Warn("ToolRibbon: the ribbon of the tools was not read.", exception);
                 return;
+            }
+
+            // The tabs of the customization files come after the tools'.
+            if (_customizations != null)
+            {
+                reading = reading.Concat(CustomizationRibbon.Read(_customizations.Groups)).ToList();
             }
 
             var items = NewToolMap<ToolRibbonItemViewModel>();

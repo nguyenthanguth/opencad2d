@@ -115,6 +115,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the centre of a round dimension, or the point a multileader's arrow points at.</summary>
         public GeoPoint2 Centre { get; set; }
 
+        /// <summary>Gets or sets the arc length symbol of an arc length dimension, where its style draws one.</summary>
+        public DxfArc Symbol { get; set; }
+
         /// <summary>Gets or sets the point on the rim a radius is measured to.</summary>
         public GeoPoint2 Rim { get; set; }
 

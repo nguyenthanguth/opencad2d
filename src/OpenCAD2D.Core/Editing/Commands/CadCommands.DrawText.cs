@@ -1088,7 +1088,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter style name or", new[] { "?" }, current);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter style name or", new[] { "?" }, current)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

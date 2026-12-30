@@ -6,9 +6,14 @@
 |---|---|---|
 | `ApplicationServices.Document.SendStringToExecute` | text sent to the command line | M16 |
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
-| `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager`, `ShowAlertDialog` and `Invoke` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.Document` | every member but `Name`, `Editor`, `LockDocument()` and `SendStringToExecute`; its base `DisposableWrapper` | M18 |
+| `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu` | the ribbon tabs and pull-down menus of the file are shown in the ribbon (there is no menu bar); toolbars, shortcut menus, keys and workspaces are not; false where there is no window | M32 |
+| `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups` | COM objects of AutoCAD's menus: OpenCAD2D has no automation objects | none |
+| `ApplicationServices.Application.LoadMainMenu` | the app has its own ribbon; the main customization of AutoCAD is not loaded | none |
+| `ApplicationServices.Application.ReloadAllMenus` | a file that changed is read again when it is loaded again, and at the next start | none |
+| `ApplicationServices.Application.SetCurrentWorkspace` | the workspaces of a CUIX are not read | none |
+| `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | there is no editor of a CUIX to be in | none |
 
 ## Differs
 
@@ -36,7 +41,7 @@
 | `ApplicationServices.Core.Application.UserConfigurationManager`, `ApplicationServices.UserConfigurationManager` | kept in `%AppData%\OpenCAD2D\ToolSettings.json`, never in AutoCAD's registry. A missing section opened, and a closed one used, is eInvalidInput or `ObjectDisposedException` where AutoCAD 2021 throws `COMException`; a null value written is `ArgumentNullException`. A file that cannot be written (read-only, held by another program, a full disk) is eFileAccessErr at the write, and reads as empty where it cannot be read | M18 |
 | `ApplicationServices.RecentDocumentCollection`, `ApplicationServices.RecentDocument` | the files of the app's list as it was when asked for: `Path` and `IsClosed`, without the indexer's `DefaultMember` | M18 |
 | `ApplicationServices.ConfigurationSectionNameAttribute` | without the COM interface `_Attribute` | M18 |
-| `ApplicationServices.Application.AcadApplication`, `ApplicationServices.Application.Preferences`, `ApplicationServices.DocumentExtension.FromAcadDocument`, `ApplicationServices.DocumentExtension.GetAcadDocument` | COM: OpenCAD2D has no automation objects of AutoCAD's; whether it ever will is M34's question | none |
+| `ApplicationServices.Application.AcadApplication`, `ApplicationServices.Application.Preferences`, `ApplicationServices.DocumentExtension.FromAcadDocument`, `ApplicationServices.DocumentExtension.GetAcadDocument` | COM: OpenCAD2D has no automation objects of AutoCAD's; see the converter's guide | none |
 | `ApplicationServices.Document.Create`, `ApplicationServices.Document.DeleteUnmanagedObject`, `ApplicationServices.TransactionManager.DeleteUnmanagedObject` | native pointers: there is no native object behind a wrapper | none |
 | `ApplicationServices.TransactionManager.EnableGraphicsFlush`, `ApplicationServices.TransactionManager.FlushGraphics` | they do nothing: OpenCAD2D draws once the change is made, so what they ask for is so already. `EnableGraphicsFlush(false)` with no transaction open is eNoActiveTransactions, as AutoCAD 2021 | M20 |
 | `ApplicationServices.Document.BeginDwgOpen`, `ApplicationServices.Document.EndDwgOpen`, `ApplicationServices.Document.ModelessOperationWillStart`, `ApplicationServices.Document.ModelessOperationEnded`, `ApplicationServices.Document.ViewChanged` | events of AutoCAD's own workings, which no command of OpenCAD2D has a counterpart of | none |

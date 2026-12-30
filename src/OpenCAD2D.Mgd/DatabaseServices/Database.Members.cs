@@ -1118,6 +1118,15 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets <see cref="OriginalFileVersion"/>: the version the file was saved by.</summary>
         public DwgVersion OriginalFileSavedByVersion => OriginalFileVersion;
 
+        /// <summary>Gets the maintenance release of the file the drawing was read from.</summary>
+        public MaintenanceReleaseVersion OriginalFileSavedByMaintenanceVersion => OriginalFileMaintenanceVersion;
+
+        /// <summary>Gets false: a tool is handed no drawing that is being taken down.</summary>
+        public bool IsBeingDestroyed => false;
+
+        /// <summary>Gets false: a drawing here is no embedded reference's.</summary>
+        public bool IsEmr => false;
+
         /// <summary>Gets the version the drawing was last saved as here; MC0To0 before it is.</summary>
         public DwgVersion LastSavedAsVersion => _savedAs;
 
