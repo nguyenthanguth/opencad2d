@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "OpenCAD2D": {
+      "commandName": "Executable",
+      "executablePath": "$(OpenCAD2DDir)\\OpenCAD2D.exe",
+      "commandLineArgs": "\"$(ProjectDir)Start.dxf\" --plugin \"$(TargetPath)\""
+    }
+  }
+}

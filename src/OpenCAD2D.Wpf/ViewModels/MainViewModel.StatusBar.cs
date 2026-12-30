@@ -87,13 +87,15 @@ namespace OpenCAD2D.Wpf
 
                 string before = current ? "1" : "0";
                 string after = value ? "1" : "0";
-                document.ApplyEdit(
-                    "ANNOALLVISIBLE",
-                    new[]
-                    {
-                        new CadEditRecord(CadEditRecordKind.SettingChanged, null, "ANNOALLVISIBLE", before, after),
-                    },
-                    s => CadLayouts.SetAnnoAllVisible(s.Document, space, value)
+                document.TellingVariables(() =>
+                    document.ApplyEdit(
+                        "ANNOALLVISIBLE",
+                        new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.SettingChanged, null, "ANNOALLVISIBLE", before, after),
+                        },
+                        s => CadLayouts.SetAnnoAllVisible(s.Document, space, value)
+                    )
                 );
                 Raise(nameof(IsAnnotationVisibilityOn));
             }
@@ -122,7 +124,10 @@ namespace OpenCAD2D.Wpf
                 }
 
                 int magnitude = current == 0 ? 4 : Math.Abs(current);
-                document.AnnoAutoScale = value ? magnitude : -magnitude;
+                document.TellingVariables(() =>
+                {
+                    document.AnnoAutoScale = value ? magnitude : -magnitude;
+                });
                 Raise(nameof(IsAutoScaleOn));
             }
         }

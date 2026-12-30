@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Export;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -1228,6 +1229,143 @@ namespace OpenCAD2D
             CadNamedViews.SyncUcsHandles(database);
         }
 
+        // The groups of a VPORT record that hold its UCS: origin, X axis, Y axis.
+        private static readonly int[] TileUcsCodes = { 110, 120, 130, 111, 121, 131, 112, 122, 132 };
+
+        /// <summary>
+        /// Writes into the record of the current tile what the tile shows: the UCSICON, and where the tile keeps its own UCS
+        /// (UCSVP 1) the current system of model space and the elevation (groups 74, 110 to 132 and 146), each only where the
+        /// record says otherwise.
+        /// </summary>
+        /// <param name="file">The drawing's file.</param>
+        /// <param name="record">The first <c>*Active</c> record.</param>
+        /// <param name="own">Whether the tile keeps its own UCS.</param>
+        internal void WriteTile(DxfFile file, DxfItem record, bool own)
+        {
+            var values = new List<KeyValuePair<int, string>>();
+
+            void Put(int code, double value, double otherwise)
+            {
+                double has =
+                    Numbers.TryRead(file.ValueOf(record, code), out double read) && Guard.IsFinite(read)
+                        ? read
+                        : otherwise;
+
+                if (Math.Abs(has - value) > 1E-12)
+                {
+                    values.Add(new KeyValuePair<int, string>(code, Numbers.Exact(value + 0.0)));
+                }
+            }
+
+            Put(74, _modelIconBits, 3);
+
+            // A record of R12 or R14 has no groups for a UCS.
+            if (own && file.Supports(1015))
+            {
+                double[] system =
+                {
+                    Model.Origin.X,
+                    Model.Origin.Y,
+                    Model.Origin.Z,
+                    Model.XAxis.X,
+                    Model.XAxis.Y,
+                    Model.XAxis.Z,
+                    Model.YAxis.X,
+                    Model.YAxis.Y,
+                    Model.YAxis.Z,
+                };
+                // A record with no UCS of its own reads as the World UCS, and is given all nine groups of another.
+                bool has = file.ValueOf(record, 111) != null;
+                bool world = Model.IsSameAs(CadUcs.World, Tolerance.Default);
+
+                if (has || !world)
+                {
+                    for (int i = 0; i < TileUcsCodes.Length; i++)
+                    {
+                        Put(TileUcsCodes[i], system[i], has ? (i == 3 || i == 7 ? 1.0 : 0.0) : double.MaxValue);
+                    }
+                }
+
+                Put(146, _document.Database.Elevation, 0.0);
+            }
+
+            if (values.Count > 0)
+            {
+                file.SetValues(record, values, CadTiledViewports.Order, false);
+            }
+        }
+
+        /// <summary>
+        /// Shows what the record of the tile now current holds, as AutoCAD 2021 does when a viewport is clicked: its UCSICON,
+        /// and where it keeps its own UCS (UCSVP 1) its system and its elevation. A tile that does not keep one shows the system
+        /// of the tile before it, and a record with no system leaves the one shown.
+        /// </summary>
+        /// <param name="file">The drawing's file.</param>
+        /// <param name="record">The first <c>*Active</c> record.</param>
+        /// <param name="own">Whether the tile keeps its own UCS.</param>
+        internal void ReadTile(DxfFile file, DxfItem record, bool own)
+        {
+            bool TryGet(int code, out double value) =>
+                Numbers.TryRead(file.ValueOf(record, code), out value) && Guard.IsFinite(value);
+
+            bool changed = false;
+
+            if (TryGet(74, out double icon) && _modelIconBits != ((int)icon & 3))
+            {
+                _modelIconBits = (int)icon & 3;
+                _modelIconChanged = true;
+                changed = true;
+            }
+
+            if (own)
+            {
+                var system = new double[TileUcsCodes.Length];
+
+                for (int i = 0; i < TileUcsCodes.Length; i++)
+                {
+                    if (!TryGet(TileUcsCodes[i], out system[i]))
+                    {
+                        system[i] = i == 3 || i == 7 ? 1.0 : 0.0;
+                    }
+                }
+
+                var origin = new GeoPoint3(system[0], system[1], system[2]);
+                var x = new GeoVector3(system[3], system[4], system[5]);
+                var y = new GeoVector3(system[6], system[7], system[8]);
+                CadUcs read = Read(origin, x, y, null);
+
+                if (read != null && !Model.IsSameAs(read, Tolerance.Default))
+                {
+                    // The name of a named system of the same axes, the first in the order of the names.
+                    foreach (CadUcs named in _named.Values)
+                    {
+                        if (named.IsSameAs(read, Tolerance.Default))
+                        {
+                            read = named;
+                            break;
+                        }
+                    }
+
+                    Model = read;
+                    _modelChanged = true;
+                    changed = true;
+                }
+
+                double elevation = TryGet(146, out double held) ? held : 0.0;
+
+                if (Math.Abs(_document.Database.Elevation - elevation) > 1E-12)
+                {
+                    _document.Database.Elevation = elevation;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                Raise();
+            }
+        }
+
         private void WriteIconTo(DxfDatabase database)
         {
             if (!_modelIconChanged)
@@ -1246,6 +1384,7 @@ namespace OpenCAD2D
                     viewport.IconEnabled = on;
                     viewport.IconAtOrigin = atOrigin;
                     written = true;
+                    break;
                 }
             }
 

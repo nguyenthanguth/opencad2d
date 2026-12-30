@@ -6,6 +6,26 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
+    /// <summary>A group of a tile's VPORT record that a step changed: what it was and what it became, null for absent.</summary>
+    internal readonly struct CadTileChange
+    {
+        public CadTileChange(int tile, int code, DxfTypedValue? before, DxfTypedValue? after)
+        {
+            Tile = tile;
+            Code = code;
+            Before = before;
+            After = after;
+        }
+
+        public int Tile { get; }
+
+        public int Code { get; }
+
+        public DxfTypedValue? Before { get; }
+
+        public DxfTypedValue? After { get; }
+    }
+
     /// <summary>What an edit does to one entity, or to the drawing's tables and settings.</summary>
     public enum CadEditRecordKind
     {
@@ -277,6 +297,16 @@ namespace OpenCAD2D
         internal bool MarksModified { get; set; }
 
         /// <summary>
+        /// Gets or sets whether the setting gave the drawing something <see cref="Replay"/> does not take out again: a header
+        /// variable a space switch writes (<c>$TILEMODE</c> and the paper limits of a first LAYOUT Set in a new drawing), or the
+        /// page setup of a layout shown for the first time. An undo that leaves no step keeping a drawing reads the first one.
+        /// </summary>
+        internal bool AddsToDrawing { get; set; }
+
+        /// <summary>Gets or sets whether a record of <see cref="AddsToDrawing"/> makes its step keep the drawing, being the first that changes it.</summary>
+        internal bool KeepsDrawing { get; set; }
+
+        /// <summary>
         /// Gets or sets what the step of a view did to a ZOOM Previous list, so that U and REDO move the list with the view; null
         /// for every other record.
         /// </summary>
@@ -308,6 +338,15 @@ namespace OpenCAD2D
 
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
+
+        /// <summary>
+        /// The number of the tile of model space whose own settings the step changed (its snap, grid, UCS, UCSICON or
+        /// elevation), which its undo and redo make current again; 0 for none.
+        /// </summary>
+        internal int Tile { get; set; }
+
+        /// <summary>The groups of the tiles' records the step changed, which its undo and redo put back; null for none.</summary>
+        internal IReadOnlyList<CadTileChange> TileChanges { get; set; }
 
         private CadUndoStep(string name)
         {

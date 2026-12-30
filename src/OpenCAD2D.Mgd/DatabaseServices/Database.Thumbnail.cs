@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 
 namespace OpenCAD2D.DatabaseServices
@@ -8,9 +9,10 @@ namespace OpenCAD2D.DatabaseServices
     public sealed partial class Database
     {
         /// <summary>
-        /// Gets the preview picture of the file the drawing was read from; null where it has none, as a drawing made in code.
-        /// A picture cannot be given to a drawing.
+        /// Gets or sets the preview picture of the drawing; null where it has none, as a drawing made in code. A picture given
+        /// is kept with 8 bits a pixel, as AutoCAD 2021 keeps it, at its own width and height; null takes it away.
         /// </summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput for a drawing older than R2000, which keeps none.</exception>
         public Bitmap ThumbnailBitmap
         {
             get
@@ -60,6 +62,23 @@ namespace OpenCAD2D.DatabaseServices
                     return null;
                 }
             }
+            set
+            {
+                byte[] picture = value == null ? null : Dib(value);
+                Variable(() => Drawing.ThumbnailBitmap = picture);
+            }
+        }
+
+        // A bitmap of 8 bits a pixel as a file of Windows holds it, without the file's header of 14 bytes.
+        private static byte[] Dib(Bitmap picture)
+        {
+            using Bitmap indexed = picture.Clone(
+                new Rectangle(0, 0, picture.Width, picture.Height),
+                PixelFormat.Format8bppIndexed
+            );
+            var file = new MemoryStream();
+            indexed.Save(file, ImageFormat.Bmp);
+            return file.ToArray().AsSpan(14).ToArray();
         }
     }
 }

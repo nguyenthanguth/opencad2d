@@ -16,6 +16,18 @@
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     </PropertyGroup>
 
+    <!--
+    The version the app's folder holds (OpenCAD2D.App.csproj): published beside the app, the converter runs on that file,
+    and its deps.json must list what that version needs.
+  -->
+    <ItemGroup>
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <!-- The versions the app's compiler of source plugins needs: the runtime pack's 8.0 files, published into the same
+        folder, took their place and no source plugin of the installed app compiled. -->
+        <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+        <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
+    </ItemGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="OpenCAD2D.Converter.UnitTest" />
     </ItemGroup>

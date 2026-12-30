@@ -109,16 +109,19 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            document.BeginGroup(name);
+            document.TellingVariables(() =>
+            {
+                document.BeginGroup(name);
 
-            try
-            {
-                changes();
-            }
-            finally
-            {
-                document.EndGroup();
-            }
+                try
+                {
+                    changes();
+                }
+                finally
+                {
+                    document.EndGroup();
+                }
+            });
         }
 
         /// <summary>The snap and grid a space keeps in the drawing: the viewport's, or the <c>*Active</c> viewport's where the handle is null.</summary>

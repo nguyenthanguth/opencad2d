@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper;
@@ -2585,10 +2586,12 @@ namespace OpenCAD2D
                 DisplayBox frame,
                 GeoPoint2? viewCenter = null,
                 double? viewHeight = null,
-                DxfViewTableRecord turned = null
+                DxfViewTableRecord turned = null,
+                bool locked = false
             )
             {
                 Turned = turned;
+                Locked = locked;
                 Frame = frame;
                 ViewCenter = viewCenter;
                 ViewHeight = viewHeight;
@@ -2602,6 +2605,9 @@ namespace OpenCAD2D
 
             // The named view whose target and twist the viewport takes, as AutoCAD gives them to one it restores a view in.
             public DxfViewTableRecord Turned { get; }
+
+            // Whether the viewport comes with its display locked, as AutoCAD's MVIEW NEw and NAmed make theirs.
+            public bool Locked { get; }
         }
 
         /// <summary>
@@ -3431,11 +3437,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter viewport configuration name or",
-                    new[] { "?" },
-                    "*Active"
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter viewport configuration name or", new[] { "?" }, "*Active")
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
@@ -3548,7 +3552,7 @@ namespace OpenCAD2D
             DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
             DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, modelWidth, modelHeight);
             var viewCenter = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
-            CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight) });
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight, locked: true) });
         }
 
         private static IEnumerable<CadPrompt> MViewNamed(CadCommandContext c)
@@ -3557,7 +3561,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
@@ -3595,7 +3601,7 @@ namespace OpenCAD2D
             double viewWidth = view.Width > 0.0 ? view.Width : viewHeight;
             DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
             DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, viewWidth, viewHeight);
-            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight, view) });
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight, view, true) });
         }
 
         private static DisplayBox MapNormalized(DisplayBox area, DisplayBox normalized) =>
@@ -3783,7 +3789,12 @@ namespace OpenCAD2D
             }
 
             space = space ?? c.Space;
-            c.Apply(null, s =>
+            // The layer snapshot of a named view changes layers of the drawing beside those frozen in the viewport.
+            List<CadEditRecord> snapshots = specs
+                .Where(s => s.Turned != null && CadNamedViews.HasSnapshot(c.Database, s.Turned))
+                .Select(s => CadNamedViews.SnapshotRecord(s.Turned))
+                .ToList();
+            c.Apply(snapshots, s =>
             {
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first of its own.
                 int before = space.Layout.GetViewports().Count;
@@ -3844,6 +3855,13 @@ namespace OpenCAD2D
 
                     // The layers frozen in new viewports (New VP Freeze, VPLAYER Vpvisdflt) were frozen in this one as it was
                     // appended, as AutoCAD freezes them.
+                    if (spec.Turned != null)
+                    {
+                        CadNamedViews.GiveViewport(c, spec.Turned, viewport, false);
+                    }
+
+                    // Last, as a locked viewport's view is not to be set.
+                    viewport.Locked = spec.Locked;
                 }
             });
         }

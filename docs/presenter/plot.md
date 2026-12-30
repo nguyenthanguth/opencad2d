@@ -801,6 +801,13 @@ one opened from a DXF of R12, which a save does not write over; the publish goes
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or
   cannot be read, says so under the list (`Drawing not found`, `Drawing failed to load: …`) and the others are added.
   **Include when adding sheets** Model and Layouts decide which spaces are listed.
+- A publish holds the drawings it reads from files while the memory allows: up to a quarter of what is free (with 16 GB
+  free some forty drawings of 200,000 lines, about 100 MB each), the first of the list first, and a list that fits takes
+  no longer for it. A longer one reads the others again as their pages come, so that it does not run out of memory:
+  twelve such drawings in a process held to 4 GB peak at 1.7 to 1.9 GB where they took 2 GB, in 1.1 to 1.2 times as long,
+  and sixty are published where they ran out of 4 GB. One PDF of all the sheets is made in memory and needs its own: those
+  sixty peak at 3.8 GB as one PDF and 2.2 GB as a PDF each. A drawing written over between Add Sheets and Publish is published as its file holds it
+  then, and one deleted as `Drawing not found`.
 - **Remove**, **Remove All**, **Move Up** and **Move Down** change the list; sheets are published in its order. Several
   sheets are chosen with Ctrl and Shift; Remove takes them all, and Move Up and Move Down move them as blocks.
 - **Copy Selected Sheets** (also on the list's right-click menu) copies each sheet chosen, just below it, under the name
@@ -838,8 +845,10 @@ and `Publish complete: 3 sheets published.` A sheet that cannot be published, or
 
 **Load List…** and **Save List…** read and write a sheet list file, AutoCAD's `.dsd` (Drawing Set Description), which holds the
 sheets and where they go. A list loaded asks whether it replaces the sheets listed or is added after them. The file is
-text of the INI kind, written with CRLF lines (ASCII, or UTF-16 with its byte order mark where a name has other letters) and
-read as UTF-16 or UTF-8 by its byte order mark, else UTF-8, else Latin-1:
+text of the INI kind, written with CRLF lines as AutoCAD 2021 writes it: in the system's ANSI code page, a letter it lacks as
+`\U+XXXX` (`Mặt bằng` is `M\U+1EB7t b\U+1EB1ng` on a Western system), and `[` and `]` in a sheet's name as `(` and `)`,
+because AutoCAD reads a header only to its first bracket. No password is written. A file is read as UTF-16 or UTF-8 by its
+byte order mark (a list an earlier version saved), else as UTF-8 where that is valid, else in the ANSI code page:
 
 ```ini
 [DWF6Version]
@@ -1096,6 +1105,25 @@ The devices are None, the printers of Windows, and the app's writers under AutoC
 pages of one sheet size, a PNG or JPG one. Plotting is in the foreground, whatever `BACKGROUNDPLOT` says, and needs the
 app's window: with none, `BeginDocument` is refused in words. `PlotReactorManager` hears the plots of tools and those of
 PLOT and PUBLISH, a sheet PUBLISH sends to a printer among them.
+
+## Publishing from a tool
+
+`Application.Publisher` publishes as AutoCAD's (`OpenCAD2D.Publishing`). A tool lists its sheets in a `DsdData`, a
+`DsdEntry` for each layout, and calls `PublishExecute`; `PublishDsd` publishes a .dsd file. `WriteDsd` and `ReadDsd` keep
+such a file in AutoCAD 2021's form. The sheets are published as PUBLISH publishes them: `SheetType.SinglePdf` writes a PDF
+of each sheet, named as its `Title`, into `ProjectPath`; `MultiPdf` one PDF, `DestinationName`, a page each at its own
+sheet size; `OriginalDevice` sends a sheet whose page setup names a printer there. DWF and DWFx are refused. A sheet
+that cannot be plotted is passed over and told on the command line, and the others are published. Sheets whose
+titles make one file name (`a:b` and `a_b`) are a file each, the later one `a_b (2).pdf`. What a transaction still open
+has written is on the pages.
+
+As in AutoCAD, `PromptForDwfName` is true in a new `DsdData`, and the name of a `MultiPdf` is asked for unless a tool
+sets it to false. Three sheets of two drawings (ISO A4, ISO A3, ISO A4 landscape) make a PDF of three pages of those
+sizes, in the order of the list.
+
+The publisher tells a tool of every publish, its own and PUBLISH's: `AboutToBeginPublishing`, then for each sheet
+`BeginPublishingSheet`, the plot's `BeginPage`, `BeginSheet`, `EndSheet` and `EndPage`, and at the end
+`AboutToEndPublishing` and `EndPublish`, or `CancelledOrFailedPublishing`.
 
 ## See also
 

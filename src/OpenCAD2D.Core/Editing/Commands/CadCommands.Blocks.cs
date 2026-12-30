@@ -2629,6 +2629,7 @@ namespace OpenCAD2D
                     CollectExplodedDimension(insert, piece, explodedDimensions);
                 }
 
+                CadEntityCopy.KeepNestedClips(insert, pieces);
                 CadLeaderNotes.TieExploded(noted);
                 insert.Erase();
                 if (held != null)
@@ -3461,6 +3462,12 @@ namespace OpenCAD2D
                     break;
             }
 
+            // A tool's ObjectOverrule may keep an object out of the file.
+            if (CadObjectOverrules.Current is { } overrules && request.Source != CadWriteBlockSource.EntireDrawing)
+            {
+                entities.RemoveAll(e => !overrules.Wblocks(c.Document, e));
+            }
+
             // An object the library cannot move (an extruded surface, a mesh, an MLINE without its style) stays where it
             // stands: the file keeps every object as it is, and the base point as its own INSBASE instead of moving the objects
             // to the origin, so that inserted at that base point it shows them where they were.
@@ -4137,6 +4144,8 @@ namespace OpenCAD2D
                         {
                             request.TextStyle = c.Database.TextStyleTable[name].Name;
                             request.Height = AttributeHeight(c, request.TextStyle);
+                            // Made current, as AutoCAD 2021's -ATTDEF does (TEXTSTYLE).
+                            SetTextStyleTyped(c, request.TextStyle);
                         }
                         else
                         {

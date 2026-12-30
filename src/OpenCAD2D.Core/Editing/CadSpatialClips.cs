@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -114,62 +115,416 @@ namespace OpenCAD2D
         /// <param name="document">The drawing's document, which reads the drawings referenced; null for one with none.</param>
         internal static void Invert(DxfSpatialFilter filter, bool inverted, CadDocument document)
         {
+            // Two corners stay two under the round trip, as AutoCAD 2021 keeps a rectangle there.
+            var plain = new List<GeoPoint2>(inverted && !filter.IsInverted ? filter.Points : filter.InvertedBoundary);
             filter.IsInverted = inverted;
             DxfBlockReference reference = inverted ? ReferenceOf(filter) : null;
-            DxfBlockTableRecord block = reference?.BlockTableRecord;
 
-            if (block == null || !block.IsFromExternalReference)
+            if (reference?.BlockTableRecord == null)
             {
                 return;
             }
 
             document ??= CadDocument.From(filter.Item.File.Database);
-            CadXrefContent content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
-            IReadOnlyList<double> clip = filter.WorldToClip;
-            IReadOnlyList<double> block3 = filter.InverseBlockTransform;
 
-            if (content == null || !Matrix(block3).TryGetInverse(out GeoTransform3 outOfBlock, Tolerance.Default))
+            if (InvertedRing(document, reference, filter, filter.InvertedBoundary) is IReadOnlyList<GeoPoint2> ring)
+            {
+                filter.SetPoints(ring);
+                MarkInverted(filter, plain);
+            }
+        }
+
+        /// <summary>
+        /// Writes beside the ring of a clip turned inside out what tells AutoCAD 2021 that it is one, as its DXF and DWG files
+        /// have it: the XRECORD ACAD_XREC_ROUNDTRIP of the filter's extension dictionary, the boundary as it was picked (two
+        /// corners of a rectangle) under ACAD_INVERTEDCLIP_ROUNDTRIP and the ring again under
+        /// ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE. Without it AutoCAD reads an ordinary clip of eleven points. Run inside an edit,
+        /// once the filter holds the ring.
+        /// </summary>
+        /// <param name="filter">The filter, in a drawing, its points the ring.</param>
+        /// <param name="boundary">The polygon, or the two corners of a rectangle, in the clip coordinate system.</param>
+        internal static void MarkInverted(DxfSpatialFilter filter, IReadOnlyList<GeoPoint2> boundary)
+        {
+            // Read once: each reading takes the points out of the record anew.
+            IReadOnlyList<GeoPoint2> ring = filter.Points;
+            var data = new List<DxfTypedValue>((boundary.Count + ring.Count) * 3 + 2);
+
+            void Section(string marker, IReadOnlyList<GeoPoint2> points)
+            {
+                data.Add(new DxfTypedValue(102, marker));
+
+                foreach (GeoPoint2 point in points)
+                {
+                    data.Add(new DxfTypedValue(10, DxfSpatialFilter.Real(point.X)));
+                    data.Add(new DxfTypedValue(20, DxfSpatialFilter.Real(point.Y)));
+                    data.Add(new DxfTypedValue(30, "0.0"));
+                }
+            }
+
+            Section("ACAD_INVERTEDCLIP_ROUNDTRIP", boundary);
+            Section("ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE", ring);
+            WriteRoundTrip(filter, data);
+        }
+
+        // Writes the groups of the round trip under the filter.
+        private static void WriteRoundTrip(DxfSpatialFilter filter, IReadOnlyList<DxfTypedValue> data)
+        {
+            filter.CreateExtensionDictionary();
+            DxfDBDictionary extension = filter.ExtensionDictionary;
+
+            if (extension.Contains(RoundTrip) && extension.GetAt(RoundTrip) is DxfXrecord kept)
+            {
+                kept.SetKept(data);
+                return;
+            }
+
+            extension.Add(RoundTrip, "XRECORD", b =>
+            {
+                b.Group(100, "AcDbXrecord");
+                b.Group(280, "1");
+
+                foreach (DxfTypedValue group in data)
+                {
+                    b.Group(group.TypeCode, group.Value);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Gives the copy of a clipped reference what says its clip is turned inside out: the library's copy of a clip
+        /// (<c>KeepClipOf</c>) takes the filter's record and leaves its extension dictionary behind. Run inside an edit.
+        /// </summary>
+        /// <param name="original">The reference copied.</param>
+        /// <param name="copy">The copy, clipped as its original.</param>
+        internal static void KeepInverted(DxfBlockReference original, DxfBlockReference copy)
+        {
+            if (
+                !(original.SpatialFilter is DxfSpatialFilter from)
+                || !(from.ExtensionDictionary is DxfDBDictionary extension)
+                || !extension.Contains(RoundTrip)
+                || !(copy.SpatialFilter is DxfSpatialFilter to)
+                || to.ExtensionDictionary?.Contains(RoundTrip) == true
+            )
             {
                 return;
             }
 
-            GeoTransform3 into = Matrix(clip).Multiply(outOfBlock);
-            var box = new List<GeoPoint3>();
+            // The copy holds the points of its original, so that the record is the original's, group for group, as AutoCAD's
+            // copy of the filter has it; the points are not read again, which costs as much as the copy of the clip.
+            if (extension.GetAt(RoundTrip) is DxfXrecord record)
+            {
+                WriteRoundTrip(to, record.Data);
+            }
+        }
 
-            foreach (DxfEntity entity in content.Database.ModelSpace)
+        private const string RoundTrip = "ACAD_XREC_ROUNDTRIP";
+
+        /// <summary>
+        /// The ring a reference is clipped to as it is shown and picked, in the coordinates of its block
+        /// (<see cref="DxfBlockReference.ClipOutline"/>). A clip turned inside out on an external reference is drawn round what
+        /// the drawing referenced holds now, as AutoCAD 2021 draws it anew when it reads it: a circle added 2 m away to a
+        /// drawing attached at (100, 50) takes the box from (49.75, 9.75)-(1155.25, 895.25) to (-50.25, -75.25)-(3255.25,
+        /// 2680.25). The record keeps the points it has.
+        /// </summary>
+        internal static IReadOnlyList<GeoPoint2> ShownOutline(
+            CadDocument document,
+            DxfBlockReference reference,
+            DxfSpatialFilter filter
+        )
+        {
+            // The block is looked through first: that costs less than reading the filter, and no more than drawing the block.
+            if (
+                document != null
+                && reference.BlockTableRecord is DxfBlockTableRecord block
+                && HoldsReferences(block, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                && InvertedPolygon(filter) is IReadOnlyList<GeoPoint2> polygon
+                && InvertedRing(document, reference, filter, polygon) is IReadOnlyList<GeoPoint2> ring
+            )
+            {
+                return ring.Select(p => filter.ToBlock(p)).Select(p => new GeoPoint2(p.X, p.Y)).ToList();
+            }
+
+            return reference.ClipOutline;
+        }
+
+        // The boundary of a clip turned inside out, flagged (a tool's) or written as its ring alone (XCLIP's); null for another.
+        private static IReadOnlyList<GeoPoint2> InvertedPolygon(DxfSpatialFilter filter)
+        {
+            if (filter.IsInverted)
+            {
+                return filter.InvertedBoundary;
+            }
+
+            IReadOnlyList<GeoPoint2> points = filter.Points;
+            return points.Count > 2 && CadXClips.TryUninvert(points, out IReadOnlyList<GeoPoint2> polygon)
+                ? polygon
+                : null;
+        }
+
+        /// <summary>
+        /// The ring of a clip turned inside out, round what the drawings the reference names hold; null where no external
+        /// reference is in what it places, whose extents the library knows.
+        /// </summary>
+        internal static IReadOnlyList<GeoPoint2> InvertedRing(
+            CadDocument document,
+            DxfBlockReference reference,
+            DxfSpatialFilter filter,
+            IReadOnlyList<GeoPoint2> boundary
+        )
+        {
+            if (
+                !Matrix(filter.InverseBlockTransform).TryGetInverse(out GeoTransform3 outOfBlock, Tolerance.Default)
+                || ReferencedExtent(document, reference, Matrix(filter.WorldToClip).Multiply(outOfBlock))
+                    is not Extent held
+            )
+            {
+                return null;
+            }
+
+            return RingRound(boundary, held);
+        }
+
+        /// <summary>The ring of a clip turned inside out round what a box of its clip system holds (<see cref="CadXClips.Inverted"/>).</summary>
+        internal static IReadOnlyList<GeoPoint2> RingRound(IReadOnlyList<GeoPoint2> boundary, Extent held) =>
+            CadXClips.Inverted(boundary, new GeoPoint2(held.MinX, held.MinY), new GeoPoint2(held.MaxX, held.MaxY));
+
+        /// <summary>The box, in the plane of a clip system, of points put into it; a value, empty until it is given a point.</summary>
+        internal struct Extent
+        {
+            public double MinX;
+            public double MinY;
+            public double MaxX;
+            public double MaxY;
+            public bool Any;
+
+            public void Add(double minX, double minY, double maxX, double maxY)
+            {
+                MinX = Any ? Math.Min(MinX, minX) : minX;
+                MinY = Any ? Math.Min(MinY, minY) : minY;
+                MaxX = Any ? Math.Max(MaxX, maxX) : maxX;
+                MaxY = Any ? Math.Max(MaxY, maxY) : maxY;
+                Any = true;
+            }
+        }
+
+        /// <summary>
+        /// The box of the corners of the boxes of what the block of a reference holds, taken in the block's coordinates (those of
+        /// the drawing referenced, for an external reference) and put through <paramref name="clip"/>, where an external
+        /// reference is among it: its block holds nothing in this drawing, so that the library's extents of the reference are
+        /// empty. References nested in it are followed, those to drawings of their own too. Null where no external reference is
+        /// in it, or none that is loaded holds anything.
+        /// </summary>
+        internal static Extent? ReferencedExtent(CadDocument document, DxfBlockReference reference, GeoTransform3 clip)
+        {
+            DxfBlockTableRecord block = reference.BlockTableRecord;
+
+            if (block == null || !HoldsReferences(block, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            var held = default(Extent);
+            Gather(document, block, document.DrawingFolder, GeoTransform3.Identity, clip, ref held, 0);
+            return held.Any ? held : (Extent?)null;
+        }
+
+        // Whether a block is an external reference or places one, however deep.
+        private static bool HoldsReferences(DxfBlockTableRecord block, HashSet<string> seen) =>
+            block.IsFromExternalReference
+            || (
+                seen.Add(block.Name)
+                && block
+                    .OfType<DxfBlockReference>()
+                    .Any(r => r.BlockTableRecord != null && HoldsReferences(r.BlockTableRecord, seen))
+            );
+
+        /// <summary>
+        /// What is worked out once of a drawing referenced, which is read once and not changed (a reload reads another): the
+        /// references in it that place drawings of their own, and, for each way its objects have been put into a clip system,
+        /// the box of the others. Without it every display built over a clip turned inside out walked the whole drawing: 0.6 s
+        /// of a REGEN of 0.9 s for 500,000 lines.
+        /// </summary>
+        private sealed class Walked
+        {
+            // One box a placing of the drawing with a clip of its own: 4096 of them are a megabyte or two.
+            private const int Kept = 4096;
+
+            private readonly Dictionary<(GeoTransform3, GeoTransform3), Extent> _boxes =
+                new Dictionary<(GeoTransform3, GeoTransform3), Extent>();
+            private List<DxfBlockReference> _referring;
+
+            public (Extent Own, List<DxfBlockReference> Referring) Of(
+                CadXrefContent content,
+                GeoTransform3 into,
+                GeoTransform3 clip
+            )
+            {
+                lock (_boxes)
+                {
+                    if (_referring != null && _boxes.TryGetValue((into, clip), out Extent own))
+                    {
+                        return (own, _referring);
+                    }
+
+                    own = default;
+                    var referring = new List<DxfBlockReference>();
+
+                    foreach ((DxfEntity entity, GeoAabb3? box) in content.BoxedObjects())
+                    {
+                        if (Refers(entity, out DxfBlockReference inner))
+                        {
+                            referring.Add(inner);
+                        }
+                        else
+                        {
+                            Take(entity, box, into, clip, ref own);
+                        }
+                    }
+
+                    // A grip dragged asks for a new one at every move.
+                    if (_boxes.Count >= Kept)
+                    {
+                        _boxes.Clear();
+                    }
+
+                    _referring = referring;
+                    _boxes[(into, clip)] = own;
+                    return (own, referring);
+                }
+            }
+        }
+
+        private static readonly ConditionalWeakTable<CadXrefContent, Walked> Contents =
+            new ConditionalWeakTable<CadXrefContent, Walked>();
+
+        // Whether an object of a block is a reference to a drawing, or to a block that places one.
+        private static bool Refers(DxfEntity entity, out DxfBlockReference reference)
+        {
+            reference = entity as DxfBlockReference;
+            return reference != null
+                && !(reference is DxfMInsertBlock)
+                && reference.BlockTableRecord is DxfBlockTableRecord child
+                && HoldsReferences(child, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        }
+
+        // Adds the eight corners of an object's box, put through the two transformations.
+        private static void Take(
+            DxfEntity entity,
+            GeoAabb3? box,
+            GeoTransform3 into,
+            GeoTransform3 clip,
+            ref Extent held
+        )
+        {
+            GeoAabb3 extents;
+
+            if (box.HasValue)
+            {
+                extents = box.Value;
+            }
+            else
             {
                 try
                 {
-                    GeoAabb3 extents = entity.GeometricExtents;
-
-                    for (int corner = 0; corner < 8; corner++)
-                    {
-                        box.Add(
-                            into.Transform(
-                                new GeoPoint3(
-                                    (corner & 1) == 0 ? extents.Min.X : extents.Max.X,
-                                    (corner & 2) == 0 ? extents.Min.Y : extents.Max.Y,
-                                    (corner & 4) == 0 ? extents.Min.Z : extents.Max.Z
-                                )
-                            )
-                        );
-                    }
+                    extents = entity.GeometricExtents;
                 }
                 catch (InvalidOperationException)
                 {
                     // What has no extents, as a ray, bounds nothing.
+                    return;
                 }
             }
 
-            if (box.Count > 0)
+            if (extents.IsEmpty)
             {
-                filter.SetPoints(
-                    CadXClips.Inverted(
-                        filter.InvertedBoundary,
-                        new GeoPoint2(box.Min(p => p.X), box.Min(p => p.Y)),
-                        new GeoPoint2(box.Max(p => p.X), box.Max(p => p.Y))
+                return;
+            }
+
+            for (int corner = 0; corner < 8; corner++)
+            {
+                GeoPoint3 at = clip.Transform(
+                    into.Transform(
+                        new GeoPoint3(
+                            (corner & 1) == 0 ? extents.Min.X : extents.Max.X,
+                            (corner & 2) == 0 ? extents.Min.Y : extents.Max.Y,
+                            (corner & 4) == 0 ? extents.Min.Z : extents.Max.Z
+                        )
                     )
                 );
+                held.Add(at.X, at.Y, at.X, at.Y);
+            }
+        }
+
+        // The box of what a block holds, put through the transformations; the depth ends a chain that goes round.
+        private static void Gather(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            string folder,
+            GeoTransform3 into,
+            GeoTransform3 clip,
+            ref Extent held,
+            int depth
+        )
+        {
+            IEnumerable<DxfBlockReference> referring;
+
+            if (block.IsFromExternalReference)
+            {
+                CadXrefContent content = document.Xrefs.ContentOf(block, folder, out _);
+
+                if (content?.Database == null)
+                {
+                    return;
+                }
+
+                (Extent own, List<DxfBlockReference> inside) = Contents
+                    .GetOrCreateValue(content)
+                    .Of(content, into, clip);
+
+                if (own.Any)
+                {
+                    held.Add(own.MinX, own.MinY, own.MaxX, own.MaxY);
+                }
+
+                referring = inside;
+                folder = System.IO.Path.GetDirectoryName(content.FullPath);
+            }
+            else
+            {
+                var inside = new List<DxfBlockReference>();
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (Refers(entity, out DxfBlockReference inner))
+                    {
+                        inside.Add(inner);
+                    }
+                    else
+                    {
+                        Take(entity, null, into, clip, ref held);
+                    }
+                }
+
+                referring = inside;
+            }
+
+            foreach (DxfBlockReference inner in referring)
+            {
+                if (depth >= 16)
+                {
+                    break;
+                }
+
+                DxfBlockTableRecord child = inner.BlockTableRecord;
+                CadXrefContent named = child.IsFromExternalReference
+                    ? document.Xrefs.ContentOf(child, folder, out _)
+                    : null;
+
+                if (!child.IsFromExternalReference || named?.Database != null)
+                {
+                    GeoTransform3 placed = into.Multiply(CadDocument.PlacingOf(inner, named));
+                    Gather(document, child, folder, placed, clip, ref held, depth + 1);
+                }
             }
         }
 

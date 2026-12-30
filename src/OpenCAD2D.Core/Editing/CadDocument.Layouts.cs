@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -45,7 +46,9 @@ namespace OpenCAD2D
             string toName = space.Name;
             CadZoom.LayoutInitSnapshot initSnapshot = null;
 
-            return ApplySetting(
+            // What a switch may write into a header that did not hold it: the tile mode and the paper limits.
+            string[] missing = SpaceHeaders.Where(header => Database.GetHeader(header) == null).ToArray();
+            return RecordSetting(
                 name,
                 "CTAB",
                 () => CurrentSpace?.Name,
@@ -74,6 +77,13 @@ namespace OpenCAD2D
                         }
 
                         document.SetCurrentSpace(target, true);
+
+                        // Already shown where the drawing was read back under it (see Rebind): the header follows it here, after
+                        // the paper limits, in the order the switch first wrote them.
+                        if (target != null && ReferenceEquals(document.CurrentSpace, target))
+                        {
+                            document.SyncHeaderWithSpace(target);
+                        }
                     }
                     else
                     {
@@ -88,9 +98,14 @@ namespace OpenCAD2D
                         document.SetCurrentSpace(document.SpaceNamed(fromName), true);
                     }
                 },
-                false
+                false,
+                false,
+                addsToDrawing: () =>
+                    initSnapshot != null || Array.Exists(missing, header => Database.GetHeader(header) != null)
             );
         }
+
+        private static readonly string[] SpaceHeaders = { "$TILEMODE", "$PSLTSCALE", "$PLIMMIN", "$PLIMMAX" };
 
         /// <summary>
         /// MSPACE and PSPACE as AutoCAD 2021's console makes them: one undo step each, named as the command, that U takes back

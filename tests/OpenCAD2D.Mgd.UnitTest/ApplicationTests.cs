@@ -440,7 +440,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         // The drawings of a window that shows none.
-        private sealed class FakeHost : ICadDocumentHost
+        internal sealed class FakeHost : ICadDocumentHost
         {
             private readonly List<(CadDocument Document, CadCommandSession Session)> _open = new();
             private CadDocument _active;

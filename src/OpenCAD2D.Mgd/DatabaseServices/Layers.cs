@@ -262,6 +262,41 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>
+        /// Gets or sets the plot style by the id of its name in the drawing's plot style names; null where the drawing keeps
+        /// none. A null id changes nothing, as in AutoCAD 2021.
+        /// </summary>
+        /// <exception cref="Runtime.Exception">
+        /// eWrongObjectType for an id of no plot style name, ePlotStyleInColorDependentMode in a drawing whose plot styles go
+        /// by colour.
+        /// </exception>
+        public ObjectId PlotStyleNameId
+        {
+            get
+            {
+                Database database = Home ?? throw new Exception(ErrorStatus.NoDatabase);
+                return database.PlotStyleId(Record.PlotStyleName);
+            }
+            set
+            {
+                Database database = Home ?? throw new Exception(ErrorStatus.NoDatabase);
+
+                if (database.PlotStyleMode)
+                {
+                    throw new Exception(ErrorStatus.PlotStyleInColorDependentMode);
+                }
+
+                if (value.IsNull)
+                {
+                    RequireWrite();
+                    return;
+                }
+
+                string name = database.PlotStyleEntry(value, ErrorStatus.WrongObjectType).Name;
+                Write(layer => layer.PlotStyleName = name);
+            }
+        }
+
         /// <summary>Gets or sets the words that describe the layer.</summary>
         public string Description
         {
@@ -394,6 +429,28 @@ namespace OpenCAD2D.DatabaseServices
                 }
 
                 Write(own => own.PlotStyleName = value);
+            }
+        }
+
+        /// <summary>Gets or sets the plot style in the viewport by the id of its name; null where the drawing keeps none.</summary>
+        /// <exception cref="Runtime.Exception">As for <see cref="LayerTableRecord.PlotStyleNameId"/>.</exception>
+        public ObjectId PlotStyleNameId
+        {
+            get => _viewport.Database.PlotStyleId(Own.PlotStyleName);
+            set
+            {
+                if (_viewport.Database.PlotStyleMode)
+                {
+                    throw new Exception(ErrorStatus.PlotStyleInColorDependentMode);
+                }
+
+                if (value.IsNull)
+                {
+                    return;
+                }
+
+                string name = _viewport.Database.PlotStyleEntry(value, ErrorStatus.WrongObjectType).Name;
+                Write(own => own.PlotStyleName = name);
             }
         }
 

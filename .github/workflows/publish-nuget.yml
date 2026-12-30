@@ -6,6 +6,9 @@ name: Publish NuGet
 # so the wheel and the packages of a version go out together, and attaches the packages to that release. Run by hand, it
 # publishes the version of Directory.Build.props and attaches the packages to the release named in `tag`, if any. The
 # model is GeometryHelper's release.yml.
+# OpenCAD2D.Mgd, which runs tools written for AutoCAD, is published while the repository variable PUBLISH_MGD is true
+# (nuget.org's trusted publishing has to let this workflow publish a package of that name); else it is left out.
+# A package refused at a push does not keep the others from going out, and the job ends red.
 # The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
 # branch other than main (unless allow_branch is set).
 #
@@ -51,7 +54,8 @@ jobs:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
           REF: ${{ github.ref }}
           ALLOW_BRANCH: ${{ inputs.allow_branch }}
-        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH
+          PUBLISH_MGD: ${{ vars.PUBLISH_MGD }}
+        run: tools/check-release.ps1 -EventName $env:EVENT -Tag $env:TAG -Ref $env:REF -AllowBranch $env:ALLOW_BRANCH -PublishMgd $env:PUBLISH_MGD
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -71,12 +75,20 @@ jobs:
           dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter
           dotnet test tests/OpenCAD2D.Viewer.UnitTest/OpenCAD2D.Viewer.UnitTest.csproj -c Release --no-build --filter $filter
 
+      - name: Test OpenCAD2D.Mgd
+        if: vars.PUBLISH_MGD == 'true'
+        run: dotnet test tests/OpenCAD2D.Mgd.UnitTest/OpenCAD2D.Mgd.UnitTest.csproj -c Release --no-build --filter 'Category!=Timing'
+
       - name: Pack against the GeometryHelper package
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet pack src/OpenCAD2D.Remote/OpenCAD2D.Remote.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
           dotnet pack src/OpenCAD2D.Core/OpenCAD2D.Core.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
           dotnet pack src/OpenCAD2D.Viewer/OpenCAD2D.Viewer.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
+
+      - name: Pack OpenCAD2D.Mgd
+        if: vars.PUBLISH_MGD == 'true'
+        run: dotnet pack src/OpenCAD2D.Mgd/OpenCAD2D.Mgd.csproj -c Release -warnaserror -p:GeometryHelperFromPackage=true -o artifacts/nuget
 
       - uses: actions/upload-artifact@v7
         with:
@@ -92,22 +104,35 @@ jobs:
         run: gh release upload $env:TAG (Get-Item artifacts/nuget/*.nupkg) --clobber
 
       - name: Push to GitHub Packages
+        id: github-packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet nuget add source --username ${{ github.actor }} --password ${{ secrets.GITHUB_TOKEN }} --store-password-in-clear-text --name github "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
-          Get-ChildItem artifacts/nuget -Filter *.nupkg | ForEach-Object {
-            dotnet nuget push $_.FullName --source github --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
+          # Every package is tried, though one before it is refused; the step fails at the end.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
+          foreach ($package in Get-ChildItem artifacts/nuget -Filter *.nupkg) {
+            dotnet nuget push $package.FullName --source github --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { $failed += $package.Name }
           }
+          if ($failed) { throw "Not pushed: $($failed -join ', ')" }
 
       - name: Log in to nuget.org (trusted publishing)
+        # Also where GitHub Packages refused one: the two are apart. Not where anything before it failed.
+        if: success() || (failure() && steps.github-packages.outcome == 'failure')
         id: nuget-login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: nguyenthanguth
 
       - name: Push to nuget.org
+        if: success() || (failure() && steps.nuget-login.outcome == 'success')
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          Get-ChildItem artifacts/nuget -Filter *.nupkg | ForEach-Object {
-            dotnet nuget push $_.FullName -k "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" -s https://api.nuget.org/v3/index.json --skip-duplicate
+          # As above: one package refused does not keep the others from going out.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
+          foreach ($package in Get-ChildItem artifacts/nuget -Filter *.nupkg) {
+            dotnet nuget push $package.FullName -k "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" -s https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { $failed += $package.Name }
           }
+          if ($failed) { throw "Not pushed: $($failed -join ', ')" }

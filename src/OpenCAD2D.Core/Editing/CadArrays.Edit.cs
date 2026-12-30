@@ -50,6 +50,8 @@ namespace OpenCAD2D
                 DxfEntity copy = entity.GetTransformedCopy(toSource);
                 CadOwnerTag.Remove(copy);
                 source.AppendEntity(copy);
+                // A tool's array is made of copies in no drawing, which remember what they were copied from.
+                CadEntityCopy.KeepClips(new[] { CadEntityCopy.Remember(copy, entity) });
                 copied.Add(new KeyValuePair<DxfEntity, DxfEntity>(entity, copy));
 
                 if (entity is DxfOle2Frame frame && copy is DxfOle2Frame frameCopy)
@@ -555,7 +557,9 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in from.Where(e => !e.IsErased))
                 {
-                    made.AppendEntity(entity.Clone());
+                    DxfEntity clone = entity.Clone();
+                    made.AppendEntity(clone);
+                    CadEntityCopy.KeepClip(clone, entity);
                 }
             }
 
@@ -1997,7 +2001,7 @@ namespace OpenCAD2D
                         CadTableEditor.ScaleStyledWords(table, scaled, move);
                     }
 
-                    pieces.Add(piece);
+                    pieces.Add(CadEntityCopy.Remember(piece, entity));
                 }
             }
 

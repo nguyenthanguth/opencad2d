@@ -249,7 +249,16 @@ namespace OpenCAD2D.DatabaseServices
             if (!wanted.IsNull && Home.Find(wanted.Number) is DxfTableStyle style)
             {
                 DxfTable table = Data;
-                Home.OnOwner(() => Refusals.Run(() => table.TableStyle = style));
+                // Margins of the table's own are set again: the style's would take the place of one that was what a table
+                // of no drawing starts with, 1.5.
+                Home.OnOwner(() =>
+                    Refusals.Run(() =>
+                    {
+                        table.TableStyle = style;
+                        table.HorizontalCellMargin = _ownHorizontal ?? table.HorizontalCellMargin;
+                        table.VerticalCellMargin = _ownVertical ?? table.VerticalCellMargin;
+                    })
+                );
                 _style = ObjectId.Null;
             }
 
@@ -788,25 +797,24 @@ namespace OpenCAD2D.DatabaseServices
             });
 
         /// <summary>Gets the box of the table's cells.</summary>
-        public override Extents3d GeometricExtents
-        {
-            get
-            {
-                var box = new Extents3d();
+        public override Extents3d GeometricExtents => Asked(FilledBox);
 
-                foreach (int row in new[] { 0, RowCount - 1 })
+        private Extents3d FilledBox()
+        {
+            var box = new Extents3d();
+
+            foreach (int row in new[] { 0, RowCount - 1 })
+            {
+                foreach (int column in new[] { 0, ColumnCount - 1 })
                 {
-                    foreach (int column in new[] { 0, ColumnCount - 1 })
+                    foreach (GeoPoint3 corner in Wrapping.Made(() => Data.GetCellExtents(row, column, true)))
                     {
-                        foreach (GeoPoint3 corner in Wrapping.Made(() => Data.GetCellExtents(row, column, true)))
-                        {
-                            box.AddPoint(Wrapping.From(corner));
-                        }
+                        box.AddPoint(Wrapping.From(corner));
                     }
                 }
-
-                return box;
             }
+
+            return box;
         }
 
         /// <summary>Adds the corners of a cell: top left, top right, bottom left, bottom right.</summary>

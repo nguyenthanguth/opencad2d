@@ -484,7 +484,7 @@ namespace OpenCAD2D.Wpf
 
         public WpfGeometry IconGeometry { get; private set; }
 
-        public BitmapSource IconImage { get; private set; }
+        public ImageSource IconImage { get; private set; }
 
         public void Take(
             CadToolPanel read,
@@ -506,12 +506,13 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(Revision));
             }
 
-            // The collapsed button shows the first picture of the panel, or the plugins' own icon where there is none.
-            IconImage =
-                Pictured(rows)
-                    .Concat(Pictured(slideOut))
-                    .Select(i => i.Image ?? i.Choices.Select(c => c.Image).FirstOrDefault(x => x != null))
-                    .FirstOrDefault(x => x != null) as BitmapSource;
+            // The collapsed button shows the first picture of the panel, a bitmap or a vector one, or the plugins' own icon
+            // where there is none.
+            ImageSource was = IconImage;
+            IconImage = Pictured(rows)
+                .Concat(Pictured(slideOut))
+                .Select(i => i.Image ?? i.Choices.Select(c => c.Image).FirstOrDefault(x => x != null))
+                .FirstOrDefault(x => x != null);
 
             if (IconImage == null)
             {
@@ -521,6 +522,12 @@ namespace OpenCAD2D.Wpf
             else
             {
                 IconGeometry = null;
+            }
+
+            if (was != IconImage)
+            {
+                Raise(nameof(IconImage));
+                Raise(nameof(IconGeometry));
             }
         }
 

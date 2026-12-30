@@ -119,7 +119,7 @@ namespace OpenCAD2D
             {
                 Part(0, 0, 32, 20);
                 Linear(0.0, P(0, 20), P(20, 20), P(10, 32));
-                Linear(0.0, P(0, 20), P(32, 20), new GeoPoint2(16 * _k, (32 + _style.Dimdli) * _k));
+                List<DxfEntity> upper = Added(() => Upper());
 
                 // Words too high to stand under the next dimension line, as two tolerances one over the other are, go to the other
                 // side of their own line, where the part leaves them room; DIMDLI stays the space between the two lines.
@@ -140,6 +140,26 @@ namespace OpenCAD2D
                         );
                     }
                 }
+
+                // Where the two still lie on one another, the upper words are placed by hand farther along their line, which keeps
+                // DIMDLI. Words that stood along an extension line are level once placed, and wider: they are looked at again.
+                for (int round = 0; round < 2; round++)
+                {
+                    double along = ClearOf(0, 1, new GeoVector2(1.0, 0.0));
+
+                    if (along == 0.0)
+                    {
+                        break;
+                    }
+
+                    DxfMText high = _shapes[1].Words;
+                    var placed = new GeoPoint2(high.Location.X + along, high.Location.Y);
+                    TakeBack(upper);
+                    upper = Added(() => Upper(placed));
+                }
+
+                void Upper(GeoPoint2? at = null) =>
+                    Linear(0.0, P(0, 20), P(32, 20), new GeoPoint2(16 * _k, (32 + _style.Dimdli) * _k), at);
             }
 
             /// <summary>The Symbols and arrows tab: a linear 32, a circle of 10 with radius and centre mark, an arc length, a jogged radius, a leader.</summary>
@@ -171,8 +191,24 @@ namespace OpenCAD2D
                 MoveClear(0, 1, round);
                 hole = _shapes[1].Centre;
 
-                ArcLength(P(12, -22), 8.0, 11.0);
-                Jogged(P(90, -14), 30.0, P(78, -18));
+                List<DxfEntity> lower = Added(() => ArcLength(P(12, -22), 8.0, 11.0));
+                // Side by side in one line, so half a word height apart at least: nearer, the two read as one number.
+                List<DxfEntity> jogged = Added(() => Jogged(P(90, -14), 30.0, P(78, -18)));
+                MoveClear(2, 3, jogged, 0.5);
+                lower.AddRange(jogged);
+
+                // Words as high or as far off their lines as some styles put them reach from one row into the other.
+                double down = 0.0;
+
+                foreach (int above in new[] { 0, 1 })
+                {
+                    foreach (int below in new[] { 2, 3 })
+                    {
+                        down = Math.Max(down, ClearOf(above, below, new GeoVector2(0.0, -1.0)));
+                    }
+                }
+
+                Move(lower, new[] { 2, 3 }, new GeoVector2(0.0, -down));
                 Leader(
                     hole + new GeoVector2(Math.Cos(5.0 * Math.PI / 4.0), Math.Sin(5.0 * Math.PI / 4.0)) * (10.0 * _k)
                 );
@@ -183,7 +219,38 @@ namespace OpenCAD2D
             {
                 Part(0, 0, 32, 20);
                 Linear(0.0, P(0, 20), P(32, 20), P(16, 32));
-                Linear(Math.PI / 2.0, P(0, 0), P(0, 20), P(-12, 10));
+                List<DxfEntity> side = Added(() => Side(-12.0 * _k));
+
+                // The vertical dimension measures the same part, so that it cannot be moved with it: where its words reach those
+                // of the upper one, it is drawn again with its line so much farther left.
+                double left = ClearOf(0, 1, new GeoVector2(-1.0, 0.0));
+
+                if (left != 0.0)
+                {
+                    TakeBack(side);
+                    Side(-12.0 * _k - left);
+                }
+
+                void Side(double at) => Linear(Math.PI / 2.0, P(0, 0), P(0, 20), new GeoPoint2(at, 10.0 * _k));
+            }
+
+            /// <summary>Takes back the last dimension drawn, its entities and what was kept of them.</summary>
+            private void TakeBack(List<DxfEntity> entities)
+            {
+                int index = _shapes.Count - 1;
+                _shapes.RemoveAt(index);
+                _parts.RemoveAll(p => p.Dimension == index);
+
+                foreach (int key in _entries.Keys.Where(k => k / 64 == index).ToList())
+                {
+                    _entries.Remove(key);
+                }
+
+                foreach (DxfEntity entity in entities)
+                {
+                    _untagged.Remove(entity.Handle);
+                    entity.Erase();
+                }
             }
 
             /// <summary>The Fit tab: a wide dimension, a narrow one over a slot, and one whose words were moved by hand to the right of its line.</summary>
@@ -194,7 +261,26 @@ namespace OpenCAD2D
                 Linear(0.0, P(0, 20), P(32, 20), P(16, 32));
                 slot.AddRange(Added(() => Linear(0.0, P(44, 20), P(49, 20), P(46.5, 32))));
                 MoveClear(0, 1, slot);
-                Linear(0.0, P(0, 0), P(32, 0), P(16, -8), P(40, -8));
+                List<DxfEntity> moved = Added(() => Low(0.0));
+                double down = Math.Max(
+                    ClearOf(0, 2, new GeoVector2(0.0, -1.0)),
+                    ClearOf(1, 2, new GeoVector2(0.0, -1.0))
+                );
+
+                if (down != 0.0)
+                {
+                    TakeBack(moved);
+                    Low(down);
+                }
+
+                void Low(double lower) =>
+                    Linear(
+                        0.0,
+                        P(0, 0),
+                        P(32, 0),
+                        new GeoPoint2(16 * _k, -8 * _k - lower),
+                        new GeoPoint2(40 * _k, -8 * _k - lower)
+                    );
             }
 
             /// <summary>The units tabs: a linear 28.375 over a part that long, and an angle of 37.5 degrees.</summary>
@@ -205,15 +291,23 @@ namespace OpenCAD2D
                 GeoPoint2 vertex = P(40, 0);
                 GeoPoint2 first = vertex + new GeoVector2(30.0 * _k, 0.0);
                 GeoPoint2 second = vertex + new GeoVector2(Math.Cos(radians), Math.Sin(radians)) * (30.0 * _k);
-                Outline(new DxfLine(P3(vertex), P3(first)));
-                Outline(new DxfLine(P3(vertex), P3(second)));
+                List<DxfEntity> angle = Added(() =>
+                {
+                    Outline(new DxfLine(P3(vertex), P3(first)));
+                    Outline(new DxfLine(P3(vertex), P3(second)));
+                });
                 Linear(0.0, P(0, 20), P(28.375, 20), P(14.1875, 32));
-                Angular(
-                    vertex,
-                    first,
-                    second,
-                    vertex + new GeoVector2(Math.Cos(radians / 2.0), Math.Sin(radians / 2.0)) * (22.0 * _k)
+                angle.AddRange(
+                    Added(() =>
+                        Angular(
+                            vertex,
+                            first,
+                            second,
+                            vertex + new GeoVector2(Math.Cos(radians / 2.0), Math.Sin(radians / 2.0)) * (22.0 * _k)
+                        )
+                    )
                 );
+                MoveClear(0, 1, angle);
             }
 
             /// <summary>The entities a drawing step puts into model space.</summary>
@@ -228,79 +322,135 @@ namespace OpenCAD2D
             /// Moves a dimension and what it measures to the right until its words stand a word height clear of those of an earlier one,
             /// as words with alternate units put outside their extension lines reach far; nothing moves where they are clear.
             /// </summary>
-            private void MoveClear(int still, int moving, IEnumerable<DxfEntity> entities)
+            private void MoveClear(int still, int moving, IEnumerable<DxfEntity> entities, double near = 0.0) =>
+                Move(
+                    entities,
+                    new[] { moving },
+                    new GeoVector2(ClearOf(still, moving, new GeoVector2(1.0, 0.0), near), 0.0)
+                );
+
+            /// <summary>Moves dimensions and what they measure: their entities and the points kept of their shapes.</summary>
+            private void Move(IEnumerable<DxfEntity> entities, int[] shapes, GeoVector2 by)
+            {
+                if (by.X == 0.0 && by.Y == 0.0)
+                {
+                    return;
+                }
+
+                GeoTransform3 shift = GeoTransform3.Translation(new GeoVector3(by.X, by.Y, 0.0));
+
+                foreach (DxfEntity entity in entities)
+                {
+                    entity.TransformBy(shift);
+                }
+
+                foreach (int index in shapes)
+                {
+                    SampleShape shape = _shapes[index];
+                    shape.P1 += by;
+                    shape.P2 += by;
+                    shape.Q1 += by;
+                    shape.Q2 += by;
+                    shape.Centre += by;
+                    shape.Rim += by;
+                    shape.Front += by;
+                    shape.Back += by;
+                }
+            }
+
+            /// <summary>
+            /// How far in the direction <paramref name="way"/>, of length one, the words of a dimension have to go to stand a word
+            /// height clear of those of an earlier one; nought where they are clear, by <paramref name="near"/> word heights at least.
+            /// </summary>
+            private double ClearOf(int still, int moving, GeoVector2 way, double near = 0.0)
             {
                 SampleShape shape = _shapes[moving];
 
                 if (_shapes[still].Words == null || shape.Words == null)
                 {
-                    return;
+                    return 0.0;
                 }
 
-                GeoPoint2[] fixedBox = Box(_shapes[still].Words);
-                GeoPoint2[] box = Box(shape.Words);
+                GeoPoint2[] fixedBox = Box(_shapes[still]);
+                GeoPoint2[] box = Box(shape);
                 double gap = _style.Dimtxt * _k;
 
-                // The least move to the right that puts the two on either side of the way of one of their sides.
+                // The least move that puts the two on either side of the way of one of their sides.
                 double least = double.PositiveInfinity;
 
                 foreach (GeoPoint2[] sides in new[] { fixedBox, box })
                 {
                     for (int side = 0; side < 2; side++)
                     {
-                        GeoVector2 way = UnitOf(sides[side + 1] - sides[side]);
-                        double Along(GeoPoint2 p) => p.X * way.X + p.Y * way.Y;
+                        GeoVector2 across = UnitOf(sides[side + 1] - sides[side]);
+                        double Along(GeoPoint2 p) => p.X * across.X + p.Y * across.Y;
                         double fromStill = fixedBox.Min(Along);
                         double toStill = fixedBox.Max(Along);
                         double fromMoving = box.Min(Along);
                         double toMoving = box.Max(Along);
 
-                        if (toMoving <= fromStill || toStill <= fromMoving)
+                        if (toMoving + near * gap <= fromStill || toStill + near * gap <= fromMoving)
                         {
-                            return;
+                            return 0.0;
                         }
 
-                        if (Math.Abs(way.X) > 1E-6)
+                        double share = way.X * across.X + way.Y * across.Y;
+
+                        if (Math.Abs(share) > 1E-6)
                         {
                             double move =
-                                way.X > 0.0
-                                    ? (toStill + gap - fromMoving) / way.X
-                                    : (fromStill - gap - toMoving) / way.X;
-                            least = Math.Min(least, move);
+                                share > 0.0
+                                    ? (toStill + gap - fromMoving) / share
+                                    : (fromStill - gap - toMoving) / share;
+                            least = Math.Min(least, Math.Abs(move));
                         }
                     }
                 }
 
-                if (double.IsPositiveInfinity(least))
-                {
-                    return;
-                }
-
-                GeoTransform3 right = GeoTransform3.Translation(new GeoVector3(least, 0.0, 0.0));
-
-                foreach (DxfEntity entity in entities)
-                {
-                    entity.TransformBy(right);
-                }
-
-                var by = new GeoVector2(least, 0.0);
-                shape.P1 += by;
-                shape.P2 += by;
-                shape.Q1 += by;
-                shape.Q2 += by;
-                shape.Centre += by;
-                shape.Rim += by;
+                return double.IsPositiveInfinity(least) ? 0.0 : least;
             }
 
-            // The corners of a sample's words, turned with them, as their font measures them.
-            private GeoPoint2[] Box(DxfMText words)
+            // The corners of a sample's words, turned with them, as their font measures them; the box takes in the arc length
+            // symbol of an arc length dimension, which stands beside its words.
+            private GeoPoint2[] Box(SampleShape shape)
             {
+                DxfMText words = shape.Words;
                 double width = WordsWidth(_style, words.Contents, words.TextHeight, out double tall);
                 var middle = new GeoPoint2(words.Location.X, words.Location.Y);
                 var read = new GeoVector2(Math.Cos(words.Rotation), Math.Sin(words.Rotation));
-                var half = read * (width / 2.0);
-                var up = new GeoVector2(-read.Y, read.X) * (tall / 2.0);
-                return new[] { middle - half - up, middle + half - up, middle + half + up, middle - half + up };
+                var up = new GeoVector2(-read.Y, read.X);
+                double left = -width / 2.0;
+                double right = width / 2.0;
+                double bottom = -tall / 2.0;
+                double top = tall / 2.0;
+
+                if (shape.Symbol is DxfArc symbol)
+                {
+                    double sweep = symbol.EndAngle - symbol.StartAngle;
+                    sweep += sweep < 0.0 ? 2.0 * Math.PI : 0.0;
+
+                    for (int i = 0; i <= 8; i++)
+                    {
+                        GeoVector2 to =
+                            new GeoPoint2(symbol.Center.X, symbol.Center.Y)
+                            + Heading(symbol.StartAngle + sweep * i / 8.0) * symbol.Radius
+                            - middle;
+                        double along = to.X * read.X + to.Y * read.Y;
+                        double above = to.X * up.X + to.Y * up.Y;
+                        left = Math.Min(left, along);
+                        right = Math.Max(right, along);
+                        bottom = Math.Min(bottom, above);
+                        top = Math.Max(top, above);
+                    }
+                }
+
+                return new[]
+                {
+                    middle + read * left + up * bottom,
+                    middle + read * right + up * bottom,
+                    middle + read * right + up * top,
+                    middle + read * left + up * top,
+                };
             }
 
             /// <summary>The four sides of a rectangle of the sample, in millimetres at DIMSCALE 1.</summary>
@@ -527,6 +677,10 @@ namespace OpenCAD2D
                     if (shape.Words == null && copy is DxfMText words)
                     {
                         shape.Words = words;
+                    }
+                    else if (copy is DxfArc arc && PartsOfEntity(entity).Contains(CadStylePart.ArcSymbol))
+                    {
+                        shape.Symbol = arc;
                     }
                 }
 

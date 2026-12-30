@@ -983,6 +983,10 @@ namespace OpenCAD2D.Wpf
             ["MCPCONFIG"] = "Copy the settings an AI client needs to drive this OpenCAD2D",
             ["BACTION"] = "Add an action to a parameter in the Block Editor",
             ["CUI"] = "Customize the keys and aliases",
+            ["CUILOAD"] = "Load a tool's customization file (CUIX)",
+            ["CUIUNLOAD"] = "Unload a customization group",
+            ["MENULOAD"] = "Load a tool's menu file (CUIX)",
+            ["MENUUNLOAD"] = "Unload a menu group",
             ["INPUTSEARCHDELAY"] = "Milliseconds before AutoComplete lists names",
             ["BASE"] = "Set the insertion base point",
             ["BATTMAN"] = "Block Attribute Manager",
@@ -1788,7 +1792,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gives the window the settings edited, at once; nothing is saved.</summary>
         /// <returns>Whether they were applied: false while a value is refused, a layer does not read or a shortcut clashes.</returns>
-        public bool Apply()
+        public bool Apply() => _model.Document?.TellingVariables(ApplyAll) ?? ApplyAll();
+
+        private bool ApplyAll()
         {
             if (!Commit())
             {

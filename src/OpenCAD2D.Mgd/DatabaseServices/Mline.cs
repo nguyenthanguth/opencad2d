@@ -207,10 +207,7 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Adds a vertex at the end, laid on the plane through the first vertex.</summary>
         /// <param name="newVertex">The point.</param>
-        /// <exception cref="Runtime.Exception">
-        /// eInvalidNormal before <see cref="Normal"/> is set; eInvalidInput for the point of the last vertex again, which
-        /// AutoCAD 2021 keeps.
-        /// </exception>
+        /// <exception cref="Runtime.Exception">eInvalidNormal before <see cref="Normal"/> is set.</exception>
         public void AppendSegment(Point3d newVertex)
         {
             Vector3d normal = Normal;
@@ -222,11 +219,6 @@ namespace OpenCAD2D.DatabaseServices
 
             IReadOnlyList<Point3d> points = Points();
             Point3d point = points.Count == 0 ? newVertex : OnPlane(newVertex, points[0], normal);
-
-            if (points.Count > 0 && point.IsEqualTo(points[points.Count - 1]))
-            {
-                throw new Exception(ErrorStatus.InvalidInput);
-            }
 
             Edit(draft => draft.Points.Add(point), builder => builder.Points.Add(Wrapping.To(point)));
         }
@@ -379,29 +371,28 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Gets the box of the multiline's lines; nothing for one of fewer than two vertices.</summary>
-        public override Extents3d GeometricExtents
+        public override Extents3d GeometricExtents => Asked(FilledBox);
+
+        private Extents3d FilledBox()
         {
-            get
+            (IReadOnlyList<DxfEntity> lines, _) = Lines(false);
+
+            if (lines.Count == 0)
             {
-                (IReadOnlyList<DxfEntity> lines, _) = Lines(false);
-
-                if (lines.Count == 0)
-                {
-                    return new Extents3d();
-                }
-
-                var box = new Extents3d();
-
-                // The arcs of the caps have their own boxes.
-                foreach (DxfEntity line in lines)
-                {
-                    GeoAabb3 one = line.GeometricExtents;
-                    box.AddPoint(Wrapping.From(one.Min));
-                    box.AddPoint(Wrapping.From(one.Max));
-                }
-
-                return box;
+                return new Extents3d();
             }
+
+            var box = new Extents3d();
+
+            // The arcs of the caps have their own boxes.
+            foreach (DxfEntity line in lines)
+            {
+                GeoAabb3 one = line.GeometricExtents;
+                box.AddPoint(Wrapping.From(one.Min));
+                box.AddPoint(Wrapping.From(one.Max));
+            }
+
+            return box;
         }
 
         // The vertices as they are, of the draft or of the record.

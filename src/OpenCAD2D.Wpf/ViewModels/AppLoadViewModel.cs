@@ -1178,6 +1178,28 @@ namespace OpenCAD2D.Wpf
             ApplyFilter();
         }
 
+        private AppLoadRow MenuRow(CadBundle bundle, string path)
+        {
+            bool loaded = _model.Customizations.Find(path) != null;
+            return new AppLoadRow(
+                this,
+                BundleKind,
+                Path.GetFileName(path),
+                string.Empty,
+                path,
+                false,
+                false,
+                true,
+                null
+            )
+            {
+                Badge = AppLoadBadge.Bundle,
+                BundleName = bundle.Name,
+                BundleState = loaded ? "loaded" : "not loaded",
+                BundleDetail = "The menus and ribbon of " + Path.GetFileName(path) + ", a part of " + bundle.Folder,
+            };
+        }
+
         // Each part of each .bundle read at start has its row, the one it has already or one made here, named with the bundle
         // and its state in words; what is left out has a row of Kind Bundle that cannot be ticked.
         private void AddBundles(List<AppLoadRow> rows)
@@ -1186,6 +1208,13 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (CadBundlePart part in bundle.Parts)
                 {
+                    // A CUIX comes and goes with its bundle: its row cannot be ticked.
+                    if (part.IsMenu)
+                    {
+                        rows.Add(MenuRow(bundle, part.Path));
+                        continue;
+                    }
+
                     AppLoadRow row = rows.FirstOrDefault(r => SameFile(r.File, part.Path));
                     bool waiting = _model.Plugins.IsWaiting(part.Path);
 

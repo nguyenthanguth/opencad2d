@@ -4,6 +4,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Geometry;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 using Matrix3d = OpenCAD2D.Geometry.Matrix3d;
@@ -73,9 +74,10 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Gets or sets the plot style's name. A drawing whose plot styles go by colour has ByLayer and takes no other
-        /// (ePlotStyleInColorDependentMode); the names of a drawing of named plot styles are not read yet.
+        /// Gets or sets the plot style's name: ByLayer, ByBlock or an entry of the drawing's plot style names, as Normal. A
+        /// drawing whose plot styles go by colour has ByLayer and takes no other (ePlotStyleInColorDependentMode).
         /// </summary>
+        /// <exception cref="Runtime.Exception">eKeyNotFound for a name the drawing has no plot style of.</exception>
         public string PlotStyleName
         {
             get
@@ -85,18 +87,45 @@ namespace OpenCAD2D.DatabaseServices
                     return string.Empty;
                 }
 
-                return Home.Drawing.PlotStyleMode
-                    ? "ByLayer"
-                    : throw new Exception(ErrorStatus.NotImplementedYet, "Named plot styles are not read yet.");
+                if (Home.Drawing.PlotStyleMode)
+                {
+                    return "ByLayer";
+                }
+
+                PlotStyleDescriptor held = PlotStyleNameId;
+                return held.Type switch
+                {
+                    PlotStyleNameType.PlotStyleNameByBlock => "ByBlock",
+                    PlotStyleNameType.PlotStyleNameById when !held.Id.IsNull => Home.PlotStyleEntry(
+                        held.Id,
+                        ErrorStatus.KeyNotFound
+                    ).Name,
+                    _ => "ByLayer",
+                };
             }
             set
             {
                 Database drawing = Home ?? HostApplicationServices.WorkingDatabase;
-                throw new Exception(
-                    drawing?.Drawing.PlotStyleMode == false
-                        ? ErrorStatus.NotImplementedYet
-                        : ErrorStatus.PlotStyleInColorDependentMode
-                );
+
+                if (drawing?.Drawing.PlotStyleMode != false)
+                {
+                    throw new Exception(ErrorStatus.PlotStyleInColorDependentMode);
+                }
+
+                ArgumentNullException.ThrowIfNull(value);
+                PlotStyleNameType type =
+                    value.Equals("ByLayer", StringComparison.OrdinalIgnoreCase) ? PlotStyleNameType.PlotStyleNameByLayer
+                    : value.Equals("ByBlock", StringComparison.OrdinalIgnoreCase)
+                        ? PlotStyleNameType.PlotStyleNameByBlock
+                    : PlotStyleNameType.PlotStyleNameById;
+                ObjectId id = type == PlotStyleNameType.PlotStyleNameById ? drawing.PlotStyleId(value) : ObjectId.Null;
+
+                if (type == PlotStyleNameType.PlotStyleNameById && id.IsNull)
+                {
+                    throw new Exception(ErrorStatus.KeyNotFound);
+                }
+
+                PlotStyleNameId = new PlotStyleDescriptor(id, type);
             }
         }
 
@@ -172,41 +201,53 @@ namespace OpenCAD2D.DatabaseServices
         /// is from (3, 3) to (7, 7).
         /// </summary>
         /// <exception cref="Runtime.Exception">eInvalidExtents for a ray or an xline, eNullExtents for what fills nothing.</exception>
-        public virtual Extents3d GeometricExtents
+        public virtual Extents3d GeometricExtents => Asked(OwnExtents);
+
+        // The box a GeometryOverrule gives where one takes the entity, its base asking for the entity's own.
+        private protected Extents3d Asked(Func<Extents3d> own)
         {
-            get
+            if (OwnOf<Func<Extents3d>>.For(this) != null || Overruled.First<GeometryOverrule>(this) is not { } first)
             {
-                DxfEntity entity = Shape;
+                return own();
+            }
 
-                // AutoCAD 2021 gives a line of no length the box of its one point, which the library has no shape for.
-                if (entity is DxfLine line)
-                {
-                    return Box(line.StartPoint, line.EndPoint);
-                }
+            Extents3d box = default;
+            OwnOf<Func<Extents3d>>.With(this, own, () => box = first.GetGeomExtents(this));
+            return box;
+        }
 
-                // A solid whose sides cross has no shape of the library's; AutoCAD 2021 gives the box of its corners.
-                if (entity is DxfSolid solid)
-                {
-                    Extents3d corners = Box(solid.GetPointAt(0), solid.GetPointAt(1));
-                    corners.AddPoint(Wrapping.From(solid.GetPointAt(2)));
-                    corners.AddPoint(Wrapping.From(solid.GetPointAt(3)));
-                    return corners;
-                }
+        private Extents3d OwnExtents()
+        {
+            DxfEntity entity = Shape;
 
-                if (entity is DxfRay || entity is DxfXline)
-                {
-                    throw new Exception(ErrorStatus.InvalidExtents);
-                }
+            // AutoCAD 2021 gives a line of no length the box of its one point, which the library has no shape for.
+            if (entity is DxfLine line)
+            {
+                return Box(line.StartPoint, line.EndPoint);
+            }
 
-                try
-                {
-                    GeoAabb3 box = entity.GeometricExtents;
-                    return Box(box.Min, box.Max);
-                }
-                catch (InvalidOperationException refused)
-                {
-                    throw new Exception(ErrorStatus.NullExtents, refused.Message);
-                }
+            // A solid whose sides cross has no shape of the library's; AutoCAD 2021 gives the box of its corners.
+            if (entity is DxfSolid solid)
+            {
+                Extents3d corners = Box(solid.GetPointAt(0), solid.GetPointAt(1));
+                corners.AddPoint(Wrapping.From(solid.GetPointAt(2)));
+                corners.AddPoint(Wrapping.From(solid.GetPointAt(3)));
+                return corners;
+            }
+
+            if (entity is DxfRay || entity is DxfXline)
+            {
+                throw new Exception(ErrorStatus.InvalidExtents);
+            }
+
+            try
+            {
+                GeoAabb3 box = entity.GeometricExtents;
+                return Box(box.Min, box.Max);
+            }
+            catch (InvalidOperationException refused)
+            {
+                throw new Exception(ErrorStatus.NullExtents, refused.Message);
             }
         }
 
@@ -243,6 +284,18 @@ namespace OpenCAD2D.DatabaseServices
         /// </summary>
         /// <param name="transform">The transformation.</param>
         public void TransformBy(Matrix3d transform)
+        {
+            if (OwnOf<Action<Matrix3d>>.For(this) == null && Overruled.First<TransformOverrule>(this) is { } first)
+            {
+                RequireWrite();
+                OwnOf<Action<Matrix3d>>.With(this, TransformOwn, () => first.TransformBy(this, transform));
+                return;
+            }
+
+            TransformOwn(transform);
+        }
+
+        internal void TransformOwn(Matrix3d transform)
         {
             if (!(Shape is DxfDBPoint) && !transform.IsUniscaledOrtho())
             {
@@ -282,7 +335,12 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets a copy moved by a transformation, in no drawing.</summary>
         /// <param name="transform">The transformation.</param>
         /// <returns>The copy, of the class the transformation makes it: a circle stretched is an ellipse.</returns>
-        public Entity GetTransformedCopy(Matrix3d transform)
+        public Entity GetTransformedCopy(Matrix3d transform) =>
+            Overruled.First<TransformOverrule>(this) is { } first
+                ? first.GetTransformedCopy(this, transform)
+                : TransformedCopyOwn(transform);
+
+        internal Entity TransformedCopyOwn(Matrix3d transform)
         {
             if (Shape is DxfBlockReference && !transform.IsUniscaledOrtho())
             {
@@ -386,6 +444,22 @@ namespace OpenCAD2D.DatabaseServices
         /// <exception cref="Runtime.Exception">eNotApplicable for what does not break, as a line.</exception>
         public void Explode(DBObjectCollection entitySet)
         {
+            ArgumentNullException.ThrowIfNull(entitySet);
+
+            if (
+                OwnOf<Action<DBObjectCollection>>.For(this) == null
+                && Overruled.First<TransformOverrule>(this) is { } first
+            )
+            {
+                first.Explode(this, entitySet);
+                return;
+            }
+
+            ExplodeOwn(entitySet);
+        }
+
+        internal void ExplodeOwn(DBObjectCollection entitySet)
+        {
             // AutoCAD 2021 gives a leader's path as one polyline.
             if (Shape is DxfLeader leader && !leader.IsSplined)
             {
@@ -442,7 +516,23 @@ namespace OpenCAD2D.DatabaseServices
             Point3dCollection points,
             IntPtr thisGraphicSystemMarker,
             IntPtr otherGraphicSystemMarker
-        ) => Meet(entityPointer, intersectType, null, points, false);
+        )
+        {
+            if (Overruled.First<GeometryOverrule>(this) is { } first)
+            {
+                first.IntersectWith(
+                    this,
+                    entityPointer,
+                    intersectType,
+                    points,
+                    thisGraphicSystemMarker,
+                    otherGraphicSystemMarker
+                );
+                return;
+            }
+
+            MeetOwn(entityPointer, intersectType, null, points);
+        }
 
         /// <summary>Adds to a list the points where two entities appear to meet, seen along a plane's normal.</summary>
         /// <param name="entityPointer">The other entity.</param>
@@ -458,7 +548,26 @@ namespace OpenCAD2D.DatabaseServices
             Point3dCollection points,
             IntPtr thisGraphicSystemMarker,
             IntPtr otherGraphicSystemMarker
-        ) => Meet(entityPointer, intersectType, projectionPlane ?? throw new NullReferenceException(), points, false);
+        )
+        {
+            ArgumentNullException.ThrowIfNull(projectionPlane);
+
+            if (Overruled.First<GeometryOverrule>(this) is { } first)
+            {
+                first.IntersectWith(
+                    this,
+                    entityPointer,
+                    intersectType,
+                    projectionPlane,
+                    points,
+                    thisGraphicSystemMarker,
+                    otherGraphicSystemMarker
+                );
+                return;
+            }
+
+            MeetOwn(entityPointer, intersectType, projectionPlane, points);
+        }
 
         /// <summary>As the overload with <see cref="IntPtr"/> markers, which AutoCAD marks obsolete.</summary>
         /// <param name="entityPointer">The other entity.</param>
@@ -553,6 +662,9 @@ namespace OpenCAD2D.DatabaseServices
             long thisGraphicSystemMarker,
             long otherGraphicSystemMarker
         ) => Meet(entityPointer, intersectType, projectionPlane ?? throw new NullReferenceException(), points, true);
+
+        internal void MeetOwn(Entity other, Intersect how, Plane plane, Point3dCollection points) =>
+            Meet(other, how, plane, points, false);
 
         private void Meet(Entity other, Intersect how, Plane plane, Point3dCollection points, bool boxes)
         {

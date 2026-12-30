@@ -99,11 +99,15 @@ namespace OpenCAD2D.Wpf
             CadDocument document = _current.Document;
             LineweightSettingsViewModel dialog = LineweightDialogFor(document.Database.Celweight);
 
-            if (show == null || !show(dialog))
+            if (show != null && show(dialog))
             {
-                return;
+                document.TellingVariables(() => WriteLineweights(document, dialog));
             }
+        }
 
+        // What OK of Lineweight Settings writes.
+        private void WriteLineweights(CadDocument document, LineweightSettingsViewModel dialog)
+        {
             DxfLineWeight old = document.Database.Celweight;
             DxfLineWeight weight = dialog.Current;
 

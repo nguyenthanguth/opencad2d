@@ -216,7 +216,9 @@ namespace OpenCAD2D.UnitTest
                 CadCommandSession session = Session(document);
                 session.Tolerance = Tolerance.Default;
 
-                // The drawing has no file yet, so the relative name is read from the working folder.
+                // The drawing has no file yet, so the relative name is read from the working folder, where LEGACYCODESEARCH
+                // lets a file of code be taken from, as AutoCAD 2021.
+                session.LoadSecurity.LegacyCodeSearch = true;
                 Environment.CurrentDirectory = folderA;
                 Run(session, "SCRIPT", "x.scr");
                 Assert.Single(All<DxfDBPoint>(document.ModelSpace));

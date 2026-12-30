@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -179,13 +178,10 @@ namespace OpenCAD2D.Mgd.UnitTest
         // under load.
         private static double Least(List<double> runs) => runs.Skip(1).Min();
 
-        private static double Time(Action work)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            var watch = Stopwatch.StartNew();
-            work();
-            return watch.Elapsed.TotalMilliseconds;
-        }
+        // Counted in the processor cycles of the test's own thread (SpeedGuard.Cycles), which another program's work does not
+        // add to, so that the two sides are compared alike on a busy machine; as milliseconds of work nothing interrupts.
+        private static readonly double PerMillisecond = SpeedGuard.CyclesPerMillisecond();
+
+        private static double Time(Action work) => SpeedGuard.Cycles(work) / PerMillisecond;
     }
 }

@@ -259,7 +259,9 @@ user) and `%AppData%\OpenCAD2D\ApplicationPlugins`. AutoCAD's own folders are no
 - A `.dll` loads as a plugin; with `LoadOnCommandInvocation` and no `LoadOnAutoCADStartup`, at the first start of one of
   the commands it lists. Those names are known from the start, and a name the app has already is left to the app.
 - A `.lsp` loads into every drawing opened, after the `Lisps` folder.
-- CUIX menus, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
+- A `.cuix` [shows its ribbon tabs and menus](app.md#the-menus-and-ribbon-of-a-tools-cuix) as long as the bundle is loaded:
+  it is not kept by itself, and CUIUNLOAD leaves it. One that cannot be read is left out with why.
+- `.cui` and `.mnu` menus, `.mnl`, `.arx` and `.dbx` modules, `.fas` and `.vlx` are left out, each named on the command line.
 - A bundle is trusted no more than any other folder: only one beside `OpenCAD2D.exe` loads without SECURELOAD's question.
   Where the answer is no, a command that waits writes why, runs nothing and asks again the next time.
 - A `ModuleName` that leads out of the bundle's folder is not looked for. A `PackageContents.xml` with a DTD, or larger
@@ -488,6 +490,11 @@ are the ones AutoCAD users know:
 | `PLUGINLOAD` | `NETLOAD` | loads a .dll, a .csproj or the folder of a plugin, for this session |
 | `PLUGINUNLOAD` | | unloads a plugin by name: its commands go from every drawing |
 | `PLUGINRELOAD` | | loads it again from its file: change the code, build, reload, without restarting |
+
+`OpenCAD2D.exe --plugin C:\tools\Posts\bin\Posts.dll plan.dwg` starts the app with the drawing and loads the plugin once
+it is shown, asking as `PLUGINLOAD` does where the folder is not trusted; `--plugin` may be given more than once. Such a
+start opens a window of its own even where the app runs, which is what a debugger needs
+([Coming from AutoCAD](from-autocad.md#debugging)).
 
 The window's PLUGINLOAD shows a file dialog; the manager's own, which `Attach(registry)` adds to a command line, asks for a
 path on the line. `SetLoadAtStartup(name, true)` puts a plugin on the startup list, which a plugin of the `Plugins` folder
@@ -803,7 +810,7 @@ private void MakeTab()
 - A button shows no words until `ShowText` is true, as in AutoCAD. Items of a panel stand side by side; put them in a
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
-  one button.
+  one button, which shows the picture of its first item that has one, a bitmap or a `DrawingImage`.
 - A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
   AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
   item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
@@ -818,6 +825,13 @@ private void MakeTab()
 - Two tools may share a tab by its `Id` (`FindTab`). Unloading a tool takes away what it added and leaves what the other did.
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 
+
+## The menus of a CUIX
+
+A tool that ships a partial CUIX needs no change: the user loads it with CUILOAD, or the tool's `.bundle` names it, or the
+tool calls `Application.LoadPartialMenu(path)` (and `UnloadPartialMenu`), which keeps it for the next start as CUILOAD does.
+See [the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix). The classes that build or edit a
+CUIX (`Autodesk.AutoCAD.Customization`) are not there.
 
 ## What a tool written for AutoCAD draws
 
@@ -866,6 +880,59 @@ plots, picking and snaps show what the boundary holds at once, and XCLIP sees it
 clip, and `Inverted` on an external reference shows all of the drawing referenced that lies outside the boundary. Unlike AutoCAD 2021, which passes over
 `Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
 two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
+
+## The other overrules of a tool written for AutoCAD, and what follows the cursor
+
+The commands of the app ask a tool's overrules where AutoCAD 2021's do. This one keeps lines from being erased:
+
+```csharp
+public class Keep : ObjectOverrule
+{
+    public override void Erase(DBObject dbObject, bool erasing)
+    {
+        if (erasing)
+        {
+            throw new OpenCAD2D.Runtime.Exception(ErrorStatus.NotApplicable);
+        }
+
+        base.Erase(dbObject, erasing);
+    }
+}
+
+Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Keep(), false);
+```
+
+| Overrule | Asked by |
+|---|---|
+| `ObjectOverrule` | opening an object, ERASE and OOPS, COPY, MIRROR and ARRAY (`DeepClone`), WBLOCK |
+| `TransformOverrule` | MOVE, COPY, ROTATE, SCALE, MIRROR, ALIGN, ARRAY (`TransformBy`), EXPLODE |
+| `GripOverrule` | the grips of a selected object, their drags, STRETCH |
+| `OsnapOverrule` | object snaps of an entity under the aperture |
+| `PropertiesOverrule` | LIST and DBLIST |
+| `GeometryOverrule` | `Entity.GeometricExtents` and `IntersectWith` alone, as in AutoCAD: not ZOOM Extents or TRIM |
+| `HighlightOverrule`, `VisibilityOverrule` | `Entity.Highlight`; `Entity.Visible` and the drawing of the screen and plots |
+
+- A throw refuses: the command leaves that object as it is and goes on. A `Runtime.Exception` is silent, as in AutoCAD;
+  anything else is told once on the command line.
+- A `TransformOverrule` whose `TransformBy` does not call the base leaves the object where it was. ERASE erases though
+  `Erase` does not call the base.
+- What a tool writes beside, in an overrule, is part of the command's one undo step.
+- A grip is given by `GetGripPoints` with points and indices, or with `GripData`, which can draw itself, have a tooltip,
+  answer a click and have a menu; `MultiModesGripPE`, given a class by `AddX`, adds modes to that menu. What
+  `OnRightClick` gives stands in the right-click menu while the grip is hot, as in AutoCAD.
+- An object snap asks the overrule of the object under the aperture. An entity inside a block is not asked of its own.
+- `Editor.PointMonitor` is raised as the cursor moves and as a point is taken: append words to show beside the cursor,
+  draw with `Context.DrawContext` what stands until the next move, or ask `GetPickedEntities`. `PointFilter` may put
+  another point in place of the one picked or typed (`Result.NewPoint`), or have it asked again (`Result.Retry`).
+
+## Plot styles, preview pictures and shade plots of a tool written for AutoCAD
+
+In a drawing of named plot styles a tool names a plot style by its object (`PlotStyleDescriptor`), as in AutoCAD 2021:
+`entity.PlotStyleNameId = new PlotStyleDescriptor(normal, PlotStyleNameType.PlotStyleNameById)`, where `normal` is
+`Normal` of the dictionary `db.PlotStyleNameDictionaryId`; the drawing's current one is `db.PlotStyleNameId` and a
+layer's `LayerTableRecord.PlotStyleNameId`. A drawing whose plot styles go by colour takes none on an entity
+(`ePlotStyleInColorDependentMode`). `db.ThumbnailBitmap = picture` gives the drawing its preview picture, kept with
+8 bits a pixel, and `SetShadePlot` of a layout or a viewport takes a visual style or a render preset of the drawing.
 
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
@@ -1175,6 +1242,12 @@ does not tell (`LASTPOINT`, `OFFSETDIST`, `AREA`), is not in the list; a command
 raises both), and one that changes a variable and puts it back is not told (AutoCAD tells `QTEXTMODE`, which its commands write in
 passing). `CLAYOUT` is no variable of OpenCAD2D, so a layout switched is told by `TILEMODE` where the model is left or reached, and by nothing
 between two layouts. Nobody listening, nothing is read.
+
+What a dialog changes is told the same way, once for each variable, when OK or Apply writes it: Options, Drafting Settings,
+Drawing Units, Point Style, the Dimension Style Manager and its dialogs, the layer palette, the text, multileader, table and
+multiline style dialogs, the Linetype Manager, Lineweight Settings, the text height box, the annotation switches of the
+status bar, and a row of Properties with nothing selected. Point Style with a new shape and size tells `PDMODE` and
+`PDSIZE`; Cancel tells nothing.
 
 **A handler that throws.** The exception is caught where the event is raised, written to the command line as
 `; error in event handler: the message` and the log, and the next handler is called; the command or form goes on. The handlers of

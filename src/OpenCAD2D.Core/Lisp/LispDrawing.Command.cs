@@ -52,6 +52,15 @@ namespace OpenCAD2D.Lisp
             lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a)).RunsCommand = true;
         }
 
+        // A tool's command that waits in the window's loop has its turn before the routine goes on.
+        private static void WaitForToolCode(LispInterpreter lisp, CadCommandSession session)
+        {
+            while ((bool)lisp.OnOwner(() => session.IsLispToWaitForCode))
+            {
+                lisp.Ask(new LispAsk { Kind = LispAskKind.Pause, ForCode = true });
+            }
+        }
+
         // Esc stopped a work the routine asked for: the routine ends there, as Esc ends it at a question.
         private static void ThrowIfWorkStopped(CadCommandSession session, int stops)
         {
@@ -179,6 +188,8 @@ namespace OpenCAD2D.Lisp
                     refused = true;
                     break;
                 }
+
+                WaitForToolCode(lisp, session);
             }
 
             if (refused && !vl)
@@ -259,6 +270,7 @@ namespace OpenCAD2D.Lisp
             }
 
             object started = lisp.OnOwner(() => session.StartLispStack(a[0], a.Length > 1));
+            WaitForToolCode(lisp, session);
 
             for (int i = 1; i < a.Length; i++)
             {
@@ -283,6 +295,7 @@ namespace OpenCAD2D.Lisp
                     return null;
                 });
                 ThrowIfWorkStopped(session, stops);
+                WaitForToolCode(lisp, session);
             }
 
             if ((bool)lisp.OnOwner(() => session.PrepareLispStackWait(started)))

@@ -21,6 +21,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\CuixFiles.cs" Link="CuixFiles.cs" />
         <Compile Include="..\Shared\DynamicBlockDrawings.cs" Link="DynamicBlockDrawings.cs" />
         <Compile Include="..\Shared\PlainBlockDrawings.cs" Link="PlainBlockDrawings.cs" />
         <Compile Include="..\Shared\FlipDoorDrawing.cs" Link="FlipDoorDrawing.cs" />

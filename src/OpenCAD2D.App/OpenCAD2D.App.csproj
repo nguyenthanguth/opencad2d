@@ -68,6 +68,38 @@
     </ItemGroup>
 
     <!--
+    The sample tools written as for AutoCAD, the folders Samples\BoltRows, Samples\PlateJig and Samples\DrawingSchedule
+    beside the exe, and the tests of the first, Samples\BoltRows.Tests. Not in Plugins: nothing of them loads until the user
+    loads one with NETLOAD.
+  -->
+    <ItemGroup>
+        <None
+            Include="..\..\examples\BoltRows\**\*"
+            Exclude="..\..\examples\BoltRows\bin\**;..\..\examples\BoltRows\obj\**"
+            LinkBase="Samples\BoltRows"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+        <None
+            Include="..\..\examples\BoltRows.Tests\**\*"
+            Exclude="..\..\examples\BoltRows.Tests\bin\**;..\..\examples\BoltRows.Tests\obj\**"
+            LinkBase="Samples\BoltRows.Tests"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+        <None
+            Include="..\..\examples\PlateJig\**\*"
+            Exclude="..\..\examples\PlateJig\bin\**;..\..\examples\PlateJig\obj\**"
+            LinkBase="Samples\PlateJig"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+        <None
+            Include="..\..\examples\DrawingSchedule\**\*"
+            Exclude="..\..\examples\DrawingSchedule\bin\**;..\..\examples\DrawingSchedule\obj\**"
+            LinkBase="Samples\DrawingSchedule"
+            CopyToOutputDirectory="PreserveNewest"
+        />
+    </ItemGroup>
+
+    <!--
     The sample Python tools, the folders Pythons\DrawingInfo, Pythons\DrawRandom and Pythons\HelloWorld beside the exe: a
     requirements.txt (empty), the __init__.py and the plugin.json of each. The app loads them at its start (no Python starts
     then), and their process starts at the first PYINFO, PYRANDOM or PYHELLOWORLD.
@@ -166,6 +198,14 @@
     </ItemGroup>
 
     <!--
+    OpenCAD2D.Converter.exe, which makes a copy of a tool written for AutoCAD that builds for OpenCAD2D, is published into
+    the folder of the app too, where it finds OpenCAD2D.Mgd.dll beside itself.
+  -->
+    <ItemGroup>
+        <ProjectReference Include="..\OpenCAD2D.Converter\OpenCAD2D.Converter.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <!--
     The versions OpenCAD2D.Mcp.exe runs on, for the three packages whose assemblies the app's own runtime pack has too:
     System.Text.Json and System.Text.Encodings.Web 10.0.16, which the server's own direct reference to System.Text.Json
     names (a security fix: the 10.0.13 that Microsoft.Extensions.AI.Abstractions asks for is not patched), and
@@ -183,6 +223,12 @@
         <PackageReference Include="System.Text.Json" Version="10.0.16" />
         <PackageReference Include="System.Text.Encodings.Web" Version="10.0.16" />
         <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.14" />
+        <!--
+        The two the app's compiler of source plugins brings at 9.0, named here as the server and the converter name them:
+        their publishes put the runtime pack's 8.0 files over the app's, and no source plugin of the setup compiled.
+      -->
+        <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+        <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
     </ItemGroup>
 
     <!--
@@ -222,22 +268,30 @@
                     string path = Path.Combine(Folder, pair.Key);
                     if (!File.Exists(path))
                     {
-                        Log.LogError(pair.Key + " is not in " + Folder + ", and OpenCAD2D.Mcp needs " + pair.Value + ".");
+                        Log.LogError(pair.Key + " is not in " + Folder + ", and " + DepsFile + " needs " + pair.Value + ".");
                         continue;
                     }
                     Version have = AssemblyName.GetAssemblyName(path).Version;
                     if (have < pair.Value)
                     {
                         Log.LogError(
-                            pair.Key + " in " + Folder + " is version " + have + ", and OpenCAD2D.Mcp needs " + pair.Value
-                            + ": the app's runtime pack file was kept over the package's. Name the package in OpenCAD2D.App.csproj "
-                            + "at the version the server's deps.json gives.");
+                            pair.Key + " in " + Folder + " is version " + have + ", and " + DepsFile + " needs " + pair.Value
+                            + ": a runtime pack file was kept over the package's. Name the package, in the projects published "
+                            + "into the folder, at the version that deps.json gives.");
                     }
                 }
                 ]]>
             </Code>
         </Task>
     </UsingTask>
+
+    <Target Name="PublishConverter" AfterTargets="Publish">
+        <MSBuild
+            Projects="..\OpenCAD2D.Converter\OpenCAD2D.Converter.csproj"
+            Targets="Publish"
+            Properties="PublishDir=$(PublishDir)"
+        />
+    </Target>
 
     <Target Name="PublishMcpServer" AfterTargets="Publish">
         <MSBuild
@@ -246,5 +300,8 @@
             Properties="PublishDir=$(PublishDir)"
         />
         <CheckSharedAssemblyVersions DepsFile="$(PublishDir)OpenCAD2D.Mcp.deps.json" Folder="$(PublishDir)" />
+        <CheckSharedAssemblyVersions DepsFile="$(PublishDir)OpenCAD2D.Converter.deps.json" Folder="$(PublishDir)" />
+        <!-- The app last: the two programs published after it must not have put a lower file in the place of its own. -->
+        <CheckSharedAssemblyVersions DepsFile="$(PublishDir)OpenCAD2D.deps.json" Folder="$(PublishDir)" />
     </Target>
 </Project>

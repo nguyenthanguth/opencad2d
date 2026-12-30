@@ -132,7 +132,8 @@ namespace OpenCAD2D
             DxfViewport through = null
         )
         {
-            bool turned = through != null && through.TwistAngle != 0.0;
+            // A view through a twisted or clipped viewport is the viewport's own: its clip distances are from its target.
+            bool turned = through != null && (through.TwistAngle != 0.0 || through.FrontClipOn || through.BackClipOn);
             bool paper = !c.Document.WorkingSpace.IsModel;
             CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
@@ -147,6 +148,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     DxfViewTableRecord view = Find(c, name);
+                    bool redefined = view != null;
 
                     if (view == null)
                     {
@@ -176,9 +178,44 @@ namespace OpenCAD2D
                     view.Target = turned ? through.ViewTarget : GeoPoint3.Origin;
                     view.ViewTwist = turned ? through.TwistAngle : 0.0;
 
+                    if (through == null)
+                    {
+                        CadTiledViewport tile = paper ? null : s.Document.TiledViewports.ClipNow();
+
+                        // A new view of a tile that clips nothing is left as it is made.
+                        if (redefined || (tile != null && (tile.ViewMode & 6) != 0))
+                        {
+                            TakeClip(view, tile);
+                        }
+
+                        if (tile != null)
+                        {
+                            TakeLook(view, s.Database);
+                        }
+                    }
+                    else
+                    {
+                        view.FrontClipEnabled = through.FrontClipOn;
+                        view.BackClipEnabled = through.BackClipOn;
+                        view.FrontClipAtEye = through.FrontClipAtEyeOn;
+                        view.FrontClipDistance = through.FrontClipDistance;
+                        view.BackClipDistance = through.BackClipDistance;
+                    }
+
                     // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
                     view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
                     WriteUcs(view, s.Database, ucsToSave);
+
+                    // The elevation goes with the UCS, as AutoCAD 2021 saves it from the current tile.
+                    if (
+                        through == null
+                        && !paper
+                        && ucsToSave != null
+                        && Math.Abs(view.Elevation - s.Database.Elevation) > 1E-12
+                    )
+                    {
+                        view.Elevation = s.Database.Elevation;
+                    }
                 }
             );
 
@@ -190,6 +227,85 @@ namespace OpenCAD2D
                 {
                     Snapshot(c, savedView.Name, true);
                 }
+            }
+        }
+
+        // A view saved from no viewport takes the clipping of where it is saved from, as AutoCAD 2021's does: that of model
+        // space's current tile, none on the paper. A view clipped 50 in front, saved over from an unclipped model space, is
+        // clipped no more.
+        private static void TakeClip(DxfViewTableRecord view, CadTiledViewport tile)
+        {
+            view.FrontClipEnabled = tile != null && (tile.ViewMode & 2) != 0;
+            view.BackClipEnabled = tile != null && (tile.ViewMode & 4) != 0;
+
+            if (tile != null)
+            {
+                view.FrontClipAtEye = (tile.ViewMode & 16) == 0;
+                view.FrontClipDistance = tile.FrontClipDistance;
+                view.BackClipDistance = tile.BackClipDistance;
+            }
+        }
+
+        // A view saved on the Model tab is seen as the current tile is, as AutoCAD 2021's -VIEW Save keeps it: its view
+        // direction, target, twist, lens, render mode (281) and visual style (348), each written only where it is not the
+        // view's already.
+        private static void TakeLook(DxfViewTableRecord view, DxfDatabase database)
+        {
+            if (!database.ViewportTable.Has("*Active"))
+            {
+                return;
+            }
+
+            DxfViewportTableRecord tile = database.ViewportTable["*Active"];
+
+            if ((view.ViewDirection - tile.ViewDirection).Length > 1E-12)
+            {
+                view.ViewDirection = tile.ViewDirection;
+            }
+
+            if ((view.Target - tile.Target).Length > 1E-12)
+            {
+                view.Target = tile.Target;
+            }
+
+            if (Math.Abs(view.ViewTwist - tile.ViewTwist) > 1E-12)
+            {
+                view.ViewTwist = tile.ViewTwist;
+            }
+
+            if (Math.Abs(view.LensLength - tile.LensLength) > 1E-12)
+            {
+                view.LensLength = tile.LensLength;
+            }
+
+            DxfFile file = view.Item?.File;
+            DxfItem record = file
+                ?.TableItems("VPORT")
+                .FirstOrDefault(i =>
+                    !i.IsRemoved
+                    && string.Equals(file.ValueOf(i, 2)?.Trim(), "*Active", StringComparison.OrdinalIgnoreCase)
+                );
+
+            if (record == null || !file.Supports(1021))
+            {
+                return;
+            }
+
+            var values = new List<KeyValuePair<int, string>>();
+
+            foreach (int code in new[] { 281, 348 })
+            {
+                string held = file.ValueOf(record, code)?.Trim();
+
+                if (held != null && held != (file.ValueOf(view.Item, code)?.Trim() ?? "0"))
+                {
+                    values.Add(new KeyValuePair<int, string>(code, held));
+                }
+            }
+
+            if (values.Count > 0)
+            {
+                file.SetValues(view.Item, values, ViewRecordOrder, false);
             }
         }
 
@@ -498,6 +614,10 @@ namespace OpenCAD2D
                 return;
             }
 
+            // While a viewport is worked through it is model space: a view of model space goes into it, from the View Manager
+            // as from -VIEW Restore.
+            viewport = viewport ?? (view.IsPaperspaceView ? null : c.Document.ActiveViewport?.Handle);
+
             if (viewport != null)
             {
                 RestoreInViewport(c, view, viewport);
@@ -572,6 +692,12 @@ namespace OpenCAD2D
                 }
             }
 
+            // A model view restored on the Model tab gives the current tile its clipping, or takes the tile's away.
+            if (wanted.IsModel)
+            {
+                c.Document.TiledViewports.GiveClip(view, c.Command.Name);
+            }
+
             RestoreLayers(c, view);
             RestoreUcs(c, view);
         }
@@ -616,10 +742,121 @@ namespace OpenCAD2D
             }
 
             TurnViewport(c, view, handle);
+            GiveViewport(c, view, handle);
             c.Document.WorkThrough(handle, c.Command.Name);
-            RestoreLayers(c, view);
             RestoreUcs(c, view);
         }
+
+        /// <summary>A viewport given what a view restored into it gives beside its centre, height, target and twist.</summary>
+        private static void GiveViewport(CadCommandContext c, DxfViewTableRecord view, string handle)
+        {
+            var planned = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "View", null, view.Name),
+            };
+
+            if (HasSnapshot(c.Database, view))
+            {
+                planned.Add(SnapshotRecord(view));
+            }
+
+            c.Apply(planned, s => GiveViewport(c, view, (DxfViewport)s.Document.FindEntity(handle), true));
+        }
+
+        /// <summary>
+        /// Writes a view's clipping, UCS and layer snapshot into a viewport, as AutoCAD 2021 does on -VIEW Restore and MVIEW
+        /// NAmed: the front and back clip as the view has them, off where it has none; its UCS where it keeps one and the
+        /// viewport keeps one of its own (UCSVP), the viewport's left alone otherwise; and its layer snapshot as layers frozen
+        /// in this viewport (<see cref="CadLayerStates.RestoreViewSnapshot"/>). A view 400 high with a UCS turned 30 degrees,
+        /// clipped 50 in front and 20 behind, gives the viewport all three.
+        /// </summary>
+        internal static void GiveViewport(
+            CadCommandContext c,
+            DxfViewTableRecord view,
+            DxfViewport viewport,
+            bool currentLayer
+        )
+        {
+            viewport.FrontClipDistance = view.FrontClipDistance;
+            viewport.BackClipDistance = view.BackClipDistance;
+            viewport.FrontClipOn = view.FrontClipEnabled;
+            viewport.BackClipOn = view.BackClipEnabled;
+            viewport.FrontClipAtEyeOn = view.FrontClipAtEye;
+            CadUcs ucs = ReadUcs(c, view);
+
+            if (ucs != null && viewport.UcsPerViewport)
+            {
+                viewport.SetUcs(ucs.Origin, ucs.XAxis, ucs.YAxis);
+
+                if (view.UcsOrthographicType != DxfOrthographicView.NonOrthoView)
+                {
+                    viewport.SetUcs(view.UcsOrthographicType);
+                }
+
+                viewport.Elevation = view.Elevation;
+                NameUcs(c, viewport, ucs.Name);
+            }
+
+            if (HasSnapshot(c.Database, view))
+            {
+                CadLayerStates.RestoreViewSnapshot(c.Database, view.LayerState, viewport, currentLayer);
+            }
+        }
+
+        // The named system of a viewport's UCS (group 345), which the library reads and has no writer of. A system named since
+        // the drawing was saved is not in its UCS table yet: it is written there with the viewport, so that there is a handle.
+        private static void NameUcs(CadCommandContext c, DxfViewport viewport, string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            DxfUcsTable table = c.Database.UcsTable;
+
+            if (!table.Has(name))
+            {
+                CadUcs named = c.Document.Ucs.Find(name);
+
+                if (named == null)
+                {
+                    return;
+                }
+
+                table.Add(
+                    new DxfUcsTableRecord
+                    {
+                        Name = named.Name,
+                        Origin = named.Origin,
+                        XAxis = named.XAxis,
+                        YAxis = named.YAxis,
+                    }
+                );
+            }
+
+            viewport.Item.File.SetValues(
+                viewport.Item,
+                new[] { new KeyValuePair<int, string>(345, table[name].Handle) },
+                ViewportUcsOrder,
+                false
+            );
+        }
+
+        private static readonly IReadOnlyList<int> ViewportUcsOrder = Array.AsReadOnly(
+            new[] { 71, 74, 110, 120, 130, 111, 121, 131, 112, 122, 132, 345, 346, 79, 146, 170, 61 }
+        );
+
+        /// <summary>Whether a view keeps a layer snapshot the drawing still holds.</summary>
+        internal static bool HasSnapshot(DxfDatabase database, DxfViewTableRecord view) =>
+            view.LayerState.Length > 0 && CadLayerStates.Find(database, view.LayerState) != null;
+
+        /// <summary>The record of a view's layer snapshot restored into a viewport, which may thaw and switch on layers.</summary>
+        internal static CadEditRecord SnapshotRecord(DxfViewTableRecord view) =>
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, view.LayerState)
+            {
+                IsLayerLook = true,
+                IsViewOrState = true,
+            };
 
         /// <summary>A viewport given the target and twist of the view restored into it, where either differs.</summary>
         private static void TurnViewport(CadCommandContext c, DxfViewTableRecord view, string handle)
@@ -651,11 +888,12 @@ namespace OpenCAD2D
         /// <summary>A view's layer snapshot restored, as an edit of the command's step; nothing where the view keeps none.</summary>
         internal static void RestoreLayers(CadCommandContext c, DxfViewTableRecord view)
         {
-            string state = view.LayerState;
-
-            if (state.Length > 0 && CadLayerStates.Find(c.Database, state) != null)
+            if (HasSnapshot(c.Database, view))
             {
-                CadCommands.RestoreLayerState(c, state, false);
+                c.OpenUndoStep();
+                c.Apply(new[] { SnapshotRecord(view) }, s =>
+                    CadLayerStates.RestoreViewSnapshot(s.Database, view.LayerState, null, true)
+                );
             }
         }
     }

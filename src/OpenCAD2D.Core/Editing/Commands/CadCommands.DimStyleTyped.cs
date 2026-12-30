@@ -267,7 +267,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter name for new dimension style or", new[] { "?" }, null);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter name for new dimension style or", new[] { "?" }, null)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

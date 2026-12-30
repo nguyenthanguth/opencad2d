@@ -415,7 +415,9 @@ has the rule each setting feeds.
   becomes `D:\Lisp\...` and trusts the folders below it too. An entry whose folder is missing, or that does not start at a
   drive or a share, is marked "(not found)" and trusts nothing.
 - **When searching for executable files:** `Exclude the Start In or drawing folders (recommended)` (LEGACYCODESEARCH 0)
-  and `Include the Start In and drawing folders` (1).
+  and `Include the Start In and drawing folders` (1). At 0 a file of code named with no folder, at `load`, `findfile`,
+  SCRIPT, NETLOAD or CUILOAD, is looked for on the support path alone, as AutoCAD 2021 looks for it: `SCRIPT zz` with
+  `zz.scr` beside the drawing answers `"zz.scr": Can't find file.`
 - **Files always loaded: 3** counts the files answered Always Load, and Forget empties the list, so each is asked about
   again; AutoCAD gives no way to take such an answer back.
 
@@ -1059,7 +1061,7 @@ their own setting.
 | Key | Does |
 |---|---|
 | Esc | closes the AutoComplete list; then cancels the command; then clears the selection |
-| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names and the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
+| Space, Enter | runs the row chosen of the AutoComplete list; else ends a command or a prompt (the Space key types a space only at prompts that take spaces — `TEXT`, `-TEXT`, `-MTEXT`, descriptions, attribute values, free-text system variables and `(getstring T)` — while submitting or pasting a whole line follows AutoCAD 2021's typed-line rule shared with Remote and MCP: String prompts for text or names the block-name prompts of `-INSERT`, `-BLOCK`, `-BEDIT`, `MINSERT` and `LEADER` (`Block`) and the name prompts of `-LAYER State`, LAYDEL and LAYMRG (`Name`) and `-VIEW` keep the rest of the line whole — including one-line `TEXT 0,0 2.5 0 Room 101` and `-INSERT My Block` — while `(getstring)` without `T` splits at spaces, and double-quoted tokens such as `"My Layer"`, `"My Block"` or `"ab cd"` keep their spaces with surrounding quotes stripped); Enter alone runs the last command again; clicking any bracketed option keyword on the live prompt answers it directly (clearing any half-typed command text first; long prompts wrap up to three lines, shrinking the history box by the extra lines so the bar height stays unchanged, while history remains plain text). A click on a button of the window (quick access bar, Drawings list, Properties, layout tabs) leaves the keyboard where it was, so that Space or Enter after it repeats the last command and does not press the button again; a value being typed in Properties and a layout tab being renamed are set as the button is pressed |
 | Up, Down | move the row chosen of the AutoComplete list; with the list closed, recall what was typed before (the last 500 lines; an older one is let go, so a long session of Remote or script lines does not grow the list without end); pressed with the drawing holding the keyboard, they recall the same lines into the command line, which then takes the keys |
 | Ctrl+O | opens a DWG or DXF (see [DWG files](#dwg-files)) |
 | Ctrl+W | switches selection cycling on and off, as AutoCAD 2021 |
@@ -1422,6 +1424,47 @@ drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the la
 its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
 folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.
 
+### The menus and ribbon of a tool's CUIX
+
+A tool written for AutoCAD often brings a partial CUIX, a file of ribbon tabs, pull-down menus and the macros behind them.
+CUILOAD (or MENULOAD) reads it and shows both in the ribbon, with no change of the tool. CUIUNLOAD (or MENUUNLOAD) takes it
+off. The app has no menu bar, so:
+
+- A file that holds menus alone is one ribbon tab, named after the menu group, after the tabs of plugins and tools. Each
+  menu is one drop-down button in its panel **Menus**; submenus open to the right.
+- A file that holds ribbon tabs shows them as the tool drew them (panels, rows, sub panels, split and toggle buttons,
+  tooltips, the slide-out and the launcher), and one button **Menus** stands last in the first of them, its menus as
+  submenus. Contextual tabs are left out.
+
+A line on the command line says what came:
+
+```text
+Command: CUILOAD
+Customization group STEELWORK loaded: 5 menus, 41 commands. 1 toolbar is not shown.
+```
+
+Toolbars, shortcut menus, keys, double click actions, workspaces and the combo boxes and galleries AutoCAD fills itself are
+counted there as not shown; a button or menu item whose macro or panel the file does not hold is named after "Left out:".
+
+- **The dialog.** With FILEDIA 1 the commands open Load/Unload Customizations: the groups loaded, **Unload**, and a file
+  name with **Browse...** and **Load**. A script, AutoLISP and FILEDIA 0 are asked on the command line
+  (`Enter name of customization file to load`, `Enter name of customization group to unload`), as in
+  `(command "_.CUILOAD" "D:/Tools/steelwork.cuix")`. A name without a folder is looked for on the support path.
+- **Kept.** What CUILOAD brought is loaded again at the next start. A file that is gone says so then, and CUIUNLOAD with its
+  name forgets it. A group loaded already is not loaded twice; a newer file of the same group takes its place, and the tab
+  shown stays shown. A right click on the tab offers **Unload**.
+- **A click** runs the macro as AutoCAD does: `^C^C` ends the command that runs, `\` waits for the user, `;` is Enter,
+  `(...)` is AutoLISP, and what follows `$M=` is DIESEL. `*^C^C` at the start repeats: "*^C^C_CIRCLE" draws circle after
+  circle until Esc or another command; a macro that asks nothing runs once. A command that is not there says
+  `Unknown command`.
+- **Pictures.** BMP and PNG of the file (or beside it); in a BMP the grey 192,192,192 is clear, as AutoCAD has it. The
+  pictures of AutoCAD's own programs (`RCDATA_...`) are not there: a button shows the first letter of its command.
+- **Trust.** A CUIX is trusted as a plugin's `.dll` is: from another folder than a trusted one, SECURELOAD 1 asks first.
+- The main customization of AutoCAD (group `ACAD`, as `acad.cuix`) is refused: "It is AutoCAD's own customization;
+  OpenCAD2D has its own ribbon." Old `.cui` and `.mnu` files are not read.
+- **Bounds.** A file of more than 64 MB, a part of more than 16 MB, of a million elements or nested 128 deep, more than
+  20,000 buttons and menu items and a picture of more than 256 pixels are left out, each said in words.
+
 ### The System Variables window
 
 SYSVDLG, or System Variables under Edit Aliases on the Manage tab, shows every system variable of the drawing in one window,
@@ -1600,6 +1643,9 @@ Table, the dimensions Linear, Aligned, Angular, Radius, Diameter, Baseline and C
 to ANSI38, a solid fill, a linear gradient and ten materials), **Architectural Hatches** (AR-B816, AR-BRSTD, AR-CONC,
 AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND, at their size in millimetres) and **ISO Hatches** (ACAD_ISO02W100 to
 ACAD_ISO15W100). No file, picture or icon of AutoCAD's is used, and its `.atc` files are not read.
+
+Where two copies of the app run, each keeps what the other added: a palette or a tool added or removed in one stays so when
+the other writes after it, and of a value both changed the last one written is kept.
 
 **The file.** The palettes are kept in `ToolPalettes.json` beside the settings (`%AppData%\OpenCAD2D\`, the folder
 of `MainViewModel.SettingsPath`), written after every change: UTF-8 JSON, two spaces of indent, LF. A file that is missing or does
@@ -1999,7 +2045,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 6.0.0`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 7.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -2107,7 +2153,7 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-6.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-7.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### ABOUT
@@ -2115,17 +2161,17 @@ association and no desktop shortcut.
 **ABOUT**, or **About OpenCAD2D** in the Help menu of the title bar, shows the versions of the app, of GeometryHelper (with
 the commit it was built from), of .NET and of Windows, the licence, and the whole text of the licence and of the third-party
 notices, which the setup also installs beside `OpenCAD2D.exe` as `THIRD-PARTY-NOTICES.md`. **Copy** puts those rows, as
-`Product: OpenCAD2D 6.0.0` lines, and the whole text on the clipboard. ABOUT needs no drawing open.
+`Product: OpenCAD2D 7.0.0` lines, and the whole text on the clipboard. ABOUT needs no drawing open.
 
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
-release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/6.0.0` and with no token);
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/7.0.0` and with no token);
 where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
-leads (the file name `OpenCAD2D-Setup-6.0.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
+leads (the file name `OpenCAD2D-Setup-7.0.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
 dialog says the notes are on the website and its main button, **Open Download Page**, opens
 `https://opencad2d.com/download` in the browser, since nothing is installed that has no SHA-256 to check. A tag with a
-pre-release part (`v6.0.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
+pre-release part (`v7.0.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
 than 4.9.0.
 
 **Check for Updates.** The **?** button at the right of the title bar, before the window's own buttons, runs HELP as F1
@@ -2137,10 +2183,10 @@ downloads; its content follows the state:
 | State | Says | Buttons |
 |---|---|---|
 | Checking | `Checking for updates...` | Cancel |
-| Up to date | `OpenCAD2D 6.0.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
-| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-6.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Up to date | `OpenCAD2D 7.0.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-7.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
 | Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
-| Verified | `OpenCAD2D 6.0.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
+| Verified | `OpenCAD2D 7.0.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
@@ -2156,11 +2202,11 @@ the settings: the notice at start is not shown for it again, and is for a later 
 Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
 front instead of starting a second; in any other state it looks again.
 
-**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-6.0.0.exe` (first to a `.part` file) while its
+**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-7.0.0.exe` (first to a `.part` file) while its
 SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
 case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
 still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
-`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 6.0.0 setup that installed 6.0.0 (about 100 MB) goes at the first start of 6.0.0, and the 6.1.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 7.0.0 setup that installed 7.0.0 (about 100 MB) goes at the first start of 7.0.0, and the 7.1.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
@@ -2200,7 +2246,7 @@ Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
 the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
-the skipped one: `OpenCAD2D 6.1.0 is available`, `You have 6.0.0.` and a **Details** button that opens the dialog at the
+the skipped one: `OpenCAD2D 7.1.0 is available`, `You have 7.0.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
 screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
@@ -2208,7 +2254,7 @@ screenshot, a test, the MCP server and a program driving the app (Remote) never 
 **Options.** The **Updates** group of the OpenCAD2D tab has **Check for updates when OpenCAD2D starts** (on by default),
 **Check Now**, which opens the dialog at once over Options and needs no OK or Apply, and `Last checked: 2026-12-13 15:52` or
 `Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
-`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`6.1.0`); the last two are kept as the recent files are, so
+`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`7.1.0`); the last two are kept as the recent files are, so
 Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
 `no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
 the window with the notice and `updates:help` the Help menu; none of them asks the network.

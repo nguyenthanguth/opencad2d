@@ -344,6 +344,18 @@ namespace OpenCAD2D.Wpf
             }
 
             bool all = true;
+            Document.TellingVariables(() => all = EachInOneStep(names, change, changeAll));
+            return all;
+        }
+
+        // The change of several layers chosen, as one step.
+        private bool EachInOneStep(
+            List<string> names,
+            Func<string, CadEditResult> change,
+            Func<IReadOnlyList<string>, CadEditResult> changeAll
+        )
+        {
+            bool all = true;
             JoinRunningCommand();
             Document.BeginLayerSet();
 
@@ -802,7 +814,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                return Done(edit());
+                return Done(Document.TellingVariables(edit));
             }
             finally
             {

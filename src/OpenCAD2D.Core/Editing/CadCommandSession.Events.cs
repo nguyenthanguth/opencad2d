@@ -55,8 +55,9 @@ namespace OpenCAD2D
         /// then reads the new value. A variable a command changes by itself (<c>-LAYER</c> Set or Make for CLAYER, <c>-COLOR</c> for CECOLOR,
         /// <c>FILLET</c> Radius for FILLETRAD, <c>-LAYOUT</c> Set for TILEMODE and the others in the list the session watches) raises both
         /// when the command's step has written it, between <see cref="CommandWillStart"/> and <see cref="CommandEnded"/>, only when the
-        /// value is not what it was, in the order of the variables' names; LASTPOINT, OFFSETDIST and AREA, which AutoCAD does not tell, raise
-        /// none.
+        /// value is not what it was, in the order of the variables' names; LASTPOINT, OFFSETDIST, AREA, TRIMMODE and CHAMMODE, which AutoCAD
+        /// does not tell, raise none. A step that switches the space shown tells none of the variables each space has a value of its
+        /// own for, such as LIMMIN and ELEVATION.
         /// </summary>
         public event EventHandler<CadSystemVariableEventArgs> SystemVariableChanging;
 

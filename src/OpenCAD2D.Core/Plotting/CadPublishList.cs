@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using OpenCAD2D.SheetSets;
 
 namespace OpenCAD2D
 {
@@ -59,9 +60,16 @@ namespace OpenCAD2D
         private readonly Dictionary<string, CadDocument> _documents = new Dictionary<string, CadDocument>(
             StringComparer.OrdinalIgnoreCase
         );
-        private readonly Dictionary<string, DxfDatabase> _imported = new Dictionary<string, DxfDatabase>(
+        private readonly Dictionary<string, CadPublishDrawing> _read = new Dictionary<string, CadPublishDrawing>(
             StringComparer.OrdinalIgnoreCase
         );
+        private readonly Dictionary<string, CadImportedSetups> _imported = new Dictionary<string, CadImportedSetups>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly object _reading = new object();
+        private long _clock;
+        private int _reads;
+        private List<CadPublishSheet> _ahead;
         private CadDsdFile _kept;
         private CadPublishOptions _options = new CadPublishOptions();
         private Dictionary<CadPublishSheet, DisplayBox> _capturedDisplays;
@@ -76,6 +84,20 @@ namespace OpenCAD2D
 
         /// <summary>Gets the drawing open, whose sheets are plotted with the edits not saved yet; null for none.</summary>
         public CadDocument Current { get; }
+
+        /// <summary>
+        /// Gets or sets the bytes of memory the drawings the list reads from files are held by together, the one asked for last, and
+        /// the one a publish wants next, whatever they weigh. Where it is not set they are held by the machine's memory
+        /// (<see cref="FreeMemory"/>): a quarter of what they hold and what is still free, so that with 16 GB free some forty
+        /// drawings of 200 000 lines stay, and fewer as the memory grows short.
+        /// </summary>
+        internal long? Budget { get; set; }
+
+        /// <summary>Gets or sets what says the bytes of memory still free.</summary>
+        internal Func<long> FreeMemory { get; set; } = CadFreeMemory.Bytes;
+
+        /// <summary>Gets how many times the list has read a drawing from its file.</summary>
+        internal int Reads => _reads;
 
         /// <summary>
         /// Gets or sets the folder the plot style tables are read from for the drawings the list opens itself, so that a sheet of
@@ -93,6 +115,14 @@ namespace OpenCAD2D
                 foreach (CadDocument opened in _documents.Values)
                 {
                     opened.PlotStyleFolder = PlotStyleFolder;
+                }
+
+                foreach (CadPublishDrawing read in _read.Values)
+                {
+                    if (read.Document != null)
+                    {
+                        read.Document.PlotStyleFolder = PlotStyleFolder;
+                    }
                 }
             }
         }
@@ -126,7 +156,8 @@ namespace OpenCAD2D
 
             foreach (CadPublishSheet sheet in _sheets)
             {
-                if (sheet.Document != null && sheet.Space != null)
+                // A drawing read from a file is shown by no view: what it plots is noted with the drawing.
+                if (sheet.Source == null && sheet.Document != null && sheet.Space != null)
                 {
                     displays[sheet] = CadCommands.DisplayOf(session, sheet.Document, sheet.Space);
                 }
@@ -160,6 +191,9 @@ namespace OpenCAD2D
         /// of no sheet set. A list file saved from a sheet set's list says <c>IsSheetSet=TRUE</c> and <c>SheetSet Name=</c> this.
         /// </summary>
         public string SheetSetName { get; set; }
+
+        /// <summary>Gets or sets the file of the sheet set the sheets are of; null for a list of no sheet set.</summary>
+        internal string SheetSetFile { get; set; }
 
         /// <summary>
         /// Adds the Model and the layouts of the drawing open, as the Publish dialog lists them when it opens: Model first and
@@ -201,8 +235,12 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadDocument document = DocumentOf(path, out string status, out problem);
-            return document == null ? new CadPublishSheet[0] : AddSheetsOf(document);
+            if (!Find(path, out CadDocument open, out CadPublishDrawing read, out _, out problem))
+            {
+                return new CadPublishSheet[0];
+            }
+
+            return open != null ? AddSheetsOf(open) : AddSheetsOf(read);
         }
 
         /// <summary>
@@ -286,8 +324,35 @@ namespace OpenCAD2D
             return sheet;
         }
 
-        /// <summary>The drawing of a file as the list holds it (the open one, or one read once), null where it is not there or cannot be read.</summary>
-        internal CadDocument DrawingOf(string path) => DocumentOf(path, out _, out _);
+        /// <summary>The drawing of a file as the list holds it (the open one, or one read), null where it is not there or cannot be read.</summary>
+        internal CadDocument DrawingOf(string path) =>
+            Find(path, out CadDocument open, out CadPublishDrawing read, out _, out _) ? open ?? read.Open() : null;
+
+        /// <summary>
+        /// The name of the layout of a drawing file that has a handle, or where none has a name; null where neither is there
+        /// or the drawing cannot be read. A sheet set's sheet may name a layout renamed since.
+        /// </summary>
+        internal string LayoutNameOf(string path, string handle, string name)
+        {
+            if (!Find(path, out CadDocument open, out CadPublishDrawing read, out _, out _))
+            {
+                return null;
+            }
+
+            if (open != null)
+            {
+                return CadSheetSetDrawings.Find(open.Database, handle, name, out _)?.LayoutName;
+            }
+
+            (string Handle, string Name) found = string.IsNullOrEmpty(handle)
+                ? default
+                : read.Layouts.FirstOrDefault(l => string.Equals(l.Handle, handle, StringComparison.OrdinalIgnoreCase));
+
+            return found.Name
+                ?? read.Layouts.FirstOrDefault(l =>
+                    string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                ).Name;
+        }
 
         private IReadOnlyList<CadPublishSheet> AddSheetsOf(CadDocument document)
         {
@@ -306,7 +371,8 @@ namespace OpenCAD2D
                     _sheets.Any(s =>
                         string.Equals(s.DrawingFile, file, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(s.LayoutName, space.Name, StringComparison.OrdinalIgnoreCase)
-                        && ReferenceEquals(s.Document, document)
+                        && s.Source == null
+                        && ReferenceEquals(s.Held, document)
                     )
                 )
                 {
@@ -326,8 +392,54 @@ namespace OpenCAD2D
             return added;
         }
 
-        private CadDocument DocumentOf(string path, out string status, out string problem)
+        private IReadOnlyList<CadPublishSheet> AddSheetsOf(CadPublishDrawing read)
         {
+            var added = new List<CadPublishSheet>();
+            string drawing = Path.GetFileNameWithoutExtension(read.Title);
+
+            foreach (CadPublishDrawing.Space space in read.Spaces)
+            {
+                if (space.IsModel ? !_options.IncludeModel : !_options.IncludeLayouts)
+                {
+                    continue;
+                }
+
+                if (
+                    _sheets.Any(s =>
+                        ReferenceEquals(s.Source, read)
+                        && string.Equals(s.LayoutName, space.Name, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    continue;
+                }
+
+                var sheet = new CadPublishSheet(UniqueName(drawing + "-" + space.Name), read.Path, space.Name)
+                {
+                    Status = CadPublishSheet.Loaded,
+                };
+                sheet.Take(read);
+                _sheets.Add(sheet);
+                added.Add(sheet);
+            }
+
+            return added;
+        }
+
+        /// <summary>
+        /// Finds the drawing of a file: the one open (<paramref name="open"/>), or the one the list read or reads here
+        /// (<paramref name="read"/>). False, with the status and the words for it, where the file is not there or cannot be read.
+        /// </summary>
+        private bool Find(
+            string path,
+            out CadDocument open,
+            out CadPublishDrawing read,
+            out string status,
+            out string problem
+        )
+        {
+            open = null;
+            read = null;
             problem = null;
             status = CadPublishSheet.Loaded;
             string full;
@@ -344,31 +456,59 @@ namespace OpenCAD2D
             {
                 status = CadPublishSheet.DrawingNotFound;
                 problem = status;
-                return null;
+                return false;
             }
 
             if (Current != null && Current.HasFile && SamePath(Current.FileName, full))
             {
-                return Current;
+                open = Current;
+                return true;
             }
 
-            if (_documents.TryGetValue(full, out CadDocument known))
+            if (_documents.TryGetValue(full, out open) || _read.TryGetValue(full, out read))
             {
-                return known;
+                return true;
             }
 
             if (!CadShareProbe.Shared.FileExists(full))
             {
                 status = CadPublishSheet.DrawingNotFound;
                 problem = status;
-                return null;
+                return false;
             }
+
+            lock (_reading)
+            {
+                // Read meanwhile by another thread, as a tool's handler on the window's: a drawing is never read twice at once.
+                if (_read.TryGetValue(full, out read))
+                {
+                    return true;
+                }
+
+                MakeRoom(CadPublishDrawing.WeightOf(full), null);
+                CadDocument opened = ReadFile(full, out problem);
+
+                if (opened == null)
+                {
+                    status = CadPublishSheet.DrawingFailedToLoad;
+                    return false;
+                }
+
+                read = new CadPublishDrawing(this, full, opened) { Used = ++_clock };
+                _read[full] = read;
+                return true;
+            }
+        }
+
+        private CadDocument ReadFile(string full, out string problem)
+        {
+            problem = null;
+            _reads++;
 
             try
             {
                 CadDocument opened = CadDocument.Open(full);
                 opened.PlotStyleFolder = PlotStyleFolder;
-                _documents[full] = opened;
                 return opened;
             }
             catch (Exception exception)
@@ -381,9 +521,208 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("CadPublishList: " + full + " could not be read.", exception);
-                status = CadPublishSheet.DrawingFailedToLoad;
                 problem = CadPublishSheet.DrawingFailedToLoad + ": " + exception.Message;
                 return null;
+            }
+        }
+
+        /// <summary>The drawing of a file the list read, read again where it was let go; null where it cannot be read any more.</summary>
+        internal CadDocument Open(CadPublishDrawing read)
+        {
+            lock (_reading)
+            {
+                read.Used = ++_clock;
+
+                if (read.Document == null)
+                {
+                    MakeRoom(read.Weight, read);
+
+                    if (CadShareProbe.Shared.FileExists(read.Path))
+                    {
+                        read.Document = ReadFile(read.Path, out _);
+                    }
+                }
+
+                return read.Document;
+            }
+        }
+
+        /// <summary>
+        /// Says the order the drawings of sheets are to be asked for in, until what is returned is disposed: while there is
+        /// no room for all, those wanted last are let go first. A telling inside another, as of a publish a tool's handler
+        /// starts, gives the order back to the one outside.
+        /// </summary>
+        internal IDisposable Ahead(IEnumerable<CadPublishSheet> sheets)
+        {
+            lock (_reading)
+            {
+                var ordered = new Ordered(this, _ahead);
+                _ahead = sheets.ToList();
+                return ordered;
+            }
+        }
+
+        /// <summary>Says the order told by <see cref="Ahead"/> has come to a sheet: those before it are done with.</summary>
+        internal void Reached(CadPublishSheet sheet)
+        {
+            lock (_reading)
+            {
+                int at = _ahead?.IndexOf(sheet) ?? -1;
+
+                if (at > 0)
+                {
+                    _ahead.RemoveRange(0, at);
+                }
+            }
+        }
+
+        // Lets drawings go until what is about to be read has room in the budget: those no sheet ahead wants, the one asked
+        // for last first, then the one wanted latest. With no order told, the one asked for last goes first: the drawings
+        // first read stay, and a list published in its order reads again only those there was no room for.
+        private void MakeRoom(long incoming, CadPublishDrawing keep)
+        {
+            // Where each drawing is next wanted in the order told, and how long the one about to be read is.
+            var next = new Dictionary<CadPublishDrawing, int>();
+            int until = -1;
+
+            for (int i = 0; i < (_ahead?.Count ?? 0); i++)
+            {
+                CadPublishDrawing source = _ahead[i].Source;
+
+                if (source != null && !next.ContainsKey(source))
+                {
+                    next.Add(source, i);
+                }
+
+                // One wanted again before the last sheet of the one about to be read is one its sheets take turns with.
+                if (source != null && source == keep)
+                {
+                    until = i;
+                }
+            }
+
+            var held = _read
+                .Values.Where(d => d.Document != null && d != keep)
+                .Select(d => (Drawing: d, Next: next.TryGetValue(d, out int at) ? at : int.MaxValue))
+                .OrderByDescending(h => h.Next)
+                .ThenByDescending(h => h.Drawing.Used)
+                .ThenBy(h => h.Drawing.Path, StringComparer.Ordinal)
+                .ToList();
+
+            foreach ((CadPublishDrawing drawing, _) in held)
+            {
+                drawing.Measure();
+            }
+
+            long total = held.Sum(h => h.Drawing.Weight);
+            // The rest of the memory is for the PDF being made and whatever else runs.
+            long budget = Budget ?? ((FreeMemory() + total) / 4);
+            long gone = 0;
+
+            for (int i = 0; i < held.Count; i++)
+            {
+                (CadPublishDrawing drawing, int wanted) = held[i];
+
+                // The last looked at is the one wanted soonest: of two drawings that take turns it stays whatever it
+                // weighs, so that neither is read for every sheet.
+                if (total + incoming <= budget || (i == held.Count - 1 && wanted < until))
+                {
+                    break;
+                }
+
+                total -= drawing.Weight;
+                gone += drawing.Weight;
+                LetGo(drawing);
+            }
+
+            // Much let go is collected now: left to the runtime, it is still there as the next is read. Beside the reading
+            // and not before it, so that the window does not stand still for it.
+            if (gone > 0 && gone >= Math.Min(budget / 4, 32L * 1024 * 1024))
+            {
+                GC.Collect(2, GCCollectionMode.Forced, false);
+            }
+        }
+
+        // What a publish asks of the drawing's sheets is noted first, so that planning it need not read the drawing again.
+        private void LetGo(CadPublishDrawing drawing)
+        {
+            CadDocument document = drawing.Document;
+
+            if (document == null)
+            {
+                return;
+            }
+
+            // Out of the held ones first: a file read while its sheets are looked at must not let it go again.
+            drawing.Document = null;
+
+            foreach (CadPublishSheet sheet in _sheets)
+            {
+                if (ReferenceEquals(sheet.Source, drawing) && sheet.Facts == null && sheet.HasSpace)
+                {
+                    sheet.Facts = Note(sheet, document);
+                }
+            }
+        }
+
+        private CadSheetFacts Note(CadPublishSheet sheet, CadDocument document)
+        {
+            string status = sheet.Status;
+
+            try
+            {
+                CadSpace space = CadPublishSheet.SpaceOf(document, sheet.LayoutName);
+                CadPlotSettings settings = SettingsOf(sheet, document, space);
+                var facts = new CadSheetFacts
+                {
+                    Settings = settings,
+                    Status = sheet.Status,
+                    Display = CadCommands.DisplayOf(null, document, space),
+                };
+                facts.Empty = settings != null && CadPlotPage.Compute(document, space, settings, facts.Display).IsEmpty;
+                return facts;
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                // Nothing noted: the plan reads the drawing again, and meets the fault where it is told of.
+                GeometryHelperLog.Warn("CadPublishList: " + sheet.Name + " could not be looked at.", exception);
+                return null;
+            }
+            finally
+            {
+                sheet.Status = status;
+            }
+        }
+
+        // A drawing whose file was written or taken away since it was read is read as it is now, with its sheets, whether it
+        // is held or not: what is published does not depend on what the list had room for.
+        private void ReadChanged()
+        {
+            var changed = _sheets.Select(s => s.Source).Where(d => d != null).Distinct().Where(d => d.Changed).ToList();
+
+            foreach (CadPublishDrawing drawing in changed)
+            {
+                Forget(drawing);
+            }
+        }
+
+        private void Forget(CadPublishDrawing drawing)
+        {
+            _read.Remove(drawing.Path);
+            _imported.Remove(drawing.Path);
+
+            foreach (CadPublishSheet sheet in _sheets)
+            {
+                if (ReferenceEquals(sheet.Source, drawing))
+                {
+                    sheet.Document = null;
+                    sheet.Space = null;
+                    Resolve(sheet, sheet.DrawingFile);
+                }
             }
         }
 
@@ -396,21 +735,9 @@ namespace OpenCAD2D
         {
             string path = Path.GetFullPath(saved.FileName);
 
-            if (!_documents.TryGetValue(path, out CadDocument read) || ReferenceEquals(read, saved))
+            if (_read.TryGetValue(path, out CadPublishDrawing read) && !_documents.ContainsKey(path))
             {
-                return;
-            }
-
-            _documents.Remove(path);
-
-            foreach (CadPublishSheet sheet in _sheets)
-            {
-                if (sheet.Document != null && sheet.DrawingFile.Length > 0 && SamePath(sheet.DrawingFile, path))
-                {
-                    sheet.Document = null;
-                    sheet.Space = null;
-                    Resolve(sheet, sheet.DrawingFile);
-                }
+                Forget(read);
             }
         }
 
@@ -462,13 +789,12 @@ namespace OpenCAD2D
 
                 var copy = new CadPublishSheet(name, original.DrawingFile, original.LayoutName)
                 {
-                    Document = original.Document,
-                    Space = original.Space,
                     Status = original.Status,
                     PageSetup = original.PageSetup,
                     PageSetupFile = original.PageSetupFile,
                     Adjust = original.Adjust,
                 };
+                copy.TakeAs(original);
                 _sheets.Insert(_sheets.IndexOf(original) + 1, copy);
                 copies.Add(copy);
             }
@@ -558,9 +884,27 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(sheet));
             }
 
+            if (sheet.Source != null)
+            {
+                return sheet.Source.Setups.Names(sheet.IsModel);
+            }
+
             return sheet.Document == null
                 ? new string[0]
                 : CadPlotSettings.PageSetupNames(sheet.Document.Database, sheet.IsModel);
+        }
+
+        /// <summary>The name of the page setup the sheet's layout is set to, as the dialog's Default says it; empty where it is set to none or the drawing was not read.</summary>
+        internal string CurrentSetupOf(CadPublishSheet sheet)
+        {
+            if (sheet.Source != null)
+            {
+                return sheet.HasSpace ? sheet.Source.CurrentSetup(sheet.LayoutName) : string.Empty;
+            }
+
+            return sheet.Document == null || sheet.Space == null
+                ? string.Empty
+                : CadPlotSettings.CurrentPageSetupName(sheet.Document, sheet.Space);
         }
 
         /// <summary>
@@ -574,8 +918,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the file is null.</exception>
         public IReadOnlyList<string> ImportablePageSetups(string file, out string problem)
         {
-            DxfDatabase database = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
-            return database == null ? new string[0] : CadPlotSettings.PageSetupNames(database);
+            CadImportedSetups setups = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
+            return setups == null ? new string[0] : setups.Names();
         }
 
         /// <summary>
@@ -593,11 +937,11 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(sheet));
             }
-            DxfDatabase database = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
-            return database == null ? new string[0] : CadPlotSettings.PageSetupNames(database, sheet.IsModel);
+            CadImportedSetups setups = ImportedFrom(file ?? throw new ArgumentNullException(nameof(file)), out problem);
+            return setups == null ? new string[0] : setups.Names(sheet.IsModel);
         }
 
-        private DxfDatabase ImportedFrom(string file, out string problem)
+        private CadImportedSetups ImportedFrom(string file, out string problem)
         {
             problem = null;
             string full;
@@ -612,20 +956,19 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (_imported.TryGetValue(full, out DxfDatabase known))
+            if (_imported.TryGetValue(full, out CadImportedSetups known))
             {
                 return known;
             }
 
-            CadDocument document = DocumentOf(full, out _, out problem);
-
-            if (document == null)
+            if (!Find(full, out CadDocument open, out CadPublishDrawing read, out _, out problem))
             {
                 return null;
             }
 
-            _imported[full] = document.Database;
-            return document.Database;
+            CadImportedSetups setups = open != null ? CadImportedSetups.Of(open.Database) : read.Setups;
+            _imported[full] = setups;
+            return setups;
         }
 
         /// <summary>
@@ -651,16 +994,19 @@ namespace OpenCAD2D
             {
                 sheet.PageSetup = string.Empty;
                 sheet.PageSetupFile = string.Empty;
+                sheet.Facts = null;
                 RefreshStatus(sheet);
                 return null;
             }
 
-            string found;
-            DxfDatabase source;
+            CadImportedSetups source;
 
             if (file.Length == 0)
             {
-                source = sheet.Document?.Database;
+                source =
+                    sheet.Source != null ? sheet.Source.Setups
+                    : sheet.Document != null ? CadImportedSetups.Of(sheet.Document.Database)
+                    : null;
             }
             else
             {
@@ -674,12 +1020,9 @@ namespace OpenCAD2D
                 file = Path.GetFullPath(file);
             }
 
-            found =
-                source == null
-                    ? null
-                    : CadPlotSettings
-                        .PageSetupNames(source)
-                        .FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+            string found = source
+                ?.Names()
+                .FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
 
             if (found == null)
             {
@@ -687,10 +1030,7 @@ namespace OpenCAD2D
             }
 
             // A page setup is kept to the kind of space it was made in, as the Page Setup Manager keeps it.
-            string kind = CadPlotSettings.PageSetupRefusedIn(
-                CadPlotSettings.PageSetupIsModel(source, found),
-                sheet.IsModel
-            );
+            string kind = CadPlotSettings.PageSetupRefusedIn(source.IsModel(found), sheet.IsModel);
 
             if (kind != null)
             {
@@ -699,13 +1039,14 @@ namespace OpenCAD2D
 
             sheet.PageSetup = found;
             sheet.PageSetupFile = file;
+            sheet.Facts = null;
             RefreshStatus(sheet);
             return null;
         }
 
         private void RefreshStatus(CadPublishSheet sheet)
         {
-            if (sheet.Space != null)
+            if (sheet.HasSpace)
             {
                 sheet.Status = CadPublishSheet.Loaded;
             }
@@ -725,21 +1066,29 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(sheet));
             }
 
-            if (sheet.Space == null || sheet.Document == null)
+            if (!sheet.HasSpace)
             {
                 return null;
             }
 
+            CadDocument document = sheet.Document;
+            CadSpace space = sheet.Source == null ? sheet.Space : CadPublishSheet.SpaceOf(document, sheet.LayoutName);
+            return document == null || space == null ? null : SettingsOf(sheet, document, space);
+        }
+
+        // As SettingsOf, the drawing and the space given: what is noted of a drawing about to be let go reads it by these.
+        private CadPlotSettings SettingsOf(CadPublishSheet sheet, CadDocument document, CadSpace space)
+        {
             if (sheet.PageSetup.Length == 0)
             {
                 RefreshStatus(sheet);
-                return CadPlotSettings.Read(sheet.Document, sheet.Space);
+                return CadPlotSettings.Read(document, space);
             }
 
             string problem = null;
-            DxfDatabase source =
+            CadImportedSetups source =
                 sheet.PageSetupFile.Length == 0
-                    ? sheet.Document.Database
+                    ? CadImportedSetups.Of(document.Database)
                     : ImportedFrom(sheet.PageSetupFile, out problem);
 
             if (source == null)
@@ -748,16 +1097,9 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (
-                CadPlotSettings
-                    .PageSetupNames(source)
-                    .Any(n => string.Equals(n, sheet.PageSetup, StringComparison.OrdinalIgnoreCase))
-            )
+            if (source.Names().Any(n => string.Equals(n, sheet.PageSetup, StringComparison.OrdinalIgnoreCase)))
             {
-                string refused = CadPlotSettings.PageSetupRefusedIn(
-                    CadPlotSettings.PageSetupIsModel(source, sheet.PageSetup),
-                    sheet.Space.IsModel
-                );
+                string refused = CadPlotSettings.PageSetupRefusedIn(source.IsModel(sheet.PageSetup), space.IsModel);
 
                 if (refused != null)
                 {
@@ -768,8 +1110,8 @@ namespace OpenCAD2D
 
             CadPlotSettings settings =
                 sheet.PageSetupFile.Length == 0
-                    ? CadPlotSettings.ReadPageSetup(sheet.Document, sheet.Space, sheet.PageSetup)
-                    : CadPlotSettings.ReadPageSetup(source, sheet.PageSetup, sheet.Space.IsModel);
+                    ? CadPlotSettings.ReadPageSetup(document, space, sheet.PageSetup)
+                    : source.Read(sheet.PageSetup, space.IsModel);
 
             if (settings == null)
             {
@@ -840,8 +1182,8 @@ namespace OpenCAD2D
 
             if (name.Length == 0)
             {
-                CadPublishSheet first = _sheets.FirstOrDefault(s => s.Document != null);
-                name = first == null ? "Publish" : SafeBaseName(first.Document.Title);
+                CadPublishSheet first = _sheets.FirstOrDefault(s => s.HasDrawing);
+                name = first == null ? "Publish" : SafeBaseName(first.Title);
             }
 
             string path;
@@ -885,6 +1227,19 @@ namespace OpenCAD2D
             return Path.Combine(OutputFolder(), name + ".pdf");
         }
 
+        // Sheets a:b and a_b make one file name, and are a file each all the same: the later one is "a_b (2).pdf".
+        private static string Untaken(string file, HashSet<string> taken)
+        {
+            string tried = file;
+
+            for (int n = 2; !taken.Add(tried); n++)
+            {
+                tried = file.Substring(0, file.Length - ".pdf".Length) + " (" + n + ").pdf";
+            }
+
+            return tried;
+        }
+
         /// <summary>Replaces characters invalid in a file name with underscores.</summary>
         internal static string SafeFileName(string name)
         {
@@ -911,7 +1266,8 @@ namespace OpenCAD2D
 
             foreach (CadPublishSheet sheet in _sheets)
             {
-                CadDocument live = sheet.Document;
+                // A drawing the list read is no one else's: nothing changes it while the worker plots it.
+                CadDocument live = sheet.Source != null ? null : sheet.Document;
 
                 if (live == null || sheet.Space == null || !live.HasMaximizedLayout)
                 {
@@ -942,6 +1298,27 @@ namespace OpenCAD2D
             }
 
             return new SheetsOnCopies(swapped);
+        }
+
+        /// <summary>Gives the order of <see cref="Ahead"/> back to what it was.</summary>
+        private sealed class Ordered : IDisposable
+        {
+            private readonly CadPublishList _list;
+            private readonly List<CadPublishSheet> _outer;
+
+            internal Ordered(CadPublishList list, List<CadPublishSheet> outer)
+            {
+                _list = list;
+                _outer = outer;
+            }
+
+            public void Dispose()
+            {
+                lock (_list._reading)
+                {
+                    _list._ahead = _outer;
+                }
+            }
         }
 
         /// <summary>A sheet and the live drawing and space it was pointed away from.</summary>
@@ -1004,16 +1381,38 @@ namespace OpenCAD2D
             IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays
         )
         {
+            ReadChanged();
             var known = new List<string>(printers ?? new string[0]);
             bool toPlotter = _options.PublishTo == CadPublishTo.PlotterNamedInPageSetup;
             string multi = !toPlotter && _options.MultiSheet ? MultiSheetFile() : null;
             var steps = new List<CadPublishStep>();
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Twice over: the sheets planned are wanted again when they are drawn.
+            using IDisposable order = Ahead(_sheets.Concat(_sheets));
 
             foreach (CadPublishSheet sheet in _sheets)
             {
+                Reached(sheet);
                 var step = new CadPublishStep(sheet);
                 steps.Add(step);
-                CadPlotSettings settings = SettingsOf(sheet);
+                // Of a drawing let go, what was noted while it was held: the publish reads it again to draw it.
+                CadSheetFacts facts = sheet.Source != null && sheet.Source.Document == null ? sheet.Facts : null;
+                CadPlotSettings settings;
+
+                if (facts != null)
+                {
+                    settings = facts.Settings?.Clone();
+                    sheet.Status = facts.Status;
+                }
+                else
+                {
+                    settings = SettingsOf(sheet);
+
+                    if (settings == null && sheet.HasSpace && sheet.Status == CadPublishSheet.Loaded)
+                    {
+                        sheet.Status = CadPublishSheet.DrawingFailedToLoad;
+                    }
+                }
 
                 if (settings == null)
                 {
@@ -1041,21 +1440,23 @@ namespace OpenCAD2D
                 else
                 {
                     settings.UseDevice(CadPlotSettings.PdfDevice);
-                    step.File = multi ?? SheetFile(sheet);
+                    step.File = multi ?? Untaken(SheetFile(sheet), files);
                 }
 
                 DisplayBox display =
-                    displays != null
-                        ? (
-                            displays.TryGetValue(sheet, out DisplayBox captured)
-                                ? captured
-                                : CadCommands.DisplayOf(null, sheet.Document, sheet.Space)
-                        )
-                    : _capturedDisplays != null && _capturedDisplays.TryGetValue(sheet, out DisplayBox snapshotted)
+                    facts != null ? facts.Display
+                    : displays != null && displays.TryGetValue(sheet, out DisplayBox captured) ? captured
+                    : displays == null
+                    && _capturedDisplays != null
+                    && _capturedDisplays.TryGetValue(sheet, out DisplayBox snapshotted)
                         ? snapshotted
-                    : CadCommands.DisplayOf(Session, sheet.Document, sheet.Space);
+                    : CadCommands.DisplayOf(displays == null ? Session : null, sheet.Document, sheet.Space);
 
-                if (CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty)
+                if (
+                    facts != null
+                        ? facts.Empty
+                        : CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty
+                )
                 {
                     step.Skipped = "Nothing to plot: the plot area is empty.";
                     step.Printer = null;
@@ -1088,8 +1489,16 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadDsdFile dsd = CadDsdFile.Read(path);
-            string folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
+            return LoadRead(
+                CadDsdFile.Read(path),
+                Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty,
+                append
+            );
+        }
+
+        /// <summary>Loads a list already read, its relative paths taken from a folder.</summary>
+        internal IReadOnlyList<string> LoadRead(CadDsdFile dsd, string folder, bool append)
+        {
             var notes = new List<string>();
 
             if (!append)
@@ -1135,12 +1544,19 @@ namespace OpenCAD2D
 
         private void Resolve(CadPublishSheet sheet, string written)
         {
-            CadDocument document =
-                written == "<Unsaved Drawing>" && Current != null && !Current.HasFile
-                    ? Current
-                    : DocumentOf(sheet.DrawingFile, out _, out _);
+            CadDocument open = null;
+            CadPublishDrawing read = null;
 
-            if (document == null)
+            if (written == "<Unsaved Drawing>" && Current != null && !Current.HasFile)
+            {
+                open = Current;
+            }
+            else
+            {
+                Find(sheet.DrawingFile, out open, out read, out _, out _);
+            }
+
+            if (open == null && read == null)
             {
                 sheet.Status = CadShareProbe.Shared.FileExists(sheet.DrawingFile)
                     ? CadPublishSheet.DrawingFailedToLoad
@@ -1148,15 +1564,19 @@ namespace OpenCAD2D
                 return;
             }
 
-            sheet.Document = document;
-            sheet.Space = sheet.IsModel
-                ? document.ModelSpace
-                : document.Spaces.FirstOrDefault(s =>
-                    !s.IsModel && string.Equals(s.Name, sheet.LayoutName, StringComparison.OrdinalIgnoreCase)
-                );
-            sheet.Status = sheet.Space == null ? CadPublishSheet.LayoutNotFound : CadPublishSheet.Loaded;
+            if (read != null)
+            {
+                sheet.Take(read);
+            }
+            else
+            {
+                sheet.Document = open;
+                sheet.Space = CadPublishSheet.SpaceOf(open, sheet.LayoutName);
+            }
 
-            if (sheet.Space != null && sheet.PageSetup.Length > 0)
+            sheet.Status = sheet.HasSpace ? CadPublishSheet.Loaded : CadPublishSheet.LayoutNotFound;
+
+            if (sheet.HasSpace && sheet.PageSetup.Length > 0)
             {
                 string refused = SetPageSetup(sheet, sheet.PageSetup, sheet.PageSetupFile);
                 sheet.Status = refused ?? CadPublishSheet.Loaded;
@@ -1317,6 +1737,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadDsdFile dsd = ToDsd();
+            dsd.Write(path);
+            _kept = dsd;
+        }
+
+        /// <summary>The sheet list file of the sheets and the options, as <see cref="Save"/> writes it.</summary>
+        internal CadDsdFile ToDsd()
+        {
             var dsd = new CadDsdFile();
             AddSection(dsd, _kept?.Find("DWF6Version"), "DWF6Version", "Ver", "1");
             AddSection(dsd, _kept?.Find("DWF6MinorVersion"), "DWF6MinorVersion", "MinorVer", "1");
@@ -1367,7 +1795,8 @@ namespace OpenCAD2D
                     : folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? folder
                     : folder + Path.DirectorySeparatorChar
             );
-            target.Set("PWD", target.Get("PWD") ?? string.Empty);
+            // A password a list read said is not written again, as AutoCAD 2021 writes none.
+            target.Set("PWD", string.Empty);
             dsd.Sections.Add(target);
 
             if (_kept != null)
@@ -1431,8 +1860,7 @@ namespace OpenCAD2D
             properties.Set("ViewFile", _options.OpenInViewer ? "TRUE" : "FALSE");
             properties.Set("PlotStampOn", PlotStamp != null ? "TRUE" : "FALSE");
             dsd.Sections.Add(properties);
-            dsd.Write(path);
-            _kept = dsd;
+            return dsd;
         }
 
         private static void AddSection(CadDsdFile dsd, CadDsdSection kept, string name, string key, string value)

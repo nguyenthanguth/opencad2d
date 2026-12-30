@@ -5188,10 +5188,12 @@ namespace OpenCAD2D
         /// The boundary a block reference is clipped to (XCLIP) as a ring in the coordinates of its block, null where it has none or
         /// its clip is off.
         /// </summary>
-        private static IReadOnlyList<GeoPoint2> ClipOf(DxfBlockReference reference)
+        private IReadOnlyList<GeoPoint2> ClipOf(DxfBlockReference reference)
         {
             DxfSpatialFilter filter = reference.DrawnFilter;
-            return filter != null && filter.IsEnabled ? reference.ClipOutline : null;
+            return filter != null && filter.IsEnabled
+                ? CadSpatialClips.ShownOutline(_document, reference, filter)
+                : null;
         }
 
         /// <summary>A ring of a block carried by a placing into drawing units, its edges straight.</summary>

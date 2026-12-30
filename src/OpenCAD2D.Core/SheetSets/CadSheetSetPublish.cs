@@ -120,7 +120,12 @@ namespace OpenCAD2D.SheetSets
                 included.Reverse();
             }
 
-            var list = new CadPublishList(current) { Options = options, SheetSetName = set.Name };
+            var list = new CadPublishList(current)
+            {
+                Options = options,
+                SheetSetName = set.Name,
+                SheetSetFile = set.File.Path,
+            };
             foreach (CadSheetSetSheet sheet in included)
             {
                 AddSheet(list, sheet, folder, overrides, pageSetupOverride);
@@ -247,12 +252,10 @@ namespace OpenCAD2D.SheetSets
             CadDrawingReference reference = sheet.Layout;
             string file = reference?.File.Locate(folder) ?? string.Empty;
             string layout = reference?.Name ?? string.Empty;
-            CadDocument drawing = file.Length == 0 ? null : list.DrawingOf(file);
-            if (drawing != null)
+            if (file.Length > 0)
             {
                 // The layout the sheet means is the one with its handle, which may have been renamed since (D7).
-                layout = CadSheetSetDrawings.Find(drawing.Database, reference.Handle, reference.Name, out _)?.LayoutName
-                    ?? layout;
+                layout = list.LayoutNameOf(file, reference.Handle, reference.Name) ?? layout;
             }
 
             CadPublishSheet added = list.AddLayout(file, layout, Name(sheet));

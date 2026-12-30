@@ -70,7 +70,8 @@ namespace OpenCAD2D
             bool joinsPrevious,
             bool always,
             bool inMemory = false,
-            bool marksModified = false
+            bool marksModified = false,
+            Func<bool> addsToDrawing = null
         )
         {
             if (name == null)
@@ -121,12 +122,21 @@ namespace OpenCAD2D
                 Replay = replay,
                 InMemory = inMemory,
                 MarksModified = marksModified,
+                AddsToDrawing = addsToDrawing?.Invoke() == true,
             };
+            // A switch that gave the first drawing something keeps the drawing, so that REDO reads it as it was; after a step
+            // that keeps one, the switch shares it, and U and REDO read no drawing.
+            record.KeepsDrawing = record.AddsToDrawing && SettingsRunStart() == 0;
             var records = new List<CadEditRecord> { record };
 
             if (_groupDepth > 0)
             {
                 _groupRecords.AddRange(records);
+            }
+            else if (record.KeepsDrawing)
+            {
+                // The step keeps the drawing, which no replay of the setting makes again (see SharesState).
+                Commit(name, records, joinsPrevious);
             }
             else
             {
@@ -139,7 +149,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether a step changes the view of spaces and settings kept in the drawing and nothing else, so that it shares the
-        /// state before it: every record is the view of a space or has a way to put its setting back.
+        /// state before it: every record is the view of a space or has a way to put its setting back, and none keeps the
+        /// drawing (<see cref="CadEditRecord.KeepsDrawing"/>).
         /// </summary>
         private static bool SharesState(IReadOnlyList<CadEditRecord> records)
         {
@@ -150,7 +161,7 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
-                if (!IsSpaceView(record) && record.Replay == null)
+                if (record.KeepsDrawing || (!IsSpaceView(record) && record.Replay == null))
                 {
                     return false;
                 }
@@ -248,6 +259,26 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>Whether <see cref="ReplaySettings"/> has a switch of space to replay on the state kept at the position.</summary>
+        private bool SwitchToReplay()
+        {
+            for (int i = SettingsRunStart(); i < _position; i++)
+            {
+                foreach (CadEditRecord record in _steps[i].Records)
+                {
+                    if (record.Replay != null && record.Property == "CTAB")
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether the settings of the steps since the state kept are being put on a drawing read back.</summary>
+        internal bool IsReplayingSettings => _replayingSettings;
+
         /// <summary>
         /// Puts on the drawing just read from the state kept at the position the settings changed since that state, in the
         /// order they were changed: a step of settings alone keeps no drawing of its own, so the drawing read back for an undo
@@ -265,9 +296,13 @@ namespace OpenCAD2D
             {
                 for (int i = start; i < _position; i++)
                 {
+                    // The settings another tile was given are its own, and not the current one's to take.
+                    bool otherTiles =
+                        _steps[i].Tile > 0 && _tiles != null && _tiles.IsTiled && _steps[i].Tile != _tiles.Current.Id;
+
                     foreach (CadEditRecord record in _steps[i].Records)
                     {
-                        if (record.Replay != null)
+                        if (record.Replay != null && !(otherTiles && IsTileSetting(record)))
                         {
                             _shownState = null;
                             record.Replay(this, true);

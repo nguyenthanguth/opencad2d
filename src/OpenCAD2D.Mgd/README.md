@@ -189,6 +189,15 @@ namespace: after a change that is meant, write it again and read the difference.
 dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll api src/OpenCAD2D.Mgd/bin/Release/net8.0-windows/OpenCAD2D.Mgd.dll tests/OpenCAD2D.Mgd.UnitTest/PublicApi
 ```
 
+### After the first release
+
+From the first release of the package on, the files of `PublicApi` are a promise to the tools built against it. A member
+may be added. A member is not taken out, renamed, or given another parameter, type or enum number: a tool built before
+stops with `MissingMethodException` or `MissingFieldException` where it used it, and the app cannot tell the user before.
+Where a member is to be otherwise, add the new one beside the old one. Take one out only in a major version, when
+AutoCAD 2021 is shown to do otherwise, and write it in `CHANGELOG.md` as **BREAKING.** with what to write in its place.
+`HeadlessDrawing` is held the same way: the tests of tools are built against it.
+
 ### Who writes what, where bundles run beside one another
 
 A bundle writes the files of its own namespaces in `Differences` and `Tables/Enums`, its lines of `Wrappers.tsv` and
@@ -211,7 +220,10 @@ and `entget.diff` (the drawings as AutoCAD reads them, handles and owners left o
 
 ## The package
 
-- Name of the project, DLL and NuGet package: `OpenCAD2D.Mgd`. Packed only once the whole 2D interface is there.
+- Name of the project, DLL and NuGet package: `OpenCAD2D.Mgd`, on nuget.org from 7.0.0. It is packed by `dotnet pack`
+  (`PackageTests`), and published by `publish-nuget.yml` while the repository variable `PUBLISH_MGD` is `true`. Its
+  readme, `PACKAGE.md`,
+  names its version, which `tools/check-release.ps1` holds to the release's.
 - No "Autodesk" or "AutoCAD" in the package's name or namespaces.
 - Description: "Runs C# tools written for AutoCAD in OpenCAD2D. Not affiliated with Autodesk." Tags: `autocad`,
   `migration`, `cad`, `dwg`.

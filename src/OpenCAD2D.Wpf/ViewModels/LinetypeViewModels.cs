@@ -382,7 +382,9 @@ namespace OpenCAD2D.Wpf
         /// scales. A linetype the drawing cannot take is left out and said in <see cref="Message"/>.
         /// </summary>
         /// <returns>The edit; null where nothing was changed.</returns>
-        public CadEditResult Apply()
+        public CadEditResult Apply() => Document.TellingVariables(Write);
+
+        private CadEditResult Write()
         {
             DxfDatabase database = Document.Database;
             double global =

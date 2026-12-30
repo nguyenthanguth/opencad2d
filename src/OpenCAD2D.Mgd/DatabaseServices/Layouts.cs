@@ -259,30 +259,37 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Sets how viewports are shaded. As displayed, as wires, hidden or rendered, with no id; a visual style and a render
-        /// preset are not written by OpenCAD2D (eInvalidInput).
+        /// Sets how viewports are shaded and by what: a visual style of the drawing for VisualStyle, an object of it for
+        /// RenderPreset. The other ways take no object, and one given is dropped, as AutoCAD 2021 drops it.
         /// </summary>
         /// <param name="type">How they are shaded.</param>
-        /// <param name="shadePlotId">Null.</param>
+        /// <param name="shadePlotId">The visual style or render preset.</param>
+        /// <exception cref="Runtime.Exception">
+        /// eInvalidInput for a visual style or render preset with no object of the drawing, a visual style that is none, or
+        /// settings in no drawing.
+        /// </exception>
         public void SetShadePlot(PlotSettingsShadePlotType type, ObjectId shadePlotId)
         {
-            if (
-                !shadePlotId.IsNull
-                || type < PlotSettingsShadePlotType.AsDisplayed
-                || type > PlotSettingsShadePlotType.Rendered
-            )
+            if (type < PlotSettingsShadePlotType.AsDisplayed || type > PlotSettingsShadePlotType.RenderPreset)
             {
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
-            Write(s => s.ShadePlot = (DxfPlotSettingsShadePlotType)type);
+            DxfDBObject by = null;
+
+            if (type is PlotSettingsShadePlotType.VisualStyle or PlotSettingsShadePlotType.RenderPreset)
+            {
+                by = (
+                    Home != null && ReferenceEquals(shadePlotId.Database, Home) ? Home.Find(shadePlotId.Number) : null
+                ) ?? throw new Exception(ErrorStatus.InvalidInput);
+            }
+
+            Write(s => s.SetShadePlot((DxfPlotSettingsShadePlotType)type, by));
         }
 
         /// <summary>Gets the visual style or render preset shaded by; null for none.</summary>
         public ObjectId ShadePlotId =>
-            Home != null && CadViewRecordGroups.Get(Settings, 333) is string handle
-                ? Home.IdOfHandle(handle)
-                : ObjectId.Null;
+            Home != null && Settings.ShadePlotId is DxfDBObject by ? Home.IdOf(by) : ObjectId.Null;
 
         /// <summary>Gets or sets whether objects are plotted with their transparency.</summary>
         public bool PlotTransparency

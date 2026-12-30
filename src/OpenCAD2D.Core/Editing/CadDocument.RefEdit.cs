@@ -698,6 +698,7 @@ namespace OpenCAD2D
                             }
 
                             s.Append(host, copy);
+                            CadEntityCopy.KeepClip(copy, source);
                             copied.Add(new KeyValuePair<DxfEntity, DxfEntity>(source, copy));
                             pairs.Add(new RefEditPair(copy.Handle, source.Handle, false));
                         }
@@ -1568,6 +1569,7 @@ namespace OpenCAD2D
                             AppendBack(database, block, back);
                         }
 
+                        CadEntityCopy.KeepClip(back, host);
                         saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(host, back));
                         finished.Add(host);
 
@@ -1609,6 +1611,7 @@ namespace OpenCAD2D
                 {
                     DxfEntity back = CadDefinitionWords.MovedBack(this, added, inverse);
                     AppendBack(database, block, back);
+                    CadEntityCopy.KeepClip(back, added);
                     saved.Add(new KeyValuePair<DxfEntity, DxfEntity>(added, back));
                 }
 

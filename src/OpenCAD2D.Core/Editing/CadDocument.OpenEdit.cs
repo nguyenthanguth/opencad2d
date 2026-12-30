@@ -216,6 +216,14 @@ namespace OpenCAD2D
                 Start();
                 entity = Holder(entity);
 
+                // An erased entity is in no space and draws nothing: written (the library takes it, as AutoCAD 2021 does), it is
+                // noted as an object, so that the write is a step U takes back.
+                if (entity.IsErased)
+                {
+                    TableWritten();
+                    return;
+                }
+
                 if (_noted.Add(entity.Handle))
                 {
                     Note(CadEditRecordKind.Reshaped, entity);
@@ -448,7 +456,8 @@ namespace OpenCAD2D
                         later.Made = level.Made;
                     }
 
-                    if (_levels.Count > 0)
+                    // A command still writing around a tool's overrule goes on appending: not under the handles taken back.
+                    if (_levels.Count > 0 || CadObjectOverrules.Writing?.Document == _document)
                     {
                         _document.PassGivenHandles();
                     }

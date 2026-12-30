@@ -322,6 +322,12 @@ corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT an
 and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
+EXPLODE, XPLODE and BURST of a block keep the clips (XCLIP) of the references the block holds, as AutoCAD 2021 does:
+each clip turns, scales and mirrors with its reference, one turned inside out stays so, and one switched off stays off. Where
+the exploded reference's scales are not alike in size (2, 3, 2; also 1.00000000001, 1, 1) its pieces have no clip. REFEDIT
+keeps the clips through its working set, and INSERT with explode (`*block`) and an associative array (its source objects,
+a copy of it and its explode) keep them too.
+
 EXPLODE of a mirrored INSERT leaves its TEXT as MIRRTEXT says, as AutoCAD 2021 does: readable at 0, the justified ones
 and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does, in its preview too (a selection of more than 200 texts, or
 20 dimensions, is previewed mirrored as it is, so that the cursor keeps up). At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
@@ -524,7 +530,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | properties and links | DWGPROPS (the Drawing Properties dialog), HYPERLINK, -HYPERLINK (Remove, Insert: Area, Object) (see [Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick](#drawing-properties-hyperlinks-groupedit-attredef-and-measuregeom-quick)) |
 | files and drawings | NEW, QNEW, OPEN, CLOSE, CLOSEALL, SAVEALL, SAVEAS, DXFOUT, RECOVER, AUDIT, DRAWINGRECOVERY, FILETAB, FILETABCLOSE, QVDRAWING, QVDRAWINGCLOSE, QVLAYOUT, QVLAYOUTCLOSE, QUIT (see [Settings, autosave and the window](app.md)) |
 | the window | RIBBON, RIBBONCLOSE, PROPERTIESCLOSE, HIDEPALETTES, SHOWPALETTES, COMMANDLINE, COMMANDLINEHIDE, CLEANSCREENON, CLEANSCREENOFF, WORKSPACE, WSSAVE, -WSSAVE, WSSETTINGS, CUI, ALIASEDIT, INPUTSEARCHOPTIONS, -INPUTSEARCHOPTIONS, GRID, SNAP, ISOPLANE |
-| programs and tools | APPLOAD, LISPLOAD, SHAREDOWNLOAD (see [AutoLISP](lisp.md)) |
+| programs and tools | APPLOAD, LISPLOAD, SHAREDOWNLOAD (see [AutoLISP](lisp.md)); CUILOAD, CUIUNLOAD, MENULOAD, MENUUNLOAD (see [the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix)) |
 | styles and more | DIMSTYLE, STYLE, -STYLE, LINETYPE, -LINETYPE, -PAGESETUP, CONVERTCTB, CONVERTPSTYLES, OBJECTSCALE, -OBJECTSCALE, AIOBJECTSCALEADD, AIOBJECTSCALEREMOVE, ARRAYCLOSE, -ARRAYCLOSE, DTEXT, EDITTABLECELL, MATCHCELL, MREDO, PTYPE, XPLODE, PICKPOINT, DISPLAYVIEW, SHEETLISTTABLE |
 
 **-ATTDEF, -BLOCK, -INSERT, AUDIT and prompts of two lines.**
@@ -1722,13 +1728,22 @@ are made there, one undo step, a named view chosen for a tile shown whole in its
 extents of model space. With a spacing of 5, Two: Vertical makes two equally wide viewports 5 apart, their outer edges on the
 area picked; a spacing that leaves a viewport no width or height makes nothing. A named view keeps its target and twist in its
 viewport. With no window, or run by a script, AutoLISP or a program, it asks the prompts of MVIEW. MVIEW NAmed gives its
-viewport the view's target and twist too. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
+viewport the view's target and twist too. Both give it the view's UCS, clipping and layer snapshot as -VIEW Restore into a
+viewport does. The launcher of Layout Viewports, in the Layout tab of the ribbon, is VPORTS.
 
 A dialog is shown to the user at the screen alone. Run by AutoLISP's `command`, a script, a program (Remote, a Python tool,
 MCP, a file dropped) or a tool's `Editor.Command`, a command that has a way on the command line asks there, as PURGE asks
 -PURGE's prompts, and one that names its "-" form says so: `The Dimension Style Manager is shown by the window.` `(initdia)`
 brings the dialog back for the next command. Palettes opened and closed (PROPERTIES, the tool palettes) and dialogs with no
 other way (DWGPROPS, OPTIONS, the Field dialog, FIND, QSELECT) are shown as before.
+
+Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with UCSVP 1 (the
+default), UCS and elevation, saved in its record of the VPORT table as AutoCAD 2021 saves them (measured with three viewports
+that differed in each). A click in a viewport shows its own, so GRID switched in one leaves the others; a viewport with UCSVP
+0 shows the UCS of the one current before. A new viewport starts with those of the one split, a join keeps the dominant
+one's, -VPORTS SIngle keeps the current one's and a view saved there is seen as the viewport is. U after a change in one and
+a click in another makes the first current again and takes the change back there. A U or a REDO of an edit leaves every
+viewport its own.
 
 VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
@@ -5544,12 +5559,15 @@ commands use, the entities of each dimension's block are copied into model space
 erased, so that the display list names the part an item belongs to (`CadStyleSample.PartOf`). The Overview (the Manager's and
 Purge's) is the picture `Samples` draws, item for item. Lines shows a baseline pair across the part, 20 and 32 long, the second
 line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25), the words of the 20 below their line where they would reach
-the second, as two tolerances one over the other do; Symbols and arrows a linear 32, a circle of 10 with its radius and
+the second, as two tolerances one over the other do, and the words of the 32 farther along their line where the two still lie on
+one another; Symbols and arrows a linear 32, a circle of 10 with its radius and
 centre mark, an arc of 90 degrees with its arc length dimension, a jogged radius and a leader drawn with DIMLDRBLK's arrowhead
 (the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows; its circle, and
-the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words); Text a linear 32 and a
-vertical 20 on the left of the part; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
-were put by hand to the right of its line; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
+the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words, and so the
+jogged radius where the arc length's would, and the two of the lower row lower where their words would reach those of the upper
+one); Text a linear 32 and a
+vertical 20 on the left of the part, its line farther out where its words would reach those of the 32; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
+were put by hand to the right of its line, drawn lower where its words would reach the others'; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
 drawn as two parts, the half from the first extension line to the middle and the half from the middle to the second, and a line that
 runs whole across the middle is both. The extension line a style leaves out is not in the sample (it is given by `Measures` as the
 ghost of where it would be), and the words of a style that fills behind them are the parts `Text` and `TextFill`, one entity.
@@ -6937,6 +6955,28 @@ step. -VIEW Restore in the same space records a view undo step as ZOOM does (one
 Model tab, as AutoCAD 2021's console does. A view saved in a layout remembers it (the group 330 of its XRECORD
 ADSK_XREC_VTRVIEWINFO, `DxfViewTableRecord.Layout`), and -VIEW Restore shows that layout: a view saved in Sheet 2 and restored from
 the Model tab or from Layout1 shows Sheet 2; a view of a file that names no layout is shown in the layout on screen, else the first.
+A viewport a view of model space is shown in (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) takes, as AutoCAD
+2021's: the view's UCS where the view keeps one and the viewport keeps its own (UCSVP; with UCSVP 0 only the current UCS
+changes), its front and back clip, which a view without them turns off, and its layer snapshot, in one undo step: the layers
+the snapshot has off or frozen, and those made since it was saved, are frozen in that viewport and left as they are in the
+drawing, and the layers it shows are thawed there and thawed and switched on in the drawing. On the Model tab a snapshot
+sets on and frozen, and the layers made since it was saved are frozen. Either way the snapshot's current layer is made
+current (MVIEW NAmed and the Viewports dialog leave it), and colours, linetypes, lineweights, locks and plot settings are
+not restored, as AutoCAD 2021 restores none. Set Current of the View Manager while a viewport is worked through puts the
+view into that viewport. MVIEW NAmed, MVIEW NEw and a named view picked in the Viewports dialog make their viewport with
+its display locked, as AutoCAD 2021's MVIEW does (the padlock of the status bar, Display locked of Properties); -VIEW
+Restore locks none. -VIEW Save through a clipped viewport keeps its clipping; saved from the paper or from model space,
+a view takes the clipping of where it is saved from, none on the paper and that of the current tile in model space. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away where the view has none, so that
+saving the view again keeps it; each tile keeps its own, and U takes it back. A name typed with a space, as My View, is
+taken whole at the prompts that ask for one, as AutoCAD 2021 takes it: MVIEW NAmed and Restore, -VPORTS Save and Restore,
+-DIMSTYLE Save and the Style option of TEXT and MTEXT as at -VIEW and -LAYER (a script ends a name at a space). While a viewport is worked through, the named view box of
+the View tab lists the model views, puts a view picked into that viewport and names it until the viewport's view is moved
+or another viewport is worked through. UCSFOLLOW is kept by a viewport and does not turn it: where AutoCAD 2021 with
+UCSFOLLOW 1 shows the plan of a restored view's UCS in the viewport, zoomed to the extents, the presenter shows the view as
+it was saved. The UCS written to a viewport is in the file, with a named UCS's record in the UCS table where the drawing
+had not been saved since it was named, as AutoCAD reads it; the presenter keeps one UCS for model space, so MSPACE into a viewport that AutoCAD would show in
+its own UCS goes on in the current one (UCS NAmed or UCS OBject turns it by hand).
 A view of model space restored in a layout says `Restoring Model space view.` and asks `Select Viewport for view:` (the sheet's own
 viewport, and a pick that is no viewport, ask again); the viewport shows the whole view, its centre the view's and its height the
 view's or the view's width over the viewport's shape where that is more (a view 600 by 400 into a viewport 200 by 100 is shown 400
@@ -7300,7 +7340,9 @@ clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline tak
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be
 hidden.` (and the first words again when chosen twice) and keeps the part cut away, as AutoCAD does: a polygon that goes out
-along a slit from the vertex nearest the edge of the block's 3D box (or the boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
+along a slit from the vertex nearest the edge of the block's 3D box (of an external reference, the box of what the drawing
+referenced holds, nested references followed, worked out anew as the drawing is shown, so that it follows a reload; the
+boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
 the polygon, and back in, 4E-5 wide. A rectangle inverted on a block 100 by 100 at (1000, 500), scaled by 2 and turned by 30
 degrees, is the eleven points AutoCAD wrote. The boundary is kept in the UCS that is current, with its matrices, so that
 it goes with the reference when that is moved, turned, scaled or copied, as AutoCAD keeps it. Each run is one undo step,

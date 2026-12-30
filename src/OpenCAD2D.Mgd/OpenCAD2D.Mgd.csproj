@@ -10,14 +10,31 @@
         <RootNamespace>OpenCAD2D</RootNamespace>
         <AssemblyName>OpenCAD2D.Mgd</AssemblyName>
         <Description>Runs C# tools written for AutoCAD in OpenCAD2D. Not affiliated with Autodesk.</Description>
-        <!-- A package only once the whole 2D interface is there. -->
-        <IsPackable>false</IsPackable>
+        <!-- On nuget.org from 7.0.0, published while the repository variable PUBLISH_MGD is true (publish-nuget.yml). -->
+        <IsPackable>true</IsPackable>
+        <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+        <PackageTags>autocad migration cad dwg</PackageTags>
     </PropertyGroup>
 
     <ItemGroup>
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
-        <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
+        <!-- PrivateAssets none: the default fonts, hatches and linetypes of Core reach the tests of a tool. -->
+        <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" PrivateAssets="none" />
     </ItemGroup>
+
+    <!-- The readme of this package alone; the root one goes in as a plain file (Directory.Build.targets). -->
+    <ItemGroup>
+        <None Include="PACKAGE.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <!-- The library uses Core's internals, so the package takes exactly its own version of Core: [x.y.z], not x.y.z or above. -->
+    <Target Name="PinCoreVersion" AfterTargets="_GetProjectReferenceVersions">
+        <ItemGroup>
+            <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)">
+                <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+            </_ProjectReferencesWithVersions>
+        </ItemGroup>
+    </Target>
 
     <ItemGroup>
         <!-- The app, which registers the reader of [CommandMethod] as it starts. -->

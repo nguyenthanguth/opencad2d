@@ -236,6 +236,12 @@ namespace OpenCAD2D.DatabaseServices
                     Home.Append(owner, made);
                     made.Close();
                 }
+
+                // As AutoCAD 2021, which keeps the clips of the references the block holds here and not in Explode.
+                if (entity is DxfBlockReference exploded)
+                {
+                    CadEntityCopy.KeepNestedClips(exploded, pieces);
+                }
             });
         }
 
@@ -244,7 +250,8 @@ namespace OpenCAD2D.DatabaseServices
         /// boxes of the visible attributes, as AutoCAD 2021 gives it; looser than <see cref="GeometryExtentsBestFit()"/> for a
         /// turned reference.
         /// </summary>
-        public override Extents3d GeometricExtents => Dxf is DxfBlockReference ? Measured(Box) : base.GeometricExtents;
+        public override Extents3d GeometricExtents =>
+            Asked(() => Dxf is DxfBlockReference ? Measured(Box) : base.GeometricExtents);
 
         private T Measured<T>(Func<T> read)
         {

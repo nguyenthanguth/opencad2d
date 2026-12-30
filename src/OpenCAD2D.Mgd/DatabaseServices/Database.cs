@@ -381,24 +381,30 @@ namespace OpenCAD2D.DatabaseServices
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });
                 Saved(named);
-
-                if (begun)
-                {
-                    Told(_saveComplete, fileName);
-                }
             }
             catch (System.Exception refused)
-                when (refused is IOException
-                    || refused is UnauthorizedAccessException
-                    || refused is NotSupportedException
-                )
             {
+                // A save that began is told as aborted whatever stopped it, the file system or the writer.
                 if (begun)
                 {
                     Told(_abortSave);
                 }
 
-                throw new Exception(ErrorStatus.FilerError, refused.Message);
+                if (
+                    refused is IOException
+                    || refused is UnauthorizedAccessException
+                    || refused is NotSupportedException
+                )
+                {
+                    throw new Exception(ErrorStatus.FilerError, refused.Message);
+                }
+
+                throw;
+            }
+
+            if (begun)
+            {
+                Told(_saveComplete, fileName);
             }
         }
 
@@ -867,6 +873,12 @@ namespace OpenCAD2D.DatabaseServices
 
             if (changed is DxfEntity entity)
             {
+                // What a tool's overrule writes while a command writes is part of the command's edit.
+                if (edit == null && CadObjectOverrules.Writing is { } writing && writing.Document == _document)
+                {
+                    writing.Record(new CadEditRecord(CadEditRecordKind.Reshaped, Holder(entity).Handle));
+                }
+
                 // An attribute is drawn and taken back with its block reference.
                 DxfEntity holder = Holder(entity);
                 Writing(entity, holder);

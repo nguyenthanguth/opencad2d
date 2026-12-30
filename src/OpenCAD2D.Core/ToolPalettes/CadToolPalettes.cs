@@ -21,6 +21,9 @@ namespace OpenCAD2D
         // The file Load could not open, where it could not: Save leaves that file alone while it is there.
         private string _notRead;
 
+        // The set as it was last read or saved; null for one never read from a file.
+        private string _savedText;
+
         /// <summary>The name of the palette a new one is given where it is not named.</summary>
         public const string NewPaletteName = "New Palette";
 

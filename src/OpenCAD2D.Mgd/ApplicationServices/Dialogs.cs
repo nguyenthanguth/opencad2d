@@ -79,7 +79,8 @@ namespace OpenCAD2D.ApplicationServices
                 {
                     Keep(form);
                 }
-                else if (dialog is Wpf.Window window)
+                // One of a command's own thread, which has ended, is not to be asked from this one.
+                else if (dialog is Wpf.Window window && window.CheckAccess())
                 {
                     Keep(window);
                 }

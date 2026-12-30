@@ -404,6 +404,12 @@ namespace OpenCAD2D.Wpf
                 state.FitPending = true;
             }
 
+            // The snap and grid are the current tile's own.
+            if (ReferenceEquals(file, _current) && file.Document.CurrentSpace.IsModel)
+            {
+                ReloadDrafting();
+            }
+
             Raise(nameof(ViewportLabel));
             Revision++;
             TilesChanged?.Invoke(this, EventArgs.Empty);

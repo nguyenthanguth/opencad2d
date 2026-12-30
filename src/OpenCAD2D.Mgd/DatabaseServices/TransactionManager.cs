@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -163,8 +164,10 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Release(DBObject wrapper)
         {
+            Closing(wrapper, true);
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
+            wrapper.OpenedErased = false;
             wrapper.IsNewObject = false;
             wrapper.Closed();
 
@@ -176,6 +179,23 @@ namespace OpenCAD2D.DatabaseServices
             {
                 _others?.Remove(new ObjectId(wrapper.Home, wrapper.Number));
             }
+        }
+
+        // Tells an ObjectOverrule that an object is closed, with what was done to it taken back or not. A throw here
+        // cannot refuse any more.
+        private static void Closing(DBObject wrapper, bool keep)
+        {
+            if (Overruled.First<ObjectOverrule>(wrapper) is not { } overrule)
+            {
+                return;
+            }
+
+            if (!keep)
+            {
+                Overruled.Change(overrule, "Cancel", () => overrule.Cancel(wrapper));
+            }
+
+            Overruled.Change(overrule, "Close", () => overrule.Close(wrapper));
         }
 
         // A transaction below the one given, outermost first.
@@ -288,6 +308,8 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Held(id.Number) is DBObject held)
             {
+                held.OpenedErased |= openErased;
+
                 if (mode == OpenMode.ForWrite && !held.IsWriteEnabled)
                 {
                     Upgrade(held, force);
@@ -309,6 +331,10 @@ namespace OpenCAD2D.DatabaseServices
             DBObject wrapper = _database.Wrap(id.Number, found);
             wrapper.OpenedByItself = true;
             wrapper.IsReadEnabled = true;
+            wrapper.OpenedErased = openErased;
+
+            // An ObjectOverrule that throws refuses the open.
+            Overruled.First<ObjectOverrule>(wrapper)?.Open(wrapper, mode);
 
             if (mode == OpenMode.ForWrite)
             {
@@ -391,6 +417,7 @@ namespace OpenCAD2D.DatabaseServices
                 wrapper.BeforeClose();
             }
 
+            Closing(wrapper, keep);
             _byThemselves.Remove(wrapper);
             CadDocument.CadOpenLevel level = wrapper.Level;
             Database home = keep && wrapper.IsWriteEnabled ? wrapper.Home : null;
@@ -398,6 +425,7 @@ namespace OpenCAD2D.DatabaseServices
             wrapper.Level = null;
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
+            wrapper.OpenedErased = false;
             wrapper.IsNewObject = false;
             wrapper.IsDisposed = true;
             wrapper.Closed();
@@ -598,15 +626,25 @@ namespace OpenCAD2D.DatabaseServices
             DBObject wrapper = _manager.Held(id);
             DxfDBObject found = _manager.Check(id, mode, openErased || wrapper != null, forceOpenOnLockedLayer);
 
-            if (wrapper == null)
+            bool held = wrapper != null;
+
+            if (!held)
             {
                 wrapper = id.Database.Wrap(id.Number, found);
                 wrapper.IsReadEnabled = true;
+            }
+
+            // An ObjectOverrule that throws refuses the open.
+            Overruled.First<ObjectOverrule>(wrapper)?.Open(wrapper, mode);
+
+            if (!held)
+            {
                 _manager.Hold(wrapper);
             }
 
             bool write = mode == OpenMode.ForWrite;
             wrapper.IsWriteEnabled |= write;
+            wrapper.OpenedErased |= openErased;
             Opened(wrapper, write);
             return wrapper;
         }
@@ -784,6 +822,24 @@ namespace OpenCAD2D.DatabaseServices
                 )
                 {
                     wrapper.BeforeClose();
+                }
+            }
+
+            if (!keep && Overrule.Added.Count > 0)
+            {
+                foreach (
+                    DBObject wrapper in _opened
+                        .Where(o => o.Value)
+                        .Select(o => o.Key)
+                        .Where(w => w.Database != null)
+                        .OrderBy(w => w.Number)
+                        .ToArray()
+                )
+                {
+                    if (Overruled.First<ObjectOverrule>(wrapper) is { } overrule)
+                    {
+                        Overruled.Change(overrule, "Cancel", () => overrule.Cancel(wrapper));
+                    }
                 }
             }
 

@@ -765,7 +765,10 @@ namespace OpenCAD2D.Wpf
             }
             else if (key == Key.Escape && (!inEditor || Keyboard.FocusedElement is RichTextBox))
             {
-                if (!CanvasView.CancelGesture())
+                // The implied window ends with its box at one Esc, as the canvas' own Esc ends both.
+                bool window = CanvasView.IsWindowDrawn;
+
+                if (!CanvasView.CancelGesture() || window)
                 {
                     _model.Escape();
                 }
@@ -1537,6 +1540,7 @@ namespace OpenCAD2D.Wpf
                 _model.AskImportTextFile = AskImportTextFile;
                 _model.ShowAppLoad = dialog => AppLoadWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowShareDownload = dialog => ShareDownloadWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowCustomizations = dialog => CustomizationsWindow.Show(Window.GetWindow(this), dialog);
                 _model.AskLispFiles = (filter, folder) =>
                     AppLoadWindow.PickLisp(Window.GetWindow(this), filter, folder);
                 _model.AskPythonFiles = (filter, folder) =>
@@ -2252,6 +2256,26 @@ namespace OpenCAD2D.Wpf
                 menu.Placement = PlacementMode.Bottom;
                 menu.IsOpen = true;
             }
+        }
+
+        /// <summary>A right click on the tab of a customization file that CUILOAD brought: Unload.</summary>
+        private void OnRibbonTabRightUp(object sender, MouseButtonEventArgs e)
+        {
+            if (
+                !(((FrameworkElement)sender).DataContext is CadWorkspaceExtension tab)
+                || !(_model?.UnloadableCustomizationOf(tab) is OpenCAD2D.Plugins.CadCustomization group)
+            )
+            {
+                return;
+            }
+
+            ResourceDictionary theme = CadMenus.Theme;
+            var menu = new ContextMenu { Style = (Style)theme["GhContextMenu"], PlacementTarget = (UIElement)sender };
+            var unload = new MenuItem { Header = "Unload", Style = (Style)theme["GhMenuItem"] };
+            unload.Click += (s, a) => _model.UnloadCustomizationFromTab(group);
+            menu.Items.Add(unload);
+            menu.IsOpen = true;
+            e.Handled = true;
         }
 
         /// <summary>

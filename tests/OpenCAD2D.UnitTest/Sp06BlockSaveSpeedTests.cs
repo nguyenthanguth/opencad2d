@@ -21,6 +21,16 @@ namespace OpenCAD2D.UnitTest
     {
         public void Dispose() => WaitingRoutines.EndAll();
 
+        // The bytes of the undo step the save made are packed behind it, and the step before is read ahead: where the collection
+        // of what they leave falls in the frame, the frame takes 55 to 100 ms, and 25 without it. The clock starts once both
+        // have ended, as in Gher1EraseDrawOrderSpeedTests.
+        private static CadDocument Settled(CadDocument document)
+        {
+            PackedDrawing.InTurn(() => null).Wait();
+            document.ReadingAhead.Wait();
+            return document;
+        }
+
         [Fact]
         public void TheFrameAfterBsave_OfABlockPlacedOnce_DoesNotDrawThe300000LinesAgain() =>
             SpeedGuard.AssertWithin(
@@ -32,7 +42,7 @@ namespace OpenCAD2D.UnitTest
                     document.GetDisplay(document.BlockEditor.Space);
                     Run(Session(document), "LINE", P(0, 0), P(10, 10), Enter);
                     Assert.True(document.SaveBlock().Succeeded);
-                    return document;
+                    return Settled(document);
                 },
                 Frame
             );
@@ -48,7 +58,7 @@ namespace OpenCAD2D.UnitTest
                     document.GetDisplay(document.BlockEditor.Space);
                     Run(Session(document), "LINE", P(0, 0), P(10, 10), Enter);
                     Assert.True(document.CloseBlockEditor(true).Succeeded);
-                    return document;
+                    return Settled(document);
                 },
                 Frame
             );
@@ -62,7 +72,7 @@ namespace OpenCAD2D.UnitTest
                     CadDocument document = Drawn();
                     string line = document.ModelSpace.Block.First(e => e is DxfLine).Handle;
                     Run(Session(document), "-BLOCK", "BOX", "Y", P(0, 1000), new[] { line }, Enter);
-                    return document;
+                    return Settled(document);
                 },
                 Frame
             );

@@ -835,6 +835,13 @@ namespace OpenCAD2D
         internal static DxfEntity AppendCopy(CadEditScope s, string handle, GeoTransform3 transform)
         {
             DxfEntity entity = s.Document.FindEntity(handle);
+
+            // Null where a tool's overrule, asked for an object copied before, erased this one.
+            if (entity == null)
+            {
+                return null;
+            }
+
             CadSpace space = s.Document.FindSpace(handle);
             return AppendCopy(s, entity, space, space.Block, transform);
         }
@@ -863,6 +870,11 @@ namespace OpenCAD2D
             using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
             {
                 copied = AppendCopy(s, entity, space, block, transform, redraws);
+
+                if (copied == null)
+                {
+                    return null;
+                }
 
                 if (redraws)
                 {
@@ -937,6 +949,86 @@ namespace OpenCAD2D
             bool redraws
         )
         {
+            if (CadObjectOverrules.Current is not { } overrules || !overrules.Copies(entity))
+            {
+                return AppendedCopy(s, entity, space, block, transform, redraws);
+            }
+
+            // A tool's TransformOverrule: the object is cloned as it is and the clone moved, as AutoCAD 2021 does it. Any
+            // other is cloned moved, as with no overrule.
+            bool moves = overrules.Moves(s.Document, entity);
+            GeoTransform3 within = moves ? GeoTransform3.Identity : transform;
+            DxfDatabase read = s.Document.Database;
+            DxfEntity clone = overrules.Copy(
+                s,
+                entity,
+                space?.Block ?? block,
+                () =>
+                {
+                    // What the tool wrote and aborted before the base reads the drawing anew: all is taken again from it.
+                    DxfEntity source = CadObjectOverrules.Live(s.Document, read, entity);
+                    CadSpace into = space == null ? null : s.Document.AllSpaces.Find(one => one.Name == space.Name);
+                    DxfBlockTableRecord home = into?.Block
+                        ?? (block == null ? null : s.Database.BlockTable[block.Name]);
+                    return AppendedCopy(s, source, into, home, within, redraws);
+                },
+                out bool refused
+            );
+
+            if (clone == null)
+            {
+                return null;
+            }
+
+            // What the tool wrote and aborted reads the drawing anew: the copy is taken again from it.
+            DxfDatabase made = s.Document.Database;
+            DxfEntity Live() => CadObjectOverrules.Live(s.Document, made, clone);
+
+            if (!transform.IsIdentity(Tolerance.Default))
+            {
+                if (moves && !refused)
+                {
+                    overrules.Transform(s, Live(), transform, by => MoveCopy(s, entity, Live(), by));
+                }
+                else if (!moves && refused)
+                {
+                    // As AutoCAD 2021, the copy of a refused clone stays where its source is.
+                    Live().TransformBy(transform.Inverse());
+                }
+            }
+
+            return Live();
+        }
+
+        // What the app does of a copy's move where a tool's TransformOverrule asks for it.
+        private static void MoveCopy(CadEditScope s, DxfEntity source, DxfEntity copy, GeoTransform3 by)
+        {
+            if (copy is DxfOle2Frame ole)
+            {
+                CadOleFrames.Transform(ole, by);
+            }
+            else
+            {
+                copy.TransformBy(by);
+            }
+
+            if (source is DxfTable table && copy is DxfTable scaled)
+            {
+                CadTableEditor.ScaleStyledWords(table, scaled, by);
+            }
+
+            CarryManualBreaks(s.Document, copy, by);
+        }
+
+        private static DxfEntity AppendedCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform,
+            bool redraws
+        )
+        {
             DxfBlockTableRecord picture = (entity as DxfDimension)?.DimBlock;
 
             if (picture == null || !picture.IsAnonymous)
@@ -957,6 +1049,7 @@ namespace OpenCAD2D
                 {
                     // A clipped block's copy is clipped the same, as AutoCAD's COPY and MIRROR keep a clip.
                     made.KeepClipOf(insert);
+                    CadSpatialClips.KeepInverted(insert, made);
 
                     // An associative array's copy is an array of its own, with blocks of its own.
                     if (space != null)

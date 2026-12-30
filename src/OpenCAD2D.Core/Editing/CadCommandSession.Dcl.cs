@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using OpenCAD2D.Dcl;
 using OpenCAD2D.Lisp;
 
@@ -37,6 +39,47 @@ namespace OpenCAD2D
             {
                 yield return folder;
             }
+        }
+
+        /// <summary>
+        /// The file of code a name typed points at, as AutoCAD 2021 looks for one: a full path as it is; any other in the
+        /// support folders, and before them the current folder and the drawing's where LEGACYCODESEARCH is on
+        /// (<see cref="DclSearchFolders"/>). Null where no folder of those has it, however near it lies.
+        /// </summary>
+        /// <param name="name">The name with its extension.</param>
+        internal string FindCodeFile(string name)
+        {
+            try
+            {
+                if (Path.IsPathRooted(name))
+                {
+                    return name;
+                }
+
+                foreach (string folder in DclSearchFolders())
+                {
+                    if (string.IsNullOrEmpty(folder))
+                    {
+                        continue;
+                    }
+
+                    string candidate = Path.Combine(folder, name);
+
+                    if (
+                        CadShareProbe.Shared.Answers(candidate)
+                        && (File.Exists(candidate) || Directory.Exists(candidate))
+                    )
+                    {
+                        return Path.GetFullPath(candidate);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
+            {
+                return null;
+            }
+
+            return null;
         }
     }
 }

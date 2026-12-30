@@ -31,7 +31,7 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Gets the box of the words, with the letters of their font.</summary>
         public override Extents3d GeometricExtents =>
-            (Home ?? _styles)?.Measured(() => base.GeometricExtents) ?? base.GeometricExtents;
+            Asked(() => (Home ?? _styles)?.Measured(() => base.GeometricExtents) ?? base.GeometricExtents);
 
         /// <summary>
         /// Gets or sets the words with their format codes, as {\H4;big}\Pnext. A line break given as a character becomes

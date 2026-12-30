@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    A tool written as for AutoCAD: PLATE places a plate with a jig; a ribbon tab, a palette and settings it keeps. It builds
+    against the installed OpenCAD2D; set AutoCadDir to the folder of AutoCAD 2021 to build the same source for it.
+  -->
+    <PropertyGroup>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <UseWPF>true</UseWPF>
+        <LangVersion>latest</LangVersion>
+        <OpenCAD2DDir Condition="'$(OpenCAD2DDir)' == ''">$(LOCALAPPDATA)\Programs\OpenCAD2D</OpenCAD2DDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="OpenCAD2D.Mgd">
+            <HintPath>$(OpenCAD2DDir)\OpenCAD2D.Mgd.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <!-- For AutoCAD 2021. The app, which builds this folder as a source plugin, does not read Choose. -->
+    <Choose>
+        <When Condition="'$(AutoCadDir)' != ''">
+            <PropertyGroup>
+                <TargetFramework>net48</TargetFramework>
+                <DefineConstants>$(DefineConstants);AUTOCAD</DefineConstants>
+            </PropertyGroup>
+            <ItemGroup>
+                <Reference Remove="OpenCAD2D.Mgd" />
+                <Reference Include="accoremgd" HintPath="$(AutoCadDir)\accoremgd.dll" Private="false" />
+                <Reference Include="acdbmgd" HintPath="$(AutoCadDir)\acdbmgd.dll" Private="false" />
+                <Reference Include="acmgd" HintPath="$(AutoCadDir)\acmgd.dll" Private="false" />
+                <Reference Include="AdWindows" HintPath="$(AutoCadDir)\AdWindows.dll" Private="false" />
+            </ItemGroup>
+        </When>
+    </Choose>
+</Project>

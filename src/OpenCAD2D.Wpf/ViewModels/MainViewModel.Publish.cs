@@ -56,6 +56,32 @@ namespace OpenCAD2D.Wpf
             PublishList(session, list);
         }
 
+        // A tool's publish: nothing is asked but the name of a multi-sheet file, where its DsdData says to ask.
+        private void OnToolPublishRequested(object sender, CadUiRequestEventArgs e)
+        {
+            if (e.Payload is not CadToolPublishRequest request || sender is not CadCommandSession session)
+            {
+                return;
+            }
+
+            e.Handled = true;
+
+            if (request.AskName && AskSheetSetPublishFile != null)
+            {
+                string asked = AskSheetSetPublishFile(request.List.MultiSheetFile());
+
+                if (asked == null)
+                {
+                    session.Write("The publishing operation was canceled.");
+                    return;
+                }
+
+                request.List.Options.FileName = asked;
+            }
+
+            PublishList(session, request.List, false);
+        }
+
         /// <summary>Shows the Publish dialog over <paramref name="list"/> and publishes the chosen sheets on Publish.</summary>
         private void RunPublishDialog(CadCommandSession session, CadPublishList list)
         {
@@ -79,7 +105,7 @@ namespace OpenCAD2D.Wpf
         /// file as last saved and says so, and so does one that no save can write (read-only, or a DXF of R12), naming it.
         /// </summary>
         /// <returns>Whether the publish goes on.</returns>
-        private bool SavedBeforePublish(CadCommandSession session, CadPublishList list)
+        private bool SavedBeforePublish(CadCommandSession session, CadPublishList list, bool ask = true)
         {
             List<KnownFile> changed = _files
                 .Values.Where(f =>
@@ -108,10 +134,10 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                if (AskSaveChanges == null || (session?.IsScriptRunning ?? false))
+                if (!ask || AskSaveChanges == null || (session?.IsScriptRunning ?? false))
                 {
                     // Sheets of the open drawing itself are plotted as it stands; those read from its file are not.
-                    if (list.Sheets.Any(s => s.Document != file.Document && IsSheetOf(s, file.Document)))
+                    if (list.Sheets.Any(s => IsSheetOf(s, file.Document) && s.Held != file.Document))
                     {
                         Say(file.Name + " has changes that are not saved: its sheets are published as last saved.");
                     }
@@ -139,11 +165,11 @@ namespace OpenCAD2D.Wpf
             sheet.DrawingFile.Length > 0
             && CadPaths.CompareFiles(sheet.DrawingFile, document.FileName) == CadFileComparison.Same;
 
-        private void PublishList(CadCommandSession session, CadPublishList list)
+        private void PublishList(CadCommandSession session, CadPublishList list, bool ask = true)
         {
             try
             {
-                if (!SavedBeforePublish(session, list))
+                if (!SavedBeforePublish(session, list, ask))
                 {
                     return;
                 }

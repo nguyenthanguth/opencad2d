@@ -4,6 +4,238 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 7.0.0 (2026-12-30)
+
+A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.2.0.
+
+**FIXED.** Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with
+UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
+viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
+the viewport's view direction, twist, lens, visual style, UCS and elevation, and U takes a change of them back from the
+viewport that got it, which becomes current again. A U or a REDO of anything else leaves every viewport its own, and a
+saved viewport configuration is written with the settings of its viewports, where a save made them copies of the current
+one. A drawing of one viewport is written as before, but that the current UCS goes into its record where that has one.
+
+**FIXED.** A name typed with a space is taken whole at the layer state prompts, at the layer named by LAYDEL and LAYMRG and
+at -VIEW sEttings' Layer snapshot. A multiline style's name ends at the space at MLINE STyle, as AutoCAD 2021 reads it.
+
+**BREAKING.** SCRIPT, NETLOAD and CUILOAD look for a file named with no folder on the support path, as AutoCAD 2021 does: the
+current folder and, for SCRIPT and NETLOAD, the drawing's folder are searched only with LEGACYCODESEARCH 1. SCRIPT ran a
+script lying beside the drawing, and the three took a file of the current folder.
+
+**FIXED.** With two copies of the app running, a tool palette, a tool, a trusted folder or a plugin loaded at start added or
+taken away in one is no longer undone when the other saves after it. The lists of the settings file were merged already.
+
+**FIXED.** XCLIP Invert clip, and the arrow of a clip's grip, write a clip turned inside out as AutoCAD 2021 does, so
+that AutoCAD reads it as inverted (`290` 1) where it read an ordinary clip of 11 points: the boundary as picked is kept
+under `ACAD_XREC_ROUNDTRIP` of the filter's extension dictionary, in DXF and DWG, and copies keep it.
+
+**FIXED.** EXPLODE, XPLODE, BURST and REFEDIT keep the clips of the block references a block holds, where each clip was
+lost. As AutoCAD 2021 does, an explode keeps them where the exploded reference's scales are alike in size (-1, 1, 1 and
+2, 2, 2) and drops them where they are not (2, 3, 2).
+
+**FIXED.** INSERT with explode (`*block`), an associative array of clipped references with its copy, EXPLODE and BURST,
+and a tool's `ExplodeToOwnerSpace` keep the clips, as AutoCAD 2021 does, where each lost them.
+
+**FIXED.** A command's option that sets a system variable tells it to tools, AutoLISP reactors, plugins and Remote, as
+AutoCAD 2021 does: MLINE STyle (`CMLSTYLE`), -LWEIGHT, SKETCH, SPLINE Method and Knots, EXTEND mOde, ELEV, LIMITS, BASE,
+FILL, QTEXT, UCSICON, ATTDISP, TRACE, WIPEOUT Frames, DIM LAyer and SPLINE Degree (`SPLDEGREE`). A switch of layout
+tells none of the variables each space has a value of its own for.
+
+**FIXED.** The Style option of -ATTDEF makes the style current (`TEXTSTYLE`), as AutoCAD 2021 does.
+
+**FIXED.** A command that is refused or fails after a switch to a layout leaves the header in the order the switch wrote
+it, so that REDO of U writes the same bytes.
+
+**CHANGED.** A clip turned inside out on an external reference no longer walks the drawing referenced at every REGEN: of
+a REGEN of 500,000 lines, 0.6 s of 0.9 s went to it.
+
+**CHANGED.** The core library is GeometryHelper 15.2.0. A layer that only a layer group filter names is erased and purged, as
+in AutoCAD 2021. Letters past U+FFFF, such as an emoji, stand in the names and texts of a DWG, where AutoCAD showed their
+escapes. A new name of a layer, block or style refuses the invisible characters AutoCAD refuses (U+200B, U+200D and the
+like), for AutoCAD throws a DXF with one away. A DXF of R12 says that its annotative texts and attributes are not
+annotative, as AutoCAD writes it. After U a table style no longer holds the cell style map that only a save adds.
+
+**NEW.** A guide for programmers who come from AutoCAD (docs/presenter/from-autocad.md), and three sample tools of
+OpenCAD2D.Mgd in `Samples` beside the app, one source each for both programs: `BOLTROWS` (rows of bolts, with tests),
+`PLATE` and `PLATEPALETTE` (a jig, a ribbon tab, a palette, settings) and `DRAWINGSCHEDULE` (the blocks of a folder of
+drawings in a table).
+
+**NEW.** `OpenCAD2D.exe --plugin Tool.dll plan.dwg` starts the app with a tool loaded, in a window of its own, as a
+debugger needs; the samples' `launchSettings.json` use it for F5 in Visual Studio.
+
+**NEW.** `OpenCAD2D.Hosting.HeadlessDrawing` runs a tool's commands with no window, for the tool's own tests.
+
+**NEW.** The setup installs the converter, `OpenCAD2D.Converter.exe`, beside the app.
+
+**NEW.** The NuGet package `OpenCAD2D.Mgd`, from 7.0.0: a tool written for AutoCAD builds against it with no app
+installed (`dotnet add package OpenCAD2D.Mgd`; `ExcludeAssets="runtime;contentFiles"` for a tool the app loads).
+
+**FIXED.** The app of the setup loads a plugin given as C# source (DrawingInfo, DrawRandom and HelloWorld among them):
+the setup of 6.0.0 held version 8.0 of `System.Collections.Immutable.dll` and `System.Reflection.Metadata.dll` where the
+compiler needs 9.0, and each such plugin was refused with "Could not load file or assembly".
+
+**FIXED.** `HostApplicationServices.WorkingDatabase` of OpenCAD2D.Mgd holds what a tool sets only until its command ends
+or another drawing is made current, as in AutoCAD 2021; it kept it for every drawing, so that a command in one drawing
+could work in another.
+
+**FIXED.** A vertical or horizontal cell margin of 1.5 set on a table of OpenCAD2D.Mgd before it is appended is kept;
+the table style's took its place.
+
+**FIXED.** PUBLISH of many large drawings no longer ran the app out of memory. Every drawing of the list was held until
+the last sheet; now they are held while the memory allows (a quarter of what is free), the first of the list first, and
+any other is read again as its page comes. A list that fits publishes as fast as before (twelve drawings of 200,000
+lines, 0.9 times); in a process held to 4 GB the same twelve take 1.1 to 1.2 times as long and peak at 1.7 to 1.9 GB, and sixty
+are published where they ran out of memory. The PDFs, events and messages are the same, but that a drawing written over
+between Add Sheets and Publish is now published as its file holds it, and one deleted is `Drawing not found`.
+
+**FIXED.** Faults of tools of OpenCAD2D.Mgd that show in the app's window only. A command of a tool named by AutoLISP's
+`command` ran once the whole expression had ended, so `(command "LAYERSET") (tblsearch "LAYER" "HOLES")` gave nil;
+`command` waits for it now, and it runs on the window's thread, so that the palettes and modeless windows it shows are the
+app's and stay, from a line typed or a `c:` command. A command sent with `SendStringToExecute("PLATE ")`, as a ribbon
+button of a tool sends it, ran on a thread of its own: its dialog belonged to no window while the app's window stood
+still, and it runs on the window's thread now, as a typed one; one that sends itself is still stopped after 100 texts.
+What `Editor.WriteMessage` wrote with no command running, or from a button of a tool's dialog, showed only at the next
+prompt. A modeless WPF window shown by a command that runs on a thread of its own (a macro with words left, say) took the
+app down now and then, or left it unable to close. And the app ended with "Unrecoverable system error" as it closed with a
+tool's pane on the status bar.
+
+**FIXED.** One Esc at the command line ends the window started by a click in empty space, its box and its "Specify
+opposite corner" prompt together, as AutoCAD 2021; the first Esc dropped the box only.
+
+**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does, and so does the
+Viewports dialog for a viewport of a named view.
+
+**FIXED.** A view saved on the Model tab or on the paper takes the clipping of where it is saved from, as AutoCAD 2021's
+does: a new view saved from a clipped tile is clipped, and one saved over another no longer keeps the clip it had. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away, and each tile keeps its own clip
+distances when the drawing is saved.
+
+**FIXED.** A name typed with a space is taken whole at MVIEW NAmed and Restore, -VPORTS Save and Restore, -DIMSTYLE Save
+and the Style option of TEXT and MTEXT, as AutoCAD 2021 takes it; the name ended at the space.
+
+**FIXED.** A viewport given a named UCS that had not been written into the drawing yet names it: the UCS is written into
+the UCS table with it.
+
+**FIXED.** While a viewport is worked through, the named view box of the View tab lists the model views, shows a view
+picked in the viewport and keeps its name until that view is moved; it listed the views of the layout.
+
+**FIXED.** The words of the dimension style samples stand clear of one another where DIMTAD, DIMJUST, DIMTVP and the
+variables of fit are random too: of 600 such styles, 57 ran together on the Lines page, 28 on Symbols and Arrows and 1 on
+Fit. The other samples are drawn as before.
+
+**NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
+Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
+panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a
+panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`, and one that starts `*^C^C` repeats until Esc. A `.cuix` of a `.bundle` is loaded with the bundle;
+OpenCAD2D.Mgd has `Application.LoadPartialMenu` and `UnloadPartialMenu`. Toolbars, shortcut menus, keys and workspaces are
+counted and left out.
+
+**CHANGED.** A large button's name in a tool's ribbon is cut with "..." after two lines; "~" in a macro, where no command
+waits, is passed over.
+
+**CHANGED.** What ERASE took is brought back where it stood in the draw order,
+whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
+attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,
+and the file keeps no name in it where not edited. A dimension style that names no text style reads Standard.
+
+**NEW.** A tool of OpenCAD2D.Mgd names a plot style by its object (`PlotStyleDescriptor`; `PlotStyleNameId` of the
+drawing, an entity, a layer and a layer in a viewport; `PlotStyleName` of an entity in a drawing of named plot styles),
+gives the drawing its preview picture (`Database.ThumbnailBitmap`), and shades the plot of a layout or a viewport by a
+visual style or a render preset (`SetShadePlot`, `ShadePlotId`).
+
+**FIXED.** The tables of OpenCAD2D.Mgd where AutoCAD 2021 does otherwise: `SetOverrides` takes a content number of -1 or
+past 0; the inside lines of one cell are passed over; a line round a range that names nothing to set is not an error;
+`Columns[i].Style` of cells that differ reads empty; `GetCustomData` of several cells is null; custom data takes a `short`.
+
+**NEW.** A tool of OpenCAD2D.Mgd reads and writes the last names of AutoCAD's tables: the cell style of a cell
+(`CellRange.Style`, `Table.GetCellStyle`, `SetCellStyle`), what a cell and a table set over their style
+(`GetStyleOverrides`, `CellStyleOverrides`, `TableStyleOverrides`, `ClearTableStyleOverrides`, `GetOverrides`,
+`SetOverrides`), `GetGridProperty` and `SetGridProperty`, `SetCellType`, `GetValue` with a format option, tooltips and
+custom data of cells; also `Ole2Frame.Position3d`, `Database.IsEmr`, `IsBeingDestroyed` and
+`OriginalFileSavedByMaintenanceVersion`. The converter's guide says what stands for each COM call.
+
+**CHANGED.** OpenCAD2D.Mgd does as AutoCAD 2021 does where the library now can: an erased object opened with `openErased`
+is written (U takes the erasure back as before, a write to an erased object is not kept for U and REDO); a multiline style
+of no element goes into the drawing and may be emptied or reset there; a multiline keeps a vertex given twice. A multiline
+is still drawn by no style of no element, and MLINE says so.
+
+**CHANGED.** A copy of annotative objects from a drawing before R2007 is made in the drawing's own version, which keeps
+their scales.
+
+**FIXED.** `entmod` of a text style's font file (group 3) keeps the style's typeface, as AutoCAD 2021's does.
+
+**FIXED.** `Database.SaveAs` of a tool raises `AbortSave` whatever stops a save that raised `BeginSave`.
+
+**FIXED.** U back to the start gives the first drawing back to the byte where a first step switched to a layout: after
+`(setvar "CTAB" "Layout1")` in a new drawing, U left `$TILEMODE` and the paper limits in the header. Such a switch now keeps
+the drawing before it, which U reads.
+
+**FIXED.** A clip turned inside out on an external reference (XCLIP Invert clip, the arrow of the clip's grip, a grip or
+stretch of an inverted boundary) draws its box round what the referenced drawings hold, nested ones too, as AutoCAD 2021
+does: a circle 1 m from the boundary was hidden, the box being taken from the reference's empty block.
+
+**FIXED.** A system variable a dialog changes is told once at OK or Apply, and none at Cancel, to tools, AutoLISP reactors,
+plugins and Remote: Options, Drafting Settings, Drawing Units (`INSUNITS`), Point Style (`PDMODE`, `PDSIZE`), the Dimension
+Style Manager (`DIMTXT` and the rest, `DIMSTYLE`) and Properties with nothing selected (`CECOLOR`, `CELTSCALE`); so are
+Set Current of the layer palette and of the text, multileader, table and multiline style dialogs, a dimension style picked
+in Search Content, the Linetype Manager, Lineweight Settings, the text height box and the annotation switches of the status
+bar. A handler that sets a variable of its own is told of it once, where it was told twice.
+
+**FIXED.** A clip turned inside out on an external reference follows the drawing referenced when that is reloaded or
+changes, as AutoCAD 2021's does: a circle added 2 m away stayed hidden until the clip was made again.
+
+**FIXED.** A DXF with no handles and no entity (a header and an empty ENTITIES section) is given `$HANDSEED` on opening:
+what was drawn in it had no handle, and a grip drag said the drawing has no such entity.
+
+**FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
+AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
+where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched
+on in the drawing. -VIEW Restore into a viewport restored the snapshot to the drawing's layers, colours and all; MVIEW
+NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
+view into it, and -VIEW Save through a clipped viewport keeps the clipping.
+
+**CHANGED.** Restoring a named view's layer snapshot sets on, frozen and the current layer alone, as AutoCAD 2021 does:
+colours, linetypes, lineweights, locks, transparency and plot settings are left as they are (they were restored), and a
+layer made since the view was saved is frozen.
+
+**FIXED.** The words of the sample on the Symbols and Arrows and Text pages of the dimension styles stand clear of one
+another in 100 random styles, where 19 and 2 of them ran together.
+
+**FIXED.** A tool's ribbon panel narrowed to one button shows its first item's picture where that is a vector picture
+(`DrawingImage`), not the icon of the plugins; a picture given after the panel was drawn is shown too.
+
+**FIXED.** Many transient graphics of a tool are drawn faster: those that do not meet are drawn together, the picture the
+same.
+
+**NEW.** The other overrules of AutoCAD's run in a tool of OpenCAD2D.Mgd. `ObjectOverrule`, `TransformOverrule` and
+`PropertiesOverrule` are asked by MOVE, COPY, ROTATE, SCALE, MIRROR, ARRAY, ERASE, OOPS, EXPLODE, STRETCH, WBLOCK and LIST,
+so that a tool may keep an object from being erased or keep the words of a block level as it is turned. `OsnapOverrule` and
+`GripOverrule` with `GripData` and `MultiModesGripPE` give an entity snaps and grips of the tool's own, `GeometryOverrule`,
+`HighlightOverrule` and `VisibilityOverrule` what AutoCAD asks them. `Editor.PointMonitor`, `PointFilter` and `Rollover`
+follow the cursor: words beside it, temporary graphics, another point in place of the one picked or typed. With no such
+overrule and no handler the commands run as before.
+
+**NEW.** A tool of OpenCAD2D.Mgd publishes as one of AutoCAD: `Application.Publisher` with `PublishExecute` and `PublishDsd`,
+`DsdData`, `DsdEntry` and `DsdEntryCollection`, read and written as AutoCAD 2021 writes a .dsd file, and the events of a
+publish (`AboutToBeginPublishing`, `BeginPublishingSheet`, `BeginSheet`, `EndSheet`, `EndPublish`,
+`CancelledOrFailedPublishing`), which the app's own PUBLISH raises too. The sheets go to PDF through the app's PUBLISH; DWF
+is refused in words. 50 layouts of ten drawings publish as fast as with PUBLISH.
+
+**FIXED.** A tool's handlers of the plot events are no longer run on the worker thread while a sheet set is published to
+PDF: they run on the window's thread.
+
+**FIXED.** A sheet list (.dsd) that AutoCAD wrote with names in other languages is read: its `\U+XXXX` letters were taken
+as they stand, and letters of the system's code page as Latin-1.
+
+**CHANGED.** Save List of the Publish dialog writes a .dsd file as AutoCAD 2021 does, so that AutoCAD reads our lists: in
+the system's ANSI code page with `\U+XXXX` for other letters (it was UTF-16), square brackets in a sheet's name as round
+ones, and no password. Lists saved by earlier versions are read as before.
+
+**FIXED.** Two sheets published to a PDF each whose names make one file name (`a:b` and `a_b`) went into one file; each now
+has its own. A cancel that came with the last page of a sheet set's PDF told the publish as canceled although the file was
+written.
+
 **FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
 drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
 500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
@@ -194,7 +426,7 @@ entity follows the cursor and is drawn as a preview: nothing is put into the dra
 window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
 texts and entities, under transformations.
 
-**CHANGED.** The core library is GeometryHelper 9b5cb010. A union of regions leaves a face that meets no other with its
+**CHANGED.** A union of regions leaves a face that meets no other with its
 own edges, as AutoCAD 2021: two boxes of eight lines united apart are two faces of eight lines, where they were of four.
 500 regions united one by one by a tool take under 1 s where they took 21 s, and a table is no longer read whole at the
 first read after a write. `IntersectWith` asked to extend, from AutoLISP and from tools,

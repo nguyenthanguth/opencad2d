@@ -71,6 +71,13 @@ namespace OpenCAD2D.Wpf
 
         private void OnWindowThread(Action work)
         {
+            // A tool's pane taken away as its plugin ends with the app: the window has gone, and drawing it then ends the
+            // process.
+            if (Dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
             if (Dispatcher.CheckAccess())
             {
                 work();

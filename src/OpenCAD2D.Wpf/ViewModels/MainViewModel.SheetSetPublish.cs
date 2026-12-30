@@ -39,6 +39,7 @@ namespace OpenCAD2D.Wpf
             internal Action Cancel { get; set; }
             internal Action Wait { get; set; }
             internal Func<bool> IsFinished { get; set; }
+            internal Func<bool> IsTelling { get; set; }
             internal bool Resolved { get; set; }
         }
 
@@ -55,6 +56,7 @@ namespace OpenCAD2D.Wpf
                     _active.Cancel = null;
                     _active.Wait = null;
                     _active.IsFinished = null;
+                    _active.IsTelling = null;
                 }
             }
         }
@@ -70,7 +72,12 @@ namespace OpenCAD2D.Wpf
         /// Registers how the active publish running inside <see cref="RunSheetSetPublish"/> can be cancelled or waited on when
         /// the user closes the window or the drawing being published.
         /// </summary>
-        internal IDisposable TrackPublishJob(Action cancel, Action wait, Func<bool> isFinished = null)
+        internal IDisposable TrackPublishJob(
+            Action cancel,
+            Action wait,
+            Func<bool> isFinished = null,
+            Func<bool> isTelling = null
+        )
         {
             ActivePublish active = _activePublish;
 
@@ -79,6 +86,7 @@ namespace OpenCAD2D.Wpf
                 active.Cancel = cancel;
                 active.Wait = wait;
                 active.IsFinished = isFinished;
+                active.IsTelling = isTelling;
             }
 
             return new PublishTracker(active);
@@ -109,7 +117,7 @@ namespace OpenCAD2D.Wpf
             foreach (CadPublishSheet sheet in list.Sheets)
             {
                 if (
-                    ReferenceEquals(sheet.Document, document)
+                    ReferenceEquals(sheet.Held, document)
                     || (
                         document.HasFile
                         && !string.IsNullOrEmpty(sheet.DrawingFile)
@@ -135,6 +143,13 @@ namespace OpenCAD2D.Wpf
             if (!HasActivePublish)
             {
                 return true;
+            }
+
+            // Asked by a handler of the publish itself, which the publish waits for: nothing here may wait for the publish,
+            // so the app and the drawing stay open.
+            if (active.IsTelling?.Invoke() == true)
+            {
+                return false;
             }
 
             var info = new CadPublishInProgress(active.SetName, active.Target, closingApp, drawingTitle);

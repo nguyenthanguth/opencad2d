@@ -945,7 +945,9 @@ namespace OpenCAD2D.DatabaseServices
                     GeoTransform3.Translation(array.BasePoint - GeoPoint3.Origin)
                     * GeoTransform3.RotationZ(-array.SourceTurn())
                     * GeoTransform3.Translation(GeoPoint3.Origin - given);
-                List<DxfEntity> held = sources.Select(e => e.GetTransformedCopy(to)).ToList();
+                List<DxfEntity> held = sources
+                    .Select(e => CadEntityCopy.Remember(e.GetTransformedCopy(to), e))
+                    .ToList();
                 DxfBlockReference insert = CadArrays.Make(scope, space, array, held, made =>
                     CadCommands.CurrentIn(database.Drawing, made)
                 );
@@ -977,6 +979,7 @@ namespace OpenCAD2D.DatabaseServices
                         added.Add(scope.Append(space, piece));
                     }
 
+                    CadEntityCopy.KeepClips(added);
                     CadArrays.Release(document, record);
                     insert.Erase();
 
@@ -1027,9 +1030,13 @@ namespace OpenCAD2D.DatabaseServices
             DxfEntity entity = Source(_database, sourceEntity);
             Change(
                 (source, _) =>
-                    source.AppendEntity(
-                        entity.GetTransformedCopy(GeoTransform3.Translation(GeoPoint3.Origin - Wrapping.To(basePoint)))
-                    )
+                {
+                    DxfEntity copy = entity.GetTransformedCopy(
+                        GeoTransform3.Translation(GeoPoint3.Origin - Wrapping.To(basePoint))
+                    );
+                    source.AppendEntity(copy);
+                    CadEntityCopy.KeepClip(copy, entity);
+                }
             );
         }
 
@@ -1075,10 +1082,11 @@ namespace OpenCAD2D.DatabaseServices
             Edit(
                 (document, record, insert, scope) =>
                 {
-                    DxfBlockTableRecord block = CadArrays.ItemsBlock(
-                        document.Database,
-                        entities.Select(e => e.GetTransformedCopy(to))
-                    );
+                    List<DxfEntity> copies = entities
+                        .Select(e => CadEntityCopy.Remember(e.GetTransformedCopy(to), e))
+                        .ToList();
+                    DxfBlockTableRecord block = CadArrays.ItemsBlock(document.Database, copies);
+                    CadEntityCopy.KeepClips(copies);
                     var taken = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
 
                     foreach (ItemLocator at in places)

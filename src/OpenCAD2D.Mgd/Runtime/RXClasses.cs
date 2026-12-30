@@ -44,6 +44,15 @@ namespace OpenCAD2D.Runtime
             // Of another namespace than the wrappers, whose names alone the table has.
             ByType.Add(typeof(GraphicsInterface.Drawable), Named("AcGiDrawable"));
             ByType.Add(typeof(GraphicsInterface.DrawableOverrule), Named("AcGiDrawableOverrule"));
+            ByType.Add(typeof(ObjectOverrule), Named("AcDbObjectOverrule"));
+            ByType.Add(typeof(TransformOverrule), Named("AcDbTransformOverrule"));
+            ByType.Add(typeof(GeometryOverrule), Named("AcDbGeometryOverrule"));
+            ByType.Add(typeof(PropertiesOverrule), Named("AcDbPropertiesOverrule"));
+            ByType.Add(typeof(OsnapOverrule), Named("AcDbOsnapOverrule"));
+            ByType.Add(typeof(GripOverrule), Named("AcDbGripOverrule"));
+            ByType.Add(typeof(HighlightOverrule), Named("AcDbHighlightOverrule"));
+            ByType.Add(typeof(VisibilityOverrule), Named("AcDbVisibilityOverrule"));
+            ByType.Add(typeof(MultiModesGripPE), Named("AcDbMultiModesGripPE"));
             AcDbEntity = Named("AcDbEntity");
             AcDbObject = Named("AcDbObject");
             AcDbScale = Named("AcDbScale");

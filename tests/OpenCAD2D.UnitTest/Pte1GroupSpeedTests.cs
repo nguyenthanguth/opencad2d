@@ -56,6 +56,16 @@ namespace OpenCAD2D.UnitTest
             return (Session(document), handles);
         }
 
+        // A quarter of what drawing the 300 000 lines takes in this run, 0.05 s at least (the draw takes 0.2 s on a quiet
+        // machine here, a list kept 0 ms): a busy machine slows both, where a limit of the clock alone failed it.
+        private static double Limit()
+        {
+            CadDocument document = CadDocument.From(Plan300k(), "pte1-limit.dxf");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            document.GetDisplay(document.ModelSpace);
+            return Math.Max(0.05, watch.Elapsed.TotalSeconds / 4.0);
+        }
+
         private static void Frame(CadDocument document)
         {
             document.GetDisplay(document.ModelSpace);
@@ -66,7 +76,7 @@ namespace OpenCAD2D.UnitTest
         public void TheFrameAfterGroup_OfTenThousandLines_TakesTheListKeptAndDoesNotDrawThe300000Again()
         {
             SpeedGuard.AssertWithin(
-                0.05,
+                Limit(),
                 () =>
                 {
                     (CadCommandSession Session, string[] Handles) state = Drawn();
@@ -81,7 +91,7 @@ namespace OpenCAD2D.UnitTest
         public void TheFrameAfterUngroup_OfAGroupOfTenThousandLines_TakesTheListKeptAndDoesNotDrawThe300000Again()
         {
             SpeedGuard.AssertWithin(
-                0.05,
+                Limit(),
                 () =>
                 {
                     (CadCommandSession Session, string[] Handles) state = Drawn();
@@ -106,7 +116,7 @@ namespace OpenCAD2D.UnitTest
                 File.WriteAllText(csv, "Mark,Qty\r\nB-12,2\r\nB-13,3\r\n");
 
                 SpeedGuard.AssertWithin(
-                    0.05,
+                    Limit(),
                     () =>
                     {
                         (CadCommandSession Session, string[] Handles) state = Drawn();

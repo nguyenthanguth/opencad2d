@@ -590,11 +590,9 @@ namespace OpenCAD2D
 
                             while (true)
                             {
-                                yield return CadPrompt.ForKeywordOrText(
-                                    "Enter view name to edit Layer snapshot or",
-                                    new[] { "?" },
-                                    null
-                                );
+                                yield return CadPrompt
+                                    .ForKeywordOrText("Enter view name to edit Layer snapshot or", new[] { "?" }, null)
+                                    .KeepingSpacesWhenTyped();
 
                                 if (c.Input.Is("?"))
                                 {

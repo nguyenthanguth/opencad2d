@@ -90,7 +90,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The full path a start hands to the running app: the first argument that does not start with <c>--</c>, made full
         /// against the current folder. Null for no arguments, for a first argument <c>--screenshot</c>, <c>--register</c> or
-        /// <c>--unregister</c> (those never forward), for no file among the arguments, and for a path that cannot be made full.
+        /// <c>--unregister</c> (those never forward), for a start with <c>--plugin</c> (a tool is tried in a window of its
+        /// own), for no file among the arguments, and for a path that cannot be made full.
         /// </summary>
         /// <param name="args">The command-line arguments of the start.</param>
         internal static string FileToForward(string[] args)
@@ -104,6 +105,7 @@ namespace OpenCAD2D.Wpf
                 string.Equals(args[0], "--screenshot", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(args[0], "--register", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(args[0], "--unregister", StringComparison.OrdinalIgnoreCase)
+                || PluginsOf(args).Count > 0
             )
             {
                 return null;
@@ -164,6 +166,49 @@ namespace OpenCAD2D.Wpf
 
             return files;
         }
+
+        /// <summary>
+        /// The drawings a start that opens a window names: every argument that is neither an option nor the path a
+        /// <c>--plugin</c> takes, as written.
+        /// </summary>
+        /// <param name="args">The command-line arguments of the start.</param>
+        internal static IReadOnlyList<string> DrawingsOf(string[] args)
+        {
+            var files = new List<string>();
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (IsPlugin(args[i]))
+                {
+                    i++;
+                }
+                else if (args[i] != null && !args[i].StartsWith("--", StringComparison.Ordinal))
+                {
+                    files.Add(args[i]);
+                }
+            }
+
+            return files;
+        }
+
+        /// <summary>The tools a start names to load, the path after each <c>--plugin</c>, in order.</summary>
+        /// <param name="args">The command-line arguments of the start.</param>
+        internal static IReadOnlyList<string> PluginsOf(string[] args)
+        {
+            var tools = new List<string>();
+
+            for (int i = 0; i + 1 < args.Length; i++)
+            {
+                if (IsPlugin(args[i]))
+                {
+                    tools.Add(args[++i]);
+                }
+            }
+
+            return tools;
+        }
+
+        private static bool IsPlugin(string arg) => string.Equals(arg, "--plugin", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Claims the name and starts listening on it. Each path received is given to <paramref name="received"/> on a thread

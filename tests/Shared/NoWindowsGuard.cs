@@ -1,6 +1,9 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace OpenCAD2D
 {
@@ -14,6 +17,12 @@ namespace OpenCAD2D
     /// appears. A window is allowed only where the tests put one on purpose: itself or the window that owns it at
     /// <see cref="OffScreen"/> or further, which is how the DCL and security tests show theirs. A window laid out by hand, with
     /// no HwndSource, is not shown and is let be.
+    /// <para>
+    /// A popup is no <see cref="Window"/>: a tooltip, a context menu, a drop-down list or a ribbon panel slid out has a window
+    /// of its own, which WPF puts on the screen even where what opened it is off it (a slide-out 218 by 106 was seen so). Its
+    /// window is moved to <see cref="OffScreen"/> and held there, whatever WPF asks for it afterwards; the popup stays open
+    /// and laid out as it was.
+    /// </para>
     /// </summary>
     internal static class NoWindowsGuard
     {
@@ -37,6 +46,18 @@ namespace OpenCAD2D
                     new SizeChangedEventHandler(OnSizeChanged),
                     true
                 );
+
+                // The root of a popup's window is of a type WPF does not show.
+                Type popupRoot = typeof(System.Windows.Controls.Primitives.Popup).Assembly.GetType(
+                    "System.Windows.Controls.Primitives.PopupRoot",
+                    true
+                );
+                EventManager.RegisterClassHandler(
+                    popupRoot,
+                    FrameworkElement.SizeChangedEvent,
+                    new SizeChangedEventHandler(OnPopupSizeChanged),
+                    true
+                );
             }
         }
 
@@ -54,12 +75,99 @@ namespace OpenCAD2D
             return false;
         }
 
+        private const int WindowPositionChanging = 0x0046;
+        private const uint NoSize = 0x0001;
+        private const uint NoMove = 0x0002;
+        private const uint NoOrder = 0x0004;
+        private const uint NoActivate = 0x0010;
+
+        private static readonly ConditionalWeakTable<HwndSource, object> Held =
+            new ConditionalWeakTable<HwndSource, object>();
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowPosition
+        {
+            public IntPtr Window;
+            public IntPtr After;
+            public int X;
+            public int Y;
+            public int Width;
+            public int Height;
+            public uint Flags;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(
+            IntPtr window,
+            IntPtr after,
+            int x,
+            int y,
+            int width,
+            int height,
+            uint flags
+        );
+
+        private static void OnPopupSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (
+                !(PresentationSource.FromVisual((Visual)sender) is HwndSource source) || Held.TryGetValue(source, out _)
+            )
+            {
+                return;
+            }
+
+            Held.Add(source, null);
+            source.AddHook(HoldOffScreen);
+            SetWindowPos(
+                source.Handle,
+                IntPtr.Zero,
+                (int)OffScreen,
+                (int)OffScreen,
+                0,
+                0,
+                NoSize | NoOrder | NoActivate
+            );
+        }
+
+        private static IntPtr HoldOffScreen(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+        {
+            if (message == WindowPositionChanging)
+            {
+                var position = (WindowPosition)Marshal.PtrToStructure(l, typeof(WindowPosition));
+
+                if ((position.Flags & NoMove) == 0)
+                {
+                    position.X = (int)OffScreen;
+                    position.Y = (int)OffScreen;
+                    Marshal.StructureToPtr(position, l, false);
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
         private static void OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
             var window = sender as Window;
 
-            if (window == null || PresentationSource.FromVisual(window) == null || IsAllowed(window))
+            if (window == null || PresentationSource.FromVisual(window) == null)
             {
+                return;
+            }
+
+            if (IsAllowed(window))
+            {
+                // A window centred over an owner off the screen is put back onto it by Windows: it is moved off again.
+                if (
+                    !(window.Left >= OffScreen)
+                    && (window.WindowStartupLocation != WindowStartupLocation.Manual || double.IsNaN(window.Left))
+                )
+                {
+                    window.Left = OffScreen;
+                    window.Top = OffScreen;
+                }
+
                 return;
             }
 

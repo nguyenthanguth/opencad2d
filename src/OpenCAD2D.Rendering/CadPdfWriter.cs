@@ -292,6 +292,8 @@ namespace OpenCAD2D.Wpf
                     ? beforePage
                     : i =>
                     {
+                        // Ended first: a handler that hears it and cancels stops the pages after it.
+                        told.End();
                         beforePage?.Invoke(i);
                         told.Page(i);
                     },
@@ -320,6 +322,193 @@ namespace OpenCAD2D.Wpf
                     + "."
             );
             return laid;
+        }
+
+        /// <summary>
+        /// Writes the PDF of the steps of a publish, the file and the events as
+        /// <see cref="WritePages(string, IReadOnlyList{CadDocument}, IReadOnlyList{CadPlotJob}, IReadOnlyList{CadPdfBookmark}, Action{int})"/>
+        /// writes them, but each page laid and drawn in its turn: the drawing of a page is asked for as the page comes and
+        /// kept no longer, so that a list of many large drawings need not hold them together.
+        /// </summary>
+        internal static void WritePublished(
+            string path,
+            IReadOnlyList<CadPublishStep> steps,
+            IReadOnlyList<CadPdfBookmark> bookmarks,
+            Action<int> beforePage
+        )
+        {
+            foreach (CadPublishStep step in steps)
+            {
+                step.Sheet.Held?.ThrowIfDryRun();
+            }
+
+            var turns = new Turns(path, steps);
+            using CadPlotListening.Told told = CadPlotListening.File(new Turned<CadDocument>(steps.Count, i =>
+                {
+                    turns.Take(i);
+                    return turns.Document;
+                }), new Turned<CadPlotJob>(steps.Count, turns.Take), path);
+            var holds = new Dictionary<CadDocument, IDisposable>();
+            byte[] pdf;
+            IReadOnlyList<IReadOnlyList<string>> stamped;
+
+            try
+            {
+                using var book = new Book();
+                CadDocument last = null;
+
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    // Ended first: a handler that hears it and cancels stops the pages after it.
+                    told?.End();
+                    beforePage?.Invoke(i);
+
+                    // A drawing the list read is put down before the page of another asks for that one, so that the list
+                    // can let it go first: the two are then not held together.
+                    if (last != null && steps[i - 1].Sheet.Source is { } before && steps[i].Sheet.Source != before)
+                    {
+                        turns.Leave();
+                        book.Leave(last);
+                        holds[last].Dispose();
+                        holds.Remove(last);
+                        last = null;
+                    }
+
+                    told?.Page(i);
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+                    turns.Take(i);
+                    CadDocument document = turns.Document;
+
+                    if (!holds.ContainsKey(document))
+                    {
+                        document.ThrowIfDryRun();
+                        holds.Add(document, document.MinimizedForOutput());
+                    }
+
+                    last = document;
+                    book.Lay(document, turns.Job);
+
+                    if (i == 0)
+                    {
+                        object first = steps[0].Sheet.Source ?? (object)steps[0].Sheet.Held;
+                        book.Name(
+                            steps.All(s => ReferenceEquals(s.Sheet.Source ?? (object)s.Sheet.Held, first)),
+                            document.Title,
+                            turns.Job.Space.Name,
+                            steps.Count
+                        );
+                    }
+
+                    book.Draw(i);
+                    book.Forget(i);
+                }
+
+                turns.Leave();
+                stamped = book.Lines;
+                pdf = book.Close(bookmarks);
+            }
+            finally
+            {
+                foreach (IDisposable hold in holds.Values)
+                {
+                    hold.Dispose();
+                }
+            }
+
+            // A plot stopped writes nothing: a file of the name stays as it was.
+            CadProgressMeter.Current?.ThrowIfCancelled();
+            CadSettingsFile.ReplacingBytes(path, pdf);
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                LogStamp(steps[i].Settings.PlotStamp, stamped[i], path);
+            }
+
+            if (told != null)
+            {
+                told.Written = true;
+            }
+
+            GeometryHelperLog.Info(
+                "CadPdfWriter: "
+                    + steps.Count.ToString(CultureInfo.InvariantCulture)
+                    + " pages plotted to "
+                    + path
+                    + "."
+            );
+        }
+
+        /// <summary>The drawing and the plot of the page of a publish whose turn it is.</summary>
+        private sealed class Turns
+        {
+            private readonly string _path;
+            private readonly IReadOnlyList<CadPublishStep> _steps;
+            private int _at = -1;
+
+            internal Turns(string path, IReadOnlyList<CadPublishStep> steps)
+            {
+                _path = path;
+                _steps = steps;
+            }
+
+            internal CadDocument Document { get; private set; }
+
+            internal CadPlotJob Job { get; private set; }
+
+            internal CadPlotJob Take(int index)
+            {
+                if (index != _at)
+                {
+                    Leave();
+                    CadPublishStep step = _steps[index];
+                    CadDocument document = step.Sheet.Document;
+                    CadSpace space = step.Sheet.Space;
+
+                    if (document == null || space == null)
+                    {
+                        throw new IOException(step.Sheet.DrawingFile + " could not be read again.");
+                    }
+
+                    Job = new CadPlotJob(space, step.Settings, step.Display, _path) { Step = step };
+                    Document = document;
+                    _at = index;
+                }
+
+                return Job;
+            }
+
+            internal void Leave()
+            {
+                Document = null;
+                Job = null;
+                _at = -1;
+            }
+        }
+
+        /// <summary>A list whose items are made as they are asked for.</summary>
+        private sealed class Turned<T> : IReadOnlyList<T>
+        {
+            private readonly Func<int, T> _take;
+
+            internal Turned(int count, Func<int, T> take)
+            {
+                Count = count;
+                _take = take;
+            }
+
+            public int Count { get; }
+
+            public T this[int index] => _take(index);
+
+            public IEnumerator<T> GetEnumerator()
+            {
+                for (int i = 0; i < Count; i++)
+                {
+                    yield return _take(i);
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private static CadDocument[] Same(CadDocument document, int count)
@@ -495,14 +684,34 @@ namespace OpenCAD2D.Wpf
 
             // The title is made before the first page is drawn, so it is told how many pages there are to be.
             internal void Name(IReadOnlyList<CadDocument> documents, IReadOnlyList<CadPlotJob> jobs, int count) =>
+                Name(
+                    documents.All(d => ReferenceEquals(d, documents[0])),
+                    documents[0].Title,
+                    jobs[0].Space.Name,
+                    count
+                );
+
+            internal void Name(bool oneDrawing, string title, string space, int count) =>
                 _metadata = new SKDocumentPdfMetadata(SKDocumentPdfMetadata.DefaultRasterDpi)
                 {
-                    Title = documents.All(d => ReferenceEquals(d, documents[0]))
-                        ? documents[0].Title + " - " + (count == 1 ? jobs[0].Space.Name : "Layouts")
-                        : "Published sheets",
+                    Title = oneDrawing ? title + " - " + (count == 1 ? space : "Layouts") : "Published sheets",
                     Creator = CadPlotSettings.PdfDevice,
                     Producer = CadPlotSettings.PdfDevice,
                 };
+
+            // A page drawn is asked nothing more but to be counted: its drawing is not kept for it.
+            internal void Forget(int i)
+            {
+                _documents[i] = null;
+                _jobs[i] = null;
+            }
+
+            // The list of model space and the addresses kept are of a drawing the pages after do not show.
+            internal void Leave(CadDocument document)
+            {
+                _plotModels.Keep(null, false, null);
+                _addresses.Remove(document);
+            }
 
             internal void Draw(int i)
             {

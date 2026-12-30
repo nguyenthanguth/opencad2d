@@ -134,7 +134,8 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter mline style name or [?]");
+                        // A style's name ends at a space here, as AutoCAD 2021 reads "ml a" as "ml" and then "a".
+                        yield return CadPrompt.ForString("Enter mline style name or [?]").EndingAtSpace();
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (typed.Length == 0)
@@ -162,6 +163,13 @@ namespace OpenCAD2D
 
                 if (!c.Input.IsPoint)
                 {
+                    yield break;
+                }
+
+                // A style of no element, as AutoCAD 2021 keeps one, draws nothing and no multiline is made of it.
+                if (CurrentOrApartMlineStyle(c.Database) is { } drawn && drawn.Elements.Count == 0)
+                {
+                    c.Write("The multiline style " + drawn.Name + " has no element.");
                     yield break;
                 }
 

@@ -564,20 +564,20 @@ namespace OpenCAD2D
 
             if (records.Count > 0)
             {
-                c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
-                    {
-                        s.Database.Lunits = request.LengthUnits;
-                        s.Database.Luprec = request.LengthPrecision;
-                        s.Database.Aunits = request.AngleUnits;
-                        s.Database.Auprec = request.AnglePrecision;
-                        s.Database.Angbase = request.BaseAngle;
-                        s.Database.Angdir = request.Clockwise;
-
-                        if (s.Database.Insunits != request.InsertionUnits)
+                c.Session.TellingVariables(() => c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
                         {
-                            SetInsunits(s.Database, request.InsertionUnits);
-                        }
-                    }));
+                            s.Database.Lunits = request.LengthUnits;
+                            s.Database.Luprec = request.LengthPrecision;
+                            s.Database.Aunits = request.AngleUnits;
+                            s.Database.Auprec = request.AnglePrecision;
+                            s.Database.Angbase = request.BaseAngle;
+                            s.Database.Angdir = request.Clockwise;
+
+                            if (s.Database.Insunits != request.InsertionUnits)
+                            {
+                                SetInsunits(s.Database, request.InsertionUnits);
+                            }
+                        })));
             }
         }
 
@@ -987,7 +987,10 @@ namespace OpenCAD2D
             }
 
             string withExt = WithDefaultExtension(name, ".scr", ".scr");
-            string[] lines = ReadScriptLines(c.Document, withExt, out string resolved);
+            // A name with no folder is looked for on the support path, not beside the drawing, unless LEGACYCODESEARCH is on.
+            string found = c.Session.FindCodeFile(withExt);
+            string resolved = found ?? withExt;
+            string[] lines = found == null ? null : ReadScriptLines(found, out resolved);
 
             if (lines == null)
             {
@@ -1000,24 +1003,16 @@ namespace OpenCAD2D
             c.Session.QueueScript(new List<string>(lines), resolved);
         }
 
-        /// <summary>
-        /// Reads the lines of a script file, a name that is not rooted taken from the folder of the drawing where it has a file.
-        /// </summary>
-        /// <param name="document">The drawing the script is run in.</param>
-        /// <param name="path">The file's name with its extension, as typed or as SCRIPT resolved it.</param>
+        /// <summary>Reads the lines of a script file.</summary>
+        /// <param name="path">The file's full path, as SCRIPT found it.</param>
         /// <param name="resolved">The path the file was looked for at.</param>
         /// <returns>The lines; null where the file cannot be read.</returns>
-        internal static string[] ReadScriptLines(CadDocument document, string path, out string resolved)
+        internal static string[] ReadScriptLines(string path, out string resolved)
         {
             resolved = path;
 
             try
             {
-                if (!Path.IsPathRooted(resolved) && document.HasFile)
-                {
-                    resolved = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(document.FileName)), resolved);
-                }
-
                 CadShareProbe.Shared.Demand(resolved);
                 return File.ReadAllLines(resolved);
             }

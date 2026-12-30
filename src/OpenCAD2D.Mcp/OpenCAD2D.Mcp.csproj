@@ -23,6 +23,10 @@
         <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
         <!-- 10.0.16: the first version patched for CVE-2026-128145 and CVE-2026-136570 (NU1903 on 10.0.13). -->
         <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <!-- The versions the app's compiler of source plugins needs: the runtime pack's 8.0 files, published into the same
+        folder, took their place and no source plugin of the installed app compiled. -->
+        <PackageReference Include="System.Collections.Immutable" Version="9.0.0" />
+        <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
     </ItemGroup>
 
     <!--

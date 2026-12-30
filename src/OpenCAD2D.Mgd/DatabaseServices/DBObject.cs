@@ -1,6 +1,7 @@
 using System;
 using GeometryHelper.Dxf;
 using OpenCAD2D.GraphicsInterface;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -105,6 +106,9 @@ namespace OpenCAD2D.DatabaseServices
 
         // The level of the open edit and whether ObjectId.Open opened the object, for Close and Cancel to end.
         internal bool OpenedByItself { get; set; }
+
+        // Opened with openErased: an erased object is written through this wrapper, as AutoCAD 2021 writes one.
+        internal bool OpenedErased { get; set; }
 
         internal CadDocument.CadOpenLevel Level { get; set; }
 
@@ -226,6 +230,12 @@ namespace OpenCAD2D.DatabaseServices
             if (Home.IsGone(Number))
             {
                 throw new Exception(ErrorStatus.WasErased);
+            }
+
+            // An ObjectOverrule is told, and a throw of its refuses; one that erases the object itself is not told again.
+            if (OwnOf<Action<bool>>.For(this) == null && Overruled.First<ObjectOverrule>(this) is { } first)
+            {
+                OwnOf<Action<bool>>.With(this, _ => { }, () => first.Erase(this, erasing));
             }
 
             bool was = IsErased;
@@ -357,7 +367,7 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfDBObject found = Home.Find(Number, out bool gone) ?? throw new Exception(ErrorStatus.NotInDatabase);
 
-            if (gone || found.IsErased)
+            if (gone || (found.IsErased && !OpenedErased))
             {
                 throw new Exception(ErrorStatus.WasErased);
             }

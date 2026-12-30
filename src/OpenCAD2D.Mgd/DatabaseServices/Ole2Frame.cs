@@ -66,6 +66,31 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the quality chosen by what the object is.</summary>
         public byte AutoOutputQuality => Own.AutoOutputQuality;
 
+        /// <summary>Gets or sets the corners of the frame, which stands along x and y.</summary>
+        /// <exception cref="Runtime.Exception">eInvalidInput for corners that are no upright rectangle.</exception>
+        public virtual Rectangle3d Position3d
+        {
+            get
+            {
+                DxfRectangle3d at = Own.Position3d;
+                return new Rectangle3d(
+                    Wrapping.From(at.UpperLeft),
+                    Wrapping.From(at.UpperRight),
+                    Wrapping.From(at.LowerLeft),
+                    Wrapping.From(at.LowerRight)
+                );
+            }
+            set =>
+                Change<DxfOle2Frame>(o =>
+                    o.Position3d = new DxfRectangle3d(
+                        Wrapping.To(value.UpperLeft),
+                        Wrapping.To(value.UpperRight),
+                        Wrapping.To(value.LowerLeft),
+                        Wrapping.To(value.LowerRight)
+                    )
+                );
+        }
+
         /// <summary>Gets whether the object is linked, embedded or a picture.</summary>
         public virtual ItemType Type => (ItemType)Own.Type;
 
