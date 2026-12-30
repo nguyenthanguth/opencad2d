@@ -1,0 +1,25 @@
+public abstract class OpenCAD2D.DatabaseServices.Filters.Filter : OpenCAD2D.DatabaseServices.DBObject, System.ICloneable, System.IDisposable
+public class OpenCAD2D.DatabaseServices.Filters.SpatialFilter : OpenCAD2D.DatabaseServices.Filters.Filter, System.ICloneable, System.IDisposable
+    public OpenCAD2D.Geometry.Matrix3d ClipSpaceToWorldCoordinateSystemTransform { get; }
+    public bool ClipVolumeIntersectsExtents(OpenCAD2D.DatabaseServices.Extents3d ext)
+    public OpenCAD2D.DatabaseServices.Filters.SpatialFilterDefinition Definition { get; set; }
+    public OpenCAD2D.DatabaseServices.Extents3d GetQueryBounds()
+    public virtual OpenCAD2D.DatabaseServices.Extents3d GetQueryBounds(OpenCAD2D.DatabaseServices.BlockReference blockReference)
+    public OpenCAD2D.DatabaseServices.Filters.SpatialFilterVolume GetVolume()
+    public bool Inverted { get; set; }
+    public OpenCAD2D.Geometry.Matrix3d OriginalInverseBlockTransform { get; }
+    public SpatialFilter()
+public struct OpenCAD2D.DatabaseServices.Filters.SpatialFilterDefinition
+    public double BackClip { get; }
+    public double Elevation { get; }
+    public bool Enabled { get; }
+    public double FrontClip { get; }
+    public OpenCAD2D.Geometry.Point2dCollection GetPoints()
+    public OpenCAD2D.Geometry.Vector3d Normal { get; }
+    public SpatialFilterDefinition(OpenCAD2D.Geometry.Point2dCollection pts, OpenCAD2D.Geometry.Vector3d normal, double elevation, double frontClip, double backClip, bool enabled)
+public struct OpenCAD2D.DatabaseServices.Filters.SpatialFilterVolume
+    public OpenCAD2D.Geometry.Point3d FromPoint { get; }
+    public SpatialFilterVolume(OpenCAD2D.Geometry.Point3d fromPoint, OpenCAD2D.Geometry.Point3d toPoint, OpenCAD2D.Geometry.Vector3d upDir, OpenCAD2D.Geometry.Vector2d viewField)
+    public OpenCAD2D.Geometry.Point3d ToPoint { get; }
+    public OpenCAD2D.Geometry.Vector3d UpDirection { get; }
+    public OpenCAD2D.Geometry.Vector2d ViewField { get; }

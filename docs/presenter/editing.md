@@ -4911,7 +4911,21 @@ object, the second picked, or the first where the second is fixed: beside a circ
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
 its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
 fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
-console, and the files written here were loaded into it.
+console, and the files written here were loaded into it. What a solve corrects is written however small the correction is
+beside the coordinates: AutoCAD drops a constraint of a DXF that is off by 3E-10 mm or more.
+
+**What follows an edit.** A MOVE, STRETCH or ROTATE keeps what was edited where it was put and moves what is tied to it: an
+arc tangent to a line moved away goes whole after it, its angles kept, and of a symmetry the first object and the axis stay
+where the edit can be met so (of two circles the axis). After a STRETCH of a line a second line with one end joined to it,
+put on it, or level or upright with it keeps its other end and its length where it can: stretch the end (100, 20) of a line
+from (0, 0) by (15, 35), and a line from (150, 20) to (230, 80) whose start is level with that end turns about (230, 80),
+its start going to (133.18, 55). What is not tied to anything edited does not move at all.
+
+Where AutoCAD 2021 is not matched: of two parallel or perpendicular lines it turns the other one about one of its ends after
+a STRETCH, not always the start as OpenCAD2D does; a circle stretched by its whole takes a tangent line with it here, where
+AutoCAD turns the line about its far end; and it may turn or slide another object of a symmetry, of a collinearity or of a
+point on a curve than OpenCAD2D does. Of 200 random drawings 74 differ somewhere after a MOVE of one object; the constraints
+hold in both.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
@@ -8132,7 +8146,15 @@ New VP Freeze, Description, VP Freeze) and a preview of the layers that pass, ke
 passes a row when it passes every cell of it, and the filter when it passes one row; Add row adds another way to pass. A text
 cell takes AutoCAD's wild cards (`*`, `?`, `[AB]`, a leading `~` for not; a comma is not "or"), letters of either case the
 same: `1_Arch*` in Name, `1*` in Colour (an index, `10,20,30` for a true colour, or a name of Red to White), `50` in
-Transparency. The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
+Transparency. A definition written elsewhere is read as AutoCAD 2021 tests it: `!=` compares the text as it is, with no
+wild cards, so that `NAME!="A*"` passes every layer; `NAME==""` passes none; a text with no `==` or `!=` passes every
+layer; `USED` is a layer drawn on or the current one; `UNRECONCILED` never counts layer 0 or Defpoints. Where AutoCAD 2021
+passes no layer for a definition it shows, the app lists them: a pattern of Description or Plot Style (`steel*` lists the
+layers described "steel beams") and Lineweight `Default`. The dialog writes the plot style as `PLOTSTYLENAME`, AutoCAD's
+name of it. A drawing AutoCAD 2004 saved keeps its filters in `ACAD_LAYERFILTERS`; they are listed with the definitions
+AutoCAD 2021 gives them, and one of the name of a newer filter wins over it. Of two filters of one name beside each other,
+which only a program can write, the tree shows the first, and it shows none without a name; both stay in the drawing.
+The definition is kept as AutoCAD keeps it, in the filter's XRECORD: `NAME=="1_Arch*" AND OFF=="False" OR
 NAME=="*dim"`. A definition the rows cannot show (a property twice in a row, `!=`) is shown as text and edited as text. A group
 filter (New Group Filter, named Group Filter1 or the first free, its name open for a new one) is given layers by dragging
 them from the table onto it, by "Add to Group Filter" of a layer's right-click menu, or by Select Layers, Add or Replace,

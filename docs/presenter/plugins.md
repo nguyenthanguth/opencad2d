@@ -859,6 +859,23 @@ Overrule.AddOverrule(RXObject.GetClass(typeof(Line)), new Ends(), false);
 
 Where it differs from AutoCAD is listed name by name in `src/OpenCAD2D.Mgd/Differences`.
 
+## Layer filters and clips of a tool written for AutoCAD
+
+`Database.LayerFilters` of OpenCAD2D.Mgd gives the tree of the Layer Properties palette: All, the property and group filters
+nested in it, and those AutoCAD makes (All Used Layers, Unreconciled New Layers, Viewport Overrides, and with external
+references Xref, All non-Xref Layers and Xref Overrides). As in AutoCAD it is a copy: add a `LayerFilter` with
+`FilterExpression` `NAME=="S-*"`, or a `LayerGroup` with `LayerIds`, to `Root.NestedFilters` and set the tree back. The
+palette shows it at once (a filter made `Current` is the one it then lists), it is one step U takes back, and AutoCAD 2021
+reads the same tree from the DWG or DXF.
+
+A tool clips a block reference as XCLIP does by putting a `SpatialFilter` under `SPATIAL` in a dictionary `ACAD_FILTER` of the
+reference's extension dictionary. The points of its `SpatialFilterDefinition` are in the block's coordinates (a point of the
+drawing is taken there with `BlockTransform.Inverse()`), two for a rectangle or three and more for a polygon. The screen,
+plots, picking and snaps show what the boundary holds at once, and XCLIP sees it. `DeepCloneObjects` gives a copy its
+clip, and `Inverted` on an external reference shows all of the drawing referenced that lies outside the boundary. Unlike AutoCAD 2021, which passes over
+`Inverted` set on a filter a tool has just added until the drawing is opened again, it takes effect at once here. Where the
+two differ besides, the files of `src/OpenCAD2D.Mgd/Differences` say so.
+
 ## Dialogs, menus and the status bar of a tool written for AutoCAD
 
 A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,
@@ -1482,6 +1499,49 @@ public sealed class CircleCounter : ICadPluginApplication
     }
 }
 ```
+
+## The events of objects for a tool written for AutoCAD
+
+A tool of OpenCAD2D.Mgd adds handlers to its drawing (`db.ObjectModified`) or to one object, and is told of every change:
+its own, those of the app's commands and grips, of AutoLISP, and of U and REDO. A handler on an object stays on it after
+the transaction it was added in.
+
+A handler may read the drawing and write another object in a transaction of its own; one U takes that back with the edit
+it answers, also an edit of the Properties palette or a grip. A handler of the object may not open it for write
+(`eWasNotifying`); a handler of the drawing may call `UpgradeOpen` on the object it is given and write it, as AutoCAD
+2021 allows. During U and REDO a handler writes nothing. A handler that throws is named on the command line; the other
+handlers run and the edit stands. A handler that sends a command (`SendStringToExecute`) while a command makes the edit
+is answered once that command ends; `GetPoint` and `Editor.Command` are refused there.
+
+```csharp
+db.ObjectModified += (sender, e) =>
+{
+    // Keep the label one above the start of the line.
+    if (e.DBObject.ObjectId != lineId || e.DBObject.IsUndoing)
+    {
+        return;
+    }
+
+    using Transaction tr = db.TransactionManager.StartTransaction();
+    var line = (Line)tr.GetObject(lineId, OpenMode.ForRead);
+    var label = (DBText)tr.GetObject(textId, OpenMode.ForWrite);
+    label.Position = line.StartPoint + new Vector3d(0, 1, 0);
+    tr.Commit();
+};
+```
+
+A layer, a linetype, a style or a block record changed in place raises `ObjectModified` like an entity, and an object
+appended tells the block it went into modified first. An object opened for write and left as it was is told modified to
+the drawing's handlers alone. A drawing a tool opens in the background raises the same events for what is opened for
+write.
+
+The drawing also tells what is copied into, out of and inside it (`BeginDeepClone` to `DeepCloneEnded` with the
+`IdMapping`, `BeginInsert` to `InsertEnded`, `WblockNotice` to `WblockEnded`, the events of external references), its DXF
+copies (`BeginDxfOut`, `DxfOutComplete`), its variables (`SystemVariableChanged`) and its end (`DatabaseToBeDestroyed`,
+`Disposed`); `Database.DatabaseConstructed` tells of each new one. `LayoutManager.Current` raises the events of the layouts
+of every drawing shown and a `LayerStateManager` those of its drawing's layer states, whether a tool, a command, a tab or
+a dialog does the work. One object also raises `Copied`, `ModifiedXData` and `SubObjectModified` (an attribute, a vertex).
+What differs from AutoCAD 2021 is in `Differences/DatabaseServices.md` of the library.
 
 ## See also
 

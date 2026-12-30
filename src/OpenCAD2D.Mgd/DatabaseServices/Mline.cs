@@ -537,12 +537,12 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfEntity record = null;
             Refusals.Run(() => record = ((DxfEntity)Dxf).Clone());
-            var copy = (Mline)Copied(Detached(record));
+            var copy = (Mline)AsCopied(Detached(record));
             Turn(copy.Kept, by);
             return copy;
         }
 
-        private protected override DBObject Copied(DBObject copy)
+        private protected override DBObject AsCopied(DBObject copy)
         {
             Drafts.AddOrUpdate((DxfEntity)copy.Dxf, Kept is { } own ? own.Copy() : Taken());
             return copy;

@@ -292,6 +292,8 @@ namespace OpenCAD2D.Wpf
                     ? beforePage
                     : i =>
                     {
+                        // Ended first: a handler that hears it and cancels stops the pages after it.
+                        told.End();
                         beforePage?.Invoke(i);
                         told.Page(i);
                     },

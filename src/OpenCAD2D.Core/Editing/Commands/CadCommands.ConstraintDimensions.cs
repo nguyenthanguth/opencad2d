@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -453,7 +454,7 @@ namespace OpenCAD2D
                 onlyChanged
                 && points != null
                 && dimension.DimensionText == words
-                && !CadConstraintShapes.Differ(points, DefinitionOf(dimension))
+                && !points.Zip(DefinitionOf(dimension), CadConstraintShapes.Differs).Any(apart => apart)
                 && dimension.DimBlock != null
             )
             {

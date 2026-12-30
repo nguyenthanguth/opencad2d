@@ -142,7 +142,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>Raises <c>vlr-wblockNotice</c> (this drawing), which AutoCAD 2021 raises first of a wblock, before <c>vlr-beginDeepClone</c>.</summary>
-        internal void RaiseWblockNotice() => RaiseWithDatabase("vlr-wblockNotice");
+        internal void RaiseWblockNotice()
+        {
+            if (Document.Hears(CadTransferEvent.WblockNotice))
+            {
+                Document.RaiseTransfer(CadTransferEvent.WblockNotice, EventArgs.Empty);
+            }
+
+            RaiseWithDatabase("vlr-wblockNotice");
+        }
 
         /// <summary>
         /// Raises the event that tells which of a block, objects or the whole drawing is about to be written

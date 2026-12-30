@@ -72,7 +72,7 @@ DxfRasterVariables	RasterVariables	AcDbRasterVariables	RASTERVARIABLES	AcDbObjec
 DxfRay	Ray	AcDbRay	RAY	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfRotatedDimension	RotatedDimension	AcDbRotatedDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfSolid	Solid	AcDbSolid	SOLID	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfSpatialFilter	-	AcDbSpatialFilter	SPATIAL_FILTER	AcDbFilter	20.0	ObjectDBX Classes	0
+DxfSpatialFilter	DatabaseServices.Filters.SpatialFilter	AcDbSpatialFilter	SPATIAL_FILTER	AcDbFilter	20.0	ObjectDBX Classes	0
 DxfSpline	Spline	AcDbSpline	SPLINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfSun	-	AcDbSun	SUN	AcDbObject	-	-	0
 DxfSymbolTable	(SymbolTable)	AcDbSymbolTable	-	AcDbObject	-	-	0
@@ -104,7 +104,7 @@ DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDbBody	BODY	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbDgnReference	DGNUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	1153
 -	-	AcDbDwfReference	DWFUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	1153
--	-	AcDbFilter	FILTER	AcDbObject	20.0	ObjectDBX Classes	0
+-	(DatabaseServices.Filters.Filter)	AcDbFilter	FILTER	AcDbObject	20.0	ObjectDBX Classes	0
 -	(Image)	AcDbImage	-	AcDbEntity	-	-	0
 -	(MPolygon)	AcDbMPolygon	MPOLYGON	AcDbEntity	23.12	AcMPolygonObj15	3071
 -	(Mline)	AcDbMline	MLINE	AcDbEntity	19.0	ObjectDBX Classes	0
