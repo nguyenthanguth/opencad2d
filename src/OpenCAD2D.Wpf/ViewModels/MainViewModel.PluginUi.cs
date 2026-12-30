@@ -326,7 +326,7 @@ namespace OpenCAD2D.Wpf
         /// object snap word (_END, or the keyword of a plugin's snap) is the override of the next point. Nothing runs where no
         /// drawing is open.
         /// </summary>
-        internal void RunPluginMacro(string plugin, string macro)
+        internal void RunPluginMacro(string plugin, string macro, bool mayRepeat = false)
         {
             if (_current == null || RefusedWhileOpening(macro))
             {
@@ -337,7 +337,7 @@ namespace OpenCAD2D.Wpf
             AttachTiles(_current);
 
             // A macro writes a snap as AutoCAD's menus do, with the underscore (_END, _CTOP); Feed takes it as typed.
-            session.RunMacro(macro, plugin, session.FeedTyped);
+            session.RunMacro(macro, plugin, session.FeedTyped, mayRepeat);
             SyncHistory();
             RunAfterCommand();
         }

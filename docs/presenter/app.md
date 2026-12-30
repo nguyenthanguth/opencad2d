@@ -1452,13 +1452,16 @@ counted there as not shown; a button or menu item whose macro or panel the file 
   name forgets it. A group loaded already is not loaded twice; a newer file of the same group takes its place, and the tab
   shown stays shown. A right click on the tab offers **Unload**.
 - **A click** runs the macro as AutoCAD does: `^C^C` ends the command that runs, `\` waits for the user, `;` is Enter,
-  `(...)` is AutoLISP, and what follows `$M=` is DIESEL. `*` at the start (a repeat) is refused in words. A command that is
-  not there says `Unknown command`.
+  `(...)` is AutoLISP, and what follows `$M=` is DIESEL. `*^C^C` at the start repeats: "*^C^C_CIRCLE" draws circle after
+  circle until Esc or another command; a macro that asks nothing runs once. A command that is not there says
+  `Unknown command`.
 - **Pictures.** BMP and PNG of the file (or beside it); in a BMP the grey 192,192,192 is clear, as AutoCAD has it. The
   pictures of AutoCAD's own programs (`RCDATA_...`) are not there: a button shows the first letter of its command.
 - **Trust.** A CUIX is trusted as a plugin's `.dll` is: from another folder than a trusted one, SECURELOAD 1 asks first.
 - The main customization of AutoCAD (group `ACAD`, as `acad.cuix`) is refused: "It is AutoCAD's own customization;
   OpenCAD2D has its own ribbon." Old `.cui` and `.mnu` files are not read.
+- **Bounds.** A file of more than 64 MB, a part of more than 16 MB, of a million elements or nested 128 deep, more than
+  20,000 buttons and menu items and a picture of more than 256 pixels are left out, each said in words.
 
 ### The System Variables window
 

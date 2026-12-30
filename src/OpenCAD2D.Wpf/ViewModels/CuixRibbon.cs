@@ -480,10 +480,11 @@ namespace OpenCAD2D.Wpf
 
                 using (var stream = new MemoryStream(bytes, false))
                 {
+                    // Nothing is decoded before the size is known: 140 KB of a .png hold 20,000 pixels square, 1.6 GB of them.
                     var decoder = BitmapDecoder.Create(
                         stream,
-                        BitmapCreateOptions.IgnoreColorProfile,
-                        BitmapCacheOption.OnLoad
+                        BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+                        BitmapCacheOption.None
                     );
                     frame = decoder.Frames[0];
 

@@ -47,26 +47,46 @@ namespace OpenCAD2D
         private Func<string, bool> _macroType;
         private bool _macroFeeding;
 
+        // A macro that starts "*^C^C": its tokens and how the window types a word, null tokens for none; and whether this run of
+        // it left the user something to answer, without which it would run again for ever.
+        private List<MacroToken> _repeatTokens;
+        private Func<string, bool> _repeatType;
+        private bool _repeatWaited;
+
         /// <summary>
         /// Runs a macro: <c>^C</c> ends the command running (two in a row as one), <c>;</c>, a space, a tab and <c>^M</c> are Enter,
         /// <c>\</c> waits for the user, <c>(</c>...<c>)</c> is one expression of AutoLISP, <c>^P</c> is passed over, and a word
         /// is typed through <paramref name="type"/>, so that "_END" and "CTOP" are the snap overrides as typed. Text left at the
         /// end is typed as well. The macro stops, with "Macro stopped at abc.", at the first word <paramref name="type"/>
         /// refuses. One that uses <c>*</c> at its start, <c>$M=</c> or another <c>^</c> pair is refused before anything runs.
+        /// With <paramref name="mayRepeat"/>, as for a customization file's, one that starts <c>*^C^C</c> is not refused: it
+        /// runs again each time the command it left with a question ends, until Esc, an error or another command, so that
+        /// "*^C^C_CIRCLE" draws circle after circle.
         /// A <c>\</c> keeps the rest until the command it waits at asks its next prompt or ends; Esc, an error or a command the
         /// user starts drops it.
         /// </summary>
         /// <param name="macro">The macro.</param>
         /// <param name="owner">The name of what the macro belongs to (a plugin), which the line of a refused macro starts with.</param>
         /// <param name="type">Types a word or, for an empty one, Enter, and says whether it was taken.</param>
-        internal void RunMacro(string macro, string owner, Func<string, bool> type)
+        /// <param name="mayRepeat">Whether <c>*^C^C</c> at the start repeats the macro.</param>
+        internal void RunMacro(string macro, string owner, Func<string, bool> type, bool mayRepeat = false)
         {
             ClearMacro();
+            _repeatTokens = null;
+            string text = macro.TrimStart();
+            bool repeats = mayRepeat && text.StartsWith("*^C^C", StringComparison.OrdinalIgnoreCase);
 
-            if (!TryMacroTokens(macro, out List<MacroToken> tokens, out string refused))
+            if (!TryMacroTokens(repeats ? text.Substring(1) : macro, out List<MacroToken> tokens, out string refused))
             {
                 Write(owner + ": the macro " + macro + " uses " + refused + ", which the presenter does not run.");
                 return;
+            }
+
+            if (repeats)
+            {
+                _repeatTokens = tokens;
+                _repeatType = type;
+                _repeatWaited = false;
             }
 
             ContinueMacro(tokens, 0, type);
@@ -75,6 +95,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Works out the DIESEL of a macro that has <c>$M=</c>: what comes after it is evaluated with the variables of this
         /// session and takes its place, so that "^C^C$M=$(if,$(getvar,orthomode),_LINE,_CIRCLE)" is "^C^C_LINE" with ORTHOMODE 1.
+        /// A further <c>$M=</c> in what comes after is dropped: it was worked out with the rest.
         /// A macro without it is returned as it is.
         /// </summary>
         /// <param name="macro">The macro.</param>
@@ -92,7 +113,14 @@ namespace OpenCAD2D
                 DateTime.Now,
                 System.Globalization.CultureInfo.CurrentCulture
             );
-            return macro.Substring(0, at) + diesel.Evaluate(macro.Substring(at + 3));
+            string rest = diesel.Evaluate(macro.Substring(at + 3));
+
+            for (int next; (next = rest.IndexOf("$M=", StringComparison.OrdinalIgnoreCase)) >= 0; )
+            {
+                rest = rest.Remove(next, 3);
+            }
+
+            return macro.Substring(0, at) + rest;
         }
 
         private void ClearMacro()
@@ -141,6 +169,7 @@ namespace OpenCAD2D
                                 _macroType = type;
                             }
 
+                            _repeatWaited = true;
                             return;
                         default:
                             // "~" asks for the dialog of a command: one that has shown it waits for nothing.
@@ -158,6 +187,8 @@ namespace OpenCAD2D
                             break;
                     }
                 }
+
+                _repeatWaited |= IsRunning;
             }
             finally
             {
@@ -165,17 +196,42 @@ namespace OpenCAD2D
             }
         }
 
+        // A "*" macro whose command was completed, by the user or by the words after a backslash, runs from its start again.
+        private void RepeatMacro()
+        {
+            if (_repeatTokens != null && _repeatWaited && _macroTokens == null && Current == null)
+            {
+                _repeatWaited = false;
+                ContinueMacro(_repeatTokens, 0, _repeatType);
+            }
+        }
+
         /// <summary>The command a <c>\</c> waited at asked its next prompt: the macro goes on.</summary>
         private bool MacroWaitsAt(CadCommand command) =>
             _macroTokens != null && !_macroFeeding && ReferenceEquals(command, _macroCommand);
 
-        private void ResumeMacro() => ContinueMacro(_macroTokens, _macroNext, _macroType);
+        private void ResumeMacro()
+        {
+            ContinueMacro(_macroTokens, _macroNext, _macroType);
+            RepeatMacro();
+        }
 
         /// <summary>The command a <c>\</c> waited at ended: the macro goes on where it was completed, and is dropped where Esc or an error ended it.</summary>
         private void MacroCommandEnded(CadCommand ended, CadCommandOutcome outcome)
         {
+            if (outcome != CadCommandOutcome.Completed)
+            {
+                _repeatTokens = null;
+            }
+
             if (!MacroWaitsAt(ended))
             {
+                // While the macro feeds, it goes on to its next word by itself.
+                if (!_macroFeeding)
+                {
+                    RepeatMacro();
+                }
+
                 return;
             }
 

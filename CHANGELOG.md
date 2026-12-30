@@ -81,7 +81,7 @@ added takes effect at once. [Layer filters and clips](docs/presenter/plugins.md#
 **NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
 Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
 panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a
-panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`. A `.cuix` of a `.bundle` is loaded with the bundle;
+panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`, and one that starts `*^C^C` repeats until Esc. A `.cuix` of a `.bundle` is loaded with the bundle;
 OpenCAD2D.Mgd has `Application.LoadPartialMenu` and `UnloadPartialMenu`. Toolbars, shortcut menus, keys and workspaces are
 counted and left out.
 

@@ -209,20 +209,42 @@ namespace OpenCAD2D.Wpf
 
         private static bool SamePathText(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Loads the files kept from the last run; only what cannot be loaded is told.</summary>
+        /// <summary>
+        /// Loads the files kept from the last run; only what cannot be loaded is told. One group has one kept file: a file
+        /// whose group a tool loaded before this from another file, or that a later kept file takes the place of, is kept no
+        /// more, so that CUIUNLOAD of the group leaves nothing to come back.
+        /// </summary>
         internal void LoadKeptCustomizations()
         {
+            var first = new HashSet<string>(
+                Customizations.Groups.Where(g => g.Bundle == null).Select(g => g.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+
             foreach (string path in Settings.CustomizationFiles.ToList())
             {
-                // Loaded already by a tool as it started (Application.LoadPartialMenu), or by a .bundle.
-                if (Customizations.Groups.Any(g => SamePathText(g.Path, path)))
+                // Taken off while a question before it waited; or loaded already, by a tool as it started
+                // (Application.LoadPartialMenu) or by a .bundle.
+                if (
+                    !Settings.CustomizationFiles.Any(f => SamePathText(f, path))
+                    || Customizations.Groups.Any(g => SamePathText(g.Path, path))
+                )
                 {
                     continue;
                 }
 
-                CadCustomizationResult result = Customizations.Load(path);
+                CadCustomizationResult result = Customizations.Load(path, standing: first);
+                string stale = result.Stands ? path : result.Replaced;
 
-                if (!result.Succeeded)
+                if (stale != null)
+                {
+                    ChangeSettings(
+                        s => s.CustomizationFiles = s.CustomizationFiles.Where(f => !SamePathText(f, stale)).ToList(),
+                        "a customization group had two files"
+                    );
+                }
+
+                if (!result.Succeeded && !result.Stands)
                 {
                     foreach (string line in result.Lines)
                     {
@@ -261,7 +283,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_current != null)
             {
-                RunPluginMacro(group, _current.Session.ExpandMacroConditions(macro));
+                RunPluginMacro(group, _current.Session.ExpandMacroConditions(macro), mayRepeat: true);
             }
         }
     }

@@ -30,6 +30,12 @@ namespace OpenCAD2D.Plugins
         private const int MostDepth = 16;
         private const int MostFaults = 200;
 
+        // acad.CUIX nests its elements under 30 deep and has well under 100,000 of them in a part. .NET takes a time that
+        // grows with the square of the depth to load a part and runs out of stack to read the words of one 20,000 deep,
+        // which ends the program; a million elements are some 60 MB.
+        private const int MostNesting = 128;
+        private const int MostElements = 1000000;
+
         private const string Main = "It is AutoCAD's own customization; OpenCAD2D has its own ribbon.";
 
         private int _items;
@@ -117,8 +123,8 @@ namespace OpenCAD2D.Plugins
                 return file + " holds no MenuGroup.cui: it is not a CUIX file.";
             }
 
-            Name = Of(group, "Name") ?? System.IO.Path.GetFileNameWithoutExtension(file);
-            DisplayName = Of(group, "DisplayName") ?? Name;
+            Name = Line(Of(group, "Name")) ?? System.IO.Path.GetFileNameWithoutExtension(file);
+            DisplayName = Line(Of(group, "DisplayName")) ?? Name;
 
             if (string.Equals(Name, "ACAD", StringComparison.OrdinalIgnoreCase))
             {
@@ -198,6 +204,24 @@ namespace OpenCAD2D.Plugins
 
                 var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
+                // Looked through first: the bounds hold before anything is built of it.
+                using (var stream = new MemoryStream(bytes))
+                using (XmlReader reader = XmlReader.Create(stream, settings))
+                {
+                    for (int elements = 0; reader.Read(); )
+                    {
+                        if (reader.Depth > MostNesting)
+                        {
+                            throw new XmlException(name + " is nested too deep.");
+                        }
+
+                        if (reader.NodeType == XmlNodeType.Element && ++elements > MostElements)
+                        {
+                            throw new XmlException(name + " holds more than a million elements.");
+                        }
+                    }
+                }
+
                 using (var stream = new MemoryStream(bytes))
                 using (XmlReader reader = XmlReader.Create(stream, settings))
                 {
@@ -234,6 +258,13 @@ namespace OpenCAD2D.Plugins
 
             text = text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
             return text.Length > MostWords ? text.Substring(0, MostWords) : text;
+        }
+
+        // Words that stand on one line, as the group's name does.
+        private static string Line(string text)
+        {
+            string words = Words(text)?.Replace('\n', ' ');
+            return string.IsNullOrEmpty(words) ? null : words;
         }
 
         private static string Short(string text) =>
@@ -359,6 +390,9 @@ namespace OpenCAD2D.Plugins
                 }
             }
 
+            // Each panel is read once however often it is named; a further tab gets a copy.
+            var read = new Dictionary<XElement, CadCuixPanel>();
+
             // The tabs a selector shows with a selection of objects are contextual.
             var contextual = new HashSet<string>(
                 root.Elements("RibbonTabSelectors")
@@ -391,9 +425,20 @@ namespace OpenCAD2D.Plugins
                         continue;
                     }
 
-                    if (Room())
+                    if (!Room())
                     {
-                        tab.Panels.Add(Panel(panel));
+                        continue;
+                    }
+
+                    if (read.TryGetValue(panel, out CadCuixPanel first))
+                    {
+                        tab.Panels.Add(Copy(first));
+                    }
+                    else
+                    {
+                        CadCuixPanel made = Panel(panel);
+                        read.Add(panel, made);
+                        tab.Panels.Add(made);
                     }
                 }
 
@@ -432,6 +477,46 @@ namespace OpenCAD2D.Plugins
             }
 
             return panel;
+        }
+
+        // A panel for one more tab: its buttons are objects of their own, and count as the first ones did.
+        private CadCuixPanel Copy(CadCuixPanel panel)
+        {
+            var made = new CadCuixPanel { Title = panel.Title, Launcher = panel.Launcher };
+            made.Rows.AddRange(Copy(panel.Rows));
+            made.SlideOutRows.AddRange(Copy(panel.SlideOutRows));
+            return made;
+        }
+
+        private List<List<CadCuixItem>> Copy(List<List<CadCuixItem>> rows) =>
+            rows.Select(Copy).Where(r => r.Count > 0).ToList();
+
+        private List<CadCuixItem> Copy(List<CadCuixItem> items)
+        {
+            var made = new List<CadCuixItem>();
+
+            foreach (CadCuixItem item in items)
+            {
+                if (!Room())
+                {
+                    break;
+                }
+
+                CadCuixItem copy = item.Copy();
+                copy.Rows = item.Rows == null ? null : Copy(item.Rows);
+                copy.Items = item.Items == null ? null : Copy(item.Items);
+
+                // What was cut short at the most items is left out whole.
+                if (
+                    (copy.Rows == null || copy.Rows.Count > 0)
+                    && (copy.Items == null || copy.Items.Any(i => i.Kind != CadCuixItemKind.Separator))
+                )
+                {
+                    made.Add(copy);
+                }
+            }
+
+            return made;
         }
 
         private List<CadCuixItem> Row(XElement row, int depth)
@@ -628,6 +713,7 @@ namespace OpenCAD2D.Plugins
                 StringComparer.OrdinalIgnoreCase
             );
             var open = new HashSet<XElement>();
+            var read = new Dictionary<XElement, MenuSource>();
 
             foreach (XElement menu in menus)
             {
@@ -642,7 +728,7 @@ namespace OpenCAD2D.Plugins
                     continue;
                 }
 
-                CadCuixMenu made = Menu(menu, byId, open, 0);
+                CadCuixMenu made = Menu(menu, byId, read, open, 0);
 
                 if (made.Items.Count > 0)
                 {
@@ -658,25 +744,36 @@ namespace OpenCAD2D.Plugins
             && int.TryParse(alias.Substring(3), NumberStyles.None, CultureInfo.InvariantCulture, out int number)
             && (number == 0 || number >= 500);
 
-        private CadCuixMenu Menu(XElement menu, Dictionary<string, XElement> byId, HashSet<XElement> open, int depth)
+        // A PopMenu as it is read, once however often it is named: an item of the menu, or the submenu to put there.
+        private sealed class MenuSource
         {
-            var made = new CadCuixMenu { Title = Words(Child(menu, "Name")) ?? Of(menu, "UID") ?? string.Empty };
-            open.Add(menu);
+            internal string Title;
+            internal readonly List<KeyValuePair<CadCuixMenuItem, XElement>> Items =
+                new List<KeyValuePair<CadCuixMenuItem, XElement>>();
+        }
+
+        private MenuSource Source(XElement menu, Dictionary<string, XElement> byId)
+        {
+            var made = new MenuSource { Title = Words(Child(menu, "Name")) ?? Of(menu, "UID") ?? string.Empty };
+
+            void Add(CadCuixMenuItem item, XElement submenu) =>
+                made.Items.Add(new KeyValuePair<CadCuixMenuItem, XElement>(item, submenu));
 
             foreach (XElement element in menu.Elements())
             {
+                // No more than the most items can ever be shown.
+                if (made.Items.Count > MostItems)
+                {
+                    break;
+                }
+
                 string kind = element.Name.LocalName;
 
                 if (kind == "PopMenuItem")
                 {
-                    if (!Room())
-                    {
-                        break;
-                    }
-
                     if (string.Equals(Of(element, "IsSeparator"), "true", StringComparison.OrdinalIgnoreCase))
                     {
-                        made.Items.Add(new CadCuixMenuItem { IsSeparator = true });
+                        Add(new CadCuixMenuItem { IsSeparator = true }, null);
                         continue;
                     }
 
@@ -686,7 +783,7 @@ namespace OpenCAD2D.Plugins
 
                     if (macro != null)
                     {
-                        made.Items.Add(new CadCuixMenuItem { Text = label ?? macro.Name, Macro = macro });
+                        Add(new CadCuixMenuItem { Text = label ?? macro.Name, Macro = macro }, null);
                     }
                 }
                 else if (kind == "PopMenuRef")
@@ -697,18 +794,65 @@ namespace OpenCAD2D.Plugins
                     {
                         Fault("the menu " + Short(made.Title) + " has no submenu " + Short(id));
                     }
-                    else if (open.Contains(inner) || depth >= MostDepth)
+                    else
                     {
-                        Fault("the menu " + Short(made.Title) + " holds itself");
+                        Add(null, inner);
                     }
-                    else if (Room())
-                    {
-                        CadCuixMenu submenu = Menu(inner, byId, open, depth + 1);
+                }
+            }
 
-                        if (submenu.Items.Count > 0)
+            return made;
+        }
+
+        private CadCuixMenu Menu(
+            XElement menu,
+            Dictionary<string, XElement> byId,
+            Dictionary<XElement, MenuSource> read,
+            HashSet<XElement> open,
+            int depth
+        )
+        {
+            if (!read.TryGetValue(menu, out MenuSource source))
+            {
+                source = Source(menu, byId);
+                read.Add(menu, source);
+            }
+
+            var made = new CadCuixMenu { Title = source.Title };
+            open.Add(menu);
+
+            foreach (KeyValuePair<CadCuixMenuItem, XElement> entry in source.Items)
+            {
+                if (!Room())
+                {
+                    break;
+                }
+
+                CadCuixMenuItem item = entry.Key;
+
+                if (entry.Value == null)
+                {
+                    // An object of its own at each place it stands.
+                    made.Items.Add(
+                        new CadCuixMenuItem
                         {
-                            made.Items.Add(new CadCuixMenuItem { Text = submenu.Title, Submenu = submenu });
+                            IsSeparator = item.IsSeparator,
+                            Text = item.Text,
+                            Macro = item.Macro,
                         }
+                    );
+                }
+                else if (open.Contains(entry.Value) || depth >= MostDepth)
+                {
+                    Fault("the menu " + Short(made.Title) + " holds itself");
+                }
+                else
+                {
+                    CadCuixMenu submenu = Menu(entry.Value, byId, read, open, depth + 1);
+
+                    if (submenu.Items.Count > 0)
+                    {
+                        made.Items.Add(new CadCuixMenuItem { Text = submenu.Title, Submenu = submenu });
                     }
                 }
             }

@@ -52,6 +52,9 @@ namespace OpenCAD2D.Plugins
 
         /// <summary>Gets the file of the group the one loaded took the place of; null for none.</summary>
         internal string Replaced { get; set; }
+
+        /// <summary>Gets whether the file was left because the group it holds was to keep its place.</summary>
+        internal bool Stands { get; set; }
     }
 
     /// <summary>The loaded customization groups of a window.</summary>
@@ -94,7 +97,11 @@ namespace OpenCAD2D.Plugins
         /// <summary>Loads a file, or a newer one of a group loaded already in its place.</summary>
         /// <param name="path">The file, in full.</param>
         /// <param name="bundle">The folder of the .bundle that brings it; null for CUILOAD.</param>
-        internal CadCustomizationResult Load(string path, string bundle = null)
+        /// <param name="standing">
+        /// The groups the file must not take the place of, as those loaded before a kept file is; null for none. A file of one
+        /// of them is not loaded and the result says so (<see cref="CadCustomizationResult.Stands"/>).
+        /// </param>
+        internal CadCustomizationResult Load(string path, string bundle = null, ICollection<string> standing = null)
         {
             string full = Full(path);
 
@@ -126,6 +133,13 @@ namespace OpenCAD2D.Plugins
                 if (same && there.Stamp == stamp)
                 {
                     return Failed("Customization group " + there.Name + " is loaded already.");
+                }
+
+                if (there.Bundle == null && standing?.Contains(there.Name) == true)
+                {
+                    CadCustomizationResult stands = Failed("Customization group " + there.Name + " is loaded already.");
+                    stands.Stands = true;
+                    return stands;
                 }
 
                 if (there.Bundle != null && bundle == null)

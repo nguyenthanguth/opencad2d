@@ -1895,11 +1895,14 @@
                         AutomationProperties.Name="{Binding Text, StringFormat={}More of {0}}"
                     >
                         <StackPanel x:Name="Label">
+                            <!-- Two lines at most, as a plain button's: the whole name is in the tooltip. -->
                             <TextBlock
                                 x:Name="Words"
                                 Text="{Binding Text}"
                                 MaxWidth="66"
+                                MaxHeight="33"
                                 TextWrapping="Wrap"
+                                TextTrimming="CharacterEllipsis"
                                 TextAlignment="Center"
                                 HorizontalAlignment="Center"
                                 Visibility="Collapsed"

@@ -128,6 +128,9 @@ namespace OpenCAD2D.Plugins
 
         /// <summary>Gets whether the upper part keeps the list's own words while it follows the pick.</summary>
         internal bool KeepsText { get; set; }
+
+        /// <summary>A button like this one; its rows and items are still this one's.</summary>
+        internal CadCuixItem Copy() => (CadCuixItem)MemberwiseClone();
     }
 
     /// <summary>A pull-down menu, or a submenu.</summary>
