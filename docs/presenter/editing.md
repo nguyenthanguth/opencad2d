@@ -5545,13 +5545,15 @@ commands use, the entities of each dimension's block are copied into model space
 erased, so that the display list names the part an item belongs to (`CadStyleSample.PartOf`). The Overview (the Manager's and
 Purge's) is the picture `Samples` draws, item for item. Lines shows a baseline pair across the part, 20 and 32 long, the second
 line DIMDLI above the first (3.75 at DIMSCALE 1, 93.75 at 25), the words of the 20 below their line where they would reach
-the second, as two tolerances one over the other do; Symbols and arrows a linear 32, a circle of 10 with its radius and
+the second, as two tolerances one over the other do, and the words of the 32 farther along their line where the two still lie on
+one another; Symbols and arrows a linear 32, a circle of 10 with its radius and
 centre mark, an arc of 90 degrees with its arc length dimension, a jogged radius and a leader drawn with DIMLDRBLK's arrowhead
 (the radius is drawn without DIMTOFL's line through the circle, so that the centre mark of DIMCEN shows; its circle, and
 the narrow dimension of Fit, stand further right where the long words of alternate units would reach their words, and so the
-jogged radius where the arc length's would); Text a linear 32 and a
+jogged radius where the arc length's would, and the two of the lower row lower where their words would reach those of the upper
+one); Text a linear 32 and a
 vertical 20 on the left of the part, its line farther out where its words would reach those of the 32; Fit a wide dimension, a narrow one (5, over a slot, its arrowheads outside) and a 32 whose words
-were put by hand to the right of its line; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
+were put by hand to the right of its line, drawn lower where its words would reach the others'; the units tabs 28.375 and an angle of 37.5 degrees. The dimension line of a dimension is
 drawn as two parts, the half from the first extension line to the middle and the half from the middle to the second, and a line that
 runs whole across the middle is both. The extension line a style leaves out is not in the sample (it is given by `Measures` as the
 ghost of where it would be), and the words of a style that fills behind them are the parts `Text` and `TextFill`, one entity.
@@ -6947,8 +6949,19 @@ drawing, and the layers it shows are thawed there and thawed and switched on in 
 sets on and frozen, and the layers made since it was saved are frozen. Either way the snapshot's current layer is made
 current (MVIEW NAmed and the Viewports dialog leave it), and colours, linetypes, lineweights, locks and plot settings are
 not restored, as AutoCAD 2021 restores none. Set Current of the View Manager while a viewport is worked through puts the
-view into that viewport. -VIEW Save through a clipped viewport keeps its clipping. The UCS written to a viewport is in the
-file, as AutoCAD reads it; the presenter keeps one UCS for model space, so MSPACE into a viewport that AutoCAD would show in
+view into that viewport. MVIEW NAmed, MVIEW NEw and a named view picked in the Viewports dialog make their viewport with
+its display locked, as AutoCAD 2021's MVIEW does (the padlock of the status bar, Display locked of Properties); -VIEW
+Restore locks none. -VIEW Save through a clipped viewport keeps its clipping; saved from the paper or from model space,
+a view takes the clipping of where it is saved from, none on the paper and that of the current tile in model space. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away where the view has none, so that
+saving the view again keeps it; each tile keeps its own, and U takes it back. A name typed with a space, as My View, is
+taken whole at the prompts that ask for one, as AutoCAD 2021 takes it: MVIEW NAmed and Restore, -VPORTS Save and Restore,
+-DIMSTYLE Save and the Style option of TEXT and MTEXT as at -VIEW and -LAYER (a script ends a name at a space). While a viewport is worked through, the named view box of
+the View tab lists the model views, puts a view picked into that viewport and names it until the viewport's view is moved
+or another viewport is worked through. UCSFOLLOW is kept by a viewport and does not turn it: where AutoCAD 2021 with
+UCSFOLLOW 1 shows the plan of a restored view's UCS in the viewport, zoomed to the extents, the presenter shows the view as
+it was saved. The UCS written to a viewport is in the file, with a named UCS's record in the UCS table where the drawing
+had not been saved since it was named, as AutoCAD reads it; the presenter keeps one UCS for model space, so MSPACE into a viewport that AutoCAD would show in
 its own UCS goes on in the current one (UCS NAmed or UCS OBject turns it by hand).
 A view of model space restored in a layout says `Restoring Model space view.` and asks `Select Viewport for view:` (the sheet's own
 viewport, and a pick that is no viewport, ask again); the viewport shows the whole view, its centre the view's and its height the

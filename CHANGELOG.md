@@ -4,6 +4,27 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does, and so does the
+Viewports dialog for a viewport of a named view.
+
+**FIXED.** A view saved on the Model tab or on the paper takes the clipping of where it is saved from, as AutoCAD 2021's
+does: a new view saved from a clipped tile is clipped, and one saved over another no longer keeps the clip it had. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away, and each tile keeps its own clip
+distances when the drawing is saved.
+
+**FIXED.** A name typed with a space is taken whole at MVIEW NAmed and Restore, -VPORTS Save and Restore, -DIMSTYLE Save
+and the Style option of TEXT and MTEXT, as AutoCAD 2021 takes it; the name ended at the space.
+
+**FIXED.** A viewport given a named UCS that had not been written into the drawing yet names it: the UCS is written into
+the UCS table with it.
+
+**FIXED.** While a viewport is worked through, the named view box of the View tab lists the model views, shows a view
+picked in the viewport and keeps its name until that view is moved; it listed the views of the layout.
+
+**FIXED.** The words of the dimension style samples stand clear of one another where DIMTAD, DIMJUST, DIMTVP and the
+variables of fit are random too: of 600 such styles, 57 ran together on the Lines page, 28 on Symbols and Arrows and 1 on
+Fit. The other samples are drawn as before.
+
 **NEW.** A guide for programmers who come from AutoCAD (docs/presenter/from-autocad.md), and three sample tools of
 OpenCAD2D.Mgd in `Samples` beside the app, one source each for both programs: `BOLTROWS` (rows of bolts, with tests),
 `PLATE` and `PLATEPALETTE` (a jig, a ribbon tab, a palette, settings) and `DRAWINGSCHEDULE` (the blocks of a folder of
