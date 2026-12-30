@@ -170,6 +170,8 @@ COPYHIST editing.html#the-commands
 COPYM editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 COPYTOLAYER editing.html#the-commands
 CUI editing.html#the-commands
+CUILOAD app.html#the-menus-and-ribbon-of-a-tools-cuix
+CUIUNLOAD app.html#the-menus-and-ribbon-of-a-tools-cuix
 CUTCLIP editing.html#the-commands
 DATAEXTRACTION editing.html#the-commands
 DATALINK editing.html#the-commands
@@ -335,6 +337,8 @@ MATCHCELL editing.html#the-commands
 MATCHPROP editing.html#matchprop
 MEASURE editing.html#the-commands
 MEASUREGEOM editing.html#drawing-properties-hyperlinks-groupedit-attredef-and-measuregeom-quick
+MENULOAD app.html#the-menus-and-ribbon-of-a-tools-cuix
+MENUUNLOAD app.html#the-menus-and-ribbon-of-a-tools-cuix
 MINSERT editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 MIRROR editing.html#the-commands
 MIRROR3D editing.html#the-commands

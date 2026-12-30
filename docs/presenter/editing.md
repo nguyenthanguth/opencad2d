@@ -524,7 +524,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | properties and links | DWGPROPS (the Drawing Properties dialog), HYPERLINK, -HYPERLINK (Remove, Insert: Area, Object) (see [Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick](#drawing-properties-hyperlinks-groupedit-attredef-and-measuregeom-quick)) |
 | files and drawings | NEW, QNEW, OPEN, CLOSE, CLOSEALL, SAVEALL, SAVEAS, DXFOUT, RECOVER, AUDIT, DRAWINGRECOVERY, FILETAB, FILETABCLOSE, QVDRAWING, QVDRAWINGCLOSE, QVLAYOUT, QVLAYOUTCLOSE, QUIT (see [Settings, autosave and the window](app.md)) |
 | the window | RIBBON, RIBBONCLOSE, PROPERTIESCLOSE, HIDEPALETTES, SHOWPALETTES, COMMANDLINE, COMMANDLINEHIDE, CLEANSCREENON, CLEANSCREENOFF, WORKSPACE, WSSAVE, -WSSAVE, WSSETTINGS, CUI, ALIASEDIT, INPUTSEARCHOPTIONS, -INPUTSEARCHOPTIONS, GRID, SNAP, ISOPLANE |
-| programs and tools | APPLOAD, LISPLOAD, SHAREDOWNLOAD (see [AutoLISP](lisp.md)) |
+| programs and tools | APPLOAD, LISPLOAD, SHAREDOWNLOAD (see [AutoLISP](lisp.md)); CUILOAD, CUIUNLOAD, MENULOAD, MENUUNLOAD (see [the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix)) |
 | styles and more | DIMSTYLE, STYLE, -STYLE, LINETYPE, -LINETYPE, -PAGESETUP, CONVERTCTB, CONVERTPSTYLES, OBJECTSCALE, -OBJECTSCALE, AIOBJECTSCALEADD, AIOBJECTSCALEREMOVE, ARRAYCLOSE, -ARRAYCLOSE, DTEXT, EDITTABLECELL, MATCHCELL, MREDO, PTYPE, XPLODE, PICKPOINT, DISPLAYVIEW, SHEETLISTTABLE |
 
 **-ATTDEF, -BLOCK, -INSERT, AUDIT and prompts of two lines.**
