@@ -659,6 +659,18 @@ namespace OpenCAD2D
 
         private static int WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
         {
+            if (CadObjectOverrules.Current is not { } overrules)
+            {
+                return ListedLines(c, entity, handle, space);
+            }
+
+            int own = 0;
+            overrules.List(c.Document, entity, () => own += ListedLines(c, entity, handle, space));
+            return own;
+        }
+
+        private static int ListedLines(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
+        {
             int written = 0;
             DxfBlockReference arrayRef = entity as DxfBlockReference;
             CadArrays.Record arrayRecord = arrayRef == null ? null : CadArrays.Find(c.Database, arrayRef);

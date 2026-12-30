@@ -369,7 +369,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets the box of the loops.</summary>
         /// <exception cref="Runtime.Exception">eInvalidInput for a hatch of no loops.</exception>
         public override Extents3d GeometricExtents =>
-            Own.NumberOfLoops == 0 ? throw new Exception(ErrorStatus.InvalidInput) : base.GeometricExtents;
+            Asked(() => Own.NumberOfLoops == 0 ? throw new Exception(ErrorStatus.InvalidInput) : base.GeometricExtents);
 
         /// <summary>Gets a line of the pattern's definition.</summary>
         /// <param name="index">From 0.</param>
