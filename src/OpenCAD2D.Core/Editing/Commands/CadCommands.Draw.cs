@@ -3852,7 +3852,7 @@ namespace OpenCAD2D
                     // appended, as AutoCAD freezes them.
                     if (spec.Turned != null)
                     {
-                        CadNamedViews.GiveViewport(c, spec.Turned, viewport);
+                        CadNamedViews.GiveViewport(c, spec.Turned, viewport, false);
                     }
                 }
             });

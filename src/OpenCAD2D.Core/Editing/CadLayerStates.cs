@@ -556,8 +556,8 @@ namespace OpenCAD2D
         /// <paramref name="turnOffMissing"/> says so, and the state marked as the one restored last.
         /// </summary>
         /// <remarks>
-        /// A named view's snapshot, a hidden state AutoCAD 2021 saves with the mask 0x8200, is restored in every property, as
-        /// AutoCAD restores a view's layers, and marked as AutoCAD 2021 marked it, 98816 (0x18200).
+        /// A named view's snapshot, a hidden state AutoCAD 2021 saves with the mask 0x8200, is restored in every property here;
+        /// restoring the view itself restores on and frozen alone (<see cref="RestoreViewSnapshot"/>).
         /// </remarks>
         /// <returns>The names of the layers changed, in ordinal order.</returns>
         internal static List<string> Restore(DxfDatabase database, string name, bool turnOffMissing)
@@ -850,14 +850,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Restores a named view's layer snapshot into a viewport, as AutoCAD 2021 does: the layers the snapshot has off or
-        /// frozen are frozen in the viewport and their own state is left as it is; the layers it has shown are thawed in the
-        /// viewport, and thawed and switched on in the drawing. Colours and linetypes are not restored.
+        /// Restores a named view's layer snapshot, in model space or into a viewport, as AutoCAD 2021 does: on, frozen and the
+        /// current layer only, never a colour, linetype, lineweight, lock or plot setting. A layer the snapshot does not name,
+        /// or names with no flags, is frozen. In model space the layers take the snapshot's on and frozen. Through a viewport
+        /// the layers it has off or frozen are frozen in the viewport and their own state is left as it is, and the layers it
+        /// has shown are thawed in the viewport and thawed and switched on in the drawing. A snapshot of L1 frozen, with N1
+        /// added since, leaves L1 and N1 frozen.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="name">The name of the state, as <c>ACAD_VIEWS_V</c>.</param>
-        /// <param name="viewport">The viewport.</param>
-        internal static void RestoreViewSnapshot(DxfDatabase database, string name, DxfViewport viewport)
+        /// <param name="viewport">The viewport; null for model space.</param>
+        /// <param name="current">Whether the snapshot's current layer is made current, which MVIEW NAmed does not.</param>
+        internal static void RestoreViewSnapshot(DxfDatabase database, string name, DxfViewport viewport, bool current)
         {
             DxfXrecord record = Find(database, name);
 
@@ -866,33 +870,69 @@ namespace OpenCAD2D
                 return;
             }
 
-            var freeze = new List<DxfLayerTableRecord>();
-            var thaw = new List<DxfLayerTableRecord>();
+            var saved = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
             foreach (KeyValuePair<string, List<DxfTypedValue>> pair in Layers(database, record.Data))
             {
-                if (pair.Key == null || !database.LayerTable.Has(pair.Key))
-                {
-                    continue;
-                }
-
-                DxfLayerTableRecord layer = database.LayerTable[pair.Key];
                 int flags = Whole(pair.Value, 90);
-                bool hidden = flags != int.MinValue && (flags & (1 | FrozenFlags)) != 0;
 
-                if (hidden != viewport.IsLayerFrozenInViewport(layer))
+                if (pair.Key != null && flags != int.MinValue)
                 {
-                    (hidden ? freeze : thaw).Add(layer);
+                    saved[pair.Key] = flags;
+                }
+            }
+
+            // The current layer first, so that one the snapshot shows is not the layer a freeze passes over.
+            string wanted = Text(record.Data, 302);
+
+            if (
+                current
+                && !string.IsNullOrEmpty(wanted)
+                && database.LayerTable.Has(wanted)
+                && saved.TryGetValue(wanted, out int its)
+                && (its & FrozenFlags) == 0
+                && !database.LayerTable[wanted].IsDependent
+                && !string.Equals(database.Clayer, database.LayerTable[wanted].Name, StringComparison.Ordinal)
+            )
+            {
+                database.Clayer = database.LayerTable[wanted].Name;
+            }
+
+            var freeze = new List<DxfLayerTableRecord>();
+            var thaw = new List<DxfLayerTableRecord>();
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                bool named = saved.TryGetValue(layer.Name, out int flags);
+                bool frozen = !named || (flags & FrozenFlags) != 0;
+                bool off = named && (flags & 1) != 0;
+
+                if (viewport != null)
+                {
+                    bool hidden = frozen || off;
+
+                    if (hidden != viewport.IsLayerFrozenInViewport(layer))
+                    {
+                        (hidden ? freeze : thaw).Add(layer);
+                    }
+
+                    if (hidden)
+                    {
+                        continue;
+                    }
                 }
 
-                if (!hidden && layer.IsFrozen)
+                if (
+                    layer.IsFrozen != frozen
+                    && !(frozen && string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase))
+                )
                 {
-                    layer.IsFrozen = false;
+                    layer.IsFrozen = frozen;
                 }
 
-                if (!hidden && layer.IsOff)
+                if (named && layer.IsOff != off)
                 {
-                    layer.IsOff = false;
+                    layer.IsOff = off;
                 }
             }
 
@@ -905,6 +945,8 @@ namespace OpenCAD2D
             {
                 viewport.ThawLayersInViewport(thaw);
             }
+
+            MarkRestored(database, record);
         }
 
         private static string PlotStyleOf(DxfDatabase database, List<DxfTypedValue> groups)

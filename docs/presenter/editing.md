@@ -6928,8 +6928,14 @@ the Model tab or from Layout1 shows Sheet 2; a view of a file that names no layo
 A viewport a view of model space is shown in (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) takes, as AutoCAD
 2021's: the view's UCS where the view keeps one and the viewport keeps its own (UCSVP; with UCSVP 0 only the current UCS
 changes), its front and back clip, which a view without them turns off, and its layer snapshot, in one undo step: the layers
-the snapshot has off or frozen are frozen in that viewport and left as they are in the drawing, the layers it shows are
-thawed there and thawed and switched on in the drawing, and colours are not restored.
+the snapshot has off or frozen, and those made since it was saved, are frozen in that viewport and left as they are in the
+drawing, and the layers it shows are thawed there and thawed and switched on in the drawing. On the Model tab a snapshot
+sets on and frozen, and the layers made since it was saved are frozen. Either way the snapshot's current layer is made
+current (MVIEW NAmed and the Viewports dialog leave it), and colours, linetypes, lineweights, locks and plot settings are
+not restored, as AutoCAD 2021 restores none. Set Current of the View Manager while a viewport is worked through puts the
+view into that viewport. -VIEW Save through a clipped viewport keeps its clipping. The UCS written to a viewport is in the
+file, as AutoCAD reads it; the presenter keeps one UCS for model space, so MSPACE into a viewport that AutoCAD would show in
+its own UCS goes on in the current one (UCS NAmed or UCS OBject turns it by hand).
 A view of model space restored in a layout says `Restoring Model space view.` and asks `Select Viewport for view:` (the sheet's own
 viewport, and a pick that is no viewport, ask again); the viewport shows the whole view, its centre the view's and its height the
 view's or the view's width over the viewport's shape where that is more (a view 600 by 400 into a viewport 200 by 100 is shown 400

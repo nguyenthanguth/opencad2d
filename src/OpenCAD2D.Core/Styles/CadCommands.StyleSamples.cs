@@ -172,7 +172,8 @@ namespace OpenCAD2D
                 hole = _shapes[1].Centre;
 
                 ArcLength(P(12, -22), 8.0, 11.0);
-                MoveClear(2, 3, Added(() => Jogged(P(90, -14), 30.0, P(78, -18))));
+                // Side by side in one line, so half a word height apart at least: nearer, the two read as one number.
+                MoveClear(2, 3, Added(() => Jogged(P(90, -14), 30.0, P(78, -18))), 0.5);
                 Leader(
                     hole + new GeoVector2(Math.Cos(5.0 * Math.PI / 4.0), Math.Sin(5.0 * Math.PI / 4.0)) * (10.0 * _k)
                 );
@@ -259,9 +260,9 @@ namespace OpenCAD2D
             /// Moves a dimension and what it measures to the right until its words stand a word height clear of those of an earlier one,
             /// as words with alternate units put outside their extension lines reach far; nothing moves where they are clear.
             /// </summary>
-            private void MoveClear(int still, int moving, IEnumerable<DxfEntity> entities)
+            private void MoveClear(int still, int moving, IEnumerable<DxfEntity> entities, double near = 0.0)
             {
-                double move = ClearOf(still, moving, 1.0);
+                double move = ClearOf(still, moving, 1.0, near);
 
                 if (move == 0.0)
                 {
@@ -289,9 +290,10 @@ namespace OpenCAD2D
 
             /// <summary>
             /// How far along x, to the right where <paramref name="way"/> is 1 and to the left where it is -1, the words of a
-            /// dimension have to go to stand a word height clear of those of an earlier one; nought where they are clear.
+            /// dimension have to go to stand a word height clear of those of an earlier one; nought where they are clear, by
+            /// <paramref name="near"/> word heights at least.
             /// </summary>
-            private double ClearOf(int still, int moving, double way)
+            private double ClearOf(int still, int moving, double way, double near = 0.0)
             {
                 SampleShape shape = _shapes[moving];
 
@@ -318,7 +320,7 @@ namespace OpenCAD2D
                         double fromMoving = box.Min(Along);
                         double toMoving = box.Max(Along);
 
-                        if (toMoving <= fromStill || toStill <= fromMoving)
+                        if (toMoving + near * gap <= fromStill || toStill + near * gap <= fromMoving)
                         {
                             return 0.0;
                         }

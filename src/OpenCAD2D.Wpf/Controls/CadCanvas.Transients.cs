@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using GeometryHelper.Geometry;
@@ -47,7 +48,8 @@ namespace OpenCAD2D.Wpf
             public int GetHashCode(long key) => unchecked(((int)(key >> 32) * 397) ^ (int)key);
         }
 
-        // What is drawn at once: transients of one tint that meet no other of the group, in the order the groups are drawn.
+        // What is drawn at once: transients of one tint and one order of colours that meet no other of the group, in the order
+        // the groups are drawn.
         private sealed class TransientGroup
         {
             public int Layer;
@@ -67,10 +69,11 @@ namespace OpenCAD2D.Wpf
         private List<TransientGroup> TransientGroups(IReadOnlyList<CadTransient> shown, CadView view, double scale)
         {
             var groups = new List<TransientGroup>();
-            var open = new Dictionary<long, TransientGroup>(SquareKeys.Instance);
+            var open = new Dictionary<(long, string), TransientGroup>();
             var grid = new Dictionary<long, List<KeyValuePair<Rect, int>>>(SquareKeys.Instance);
             var boxes = new List<Rect>();
             var looks = new PenLook.Table();
+            var figures = new List<KeyValuePair<int, int>>();
             int top = -1;
             int floor = 0;
 
@@ -83,7 +86,8 @@ namespace OpenCAD2D.Wpf
 
                 int layer = floor;
                 boxes.Clear();
-                bool alone = DrawsTransientsOneByOne || !TransientBoxes(transient, view, scale, looks, boxes);
+                figures.Clear();
+                bool alone = DrawsTransientsOneByOne || !TransientBoxes(transient, view, scale, looks, boxes, figures);
 
                 if (alone)
                 {
@@ -141,10 +145,12 @@ namespace OpenCAD2D.Wpf
                 int? tint = transient.Highlight ? Options.SelectionColor : (int?)null;
                 long key = ((long)layer << 1) | (transient.Highlight ? 1L : 0L);
 
-                if (!open.TryGetValue(key, out TransientGroup group))
+                (long, string) kind = (key, OrderOf(figures, transient.Highlight));
+
+                if (!open.TryGetValue(kind, out TransientGroup group))
                 {
                     group = new TransientGroup { Layer = layer, Tint = tint };
-                    open[key] = group;
+                    open[kind] = group;
                     groups.Add(group);
                 }
 
@@ -163,7 +169,42 @@ namespace OpenCAD2D.Wpf
             return order.ConvertAll(pair => pair.Value);
         }
 
-        // The boxes on the screen that hold every pixel a transient paints; false where no such boxes are had (a viewport, a
+        // A colour's figures are drawn in the order the colours first come, and so are its linetypes and weights: a transient
+        // where either is two or more has an order of its own, which its lines lie in, and is drawn only with those of the
+        // same order. Nothing for the others, whose picture no order changes.
+        private static string OrderOf(List<KeyValuePair<int, int>> figures, bool tinted)
+        {
+            bool several = false;
+
+            for (int i = 1; i < figures.Count && !several; i++)
+            {
+                for (int k = 0; k < i; k++)
+                {
+                    bool sameColour = tinted || figures[i].Key == figures[k].Key;
+
+                    several |=
+                        !sameColour
+                        || (figures[i].Value != 0 && figures[k].Value != 0 && figures[i].Value != figures[k].Value);
+                }
+            }
+
+            if (!several)
+            {
+                return string.Empty;
+            }
+
+            var order = new StringBuilder();
+
+            foreach (KeyValuePair<int, int> figure in figures)
+            {
+                order.Append(tinted ? 0 : figure.Key).Append(':').Append(figure.Value).Append(' ');
+            }
+
+            return order.ToString();
+        }
+
+        // The boxes on the screen that hold every pixel a transient paints, and the colours and looks of its items in the order
+        // they first come; false where no such boxes are had (a viewport, a
         // ray, very many items, a very large box, or more line types and weights than one figure tells apart), so that it is
         // drawn by itself, over all before it and under all after. So no group holds more looks than the frame's table.
         private bool TransientBoxes(
@@ -171,7 +212,8 @@ namespace OpenCAD2D.Wpf
             CadView view,
             double scale,
             PenLook.Table looks,
-            List<Rect> boxes
+            List<Rect> boxes,
+            List<KeyValuePair<int, int>> figures
         )
         {
             foreach (DisplayItem2 item in WithRuns(transient.Items))
@@ -182,6 +224,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 double width = 1.0;
+                int look = 0;
                 DisplayStyle style = PenLook.StyleOf(item);
 
                 if (style != null)
@@ -190,12 +233,20 @@ namespace OpenCAD2D.Wpf
 
                     if (id != 0)
                     {
+                        look = id;
                         width = looks.Looks[id - 1].Width(Options, scale);
                     }
                     else if (looks.Looks.Count >= PenLook.Limit)
                     {
                         return false;
                     }
+                }
+
+                var figure = new KeyValuePair<int, int>(item.Style?.Rgb ?? 0xFFFFFF, look);
+
+                if (!figures.Contains(figure))
+                {
+                    figures.Add(figure);
                 }
 
                 DisplayBox bounds = item.Bounds;

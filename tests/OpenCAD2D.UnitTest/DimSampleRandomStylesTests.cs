@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// The words of the sample dimensions stand clear of one another in a hundred random dimension styles: ISO-25 with its
+    /// The words of the sample dimensions stand clear of one another in four hundred random dimension styles: ISO-25 with its
     /// tolerances, its alternate units and its sizes changed, as words 5 high with four decimals are.
     /// </summary>
     public class DimSampleRandomStylesTests
@@ -52,12 +53,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData(CadDimSampleKind.Text)]
         [InlineData(CadDimSampleKind.Fit)]
         [InlineData(CadDimSampleKind.PrimaryUnits)]
-        public void TheWordsOfAHundredRandomStyles_StandClear(CadDimSampleKind kind)
+        public void TheWordsOfFourHundredRandomStyles_StandClear(CadDimSampleKind kind)
         {
             CadDocument source = CadDocument.From(CadTemplate.CreateMetric(), "styles.dxf");
             var crowded = new List<int>();
 
-            for (int seed = 100; seed < 200; seed++)
+            for (int seed = 100; seed < 500; seed++)
             {
                 CadStyleSample sample = CadDimStyleEditor.Sample(source.Database, Values(source, seed), kind);
                 var boxes = new List<(double X, double Y)[]>();
@@ -96,9 +97,38 @@ namespace OpenCAD2D.UnitTest
 
                     boxes.Add(box);
                 }
+
+                // On Symbols and Arrows the words of the arc length (the third) and of the jogged radius (the fourth) stand
+                // side by side in one line: half a text height apart at least, or they read as one number.
+                if (kind == CadDimSampleKind.SymbolsAndArrows)
+                {
+                    double near = 0.25 * sample.Shapes.First(w => w.Words != null).Words.TextHeight;
+
+                    if (Overlap(Wider(boxes[2], near), Wider(boxes[3], near)))
+                    {
+                        crowded.Add(seed);
+                    }
+                }
             }
 
             Assert.Empty(crowded);
+        }
+
+        // A box of words made longer by so much at each of its two ends.
+        private static (double X, double Y)[] Wider((double X, double Y)[] box, double by)
+        {
+            double x = box[1].X - box[0].X;
+            double y = box[1].Y - box[0].Y;
+            double length = Math.Sqrt(x * x + y * y);
+            var wider = new (double X, double Y)[4];
+
+            for (int i = 0; i < 4; i++)
+            {
+                double way = (i == 0 || i == 3 ? -by : by) / length;
+                wider[i] = (box[i].X + x * way, box[i].Y + y * way);
+            }
+
+            return wider;
         }
 
         // Two turned boxes overlap unless the way of one of their sides keeps them apart.

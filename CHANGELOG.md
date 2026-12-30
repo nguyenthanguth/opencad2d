@@ -42,7 +42,12 @@ stays one of model space, and a page setup in no drawing takes a view of the wor
 AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
 where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched
 on in the drawing. -VIEW Restore into a viewport restored the snapshot to the drawing's layers, colours and all; MVIEW
-NAmed and the dialog gave none of the three.
+NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
+view into it, and -VIEW Save through a clipped viewport keeps the clipping.
+
+**CHANGED.** Restoring a named view's layer snapshot sets on, frozen and the current layer alone, as AutoCAD 2021 does:
+colours, linetypes, lineweights, locks, transparency and plot settings are left as they are (they were restored), and a
+layer made since the view was saved is frozen.
 
 **FIXED.** The words of the sample on the Symbols and Arrows and Text pages of the dimension styles stand clear of one
 another in 100 random styles, where 19 and 2 of them ran together.
