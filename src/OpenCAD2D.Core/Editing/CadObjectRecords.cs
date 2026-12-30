@@ -65,6 +65,27 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The groups of the record of an object as one text, by which OpenCAD2D.Mgd tells whether it was changed in place;
+        /// empty for an object in no file.
+        /// </summary>
+        internal static string TextOf(DxfDBObject found)
+        {
+            if (found?.Item == null)
+            {
+                return string.Empty;
+            }
+
+            var text = new System.Text.StringBuilder();
+
+            foreach (DxfTypedValue group in found.Item.File.GroupsOf(found.Item))
+            {
+                text.Append(group.TypeCode).Append(':').Append(group.Value).Append('\n');
+            }
+
+            return text.ToString();
+        }
+
         /// <summary>The type the record is written under, as <c>ACDBDICTIONARYWDFLT</c>; null for an object in no file.</summary>
         internal static string TypeOf(DxfDBObject found) => found.Item?.Type;
 

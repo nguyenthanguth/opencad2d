@@ -15,6 +15,7 @@ public abstract class OpenCAD2D.ApplicationServices.Core.Application
     public static bool IsQuiescent { get; }
     public static event System.EventHandler LeaveModal
     public static OpenCAD2D.Windows.Window MainWindow { get; }
+    public static OpenCAD2D.Publishing.Publisher Publisher { get; }
     public static void Quit()
     public static event System.EventHandler QuitAborted
     public static event System.EventHandler QuitWillStart

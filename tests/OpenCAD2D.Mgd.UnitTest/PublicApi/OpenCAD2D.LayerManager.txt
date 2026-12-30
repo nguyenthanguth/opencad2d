@@ -1,5 +1,59 @@
-public class OpenCAD2D.LayerManager.LayerFilter
+public sealed class OpenCAD2D.LayerManager.AndExpression
+    public OpenCAD2D.LayerManager.RelationalExpression[] GetRelationalExpressions()
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.LayerManager.LayerCollection : System.Collections.ICollection, System.Collections.IEnumerable
+    public void Add(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.DatabaseServices.ObjectId value)
+    public void CopyTo(OpenCAD2D.DatabaseServices.ObjectId[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public OpenCAD2D.DatabaseServices.ObjectId this[int index] { get; }
+    public void Remove(OpenCAD2D.DatabaseServices.ObjectId value)
+public class OpenCAD2D.LayerManager.LayerFilter : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public bool AllowDelete { get; }
+    public bool AllowNested { get; }
+    public bool AllowRename { get; }
+    public virtual bool CompareTo(OpenCAD2D.LayerManager.LayerFilter otherFilter)
+    public OpenCAD2D.LayerManager.LayerFilterDisplayImages DisplayImages { get; }
+    public bool DynamicallyGenerated { get; }
+    public bool Filter(OpenCAD2D.DatabaseServices.LayerTableRecord layer)
+    public string FilterExpression { get; set; }
+    public void GenerateNested()
+    public OpenCAD2D.LayerManager.AndExpression[] GetFilterExpressionTree()
+    public bool IsIdFilter { get; }
+    public bool IsProxy { get; }
+    public LayerFilter()
+    public string Name { get; set; }
+    public OpenCAD2D.LayerManager.LayerFilterCollection NestedFilters { get; }
+    public OpenCAD2D.LayerManager.LayerFilter Parent { get; }
 public enum OpenCAD2D.LayerManager.LayerFilter.DialogResult : int
     OK = 0
     Cancel = 1
     UseDefault = 2
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.LayerManager.LayerFilterCollection : System.Collections.ICollection, System.Collections.IEnumerable
+    public void Add(OpenCAD2D.LayerManager.LayerFilter value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.LayerManager.LayerFilter value)
+    public void CopyTo(OpenCAD2D.LayerManager.LayerFilter[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public OpenCAD2D.LayerManager.LayerFilter this[int index] { get; }
+    public void Remove(OpenCAD2D.LayerManager.LayerFilter value)
+public struct OpenCAD2D.LayerManager.LayerFilterDisplayImages
+    public int ImageIndex { get; }
+    public System.IntPtr ImageListHandle { get; }
+    public LayerFilterDisplayImages(System.IntPtr imageListHandle, int imageIndex, int selectedImageIndex)
+    public int SelectedImageIndex { get; }
+public struct OpenCAD2D.LayerManager.LayerFilterTree
+    public OpenCAD2D.LayerManager.LayerFilter Current { get; }
+    public LayerFilterTree(OpenCAD2D.LayerManager.LayerFilter root, OpenCAD2D.LayerManager.LayerFilter current)
+    public OpenCAD2D.LayerManager.LayerFilter Root { get; }
+public class OpenCAD2D.LayerManager.LayerGroup : OpenCAD2D.LayerManager.LayerFilter, System.ICloneable, System.IDisposable
+    public virtual bool CompareTo(OpenCAD2D.LayerManager.LayerFilter otherFilter)
+    public LayerGroup()
+    public OpenCAD2D.LayerManager.LayerCollection LayerIds { get; }
+public sealed class OpenCAD2D.LayerManager.RelationalExpression
+    public string Constant { get; }
+    public string Variable { get; }

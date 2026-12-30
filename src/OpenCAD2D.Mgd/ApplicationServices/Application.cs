@@ -36,6 +36,9 @@ namespace OpenCAD2D.ApplicationServices
                     : document.OnOwner(() => LispCall.Run(document.Session, values));
             }
 
+            /// <summary>Gets what publishes lists of sheets and tells of every publish.</summary>
+            public static Publishing.Publisher Publisher => Publishing.Publisher.Instance;
+
             /// <summary>Gets the drawings open in the app.</summary>
             public static DocumentCollection DocumentManager { get; } = new DocumentCollection();
 

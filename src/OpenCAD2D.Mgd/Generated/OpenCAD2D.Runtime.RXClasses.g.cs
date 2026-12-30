@@ -163,7 +163,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(DatabaseServices.Filters.Filter)
             );
             Add(
                 "AcDbGeoData",
@@ -676,7 +676,7 @@ namespace OpenCAD2D.Runtime
                 "20.0.0.0",
                 0,
                 "AcDbFilter",
-                null
+                typeof(DatabaseServices.Filters.SpatialFilter)
             );
             Add(
                 "AcDbSubDMesh",
