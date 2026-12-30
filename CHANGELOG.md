@@ -45,6 +45,21 @@ on in the drawing. -VIEW Restore into a viewport restored the snapshot to the dr
 NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
 view into it, and -VIEW Save through a clipped viewport keeps the clipping.
 
+**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does.
+
+**FIXED.** A view saved over another on the Model tab or on the paper takes the clipping of where it is saved from, as
+AutoCAD 2021's does; it kept the clip it had.
+
+**FIXED.** A viewport given a named UCS that had not been written into the drawing yet names it: the UCS is written into
+the UCS table with it.
+
+**FIXED.** While a viewport is worked through, the named view box of the View tab lists the model views, shows a view
+picked in the viewport and keeps its name until that view is moved; it listed the views of the layout.
+
+**FIXED.** The words of the dimension style samples stand clear of one another where DIMTAD, DIMJUST, DIMTVP and the
+variables of fit are random too: of 600 such styles, 57 ran together on the Lines page, 28 on Symbols and Arrows and 1 on
+Fit. The other samples are drawn as before.
+
 **CHANGED.** Restoring a named view's layer snapshot sets on, frozen and the current layer alone, as AutoCAD 2021 does:
 colours, linetypes, lineweights, locks, transparency and plot settings are left as they are (they were restored), and a
 layer made since the view was saved is frozen.

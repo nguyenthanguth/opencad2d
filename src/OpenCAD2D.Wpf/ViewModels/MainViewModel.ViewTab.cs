@@ -24,10 +24,9 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<string> _namedViewItems = new[] { UnsavedView };
         private string _selectedNamedView = UnsavedView;
 
-        // What the window showed just after a view was picked, and in which space: the box keeps its pick only while the window
-        // still shows that. Null while the pick is being made, and for Unsaved View.
-        private DisplayBox? _pickedViewBox;
-        private CadSpace _pickedViewSpace;
+        // What the window showed just after a view was picked: the box keeps its pick only while it still shows that. Null while
+        // the pick is being made, and for Unsaved View.
+        private ShownPlace? _pickedView;
         private CadDocument _namedViewsOf;
         private int _namedViewsAt = -1;
         private bool _namedViewsInModel;
@@ -65,9 +64,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets the items of the named view box: Unsaved View, then the names of the views of the space shown, model views in
-        /// model space and layout views in a layout, letters of either case alike, ties by ordinal order. Unsaved View alone with
-        /// no drawing open or in the Block Editor.
+        /// Gets the items of the named view box: Unsaved View, then the names of the views of the space worked in, model views in
+        /// model space and through a viewport of a layout, layout views on the paper, letters of either case alike, ties by
+        /// ordinal order. Unsaved View alone with no drawing open or in the Block Editor.
         /// </summary>
         public IReadOnlyList<string> NamedViewItems
         {
@@ -81,10 +80,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the item of the named view box shown: Unsaved View until a view is picked. Setting a view's name restores it
-        /// as -VIEW Restore does, so that the window shows what the view saved; Unsaved View, a name refused or not found, or a
-        /// restore that leaves the view unchanged puts the box back on Unsaved View. A zoom, pan or undo that leaves the window
-        /// showing another part of the drawing than the view picked puts the box back on Unsaved View, so that the same view can be
-        /// picked again.
+        /// as -VIEW Restore does, so that the window, or the viewport worked through, shows what the view saved; Unsaved View, a name
+        /// refused or not found, or a restore that leaves the view unchanged puts the box back on Unsaved View. A zoom, pan or undo
+        /// that leaves another part of the drawing shown than the view picked, and leaving the viewport it was picked into, put the
+        /// box back on Unsaved View, so that the same view can be picked again.
         /// </summary>
         public string SelectedNamedView
         {
@@ -94,41 +93,32 @@ namespace OpenCAD2D.Wpf
                 HookViewTab();
                 ReadNamedViews(false);
                 string name = string.IsNullOrEmpty(value) || _current == null ? UnsavedView : value;
-                _pickedViewBox = null;
-                _pickedViewSpace = null;
+                _pickedView = null;
 
                 if (!Set(ref _selectedNamedView, name) || name == UnsavedView)
                 {
                     return;
                 }
 
-                CadSpace beforeSpace = Space;
-                DisplayBox? beforeBox = View?.VisibleBox;
+                ShownPlace before = ShownNow();
                 StartCommand("-VIEW");
                 Execute("R");
                 FeedPromptAnswer(name);
-
-                CadSpace afterSpace = Space;
-                DisplayBox? afterBox = View?.VisibleBox;
-                bool changed =
-                    !ReferenceEquals(afterSpace, beforeSpace)
-                    || (beforeBox.HasValue && afterBox.HasValue && !SameBox(beforeBox.Value, afterBox.Value));
+                ShownPlace after = ShownNow();
 
                 if (
                     _selectedNamedView != name
                     || IsCommandRunning
                     || Session?.LastOutcome != CadCommandOutcome.Completed
-                    || !changed
+                    || before.Same(after)
                 )
                 {
-                    _pickedViewBox = null;
-                    _pickedViewSpace = null;
+                    _pickedView = null;
                     Set(ref _selectedNamedView, UnsavedView);
                     return;
                 }
 
-                _pickedViewSpace = afterSpace;
-                _pickedViewBox = afterBox;
+                _pickedView = after;
             }
         }
 
@@ -287,6 +277,12 @@ namespace OpenCAD2D.Wpf
                     ReadNamedViews(true);
                 }
             }
+            else if (e.PropertyName == nameof(IsWorkingInModel))
+            {
+                // MSPACE, PSPACE or another viewport worked through: the views listed and the one shown are others.
+                ReadNamedViews(true);
+                ForgetPickedViewIfMoved();
+            }
             else if (e.PropertyName == nameof(HasDocument))
             {
                 _newViewCommand?.RaiseCanExecuteChanged();
@@ -298,26 +294,18 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Puts the named view box back on Unsaved View where the window no longer shows what the view picked showed: another
-        /// space, or a part of it whose centre or size has moved by more than a hundred-thousandth of the larger side. A view the
-        /// user has panned or zoomed is then picked again to restore it, which a box still on that view would not do.
+        /// Puts the named view box back on Unsaved View where the view picked is no longer what is shown: another space or
+        /// viewport, or a part of the drawing whose centre or size has moved by more than a hundred-thousandth of the larger side.
+        /// A view the user has panned or zoomed is then picked again to restore it, which a box still on that view would not do.
         /// </summary>
         private void ForgetPickedViewIfMoved()
         {
-            if (!_pickedViewBox.HasValue || _selectedNamedView == UnsavedView)
+            if (!_pickedView.HasValue || _selectedNamedView == UnsavedView || _pickedView.Value.Same(ShownNow()))
             {
                 return;
             }
 
-            DisplayBox? now = ReferenceEquals(Space, _pickedViewSpace) ? View?.VisibleBox : null;
-
-            if (now.HasValue && SameBox(_pickedViewBox.Value, now.Value))
-            {
-                return;
-            }
-
-            _pickedViewBox = null;
-            _pickedViewSpace = null;
+            _pickedView = null;
             _selectedNamedView = UnsavedView;
             Raise(nameof(SelectedNamedView));
         }
@@ -332,6 +320,53 @@ namespace OpenCAD2D.Wpf
                 && Math.Abs(a.MaxY - b.MaxY) <= tolerance;
         }
 
+        // What is shown of the space worked in: through a viewport what its frame shows of model space, else the window's view.
+        private ShownPlace ShownNow()
+        {
+            DxfViewport through = Document?.ActiveViewport;
+
+            if (through == null || !(through.Height > 0.0))
+            {
+                return new ShownPlace(Space, null, View?.VisibleBox, 0.0, GeoPoint3.Origin);
+            }
+
+            double wide = through.ViewHeight * through.Width / through.Height;
+            GeoPoint2 center = through.ViewCenter;
+            var box = new DisplayBox(
+                center.X - wide / 2.0,
+                center.Y - through.ViewHeight / 2.0,
+                center.X + wide / 2.0,
+                center.Y + through.ViewHeight / 2.0
+            );
+            return new ShownPlace(Space, through.Handle, box, through.TwistAngle, through.ViewTarget);
+        }
+
+        private readonly struct ShownPlace
+        {
+            private readonly CadSpace _space;
+            private readonly string _viewport;
+            private readonly DisplayBox? _box;
+            private readonly double _twist;
+            private readonly GeoPoint3 _target;
+
+            public ShownPlace(CadSpace space, string viewport, DisplayBox? box, double twist, GeoPoint3 target)
+            {
+                _space = space;
+                _viewport = viewport;
+                _box = box;
+                _twist = twist;
+                _target = target;
+            }
+
+            // Whether both show the same: with no window to say what it shows, the space alone tells.
+            public bool Same(ShownPlace other) =>
+                ReferenceEquals(_space, other._space)
+                && string.Equals(_viewport, other._viewport, StringComparison.Ordinal)
+                && (!_box.HasValue || !other._box.HasValue || SameBox(_box.Value, other._box.Value))
+                && Math.Abs(_twist - other._twist) <= Tolerance.Default.EqualVector
+                && (_target - other._target).Length <= Tolerance.Default.EqualPoint;
+        }
+
         /// <summary>
         /// Reads the names of the views again where the drawing, its edits or the space shown have changed since they were last read;
         /// a list that comes out the same is left as it is, so that an open box and its pick stay.
@@ -340,7 +375,7 @@ namespace OpenCAD2D.Wpf
         private void ReadNamedViews(bool raise)
         {
             CadDocument document = Document;
-            bool inModel = IsModelSpace;
+            bool inModel = IsWorkingInModel;
             bool blockEditing = IsBlockEditing;
 
             if (
@@ -394,8 +429,7 @@ namespace OpenCAD2D.Wpf
             // Another drawing, or a view the drawing no longer has, leaves the box on Unsaved View.
             if (_selectedNamedView != UnsavedView && (!sameDocument || !names.Contains(_selectedNamedView)))
             {
-                _pickedViewBox = null;
-                _pickedViewSpace = null;
+                _pickedView = null;
                 _selectedNamedView = UnsavedView;
 
                 if (raise)

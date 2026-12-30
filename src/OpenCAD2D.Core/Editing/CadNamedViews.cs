@@ -148,6 +148,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     DxfViewTableRecord view = Find(c, name);
+                    bool redefined = view != null;
 
                     if (view == null)
                     {
@@ -177,7 +178,11 @@ namespace OpenCAD2D
                     view.Target = turned ? through.ViewTarget : GeoPoint3.Origin;
                     view.ViewTwist = turned ? through.TwistAngle : 0.0;
 
-                    if (through != null)
+                    if (through == null && redefined)
+                    {
+                        TakeClip(view, paper ? null : s.Database.ViewportTable["*Active"]);
+                    }
+                    else if (through != null)
                     {
                         view.FrontClipEnabled = through.FrontClipOn;
                         view.BackClipEnabled = through.BackClipOn;
@@ -200,6 +205,22 @@ namespace OpenCAD2D
                 {
                     Snapshot(c, savedView.Name, true);
                 }
+            }
+        }
+
+        // A view saved over another from no viewport takes the clipping of where it is saved from, as AutoCAD 2021's does: that
+        // of model space's current tile, none on the paper. A view clipped 50 in front, saved over from an unclipped model
+        // space, is clipped no more.
+        private static void TakeClip(DxfViewTableRecord view, DxfViewportTableRecord tile)
+        {
+            view.FrontClipEnabled = tile != null && tile.FrontClipEnabled;
+            view.BackClipEnabled = tile != null && tile.BackClipEnabled;
+
+            if (tile != null)
+            {
+                view.FrontClipAtEye = tile.FrontClipAtEye;
+                view.FrontClipDistance = tile.FrontClipDistance;
+                view.BackClipDistance = tile.BackClipDistance;
             }
         }
 
@@ -682,7 +703,7 @@ namespace OpenCAD2D
                 }
 
                 viewport.Elevation = view.Elevation;
-                NameUcs(c.Database, viewport, ucs.Name);
+                NameUcs(c, viewport, ucs.Name);
             }
 
             if (HasSnapshot(c.Database, view))
@@ -691,18 +712,43 @@ namespace OpenCAD2D
             }
         }
 
-        // The named system of a viewport's UCS (group 345), which the library reads and has no writer of.
-        private static void NameUcs(DxfDatabase database, DxfViewport viewport, string name)
+        // The named system of a viewport's UCS (group 345), which the library reads and has no writer of. A system named since
+        // the drawing was saved is not in its UCS table yet: it is written there with the viewport, so that there is a handle.
+        private static void NameUcs(CadCommandContext c, DxfViewport viewport, string name)
         {
-            if (!string.IsNullOrEmpty(name) && database.UcsTable.Has(name))
+            if (string.IsNullOrEmpty(name))
             {
-                viewport.Item.File.SetValues(
-                    viewport.Item,
-                    new[] { new KeyValuePair<int, string>(345, database.UcsTable[name].Handle) },
-                    ViewportUcsOrder,
-                    false
+                return;
+            }
+
+            DxfUcsTable table = c.Database.UcsTable;
+
+            if (!table.Has(name))
+            {
+                CadUcs named = c.Document.Ucs.Find(name);
+
+                if (named == null)
+                {
+                    return;
+                }
+
+                table.Add(
+                    new DxfUcsTableRecord
+                    {
+                        Name = named.Name,
+                        Origin = named.Origin,
+                        XAxis = named.XAxis,
+                        YAxis = named.YAxis,
+                    }
                 );
             }
+
+            viewport.Item.File.SetValues(
+                viewport.Item,
+                new[] { new KeyValuePair<int, string>(345, table[name].Handle) },
+                ViewportUcsOrder,
+                false
+            );
         }
 
         private static readonly IReadOnlyList<int> ViewportUcsOrder = Array.AsReadOnly(

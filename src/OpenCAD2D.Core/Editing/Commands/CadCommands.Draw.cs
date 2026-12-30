@@ -2586,10 +2586,12 @@ namespace OpenCAD2D
                 DisplayBox frame,
                 GeoPoint2? viewCenter = null,
                 double? viewHeight = null,
-                DxfViewTableRecord turned = null
+                DxfViewTableRecord turned = null,
+                bool locked = false
             )
             {
                 Turned = turned;
+                Locked = locked;
                 Frame = frame;
                 ViewCenter = viewCenter;
                 ViewHeight = viewHeight;
@@ -2603,6 +2605,9 @@ namespace OpenCAD2D
 
             // The named view whose target and twist the viewport takes, as AutoCAD gives them to one it restores a view in.
             public DxfViewTableRecord Turned { get; }
+
+            // Whether the viewport comes with its display locked, as AutoCAD's MVIEW NEw and NAmed make theirs.
+            public bool Locked { get; }
         }
 
         /// <summary>
@@ -3549,7 +3554,7 @@ namespace OpenCAD2D
             DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
             DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, modelWidth, modelHeight);
             var viewCenter = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
-            CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight) });
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight, locked: true) });
         }
 
         private static IEnumerable<CadPrompt> MViewNamed(CadCommandContext c)
@@ -3596,7 +3601,7 @@ namespace OpenCAD2D
             double viewWidth = view.Width > 0.0 ? view.Width : viewHeight;
             DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
             DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, viewWidth, viewHeight);
-            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight, view) });
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight, view, true) });
         }
 
         private static DisplayBox MapNormalized(DisplayBox area, DisplayBox normalized) =>
@@ -3854,6 +3859,9 @@ namespace OpenCAD2D
                     {
                         CadNamedViews.GiveViewport(c, spec.Turned, viewport, false);
                     }
+
+                    // Last, as a locked viewport's view is not to be set.
+                    viewport.Locked = spec.Locked;
                 }
             });
         }
