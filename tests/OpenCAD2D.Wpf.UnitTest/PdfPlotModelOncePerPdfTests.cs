@@ -148,7 +148,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AFourPagePdfWithPlotTransparency_AllocatesLessThanTwiceWhatAOnePagePdfDoes()
+        public void AFourPagePdfWithPlotTransparency_AllocatesFarLessThanFourPdfsOfOnePage()
         {
             CadDocument document = Drawing(20_000, out CadSpace space);
             Publish(document, space, 1, out _);
@@ -156,9 +156,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Publish(document, space, 1, out long one);
             Publish(document, space, 4, out long four);
 
-            // Each page after the first draws the viewport again, and nothing else: the list of model space is made once.
+            // Each page after the first draws the viewport again, and nothing else: the list of model space is made once. One
+            // page allocates 3.9 MB, each further one 1.4; four lists of model space would make it 15.5.
             Assert.True(
-                four < 2 * one,
+                four < 3 * one,
                 "four pages allocate " + four + " bytes, one page " + one + ": model space is made again for each page"
             );
         }
