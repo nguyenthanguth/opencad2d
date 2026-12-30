@@ -401,7 +401,7 @@ namespace OpenCAD2D
         {
             byte[] bytes;
             IDictionary<string, int> left;
-            database = ForWriting(database, false, version);
+            database = ForWriting(database, false);
 
             try
             {
@@ -450,7 +450,7 @@ namespace OpenCAD2D
         )
         {
             IReadOnlyList<string> said = Array.Empty<string>();
-            database = ForWriting(database, true, version);
+            database = ForWriting(database, true);
 
             WriteAtomically(
                 path,
@@ -639,16 +639,13 @@ namespace OpenCAD2D
         // What is written: the drawing itself, or a copy of it put right for AutoCAD 2021, rid of a name of an external
         // reference it does not take, and of an annotative flag that would hide an object. The drawing is not changed by being
         // saved, as AutoCAD's is not.
-        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf, string version)
+        private static DxfDatabase ForWriting(DxfDatabase database, bool dxf)
         {
             DxfDatabase written = HoldsRefusedNames(database, dxf)
                 ? WithoutRefusedNames(CopyOf(database), dxf)
                 : database;
 
-            // A DXF of R12 holds no scales, and AutoCAD 2021 writes one with no annotative flag at all.
-            bool r12 = dxf && string.Equals(version, "AC1009", StringComparison.OrdinalIgnoreCase);
-
-            if (!Unflagged(written, r12).Any())
+            if (!Unflagged(written).Any())
             {
                 return written;
             }
@@ -658,7 +655,7 @@ namespace OpenCAD2D
                 written = CopyOf(database);
             }
 
-            foreach (DxfEntity entity in Unflagged(written, r12).ToList())
+            foreach (DxfEntity entity in Unflagged(written).ToList())
             {
                 entity.Annotative = DxfAnnotativeStates.False;
             }
@@ -667,8 +664,8 @@ namespace OpenCAD2D
         }
 
         // The objects written as not annotative: those that lost their scales to a copy, which AutoCAD 2021 would draw nowhere
-        // (C68), and in a DXF of R12 every annotative one.
-        private static IEnumerable<DxfEntity> Unflagged(DxfDatabase database, bool r12)
+        // (C68). In a DXF of R12 the library marks every annotative one so, as AutoCAD does.
+        private static IEnumerable<DxfEntity> Unflagged(DxfDatabase database)
         {
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
@@ -688,14 +685,7 @@ namespace OpenCAD2D
 
                     DxfEntity entity = DxfEntity.Of(item);
 
-                    if (
-                        DisplayBuilder.HasLostItsScales(entity)
-                        || (
-                            r12
-                            && entity.Annotative == DxfAnnotativeStates.True
-                            && CadCommands.CanMakeAnnotative(entity)
-                        )
-                    )
+                    if (DisplayBuilder.HasLostItsScales(entity))
                     {
                         yield return entity;
                     }

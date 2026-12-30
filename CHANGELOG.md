@@ -4,6 +4,12 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** The core library is GeometryHelper 15.2.0. A layer that only a layer group filter names is erased and purged, as
+in AutoCAD 2021. Letters past U+FFFF, such as an emoji, stand in the names and texts of a DWG, where AutoCAD showed their
+escapes. A new name of a layer, block or style refuses the invisible characters AutoCAD refuses (U+200B, U+200D and the
+like), for AutoCAD throws a DXF with one away. A DXF of R12 says that its annotative texts and attributes are not
+annotative, as AutoCAD writes it. After U a table style no longer holds the cell style map that only a save adds.
+
 **NEW.** A guide for programmers who come from AutoCAD (docs/presenter/from-autocad.md), and three sample tools of
 OpenCAD2D.Mgd in `Samples` beside the app, one source each for both programs: `BOLTROWS` (rows of bolts, with tests),
 `PLATE` and `PLATEPALETTE` (a jig, a ribbon tab, a palette, settings) and `DRAWINGSCHEDULE` (the blocks of a folder of
@@ -82,7 +88,7 @@ counted and left out.
 **CHANGED.** A large button's name in a tool's ribbon is cut with "..." after two lines; "~" in a macro, where no command
 waits, is passed over.
 
-**CHANGED.** The core library is GeometryHelper ebf7e172. What ERASE took is brought back where it stood in the draw order,
+**CHANGED.** What ERASE took is brought back where it stood in the draw order,
 whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
 attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,
 and the file keeps no name in it where not edited. A dimension style that names no text style reads Standard.
@@ -374,7 +380,7 @@ entity follows the cursor and is drawn as a preview: nothing is put into the dra
 window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
 texts and entities, under transformations.
 
-**CHANGED.** The core library is GeometryHelper 9b5cb010. A union of regions leaves a face that meets no other with its
+**CHANGED.** A union of regions leaves a face that meets no other with its
 own edges, as AutoCAD 2021: two boxes of eight lines united apart are two faces of eight lines, where they were of four.
 500 regions united one by one by a tool take under 1 s where they took 21 s, and a table is no longer read whole at the
 first read after a write. `IntersectWith` asked to extend, from AutoLISP and from tools,

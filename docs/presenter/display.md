@@ -1199,7 +1199,7 @@ To bring back an object that is not drawn, set Annotative to No (`CHPROP`, or th
 MTEXT, attribute definition, hatch or multileader a scale with `-OBJECTSCALE` Add: what it holds is taken for its size at
 1:1, so a text 200 high is 400 high once 1:2 is added. ANNORESET does not bring one back, in AutoCAD either.
 
-A DXF of R12 is written with no annotative flag, as AutoCAD 2021 writes one.
+A DXF of R12 says that its annotative texts and attributes are not annotative, as AutoCAD 2021 writes one.
 
 A TEXT set to Fit or Aligned of a DXF is drawn from its first point to its second, its width factor or its height worked
 out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 computes them on opening it. Where the

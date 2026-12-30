@@ -319,7 +319,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     ErrorStatus.KeyNotFound,
                     Assert.Throws<Exception>(() => Db.DataLinkManager.RemoveDataLink("none")).ErrorStatus
                 );
-                string before = StateButTheSeed();
+                string before = HeldButTheSeed();
 
                 using (Transaction tr = Db.TransactionManager.StartTransaction())
                 {
@@ -352,7 +352,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     Assert.Empty(t.GetDataLink().Cast<ObjectId>());
                 }
 
-                Assert.Equal(before, StateButTheSeed());
+                Assert.Equal(before, HeldButTheSeed());
 
                 Db.DataLinkManager.RemoveDataLink("parts");
                 Assert.Equal(0, Db.DataLinkManager.DataLinkCount);
@@ -743,7 +743,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                 });
 
                 File.WriteAllText(file, "No,Name\n1,Washer\n2,Nut\n");
-                string before = StateButTheSeed();
+                string before = HeldButTheSeed();
 
                 // Aborted, the table is as it was.
                 using (Transaction tr = Db.TransactionManager.StartTransaction())
@@ -753,7 +753,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     Assert.Equal("Washer", t.Cells[2, 1].TextString);
                 }
 
-                Assert.Equal(before, StateButTheSeed());
+                Assert.Equal(before, HeldButTheSeed());
 
                 Command(() => Update(id, Db));
                 Assert.Equal("Washer", Linked(id, 2, 1));

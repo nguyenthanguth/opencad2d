@@ -67,9 +67,15 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         // The same without $HANDSEED: a handle given and taken back is not given again, as after U.
-        protected string StateButTheSeed()
+        protected string StateButTheSeed() => ButTheSeed(System.Text.Encoding.Latin1.GetString(State()));
+
+        // What U would give back, without $HANDSEED: a save makes the content of a table and the cell style map of its style,
+        // which the drawing does not hold, under new handles once some were given and taken back.
+        protected string HeldButTheSeed() => ButTheSeed(CadDrawingFile.StateOf(Document.Database).ToText());
+
+        private static string ButTheSeed(string state)
         {
-            string[] lines = System.Text.Encoding.Latin1.GetString(State()).Split('\n');
+            string[] lines = state.Split('\n');
 
             for (int i = 0; i + 2 < lines.Length; i++)
             {
