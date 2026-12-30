@@ -1780,6 +1780,15 @@ namespace OpenCAD2D
         /// </summary>
         private void Move(List<CadUndoStep> steps, IReadOnlyList<CadEditRecord> records, bool undo)
         {
+            // A step that changed a viewport's own settings makes that viewport current again first, as AutoCAD 2021's U does
+            // after a click in another: the change is taken back from the viewport that got it.
+            CadUndoStep made = undo ? steps.Find(s => s.Tile > 0) : steps.FindLast(s => s.Tile > 0);
+
+            if (made != null)
+            {
+                _tiles?.MakeCurrent(made.Tile);
+            }
+
             bool shared = steps.TrueForAll(s => SharesState(s));
 
             if (shared)
@@ -2878,6 +2887,33 @@ namespace OpenCAD2D
             }
         }
 
+        // The variables and settings each viewport keeps its own of, as the records name them.
+        private static readonly HashSet<string> TileSettings = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "SNAPMODE",
+            "GRIDMODE",
+            "SNAPUNIT",
+            "GRIDUNIT",
+            "SNAPBASE",
+            "SNAPANG",
+            "SNAPSTYL",
+            "SNAPISOPAIR",
+            "GRIDMAJOR",
+            "GRIDDISPLAY",
+            "UCSICON",
+            "UCS",
+            "ELEVATION",
+        };
+
+        /// <summary>The tile of several in model space whose own settings the records changed; 0 for none.</summary>
+        private int TileChanged(IReadOnlyList<CadEditRecord> records) =>
+            _tiles != null
+            && _tiles.IsTiled
+            && WorkingSpace.IsModel
+            && records.Any(r => r.Property != null && TileSettings.Contains(r.Property.TrimStart('$')))
+                ? _tiles.Current.Id
+                : 0;
+
         /// <summary>Makes the edits one step: the drawing after them kept, the steps undone before forgotten.</summary>
         private void Commit(string name, List<CadEditRecord> records, bool joinsPrevious = false)
         {
@@ -2911,6 +2947,7 @@ namespace OpenCAD2D
                 _realTimeStep = _steps[_position - 1] = new CadUndoStep(before.Name, joined.ToArray())
                 {
                     GroupId = before.GroupId,
+                    Tile = before.Tile,
                 };
 
                 if (!_realTimeStep.IsInMemoryOnly)
@@ -2930,6 +2967,7 @@ namespace OpenCAD2D
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
+                Tile = TileChanged(records),
             };
             TieLayerSets(step);
             _steps.Add(step);
@@ -3063,6 +3101,7 @@ namespace OpenCAD2D
                 _realTimeStep = _steps[_position - 1] = new CadUndoStep(last.Name, both.ToArray())
                 {
                     GroupId = last.GroupId,
+                    Tile = last.Tile,
                 };
                 _modifiedSinceSave = true;
                 return;
@@ -3100,6 +3139,7 @@ namespace OpenCAD2D
             var step = new CadUndoStep(joins ? _steps[_position - 1].Name : name, records.ToArray(), joins)
             {
                 GroupId = _undoGroup,
+                Tile = TileChanged(records),
             };
             _steps.Add(step);
             _states.Add(_states[_position]);
@@ -4051,6 +4091,9 @@ namespace OpenCAD2D
             }
 
             Selection.Set(alive);
+
+            // The drawing read may hold the tiles of model space in another order than they stand in now.
+            _tiles?.Rebound();
         }
 
         /// <summary>

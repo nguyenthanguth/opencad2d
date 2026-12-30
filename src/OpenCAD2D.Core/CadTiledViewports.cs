@@ -72,6 +72,14 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the raw view mode flags (VPORT group 71); bit 8 is UCSFOLLOW.</summary>
         internal int ViewMode { get; set; }
 
+        /// <summary>
+        /// The groups of the viewport's record: what AutoCAD keeps for each viewport beside its corners and view, as the view
+        /// direction, the snap, the grid, UCSICON, the visual style, the lens and the UCS. Those of the current tile are in the
+        /// first <c>*Active</c> record itself, which the variables read and write; this is them as they were when the tile was
+        /// last left.
+        /// </summary>
+        internal IReadOnlyList<DxfTypedValue> Own { get; set; }
+
         /// <summary>Gets or sets whether this tile follows UCS changes to plan (UCSFOLLOW, VPORT group 71 bit 8).</summary>
         // The distances of the front and back clip from the target (groups 43 and 44); ViewMode tells which clip.
         internal double FrontClipDistance { get; set; }
@@ -92,6 +100,7 @@ namespace OpenCAD2D
             {
                 FrontClipDistance = FrontClipDistance,
                 BackClipDistance = BackClipDistance,
+                Own = Own,
             };
 
         internal CadTiledViewport Copy() => With(Id, Left, Bottom, Right, Top);
@@ -112,9 +121,16 @@ namespace OpenCAD2D
     /// tiles are written into the drawing when it is saved.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Each viewport keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with UCSVP 1, UCS and elevation,
+    /// as AutoCAD 2021's do: a switch of tiles brings them, and each record is saved with its own. A new tile starts with those of
+    /// the tile it is made from, a join keeps those of the dominant one.
+    /// </para>
+    /// <para>
     /// -VPORTS 2 Vertical splits the current viewport in two: the current one is the right half, the new one the left, each
     /// showing what the current one showed, the whole of its view fitted into the new shape. SIngle keeps the current
     /// viewport alone; Save and Restore keep and bring back a configuration by name.
+    /// </para>
     /// </remarks>
     public sealed class CadTiledViewports
     {
@@ -131,6 +147,9 @@ namespace OpenCAD2D
             List<CadTiledViewport>
         >(StringComparer.OrdinalIgnoreCase);
         private bool _changed;
+
+        // The settings there have been, which the text of a state names by their number.
+        private readonly List<IReadOnlyList<DxfTypedValue>> _kept = new List<IReadOnlyList<DxfTypedValue>>();
 
         // Set once the drawing has had them written: a drawing kept for undo before then lacks them.
         private bool _written;
@@ -292,10 +311,12 @@ namespace OpenCAD2D
             if (index > 0)
             {
                 ReadView?.Invoke(Current);
+                Leave();
                 CadTiledViewport tile = _tiles[index];
                 _tiles.RemoveAt(index);
                 _tiles.Insert(0, tile);
                 _changed = true;
+                Enter();
                 Changed?.Invoke(this, EventArgs.Empty);
             }
 
@@ -857,7 +878,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static CadTiledViewport ParseTile(string[] f)
+        private CadTiledViewport ParseTile(string[] f)
         {
             double D(int i) => double.Parse(f[i], CultureInfo.InvariantCulture);
             bool ucsVp = f.Length <= 10 || f[10] != "0";
@@ -877,6 +898,10 @@ namespace OpenCAD2D
             {
                 FrontClipDistance = f.Length > 12 ? D(12) : 0.0,
                 BackClipDistance = f.Length > 13 ? D(13) : 0.0,
+                Own =
+                    f.Length > 14 && int.Parse(f[14], CultureInfo.InvariantCulture) is int own && own >= 0
+                        ? _kept[own]
+                        : null,
             };
         }
 
@@ -908,7 +933,152 @@ namespace OpenCAD2D
             }
 
             _changed = true;
+            Enter();
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// The drawing was read again, by undo or redo: with several tiles, the current one takes its settings from the record
+        /// of its corners in the drawing read, which may hold the tiles in another order, and every record is given its tile's.
+        /// </summary>
+        internal void Rebound()
+        {
+            if (!IsTiled)
+            {
+                return;
+            }
+
+            DxfFile file = _document.Database.File;
+            CadTiledViewport current = Current;
+            DxfItem found = ActiveItems(file)
+                .FirstOrDefault(i =>
+                    Near(Number(file, i, 10, 0.0), current.Left)
+                    && Near(Number(file, i, 20, 0.0), current.Bottom)
+                    && Near(Number(file, i, 11, 1.0), current.Right)
+                    && Near(Number(file, i, 21, 1.0), current.Top)
+                );
+
+            if (found != null)
+            {
+                current.Own = Kept(file, found, current.Own);
+
+                // The UCS is not part of the state: its own steps put it back.
+                Enter(false);
+            }
+        }
+
+        private static double Number(DxfFile file, DxfItem item, int code, double fallback) =>
+            Numbers.TryRead(file.ValueOf(item, code), out double v) && Guard.IsFinite(v) ? v : fallback;
+
+        private static List<DxfItem> ActiveItems(DxfFile file) =>
+            file.TableItems("VPORT")
+                .Where(i =>
+                    !i.IsRemoved
+                    && string.Equals(file.ValueOf(i, 2)?.Trim(), "*Active", StringComparison.OrdinalIgnoreCase)
+                )
+                .ToList();
+
+        // The data groups of a record, the same list as before where they have not changed.
+        private IReadOnlyList<DxfTypedValue> Kept(DxfFile file, DxfItem item, IReadOnlyList<DxfTypedValue> was)
+        {
+            List<DxfTypedValue> groups = file.GroupsOf(item).Where(g => IsData(g.TypeCode)).ToList();
+
+            if (
+                was != null
+                && was.Count == groups.Count
+                && !was.Where((g, i) => g.TypeCode != groups[i].TypeCode || !Equals(g.Value, groups[i].Value)).Any()
+            )
+            {
+                return was;
+            }
+
+            _kept.Add(groups);
+            return groups;
+        }
+
+        private static bool IsData(int code) =>
+            code != 0 && code != 5 && code != 100 && code != 102 && code != 330 && code != 360 && code < 1000;
+
+        /// <summary>
+        /// Before another tile is current, or the tiles change: the UCS, elevation and UCSICON shown are written into the first
+        /// <c>*Active</c> record, and the current tile keeps that record's settings.
+        /// </summary>
+        private void Leave()
+        {
+            DxfFile file = _document.Database.File;
+            DxfItem first = ActiveItems(file).FirstOrDefault();
+
+            if (first != null)
+            {
+                _document.Ucs.WriteTile(file, first, Current.UcsPerViewport);
+                Current.Own = Kept(file, first, Current.Own);
+            }
+        }
+
+        /// <summary>
+        /// Another tile is current, or the tiles changed: the <c>*Active</c> records are given the tiles, each with its own
+        /// settings, the current one first, and the UCS, elevation and UCSICON of that one are shown.
+        /// </summary>
+        private void Enter(bool readUcs = true)
+        {
+            DxfFile file = _document.Database.File;
+            List<DxfItem> records = ActiveItems(file);
+
+            if (records.Count == 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> template = file.GroupsOf(records[0]);
+
+            for (int i = 0; i < _tiles.Count; i++)
+            {
+                CadTiledViewport tile = _tiles[i];
+
+                if (i >= records.Count)
+                {
+                    Add(file, tile.Own ?? template, "*Active", tile);
+                    continue;
+                }
+
+                List<KeyValuePair<int, string>> values = Values(tile, null);
+                var given = new HashSet<int>(values.Select(p => p.Key)) { 2, 70 };
+
+                foreach (DxfTypedValue group in tile.Own ?? Array.Empty<DxfTypedValue>())
+                {
+                    if (Order.Contains(group.TypeCode) && given.Add(group.TypeCode))
+                    {
+                        values.Add(
+                            new KeyValuePair<int, string>(
+                                group.TypeCode,
+                                Convert.ToString(group.Value, CultureInfo.InvariantCulture)
+                            )
+                        );
+                    }
+                }
+
+                // A tile with no UCS of its own in its record holds the DXF defaults, the World UCS at elevation 0: a group the
+                // record it is written into has from another tile is not left standing.
+                foreach (int code in UcsCodes)
+                {
+                    if (file.ValueOf(records[i], code) != null && given.Add(code))
+                    {
+                        values.Add(new KeyValuePair<int, string>(code, code == 111 || code == 122 ? "1" : "0"));
+                    }
+                }
+
+                file.SetValues(records[i], values, Order, false);
+            }
+
+            foreach (DxfItem item in records.Skip(_tiles.Count))
+            {
+                file.RemoveTableRecord(item, "VPORT");
+            }
+
+            if (readUcs)
+            {
+                _document.Ucs.ReadTile(file, ActiveItems(file)[0], Current.UcsPerViewport);
+            }
         }
 
         /// <summary>Puts back only the saved configurations <see cref="SavedState"/> wrote, keeping the active tiles and their views untouched.</summary>
@@ -945,6 +1115,12 @@ namespace OpenCAD2D
         internal void WriteTo(DxfDatabase database)
         {
             ClipNow();
+
+            // The current tile's record holds the UCS shown, as AutoCAD 2021 saves it with its viewport.
+            if (ReferenceEquals(database, _document.Database) && _document.Ucs.ChangedSystem(true) != null)
+            {
+                Leave();
+            }
 
             if (IsTiled && ReadView != null)
             {
@@ -992,14 +1168,14 @@ namespace OpenCAD2D
 
             foreach (CadTiledViewport tile in _tiles.Skip(1))
             {
-                Add(file, template, "*Active", tile);
+                Add(file, tile.Own ?? template, "*Active", tile);
             }
 
             foreach (KeyValuePair<string, List<CadTiledViewport>> pair in _saved)
             {
                 foreach (CadTiledViewport tile in pair.Value)
                 {
-                    Add(file, template, pair.Key, tile);
+                    Add(file, tile.Own ?? template, pair.Key, tile);
                 }
             }
 
@@ -1007,6 +1183,9 @@ namespace OpenCAD2D
             _changed &= !own;
             _written |= own;
         }
+
+        // The groups of a record that hold its UCS and elevation.
+        private static readonly int[] UcsCodes = { 110, 120, 130, 111, 121, 131, 112, 122, 132, 79, 146 };
 
         // The groups of AcDbViewportTableRecord the tiles write, in the order AutoCAD 2021 gives them.
         internal static readonly IReadOnlyList<int> Order = Array.AsReadOnly(
@@ -1051,6 +1230,32 @@ namespace OpenCAD2D
                 78,
                 281,
                 65,
+                110,
+                120,
+                130,
+                111,
+                121,
+                131,
+                112,
+                122,
+                132,
+                79,
+                146,
+                345,
+                346,
+                348,
+                60,
+                61,
+                292,
+                282,
+                141,
+                142,
+                63,
+                421,
+                431,
+                332,
+                333,
+                361,
             }
         );
 
@@ -1163,6 +1368,7 @@ namespace OpenCAD2D
                     {
                         FrontClipDistance = R(43, 0.0),
                         BackClipDistance = R(44, 0.0),
+                        Own = Kept(file, item, null),
                     }
                 );
             }
@@ -1175,6 +1381,7 @@ namespace OpenCAD2D
 
         private void Change(Action change)
         {
+            Leave();
             string before = State();
             string after = null;
             _document.ApplySetting(
@@ -1186,6 +1393,7 @@ namespace OpenCAD2D
                     change();
                     _changed = true;
                     after = State();
+                    Enter();
                 },
                 (document, forward) => document.TiledViewports.Load(forward ? after : before),
                 false
@@ -1196,6 +1404,7 @@ namespace OpenCAD2D
         /// <summary>Changes only the saved configurations, keeping the active tiles and every tile's live view untouched.</summary>
         private void ChangeSaved(Action change)
         {
+            Leave();
             string before = SavedState();
             string after = null;
             _document.ApplySetting(
@@ -1306,7 +1515,7 @@ namespace OpenCAD2D
             return name.Replace("%0A", "\n").Replace("%0D", "\r").Replace("%7C", "|").Replace("%25", "%");
         }
 
-        private static void Write(StringBuilder text, string name, IEnumerable<CadTiledViewport> tiles)
+        private void Write(StringBuilder text, string name, IEnumerable<CadTiledViewport> tiles)
         {
             string escaped = EscapeStateName(name);
 
@@ -1340,6 +1549,8 @@ namespace OpenCAD2D
                     .Append(t.FrontClipDistance.ToString("R", CultureInfo.InvariantCulture))
                     .Append('|')
                     .Append(t.BackClipDistance.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('|')
+                    .Append(_kept.IndexOf(t.Own).ToString(CultureInfo.InvariantCulture))
                     .Append('\n');
             }
         }

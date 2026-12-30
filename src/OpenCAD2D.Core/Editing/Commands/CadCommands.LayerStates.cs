@@ -509,7 +509,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText(message, new[] { "?" }, null);
+                yield return CadPrompt.ForKeywordOrText(message, new[] { "?" }, null).KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

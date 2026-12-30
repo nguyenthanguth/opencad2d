@@ -319,6 +319,12 @@ namespace OpenCAD2D
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
 
+        /// <summary>
+        /// The number of the tile of model space whose own settings the step changed (its snap, grid, UCS, UCSICON or
+        /// elevation), which its undo and redo make current again; 0 for none.
+        /// </summary>
+        internal int Tile { get; set; }
+
         private CadUndoStep(string name)
         {
             Name = name;

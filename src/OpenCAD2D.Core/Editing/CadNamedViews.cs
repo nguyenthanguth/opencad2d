@@ -187,6 +187,11 @@ namespace OpenCAD2D
                         {
                             TakeClip(view, tile);
                         }
+
+                        if (tile != null)
+                        {
+                            TakeLook(view, s.Database);
+                        }
                     }
                     else
                     {
@@ -200,6 +205,17 @@ namespace OpenCAD2D
                     // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
                     view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
                     WriteUcs(view, s.Database, ucsToSave);
+
+                    // The elevation goes with the UCS, as AutoCAD 2021 saves it from the current tile.
+                    if (
+                        through == null
+                        && !paper
+                        && ucsToSave != null
+                        && Math.Abs(view.Elevation - s.Database.Elevation) > 1E-12
+                    )
+                    {
+                        view.Elevation = s.Database.Elevation;
+                    }
                 }
             );
 
@@ -227,6 +243,69 @@ namespace OpenCAD2D
                 view.FrontClipAtEye = (tile.ViewMode & 16) == 0;
                 view.FrontClipDistance = tile.FrontClipDistance;
                 view.BackClipDistance = tile.BackClipDistance;
+            }
+        }
+
+        // A view saved on the Model tab is seen as the current tile is, as AutoCAD 2021's -VIEW Save keeps it: its view
+        // direction, target, twist, lens, render mode (281) and visual style (348), each written only where it is not the
+        // view's already.
+        private static void TakeLook(DxfViewTableRecord view, DxfDatabase database)
+        {
+            if (!database.ViewportTable.Has("*Active"))
+            {
+                return;
+            }
+
+            DxfViewportTableRecord tile = database.ViewportTable["*Active"];
+
+            if ((view.ViewDirection - tile.ViewDirection).Length > 1E-12)
+            {
+                view.ViewDirection = tile.ViewDirection;
+            }
+
+            if ((view.Target - tile.Target).Length > 1E-12)
+            {
+                view.Target = tile.Target;
+            }
+
+            if (Math.Abs(view.ViewTwist - tile.ViewTwist) > 1E-12)
+            {
+                view.ViewTwist = tile.ViewTwist;
+            }
+
+            if (Math.Abs(view.LensLength - tile.LensLength) > 1E-12)
+            {
+                view.LensLength = tile.LensLength;
+            }
+
+            DxfFile file = view.Item?.File;
+            DxfItem record = file
+                ?.TableItems("VPORT")
+                .FirstOrDefault(i =>
+                    !i.IsRemoved
+                    && string.Equals(file.ValueOf(i, 2)?.Trim(), "*Active", StringComparison.OrdinalIgnoreCase)
+                );
+
+            if (record == null || !file.Supports(1021))
+            {
+                return;
+            }
+
+            var values = new List<KeyValuePair<int, string>>();
+
+            foreach (int code in new[] { 281, 348 })
+            {
+                string held = file.ValueOf(record, code)?.Trim();
+
+                if (held != null && held != (file.ValueOf(view.Item, code)?.Trim() ?? "0"))
+                {
+                    values.Add(new KeyValuePair<int, string>(code, held));
+                }
+            }
+
+            if (values.Count > 0)
+            {
+                file.SetValues(view.Item, values, ViewRecordOrder, false);
             }
         }
 

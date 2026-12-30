@@ -415,7 +415,9 @@ has the rule each setting feeds.
   becomes `D:\Lisp\...` and trusts the folders below it too. An entry whose folder is missing, or that does not start at a
   drive or a share, is marked "(not found)" and trusts nothing.
 - **When searching for executable files:** `Exclude the Start In or drawing folders (recommended)` (LEGACYCODESEARCH 0)
-  and `Include the Start In and drawing folders` (1).
+  and `Include the Start In and drawing folders` (1). At 0 a file of code named with no folder, at `load`, `findfile`,
+  SCRIPT, NETLOAD or CUILOAD, is looked for on the support path alone, as AutoCAD 2021 looks for it: `SCRIPT zz` with
+  `zz.scr` beside the drawing answers `"zz.scr": Can't find file.`
 - **Files always loaded: 3** counts the files answered Always Load, and Forget empties the list, so each is asked about
   again; AutoCAD gives no way to take such an answer back.
 
@@ -1641,6 +1643,9 @@ Table, the dimensions Linear, Aligned, Angular, Radius, Diameter, Baseline and C
 to ANSI38, a solid fill, a linear gradient and ten materials), **Architectural Hatches** (AR-B816, AR-BRSTD, AR-CONC,
 AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND, at their size in millimetres) and **ISO Hatches** (ACAD_ISO02W100 to
 ACAD_ISO15W100). No file, picture or icon of AutoCAD's is used, and its `.atc` files are not read.
+
+Where two copies of the app run, each keeps what the other added: a palette or a tool added or removed in one stays so when
+the other writes after it, and of a value both changed the last one written is kept.
 
 **The file.** The palettes are kept in `ToolPalettes.json` beside the settings (`%AppData%\OpenCAD2D\`, the folder
 of `MainViewModel.SettingsPath`), written after every change: UTF-8 JSON, two spaces of indent, LF. A file that is missing or does

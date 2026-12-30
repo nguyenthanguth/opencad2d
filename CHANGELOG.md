@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with
+UCSVP 1, UCS and elevation, as AutoCAD 2021's does; a save gave every viewport those of the first. A click in another
+viewport shows its own, -VPORTS 2, 3, SIngle, Join, Save and Restore carry them with their tiles, a view saved there takes
+the viewport's view direction, twist, lens, visual style, UCS and elevation, and U takes a change of them back from the
+viewport that got it, which becomes current again.
+
+**FIXED.** A name typed with a space is taken whole at the layer state prompts, at the layer named by LAYDEL and LAYMRG and
+at -VIEW sEttings' Layer snapshot. A multiline style's name ends at the space at MLINE STyle, as AutoCAD 2021 reads it.
+
+**CHANGED.** SCRIPT, NETLOAD and CUILOAD look for a file named with no folder on the support path, as AutoCAD 2021 does: the
+current folder and, for SCRIPT and NETLOAD, the drawing's folder are searched only with LEGACYCODESEARCH 1. SCRIPT ran a
+script lying beside the drawing, and the three took a file of the current folder.
+
+**FIXED.** With two copies of the app running, a tool palette, a tool, a trusted folder or a plugin loaded at start added or
+taken away in one is no longer undone when the other saves after it. The lists of the settings file were merged already.
+
 **FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does, and so does the
 Viewports dialog for a viewport of a named view.
 

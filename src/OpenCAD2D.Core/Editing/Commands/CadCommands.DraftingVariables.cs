@@ -218,7 +218,8 @@ namespace OpenCAD2D
             }
             else if (c.Space.IsModel)
             {
-                foreach (DxfViewportTableRecord record in ActiveTiles(c.Database))
+                // The current tile's alone, the first record: each viewport keeps its own.
+                if (ActiveTiles(c.Database).FirstOrDefault() is DxfViewportTableRecord record)
                 {
                     tile(record);
                 }

@@ -43,8 +43,7 @@ namespace OpenCAD2D.Wpf
         // Application.LoadPartialMenu: a file loaded already is loaded, as the answer says.
         bool ICadPartialMenus.Load(string file)
         {
-            string path = FindCustomizationFile(file ?? string.Empty, _current?.Document);
-            CadCustomizationResult result = LoadCustomization(path);
+            CadCustomizationResult result = LoadTyped(file ?? string.Empty, _current?.Document);
 
             foreach (string line in result.Lines)
             {
@@ -88,7 +87,7 @@ namespace OpenCAD2D.Wpf
 
             if (typed.Length > 0)
             {
-                foreach (string line in LoadCustomization(FindCustomizationFile(typed, c.Document)).Lines)
+                foreach (string line in LoadTyped(typed, c.Document).Lines)
                 {
                     c.Write(line);
                 }
@@ -115,8 +114,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // A name as typed: a full path, else looked for on the support path, and in the drawing's folder where
-        // LEGACYCODESEARCH lets code be taken from there; ".cuix" where no extension is given.
+        // A name as typed: a full path, else looked for on the support path, and in the current and the drawing's folder
+        // where LEGACYCODESEARCH lets code be taken from there; ".cuix" where no extension is given. Null where none of
+        // those folders has it: the file of the current folder is not taken.
         internal string FindCustomizationFile(string typed, CadDocument document)
         {
             try
@@ -134,18 +134,27 @@ namespace OpenCAD2D.Wpf
 
                 if (_loadSecurity.LegacyCodeSearch)
                 {
-                    folders = new[] { document?.DrawingFolder }.Concat(folders);
+                    folders = new[] { Environment.CurrentDirectory, document?.DrawingFolder }.Concat(folders);
                 }
 
                 string folder = folders.FirstOrDefault(f =>
                     !string.IsNullOrEmpty(f) && File.Exists(Path.Combine(f, name))
                 );
-                return folder == null ? name : Path.Combine(folder, name);
+                return folder == null ? null : Path.Combine(folder, name);
             }
             catch (ArgumentException)
             {
                 return typed;
             }
+        }
+
+        // Loads the file a name points at, or says that there is none.
+        private CadCustomizationResult LoadTyped(string typed, CadDocument document)
+        {
+            string path = FindCustomizationFile(typed, document);
+            return path == null
+                ? new CadCustomizationResult(false, new[] { "Customization file " + typed + " was not found." })
+                : LoadCustomization(path);
         }
 
         /// <summary>Loads a customization file as CUILOAD does, and keeps it for the next start.</summary>

@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -112,6 +113,15 @@ namespace OpenCAD2D
         /// <returns>The set.</returns>
         public static CadToolPalettes Load(string path)
         {
+            CadToolPalettes read = ReadFile(path);
+
+            // What this set was read as, which Save tells its own changes from.
+            read._savedText = read.ToJson();
+            return read;
+        }
+
+        private static CadToolPalettes ReadFile(string path)
+        {
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 return CreateStarter();
@@ -162,14 +172,168 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
         public void Save(string path)
         {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
             if (CadSettingsFile.IsLeftAlone(_notRead, path))
             {
                 return;
             }
 
-            Write(path, ToJson());
+            CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(CadSettingsFile.FullPath(path)));
+            CadSettingsFile.WithLock(path, () =>
+            {
+                string mine = ToJson();
+                Write(path, WithOthers(path, mine));
+                _savedText = mine;
+            });
             _notRead = null;
             IsModified = false;
+        }
+
+        // The text to write: this set's, or where the file has changed since this set was read or saved, as another running copy
+        // changes it, the file's with this set's own changes put into it.
+        private string WithOthers(string path, string mine)
+        {
+            if (_savedText == null || !File.Exists(path))
+            {
+                return mine;
+            }
+
+            if (
+                !TryParse(File.ReadAllText(path, Encoding.UTF8), out CadToolPalettes there, out _)
+                || string.Equals(there.ToJson(), _savedText, StringComparison.Ordinal)
+            )
+            {
+                return mine;
+            }
+
+            var was = (JsonObject)RemoteJson.Parse(_savedText);
+            var here = (JsonObject)RemoteJson.Parse(mine);
+            var disk = (JsonObject)RemoteJson.Parse(there.ToJson());
+            MergeMembers(was, here, disk, "palettes", PaletteName, MergePalette);
+            MergeValue(was, here, disk, "active");
+            return TryParse(RemoteJson.Write(disk), out CadToolPalettes merged, out _) ? merged.ToJson() : mine;
+        }
+
+        private static string PaletteName(object palette) =>
+            ((palette as JsonObject)?.Get("name") as string ?? string.Empty).ToUpperInvariant();
+
+        // A palette both changed: each of its values is this set's where this set changed it, and its tools are merged.
+        private static void MergePalette(object was, object here, object disk)
+        {
+            var before = (JsonObject)was;
+            var mine = (JsonObject)here;
+            var theirs = (JsonObject)disk;
+            MergeValue(before, mine, theirs, "view");
+            MergeValue(before, mine, theirs, "iconSize");
+            MergeMembers(before, mine, theirs, "tools", tool => RemoteJson.Write(tool), null);
+        }
+
+        private static void MergeValue(JsonObject was, JsonObject here, JsonObject disk, string key)
+        {
+            if (
+                !string.Equals(
+                    RemoteJson.Write(was.Get(key)),
+                    RemoteJson.Write(here.Get(key)),
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                disk.Set(key, here.Get(key));
+            }
+        }
+
+        private static void MergeMembers(
+            JsonObject was,
+            JsonObject here,
+            JsonObject disk,
+            string key,
+            Func<object, string> name,
+            Action<object, object, object> both
+        ) =>
+            disk.Set(
+                key,
+                MergeList(was.Get(key) as JsonArray, here.Get(key) as JsonArray, disk.Get(key) as JsonArray, name, both)
+            );
+
+        // A list merged entry by entry: an entry this set added or changed is written, one it took away goes, and every other one
+        // stays as the file has it, in the file's order, the entries added here after those.
+        private static JsonArray MergeList(
+            JsonArray was,
+            JsonArray here,
+            JsonArray disk,
+            Func<object, string> name,
+            Action<object, object, object> both
+        )
+        {
+            // Entries of one name are told apart by their place among those of it.
+            List<KeyValuePair<string, object>> Named(JsonArray list)
+            {
+                var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+                var named = new List<KeyValuePair<string, object>>();
+
+                foreach (object entry in list ?? new JsonArray())
+                {
+                    string known = name(entry);
+                    seen.TryGetValue(known, out int count);
+                    seen[known] = count + 1;
+                    named.Add(new KeyValuePair<string, object>(known + "\n" + count, entry));
+                }
+
+                return named;
+            }
+
+            Dictionary<string, object> before = Named(was)
+                .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            List<KeyValuePair<string, object>> mine = Named(here);
+            Dictionary<string, object> now = mine.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            var merged = new JsonArray();
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            bool Changed(object first, object second) =>
+                !string.Equals(RemoteJson.Write(first), RemoteJson.Write(second), StringComparison.Ordinal);
+
+            foreach (KeyValuePair<string, object> there in Named(disk))
+            {
+                bool had = before.TryGetValue(there.Key, out object old);
+                taken.Add(there.Key);
+
+                if (!now.TryGetValue(there.Key, out object own))
+                {
+                    if (!had)
+                    {
+                        merged.Add(there.Value);
+                    }
+                }
+                else if (had && !Changed(old, own))
+                {
+                    merged.Add(there.Value);
+                }
+                else if (had && both != null && Changed(old, there.Value))
+                {
+                    both(old, own, there.Value);
+                    merged.Add(there.Value);
+                }
+                else
+                {
+                    merged.Add(own);
+                }
+            }
+
+            foreach (KeyValuePair<string, object> own in mine)
+            {
+                if (
+                    !taken.Contains(own.Key)
+                    && (!before.TryGetValue(own.Key, out object old) || Changed(old, own.Value))
+                )
+                {
+                    merged.Add(own.Value);
+                }
+            }
+
+            return merged;
         }
 
         /// <summary>Writes palettes to a file of their own, in the format of the set, for <see cref="Import"/> to read on another machine.</summary>

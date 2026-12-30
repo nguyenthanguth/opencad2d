@@ -1731,6 +1731,13 @@ MCP, a file dropped) or a tool's `Editor.Command`, a command that has a way on t
 brings the dialog back for the next command. Palettes opened and closed (PROPERTIES, the tool palettes) and dialogs with no
 other way (DWGPROPS, OPTIONS, the Field dialog, FIND, QSELECT) are shown as before.
 
+Each viewport of the Model tab keeps its own view direction, snap, grid, UCSICON, visual style, lens and, with UCSVP 1 (the
+default), UCS and elevation, saved in its record of the VPORT table as AutoCAD 2021 saves them (measured with three viewports
+that differed in each). A click in a viewport shows its own, so GRID switched in one leaves the others; a viewport with UCSVP
+0 shows the UCS of the one current before. A new viewport starts with those of the one split, a join keeps the dominant
+one's, -VPORTS SIngle keeps the current one's and a view saved there is seen as the viewport is. U after a change in one and
+a click in another makes the first current again and takes the change back there.
+
 VPORTS shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
 Vertical and Horizontal, Three: Right, Left, Above, Below, Vertical and Horizontal, Four: Equal, Right and Left) to the whole
 display or to the current viewport, previewed, and saves the result under the new name where one is typed; Named Viewports
