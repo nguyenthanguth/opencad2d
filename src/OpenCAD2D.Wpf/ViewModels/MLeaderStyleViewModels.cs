@@ -635,7 +635,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the style selected current (CMLEADERSTYLE).</summary>
         /// <returns>Whether it was made current; the reason in <see cref="Notice"/> where not.</returns>
         public bool SetCurrent() =>
-            _selected != null && Report(CadMLeaderStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
+            _selected != null
+            && Report(
+                _document.TellingVariables(() => CadMLeaderStyleEditor.SetCurrent(_document, _selected.Name)),
+                _selected.Name
+            );
 
         /// <summary>
         /// New…: the name asked (Copy of the style selected offered) with the style it starts with, then the Modify dialog over a

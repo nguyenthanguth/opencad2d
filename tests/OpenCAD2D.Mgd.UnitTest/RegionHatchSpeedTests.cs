@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -56,6 +55,12 @@ namespace OpenCAD2D.Mgd.UnitTest
             return line;
         }
 
+        // Counted in the processor cycles of the test's own thread (SpeedGuard.Cycles), which another program's work does not
+        // add to, so that the two sides are compared alike on a busy machine; as milliseconds of work nothing interrupts.
+        private static readonly double PerMillisecond = SpeedGuard.CyclesPerMillisecond();
+
+        private static double Time(Action work) => SpeedGuard.Cycles(work) / PerMillisecond;
+
         private void Compare(string what, Action ours, Action library)
         {
             var mine = new List<double>();
@@ -65,12 +70,8 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             for (int run = 0; run < Runs; run++)
             {
-                var clock = Stopwatch.StartNew();
-                library();
-                theirs.Add(clock.Elapsed.TotalMilliseconds);
-                clock.Restart();
-                ours();
-                mine.Add(clock.Elapsed.TotalMilliseconds);
+                theirs.Add(Time(library));
+                mine.Add(Time(ours));
             }
 
             mine.Sort();

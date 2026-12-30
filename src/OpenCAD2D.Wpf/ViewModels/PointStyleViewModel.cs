@@ -223,7 +223,9 @@ namespace OpenCAD2D.Wpf
         /// is written where neither changed, or where the size is not a number above nought, which is refused.
         /// </summary>
         /// <returns>What came of it; null where neither changed.</returns>
-        public CadEditResult Apply()
+        public CadEditResult Apply() => Document.TellingVariables(Write);
+
+        private CadEditResult Write()
         {
             if (!IsSizeValid)
             {

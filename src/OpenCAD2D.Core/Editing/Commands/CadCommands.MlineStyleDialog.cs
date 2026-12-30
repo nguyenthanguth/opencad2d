@@ -51,7 +51,7 @@ namespace OpenCAD2D
 
             if (chosen != null)
             {
-                SetMlineStyleByName(c, chosen.Name);
+                c.Session.TellingVariables(() => SetMlineStyleByName(c, chosen.Name));
             }
         }
 

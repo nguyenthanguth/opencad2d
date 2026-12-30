@@ -1361,7 +1361,8 @@ namespace OpenCAD2D.Wpf
                     StartWithAnswer(command, name);
                     break;
                 case "Dim Style":
-                    SayRefused(CadDimStyleEditor.SetCurrent(_current.Document, name));
+                    CadDocument document = _current.Document;
+                    SayRefused(document.TellingVariables(() => CadDimStyleEditor.SetCurrent(document, name)));
                     RaiseStyles();
                     break;
                 case "Hatch":

@@ -4,6 +4,29 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `Database.SaveAs` of a tool raises `AbortSave` whatever stops a save that raised `BeginSave`.
+
+**FIXED.** U back to the start gives the first drawing back to the byte where a first step switched to a layout: after
+`(setvar "CTAB" "Layout1")` in a new drawing, U left `$TILEMODE` and the paper limits in the header. Such a switch now keeps
+the drawing before it, which U reads.
+
+**FIXED.** A clip turned inside out on an external reference (XCLIP Invert clip, the arrow of the clip's grip, a grip or
+stretch of an inverted boundary) draws its box round what the referenced drawings hold, nested ones too, as AutoCAD 2021
+does: a circle 1 m from the boundary was hidden, the box being taken from the reference's empty block.
+
+**FIXED.** A system variable a dialog changes is told once at OK or Apply, and none at Cancel, to tools, AutoLISP reactors,
+plugins and Remote: Options, Drafting Settings, Drawing Units (`INSUNITS`), Point Style (`PDMODE`, `PDSIZE`), the Dimension
+Style Manager (`DIMTXT` and the rest, `DIMSTYLE`) and Properties with nothing selected (`CECOLOR`, `CELTSCALE`); so are
+Set Current of the layer palette and of the text, multileader, table and multiline style dialogs, a dimension style picked
+in Search Content, the Linetype Manager, Lineweight Settings, the text height box and the annotation switches of the status
+bar. A handler that sets a variable of its own is told of it once, where it was told twice.
+
+**FIXED.** A clip turned inside out on an external reference follows the drawing referenced when that is reloaded or
+changes, as AutoCAD 2021's does: a circle added 2 m away stayed hidden until the clip was made again.
+
+**FIXED.** A DXF with no handles and no entity (a header and an empty ENTITIES section) is given `$HANDSEED` on opening:
+what was drawn in it had no handle, and a grip drag said the drawing has no such entity.
+
 **FIXED.** A named view shown in a viewport (-VIEW Restore through it, MVIEW NAmed, the Viewports dialog) gives it what
 AutoCAD 2021 gives: the view's UCS where it keeps one and the viewport keeps its own (UCSVP), its front and back clip, off
 where the view has none, and its layer snapshot as layers frozen in that viewport, the layers it shows thawed and switched

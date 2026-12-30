@@ -381,24 +381,30 @@ namespace OpenCAD2D.DatabaseServices
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });
                 Saved(named);
-
-                if (begun)
-                {
-                    Told(_saveComplete, fileName);
-                }
             }
             catch (System.Exception refused)
-                when (refused is IOException
-                    || refused is UnauthorizedAccessException
-                    || refused is NotSupportedException
-                )
             {
+                // A save that began is told as aborted whatever stopped it, the file system or the writer.
                 if (begun)
                 {
                     Told(_abortSave);
                 }
 
-                throw new Exception(ErrorStatus.FilerError, refused.Message);
+                if (
+                    refused is IOException
+                    || refused is UnauthorizedAccessException
+                    || refused is NotSupportedException
+                )
+                {
+                    throw new Exception(ErrorStatus.FilerError, refused.Message);
+                }
+
+                throw;
+            }
+
+            if (begun)
+            {
+                Told(_saveComplete, fileName);
             }
         }
 

@@ -506,7 +506,10 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            return Report(CadDimStyleEditor.SetCurrent(_document, _selected.Name), _selected.Name);
+            return Report(
+                _document.TellingVariables(() => CadDimStyleEditor.SetCurrent(_document, _selected.Name)),
+                _selected.Name
+            );
         }
 
         /// <summary>
@@ -596,9 +599,11 @@ namespace OpenCAD2D.Wpf
 
             string current = CadDimStyleEditor.Current(_document.Database);
             return Report(
-                _selected.IsOverrides
-                    ? CadDimStyleEditor.SetCurrent(_document, current)
-                    : CadDimStyleEditor.Delete(_document, _selected.Name),
+                _document.TellingVariables(() =>
+                    _selected.IsOverrides
+                        ? CadDimStyleEditor.SetCurrent(_document, current)
+                        : CadDimStyleEditor.Delete(_document, _selected.Name)
+                ),
                 current
             );
         }
@@ -620,7 +625,10 @@ namespace OpenCAD2D.Wpf
             Dictionary<string, object> values = CadDimStyleEditor
                 .Overrides(_document.Database)
                 .ToDictionary(d => d.Key, d => header[d.Key]);
-            return Report(CadDimStyleEditor.Apply(_document, current, values), current);
+            return Report(
+                _document.TellingVariables(() => CadDimStyleEditor.Apply(_document, current, values)),
+                current
+            );
         }
 
         /// <summary>
@@ -633,7 +641,11 @@ namespace OpenCAD2D.Wpf
             _selected != null
             && name != null
             && Report(
-                _selected.IsOverrides ? SaveOverrides(name) : CadDimStyleEditor.Rename(_document, _selected.Name, name),
+                _document.TellingVariables(() =>
+                    _selected.IsOverrides
+                        ? SaveOverrides(name)
+                        : CadDimStyleEditor.Rename(_document, _selected.Name, name)
+                ),
                 name.Trim()
             );
 

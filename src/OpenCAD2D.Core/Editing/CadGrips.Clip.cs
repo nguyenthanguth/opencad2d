@@ -164,7 +164,7 @@ namespace OpenCAD2D
             {
                 var written = (DxfBlockReference)document.FindEntity(handle);
                 DxfSpatialFilter filter = written.SpatialFilter;
-                filter.SetPoints(shape.IsInverted ? Keyhole(written, filter, boundary) : boundary);
+                filter.SetPoints(shape.IsInverted ? Keyhole(document, written, filter, boundary) : boundary);
                 return true;
             });
         }
@@ -305,11 +305,18 @@ namespace OpenCAD2D
         /// where the clip system found it.
         /// </summary>
         private static IReadOnlyList<GeoPoint2> Keyhole(
+            CadDocument document,
             DxfBlockReference insert,
             DxfSpatialFilter filter,
             IReadOnlyList<GeoPoint2> boundary
         )
         {
+            // The block of an external reference holds nothing here: the slit goes round the drawing referenced.
+            if (CadSpatialClips.InvertedRing(document, insert, filter, boundary) is IReadOnlyList<GeoPoint2> ring)
+            {
+                return ring;
+            }
+
             double minX = double.MaxValue,
                 minY = double.MaxValue,
                 maxX = double.MinValue,
@@ -460,7 +467,7 @@ namespace OpenCAD2D
                 {
                     var written = (DxfBlockReference)document.FindEntity(handle);
                     DxfSpatialFilter filter = written.SpatialFilter;
-                    filter.SetPoints(inverted ? inner : Keyhole(written, filter, inner));
+                    filter.SetPoints(inverted ? inner : Keyhole(document, written, filter, inner));
                     return true;
                 }
             );
