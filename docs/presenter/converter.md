@@ -83,6 +83,9 @@ The files of `src/OpenCAD2D.Mgd/Differences` list what is not there and what is 
 work here that fails in AutoCAD: a command of `CommandFlags.Session` or `DocReadLock` writes to the drawing without
 `Document.LockDocument()`, where AutoCAD 2021 throws eLockViolation. Keep the lock in a tool that is to run in both.
 
+A tool's partial CUIX is not converted: the app reads it as it is, with CUILOAD or from the tool's `.bundle` (see
+[the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix)).
+
 ## The report
 
 `conversion-report.md` and `conversion-report.json` in the copy (a short form is printed): each project, whether it

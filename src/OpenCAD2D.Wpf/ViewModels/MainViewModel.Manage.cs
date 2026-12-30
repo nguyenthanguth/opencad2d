@@ -105,6 +105,7 @@ namespace OpenCAD2D.Wpf
             registry.Add(new CadCommand("CUI", c => RunWindow(() => RequestSettings("Shortcuts"))));
             registry.Add(new CadCommand("ALIASEDIT", c => RunWindow(() => RequestSettings("Shortcuts"))));
             registry.Add(new CadCommand("APPLOAD", c => RunWindow(LoadApplications)));
+            AddCustomizationCommands(registry);
             registry.Add(new CadCommand("LISPLOAD", c => RunWindow(LoadLispByDialog)));
             registry.Add(new CadCommand("SHAREDOWNLOAD", c => RunWindow(DownloadFromShare)));
             registry.Add(new CadCommand(McpConfigName, c => RunWindow(CopyMcpConfig)));

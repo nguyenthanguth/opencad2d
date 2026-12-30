@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
+Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
+panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a
+panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`. A `.cuix` of a `.bundle` is loaded with the bundle;
+OpenCAD2D.Mgd has `Application.LoadPartialMenu` and `UnloadPartialMenu`. Toolbars, shortcut menus, keys and workspaces are
+counted and left out.
+
+**CHANGED.** A large button's name in a tool's ribbon is cut with "..." after two lines; "~" in a macro, where no command
+waits, is passed over.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
 WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
 `Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its

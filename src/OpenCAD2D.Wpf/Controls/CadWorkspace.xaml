@@ -1623,6 +1623,9 @@
                         <Setter TargetName="Words" Property="MaxWidth" Value="66" />
                         <Setter TargetName="Words" Property="TextWrapping" Value="Wrap" />
                         <Setter TargetName="Words" Property="TextAlignment" Value="Center" />
+                        <!-- Two lines at most, the whole name in the tooltip. -->
+                        <Setter TargetName="Words" Property="MaxHeight" Value="33" />
+                        <Setter TargetName="Words" Property="TextTrimming" Value="CharacterEllipsis" />
                     </DataTrigger>
                     <MultiDataTrigger>
                         <MultiDataTrigger.Conditions>
@@ -7324,6 +7327,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
                                                     CommandParameter="{Binding}"
+                                                    MouseRightButtonUp="OnRibbonTabRightUp"
                                                 />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

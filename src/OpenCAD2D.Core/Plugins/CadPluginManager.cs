@@ -152,6 +152,9 @@ namespace OpenCAD2D.Plugins
         // The bundles read at start, which Load/Unload Applications lists.
         internal List<CadBundle> Bundles { get; } = new List<CadBundle>();
 
+        // What loads a CUIX of a bundle, given the file and the bundle's folder; null where there is no window for menus.
+        internal Func<string, string, CadPluginResult> LoadMenu { get; set; }
+
         // Whether a part of a bundle waits for the first of its commands.
         internal bool IsWaiting(string path) => _waiting.Exists(w => SamePath(w.Key.Path, path));
 
@@ -758,9 +761,29 @@ namespace OpenCAD2D.Plugins
 
             Bundles.Add(bundle);
 
-            foreach (CadBundlePart part in bundle.Parts)
+            foreach (CadBundlePart part in bundle.Parts.ToArray())
             {
-                if (part.IsLisp)
+                if (part.IsMenu)
+                {
+                    CadPluginResult menu = LoadMenu?.Invoke(part.Path, bundle.Folder);
+
+                    if (menu != null && menu.Succeeded)
+                    {
+                        results.Add(menu);
+                    }
+                    else
+                    {
+                        // A menu that is not loaded is left out, with why.
+                        bundle.Parts.Remove(part);
+                        bundle.LeftOut.Add(
+                            new KeyValuePair<string, string>(
+                                part.Module,
+                                menu?.Message ?? "menus and ribbons need the app's window"
+                            )
+                        );
+                    }
+                }
+                else if (part.IsLisp)
                 {
                     if (!_bundleLisps.Exists(p => SamePath(p, part.Path)))
                     {

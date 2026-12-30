@@ -1422,6 +1422,44 @@ drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the la
 its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
 folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.
 
+### The menus and ribbon of a tool's CUIX
+
+A tool written for AutoCAD often brings a partial CUIX, a file of ribbon tabs, pull-down menus and the macros behind them.
+CUILOAD (or MENULOAD) reads it and shows both in the ribbon, with no change of the tool. CUIUNLOAD (or MENUUNLOAD) takes it
+off. The app has no menu bar, so:
+
+- A file that holds menus alone is one ribbon tab, named after the menu group, after the tabs of plugins and tools. Each
+  menu is one drop-down button in its panel **Menus**; submenus open to the right.
+- A file that holds ribbon tabs shows them as the tool drew them (panels, rows, sub panels, split and toggle buttons,
+  tooltips, the slide-out and the launcher), and one button **Menus** stands last in the first of them, its menus as
+  submenus. Contextual tabs are left out.
+
+A line on the command line says what came:
+
+```text
+Command: CUILOAD
+Customization group STEELWORK loaded: 5 menus, 41 commands. 1 toolbar is not shown.
+```
+
+Toolbars, shortcut menus, keys, double click actions, workspaces and the combo boxes and galleries AutoCAD fills itself are
+counted there as not shown; a button or menu item whose macro or panel the file does not hold is named after "Left out:".
+
+- **The dialog.** With FILEDIA 1 the commands open Load/Unload Customizations: the groups loaded, **Unload**, and a file
+  name with **Browse...** and **Load**. A script, AutoLISP and FILEDIA 0 are asked on the command line
+  (`Enter name of customization file to load`, `Enter name of customization group to unload`), as in
+  `(command "_.CUILOAD" "D:/Tools/steelwork.cuix")`. A name without a folder is looked for on the support path.
+- **Kept.** What CUILOAD brought is loaded again at the next start. A file that is gone says so then, and CUIUNLOAD with its
+  name forgets it. A group loaded already is not loaded twice; a newer file of the same group takes its place, and the tab
+  shown stays shown. A right click on the tab offers **Unload**.
+- **A click** runs the macro as AutoCAD does: `^C^C` ends the command that runs, `\` waits for the user, `;` is Enter,
+  `(...)` is AutoLISP, and what follows `$M=` is DIESEL. `*` at the start (a repeat) is refused in words. A command that is
+  not there says `Unknown command`.
+- **Pictures.** BMP and PNG of the file (or beside it); in a BMP the grey 192,192,192 is clear, as AutoCAD has it. The
+  pictures of AutoCAD's own programs (`RCDATA_...`) are not there: a button shows the first letter of its command.
+- **Trust.** A CUIX is trusted as a plugin's `.dll` is: from another folder than a trusted one, SECURELOAD 1 asks first.
+- The main customization of AutoCAD (group `ACAD`, as `acad.cuix`) is refused: "It is AutoCAD's own customization;
+  OpenCAD2D has its own ribbon." Old `.cui` and `.mnu` files are not read.
+
 ### The System Variables window
 
 SYSVDLG, or System Variables under Edit Aliases on the Manage tab, shows every system variable of the drawing in one window,

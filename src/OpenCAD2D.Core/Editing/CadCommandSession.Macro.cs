@@ -72,6 +72,29 @@ namespace OpenCAD2D
             ContinueMacro(tokens, 0, type);
         }
 
+        /// <summary>
+        /// Works out the DIESEL of a macro that has <c>$M=</c>: what comes after it is evaluated with the variables of this
+        /// session and takes its place, so that "^C^C$M=$(if,$(getvar,orthomode),_LINE,_CIRCLE)" is "^C^C_LINE" with ORTHOMODE 1.
+        /// A macro without it is returned as it is.
+        /// </summary>
+        /// <param name="macro">The macro.</param>
+        internal string ExpandMacroConditions(string macro)
+        {
+            int at = macro.IndexOf("$M=", StringComparison.OrdinalIgnoreCase);
+
+            if (at < 0)
+            {
+                return macro;
+            }
+
+            var diesel = new CadDiesel(
+                CadCommands.VariableLookup(this),
+                DateTime.Now,
+                System.Globalization.CultureInfo.CurrentCulture
+            );
+            return macro.Substring(0, at) + diesel.Evaluate(macro.Substring(at + 3));
+        }
+
         private void ClearMacro()
         {
             _macroTokens = null;
@@ -120,6 +143,12 @@ namespace OpenCAD2D
 
                             return;
                         default:
+                            // "~" asks for the dialog of a command: one that has shown it waits for nothing.
+                            if (token.Text == "~" && !IsRunning)
+                            {
+                                break;
+                            }
+
                             if (!type(token.Text))
                             {
                                 Write("Macro stopped at " + token.Text + ".");
