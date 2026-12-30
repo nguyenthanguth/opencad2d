@@ -142,15 +142,20 @@ namespace OpenCAD2D
                 }
 
                 // Where the two still lie on one another, the upper words are placed by hand farther along their line, which keeps
-                // DIMDLI.
-                double along = ClearOf(0, 1, new GeoVector2(1.0, 0.0));
-
-                if (along != 0.0)
+                // DIMDLI. Words that stood along an extension line are level once placed, and wider: they are looked at again.
+                for (int round = 0; round < 2; round++)
                 {
+                    double along = ClearOf(0, 1, new GeoVector2(1.0, 0.0));
+
+                    if (along == 0.0)
+                    {
+                        break;
+                    }
+
                     DxfMText high = _shapes[1].Words;
                     var placed = new GeoPoint2(high.Location.X + along, high.Location.Y);
                     TakeBack(upper);
-                    Upper(placed);
+                    upper = Added(() => Upper(placed));
                 }
 
                 void Upper(GeoPoint2? at = null) =>
@@ -286,15 +291,23 @@ namespace OpenCAD2D
                 GeoPoint2 vertex = P(40, 0);
                 GeoPoint2 first = vertex + new GeoVector2(30.0 * _k, 0.0);
                 GeoPoint2 second = vertex + new GeoVector2(Math.Cos(radians), Math.Sin(radians)) * (30.0 * _k);
-                Outline(new DxfLine(P3(vertex), P3(first)));
-                Outline(new DxfLine(P3(vertex), P3(second)));
+                List<DxfEntity> angle = Added(() =>
+                {
+                    Outline(new DxfLine(P3(vertex), P3(first)));
+                    Outline(new DxfLine(P3(vertex), P3(second)));
+                });
                 Linear(0.0, P(0, 20), P(28.375, 20), P(14.1875, 32));
-                Angular(
-                    vertex,
-                    first,
-                    second,
-                    vertex + new GeoVector2(Math.Cos(radians / 2.0), Math.Sin(radians / 2.0)) * (22.0 * _k)
+                angle.AddRange(
+                    Added(() =>
+                        Angular(
+                            vertex,
+                            first,
+                            second,
+                            vertex + new GeoVector2(Math.Cos(radians / 2.0), Math.Sin(radians / 2.0)) * (22.0 * _k)
+                        )
+                    )
                 );
+                MoveClear(0, 1, angle);
             }
 
             /// <summary>The entities a drawing step puts into model space.</summary>
@@ -358,8 +371,8 @@ namespace OpenCAD2D
                     return 0.0;
                 }
 
-                GeoPoint2[] fixedBox = Box(_shapes[still].Words);
-                GeoPoint2[] box = Box(shape.Words);
+                GeoPoint2[] fixedBox = Box(_shapes[still]);
+                GeoPoint2[] box = Box(shape);
                 double gap = _style.Dimtxt * _k;
 
                 // The least move that puts the two on either side of the way of one of their sides.
@@ -397,15 +410,47 @@ namespace OpenCAD2D
                 return double.IsPositiveInfinity(least) ? 0.0 : least;
             }
 
-            // The corners of a sample's words, turned with them, as their font measures them.
-            private GeoPoint2[] Box(DxfMText words)
+            // The corners of a sample's words, turned with them, as their font measures them; the box takes in the arc length
+            // symbol of an arc length dimension, which stands beside its words.
+            private GeoPoint2[] Box(SampleShape shape)
             {
+                DxfMText words = shape.Words;
                 double width = WordsWidth(_style, words.Contents, words.TextHeight, out double tall);
                 var middle = new GeoPoint2(words.Location.X, words.Location.Y);
                 var read = new GeoVector2(Math.Cos(words.Rotation), Math.Sin(words.Rotation));
-                var half = read * (width / 2.0);
-                var up = new GeoVector2(-read.Y, read.X) * (tall / 2.0);
-                return new[] { middle - half - up, middle + half - up, middle + half + up, middle - half + up };
+                var up = new GeoVector2(-read.Y, read.X);
+                double left = -width / 2.0;
+                double right = width / 2.0;
+                double bottom = -tall / 2.0;
+                double top = tall / 2.0;
+
+                if (shape.Symbol is DxfArc symbol)
+                {
+                    double sweep = symbol.EndAngle - symbol.StartAngle;
+                    sweep += sweep < 0.0 ? 2.0 * Math.PI : 0.0;
+
+                    for (int i = 0; i <= 8; i++)
+                    {
+                        GeoVector2 to =
+                            new GeoPoint2(symbol.Center.X, symbol.Center.Y)
+                            + Heading(symbol.StartAngle + sweep * i / 8.0) * symbol.Radius
+                            - middle;
+                        double along = to.X * read.X + to.Y * read.Y;
+                        double above = to.X * up.X + to.Y * up.Y;
+                        left = Math.Min(left, along);
+                        right = Math.Max(right, along);
+                        bottom = Math.Min(bottom, above);
+                        top = Math.Max(top, above);
+                    }
+                }
+
+                return new[]
+                {
+                    middle + read * left + up * bottom,
+                    middle + read * right + up * bottom,
+                    middle + read * right + up * top,
+                    middle + read * left + up * top,
+                };
             }
 
             /// <summary>The four sides of a rectangle of the sample, in millimetres at DIMSCALE 1.</summary>
@@ -632,6 +677,10 @@ namespace OpenCAD2D
                     if (shape.Words == null && copy is DxfMText words)
                     {
                         shape.Words = words;
+                    }
+                    else if (copy is DxfArc arc && PartsOfEntity(entity).Contains(CadStylePart.ArcSymbol))
+                    {
+                        shape.Symbol = arc;
                     }
                 }
 

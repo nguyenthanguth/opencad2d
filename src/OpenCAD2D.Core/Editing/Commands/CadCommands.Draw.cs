@@ -3437,11 +3437,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter viewport configuration name or",
-                    new[] { "?" },
-                    "*Active"
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter viewport configuration name or", new[] { "?" }, "*Active")
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
@@ -3563,7 +3561,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

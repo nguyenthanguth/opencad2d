@@ -163,7 +163,8 @@ namespace OpenCAD2D
                 )
                 {
                     double tall = Math.Max(view.Height, view.Width * frame.Height / frame.Width);
-                    return new MViewSpec(frame, view.CenterPoint, tall, view);
+                    // Locked, as MVIEW NAmed makes a viewport of a named view.
+                    return new MViewSpec(frame, view.CenterPoint, tall, view, true);
                 }
             }
 
@@ -229,11 +230,9 @@ namespace OpenCAD2D
                 case "Restore":
                     while (true)
                     {
-                        yield return CadPrompt.ForKeywordOrText(
-                            "Enter name of viewport configuration to restore or",
-                            new[] { "?" },
-                            null
-                        );
+                        yield return CadPrompt
+                            .ForKeywordOrText("Enter name of viewport configuration to restore or", new[] { "?" }, null)
+                            .KeepingSpacesWhenTyped();
 
                         if (c.Input.Is("?"))
                         {
@@ -368,11 +367,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter name for new viewport configuration or",
-                    new[] { "?" },
-                    null
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter name for new viewport configuration or", new[] { "?" }, null)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

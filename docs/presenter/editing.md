@@ -6949,11 +6949,14 @@ drawing, and the layers it shows are thawed there and thawed and switched on in 
 sets on and frozen, and the layers made since it was saved are frozen. Either way the snapshot's current layer is made
 current (MVIEW NAmed and the Viewports dialog leave it), and colours, linetypes, lineweights, locks and plot settings are
 not restored, as AutoCAD 2021 restores none. Set Current of the View Manager while a viewport is worked through puts the
-view into that viewport. MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does
-(the padlock of the status bar, Display locked of Properties); -VIEW Restore and the Viewports dialog lock none. -VIEW Save
-through a clipped viewport keeps its clipping; saved over a view from the paper or from model space, the view takes the
-clipping of where it is saved from, none on the paper and that of the current tile in model space, so a view that was
-clipped loses its clip when it is saved again on the Model tab. While a viewport is worked through, the named view box of
+view into that viewport. MVIEW NAmed, MVIEW NEw and a named view picked in the Viewports dialog make their viewport with
+its display locked, as AutoCAD 2021's MVIEW does (the padlock of the status bar, Display locked of Properties); -VIEW
+Restore locks none. -VIEW Save through a clipped viewport keeps its clipping; saved from the paper or from model space,
+a view takes the clipping of where it is saved from, none on the paper and that of the current tile in model space. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away where the view has none, so that
+saving the view again keeps it; each tile keeps its own, and U takes it back. A name typed with a space, as My View, is
+taken whole at the prompts that ask for one, as AutoCAD 2021 takes it: MVIEW NAmed and Restore, -VPORTS Save and Restore,
+-DIMSTYLE Save and the Style option of TEXT and MTEXT as at -VIEW and -LAYER (a script ends a name at a space). While a viewport is worked through, the named view box of
 the View tab lists the model views, puts a view picked into that viewport and names it until the viewport's view is moved
 or another viewport is worked through. UCSFOLLOW is kept by a viewport and does not turn it: where AutoCAD 2021 with
 UCSFOLLOW 1 shows the plan of a restored view's UCS in the viewport, zoomed to the extents, the presenter shows the view as

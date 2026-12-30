@@ -73,6 +73,11 @@ namespace OpenCAD2D
         internal int ViewMode { get; set; }
 
         /// <summary>Gets or sets whether this tile follows UCS changes to plan (UCSFOLLOW, VPORT group 71 bit 8).</summary>
+        // The distances of the front and back clip from the target (groups 43 and 44); ViewMode tells which clip.
+        internal double FrontClipDistance { get; set; }
+
+        internal double BackClipDistance { get; set; }
+
         internal bool UcsFollowModeOn
         {
             get => (ViewMode & 8) != 0;
@@ -83,7 +88,11 @@ namespace OpenCAD2D
         public string Corners => F(Left) + "," + F(Bottom) + " " + F(Right) + "," + F(Top);
 
         internal CadTiledViewport With(int id, double left, double bottom, double right, double top) =>
-            new CadTiledViewport(id, left, bottom, right, top, Center, Height, Width, UcsPerViewport, ViewMode);
+            new CadTiledViewport(id, left, bottom, right, top, Center, Height, Width, UcsPerViewport, ViewMode)
+            {
+                FrontClipDistance = FrontClipDistance,
+                BackClipDistance = BackClipDistance,
+            };
 
         internal CadTiledViewport Copy() => With(Id, Left, Bottom, Right, Top);
 
@@ -176,6 +185,82 @@ namespace OpenCAD2D
 
         /// <summary>Finds a tile by its CVPORT id, or returns <see cref="Current"/> where none matches.</summary>
         internal CadTiledViewport FindById(int id) => _tiles.FirstOrDefault(t => t.Id == id) ?? Current;
+
+        /// <summary>
+        /// The current tile with its clipping as the drawing has it: while the tiles are not changed since they were read or
+        /// written, the first <c>*Active</c> record says it.
+        /// </summary>
+        internal CadTiledViewport ClipNow()
+        {
+            CadTiledViewport tile = Current;
+            DxfViewportTable table = _document.Database.ViewportTable;
+
+            if (!_changed && table.Has("*Active"))
+            {
+                DxfViewportTableRecord record = table["*Active"];
+                tile.ViewMode =
+                    (tile.ViewMode & ~22)
+                    | (record.FrontClipEnabled ? 2 : 0)
+                    | (record.BackClipEnabled ? 4 : 0)
+                    | (record.FrontClipAtEye ? 0 : 16);
+                tile.FrontClipDistance = record.FrontClipDistance;
+                tile.BackClipDistance = record.BackClipDistance;
+            }
+
+            return tile;
+        }
+
+        /// <summary>
+        /// Gives the current tile the clipping of a view restored into it, as AutoCAD 2021's -VIEW Restore does on the Model
+        /// tab: a view clipped 30 in front clips the tile there, an unclipped one takes a tile's clip away. Nothing where
+        /// neither clips. In the command's undo step.
+        /// </summary>
+        internal void GiveClip(DxfViewTableRecord view, string command)
+        {
+            CadTiledViewport tile = ClipNow();
+
+            if (!view.FrontClipEnabled && !view.BackClipEnabled && (tile.ViewMode & 6) == 0)
+            {
+                return;
+            }
+
+            int id = tile.Id;
+            (int Mode, double Front, double Back) was = (tile.ViewMode, tile.FrontClipDistance, tile.BackClipDistance);
+            (int Mode, double Front, double Back) wanted = (
+                (tile.ViewMode & ~22)
+                    | (view.FrontClipEnabled ? 2 : 0)
+                    | (view.BackClipEnabled ? 4 : 0)
+                    | (view.FrontClipAtEye ? 0 : 16),
+                view.FrontClipDistance,
+                view.BackClipDistance
+            );
+            _document.ApplySetting(
+                command,
+                CadDocument.VportsProperty,
+                () =>
+                {
+                    CadTiledViewport now = FindById(id);
+                    return string.Join(
+                        " ",
+                        now.ViewMode.ToString(CultureInfo.InvariantCulture),
+                        now.FrontClipDistance.ToString("R", CultureInfo.InvariantCulture),
+                        now.BackClipDistance.ToString("R", CultureInfo.InvariantCulture)
+                    );
+                },
+                () => SetClip(id, wanted),
+                (document, forward) => document.TiledViewports.SetClip(id, forward ? wanted : was),
+                false
+            );
+        }
+
+        private void SetClip(int id, (int Mode, double Front, double Back) clip)
+        {
+            CadTiledViewport tile = FindById(id);
+            tile.ViewMode = clip.Mode;
+            tile.FrontClipDistance = clip.Front;
+            tile.BackClipDistance = clip.Back;
+            _changed = true;
+        }
 
         /// <summary>Gets the handle of the VPORT record of the current tile, the first <c>*Active</c>; null for none.</summary>
         internal string ActiveRecordHandle()
@@ -788,7 +873,11 @@ namespace OpenCAD2D
                 D(9),
                 ucsVp,
                 viewMode
-            );
+            )
+            {
+                FrontClipDistance = f.Length > 12 ? D(12) : 0.0,
+                BackClipDistance = f.Length > 13 ? D(13) : 0.0,
+            };
         }
 
         /// <summary>Puts back the tiles and configurations <see cref="State"/> wrote.</summary>
@@ -855,6 +944,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void WriteTo(DxfDatabase database)
         {
+            ClipNow();
+
             if (IsTiled && ReadView != null)
             {
                 ReadView(Current);
@@ -1010,6 +1101,8 @@ namespace OpenCAD2D
             Put(22, tile.Center.Y);
             Put(40, tile.Height);
             Put(41, tile.Height > 0.0 ? tile.Width / tile.Height : 1.0);
+            Put(43, tile.FrontClipDistance);
+            Put(44, tile.BackClipDistance);
             values.Add(new KeyValuePair<int, string>(71, tile.ViewMode.ToString(CultureInfo.InvariantCulture)));
             values.Add(new KeyValuePair<int, string>(65, tile.UcsPerViewport ? "1" : "0"));
             return values;
@@ -1067,6 +1160,10 @@ namespace OpenCAD2D
                         ucsPerViewport,
                         viewMode
                     )
+                    {
+                        FrontClipDistance = R(43, 0.0),
+                        BackClipDistance = R(44, 0.0),
+                    }
                 );
             }
 
@@ -1239,6 +1336,10 @@ namespace OpenCAD2D
                     .Append(t.UcsPerViewport ? '1' : '0')
                     .Append('|')
                     .Append(t.ViewMode.ToString(CultureInfo.InvariantCulture))
+                    .Append('|')
+                    .Append(t.FrontClipDistance.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('|')
+                    .Append(t.BackClipDistance.ToString("R", CultureInfo.InvariantCulture))
                     .Append('\n');
             }
         }

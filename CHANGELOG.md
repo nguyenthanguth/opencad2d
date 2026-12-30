@@ -111,10 +111,16 @@ on in the drawing. -VIEW Restore into a viewport restored the snapshot to the dr
 NAmed and the dialog gave none of the three. Set Current of the View Manager while a viewport is worked through puts the
 view into it, and -VIEW Save through a clipped viewport keeps the clipping.
 
-**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does.
+**FIXED.** MVIEW NAmed and MVIEW NEw make their viewport with its display locked, as AutoCAD 2021 does, and so does the
+Viewports dialog for a viewport of a named view.
 
-**FIXED.** A view saved over another on the Model tab or on the paper takes the clipping of where it is saved from, as
-AutoCAD 2021's does; it kept the clip it had.
+**FIXED.** A view saved on the Model tab or on the paper takes the clipping of where it is saved from, as AutoCAD 2021's
+does: a new view saved from a clipped tile is clipped, and one saved over another no longer keeps the clip it had. -VIEW
+Restore on the Model tab gives the current tile the view's clipping, or takes it away, and each tile keeps its own clip
+distances when the drawing is saved.
+
+**FIXED.** A name typed with a space is taken whole at MVIEW NAmed and Restore, -VPORTS Save and Restore, -DIMSTYLE Save
+and the Style option of TEXT and MTEXT, as AutoCAD 2021 takes it; the name ended at the space.
 
 **FIXED.** A viewport given a named UCS that had not been written into the drawing yet names it: the UCS is written into
 the UCS table with it.

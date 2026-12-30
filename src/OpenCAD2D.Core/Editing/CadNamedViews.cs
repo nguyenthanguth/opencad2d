@@ -178,11 +178,17 @@ namespace OpenCAD2D
                     view.Target = turned ? through.ViewTarget : GeoPoint3.Origin;
                     view.ViewTwist = turned ? through.TwistAngle : 0.0;
 
-                    if (through == null && redefined)
+                    if (through == null)
                     {
-                        TakeClip(view, paper ? null : s.Database.ViewportTable["*Active"]);
+                        CadTiledViewport tile = paper ? null : s.Document.TiledViewports.ClipNow();
+
+                        // A new view of a tile that clips nothing is left as it is made.
+                        if (redefined || (tile != null && (tile.ViewMode & 6) != 0))
+                        {
+                            TakeClip(view, tile);
+                        }
                     }
-                    else if (through != null)
+                    else
                     {
                         view.FrontClipEnabled = through.FrontClipOn;
                         view.BackClipEnabled = through.BackClipOn;
@@ -208,17 +214,17 @@ namespace OpenCAD2D
             }
         }
 
-        // A view saved over another from no viewport takes the clipping of where it is saved from, as AutoCAD 2021's does: that
-        // of model space's current tile, none on the paper. A view clipped 50 in front, saved over from an unclipped model
-        // space, is clipped no more.
-        private static void TakeClip(DxfViewTableRecord view, DxfViewportTableRecord tile)
+        // A view saved from no viewport takes the clipping of where it is saved from, as AutoCAD 2021's does: that of model
+        // space's current tile, none on the paper. A view clipped 50 in front, saved over from an unclipped model space, is
+        // clipped no more.
+        private static void TakeClip(DxfViewTableRecord view, CadTiledViewport tile)
         {
-            view.FrontClipEnabled = tile != null && tile.FrontClipEnabled;
-            view.BackClipEnabled = tile != null && tile.BackClipEnabled;
+            view.FrontClipEnabled = tile != null && (tile.ViewMode & 2) != 0;
+            view.BackClipEnabled = tile != null && (tile.ViewMode & 4) != 0;
 
             if (tile != null)
             {
-                view.FrontClipAtEye = tile.FrontClipAtEye;
+                view.FrontClipAtEye = (tile.ViewMode & 16) == 0;
                 view.FrontClipDistance = tile.FrontClipDistance;
                 view.BackClipDistance = tile.BackClipDistance;
             }
@@ -605,6 +611,12 @@ namespace OpenCAD2D
                 {
                     CadZoom.ApplyPendingView(c.Document, wanted, c.Session.ConsoleViewOf(wanted), c.Command.Name);
                 }
+            }
+
+            // A model view restored on the Model tab gives the current tile its clipping, or takes the tile's away.
+            if (wanted.IsModel)
+            {
+                c.Document.TiledViewports.GiveClip(view, c.Command.Name);
             }
 
             RestoreLayers(c, view);
