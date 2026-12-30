@@ -475,7 +475,14 @@ namespace OpenCAD2D.Lisp
 
                 if (file != null)
                 {
+                    // AutoCAD 2021's entmod of group 3 keeps the typeface, where the record's FileName takes it away.
+                    DxfFontDescriptor face = style.Font;
                     style.FileName = file;
+
+                    if (face.TypeFace.Length > 0)
+                    {
+                        style.Font = face;
+                    }
                 }
 
                 if (big != null)

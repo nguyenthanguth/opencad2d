@@ -597,6 +597,20 @@ namespace OpenCAD2D.DatabaseServices
             set => Write(v => v.SetShadePlot((DxfShadePlotType)value, null));
         }
 
+        /// <summary>Sets how the viewport is shaded when plotted.</summary>
+        /// <param name="type">As displayed, wireframe, hidden or rendered.</param>
+        /// <param name="shadePlotId">Not read: there is no visual style or render preset to shade by.</param>
+        /// <exception cref="Runtime.Exception">eInvalidInput for a visual style or a render preset, as AutoCAD 2021 without one.</exception>
+        public void SetShadePlot(ShadePlotType type, ObjectId shadePlotId)
+        {
+            if (type is ShadePlotType.VisualStyle or ShadePlotType.RenderPreset)
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            ShadePlot = type;
+        }
+
         /// <summary>Gets whether the viewport is plotted as wires.</summary>
         public bool PlotWireframe => View.PlotWireframe;
 

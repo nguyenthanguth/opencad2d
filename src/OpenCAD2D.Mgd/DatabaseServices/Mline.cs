@@ -207,10 +207,7 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Adds a vertex at the end, laid on the plane through the first vertex.</summary>
         /// <param name="newVertex">The point.</param>
-        /// <exception cref="Runtime.Exception">
-        /// eInvalidNormal before <see cref="Normal"/> is set; eInvalidInput for the point of the last vertex again, which
-        /// AutoCAD 2021 keeps.
-        /// </exception>
+        /// <exception cref="Runtime.Exception">eInvalidNormal before <see cref="Normal"/> is set.</exception>
         public void AppendSegment(Point3d newVertex)
         {
             Vector3d normal = Normal;
@@ -222,11 +219,6 @@ namespace OpenCAD2D.DatabaseServices
 
             IReadOnlyList<Point3d> points = Points();
             Point3d point = points.Count == 0 ? newVertex : OnPlane(newVertex, points[0], normal);
-
-            if (points.Count > 0 && point.IsEqualTo(points[points.Count - 1]))
-            {
-                throw new Exception(ErrorStatus.InvalidInput);
-            }
 
             Edit(draft => draft.Points.Add(point), builder => builder.Points.Add(Wrapping.To(point)));
         }

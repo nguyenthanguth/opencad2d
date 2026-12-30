@@ -83,6 +83,31 @@ The files of `src/OpenCAD2D.Mgd/Differences` list what is not there and what is 
 work here that fails in AutoCAD: a command of `CommandFlags.Session` or `DocReadLock` writes to the drawing without
 `Document.LockDocument()`, where AutoCAD 2021 throws eLockViolation. Keep the lock in a tool that is to run in both.
 
+## In COM, here instead
+
+`OpenCAD2D.Mgd` has no automation objects of AutoCAD's (`AcadApplication`, `AcadDocument`, `acedGetAcadApplication`),
+so a tool typed against them does not build. What such a call does is written in the .NET names instead. `ed` is the
+drawing's `Editor`, `doc` its `Document`, `db` its `Database`.
+
+| In COM | Here instead |
+|---|---|
+| `doc.SendCommand(s)` | `doc.SendStringToExecute(s, ...)`, run after the tool's command; `ed.Command(...)` to wait for it |
+| `doc.GetVariable`, `SetVariable` | `Application.GetSystemVariable`, `SetSystemVariable` |
+| `app.ZoomExtents()` | `ed.Command("_.ZOOM", "_E")` |
+| `app.Preferences` | system variables, and `Application.UserConfigurationManager` for the tool's own settings |
+| `app.MenuGroups`, `app.MenuBar` | none |
+| `app.ActiveDocument`, `app.Documents.Open` | `Application.DocumentManager.MdiActiveDocument`, `DocumentManager.Open` |
+| `doc.ModelSpace.AddLine(p1, p2)` | `new Line(p1, p2)` and `BlockTableRecord.AppendEntity` in a transaction |
+| `doc.Regen`, `doc.SaveAs` | `ed.Regen()`, `db.SaveAs` |
+| `doc.Plot.PlotToFile` | `PlottingServices.PlotEngine` |
+| Export of a layout | there is no EXPORTLAYOUT; `db.Wblock` of the layout's entities |
+
+Three things have nothing to stand for them:
+
+- COM objects themselves are not there, late bound ones (`dynamic acad`) neither.
+- The classes of AutoCAD's data extraction are not there; data is extracted by the DATAEXTRACTION command.
+- CUIX files cannot be opened or written by a tool.
+
 ## The report
 
 `conversion-report.md` and `conversion-report.json` in the copy (a short form is printed): each project, whether it
@@ -133,10 +158,10 @@ A report line (exit code 1 where something is missing):
 | "using ..." names what OpenCAD2D.Mgd does not have, and nothing of it is used: it was taken out | Nothing; it is told so that you know |
 | ... and it was left: ... is taken to be of it | Take out what uses it, then the `using` line. Where the name is your own, the line can go as it is |
 | ... and it was left: without AutoCAD's library that names it ... | Where the build asks for nothing else of it, take the line out |
-| 3D, Civil 3D, COM, native libraries | Outside the plan: take that part out, or write it over the .NET names (`Document`, `Database`, `Editor`) |
+| 3D, Civil 3D, COM, native libraries | Outside the plan: take that part out, or write it over the .NET names (`Document`, `Database`, `Editor`); for COM, see In COM, here instead |
 | The library ... was built against AutoCAD | Convert its source too, or do without it |
 | Application domains, Remoting, WebForms, `Thread.Abort` ... | .NET 8 does not have them; the line says what takes their place |
-| The COM reference ... was taken out | Reference the interop assembly from NuGet instead |
+| The COM reference ... was taken out | Reference the interop assembly from NuGet instead, or write what it did as In COM, here instead says |
 | Not built: ... would write to ..., outside the copy | What led out is already a comment in the copy: add a place inside the copy where one is wanted, then `dotnet build` |
 | Not built: ... The copy still leads there | Do not build the copy as it is: change what the message names first |
 | Not built: a project it refers to does not build | Cure that project first |

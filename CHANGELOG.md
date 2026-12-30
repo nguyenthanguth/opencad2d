@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd reads and writes the last names of AutoCAD's tables: the cell style of a cell
+(`CellRange.Style`, `Table.GetCellStyle`, `SetCellStyle`), what a cell and a table set over their style
+(`GetStyleOverrides`, `CellStyleOverrides`, `TableStyleOverrides`, `ClearTableStyleOverrides`, `GetOverrides`,
+`SetOverrides`), `GetGridProperty` and `SetGridProperty`, `SetCellType`, `GetValue` with a format option, tooltips and
+custom data of cells; also `Ole2Frame.Position3d`, `Viewport.SetShadePlot`, `Database.IsEmr`, `IsBeingDestroyed` and
+`OriginalFileSavedByMaintenanceVersion`. The converter's guide says what stands for each COM call.
+
+**CHANGED.** OpenCAD2D.Mgd does as AutoCAD 2021 does where the library now can: an erased object opened with `openErased`
+is written (U takes the erasure back as before, a write to an erased object is not kept for U and REDO); a multiline style
+of no element goes into the drawing and may be emptied or reset there; a multiline keeps a vertex given twice. A multiline
+is still drawn by no style of no element, and MLINE says so.
+
+**CHANGED.** A copy of annotative objects from a drawing before R2007 is made in the drawing's own version, which keeps
+their scales.
+
+**FIXED.** `entmod` of a text style's font file (group 3) keeps the style's typeface, as AutoCAD 2021's does.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
 WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
 `Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its

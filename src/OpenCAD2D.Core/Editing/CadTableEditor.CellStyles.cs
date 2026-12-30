@@ -110,7 +110,7 @@ namespace OpenCAD2D
             );
         }
 
-        private static void ApplyLook(DxfTable table, int row, int column, DxfCellStyleLook look)
+        internal static void ApplyLook(DxfTable table, int row, int column, DxfCellStyleLook look)
         {
             table.SetAlignment(row, column, look.Alignment);
 

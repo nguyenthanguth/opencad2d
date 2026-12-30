@@ -216,6 +216,14 @@ namespace OpenCAD2D
                 Start();
                 entity = Holder(entity);
 
+                // An erased entity is in no space and draws nothing: written (the library takes it, as AutoCAD 2021 does), it is
+                // noted as an object, so that the write is a step U takes back.
+                if (entity.IsErased)
+                {
+                    TableWritten();
+                    return;
+                }
+
                 if (_noted.Add(entity.Handle))
                 {
                     Note(CadEditRecordKind.Reshaped, entity);

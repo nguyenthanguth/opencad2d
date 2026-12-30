@@ -183,7 +183,6 @@ namespace OpenCAD2D.DatabaseServices
     /// elements, the caps, the fill and the joints. A new one has no element and its ends are at 0; STANDARD has two elements
     /// 0.5 each side and ends at 90 degrees. Angles are in radians, between 10 and 170 degrees.
     /// </summary>
-    /// <remarks>A style that is in a drawing has one element or more.</remarks>
     public class MlineStyle : DBObject
     {
         // A style in no drawing; one in a drawing is read from its record.
@@ -406,21 +405,24 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Puts a style in no drawing back to nothing: no name, no element, no cap or fill, ends at 90 degrees.
+        /// Puts a style back to nothing: no element, words, cap or fill, ends at 90 degrees. One in no drawing loses its
+        /// name too; one in a drawing keeps it.
         /// </summary>
-        /// <exception cref="Runtime.Exception">
-        /// eNotImplementedYet for a style in a drawing, which is not left without elements.
-        /// </exception>
+        /// <exception cref="Runtime.Exception">eObjectIsReferenced for a style multilines are drawn by.</exception>
         public void Reset()
         {
             RequireWrite();
 
             if (_draft == null)
             {
-                throw new Exception(
-                    ErrorStatus.NotImplementedYet,
-                    "A multiline style in a drawing keeps one element or more."
-                );
+                if (IsDrawnBy)
+                {
+                    throw new Exception(ErrorStatus.ObjectIsReferenced);
+                }
+
+                var empty = new DxfMlineStyleSettings { Description = string.Empty };
+                Apply(to => Copy(empty, to), new List<MlineStyleElement>());
+                return;
             }
 
             _draft = new Draft();
@@ -528,14 +530,6 @@ namespace OpenCAD2D.DatabaseServices
             Database drawing
         )
         {
-            if (elements.Count == 0)
-            {
-                throw new Exception(
-                    ErrorStatus.InvalidInput,
-                    "A multiline style in a drawing has one element or more: add them before DBDictionary.SetAt."
-                );
-            }
-
             var settings = new DxfMlineStyleSettings();
             Copy(from, settings);
             Loadable(settings);

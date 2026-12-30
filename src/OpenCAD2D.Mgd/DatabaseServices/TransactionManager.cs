@@ -165,6 +165,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
+            wrapper.OpenedErased = false;
             wrapper.IsNewObject = false;
             wrapper.Closed();
 
@@ -280,6 +281,8 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Held(id.Number) is DBObject held)
             {
+                held.OpenedErased |= openErased;
+
                 if (mode == OpenMode.ForWrite && !held.IsWriteEnabled)
                 {
                     Upgrade(held, force);
@@ -301,6 +304,7 @@ namespace OpenCAD2D.DatabaseServices
             DBObject wrapper = _database.Wrap(id.Number, found);
             wrapper.OpenedByItself = true;
             wrapper.IsReadEnabled = true;
+            wrapper.OpenedErased = openErased;
 
             if (mode == OpenMode.ForWrite)
             {
@@ -388,6 +392,7 @@ namespace OpenCAD2D.DatabaseServices
             wrapper.Level = null;
             wrapper.IsReadEnabled = false;
             wrapper.IsWriteEnabled = false;
+            wrapper.OpenedErased = false;
             wrapper.IsNewObject = false;
             wrapper.IsDisposed = true;
             wrapper.Closed();
@@ -557,6 +562,7 @@ namespace OpenCAD2D.DatabaseServices
 
             bool write = mode == OpenMode.ForWrite;
             wrapper.IsWriteEnabled |= write;
+            wrapper.OpenedErased |= openErased;
             Opened(wrapper, write);
             return wrapper;
         }
