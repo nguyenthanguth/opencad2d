@@ -82,7 +82,7 @@ namespace OpenCAD2D.SheetSets
 
         /// <summary>
         /// Gets why the set cannot be changed, or null where it can: the file is read-only ("The sheet set data file is
-        /// read-only."), another user holds its lock ("Locked for Edit by InuYasha on INUYASHA-MEV.") or the lock file could not
+        /// read-only."), another user holds its lock ("Locked for Edit by Engineer on STUDIO-PC-07.") or the lock file could not
         /// be written. Asked again each time, so a file made read-only after it was opened shows.
         /// </summary>
         public string ReadOnlyReason

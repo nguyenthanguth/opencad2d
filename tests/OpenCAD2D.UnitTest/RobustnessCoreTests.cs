@@ -111,11 +111,11 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AnAsciiNameIsWrittenAsBefore_ByteForByte()
         {
-            byte[] bytes = CadSheetSetLock.Bytes("InuYasha", "INUYASHA-MEV");
+            byte[] bytes = CadSheetSetLock.Bytes("Engineer", "STUDIO-PC-07");
 
             Assert.Equal(58, bytes.Length);
             Assert.Equal(
-                "[UserInfo]\r\r\nUserName=InuYasha\r\r\nMachine=INUYASHA-MEV\r\r\n\r\n",
+                "[UserInfo]\r\r\nUserName=Engineer\r\r\nMachine=STUDIO-PC-07\r\r\n\r\n",
                 Encoding.ASCII.GetString(bytes)
             );
         }

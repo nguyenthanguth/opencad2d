@@ -9,10 +9,10 @@ namespace OpenCAD2D.SheetSets
 {
     /// <summary>
     /// The lock file AutoCAD keeps beside a sheet set data file while the set is open for editing: <c>Tower.DBL</c> for
-    /// <c>Tower.dst</c>, 58 bytes of text for the user "InuYasha" on the machine "INUYASHA-MEV", the lines ended
-    /// <c>\r\r\n</c> as AutoCAD's own writer ends them (measured on AutoCAD 2021): <c>[UserInfo]</c>, <c>UserName=InuYasha</c>,
-    /// <c>Machine=INUYASHA-MEV</c> and an empty line. A set whose lock is another user's opens read-only, with the lock's
-    /// words as the tooltip of the palette's lock icon ("Locked for Edit by InuYasha"). A lock of this user on this machine is
+    /// <c>Tower.dst</c>, 58 bytes of text for the user "Engineer" on the machine "STUDIO-PC-07", the lines ended
+    /// <c>\r\r\n</c> as AutoCAD's own writer ends them (measured on AutoCAD 2021): <c>[UserInfo]</c>, <c>UserName=Engineer</c>,
+    /// <c>Machine=STUDIO-PC-07</c> and an empty line. A set whose lock is another user's opens read-only, with the lock's
+    /// words as the tooltip of the palette's lock icon ("Locked for Edit by Engineer"). A lock of this user on this machine is
     /// taken as one's own, so that a lock left by a program that was killed does not shut its user out.
     /// A name with letters outside ASCII ("Thắng") is written as UTF-8 and read back as UTF-8, or as the system's ANSI page
     /// where the bytes are not UTF-8; a lock an older version wrote with "?" for those letters ("Th?ng") is still its
@@ -79,8 +79,8 @@ namespace OpenCAD2D.SheetSets
             );
 
         /// <summary>
-        /// Gets the words that say who holds the lock, as the lock icon's tooltip shows them: "Locked for Edit by InuYasha on
-        /// INUYASHA-MEV".
+        /// Gets the words that say who holds the lock, as the lock icon's tooltip shows them: "Locked for Edit by Engineer on
+        /// STUDIO-PC-07".
         /// </summary>
         public string Description => "Locked for Edit by " + UserName + " on " + Machine;
 
