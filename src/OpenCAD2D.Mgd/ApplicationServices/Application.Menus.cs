@@ -6,6 +6,23 @@ namespace OpenCAD2D.ApplicationServices
 {
     public abstract partial class Application
     {
+        /// <summary>
+        /// Loads a partial CUIX as CUILOAD does: its ribbon tabs and pull-down menus come into the ribbon, and it is loaded
+        /// again at the next start. A file that cannot be loaded says why on the command line.
+        /// </summary>
+        /// <param name="filename">The file's path, or its name on the support path.</param>
+        /// <returns>True when the group of the file is loaded by this call; false too where there is no window.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
+        public static bool LoadPartialMenu(string filename) =>
+            CadCodeHost.PartialMenus?.Load(filename ?? throw new ArgumentNullException(nameof(filename))) == true;
+
+        /// <summary>Unloads a customization group as CUIUNLOAD does.</summary>
+        /// <param name="filename">The file it was loaded from, or the group's name.</param>
+        /// <returns>True when a group was unloaded.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
+        public static bool UnloadPartialMenu(string filename) =>
+            CadCodeHost.PartialMenus?.Unload(filename ?? throw new ArgumentNullException(nameof(filename))) == true;
+
         /// <summary>Adds items to the right-click menu of a drawing with nothing selected.</summary>
         /// <param name="menuExtension">The items; adding them twice adds them once.</param>
         /// <exception cref="ArgumentNullException">Thrown when the items are null.</exception>

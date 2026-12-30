@@ -6,9 +6,14 @@
 |---|---|---|
 | `ApplicationServices.Document.SendStringToExecute` | text sent to the command line | M16 |
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
-| `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager`, `ShowAlertDialog` and `Invoke` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.Document` | every member but `Name`, `Editor`, `LockDocument()` and `SendStringToExecute`; its base `DisposableWrapper` | M18 |
+| `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu` | the ribbon tabs and pull-down menus of the file are shown in the ribbon (there is no menu bar); toolbars, shortcut menus, keys and workspaces are not; false where there is no window | M32 |
+| `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups` | COM objects of AutoCAD's menus: OpenCAD2D has no automation objects | none |
+| `ApplicationServices.Application.LoadMainMenu` | the app has its own ribbon; the main customization of AutoCAD is not loaded | none |
+| `ApplicationServices.Application.ReloadAllMenus` | a file that changed is read again when it is loaded again, and at the next start | none |
+| `ApplicationServices.Application.SetCurrentWorkspace` | the workspaces of a CUIX are not read | none |
+| `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | there is no editor of a CUIX to be in | none |
 
 ## Differs
 

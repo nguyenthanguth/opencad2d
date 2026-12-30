@@ -83,6 +83,9 @@ The files of `src/OpenCAD2D.Mgd/Differences` list what is not there and what is 
 work here that fails in AutoCAD: a command of `CommandFlags.Session` or `DocReadLock` writes to the drawing without
 `Document.LockDocument()`, where AutoCAD 2021 throws eLockViolation. Keep the lock in a tool that is to run in both.
 
+A tool's partial CUIX is not converted: the app reads it as it is, with CUILOAD or from the tool's `.bundle` (see
+[the menus and ribbon of a tool's CUIX](app.md#the-menus-and-ribbon-of-a-tools-cuix)).
+
 ## In COM, here instead
 
 `OpenCAD2D.Mgd` has no automation objects of AutoCAD's (`AcadApplication`, `AcadDocument`, `acedGetAcadApplication`),
@@ -106,7 +109,7 @@ Three things have nothing to stand for them:
 
 - COM objects themselves are not there, late bound ones (`dynamic acad`) neither.
 - The classes of AutoCAD's data extraction are not there; data is extracted by the DATAEXTRACTION command.
-- CUIX files cannot be opened or written by a tool.
+- A tool's code cannot open or write a CUIX file; the app itself reads the tool's partial one (above).
 
 ## The report
 

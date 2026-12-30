@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The app reads a tool's partial CUIX of AutoCAD: CUILOAD, CUIUNLOAD, MENULOAD and MENUUNLOAD, with the dialog
+Load/Unload Customizations and, for a script and AutoLISP, prompts on the command line. Its ribbon tabs (panels, rows, sub
+panels, split and toggle buttons, slide-outs, launchers) stand in the ribbon; its pull-down menus are drop-down buttons in a
+panel Menus. Macros run as a plugin button's do, with DIESEL after `$M=`, and one that starts `*^C^C` repeats until Esc. A `.cuix` of a `.bundle` is loaded with the bundle;
+OpenCAD2D.Mgd has `Application.LoadPartialMenu` and `UnloadPartialMenu`. Toolbars, shortcut menus, keys and workspaces are
+counted and left out.
+
+**CHANGED.** A large button's name in a tool's ribbon is cut with "..." after two lines; "~" in a macro, where no command
+waits, is passed over.
+
 **CHANGED.** The core library is GeometryHelper ebf7e172. What ERASE took is brought back where it stood in the draw order,
 whatever was erased or saved since; a polygon mesh AutoCAD smoothed is drawn from its own grid; a TEXT, MTEXT or
 attribute of a file that names no style is of the file's first text style, as in AutoCAD 2021, where it was of Standard,

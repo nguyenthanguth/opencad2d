@@ -9,7 +9,7 @@ using System.Xml.Linq;
 namespace OpenCAD2D.Plugins
 {
     // A .bundle folder of AutoCAD's: PackageContents.xml says which of its files are for which program and when each loads.
-    // Read as the format is documented by Autodesk; the app takes the .dll and .lsp parts and says what it leaves.
+    // Read as the format is documented by Autodesk; the app takes the .dll, .lsp and .cuix parts and says what it leaves.
     internal sealed class CadBundle
     {
         /// <summary>The series OpenCAD2D.Mgd answers for, AutoCAD 2021's.</summary>
@@ -193,12 +193,13 @@ namespace OpenCAD2D.Plugins
 
             string extension = Path.GetExtension(path).ToLowerInvariant();
             bool lisp = extension == ".lsp";
+            bool menu = extension == ".cuix";
 
-            if (!lisp && extension != ".dll")
+            if (!lisp && !menu && extension != ".dll")
             {
                 string why =
-                    extension == ".cuix" || extension == ".cui" || extension == ".mnl"
-                        ? "menus and ribbons of a CUIX are not read"
+                    extension == ".cui" || extension == ".mnu" ? "an old menu file is not read: only a CUIX is"
+                    : extension == ".mnl" ? "the AutoLISP of a menu is not loaded"
                     : extension == ".arx" || extension == ".dbx" || extension == ".crx"
                         ? "a native module of AutoCAD does not run"
                     : extension == ".fas" || extension == ".vlx" ? "compiled AutoLISP does not run"
@@ -216,6 +217,7 @@ namespace OpenCAD2D.Plugins
                 .ToList();
             bool onDemand =
                 !lisp
+                && !menu
                 && commands.Count > 0
                 && Says(entry, "LoadOnCommandInvocation")
                 && !Says(entry, "LoadOnAutoCADStartup");
@@ -223,7 +225,7 @@ namespace OpenCAD2D.Plugins
             // The same file written another way.
             if (!Parts.Exists(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)))
             {
-                Parts.Add(new CadBundlePart(path, lisp, onDemand, commands));
+                Parts.Add(new CadBundlePart(path, lisp, onDemand, commands) { IsMenu = menu, Module = module });
             }
         }
     }
@@ -242,6 +244,12 @@ namespace OpenCAD2D.Plugins
         internal string Path { get; }
 
         internal bool IsLisp { get; }
+
+        /// <summary>Gets whether it is a CUIX, loaded and unloaded with the bundle.</summary>
+        internal bool IsMenu { get; set; }
+
+        /// <summary>Gets the file as PackageContents.xml names it.</summary>
+        internal string Module { get; set; }
 
         /// <summary>Gets whether it loads when one of its commands is first started.</summary>
         internal bool OnDemand { get; }

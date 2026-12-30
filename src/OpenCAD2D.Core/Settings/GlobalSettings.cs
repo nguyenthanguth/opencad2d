@@ -152,6 +152,7 @@ namespace OpenCAD2D
         private List<string> _supportFolders = new List<string>(CadSupportFiles.DefaultFolders);
         private List<string> _lispStartupSuite = new List<string>();
         private List<string> _pythonStartupSuite = new List<string>();
+        private List<string> _customizationFiles = new List<string>();
         private SortedDictionary<string, string> _knownApplications = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -952,6 +953,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets or sets the CUIX files CUILOAD loaded and CUIUNLOAD has not taken off, which are loaded again at the next start,
+        /// in the order they are shown; full paths, empty by default. Saved in the settings file.
+        /// </summary>
+        public IReadOnlyList<string> CustomizationFiles
+        {
+            get => _customizationFiles.AsReadOnly();
+            set => _customizationFiles = NormalizePaths(value ?? Array.Empty<string>());
+        }
+
+        /// <summary>
         /// Gets the applications Load/Unload Applications (APPLOAD) lists though they are not loaded, as AutoCAD keeps the
         /// History list: the full path of each AutoLISP file or plugin that was loaded, with the commands it last defined
         /// (<c>AA, BB</c>, without <c>c:</c>; empty where it defined none), sorted by path, either case the same. A file the
@@ -1524,6 +1535,7 @@ namespace OpenCAD2D
             copy._supportFolders = new List<string>(_supportFolders);
             copy._lispStartupSuite = new List<string>(_lispStartupSuite);
             copy._pythonStartupSuite = new List<string>(_pythonStartupSuite);
+            copy._customizationFiles = new List<string>(_customizationFiles);
             copy._knownApplications = Copy(_knownApplications);
             copy._alwaysLoaded = new List<string>(_alwaysLoaded);
             copy._statusBarItems = new List<string>(_statusBarItems);
@@ -2416,6 +2428,14 @@ namespace OpenCAD2D
             }
 
             w.CloseList();
+            w.OpenList("customizationFiles");
+
+            foreach (string file in _customizationFiles)
+            {
+                w.Value(null, file);
+            }
+
+            w.CloseList();
             w.Open("knownApplications");
 
             foreach (KeyValuePair<string, string> pair in _knownApplications)
@@ -2741,6 +2761,7 @@ namespace OpenCAD2D
                 Strings("support", "searchFolders", v => _s.SupportSearchFolders = v);
                 Strings("support", "lispStartupSuite", v => _s.LispStartupSuite = v);
                 Strings("support", "pythonStartupSuite", v => _s.PythonStartupSuite = v);
+                Strings("support", "customizationFiles", v => _s.CustomizationFiles = v);
                 Map("support", "knownApplications", v => _s.SetKnownApplications(v));
                 Text("support", "appLoadFolder", v => _s.AppLoadFolder = v);
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);

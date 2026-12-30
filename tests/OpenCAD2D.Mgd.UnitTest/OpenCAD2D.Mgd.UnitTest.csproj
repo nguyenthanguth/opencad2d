@@ -29,6 +29,7 @@
 
     <ItemGroup>
         <Compile Include="..\OpenCAD2D.Remote.UnitTest\RemoteHarness.cs" Link="RemoteHarness.cs" />
+        <Compile Include="..\Shared\CuixFiles.cs" Link="CuixFiles.cs" />
         <Compile Include="..\Shared\AutoCadFontsHidden.cs" Link="AutoCadFontsHidden.cs" />
         <Compile Include="..\Shared\ViewerSpeedCollection.cs" Link="ViewerSpeedCollection.cs" />
         <Compile Include="..\Shared\SpeedGuard.cs" Link="SpeedGuard.cs" />
