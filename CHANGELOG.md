@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 7.1.0 (2027-01-01)
+
+U, REDO and layers switched are quick on very large drawings, and a layer that is off hides what lies on it alone, as in
+AutoCAD 2021. Needs GeometryHelper 15.2.1.
+
 **FIXED.** U and REDO right after a layer change (a colour, off, frozen, locked, LAYOFF, LAYFRZ, LAYON) no longer read the
 whole drawing again: the layers' records are written back, and the drawing saves to the same bytes as before. In a DWG of
 38 712 entities and 6 421 blocks U of a layer's colour takes 0.1 s for 0.4 s, and in one of 50 951 blocks 0.2 s for 1 s.
