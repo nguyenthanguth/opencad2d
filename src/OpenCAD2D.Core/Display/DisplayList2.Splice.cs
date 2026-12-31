@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -120,15 +121,56 @@ namespace OpenCAD2D
         internal bool TryGetLayerNumber(string layer, out int number) => _layerBits.TryGetValue(layer, out number);
 
         /// <summary>How many clip frames and extents the list keeps apart from its items.</summary>
-        internal int ApartCount => (_hiddenClipFrames?.Count ?? 0) + (_hiddenExtents?.Count ?? 0);
+        internal (int Frames, int Extents) ApartMark => (_hiddenClipFrames?.Count ?? 0, _hiddenExtents?.Count ?? 0);
 
         /// <summary>
-        /// Takes a run of an older list without the items of the layers given, those on them and those in a reference on one,
-        /// as drawing the entity with the layers hidden leaves it. The clip frames and extents the run keeps apart from its
-        /// items are taken as they are: the layers they were drawn under are among its sensitive ones. False, with nothing
-        /// done, where that cannot be told: the run keeps heights of no known layers.
+        /// Gives the clip frames and extents kept apart since <paramref name="mark"/> the layers they were drawn under, those
+        /// that have none yet: items say their own layer, these cannot.
         /// </summary>
-        internal bool TryCopyRunWithout(DisplayList2 from, int run, ISet<string> hidden, ICollection<int> numbers)
+        internal void TagApart((int Frames, int Extents) mark, List<int> chain)
+        {
+            int[] layers = null;
+
+            for (int i = mark.Frames; i < (_hiddenClipFrames?.Count ?? 0); i++)
+            {
+                HiddenClipFrame entry = _hiddenClipFrames[i];
+
+                if (entry.Chain == null)
+                {
+                    _hiddenClipFrames[i] = new HiddenClipFrame(entry.Run, entry.Frame, layers ?? (layers = chain.ToArray()));
+                }
+            }
+
+            for (int i = mark.Extents; i < (_hiddenExtents?.Count ?? 0); i++)
+            {
+                HiddenExtent entry = _hiddenExtents[i];
+
+                if (entry.Chain == null)
+                {
+                    _hiddenExtents[i] = new HiddenExtent(
+                        entry.Run,
+                        entry.Handle,
+                        entry.Bounds,
+                        layers ?? (layers = chain.ToArray())
+                    );
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes a run of an older list without the items of the layers given, those on them and, for the frozen among them,
+        /// those in a reference on one, as drawing the entity with the layers hidden leaves it. The clip frames and extents the
+        /// run keeps apart from its items and the points of its values go by the layers they were drawn under. False, with
+        /// nothing done, where that cannot be told: the run keeps heights of no known layers.
+        /// </summary>
+        internal bool TryCopyRunWithout(
+            DisplayList2 from,
+            int run,
+            ISet<string> hidden,
+            ICollection<int> numbers,
+            ISet<string> frozen,
+            ICollection<int> frozenNumbers
+        )
         {
             RunSplice old = from.SpliceOf(run);
             bool heights = from.TryGetRunZ(run, out _, out _);
@@ -144,7 +186,9 @@ namespace OpenCAD2D
 
             for (int i = record.Start; i < end; i++)
             {
-                if (!from._items[i].IsHiddenBy(hidden))
+                DisplayItem2 item = from._items[i];
+
+                if (!hidden.Contains(item.Layer ?? string.Empty) && !item.IsHiddenBy(frozen))
                 {
                     AppendItems(from, i, 1);
                 }
@@ -157,7 +201,7 @@ namespace OpenCAD2D
 
             if (old?.Heights != null)
             {
-                chains = old.Heights.Where(h => !h.Layers.Any(numbers.Contains)).ToArray();
+                chains = old.Heights.Where(h => !Gone(h.Layers)).ToArray();
 
                 if (chains.Length > 0)
                 {
@@ -172,13 +216,44 @@ namespace OpenCAD2D
                 }
             }
 
-            CopyFramesAndExtents(from, run);
+            CopyFramesAndExtents(from, run, Gone);
+            RunPoint[] points = old?.Points;
+
+            if (points != null)
+            {
+                // The reference's own point stands first, those of the values behind it, in the order they were drawn.
+                string handle = from.RunHandle(run);
+                List<GeoPoint2> had = from.InsertionPointsOf(handle).ToList();
+                RunPoint[] stay = points.Where(p => !Gone(p.Chain)).ToArray();
+
+                if (stay.Length != points.Length)
+                {
+                    DropRunInsertions(from, run);
+
+                    for (int i = 0; i < had.Count - points.Length; i++)
+                    {
+                        AddInsertionPoint(handle, had[i].X, had[i].Y);
+                    }
+
+                    foreach (RunPoint point in stay)
+                    {
+                        AddInsertionPoint(handle, point.X, point.Y);
+                    }
+
+                    points = stay;
+                }
+            }
 
             // What was taken out is not told apart entity by entity: showing the layers again in this run draws it whole.
-            AddRunOf(from, run, start, record.Layers, new RunSplice(null, old?.Sensitive, true, flat, false, chains));
+            var splice = new RunSplice(null, old?.Sensitive, true, flat, false, chains, points);
+            AddRunOf(from, run, start, record.Layers, splice);
             NoteDropped(from, run);
             FilteredRuns++;
             return true;
+
+            // What is drawn under a chain of layers goes where its last one is hidden, or any of them frozen.
+            bool Gone(int[] layers) =>
+                layers.Length > 0 && (numbers.Contains(layers[layers.Length - 1]) || layers.Any(frozenNumbers.Contains));
         }
 
         private static bool Has<T>(List<T> entries, int run)
@@ -261,7 +336,7 @@ namespace OpenCAD2D
         internal bool HasFramesOrExtents(int run) => Has(_hiddenClipFrames, run) || Has(_hiddenExtents, run);
 
         /// <summary>Takes along the clip frames and the extents an older list keeps apart for a run, for the run being made.</summary>
-        internal void CopyFramesAndExtents(DisplayList2 from, int run)
+        internal void CopyFramesAndExtents(DisplayList2 from, int run, Func<int[], bool> gone = null)
         {
             if (from._hiddenClipFrames != null)
             {
@@ -271,7 +346,12 @@ namespace OpenCAD2D
                     e++
                 )
                 {
-                    EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount, from._hiddenClipFrames[e].Frame));
+                    HiddenClipFrame entry = from._hiddenClipFrames[e];
+
+                    if (gone == null || entry.Chain == null || !gone(entry.Chain))
+                    {
+                        EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount, entry.Frame, entry.Chain));
+                    }
                 }
             }
 
@@ -284,8 +364,12 @@ namespace OpenCAD2D
                 )
                 {
                     HiddenExtent entry = from._hiddenExtents[e];
-                    EnsureHiddenExtents().Add(new HiddenExtent(_runCount, entry.Handle, entry.Bounds));
-                    _hiddenBoundsByHandle = null;
+
+                    if (gone == null || entry.Chain == null || !gone(entry.Chain))
+                    {
+                        EnsureHiddenExtents().Add(new HiddenExtent(_runCount, entry.Handle, entry.Bounds, entry.Chain));
+                        _hiddenBoundsByHandle = null;
+                    }
                 }
             }
         }
@@ -373,8 +457,17 @@ namespace OpenCAD2D
     /// </summary>
     internal sealed class RunSplice
     {
-        public RunSplice(int[] gaps, int[] sensitive, bool inexact, bool flat, bool whole, LayerHeights[] heights)
+        public RunSplice(
+            int[] gaps,
+            long[] sensitive,
+            bool inexact,
+            bool flat,
+            bool whole,
+            LayerHeights[] heights,
+            RunPoint[] points
+        )
         {
+            Points = points;
             Flat = flat;
             Whole = whole;
             Heights = heights;
@@ -398,11 +491,34 @@ namespace OpenCAD2D
         /// <summary>The heights the run noted, apart for each chain of layers; null where they are not known so.</summary>
         public LayerHeights[] Heights { get; }
 
-        /// <summary>The layers whose hiding cannot be told from the items alone: of attributes, and of entities that draw on other layers.</summary>
-        public int[] Sensitive { get; }
+        /// <summary>
+        /// For entities that draw on other layers than their own, their layer in the high half and one of those in the low one:
+        /// hiding the first while the second is shown cannot be told from the items.
+        /// </summary>
+        public long[] Sensitive { get; }
+
+        /// <summary>The insertion points of the values drawn inside the run, with their layers; null for none.</summary>
+        public RunPoint[] Points { get; }
 
         /// <summary>Whether the gaps do not tell of every hidden entity, so that showing a layer draws the run whole.</summary>
         public bool Inexact { get; }
+    }
+
+    /// <summary>The insertion point of a value, and the chain of layers it was drawn under, by their numbers in the list.</summary>
+    internal readonly struct RunPoint
+    {
+        public RunPoint(int[] chain, double x, double y)
+        {
+            Chain = chain;
+            X = x;
+            Y = y;
+        }
+
+        public int[] Chain { get; }
+
+        public double X { get; }
+
+        public double Y { get; }
     }
 
     /// <summary>The heights noted under one chain of layers, by their numbers in the list.</summary>

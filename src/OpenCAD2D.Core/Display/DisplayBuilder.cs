@@ -468,6 +468,7 @@ namespace OpenCAD2D
                             pair.Key,
                             new CadLayerLooks.Look(
                                 state.Visible,
+                                state.Frozen,
                                 state.Plottable,
                                 state.Rgb,
                                 state.ColorIndex,
@@ -871,6 +872,7 @@ namespace OpenCAD2D
             }
 
             _sampled.Clear();
+            _blockLayers.Clear();
             _lastBlock = null;
             _lastContent = null;
             _fitFontPath = null;
@@ -2376,7 +2378,10 @@ namespace OpenCAD2D
             {
                 // What read a name a layer was renamed from may be on another name now, and shown, though a hidden layer has
                 // taken the old one.
-                bool Hidden(string name) => !IsLayerVisible(name) && !(renamedFrom?.Contains(name) ?? false);
+                // A layer thawed that is off still is another matter: what was frozen on it read it alone, though a reference
+                // on it may show what it holds on other layers now.
+                bool Hidden(string name) =>
+                    !IsLayerVisible(name) && !(renamedFrom?.Contains(name) ?? false) && !Thawed(older.Looks, name);
 
                 ulong lowLayers = overflowChanged != null ? (layers & ~DisplayList2.OverflowLayerBit) : layers;
                 hidden = lowLayers != 0 ? older.LayerMaskWhere(Hidden, lowLayers) : 0;
@@ -2908,7 +2913,8 @@ namespace OpenCAD2D
         {
             public LayerState(DxfLayerTableRecord record, double defaultWeight, bool resolveAlpha)
             {
-                Visible = !record.IsOff && !record.IsFrozen;
+                Frozen = record.IsFrozen;
+                Visible = !record.IsOff && !Frozen;
                 Rgb = SafeRgb(record.Color);
                 ColorIndex = IndexOfColor(record.Color);
                 int weight = (int)record.LineWeight;
@@ -2928,6 +2934,7 @@ namespace OpenCAD2D
             {
                 bool off = (overrides & CadXrefLayers.Off) != 0 ? shown.Record.IsOff : own.Record.IsOff;
                 bool frozen = (overrides & CadXrefLayers.Frozen) != 0 ? shown.Record.IsFrozen : own.Record.IsFrozen;
+                Frozen = frozen;
                 Visible = !off && !frozen;
                 Rgb = (overrides & CadXrefLayers.Color) != 0 ? shown.Rgb : own.Rgb;
                 ColorIndex = (overrides & CadXrefLayers.Color) != 0 ? shown.ColorIndex : own.ColorIndex;
@@ -2984,6 +2991,9 @@ namespace OpenCAD2D
 
             public bool Visible { get; }
 
+            /// <summary>Whether the layer is frozen, which hides all a reference on it holds, where off hides only what is on the layer.</summary>
+            public bool Frozen { get; }
+
             /// <summary>
             /// Whether an entity on this layer is plotted: its Plot is on. Defpoints never is, as AutoCAD 2021 has it: it refuses a
             /// drawing that gives Defpoints a Plot of on ("Invalid AcDbLayerTableRecord plot flag for DEFPOINTS layer").
@@ -3009,6 +3019,7 @@ namespace OpenCAD2D
             /// <summary>Whether an entity on this layer is drawn as on another: both shown or both hidden, of one colour, lineweight, opacity and linetype.</summary>
             public bool DrawsAs(LayerState other) =>
                 Visible == other.Visible
+                && Frozen == other.Frozen
                 && Plottable == other.Plottable
                 && Rgb == other.Rgb
                 && ColorIndex == other.ColorIndex
@@ -3984,7 +3995,7 @@ namespace OpenCAD2D
             }
 
             int chain = _chain.Count;
-            int apart = list.ApartCount;
+            (int Frames, int Extents) apart = list.ApartMark;
 
             if (Overrules == null || !DrawOverruled(entity, frame, list, forcedHandle, shown))
             {
@@ -4009,9 +4020,9 @@ namespace OpenCAD2D
                 NoteSensitivity(entity, list, from, chain);
             }
 
-            if (list.ApartCount != apart && _building != null)
+            if (list.ApartMark != apart && _building != null)
             {
-                NoteApart();
+                list.TagApart(apart, _chain);
             }
 
             PopChain(chain);
@@ -4100,26 +4111,55 @@ namespace OpenCAD2D
                     NoteRunOverflowLayer(slot.Index);
                 }
             }
-            else if (_host != null)
+            else
             {
-                // What an external reference draws counts in the run of its INSERT, so that a change of grid|GRID in the
-                // drawing showing it draws the INSERT anew.
-                DisplayBuilder root = _host;
+                NoteInRoot(layerName);
+            }
+        }
 
-                while (root._host != null)
+        // A layer read by name alone, of which there is no slot.
+        private void NoteLayerName(string layerName)
+        {
+            if (_building != null)
+            {
+                int idx = _building.LayerIndex(layerName);
+                _runLayers |= 1UL << Math.Min(idx, 63);
+
+                if (idx >= 63)
                 {
-                    root = root._host;
+                    NoteRunOverflowLayer(idx);
                 }
+            }
+            else
+            {
+                NoteInRoot(layerName);
+            }
+        }
 
-                if (root._building != null)
+        // What an external reference draws counts in the run of its INSERT, so that a change of grid|GRID in the drawing
+        // showing it draws the INSERT anew.
+        private void NoteInRoot(string layerName)
+        {
+            if (_host == null)
+            {
+                return;
+            }
+
+            DisplayBuilder root = _host;
+
+            while (root._host != null)
+            {
+                root = root._host;
+            }
+
+            if (root._building != null)
+            {
+                int idx = root._building.LayerIndex(layerName);
+                root._runLayers |= 1UL << Math.Min(idx, 63);
+
+                if (idx >= 63)
                 {
-                    int idx = root._building.LayerIndex(layerName);
-                    root._runLayers |= 1UL << Math.Min(idx, 63);
-
-                    if (idx >= 63)
-                    {
-                        root.NoteRunOverflowLayer(idx);
-                    }
+                    root.NoteRunOverflowLayer(idx);
                 }
             }
         }
@@ -4149,14 +4189,25 @@ namespace OpenCAD2D
                 sheet = sheet._host;
             }
 
-            bool hidden =
-                (layerState != null && !layerState.Visible && !_drawHiddenLayers)
-                || (sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName));
+            bool frozenOnSheet = sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName);
+            bool hidden = (layerState != null && !layerState.Visible && !_drawHiddenLayers) || frozenOnSheet;
             // A viewport of the sheet on such a layer loses its frame only and still shows its model space, as AutoCAD 2021's.
             bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
+            // A layer that is off hides what lies on it: a reference on one is gone into where it holds anything of another.
+            bool through =
+                hidden
+                && !frozenOnSheet
+                && !layerState.Frozen
+                && (shown || entity.Visible)
+                && ShowsThroughOff(entity);
 
-            if ((hidden && !frameHidden) || (!shown && !entity.Visible))
+            if ((hidden && !frameHidden && !through) || (!shown && !entity.Visible))
             {
+                if (hidden && !frozenOnSheet && !layerState.Frozen)
+                {
+                    NoteHiddenLayers(entity);
+                }
+
                 if (hidden && frame.Depth > 0 && _building != null && layerState != null && !layerState.Visible)
                 {
                     NoteGap(slot.Index, list);
@@ -4351,6 +4402,13 @@ namespace OpenCAD2D
                     DrawInsert(reference, read, placing, frame, list, handle, layerName, style);
 
                     MarkReferenceItems(list, firstOfReference, layerName);
+
+                    // One on a layer off that showed nothing is not drawn at all, so snap Insertion finds no point of it.
+                    if (through && list.Count == firstOfReference && frame.RootHandle == null && forcedHandle == null)
+                    {
+                        list.DropInsertions(handle);
+                    }
+
                     return;
                 case DxfAttributeDefinition definition when frame.RootHandle != null && !definition.Constant:
                     // An INSERT shows the values of its ATTRIBs, not the definitions of its block, as AutoCAD shows it; a constant
@@ -4388,6 +4446,7 @@ namespace OpenCAD2D
                     )
                     {
                         list.AddInsertionPoint(handle, first.X, first.Y);
+                        NotePoint(first.X, first.Y);
                     }
 
                     return;
@@ -4424,6 +4483,11 @@ namespace OpenCAD2D
                     )
                     {
                         list.AddInsertionPoint(handle, held.X, held.Y);
+
+                        if (text is DxfAttributeReference)
+                        {
+                            NotePoint(held.X, held.Y);
+                        }
                     }
 
                     return;
@@ -5386,6 +5450,13 @@ namespace OpenCAD2D
             DisplayStyle style
         )
         {
+            // The frame lies on the reference's layer: off, it is not there, and showing the layer again draws the reference whole.
+            if (!IsDrawnLayer(layerName))
+            {
+                _runInexact = true;
+                return;
+            }
+
             int shown;
 
             try
@@ -5446,7 +5517,7 @@ namespace OpenCAD2D
 
             if (content == null)
             {
-                if (missing != null)
+                if (missing != null && IsDrawnLayer(layerName))
                 {
                     DrawMissing(missing, reference, own, frame, list, handle, layerName, style);
                 }
@@ -6190,7 +6261,7 @@ namespace OpenCAD2D
             if (_walk != null && !_walk.Drawing)
             {
                 BlockContent walked = ContentOf(block);
-                places = PlacesOf(block, walked);
+                places = PlacesOf(block, walked, _walk.Splice.Acting.Contains(layerName));
 
                 if (places != null && places.Length == 0)
                 {
