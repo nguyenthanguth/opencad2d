@@ -4190,16 +4190,16 @@ namespace OpenCAD2D
             }
 
             bool frozenOnSheet = sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName);
-            bool hidden = (layerState != null && !layerState.Visible && !_drawHiddenLayers) || frozenOnSheet;
+            bool hidden =
+                (layerState != null && !layerState.Visible && !_drawHiddenLayers)
+                || frozenOnSheet
+                // The definition points of a dimension gone into through a layer off go with the dimension.
+                || (_inOffDimension && entity is DxfDBPoint && IsDefpoints(entity.Layer));
             // A viewport of the sheet on such a layer loses its frame only and still shows its model space, as AutoCAD 2021's.
             bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
             // A layer that is off hides what lies on it: a reference on one is gone into where it holds anything of another.
             bool through =
-                hidden
-                && !frozenOnSheet
-                && !layerState.Frozen
-                && (shown || entity.Visible)
-                && ShowsThroughOff(entity);
+                hidden && !frozenOnSheet && !layerState.Frozen && (shown || entity.Visible) && ShowsThroughOff(entity);
 
             if ((hidden && !frameHidden && !through) || (!shown && !entity.Visible))
             {
@@ -4323,56 +4323,81 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    if (TryDimensionPlacing(dimension, picture, out Affine2 placement, out GeoTransform3 dimPlacing))
-                    {
-                        DrawBlock(
-                            picture,
-                            placement,
-                            dimension,
-                            frame,
-                            list,
-                            handle,
-                            layerName,
-                            style,
-                            PlacedSlabs(frame.Slabs, dimPlacing, null, 0.0, 0.0, 0.0)
-                        );
-                    }
-                    else
-                    {
-                        DrawBlock(
-                            picture,
-                            Affine2.Identity,
-                            dimension,
-                            frame,
-                            list,
-                            handle,
-                            layerName,
-                            style,
-                            frame.Slabs
-                        );
-                    }
+                    int firstOfDimension = list.Count;
+                    bool wasInOffDimension = _inOffDimension;
+                    _inOffDimension |= through;
 
-                    // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
-                    if (frame.RootHandle == null && forcedHandle == null && (_walk == null || _walk.Drawing))
+                    try
                     {
-                        // At a scale other than the default's the words are where that scale holds them.
-                        GeoPoint3 tp = string.Equals(
-                            picture.Name,
-                            dimension.DimBlock?.Name,
-                            StringComparison.OrdinalIgnoreCase
+                        if (
+                            TryDimensionPlacing(dimension, picture, out Affine2 placement, out GeoTransform3 dimPlacing)
                         )
-                            ? dimension.TextPosition
-                            : CadCommands.WordsAtScale(dimension, _annotationScale);
-
-                        if (frame.Depth == 0 && _projection != null)
                         {
-                            tp = _projection.Transform(tp);
-                            list.AddInsertionPoint(handle, tp.X, tp.Y);
+                            DrawBlock(
+                                picture,
+                                placement,
+                                dimension,
+                                frame,
+                                list,
+                                handle,
+                                layerName,
+                                style,
+                                PlacedSlabs(frame.Slabs, dimPlacing, null, 0.0, 0.0, 0.0)
+                            );
                         }
                         else
                         {
-                            list.AddInsertionPoint(handle, frame.Matrix.X(tp.X, tp.Y), frame.Matrix.Y(tp.X, tp.Y));
+                            DrawBlock(
+                                picture,
+                                Affine2.Identity,
+                                dimension,
+                                frame,
+                                list,
+                                handle,
+                                layerName,
+                                style,
+                                frame.Slabs
+                            );
                         }
+
+                        // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11), which is hidden with the
+                        // words where the dimension is gone into through a layer off.
+                        if (
+                            !_inOffDimension
+                            && frame.RootHandle == null
+                            && forcedHandle == null
+                            && (_walk == null || _walk.Drawing)
+                        )
+                        {
+                            // At a scale other than the default's the words are where that scale holds them.
+                            GeoPoint3 tp = string.Equals(
+                                picture.Name,
+                                dimension.DimBlock?.Name,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                                ? dimension.TextPosition
+                                : CadCommands.WordsAtScale(dimension, _annotationScale);
+
+                            if (frame.Depth == 0 && _projection != null)
+                            {
+                                tp = _projection.Transform(tp);
+                                list.AddInsertionPoint(handle, tp.X, tp.Y);
+                            }
+                            else
+                            {
+                                list.AddInsertionPoint(handle, frame.Matrix.X(tp.X, tp.Y), frame.Matrix.Y(tp.X, tp.Y));
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        _inOffDimension = wasInOffDimension;
+                    }
+
+                    // As a reference's: a viewport that freezes the layer hides what the block holds on others.
+                    if (through)
+                    {
+                        MarkReferenceItems(list, firstOfDimension, layerName);
                     }
 
                     return;
@@ -4679,6 +4704,7 @@ namespace OpenCAD2D
                     // A table is drawn by the block AutoCAD drew it with, placed at its point: the block's entities stand turned
                     // along the table's direction already, as AutoCAD draws them and TransformBy carries them.
                     GeoPoint3 at = table.Position;
+                    int firstOfTable = list.Count;
                     DrawBlock(
                         table.BlockTableRecord,
                         Affine2.Translation(at.X, at.Y),
@@ -4693,6 +4719,12 @@ namespace OpenCAD2D
                         at.Z,
                         1.0
                     );
+
+                    if (through)
+                    {
+                        MarkReferenceItems(list, firstOfTable, layerName);
+                    }
+
                     return;
                 }
 
@@ -6390,6 +6422,9 @@ namespace OpenCAD2D
                 ? null
                 : new HashSet<string>(turnedOff, StringComparer.OrdinalIgnoreCase);
         }
+
+        // Set while the block of a dimension on a layer off is drawn.
+        private bool _inOffDimension;
 
         private void DrawViewport(
             DxfViewport viewport,

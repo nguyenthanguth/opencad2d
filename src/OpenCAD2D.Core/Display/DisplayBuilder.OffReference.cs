@@ -7,8 +7,9 @@ namespace OpenCAD2D
 {
     // A layer that is off hides what lies on it, not all of a block reference that stands on it, as AutoCAD 2021 draws it: an
     // INSERT on HOST off shows what its block holds on a layer C and hides what it holds on layer 0, which takes HOST. A
-    // frozen layer hides all of it. A dimension and a table go whole with their layer either way. A reference on a layer off
-    // is gone into only where it may show something, so that one holding layer 0 alone costs what it did.
+    // frozen layer hides all of it. A dimension and a table are the same, by their blocks, their definition points on
+    // Defpoints apart, which go with them. A reference on a layer off is gone into only where it may show something, so that
+    // one holding layer 0 alone costs what it did.
     internal sealed partial class DisplayBuilder
     {
         // The layers the entities of a block are on, those of the blocks in it too, layer 0 left out; null beside a drawing
@@ -59,7 +60,7 @@ namespace OpenCAD2D
 
             foreach (string layer in layers)
             {
-                if (drawn(Prefixed(layer)))
+                if (!(entity is DxfDimension && IsDefpoints(layer)) && drawn(Prefixed(layer)))
                 {
                     return true;
                 }
@@ -68,8 +69,8 @@ namespace OpenCAD2D
             return false;
         }
 
-        // The block of what may hold entities of other layers than its own: an INSERT, and a multileader with a block for its
-        // content.
+        // The block of what may hold entities of other layers than its own: an INSERT, a dimension, a table, and a multileader
+        // with a block for its content.
         private bool TryBlockOf(DxfEntity entity, out DxfBlockTableRecord block)
         {
             block = null;
@@ -79,6 +80,18 @@ namespace OpenCAD2D
                 if (entity is DxfBlockReference reference)
                 {
                     block = reference.BlockTableRecord;
+                    return true;
+                }
+
+                if (entity is DxfDimension dimension)
+                {
+                    block = dimension.DimBlock;
+                    return true;
+                }
+
+                if (entity is DxfTable table)
+                {
+                    block = table.BlockTableRecord;
                     return true;
                 }
 
@@ -162,7 +175,7 @@ namespace OpenCAD2D
                             return false;
                         }
 
-                        layers.UnionWith(held);
+                        layers.UnionWith(entity is DxfDimension ? held.Where(l => !IsDefpoints(l)) : held);
                     }
                 }
                 catch (Exception exception) when (!IsBuildCancellation(exception))

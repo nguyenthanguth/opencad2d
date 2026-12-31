@@ -1314,6 +1314,7 @@ namespace OpenCAD2D
         internal static Func<DxfEntity, bool> DrawnTest(DxfDatabase database)
         {
             var hidden = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var frozen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
@@ -1323,6 +1324,11 @@ namespace OpenCAD2D
                 if (layerName != null && !hidden.ContainsKey(layerName))
                 {
                     hidden.Add(layerName, layer.IsOff || layer.IsFrozen);
+
+                    if (layer.IsFrozen)
+                    {
+                        frozen.Add(layerName);
+                    }
                 }
             }
 
@@ -1335,7 +1341,11 @@ namespace OpenCAD2D
 
                 string name = LayerInBlock(entity, null);
 
-                return string.IsNullOrEmpty(name) || !hidden.TryGetValue(name.Trim(), out bool off) || !off;
+                // A block reference on a layer off is gone into, as below.
+                return string.IsNullOrEmpty(name)
+                    || !hidden.TryGetValue(name.Trim(), out bool off)
+                    || !off
+                    || (entity is DxfBlockReference && !frozen.Contains(name.Trim()));
             };
         }
 

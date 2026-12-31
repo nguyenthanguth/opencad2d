@@ -267,6 +267,9 @@ namespace OpenCAD2D
             DxfLayerTable layers = Database.LayerTable;
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(ActiveViewport);
 
+            // The handles the space shows, gathered once and only where an object on a layer off has to be asked about.
+            HashSet<string> shown = null;
+
             for (int i = order.Entries.Count - 1; i >= 0; i--)
             {
                 DxfItem item = order.Entries[i].Item;
@@ -292,9 +295,31 @@ namespace OpenCAD2D
 
                 if (!string.IsNullOrEmpty(layer))
                 {
-                    if (layers.Has(layer) && (layers[layer].IsOff || layers[layer].IsFrozen))
+                    if (layers.Has(layer) && (layers[layer].IsFrozen || layers[layer].IsOff))
                     {
-                        continue;
+                        // A block reference, a dimension, a table or a multileader on a layer off is taken where it shows what
+                        // its block holds on other layers, as (ssget "_L") takes one in AutoCAD 2021.
+                        bool holds =
+                            entity is DxfBlockReference
+                            || entity is DxfDimension
+                            || entity is DxfTable
+                            || entity is DxfMLeader;
+
+                        if (layers[layer].IsFrozen || !holds)
+                        {
+                            continue;
+                        }
+
+                        shown = shown
+                            ?? new HashSet<string>(
+                                GetDisplay(WorkingSpace).Items.Select(x => x.Handle).Where(h => h != null),
+                                StringComparer.Ordinal
+                            );
+
+                        if (!shown.Contains(entity.Handle))
+                        {
+                            continue;
+                        }
                     }
 
                     if (viewportFrozen != null && viewportFrozen.Contains(layer))

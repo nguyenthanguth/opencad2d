@@ -538,8 +538,10 @@ An entity that is not visible, or lies on a layer that is off or frozen, is left
 reference that stands on it; a layer that is off hides only what lies on it, as AutoCAD 2021 draws it. An INSERT on layer
 HOST switched off still shows what its block holds on a layer C, nested references, attributes, the content of an external
 reference and the block of a multileader among it, and hides what it holds on layer 0, which takes HOST; the frame of its
-clip (XCLIP) goes, the clip holds. A dimension and a table go whole with their layer, off or frozen. What stays is picked,
-snapped to and plotted, the INSERT's insertion point too; a HOST that is not plotted plots nothing of it. ByLayer and ByBlock colour, line weight
+clip (XCLIP) goes, the clip holds. A dimension and a table are the same by their blocks: of a dimension on HOST switched off
+whose arrowhead block holds a line on layer C, that line stays, while its lines, words and definition points (Defpoints) go.
+What stays is picked, snapped to and plotted, an INSERT's insertion point too; a HOST that is not plotted plots nothing of
+it. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
 times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model Space `1 / CANNOSCALEVALUE` when `MSLTSCALE` is 1
