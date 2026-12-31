@@ -8,7 +8,8 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 309 000 objects, LAYON of a layer off since the drawing opened took 2.3 s to the painted window and now 0.9 s, the
 picture the same pixel for pixel, and switching such a layer off took 1.0 to 1.7 s in the frame after and now 0.05 to
 0.2 s for most layers. On a drawing with one very large block, showing a few objects of a layer in it took 2 to 4 s and
-now 0.3 to 0.7 s; switching a layer of that block off is as before.
+now 0.3 to 0.7 s, and switching a layer of that block off took 2.5 to 5 s in the frame after and now under 0.2 s for
+most layers.
 
 **FIXED.** With a tool that overrules how objects are drawn (`DrawableOverrule`), LAYERP, LAYUNISO, U and LAYON ask it
 again for no object shown as it was before the layers were hidden.

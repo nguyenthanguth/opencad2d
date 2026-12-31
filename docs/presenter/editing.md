@@ -7967,7 +7967,8 @@ A layer that lies inside blocks costs what changes, not what the references hold
 curves are left out of those drawn already; switched on or thawed where no list is kept (a layer off since the drawing
 opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference is drawn whole
 where that cannot be told for certain: a drawing referenced (XREF) inside it, a clip that cuts it by planes, the layer of
-an attribute or of a dimension in it, or a layer switched off and another on at once in the same reference.
+an attribute or of a dimension in it, the layer of a clip boundary that XCLIPFRAME 0 hides or of a hatch in it that FILL
+leaves out, or a layer switched off and another on at once in the same reference.
 
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every

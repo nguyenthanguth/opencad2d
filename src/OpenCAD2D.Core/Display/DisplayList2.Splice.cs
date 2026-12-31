@@ -119,17 +119,21 @@ namespace OpenCAD2D
         /// <summary>The number of a layer in this list; false where no run read it.</summary>
         internal bool TryGetLayerNumber(string layer, out int number) => _layerBits.TryGetValue(layer, out number);
 
+        /// <summary>How many clip frames and extents the list keeps apart from its items.</summary>
+        internal int ApartCount => (_hiddenClipFrames?.Count ?? 0) + (_hiddenExtents?.Count ?? 0);
+
         /// <summary>
         /// Takes a run of an older list without the items of the layers given, those on them and those in a reference on one,
-        /// as drawing the entity with the layers hidden leaves it. False, with nothing done, where that cannot be told from
-        /// the items: the run keeps clip frames, extents or heights apart from them, or would be left with nothing.
+        /// as drawing the entity with the layers hidden leaves it. The clip frames and extents the run keeps apart from its
+        /// items are taken as they are: the layers they were drawn under are among its sensitive ones. False, with nothing
+        /// done, where that cannot be told: the run keeps heights of no known layers.
         /// </summary>
         internal bool TryCopyRunWithout(DisplayList2 from, int run, ISet<string> hidden, ICollection<int> numbers)
         {
             RunSplice old = from.SpliceOf(run);
             bool heights = from.TryGetRunZ(run, out _, out _);
 
-            if (from.HasFramesOrExtents(run) || (heights && old?.Heights == null))
+            if ((old == null && from.HasFramesOrExtents(run)) || (heights && old?.Heights == null))
             {
                 return false;
             }
@@ -168,6 +172,8 @@ namespace OpenCAD2D
                 }
             }
 
+            CopyFramesAndExtents(from, run);
+
             // What was taken out is not told apart entity by entity: showing the layers again in this run draws it whole.
             AddRunOf(from, run, start, record.Layers, new RunSplice(null, old?.Sensitive, true, flat, false, chains));
             NoteDropped(from, run);
@@ -186,6 +192,9 @@ namespace OpenCAD2D
             int entry = FirstForRun(entries, run);
             return entry < entries.Count && entries[entry].Run == run;
         }
+
+        /// <summary>Takes out the insertion points under the handle of a run of an older list, for a run that is drawn again.</summary>
+        internal void DropRunInsertions(DisplayList2 older, int run) => DropInsertions(older._runs[run].Handle, true);
 
         /// <summary>Takes items of an older list as they stand; the box is left to <see cref="EndPatch"/>.</summary>
         internal void AppendItems(DisplayList2 from, int start, int count)

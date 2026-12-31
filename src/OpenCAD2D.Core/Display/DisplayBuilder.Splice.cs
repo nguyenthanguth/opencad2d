@@ -283,7 +283,9 @@ namespace OpenCAD2D
                 || (frames && (made.Clips != copied.Clips || made.Extents != copied.Extents))
             )
             {
+                // The values drawn in the try added insertion points, which the drawing of the whole adds again.
                 list.Rewind(mark);
+                list.DropRunInsertions(older, run);
                 return false;
             }
 
@@ -510,6 +512,15 @@ namespace OpenCAD2D
             _runGaps = _runGaps ?? new List<int>(8);
             _runGaps.Add(list.Count - _runStart);
             _runGaps.Add(layer);
+        }
+
+        // A clip frame or extents kept apart from the items say no layer: hiding one of those they were drawn under cannot be told.
+        private void NoteApart()
+        {
+            foreach (int layer in _chain)
+            {
+                NoteSensitive(layer);
+            }
         }
 
         // What an entity drew that the items alone would not tell a layer hidden takes away: the values of an INSERT go with its
