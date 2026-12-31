@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** U and REDO right after a layer change (a colour, off, frozen, locked, LAYOFF, LAYFRZ, LAYON) no longer read the
+whole drawing again: the layers' records are written back, and the drawing saves to the same bytes as before. In a DWG of
+38 712 entities and 6 421 blocks U of a layer's colour takes 0.1 s for 0.4 s, and in one of 50 951 blocks 0.2 s for 1 s.
+
+**FIXED.** U and REDO of any other change take about half the time on large drawings: in the same DWG the U of a MOVE pressed
+right after it takes 0.4 s for 0.9 s, and reading a drawing back needs half the memory.
+
+**NEW.** Download from Share takes the link of a tool's page in any language of opencad2d.com
+(`https://opencad2d.com/vi/share/stairs`, `https://opencad2d.com/zh-cn/share/stairs`).
+
 **FIXED.** Switching a layer that lies inside blocks draws what changes, not the references whole. On a drawing of
 309 000 objects, LAYON of a layer off since the drawing opened took 2.3 s to the painted window and now 0.9 s, the
 picture the same pixel for pixel, and switching such a layer off took 1.0 to 1.7 s in the frame after and now 0.05 to

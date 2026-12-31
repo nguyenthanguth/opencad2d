@@ -43,15 +43,23 @@ namespace OpenCAD2D.Mgd.UnitTest
         // Runs what the user does, one step after another, each once what the one before started has run or is waiting.
         internal static void InWindow(params Action[] steps) => InWindow(IntPtr.Zero, new Calls(), steps);
 
-        private static void InWindow(IntPtr main, Calls calls, params Action[] steps)
+        // A test of hundreds of steps says how far it got and waits longer: on a machine with every core taken they take
+        // many times their usual 20 s (the Mgd suite's own time varies from 1 to 3 minutes with what else runs).
+        internal static void InWindow(TimeSpan limit, params Action[] steps) =>
+            InWindow(IntPtr.Zero, new Calls(), limit, steps);
+
+        private static void InWindow(IntPtr main, Calls calls, params Action[] steps) =>
+            InWindow(main, calls, TimeSpan.FromSeconds(60), steps);
+
+        private static void InWindow(IntPtr main, Calls calls, TimeSpan limit, Action[] steps)
         {
             ExceptionDispatchInfo failure = null;
+            int next = 0;
             var thread = new Thread(() =>
             {
                 Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
                 CadCodeHost.Loop = new CadDispatcherLoop(() => main, () => new[] { main, (IntPtr)2 }, calls);
                 var all = new DispatcherFrame();
-                int next = 0;
 
                 void Step()
                 {
@@ -82,7 +90,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "the window's thread did not end");
+            Assert.True(thread.Join(limit), "the window's thread did not end: at step " + next + " of " + steps.Length);
             failure?.Throw();
         }
 
