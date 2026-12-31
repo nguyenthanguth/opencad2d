@@ -94,6 +94,16 @@ array of 801 MB at every step as it was. Ten `add_line` in a row on the drawing,
 one-at-a-time rule, ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and
 settle after 9 s (measured before states shared their packed blocks). A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
 
+U and REDO of steps that changed layers alone (a colour, a linetype or lineweight, off and on, freeze and thaw, lock,
+plot, LAYOFF, LAYFRZ, LAYON, LAYTHW and LAYERP after them) do not read the drawing again. Where no reading ahead is done
+yet, the layers' records are written back into the open drawing, which then saves to the bytes of the step, every one of
+them; where anything else differs (LAYISO and LAYUNISO make and remove the saved layer state, a rename changes the
+objects, a setting was changed since the step, or the step is the first edit after a U of something that had been made, whose
+handle is not given again), and after the layers were changed by a tool's own transaction, the drawing is read as before. U of
+a layer's colour takes about 0.1 s for 0.4 s in a DWG of 38 712 entities and 6 421 blocks, and 0.2 s for 1 s in the DWG
+of 801 MB above.
+After such a U, OOPS brings back the erased object itself, with its handle, as AutoCAD 2021 does.
+
 ### The values commands keep
 
 U takes back with a command's step the values the command left for its next run, and REDO puts them back, as AutoCAD 2021

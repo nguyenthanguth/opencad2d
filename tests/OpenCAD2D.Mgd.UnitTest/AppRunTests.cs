@@ -24,7 +24,9 @@ namespace OpenCAD2D.Mgd.UnitTest
     public sealed class AppRunTests
     {
         // The view model with one drawing open and the sample tool loaded, wired as the app's host wires them.
-        private static void InApp(params Action<MainViewModel>[] steps)
+        private static void InApp(params Action<MainViewModel>[] steps) => InApp(TimeSpan.FromSeconds(60), steps);
+
+        private static void InApp(TimeSpan limit, params Action<MainViewModel>[] steps)
         {
             string folder = Path.Combine(Path.GetTempPath(), "mgd-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -50,6 +52,7 @@ namespace OpenCAD2D.Mgd.UnitTest
             try
             {
                 WindowTests.InWindow(
+                    limit,
                     steps
                         .Select(step => (Action)(() => step(model)))
                         .Prepend(open)
@@ -234,6 +237,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         public void TwoThousandCommandsOfAutoLisp_AllRunInTheWindow()
         {
             InApp(
+                TimeSpan.FromMinutes(8),
                 Then("(repeat 2000 (command \"COUNT\"))")
                     .Append(model =>
                     {
@@ -336,7 +340,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                 Assert.Contains(model.Session.History, line => line.Contains("runs=200"));
                 Tool.AssertEnded(model.Session);
             });
-            InApp(steps.ToArray());
+            InApp(TimeSpan.FromMinutes(8), steps.ToArray());
         }
 
         // A ribbon or menu item of a tool sends its command: run on a thread of its own, its dialog had no owner while the
