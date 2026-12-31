@@ -113,6 +113,10 @@ namespace OpenCAD2D.UnitTest
                         {
                             copies[copy].Add("copy " + copy + " palette " + i);
                             copies[copy].Save(path);
+
+                            // Longer than the 30 ms a waiting copy sleeps between two tries: a copy that saves again at once can
+                            // keep the lock from the other for the 3 s it waits, on a slow disk.
+                            System.Threading.Thread.Sleep(50);
                         }
                     }
                     catch (Exception e)
