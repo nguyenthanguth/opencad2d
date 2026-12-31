@@ -21,6 +21,9 @@ namespace OpenCAD2D
             public DisplayList2 List;
             public PickIndex Index;
             public bool Stale;
+
+            // Set where the list is one kept from before layers were hidden, which the index was not made of.
+            public bool Swapped;
             public readonly HashSet<string> Handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Renamed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -124,7 +127,7 @@ namespace OpenCAD2D
             // drawing, it would cost more than the edit.
             PickIndex index = kept != null && kept.Stale ? kept.Index : null;
 
-            if (index != null && !index.TryUpdate(list, kept.Handles, kept.Layers.Count > 0, true))
+            if (index != null && !index.TryUpdate(list, kept.Handles, kept.Layers.Count > 0, !kept.Swapped))
             {
                 index = null;
             }
@@ -185,5 +188,47 @@ namespace OpenCAD2D
         }
 
         private void DropShown(CadSpace space) => _shown?.Remove(space);
+
+        // What is looked at, where it was made of the list of the objects as that stands and nothing has changed it since: it is
+        // kept with that list where a layer hidden keeps it. Null otherwise.
+        private DisplayList2 CleanShown(CadSpace space)
+        {
+            if (_shown == null || !_shown.TryGetValue(space, out ShownList kept) || kept.Stale)
+            {
+                return null;
+            }
+
+            DisplayList2 own =
+                _displays.TryGetValue(space, out DisplayList2 drawn) ? drawn
+                : _stale.TryGetValue(space, out StaleDisplay stale) ? stale.List
+                : null;
+            return ReferenceEquals(kept.Own, own) ? kept.List : null;
+        }
+
+        // The list of the objects taken up again from one kept: what was looked at beside it then is taken up with it.
+        private void TakeShownFrom(CadSpace space, StaleDisplay earlier, ICollection<string> changed)
+        {
+            if (
+                _shown == null
+                || earlier.Shown == null
+                || earlier.ShownRevision != CadDrawOverrules.Revision
+                || !_shown.TryGetValue(space, out ShownList kept)
+            )
+            {
+                return;
+            }
+
+            var taken = new ShownList
+            {
+                List = earlier.Shown,
+                Index = kept.Index,
+                Stale = true,
+                Swapped = true,
+            };
+            taken.Handles.UnionWith(earlier.Handles);
+            taken.Layers.UnionWith(changed);
+            taken.Renamed.UnionWith(earlier.Renamed);
+            _shown[space] = taken;
+        }
     }
 }

@@ -7963,6 +7963,12 @@ all are let go by the next edit once less than 1.5 GB is free. A REGEN, a change
 PDMODE, LWDEFAULT) and switching to another drawing let them go too, and the next showing draws the objects of the layers
 as before.
 
+A layer that lies inside blocks costs what changes, not what the references hold. Switched off or frozen, its lines and
+curves are left out of those drawn already; switched on or thawed where no list is kept (a layer off since the drawing
+opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference is drawn whole
+where that cannot be told for certain: a drawing referenced (XREF) inside it, a clip that cuts it by planes, the layer of
+an attribute or of a dimension in it, or a layer switched off and another on at once in the same reference.
+
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every
 chosen layer, as one undo step; a row that is not among the chosen is changed alone, and so is a single chosen row. Delete Layer

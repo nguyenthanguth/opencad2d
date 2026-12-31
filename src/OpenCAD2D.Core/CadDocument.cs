@@ -661,7 +661,7 @@ namespace OpenCAD2D
                 database,
                 !_fromR12 && database.File.HasMarkers && !CadDrawingFile.IsDwgName(fileName)
             );
-            _builder = new DisplayBuilder(database, this);
+            _builder = new DisplayBuilder(database, this) { Splices = true };
             ShowDatabase(database);
             var model = new CadSpace(this, "Model", true, database.ModelSpace, null);
             _spaces.Add(model);
@@ -1387,6 +1387,11 @@ namespace OpenCAD2D
                 _stale.TryGetValue(space, out StaleDisplay stale);
                 StaleDisplay earlier = NearestEarlier(space, builder, stale, out HashSet<string> changed);
                 StaleDisplay from = earlier ?? stale;
+
+                if (earlier != null)
+                {
+                    TakeShownFrom(space, earlier, changed);
+                }
 
                 if (from != null)
                 {

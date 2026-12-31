@@ -11,7 +11,7 @@ namespace OpenCAD2D
     /// What one space of a drawing, model space or a layout, is drawn as: its items in drawing order, the box that holds
     /// them, and the layers they sit on. It is made once from the entities and kept until one changes.
     /// </summary>
-    public sealed class DisplayList2
+    public sealed partial class DisplayList2
     {
         private static readonly IReadOnlyList<GeoPoint2> NoPoints = Array.Empty<GeoPoint2>();
 
@@ -728,6 +728,7 @@ namespace OpenCAD2D
             }
 
             _reads?.TrimExcess();
+            _splices?.TrimExcess();
             _hiddenClipFrames?.TrimExcess();
             _hiddenExtents?.TrimExcess();
             _runZ?.TrimExcess();
@@ -1165,6 +1166,7 @@ namespace OpenCAD2D
                 }
             }
 
+            CopySplices(from, first, last, 0, null);
             Track(_count, items);
             _count += items;
             _runCount += count;
@@ -1418,6 +1420,7 @@ namespace OpenCAD2D
                 }
             }
 
+            CopySplices(from, first, last, hiding, overflowHidden);
             Track(_count, at - _count);
             _count = at;
             _runCount = run;

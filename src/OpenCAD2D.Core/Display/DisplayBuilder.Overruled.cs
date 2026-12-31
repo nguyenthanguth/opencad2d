@@ -56,6 +56,10 @@ namespace OpenCAD2D
             // Also where nothing of the object's own is drawn: turning its layer off takes away what the overrule drew.
             NoteLayer(slot);
 
+            // What a tool draws is not told by the entity's layers: the run is drawn whole when a layer it read is switched.
+            _runWhole = true;
+            _runInexact = true;
+
             try
             {
                 DrawParts(drawn.Parts, entity, frame, list, forcedHandle, shown);
