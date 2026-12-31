@@ -11,7 +11,7 @@ namespace OpenCAD2D
     /// What one space of a drawing, model space or a layout, is drawn as: its items in drawing order, the box that holds
     /// them, and the layers they sit on. It is made once from the entities and kept until one changes.
     /// </summary>
-    public sealed class DisplayList2
+    public sealed partial class DisplayList2
     {
         private static readonly IReadOnlyList<GeoPoint2> NoPoints = Array.Empty<GeoPoint2>();
 
@@ -728,6 +728,7 @@ namespace OpenCAD2D
             }
 
             _reads?.TrimExcess();
+            _splices?.TrimExcess();
             _hiddenClipFrames?.TrimExcess();
             _hiddenExtents?.TrimExcess();
             _runZ?.TrimExcess();
@@ -1008,7 +1009,8 @@ namespace OpenCAD2D
 
                     if (string.Equals(frame.Handle, run.Handle, StringComparison.OrdinalIgnoreCase))
                     {
-                        EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount, frame));
+                        EnsureHiddenClipFrames()
+                            .Add(new HiddenClipFrame(_runCount, frame, from._hiddenClipFrames[e].Chain));
                     }
                 }
             }
@@ -1021,7 +1023,7 @@ namespace OpenCAD2D
 
                     if (string.Equals(entry.Handle, run.Handle, StringComparison.OrdinalIgnoreCase))
                     {
-                        EnsureHiddenExtents().Add(new HiddenExtent(_runCount, entry.Handle, entry.Bounds));
+                        EnsureHiddenExtents().Add(new HiddenExtent(_runCount, entry.Handle, entry.Bounds, entry.Chain));
                         _bounds = _bounds.Union(entry.Bounds);
 
                         if (_tracking)
@@ -1108,7 +1110,8 @@ namespace OpenCAD2D
                 )
                 {
                     HiddenClipFrame entry = from._hiddenClipFrames[e];
-                    EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
+                    EnsureHiddenClipFrames()
+                        .Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame, entry.Chain));
                 }
             }
 
@@ -1122,7 +1125,7 @@ namespace OpenCAD2D
                 {
                     HiddenExtent entry = from._hiddenExtents[e];
                     EnsureHiddenExtents()
-                        .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
+                        .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds, entry.Chain));
                 }
 
                 _hiddenBoundsByHandle = null;
@@ -1165,6 +1168,7 @@ namespace OpenCAD2D
                 }
             }
 
+            CopySplices(from, first, last, 0, null);
             Track(_count, items);
             _count += items;
             _runCount += count;
@@ -1353,7 +1357,8 @@ namespace OpenCAD2D
 
                     if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
                     {
-                        EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
+                        EnsureHiddenClipFrames()
+                            .Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame, entry.Chain));
                     }
                 }
             }
@@ -1371,7 +1376,9 @@ namespace OpenCAD2D
                     if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
                     {
                         EnsureHiddenExtents()
-                            .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
+                            .Add(
+                                new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds, entry.Chain)
+                            );
                     }
                 }
 
@@ -1418,6 +1425,7 @@ namespace OpenCAD2D
                 }
             }
 
+            CopySplices(from, first, last, hiding, overflowHidden);
             Track(_count, at - _count);
             _count = at;
             _runCount = run;
@@ -1991,6 +1999,9 @@ namespace OpenCAD2D
         /// </summary>
         internal void DropInsertions(DisplayRun run) => DropInsertions(run.Handle, run.Inserted);
 
+        /// <summary>Takes out the insertion points added under a handle.</summary>
+        internal void DropInsertions(string handle) => DropInsertions(handle, true);
+
         /// <summary>As <see cref="DropInsertions(DisplayRun)"/>, for a run of an older list given by its number, which makes no <see cref="DisplayRun"/> of it.</summary>
         internal void DropInsertions(DisplayList2 older, int run)
         {
@@ -2123,11 +2134,15 @@ namespace OpenCAD2D
         /// <summary>A clip boundary frame kept for picking while XCLIPFRAME is 0, paired with its run index.</summary>
         private readonly struct HiddenClipFrame : IRunEntry
         {
-            public HiddenClipFrame(int run, DisplayPolyline2 frame)
+            public HiddenClipFrame(int run, DisplayPolyline2 frame, int[] chain = null)
             {
                 Run = run;
                 Frame = frame;
+                Chain = chain;
             }
+
+            /// <summary>The layers it was drawn under, by their numbers in the list; null where they are not noted.</summary>
+            public int[] Chain { get; }
 
             public int Run { get; }
 
@@ -2137,8 +2152,9 @@ namespace OpenCAD2D
         /// <summary>An extents-only box kept for an entity that draws nothing, paired with its run index and handle.</summary>
         private readonly struct HiddenExtent : IRunEntry
         {
-            public HiddenExtent(int run, string handle, DisplayBox bounds)
+            public HiddenExtent(int run, string handle, DisplayBox bounds, int[] chain = null)
             {
+                Chain = chain;
                 Run = run;
                 Handle = handle;
                 Bounds = bounds;
@@ -2149,6 +2165,9 @@ namespace OpenCAD2D
             public string Handle { get; }
 
             public DisplayBox Bounds { get; }
+
+            /// <summary>The layers it was drawn under, by their numbers in the list; null where they are not noted.</summary>
+            public int[] Chain { get; }
         }
 
         /// <summary>Non-zero Z range of a finite entity run, paired with its run index and handle.</summary>

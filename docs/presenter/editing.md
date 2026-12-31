@@ -94,6 +94,16 @@ array of 801 MB at every step as it was. Ten `add_line` in a row on the drawing,
 one-at-a-time rule, ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and
 settle after 9 s (measured before states shared their packed blocks). A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
 
+U and REDO of steps that changed layers alone (a colour, a linetype or lineweight, off and on, freeze and thaw, lock,
+plot, LAYOFF, LAYFRZ, LAYON, LAYTHW and LAYERP after them) do not read the drawing again. Where no reading ahead is done
+yet, the layers' records are written back into the open drawing, which then saves to the bytes of the step, every one of
+them; where anything else differs (LAYISO and LAYUNISO make and remove the saved layer state, a rename changes the
+objects, a setting was changed since the step, or the step is the first edit after a U of something that had been made, whose
+handle is not given again), and after the layers were changed by a tool's own transaction, the drawing is read as before. U of
+a layer's colour takes about 0.1 s for 0.4 s in a DWG of 38 712 entities and 6 421 blocks, and 0.2 s for 1 s in the DWG
+of 801 MB above.
+After such a U, OOPS brings back the erased object itself, with its handle, as AutoCAD 2021 does.
+
 ### The values commands keep
 
 U takes back with a command's step the values the command left for its next run, and REDO puts them back, as AutoCAD 2021
@@ -7963,6 +7973,15 @@ all are let go by the next edit once less than 1.5 GB is free. A REGEN, a change
 PDMODE, LWDEFAULT) and switching to another drawing let them go too, and the next showing draws the objects of the layers
 as before.
 
+A layer that lies inside blocks costs what changes, not what the references hold. Switched off or frozen, its lines and
+curves are left out of those drawn already; switched on or thawed where no list is kept (a layer off since the drawing
+opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference on a layer off
+that holds nothing but layer 0 is passed over whole, as one frozen is. A reference is drawn whole
+where that cannot be told for certain: a drawing referenced (XREF) inside it, a clip that cuts it by planes, the layer of
+a dimension in it that draws on other layers, the layer of an attribute or of a clip boundary or hatch left out switched
+on again, a layer switched off and another on at once in the same reference, or the reference's own layer given another
+colour, lineweight, linetype or plot setting as it is switched off or on.
+
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every
 chosen layer, as one undo step; a row that is not among the chosen is changed alone, and so is a single chosen row. Delete Layer
@@ -7987,7 +8006,10 @@ refused on Enter, the message shown and the cell left open with the name typed. 
 ones, checked in its console; Defpoints is renamed, as -RENAME and entmod rename it there.
 
 A layer turned off or frozen takes its entities out of the display lists; a locked layer keeps them drawn but out of any
-selection a command gathers. `IsLocked(database, name)` asks.
+selection a command gathers. `IsLocked(database, name)` asks. Off and frozen differ for what stands in a block, as in
+AutoCAD 2021: of a title block inserted on layer SHEET with its frame on layer 0 and its texts on layer TEXT, SHEET off
+hides the frame and leaves the texts, SHEET frozen hides both. LAYOFF and LAYFRZ picking such a text take SHEET, the
+reference's layer, as at any Block nesting level of Block; LAYMCH takes it too.
 
 LAYMRG and LAYDEL (and -LAYMRG and -LAYDEL, which are the same here) ask as AutoCAD 2021's command line forms do (probed in
 its console): `Select object on layer to merge or [Name]:`, which takes an object on each layer or a name, until Enter; after

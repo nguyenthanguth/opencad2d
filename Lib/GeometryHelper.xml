@@ -61545,6 +61545,9 @@
             <returns>Whether there is one.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the handle is null.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.EntitiesIndexed">
+            <summary>Whether the entities have been indexed by handle, as the first look for one indexes them.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ObjectByHandle(System.String)">
             <summary>
             The object of the OBJECTS section of a handle, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.TryGetObject(System.String,GeometryHelper.Dxf.DxfDBObject@)"/> finds it, without the walk of every
@@ -80940,6 +80943,13 @@
             0.5 s. Given up, nothing of them is kept.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EntitiesOf(System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            The entities of model space, paper space and the blocks whose handles are among those given, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.HandleKey(System.String)"/> writes them: of a block with none of them no entity is made. For a drawing as
+            it is opened, before anything is added to it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Items(System.Int32,System.Int32,System.String,System.Threading.CancellationToken)">
             <summary>
             The entities of records, each gathered with those that belong to it as the reader gathers them: a POLYLINE with the
@@ -81020,6 +81030,21 @@
             Reads the next pair, passing over comments (999), as the reader reads it; false at the end of the file. The line
             is that of the code.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Walk.#ctor(GeometryHelper.Dxf.DxfFile,System.Threading.CancellationToken,System.Int32,System.String)">
+            <summary>The walk of the header and the tables: stops before the first record of BLOCKS or ENTITIES.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Walk.#ctor(GeometryHelper.Dxf.DxfFile,System.Threading.CancellationToken,System.Int32,System.String,System.Int32,System.Boolean)">
+            <summary>The walk of a part, from a record to the first at or past a byte.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.Ended">
+            <summary>Whether the walk met the EOF.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Walk.EndAt">
+            <summary>Where the record the walk stopped before begins.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Append(GeometryHelper.Dxf.DxfFile.Walk)">
+            <summary>Takes in what the walk of the part that follows found, as one walk over both would have.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.IsWord(System.Int32,System.Int32,System.String)">
             <summary>Whether the bytes from one place to another are a word of ASCII, spaces and tabs about it left out, as <see cref="T:GeometryHelper.Dxf.DxfFile.Walk"/> trims a value.</summary>
@@ -82376,6 +82401,9 @@
             letters, as a layer's name is read.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasXData(GeometryHelper.Dxf.DxfItem)">
+            <summary>Whether the record of an entity or object may have extended data: false only where it is seen to have none.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.XDataOf(GeometryHelper.Dxf.DxfItem,System.Int32)">
             <summary>The extended data of a record of an entity, 0 its own, as <see cref="M:GeometryHelper.Dxf.DxfFile.XDataOf(GeometryHelper.Dxf.DxfItem)"/> reads it.</summary>
         </member>
@@ -82858,6 +82886,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.IsPadded">
             <summary>Whether the file pads group codes and whole numbers as AutoCAD does.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HandlesOnce">
+            <summary>Whether no two records of the file as walked have one handle.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Piece">
             <summary>
@@ -83824,6 +83855,21 @@
             as the MLINE is to write them; both null where the MLINE is drawn by the style of its own name.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.FindingRecords">
+            <summary>
+            The records a file has at least for those naming something removed to be found on several threads. Set by the tests
+            alone; what is saved is the same whatever it is.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.FoundNaming">
+            <summary>How many times the records naming something removed were found on several threads.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.TurnedToAll">
+            <summary>How many times a cleaning turned to asking every record, one having removed another.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.AskedOneByOne">
+            <summary>How many places the cleanings have asked one by one.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.VisitNaming(System.Int32,System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{System.UInt64},GeometryHelper.Dxf.DxfFile.Rewrite)">
             <summary>
             As <see cref="M:GeometryHelper.Dxf.DxfFile.Visit(System.Int32,System.Int32,GeometryHelper.Dxf.DxfFile.Rewrite)"/>, for a rewrite that changes only records naming something removed: the others are not asked
@@ -84602,6 +84648,12 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.UsageOfRecords">
             <summary>What the records of the file use, as <see cref="T:GeometryHelper.Dxf.DxfFile.Usage"/> says: read in one walk of the file where it is not known.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DrawnNames">
+            <summary>
+            The names the records draw by, as <see cref="P:GeometryHelper.Dxf.DxfFile.Usage.Drawn"/> counts them: that of <see cref="M:GeometryHelper.Dxf.DxfFile.UsageOfRecords"/> where
+            it is known, else counted of the records that draw blocks alone and not kept.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.UsagePut(System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Rec})">
             <summary>Counts what records put into the file use, where what is used is known.</summary>
         </member>
@@ -84958,6 +85010,28 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.Write(GeometryHelper.Dxf.DxfFile.Builder,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Taken},System.Int32)">
             <summary>Writes the pointers of a queue that stood at or before an ordinal, and takes them out of it.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.WalkPartBytes">
+            <summary>
+            The bytes a part of the walk has at least, so that a file of less than two of them is walked on one thread. Set by
+            the tests alone, which walk small drawings in many parts; what is read is the same whatever it is.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.WalkedParts">
+            <summary>How many parts the file was last walked in; 1 where it was walked on one thread.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CutsSought">
+            <summary>How many times a record to cut the file at was looked for, by going through its lines.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RecordAfter(System.Int32)">
+            <summary>
+            Where the first record at or past a byte begins: a line of the code 0 whose next line is a word of capitals. A value
+            0 is followed by a code, which is a number, so that no value is taken for a record; where what is found is not one
+            all the same, the part before does not end on it and the file is walked on one thread.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SectionsOpened(System.Int32,System.Int32)">
+            <summary>The sections opened by records that begin between two bytes, each where it begins and its name, in order.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Unfiled">
             <summary>
             The handles of the STYLE and DIMSTYLE records made of the styles of a reference, which are written only where
@@ -85044,6 +85118,12 @@
             are read as those of the drawing are, nothing placed: an INSERT inside it is a <see cref="T:GeometryHelper.Dxf.DxfInsert"/>, which places
             its own block within this one.
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFileBlock.#ctor(GeometryHelper.Dxf.DxfFile,System.String,GeometryHelper.Geometry.GeoPoint3,System.Int32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfItem,System.Int32)">
+            <summary>A block of the file as it is read: its entities, the records from <paramref name="first"/> to before <paramref name="last"/>, are made when first asked for.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFileBlock.First">
+            <summary>The index of the record a block of the file as it was read begins with, its BLOCK.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFileBlock.Head">
             <summary>The BLOCK record of the block, which holds its name, base point and flags.</summary>
@@ -85746,6 +85826,9 @@
             Gets the handle of the entity (group 5), as the file writes it in hexadecimal, the spaces around it taken off; null
             where it has none, as in a file of R12. A new shape keeps it.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.HandleAlone">
+            <summary>The handle as <see cref="P:GeometryHelper.Dxf.DxfItem.Handle"/> gives it, without the look being read where it has not been.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Layer">
             <summary>
@@ -88260,6 +88343,15 @@
             on its next step, as a <see cref="T:System.Collections.Generic.List`1"/>'s does.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpace.#ctor(GeometryHelper.Dxf.DxfFile,System.Int32,System.Int32,GeometryHelper.Dxf.DxfFileBlock)">
+            <summary>
+            The entities of a block of the file, the records from one to before another, made when first asked for: a drawing of
+            6 400 blocks holding 860 000 entities made them all as it was opened, some 0.2 s, though an undo asks for few.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfSpace.IsMade">
+            <summary>Whether the entities have been made.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpace.Kind">
             <summary>Which space the list is: model space, paper space, or the entities of a block.</summary>
@@ -120160,6 +120252,12 @@
             C3 BC; the ư of Thư, C6 B0; the Φ of Φ12, CE A6), or two letters of two bytes one after the other. A lone letter
             of two bytes of the lead D7 or D8, the Arabic ر as D8 B1, is as likely the Ø± or the × of Windows-1252 and is read
             as that.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.FirstSectionEnd(System.Byte[],System.Int32,System.Int32)">
+            <summary>
+            Where the line after the first ENDSEC begins, the line before it its code 0: a value is followed by a code, a
+            number, so that no value of 0 before a value ENDSEC is taken for one. The length where there is none.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Windows1252(System.String)">

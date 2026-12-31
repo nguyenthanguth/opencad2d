@@ -75,6 +75,14 @@ W1, reviewed: measured in AutoCAD's window and done so here (the red frame of a 
 
 - [x] C81, version 7.0.1: LAYERP after LAYISO took 3.3 s in the window on a drawing of 38,712 entities and takes 0.15 (LAYUNISO, LAYON, U and the layer box in the same way): the list of before the layers were hidden is kept. The first pick after U 450 ms, now 2 to 25.
 
+Asked for by the maintainer on 2026-12-31, what 7.0.1 left slow:
+
+- [x] G63: a state of the undo list is read back 2 to 4 times as fast (0.65 to 0.25 s on one of his drawings), a layer found by handle at once, half the memory (GeometryHelper 15.2.1).
+- [x] C83: U and REDO of a layer change in 0.07 to 0.14 s on his drawing (0.8 to 2.0 before), of other changes in half the time or less; links of the site in any language in Download from Share.
+- [x] C82: LAYON of a layer inside blocks draws what is new to see, not each reference whole (1.4 to 1.8 s became 0.34 to 0.53 on a drawing of 309,134 entities, layers off 0.02 to 0.2 where they took up to 6 s).
+- [x] C84: a layer that is off hides what lies on it, not the whole reference, as AutoCAD 2021 (found by C82's review; frozen hides all of it); dimensions and tables by their blocks alike. LAYISO stays quick: 25 to 56 ms on three of his drawings. Left, with AutoCAD's answers in the reviews: the plot colour of ByBlock content on an off layer (7 there), a leader with an arrowhead block of its own on an off layer, layer 0 frozen under an INSERT on Defpoints.
+- [x] C85: the first frame after a U on very large drawings, looked into, nothing changed: U of a MOVE on a drawing of 801 MB takes 1.2 s with its frame where 7.0.1 took 2.8 (the frame alone 15 ms before, 335 now, for .NET collects its memory there), U of a layer's colour 0.3 s where it took 2.9. The slower figures told before came from the probe's own limit of memory.
+
 ## Feedback of 2026-12-29 (the maintainer; notes and pictures in `.reports/feedback-2026-12-29`), first
 
 Given by the maintainer at 16:10.
@@ -126,6 +134,10 @@ A C# tool written for AutoCAD runs here after its namespaces are changed (`Autod
 
 ## Done
 
+- **int178, version 7.1.0** (2027-01-01): what 7.0.1 left slow: G63 (GeometryHelper 15.2.1), C82, C83, C84, C85. Left: on a drawing of 801 MB the frame after U of a MOVE waits 0.3 s for .NET's memory, and switching off
+  a layer with one very large block takes 0.08 s for 0.02, for more is shown.
+  F3INT178 (a3e83f068), every step green at the first run: Unit 35 206 of 35 207 (one skipped), timing 353 of 353, Wpf 7 094 of 7 096 (two skipped), Python 1 951 twice, Mcp 1 217, Remote 628,
+  Plugins 193 + 142, Mgd 2 175 (as many with the fonts hidden), Converter 196, PyStubs 77, Viewer 78 twice; hidden fonts 35 195 of 35 205 (ten skipped), csharpier clean.
 - **int177, version 7.0.1** (2026-12-30): C81, layers shown again, told by the maintainer on 7.0.0 the same day. Left: LAYON of a layer inside blocks draws each reference whole (1.6 to 1.9 s on a drawing of 309 134
   entities), U and LAYUNISO as commands (0.2 to 1.3 s, the library reads and writes the whole state), LAYERP with a tool's overrule registered.
   F3INT177 (8fa387385): Unit 35 082 of 35 083 (one skipped), timing 351 of 351, Wpf 7 093 of 7 096 (two skipped; one limit of memory set anew, for a page takes less now), Python 1 951 twice, Mcp 1 217,

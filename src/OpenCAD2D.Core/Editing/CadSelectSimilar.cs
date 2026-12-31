@@ -92,12 +92,21 @@ namespace OpenCAD2D
             ISet<string> hidden =
                 space == document.ModelSpace ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
 
+            // Gathered once, and only where a reference on a layer off has to be asked about.
+            HashSet<string> shown = null;
+            DxfLayerTable layers = document.Database.LayerTable;
+
             foreach (DxfEntity entity in space.Block)
             {
                 if (
                     !string.IsNullOrEmpty(entity.Handle)
                     && CanBePicked(document.Database, entity, hidden)
                     && keys.Contains(KeyOf(entity, mode, document.Database))
+                    // One on a layer off is picked only where it shows something, as a click picks it.
+                    && (
+                        !(entity is DxfBlockReference && layers.Has(entity.Layer) && layers[entity.Layer].IsOff)
+                        || (shown ?? (shown = document.ShownHandles(space))).Contains(entity.Handle)
+                    )
                 )
                 {
                     found.Add(entity.Handle);

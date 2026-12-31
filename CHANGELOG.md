@@ -4,6 +4,38 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 7.1.0 (2027-01-01)
+
+U, REDO and layers switched are quick on very large drawings, and a layer that is off hides what lies on it alone, as in
+AutoCAD 2021. Needs GeometryHelper 15.2.1.
+
+**FIXED.** U and REDO right after a layer change (a colour, off, frozen, locked, LAYOFF, LAYFRZ, LAYON) no longer read the
+whole drawing again: the layers' records are written back, and the drawing saves to the same bytes as before. In a DWG of
+38 712 entities and 6 421 blocks U of a layer's colour takes 0.1 s for 0.4 s, and in one of 50 951 blocks 0.2 s for 1 s.
+
+**FIXED.** U and REDO of any other change take about half the time on large drawings: in the same DWG the U of a MOVE pressed
+right after it takes 0.4 s for 0.9 s, and reading a drawing back needs half the memory.
+
+**NEW.** Download from Share takes the link of a tool's page in any language of opencad2d.com
+(`https://opencad2d.com/vi/share/stairs`, `https://opencad2d.com/zh-cn/share/stairs`).
+
+**CHANGED.** A layer that is off hides what lies on it, not the whole of a block reference on it, as AutoCAD 2021: an
+INSERT on layer HOST switched off still shows, picks, snaps and plots what its block holds on other layers, and hides what
+it holds on layer 0. A dimension and a table on a layer off are the same: what their blocks hold on other layers, as an
+arrowhead block drawn on a layer of its own, stays. A frozen layer hides all of it, as before. Drawings with layers off
+under block references show more than they did: freeze the layer to hide the whole references. FIND set to leave out
+hidden objects finds the attribute values on other layers that such an INSERT still shows.
+
+**FIXED.** Switching a layer that lies inside blocks draws what changes, not the references whole. On a drawing of
+309 000 objects, LAYON of a layer off since the drawing opened took 2.3 s to the painted window and now 0.9 s, the
+picture the same pixel for pixel, and switching such a layer off took 1.0 to 1.7 s in the frame after and now 0.05 to
+0.2 s for most layers. On a drawing with one very large block, showing a few objects of a layer in it took 2 to 4 s and
+now 0.3 to 0.7 s, and switching a layer of that block off took 2.5 to 5 s in the frame after and now under 0.2 s for
+most layers.
+
+**FIXED.** With a tool that overrules how objects are drawn (`DrawableOverrule`), LAYERP, LAYUNISO, U and LAYON ask it
+again for no object shown as it was before the layers were hidden.
+
 ## 7.0.1 (2026-12-30)
 
 Showing hidden layers again takes no time on large drawings. Needs GeometryHelper 15.2.0.

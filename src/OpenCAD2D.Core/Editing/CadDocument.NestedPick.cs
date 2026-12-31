@@ -1297,7 +1297,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether an object of a block is drawn: not made invisible, and on a layer that is on and thawed, as AutoCAD's nested
-        /// pick reaches only what is drawn. A layer the drawing does not hold is taken as drawn.
+        /// pick reaches only what is drawn. A block reference counts on a thawed layer that is off too, since what it holds on
+        /// other layers is drawn. A layer the drawing does not hold is taken as drawn.
         /// </summary>
         internal static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier) =>
             IsDrawn(database, entity, carrier, string.Empty);
@@ -1313,6 +1314,7 @@ namespace OpenCAD2D
         internal static Func<DxfEntity, bool> DrawnTest(DxfDatabase database)
         {
             var hidden = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var frozen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
@@ -1322,6 +1324,11 @@ namespace OpenCAD2D
                 if (layerName != null && !hidden.ContainsKey(layerName))
                 {
                     hidden.Add(layerName, layer.IsOff || layer.IsFrozen);
+
+                    if (layer.IsFrozen)
+                    {
+                        frozen.Add(layerName);
+                    }
                 }
             }
 
@@ -1334,7 +1341,11 @@ namespace OpenCAD2D
 
                 string name = LayerInBlock(entity, null);
 
-                return string.IsNullOrEmpty(name) || !hidden.TryGetValue(name.Trim(), out bool off) || !off;
+                // A block reference on a layer off is gone into, as below.
+                return string.IsNullOrEmpty(name)
+                    || !hidden.TryGetValue(name.Trim(), out bool off)
+                    || !off
+                    || (entity is DxfBlockReference && !frozen.Contains(name.Trim()));
             };
         }
 
@@ -1353,8 +1364,9 @@ namespace OpenCAD2D
                 return true;
             }
 
+            // A block reference on a layer off is gone into: it shows what it holds on other layers.
             DxfLayerTableRecord layer = database.LayerTable[name];
-            return !layer.IsOff && !layer.IsFrozen;
+            return !layer.IsFrozen && (!layer.IsOff || entity is DxfBlockReference);
         }
     }
 }
