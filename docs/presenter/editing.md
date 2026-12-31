@@ -7975,10 +7975,12 @@ as before.
 
 A layer that lies inside blocks costs what changes, not what the references hold. Switched off or frozen, its lines and
 curves are left out of those drawn already; switched on or thawed where no list is kept (a layer off since the drawing
-opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference is drawn whole
+opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference on a layer off
+that holds nothing but layer 0 is passed over whole, as one frozen is. A reference is drawn whole
 where that cannot be told for certain: a drawing referenced (XREF) inside it, a clip that cuts it by planes, the layer of
-an attribute or of a dimension in it, the layer of a clip boundary that XCLIPFRAME 0 hides or of a hatch in it that FILL
-leaves out, or a layer switched off and another on at once in the same reference.
+a dimension in it that draws on other layers, the layer of an attribute or of a clip boundary or hatch left out switched
+on again, a layer switched off and another on at once in the same reference, or the reference's own layer given another
+colour, lineweight, linetype or plot setting as it is switched off or on.
 
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every
@@ -8004,7 +8006,10 @@ refused on Enter, the message shown and the cell left open with the name typed. 
 ones, checked in its console; Defpoints is renamed, as -RENAME and entmod rename it there.
 
 A layer turned off or frozen takes its entities out of the display lists; a locked layer keeps them drawn but out of any
-selection a command gathers. `IsLocked(database, name)` asks.
+selection a command gathers. `IsLocked(database, name)` asks. Off and frozen differ for what stands in a block, as in
+AutoCAD 2021: of a title block inserted on layer SHEET with its frame on layer 0 and its texts on layer TEXT, SHEET off
+hides the frame and leaves the texts, SHEET frozen hides both. LAYOFF and LAYFRZ picking such a text take SHEET, the
+reference's layer, as at any Block nesting level of Block; LAYMCH takes it too.
 
 LAYMRG and LAYDEL (and -LAYMRG and -LAYDEL, which are the same here) ask as AutoCAD 2021's command line forms do (probed in
 its console): `Select object on layer to merge or [Name]:`, which takes an object on each layer or a name, until Enter; after

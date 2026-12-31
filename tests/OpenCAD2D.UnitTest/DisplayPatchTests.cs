@@ -136,7 +136,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALayerSwitchedOff_TakesAwayWhatReadsIt_AnInsertOnItWhole_AndKeepsTheRest()
+        public void ALayerSwitchedOff_TakesAwayWhatLiesOnIt_AndKeepsWhatAnInsertOnItHoldsOnOthers()
         {
             CadDocument document = Plan();
             DisplayList2 before = document.GetDisplay(document.ModelSpace);
@@ -145,7 +145,12 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadLayerEditor.SetOn(document, "Steel", false).Succeeded);
             DisplayList2 off = document.GetDisplay(document.ModelSpace);
 
-            Assert.DoesNotContain(off.Items, i => i.Handle == "A1" || i.Handle == "A2" || i.Handle == "A5");
+            Assert.DoesNotContain(off.Items, i => i.Handle == "A1" || i.Handle == "A2");
+            // The INSERT on Steel keeps its circle on Notes and its arc on Bolts, and loses its line on layer 0.
+            Assert.Equal(
+                new[] { "Bolts", "Notes" },
+                off.Items.Where(i => i.Handle == "A5").Select(i => i.Layer).OrderBy(l => l, StringComparer.Ordinal)
+            );
             Assert.Same(text, Assert.Single(off.Items, i => i.Handle == "A4"));
             AssertSameAsRegen(document);
 

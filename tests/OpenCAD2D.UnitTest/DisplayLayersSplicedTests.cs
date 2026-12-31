@@ -571,14 +571,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, list.HiddenClipFrameCount);
             AssertSameAsFresh(document, "off");
 
-            // The layer of the clipped reference takes its frame with it: the run is drawn as a REGEN draws it.
+            // The layer of the clipped reference takes its frame with it: the run is filtered of the frame by its chain.
             CadLayerEditor.SetOn(document, "B", true);
             document.ForgetEarlierDisplays();
             document.GetDisplay(document.ModelSpace);
             CadLayerEditor.SetOn(document, "C", false);
             list = document.GetDisplay(document.ModelSpace);
 
-            Assert.Equal(0, list.FilteredRuns);
+            Assert.Equal(1, list.FilteredRuns);
             Assert.Equal(0, list.HiddenClipFrameCount);
             AssertSameAsFresh(document, "frame's layer off");
         }
@@ -718,8 +718,10 @@ namespace OpenCAD2D.UnitTest
 
                 CadLayerEditor.SetOn(document, "A", false);
 
-                // The line of layer B in the reference of layer 0 alone: what stood for the lines of A went with A.
-                Assert.Equal("B", Assert.Single(document.GetShownDisplay(document.ModelSpace).Items).Layer);
+                // The lines of layer B in both references, the one on A among them: what stood for the lines of A went with A.
+                DisplayItem2[] left = document.GetShownDisplay(document.ModelSpace).Items.ToArray();
+                Assert.Equal(2, left.Length);
+                Assert.All(left, i => Assert.Equal("B", i.Layer));
             }
             finally
             {

@@ -248,6 +248,13 @@ namespace OpenCAD2D
             return vp != null && vp.Contains(layer);
         }
 
+        /// <summary>The handles of the objects a space shows something of, for those on a layer off that may show what they hold.</summary>
+        internal HashSet<string> ShownHandles(CadSpace space) =>
+            new HashSet<string>(
+                GetDisplay(space).Items.Select(i => i.Handle).Where(h => h != null),
+                StringComparer.Ordinal
+            );
+
         /// <summary>
         /// The handle of the last selectable entity created in the working space (highest hex handle): skips paper viewport 1
         /// and entities on off, frozen or viewport-frozen layers, while keeping entities hidden via HIDEOBJECTS (group 60 = 1),
@@ -266,6 +273,9 @@ namespace OpenCAD2D
 
             DxfLayerTable layers = Database.LayerTable;
             ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(ActiveViewport);
+
+            // The handles the space shows, gathered once and only where an object on a layer off has to be asked about.
+            HashSet<string> shown = null;
 
             for (int i = order.Entries.Count - 1; i >= 0; i--)
             {
@@ -292,9 +302,27 @@ namespace OpenCAD2D
 
                 if (!string.IsNullOrEmpty(layer))
                 {
-                    if (layers.Has(layer) && (layers[layer].IsOff || layers[layer].IsFrozen))
+                    if (layers.Has(layer) && (layers[layer].IsFrozen || layers[layer].IsOff))
                     {
-                        continue;
+                        // A block reference, a dimension, a table or a multileader on a layer off is taken where it shows what
+                        // its block holds on other layers, as (ssget "_L") takes one in AutoCAD 2021.
+                        bool holds =
+                            entity is DxfBlockReference
+                            || entity is DxfDimension
+                            || entity is DxfTable
+                            || entity is DxfMLeader;
+
+                        if (layers[layer].IsFrozen || !holds)
+                        {
+                            continue;
+                        }
+
+                        shown = shown ?? ShownHandles(WorkingSpace);
+
+                        if (!shown.Contains(entity.Handle))
+                        {
+                            continue;
+                        }
                     }
 
                     if (viewportFrozen != null && viewportFrozen.Contains(layer))

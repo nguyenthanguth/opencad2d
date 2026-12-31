@@ -1142,10 +1142,36 @@ namespace OpenCAD2D
                 }
             }
 
+            // An INSERT on a layer that is off, not frozen, still shows its values on other layers, as it is drawn; those on
+            // layer 0 take its layer.
+            private void ShownValues(DxfEntity entity, string top, string location, int depth, CadBlockPath path)
+            {
+                if (!(entity is DxfBlockReference reference) || !_options.BlockAttributes || !entity.Visible)
+                {
+                    return;
+                }
+
+                DxfLayerTable layers = _document.Database.LayerTable;
+
+                if (layers.Has(entity.Layer) && layers[entity.Layer].IsFrozen)
+                {
+                    return;
+                }
+
+                foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                {
+                    if (!attribute.IsErased && (attribute.Layer ?? "0") != "0")
+                    {
+                        Entity(attribute, top, location, depth, path);
+                    }
+                }
+            }
+
             internal void Entity(DxfEntity entity, string top, string location, int depth, CadBlockPath path = null)
             {
                 if (_hidden.Contains(entity.Layer ?? "0") || (_options.IgnoreHidden && !entity.Visible))
                 {
+                    ShownValues(entity, top, location, depth, path);
                     return;
                 }
 

@@ -60,12 +60,15 @@ namespace OpenCAD2D
             return changed;
         }
 
-        /// <summary>Whether a layer shown in <paramref name="older"/> is hidden here: switched off or frozen since.</summary>
+        /// <summary>Whether a layer of <paramref name="older"/> hides more here: switched off or frozen since.</summary>
         internal bool HidesSince(CadLayerLooks older)
         {
             foreach (KeyValuePair<string, Look> pair in _looks)
             {
-                if (!pair.Value.Visible && older._looks.TryGetValue(pair.Key, out Look was) && was.Visible)
+                if (
+                    older._looks.TryGetValue(pair.Key, out Look was)
+                    && ((!pair.Value.Visible && was.Visible) || (pair.Value.Frozen && !was.Frozen))
+                )
                 {
                     return true;
                 }
@@ -87,6 +90,7 @@ namespace OpenCAD2D
 
             public Look(
                 bool visible,
+                bool frozen,
                 bool plottable,
                 int rgb,
                 int colorIndex,
@@ -97,6 +101,7 @@ namespace OpenCAD2D
             )
             {
                 Visible = visible;
+                Frozen = frozen;
                 _plottable = plottable;
                 _rgb = rgb;
                 _colorIndex = colorIndex;
@@ -108,14 +113,18 @@ namespace OpenCAD2D
 
             public bool Visible { get; }
 
+            public bool Frozen { get; }
+
             public bool Equals(Look other) =>
-                Visible == other.Visible
-                && _plottable == other._plottable
+                Visible == other.Visible && Frozen == other.Frozen && _overrides == other._overrides && DrawsAs(other);
+
+            /// <summary>Whether entities on the layer are drawn as on <paramref name="other"/> where both are shown: all but on and frozen alike.</summary>
+            public bool DrawsAs(Look other) =>
+                _plottable == other._plottable
                 && _rgb == other._rgb
                 && _colorIndex == other._colorIndex
                 && _lineWeight.Equals(other._lineWeight)
                 && _alpha == other._alpha
-                && _overrides == other._overrides
                 && string.Equals(_linetype, other._linetype, StringComparison.OrdinalIgnoreCase);
 
             public override bool Equals(object obj) => obj is Look look && Equals(look);
