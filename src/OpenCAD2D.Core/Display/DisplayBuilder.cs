@@ -3984,6 +3984,7 @@ namespace OpenCAD2D
             }
 
             int chain = _chain.Count;
+            int apart = list.ApartCount;
 
             if (Overrules == null || !DrawOverruled(entity, frame, list, forcedHandle, shown))
             {
@@ -4006,6 +4007,11 @@ namespace OpenCAD2D
             if (list.Items.Count != from && _building != null)
             {
                 NoteSensitivity(entity, list, from, chain);
+            }
+
+            if (list.ApartCount != apart && _building != null)
+            {
+                NoteApart();
             }
 
             PopChain(chain);

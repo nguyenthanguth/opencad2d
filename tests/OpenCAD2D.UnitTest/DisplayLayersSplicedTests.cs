@@ -532,6 +532,95 @@ namespace OpenCAD2D.UnitTest
             AssertSameAsFresh(document, what + " on");
         }
 
+        // A clip frame that XCLIPFRAME 0 hides is kept apart from the items, as the extents of a hatch not filled are: a layer it
+        // does not stand on is taken out of the run all the same, and the frame stays for the extents.
+        [Fact]
+        public void ALayerSwitchedOff_InARunThatKeepsAClipFrameApart_LeavesItsItemsOut()
+        {
+            var stream = new MemoryStream();
+            TestDrawings
+                .Drawing(
+                    TestDrawings.Layer("A", 1) + TestDrawings.Layer("B", 2) + TestDrawings.Layer("C", 3),
+                    TestDrawings.Block(
+                        "PLATE",
+                        TestDrawings.Line(0, 0, 10, 0, "A"),
+                        TestDrawings.Line(0, 1, 10, 1, "B")
+                    ),
+                    TestDrawings.Insert("PLATE", 0, 0, layer: "C", handle: "A1")
+                )
+                .Save(stream);
+
+            // XCLIPFRAME came with R2004.
+            CadDocument document = Open(Encoding.UTF8.GetString(stream.ToArray()).Replace("AC1015", "AC1018"));
+            CadCommandSession session = Session(document);
+            Run(session, "XCLIP", new[] { "A1" }, Enter, "N", "R", P(-5, -5), P(20, 20));
+            session.Escape();
+            Run(session, "-BLOCK", "HOLD", P(0, 0), new[] { "A1" }, Enter);
+            session.Escape();
+            Run(session, "-INSERT", "HOLD", P(0, 0), "1", "1", "0");
+            session.Escape();
+            document.Database.XclipFrame = 0;
+            document.Regen();
+            DisplayList2 opened = document.GetDisplay(document.ModelSpace);
+            Assert.Equal(1, opened.HiddenClipFrameCount);
+
+            CadLayerEditor.SetOn(document, "B", false);
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+
+            Assert.Equal(1, list.FilteredRuns);
+            Assert.Equal(1, list.HiddenClipFrameCount);
+            AssertSameAsFresh(document, "off");
+
+            // The layer of the clipped reference takes its frame with it: the run is drawn as a REGEN draws it.
+            CadLayerEditor.SetOn(document, "B", true);
+            document.ForgetEarlierDisplays();
+            document.GetDisplay(document.ModelSpace);
+            CadLayerEditor.SetOn(document, "C", false);
+            list = document.GetDisplay(document.ModelSpace);
+
+            Assert.Equal(0, list.FilteredRuns);
+            Assert.Equal(0, list.HiddenClipFrameCount);
+            AssertSameAsFresh(document, "frame's layer off");
+        }
+
+        // A table whose block holds two INSERTs with values: the first is walked and drawn, its value adding an insertion point of
+        // the table, before the second sends the run to be drawn whole. The points are those of the whole drawing alone.
+        [Fact]
+        public void ARunThatCannotBeSpliced_KeepsNoInsertionPointOfTheTry()
+        {
+            var stream = new MemoryStream();
+            TestDrawings
+                .Drawing(
+                    TestDrawings.Layer("A", 1) + TestDrawings.Layer("B", 2),
+                    TestDrawings.Block("MARK", TestDrawings.Circle(0, 0, 1, "A")),
+                    Tagged("MARK", 0, 0, "B", "A", "A1"),
+                    Tagged("MARK", 9, 0, "A", "B", "A2")
+                )
+                .Save(stream);
+            CadDocument document = Open(Encoding.UTF8.GetString(stream.ToArray()));
+            CadCommandSession session = Session(document);
+            Run(session, "-TABLE", "2", "2", P(0, 100));
+            session.Escape();
+            DxfTable table = document.ModelSpace.Block.OfType<DxfTable>().Single();
+
+            foreach (DxfBlockReference held in document.ModelSpace.Block.OfType<DxfBlockReference>().ToArray())
+            {
+                table.BlockTableRecord.AppendEntity((DxfEntity)held.Clone());
+                held.Erase();
+            }
+
+            CadLayerEditor.SetOn(document, "B", false);
+            document.Regen();
+            document.GetDisplay(document.ModelSpace);
+
+            CadLayerEditor.SetOn(document, "B", true);
+            document.ForgetEarlierDisplays();
+            DisplayList2 list = document.GetDisplay(document.ModelSpace);
+
+            Assert.Equal(0, list.SplicedRuns);
+            AssertSameAsFresh(document, "on");
+        }
+
         // A tool that overrules nothing but is asked: what is looked at is a list of its own.
         private sealed class Counting : CadDrawOverrules
         {
