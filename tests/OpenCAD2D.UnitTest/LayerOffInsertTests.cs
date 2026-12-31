@@ -562,6 +562,82 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Display(document).Bounds, kept);
         }
 
+        // Content ByBlock under a reference takes the layer's looks: a layer given others in the same step as it is switched
+        // off or on is drawn anew, not filtered.
+        [Theory]
+        [InlineData("colour", false)]
+        [InlineData("plot", false)]
+        [InlineData("weight", false)]
+        [InlineData("colour", true)]
+        [InlineData("plot", true)]
+        [InlineData("weight", true)]
+        public void TheInsertsLayerChangedAsItIsSwitched_IsDrawnAnew(string what, bool on)
+        {
+            var stream = new MemoryStream();
+            TestDrawings
+                .Drawing(
+                    LayerTables(),
+                    // Colour and lineweight ByBlock on layer C.
+                    TestDrawings.Block(
+                        "K",
+                        Line("0", 0),
+                        TestDrawings.Entity(
+                            "LINE",
+                            "C",
+                            0,
+                            null,
+                            "370",
+                            -2,
+                            "10",
+                            0.0,
+                            "20",
+                            5.0,
+                            "11",
+                            10.0,
+                            "21",
+                            5.0
+                        )
+                    ),
+                    TestDrawings.Insert("K", 0, 0, layer: "HOST", handle: "A1")
+                )
+                .Save(stream);
+            CadDocument document = Open(Encoding.UTF8.GetString(stream.ToArray()));
+
+            if (on)
+            {
+                CadLayerEditor.SetOn(document, "HOST", false);
+                document.ForgetEarlierDisplays();
+                document.Regen();
+            }
+
+            Display(document);
+            CadEditResult changed =
+                what == "colour" ? CadLayerEditor.SetColor(document, "HOST", 6)
+                : what == "plot" ? CadLayerEditor.SetPlottable(document, "HOST", false)
+                : CadLayerEditor.SetLineWeight(document, "HOST", DxfLineWeight.LineWeight100);
+            Assert.True(changed.Succeeded);
+            CadLayerEditor.SetOn(document, "HOST", on);
+
+            AssertSameAsFresh(document, what);
+        }
+
+        // SELECTSIMILAR takes a reference on a layer off where it shows something, as a click does.
+        [Fact]
+        public void SelectSimilar_LeavesAnInsertThatShowsNothing()
+        {
+            CadDocument document = Make(
+                TestDrawings.Insert("B1", 0, 0, layer: "HOST", handle: "A1"),
+                TestDrawings.Insert("BARE", 0, 30, layer: "HOST", handle: "A2"),
+                TestDrawings.Insert("B1", 0, 60, layer: "HOST", handle: "A3")
+            );
+            CadLayerEditor.SetOn(document, "HOST", false);
+
+            Assert.Equal(
+                new[] { "A1", "A3" },
+                CadSelectSimilar.Find(document, document.ModelSpace, new[] { "A1" }, CadSelectSimilar.Layer)
+            );
+        }
+
         // Item for item what a REGEN makes, through switching, freezing, editing and undo, with attributes, clips, nesting,
         // multiple inserts, dimensions, a drawing referenced and a viewport.
         private CadDocument Life(int seed, out CadCommandSession session)

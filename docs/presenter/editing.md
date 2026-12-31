@@ -7978,8 +7978,9 @@ curves are left out of those drawn already; switched on or thawed where no list 
 opened, or after REGEN), only its own objects are drawn and put where the block orders them. A reference on a layer off
 that holds nothing but layer 0 is passed over whole, as one frozen is. A reference is drawn whole
 where that cannot be told for certain: a drawing referenced (XREF) inside it, a clip that cuts it by planes, the layer of
-an attribute or of a dimension in it, the layer of a clip boundary that XCLIPFRAME 0 hides or of a hatch in it that FILL
-leaves out, or a layer switched off and another on at once in the same reference.
+a dimension in it that draws on other layers, the layer of an attribute or of a clip boundary or hatch left out switched
+on again, a layer switched off and another on at once in the same reference, or the reference's own layer given another
+colour, lineweight, linetype or plot setting as it is switched off or on.
 
 With several rows chosen, the Layer manager acts as AutoCAD 2021's Layer Properties Manager does: a click on the bulb, the sun, the
 lock or the printer of a chosen row, and a change of its colour, linetype, lineweight, transparency or plot style, reaches every

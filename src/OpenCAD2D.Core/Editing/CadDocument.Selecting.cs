@@ -248,6 +248,13 @@ namespace OpenCAD2D
             return vp != null && vp.Contains(layer);
         }
 
+        /// <summary>The handles of the objects a space shows something of, for those on a layer off that may show what they hold.</summary>
+        internal HashSet<string> ShownHandles(CadSpace space) =>
+            new HashSet<string>(
+                GetDisplay(space).Items.Select(i => i.Handle).Where(h => h != null),
+                StringComparer.Ordinal
+            );
+
         /// <summary>
         /// The handle of the last selectable entity created in the working space (highest hex handle): skips paper viewport 1
         /// and entities on off, frozen or viewport-frozen layers, while keeping entities hidden via HIDEOBJECTS (group 60 = 1),
@@ -310,11 +317,7 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        shown = shown
-                            ?? new HashSet<string>(
-                                GetDisplay(WorkingSpace).Items.Select(x => x.Handle).Where(h => h != null),
-                                StringComparer.Ordinal
-                            );
+                        shown = shown ?? ShownHandles(WorkingSpace);
 
                         if (!shown.Contains(entity.Handle))
                         {

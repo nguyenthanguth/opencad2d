@@ -166,8 +166,14 @@ namespace OpenCAD2D
                 )
                 {
                     splice.Other.Add(number);
+                    continue;
                 }
-                else if (was.Visible && !@is.Visible)
+
+                // What a reference on a layer off holds on others may take its colour, lineweight, linetype and plot (ByBlock):
+                // one of these changed in the same step as the layer is switched off or on, its runs are drawn whole.
+                bool alike = @is.DrawsAs(was);
+
+                if (was.Visible && !@is.Visible && (@is.Frozen || alike))
                 {
                     splice.Hidden.Add(number);
                     splice.HiddenNames.Add(name);
@@ -178,7 +184,7 @@ namespace OpenCAD2D
                         splice.FrozenNames.Add(name);
                     }
                 }
-                else if (!was.Visible && @is.Visible)
+                else if (!was.Visible && @is.Visible && (was.Frozen || alike))
                 {
                     splice.Shown.Add(number);
                 }

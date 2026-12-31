@@ -116,14 +116,15 @@ namespace OpenCAD2D
             public bool Frozen { get; }
 
             public bool Equals(Look other) =>
-                Visible == other.Visible
-                && Frozen == other.Frozen
-                && _plottable == other._plottable
+                Visible == other.Visible && Frozen == other.Frozen && _overrides == other._overrides && DrawsAs(other);
+
+            /// <summary>Whether entities on the layer are drawn as on <paramref name="other"/> where both are shown: all but on and frozen alike.</summary>
+            public bool DrawsAs(Look other) =>
+                _plottable == other._plottable
                 && _rgb == other._rgb
                 && _colorIndex == other._colorIndex
                 && _lineWeight.Equals(other._lineWeight)
                 && _alpha == other._alpha
-                && _overrides == other._overrides
                 && string.Equals(_linetype, other._linetype, StringComparison.OrdinalIgnoreCase);
 
             public override bool Equals(object obj) => obj is Look look && Equals(look);
