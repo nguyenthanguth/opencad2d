@@ -439,7 +439,22 @@ namespace OpenCAD2D
             int overflowSingle = -1;
             int[] overflowMany = null;
 
-            if ((layers & OverflowLayerBit) != 0)
+            if ((layers & OverflowLayerBit) != 0 && overflow == null)
+            {
+                // With no layer to add, the entry stands as it is: made anew for each of 19 000 runs emptied, it is what
+                // LAYISO spends most on in a drawing of 355 layers.
+                if (from._overflowLayers != null)
+                {
+                    int entry = from.FirstOverflowLayer(run);
+
+                    if (entry < from._overflowLayers.Count && from._overflowLayers[entry].Run == run)
+                    {
+                        overflowSingle = from._overflowLayers[entry].SingleLayer;
+                        overflowMany = from._overflowLayers[entry].ManyLayers;
+                    }
+                }
+            }
+            else if ((layers & OverflowLayerBit) != 0)
             {
                 var numbers = new List<int>();
 
