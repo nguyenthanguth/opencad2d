@@ -14,7 +14,8 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// A layer that is off hides what lies on it, not the whole of a block reference that stands on it, as AutoCAD 2021
     /// (accoreconsole, 2026-12-31): an INSERT on HOST off still shows, picks, snaps and plots what its block holds on a layer
-    /// C, and hides what it holds on layer 0; frozen, HOST hides all of it. A dimension and a table go whole either way.
+    /// C, and hides what it holds on layer 0; frozen, HOST hides all of it. A dimension and a table are the same by their
+    /// blocks (<see cref="LayerOffBlockHoldersTests"/>): one whose block is all on layer 0 goes whole either way.
     /// </summary>
     public sealed class LayerOffInsertTests : IDisposable
     {
@@ -274,7 +275,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(shown, Shown(document));
         }
 
-        // A dimension on C in a block: shown with HOST off; a dimension on HOST itself is gone, its points on Defpoints too.
+        // A dimension on C in a block: shown with HOST off; a dimension on HOST itself, its block all on layer 0 and
+        // Defpoints, is gone, its points on Defpoints too, and so is such a table.
         [Theory]
         [InlineData("off")]
         [InlineData("frozen")]
@@ -450,6 +452,114 @@ namespace OpenCAD2D.UnitTest
                 .ToArray();
             Assert.Equal(layer, Assert.Single(hidden).Name);
             Assert.Equal(command == "LAYFRZ", hidden[0].IsFrozen);
+        }
+
+        // A run filtered keeps the insertion points of the values that stay: the reference's own, and one of each value.
+        [Fact]
+        public void TheValuesOfAnInsert_AreFilteredWithTheirInsertionPoints()
+        {
+            CadDocument document = Make(Tagged("B1", 0, 0, "HOST", "A1", "0", "C", "OTH"));
+            Assert.Equal(4, Display(document).InsertionPointsOf("A1").Count);
+
+            foreach ((string layer, int items, int points) in new[] { ("HOST", 3, 3), ("C", 1, 2), ("OTH", 0, 0) })
+            {
+                CadLayerEditor.SetOn(document, layer, false);
+                DisplayList2 list = Display(document);
+
+                Assert.Equal(1, list.FilteredRuns);
+                Assert.Equal(items, list.Count);
+                Assert.Equal(points, list.InsertionPointsOf("A1").Count);
+                AssertSameAsFresh(document, layer + " off");
+            }
+        }
+
+        // The frame XCLIPFRAME 0 hides is kept apart from the items: a run filtered drops it by the layers it stood under,
+        // here the frame of the clipped INSERT on layer 0, which takes HOST, and keeps that of the one on C.
+        [Fact]
+        public void AHiddenClipFrameInAReferenceOnALayerOff_IsFilteredByItsLayers()
+        {
+            // XCLIPFRAME came with R2004.
+            var stream = new MemoryStream();
+            TestDrawings
+                .Drawing(
+                    LayerTables(),
+                    Blocks(),
+                    TestDrawings.Insert("B1", 0, 0, layer: "0", handle: "A1"),
+                    TestDrawings.Insert("B1", 50, 0, layer: "C", handle: "A2")
+                )
+                .Save(stream);
+            CadDocument document = Open(Encoding.UTF8.GetString(stream.ToArray()).Replace("AC1015", "AC1018"));
+            CadCommandSession session = Session(document);
+            Run(session, "XCLIP", new[] { "A1", "A2" }, Enter, "N", "R", P(-5, -5), P(70, 15));
+            session.Escape();
+            Run(session, "-BLOCK", "HOLD", P(0, 0), new[] { "A1", "A2" }, Enter);
+            session.Escape();
+            Run(session, "-INSERT", "HOLD", P(0, 0), "1", "1", "0");
+            session.Escape();
+            Run(session, "CHPROP", new[] { document.ModelSpace.Block.Last().Handle }, Enter, "LA", "HOST", Enter);
+            session.Escape();
+            document.Database.XclipFrame = 0;
+            document.Regen();
+            Assert.Equal(2, Display(document).HiddenClipFrameCount);
+
+            CadLayerEditor.SetOn(document, "HOST", false);
+            DisplayList2 list = Display(document);
+
+            Assert.Equal(1, list.FilteredRuns);
+            Assert.Equal(1, list.HiddenClipFrameCount);
+            DisplayBox kept = list.Bounds;
+            AssertSameAsFresh(document, "HOST off");
+            document.Regen();
+            Assert.Equal(Display(document).Bounds, kept);
+        }
+
+        // A hatch at FILLMODE 0 draws nothing and keeps its extents apart: a run filtered drops them by the layers the hatch
+        // stood under.
+        [Theory]
+        [InlineData("HOST", 50.0)]
+        [InlineData("C", 30.0)]
+        public void TheExtentsOfAHatchNotFilled_AreFilteredByItsLayers(string off, double maxX)
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "HOST" });
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "C" });
+            var block = new DxfBlockTableRecord { Name = "H" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(10, 10, 0)) { Layer = "C" });
+
+            foreach ((string layer, double x) in new[] { ("0", 20.0), ("C", 40.0) })
+            {
+                var hatch = new DxfHatch { Layer = layer };
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+                hatch.AppendLoop(
+                    DxfHatchLoopTypes.External,
+                    new[]
+                    {
+                        new GeoPoint2(x, 0),
+                        new GeoPoint2(x + 10, 0),
+                        new GeoPoint2(x + 10, 10),
+                        new GeoPoint2(x, 10),
+                    },
+                    new[] { 0.0, 0.0, 0.0, 0.0 }
+                );
+                block.AppendEntity(hatch);
+            }
+
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { Layer = "HOST" });
+            database.Fillmode = false;
+            CadDocument document = CadDocument.From(database);
+            Assert.Equal(50.0, Display(document).Bounds.MaxX, 9);
+
+            CadLayerEditor.SetOn(document, off, false);
+            DisplayList2 list = Display(document);
+
+            Assert.Equal(1, list.FilteredRuns);
+            Assert.Equal(maxX, list.Bounds.MaxX, 9);
+            AssertSameAsFresh(document, off + " off");
+            DisplayBox kept = list.Bounds;
+            document.Regen();
+            Assert.Equal(Display(document).Bounds, kept);
         }
 
         // Item for item what a REGEN makes, through switching, freezing, editing and undo, with attributes, clips, nesting,

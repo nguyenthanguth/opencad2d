@@ -138,6 +138,13 @@ namespace OpenCAD2D
             _blockLayers[block] = Array.Empty<string>();
             var layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             found = block.IsFromExternalReference || !TryAddLayers(block, layers) ? null : layers.ToArray();
+
+            // In the order of the names: the list numbers the layers as they are first read.
+            if (found != null)
+            {
+                Array.Sort(found, StringComparer.Ordinal);
+            }
+
             _blockLayers[block] = found;
             return found;
         }
@@ -209,8 +216,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            // In the order of the names: the list numbers the layers as they are first read.
-            foreach (string layer in (LayersIn(block) ?? Array.Empty<string>()).OrderBy(l => l, StringComparer.Ordinal))
+            foreach (string layer in LayersIn(block) ?? Array.Empty<string>())
             {
                 NoteLayerName(Prefixed(layer));
             }

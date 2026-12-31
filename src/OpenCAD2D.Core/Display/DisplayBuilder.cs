@@ -3995,7 +3995,7 @@ namespace OpenCAD2D
             }
 
             int chain = _chain.Count;
-            int apart = list.ApartCount;
+            (int Frames, int Extents) apart = list.ApartMark;
 
             if (Overrules == null || !DrawOverruled(entity, frame, list, forcedHandle, shown))
             {
@@ -4020,9 +4020,9 @@ namespace OpenCAD2D
                 NoteSensitivity(entity, list, from, chain);
             }
 
-            if (list.ApartCount != apart && _building != null)
+            if (list.ApartMark != apart && _building != null)
             {
-                NoteApart();
+                list.TagApart(apart, _chain);
             }
 
             PopChain(chain);
@@ -4199,11 +4199,15 @@ namespace OpenCAD2D
             bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
             // A layer that is off hides what lies on it: a reference on one is gone into where it holds anything of another.
             bool through =
-                hidden && !frozenOnSheet && !layerState.Frozen && (shown || entity.Visible) && ShowsThroughOff(entity);
+                hidden
+                && !frozenOnSheet
+                && layerState?.Frozen == false
+                && (shown || entity.Visible)
+                && ShowsThroughOff(entity);
 
             if ((hidden && !frameHidden && !through) || (!shown && !entity.Visible))
             {
-                if (hidden && !frozenOnSheet && !layerState.Frozen)
+                if (hidden && !frozenOnSheet && layerState?.Frozen == false)
                 {
                     NoteHiddenLayers(entity);
                 }
@@ -4471,6 +4475,7 @@ namespace OpenCAD2D
                     )
                     {
                         list.AddInsertionPoint(handle, first.X, first.Y);
+                        NotePoint(first.X, first.Y);
                     }
 
                     return;
@@ -4507,6 +4512,11 @@ namespace OpenCAD2D
                     )
                     {
                         list.AddInsertionPoint(handle, held.X, held.Y);
+
+                        if (text is DxfAttributeReference)
+                        {
+                            NotePoint(held.X, held.Y);
+                        }
                     }
 
                     return;

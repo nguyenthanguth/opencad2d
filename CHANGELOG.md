@@ -18,7 +18,8 @@ right after it takes 0.4 s for 0.9 s, and reading a drawing back needs half the 
 INSERT on layer HOST switched off still shows, picks, snaps and plots what its block holds on other layers, and hides what
 it holds on layer 0. A dimension and a table on a layer off are the same: what their blocks hold on other layers, as an
 arrowhead block drawn on a layer of its own, stays. A frozen layer hides all of it, as before. Drawings with layers off
-under block references show more than they did: freeze the layer to hide the whole references.
+under block references show more than they did: freeze the layer to hide the whole references. FIND set to leave out
+hidden objects finds the attribute values on other layers that such an INSERT still shows.
 
 **FIXED.** Switching a layer that lies inside blocks draws what changes, not the references whole. On a drawing of
 309 000 objects, LAYON of a layer off since the drawing opened took 2.3 s to the painted window and now 0.9 s, the

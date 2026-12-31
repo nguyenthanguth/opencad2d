@@ -541,8 +541,7 @@ reference and the block of a multileader among it, and hides what it holds on la
 clip (XCLIP) goes, the clip holds. A dimension and a table are the same by their blocks: of a dimension on HOST switched off
 whose arrowhead block holds a line on layer C, that line stays, while its lines, words and definition points (Defpoints) go.
 What stays is picked, snapped to and plotted, an INSERT's insertion point too; a HOST that is not plotted plots nothing of
-it. ByLayer and ByBlock colour, line weight
-and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
+it. ByLayer and ByBlock colour, line weight and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
 times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model Space `1 / CANNOSCALEVALUE` when `MSLTSCALE` is 1
 (without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). The LTSCALE is that of the drawing

@@ -81,6 +81,14 @@ namespace OpenCAD2D.UnitTest
                 step + ": not what a drawing anew gives"
             );
 
+            foreach (DxfEntity entity in document.ModelSpace.Block)
+            {
+                Assert.True(
+                    want.InsertionPointsOf(entity.Handle).SequenceEqual(got.InsertionPointsOf(entity.Handle)),
+                    step + ": insertion points of " + entity.Handle
+                );
+            }
+
             foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
             {
                 var one = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { layer.Name };
@@ -119,6 +127,90 @@ namespace OpenCAD2D.UnitTest
             AssertSameAsFresh(document, "on");
         }
 
+        // Gone into through a layer off, then the layer of what shows switched off too: the run is filtered to nothing.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ThenWhatShowsSwitchedOff_LeavesNothing(bool table)
+        {
+            CadDocument document = Make();
+            CadCommandSession session = Session(document);
+            string handle = table ? Table(document, session, 0) : Dimension(document, session, 0);
+            Assert.True(CadLayerEditor.SetOn(document, "HOST", false).Succeeded);
+            Assert.Single(Of(document, handle));
+
+            Assert.True(CadLayerEditor.SetOn(document, "C", false).Succeeded);
+
+            Assert.Equal(1, document.GetDisplay(document.ModelSpace).FilteredRuns);
+            Assert.Empty(Of(document, handle));
+            Assert.Empty(document.GetDisplay(document.ModelSpace).InsertionPointsOf(handle));
+            AssertSameAsFresh(document, "off");
+            Assert.True(CadLayerEditor.SetOn(document, "C", true).Succeeded);
+            Assert.Single(Of(document, handle));
+            AssertSameAsFresh(document, "C on");
+        }
+
+        // A dimension in a block, on the layer of the INSERT: its block's line on C stays and its definition points go with
+        // it, whether Defpoints is shown or not.
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(true, true)]
+        public void ADimensionInABlockOnALayerOff_WithDefpointsShownOrNot(bool defpointsOff, bool cOffToo)
+        {
+            CadDocument document = Make();
+            CadCommandSession session = Session(document);
+            string held = Dimension(document, session, 0);
+            Change(document, session, held, "0");
+            Run(session, "-BLOCK", "HELD", P(0, 0), new[] { held }, Enter);
+            session.Escape();
+            string insert = Do(document, session, "-INSERT", "HELD", P(0, 0), "1", "1", "0");
+            Change(document, session, insert, "HOST");
+            Assert.True(CadLayerEditor.SetOn(document, "Defpoints", !defpointsOff).Succeeded);
+            document.Regen();
+            document.GetDisplay(document.ModelSpace);
+
+            if (cOffToo)
+            {
+                Assert.True(CadLayerEditor.SetOn(document, "C", false).Succeeded);
+                AssertSameAsFresh(document, "C off");
+            }
+
+            Assert.True(CadLayerEditor.SetOn(document, "HOST", false).Succeeded);
+            Assert.Equal(cOffToo ? 0 : 1, Of(document, insert).Length);
+            AssertSameAsFresh(document, "HOST off");
+            Assert.True(CadLayerEditor.SetOn(document, "HOST", true).Succeeded);
+            AssertSameAsFresh(document, "HOST on");
+        }
+
+        // The insertion points of values in a dimension's block stand before the dimension's own, not behind it: the run is
+        // drawn again, not filtered.
+        [Fact]
+        public void ADimensionWithAValueInItsBlock_KeepsTheInsertionPointsOfAFreshList()
+        {
+            CadDocument document = Make();
+            CadCommandSession session = Session(document);
+            string handle = Do(document, session, "DIMLINEAR", P(0, 0), P(60, 0), P(30, 20));
+            var value = new DxfBlockReference(new GeoPoint3(5, 40, 0), document.Database.BlockTable["BARE"]);
+            ((DxfDimension)document.FindEntity(handle)).DimBlock.AppendEntity(value);
+            var attribute = new DxfAttributeReference
+            {
+                Tag = "T",
+                TextString = "v",
+                Height = 2.0,
+                Layer = "C",
+            };
+            attribute.Position = new GeoPoint3(5, 45, 0);
+            value.AttributeCollection.AppendAttribute(attribute);
+            document.Regen();
+            Assert.Equal(2, document.GetDisplay(document.ModelSpace).InsertionPointsOf(handle).Count);
+
+            Assert.True(CadLayerEditor.SetOn(document, "C", false).Succeeded);
+
+            AssertSameAsFresh(document, "C off");
+        }
+
         [Fact]
         public void ABlockReferenceOnALayerOff_IsDrawnForAWalkOverManyObjects()
         {
@@ -133,6 +225,39 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(CadLayerEditor.SetFrozen(document, "HOST", true).Succeeded);
             Assert.False(CadDocument.DrawnTest(document.Database)(insert));
+        }
+
+        // FIND that ignores hidden objects finds the values an INSERT on a layer off still shows: those on other layers.
+        [Fact]
+        public void Find_TakesTheShownValuesOfAReferenceOnALayerOff()
+        {
+            CadDocument document = Make();
+            CadCommandSession session = Session(document);
+            string handle = Do(document, session, "-INSERT", "BARE", P(0, 0), "1", "1", "0");
+            var insert = (DxfBlockReference)document.FindEntity(handle);
+
+            foreach (string layer in new[] { "C", "0" })
+            {
+                var attribute = new DxfAttributeReference
+                {
+                    Tag = "T",
+                    TextString = "Bolt " + layer,
+                    Height = 2.0,
+                };
+                insert.AttributeCollection.AppendAttribute(attribute);
+                attribute.Layer = layer;
+            }
+
+            Change(document, session, handle, "HOST");
+            string Found() =>
+                string.Join(" ", CadFind.Find(document, "Bolt", null, CadFindScope.CurrentSpace).Select(r => r.Text));
+            Assert.Equal("Bolt C Bolt 0", Found());
+
+            Assert.True(CadLayerEditor.SetOn(document, "HOST", false).Succeeded);
+            Assert.Equal("Bolt C", Found());
+
+            Assert.True(CadLayerEditor.SetFrozen(document, "HOST", true).Succeeded);
+            Assert.Equal(string.Empty, Found());
         }
 
         // AutoCAD's (ssget "_L") takes an INSERT on a layer off that shows its content; one that shows nothing is passed over.

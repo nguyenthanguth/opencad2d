@@ -17,7 +17,8 @@ namespace OpenCAD2D
         // What the run being drawn will keep: the gaps, the layers its items do not tell of, and whether the gaps are all.
         private int _runStart;
         private List<int> _runGaps;
-        private List<int> _runSensitive;
+        private List<long> _runSensitive;
+        private List<RunPoint> _runPoints;
         private bool _runInexact;
 
         // The layers of the entity being drawn and of what it stands in, by their numbers in the list, the outermost first:
@@ -58,6 +59,9 @@ namespace OpenCAD2D
             public readonly HashSet<int> Frozen = new HashSet<int>();
 
             public readonly HashSet<string> FrozenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>The numbers of the layers hidden in this list, since when does not matter.</summary>
+            public readonly HashSet<int> Gone = new HashSet<int>();
 
             /// <summary>The numbers of the layers shown since.</summary>
             public readonly HashSet<int> Shown = new HashSet<int>();
@@ -142,6 +146,11 @@ namespace OpenCAD2D
             foreach (string name in now.HiddenLayers)
             {
                 splice.Acting.Add(name);
+
+                if (older.TryGetLayerNumber(name, out int gone))
+                {
+                    splice.Gone.Add(gone);
+                }
             }
 
             foreach (string name in changedLayers)
@@ -224,6 +233,15 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // A run that read no layer left shown draws nothing, whatever its entity is: it is emptied, with no entity or block
+            // read. On a drawing of 309 000 objects LAYISO leaves 12 000 references and 7 000 dimensions so, and asking each
+            // whether it shows something took 150 ms. A drawing referenced is left to be drawn.
+            if (hides && older.SpliceOf(run)?.Whole != true && layers.TrueForAll(splice.Gone.Contains))
+            {
+                list.EmptyRun(older, run);
+                return true;
+            }
+
             return hides ? TryHide(splice, run, entity, item, list) : TryShow(splice, run, entity, item, root, list);
         }
 
@@ -231,7 +249,15 @@ namespace OpenCAD2D
         {
             RunSplice kept = splice.Older.SpliceOf(run);
 
-            if (kept != null && (kept.Whole || kept.Sensitive?.Any(splice.Hidden.Contains) == true))
+            // An entity gone with its layer takes what it drew on others: the items alone tell that where those are gone too.
+            if (
+                kept != null
+                && (
+                    kept.Whole
+                    || kept.Sensitive?.Any(p => splice.Hidden.Contains((int)(p >> 32)) && !splice.Gone.Contains((int)p))
+                        == true
+                )
+            )
             {
                 return false;
             }
@@ -256,9 +282,24 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // The points of values stand behind the reference's own, which a dimension puts last.
+            if (kept?.Points != null && !(drawn is DxfBlockReference || drawn is DxfTable))
+            {
+                return false;
+            }
+
             int before = list.Count;
 
-            if (!list.TryCopyRunWithout(splice.Older, run, splice.HiddenNames, splice.Hidden, splice.FrozenNames, splice.Frozen))
+            if (
+                !list.TryCopyRunWithout(
+                    splice.Older,
+                    run,
+                    splice.HiddenNames,
+                    splice.Hidden,
+                    splice.FrozenNames,
+                    splice.Frozen
+                )
+            )
             {
                 return false;
             }
@@ -374,7 +415,7 @@ namespace OpenCAD2D
                 run,
                 _runStart,
                 oldLayers | noted,
-                TakeRunSplice(kept.Sensitive, chains, true),
+                TakeRunSplice(kept.Sensitive, chains, true, kept.Points),
                 _runReads?.ToArray(),
                 overflow?.ToArray()
             );
@@ -397,6 +438,7 @@ namespace OpenCAD2D
             _runMaxZ = 0.0;
             _runGaps = null;
             _runSensitive = null;
+            _runPoints = null;
             _runInexact = false;
             _runWhole = false;
             _chain.Clear();
@@ -407,13 +449,18 @@ namespace OpenCAD2D
         }
 
         // The splice of the run just drawn, the sensitive layers of the run it was made from kept; null where there is none.
-        private RunSplice TakeRunSplice(int[] older = null, LayerHeights[] chains = null, bool spliced = false)
+        private RunSplice TakeRunSplice(
+            long[] older = null,
+            LayerHeights[] chains = null,
+            bool spliced = false,
+            RunPoint[] points = null
+        )
         {
             if (older != null)
             {
-                foreach (int layer in older)
+                foreach (long pair in older)
                 {
-                    NoteSensitive(layer);
+                    NoteSensitive(pair);
                 }
             }
 
@@ -425,7 +472,15 @@ namespace OpenCAD2D
                 (_runLayers & (_runLayers - 1)) != 0 || (_runOverflowMany != null && _runOverflowMany.Count > 0);
             bool heights = _runHasZ && !flat && several;
 
-            if (_runGaps == null && _runSensitive == null && !_runInexact && !_runWhole && !heights)
+            if (
+                _runGaps == null
+                && _runSensitive == null
+                && _runPoints == null
+                && points == null
+                && !_runInexact
+                && !_runWhole
+                && !heights
+            )
             {
                 return null;
             }
@@ -437,7 +492,12 @@ namespace OpenCAD2D
                 _runInexact,
                 flat,
                 _runWhole,
-                spliced ? chains : _runHeights.ToArray()
+                spliced ? chains : _runHeights.ToArray(),
+                    // Those of values shown now stand behind the older ones, as in the list's table.
+                    points == null
+                        ? _runPoints?.ToArray()
+                    : _runPoints == null ? points
+                    : points.Concat(_runPoints).ToArray()
             );
         }
 
@@ -533,13 +593,22 @@ namespace OpenCAD2D
             _runHeights.Add(new LayerHeights(_noting.ToArray(), _notedMin, _notedMax));
         }
 
-        private void NoteSensitive(int layer)
+        private void NoteSensitive(long pair)
         {
-            _runSensitive = _runSensitive ?? new List<int>(2);
+            _runSensitive = _runSensitive ?? new List<long>(2);
 
-            if (!_runSensitive.Contains(layer))
+            if (!_runSensitive.Contains(pair))
             {
-                _runSensitive.Add(layer);
+                _runSensitive.Add(pair);
+            }
+        }
+
+        // An insertion point of a value, with the layers that take it away.
+        private void NotePoint(double x, double y)
+        {
+            if (_building != null)
+            {
+                (_runPoints ?? (_runPoints = new List<RunPoint>(2))).Add(new RunPoint(_chain.ToArray(), x, y));
             }
         }
 
@@ -557,49 +626,32 @@ namespace OpenCAD2D
             _runGaps.Add(layer);
         }
 
-        // A clip frame or extents kept apart from the items say no layer: hiding one of those they were drawn under cannot be told.
-        private void NoteApart()
-        {
-            foreach (int layer in _chain)
-            {
-                NoteSensitive(layer);
-            }
-        }
-
-        // What an entity drew that the items alone would not tell a layer hidden takes away: the values of an INSERT go with its
-        // insertion points, and a dimension or a leader goes whole with its layer, whatever layers its pieces are on.
+        // What an entity drew that the items alone would not tell a layer hidden takes away: a dimension or a leader goes whole
+        // with its layer, whatever layers its pieces are on.
         private void NoteSensitivity(DxfEntity entity, DisplayList2 list, int from, int depth)
         {
             // An entity drawn by a tool left no layer in the chain: its run is drawn whole.
-            if (entity is DxfBlockReference || _chain.Count <= depth)
+            if (entity is DxfBlockReference || entity is DxfAttributeReference || _chain.Count <= depth)
             {
-                return;
-            }
-
-            if (entity is DxfAttributeReference)
-            {
-                foreach (int layer in _chain)
-                {
-                    NoteSensitive(layer);
-                }
-
                 return;
             }
 
             NoteSensitivity(_chainNames[depth], _chain[depth], list, from);
         }
 
-        // A layer is sensitive where what an entity on it drew is partly on others.
+        // A layer is sensitive where what an entity on it drew is partly on others: noted with each of those.
         private void NoteSensitivity(string own, int number, DisplayList2 list, int from)
         {
+            string last = own;
+
             for (int i = from; i < list.Count; i++)
             {
                 string layer = list.Items[i].Layer;
 
-                if (!ReferenceEquals(layer, own) && !string.Equals(layer, own, StringComparison.OrdinalIgnoreCase))
+                if (!ReferenceEquals(layer, last) && !string.Equals(layer, own, StringComparison.OrdinalIgnoreCase))
                 {
-                    NoteSensitive(number);
-                    return;
+                    last = layer;
+                    NoteSensitive((long)number << 32 | (uint)_building.LayerIndex(layer ?? "0"));
                 }
             }
         }
