@@ -1994,6 +1994,9 @@ namespace OpenCAD2D
         /// </summary>
         internal void DropInsertions(DisplayRun run) => DropInsertions(run.Handle, run.Inserted);
 
+        /// <summary>Takes out the insertion points added under a handle.</summary>
+        internal void DropInsertions(string handle) => DropInsertions(handle, true);
+
         /// <summary>As <see cref="DropInsertions(DisplayRun)"/>, for a run of an older list given by its number, which makes no <see cref="DisplayRun"/> of it.</summary>
         internal void DropInsertions(DisplayList2 older, int run)
         {

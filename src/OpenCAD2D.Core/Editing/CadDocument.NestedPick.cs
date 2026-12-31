@@ -1297,7 +1297,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether an object of a block is drawn: not made invisible, and on a layer that is on and thawed, as AutoCAD's nested
-        /// pick reaches only what is drawn. A layer the drawing does not hold is taken as drawn.
+        /// pick reaches only what is drawn. A block reference counts on a thawed layer that is off too, since what it holds on
+        /// other layers is drawn. A layer the drawing does not hold is taken as drawn.
         /// </summary>
         internal static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier) =>
             IsDrawn(database, entity, carrier, string.Empty);
@@ -1353,8 +1354,9 @@ namespace OpenCAD2D
                 return true;
             }
 
+            // A block reference on a layer off is gone into: it shows what it holds on other layers.
             DxfLayerTableRecord layer = database.LayerTable[name];
-            return !layer.IsOff && !layer.IsFrozen;
+            return !layer.IsFrozen && (!layer.IsOff || entity is DxfBlockReference);
         }
     }
 }

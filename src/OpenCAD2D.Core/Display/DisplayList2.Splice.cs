@@ -123,12 +123,19 @@ namespace OpenCAD2D
         internal int ApartCount => (_hiddenClipFrames?.Count ?? 0) + (_hiddenExtents?.Count ?? 0);
 
         /// <summary>
-        /// Takes a run of an older list without the items of the layers given, those on them and those in a reference on one,
-        /// as drawing the entity with the layers hidden leaves it. The clip frames and extents the run keeps apart from its
+        /// Takes a run of an older list without the items of the layers given, those on them and, for the frozen among them,
+        /// those in a reference on one, as drawing the entity with the layers hidden leaves it. The clip frames and extents the run keeps apart from its
         /// items are taken as they are: the layers they were drawn under are among its sensitive ones. False, with nothing
         /// done, where that cannot be told: the run keeps heights of no known layers.
         /// </summary>
-        internal bool TryCopyRunWithout(DisplayList2 from, int run, ISet<string> hidden, ICollection<int> numbers)
+        internal bool TryCopyRunWithout(
+            DisplayList2 from,
+            int run,
+            ISet<string> hidden,
+            ICollection<int> numbers,
+            ISet<string> frozen,
+            ICollection<int> frozenNumbers
+        )
         {
             RunSplice old = from.SpliceOf(run);
             bool heights = from.TryGetRunZ(run, out _, out _);
@@ -144,7 +151,9 @@ namespace OpenCAD2D
 
             for (int i = record.Start; i < end; i++)
             {
-                if (!from._items[i].IsHiddenBy(hidden))
+                DisplayItem2 item = from._items[i];
+
+                if (!hidden.Contains(item.Layer ?? string.Empty) && !item.IsHiddenBy(frozen))
                 {
                     AppendItems(from, i, 1);
                 }
@@ -157,7 +166,10 @@ namespace OpenCAD2D
 
             if (old?.Heights != null)
             {
-                chains = old.Heights.Where(h => !h.Layers.Any(numbers.Contains)).ToArray();
+                // A chain goes where its last layer is hidden, or any of them frozen.
+                chains = old
+                    .Heights.Where(h => !numbers.Contains(h.Layers[h.Layers.Length - 1]) && !h.Layers.Any(frozenNumbers.Contains))
+                    .ToArray();
 
                 if (chains.Length > 0)
                 {

@@ -60,12 +60,15 @@ namespace OpenCAD2D
             return changed;
         }
 
-        /// <summary>Whether a layer shown in <paramref name="older"/> is hidden here: switched off or frozen since.</summary>
+        /// <summary>Whether a layer of <paramref name="older"/> hides more here: switched off or frozen since.</summary>
         internal bool HidesSince(CadLayerLooks older)
         {
             foreach (KeyValuePair<string, Look> pair in _looks)
             {
-                if (!pair.Value.Visible && older._looks.TryGetValue(pair.Key, out Look was) && was.Visible)
+                if (
+                    older._looks.TryGetValue(pair.Key, out Look was)
+                    && ((!pair.Value.Visible && was.Visible) || (pair.Value.Frozen && !was.Frozen))
+                )
                 {
                     return true;
                 }
@@ -87,6 +90,7 @@ namespace OpenCAD2D
 
             public Look(
                 bool visible,
+                bool frozen,
                 bool plottable,
                 int rgb,
                 int colorIndex,
@@ -97,6 +101,7 @@ namespace OpenCAD2D
             )
             {
                 Visible = visible;
+                Frozen = frozen;
                 _plottable = plottable;
                 _rgb = rgb;
                 _colorIndex = colorIndex;
@@ -108,8 +113,11 @@ namespace OpenCAD2D
 
             public bool Visible { get; }
 
+            public bool Frozen { get; }
+
             public bool Equals(Look other) =>
                 Visible == other.Visible
+                && Frozen == other.Frozen
                 && _plottable == other._plottable
                 && _rgb == other._rgb
                 && _colorIndex == other._colorIndex

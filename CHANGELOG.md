@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A layer that is off hides what lies on it, not the whole of a block reference on it, as AutoCAD 2021: an
+INSERT on layer HOST switched off still shows, picks, snaps and plots what its block holds on other layers, and hides what
+it holds on layer 0. A frozen layer hides all of it, as before; dimensions and tables go whole either way. Drawings with
+layers off under block references show more than they did: freeze the layer to hide the whole references.
+
 **FIXED.** Switching a layer that lies inside blocks draws what changes, not the references whole. On a drawing of
 309 000 objects, LAYON of a layer off since the drawing opened took 2.3 s to the painted window and now 0.9 s, the
 picture the same pixel for pixel, and switching such a layer off took 1.0 to 1.7 s in the frame after and now 0.05 to
