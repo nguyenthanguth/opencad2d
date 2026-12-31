@@ -353,7 +353,8 @@ the Open dialog for a plugin `.dll` or `.csproj`) and Load Python (PYLOAD, the O
 
 SHAREDOWNLOAD (Manage tab, Applications, From Share) shows **Download from Share**, the window that brings a tool from
 [opencad2d.com/share](https://opencad2d.com/share) into the app. Paste the link of the tool's page,
-`https://opencad2d.com/share/stairs` (a trailing slash, a `www.` and a query are let go), and press **Find** (or Enter). The
+`https://opencad2d.com/share/stairs` (a trailing slash, a `www.` and a query are let go; the page in another language of the
+site, such as `https://opencad2d.com/vi/share/stairs` or `https://opencad2d.com/zh-cn/share/stairs`, is the same link), and press **Find** (or Enter). The
 window opens with the keyboard in the link box; when the box is empty and the clipboard holds a Share link, the link is put in
 the box already, selected, and nothing is asked of Share until Find is pressed. Find makes the window ask
 Share for the tool and its cover picture and shows the picture, the name and summary, the **Type** (AutoLISP, a Python tool,

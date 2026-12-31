@@ -3516,6 +3516,16 @@ namespace OpenCAD2D
                 _readReset = null;
             }
 
+            // A drawing read already is taken as it is. Else steps that changed layers alone write them back into the open one.
+            if ((taken == null || !taken.IsReady) && records != null && TryPutLayersBack(state, records))
+            {
+                taken?.Drop();
+                Rebind(Database, records, sameDrawing: true);
+                Database.UnreadState = state.Unread;
+                ReadAround(afterEdit: false, wroteBack: true);
+                return;
+            }
+
             if (taken != null && taken.Begun && taken.Wait())
             {
                 Rebind(taken.Database, records, taken);
@@ -3551,7 +3561,12 @@ namespace OpenCAD2D
         /// one drawing fewer: at 1 000 000 entities a drawing read and indexed holds about 520 MB, and a run of undos and redos
         /// allocates about 35 GB where it allocated 47.
         /// </remarks>
-        private void ReadAround(DxfDatabase left = null, KeptState leftState = null, bool afterEdit = true)
+        private void ReadAround(
+            DxfDatabase left = null,
+            KeptState leftState = null,
+            bool afterEdit = true,
+            bool wroteBack = false
+        )
         {
             // A step of a view alone shares the state before it: the drawings wanted are those the nearest steps of the drawing go to.
             KeptState shown = _position < _states.Count ? _states[_position] : null;
@@ -3590,6 +3605,22 @@ namespace OpenCAD2D
             }
 
             ReadAhead[] older = { _readUndo, _readRedo };
+
+            // Layers were written back with no drawing left to take again: a neighbour that will be written back too is not
+            // read, a whole drawing for nothing, unless it is read already.
+            if (wroteBack)
+            {
+                if (undo != null && AreLayerValues(_steps[_position - 1].Records) && !IsReadAlready(older, undo))
+                {
+                    undo = null;
+                }
+
+                if (redo != null && AreLayerValues(_steps[_position].Records) && !IsReadAlready(older, redo))
+                {
+                    redo = null;
+                }
+            }
+
             _readUndo = Matching(older, undo)
                 ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null, afterEdit));
             _readRedo = Matching(older, redo)
@@ -3630,6 +3661,9 @@ namespace OpenCAD2D
                 _readRedo = null;
             }
         }
+
+        private static bool IsReadAlready(ReadAhead[] reads, KeptState state) =>
+            Matching(reads, state)?.IsReady == true;
 
         private static ReadAhead Matching(ReadAhead[] reads, KeptState state)
         {
@@ -3715,6 +3749,9 @@ namespace OpenCAD2D
 
             /// <summary>Gets whether the reading has begun on the worker thread.</summary>
             public bool Begun => _begun;
+
+            /// <summary>Gets whether the drawing is read and waits to be taken.</summary>
+            public bool IsReady => IsDone && Database != null;
 
             /// <summary>Gets whether the reading has ended, the drawing read or not.</summary>
             public bool IsDone => _done.Task.IsCompleted;
@@ -3987,7 +4024,12 @@ namespace OpenCAD2D
             }
         }
 
-        private void Rebind(DxfDatabase database, IReadOnlyList<CadEditRecord> records, ReadAhead read = null)
+        private void Rebind(
+            DxfDatabase database,
+            IReadOnlyList<CadEditRecord> records,
+            ReadAhead read = null,
+            bool sameDrawing = false
+        )
         {
             DisplayBuilder older;
 
@@ -4014,9 +4056,15 @@ namespace OpenCAD2D
                 ShowDatabase(database);
                 bool useRead =
                     read != null && _blockEditor == null && read.ByHandle != null && read.BlockByHandle != null;
-                _byHandle = useRead ? read.ByHandle : null;
-                _blockByHandle = useRead ? read.BlockByHandle : null;
-                _hasHatch = useRead && read.HasHatch;
+
+                // The open drawing with layers written back holds the entities it held: its index stands.
+                if (!sameDrawing)
+                {
+                    _byHandle = useRead ? read.ByHandle : null;
+                    _blockByHandle = useRead ? read.BlockByHandle : null;
+                    _hasHatch = useRead && read.HasHatch;
+                }
+
                 _entityCount = null;
                 ForgetBlockUsers();
                 ModelSpace.Rebind(database.ModelSpace, null);

@@ -13,8 +13,10 @@ namespace OpenCAD2D.Share
 
         /// <summary>
         /// Reads the slug out of a pasted link: <c>https://opencad2d.com/share/stairs</c> gives <c>stairs</c>; a trailing slash, a
-        /// <c>www.</c> in front of the host, a query and a fragment are let go. A link to another host, to another page of
-        /// Share (<c>/share/by/someone</c>) or with no slug is no link to a tool.
+        /// <c>www.</c> in front of the host, a query and a fragment are let go. The tool's page in another language of the
+        /// site, under one first part of two letters or two, a hyphen and two (<c>/vi/share/stairs</c>,
+        /// <c>/zh-cn/share/stairs</c>), is the same link. A link to another host, to another page of Share
+        /// (<c>/share/by/someone</c>) or with no slug is no link to a tool.
         /// </summary>
         /// <param name="link">The text the user pasted; surrounding spaces are let go.</param>
         /// <param name="site">The address Share is read at; <see cref="Site"/> for the real one.</param>
@@ -40,12 +42,15 @@ namespace OpenCAD2D.Share
 
             string[] parts = address.AbsolutePath.Trim('/').Split('/');
 
-            if (parts.Length != 2 || !string.Equals(parts[0], "share", StringComparison.OrdinalIgnoreCase))
+            // The site's pages in each language stand under its own first part: /vi/, /ko/, /zh-cn/.
+            int first = IsLanguage(parts[0]) ? 1 : 0;
+
+            if (parts.Length != first + 2 || !string.Equals(parts[first], "share", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            string name = parts[1].ToLowerInvariant();
+            string name = parts[first + 1].ToLowerInvariant();
 
             if (!IsSlug(name))
             {
@@ -53,6 +58,25 @@ namespace OpenCAD2D.Share
             }
 
             slug = name;
+            return true;
+        }
+
+        // Two ASCII letters, or two letters, a hyphen and two letters, in either case.
+        private static bool IsLanguage(string part)
+        {
+            if (part.Length != 2 && !(part.Length == 5 && part[2] == '-'))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < part.Length; i++)
+            {
+                if (i != 2 && !((part[i] >= 'a' && part[i] <= 'z') || (part[i] >= 'A' && part[i] <= 'Z')))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 

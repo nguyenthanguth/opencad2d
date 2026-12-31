@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** U and REDO right after a layer change (a colour, off, frozen, locked, LAYOFF, LAYFRZ, LAYON) no longer read the
+whole drawing again: the layers' records are written back, and the drawing saves to the same bytes as before. In a DWG of
+38 712 entities and 6 421 blocks U of a layer's colour takes 0.1 s for 0.4 s, and in one of 50 951 blocks 0.2 s for 1 s.
+
+**NEW.** Download from Share takes the link of a tool's page in any language of opencad2d.com
+(`https://opencad2d.com/vi/share/stairs`, `https://opencad2d.com/zh-cn/share/stairs`).
+
 ## 7.0.1 (2026-12-30)
 
 Showing hidden layers again takes no time on large drawings. Needs GeometryHelper 15.2.0.
@@ -2968,6 +2975,8 @@ raise it when the table is edited. The editor of a cell is as wide as the cell l
 
 **FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
 
+- **FIXED.** U and REDO of any change take about half the time on large drawings: in a DWG of 38 712 entities the U of a MOVE pressed right after it
+  takes 0.4 s for 0.9 s, and reading a drawing back needs half the memory. Needs GeometryHelper with commit 039c37f7 (`docs/presenter/editing.md`).
 - INSERT of a file with `*` keeps the drawing's value of a user variable of the same name and brings the other value under
   a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
 - A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
