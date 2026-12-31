@@ -2977,6 +2977,7 @@ in a column of 30 with margins of 1.5 make a row of 60, it stayed 9), and words 
 raise it when the table is edited. The editor of a cell is as wide as the cell less the cell's own margins.
 
 **FIXED.** With the GeometryHelper of this release, more of what AutoCAD 2021 does is done:
+
 - INSERT of a file with `*` keeps the drawing's value of a user variable of the same name and brings the other value under
   a name of its own (`wide` as `wide1`), with no message, as AutoCAD.
 - A dynamic block brought into a drawing of AutoCAD 2000 to 2007 stays dynamic, where it came as a static copy.
