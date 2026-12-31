@@ -24,6 +24,9 @@ namespace OpenCAD2D
         /// <summary>Gets how many times an undo or a redo wrote layer records back into the open drawing, for a test.</summary>
         internal int LayersPutBack { get; private set; }
 
+        /// <summary>Gets how many times an undo or a redo saved the open drawing to set it against a step, for a test.</summary>
+        internal int LayersCompared { get; private set; }
+
         /// <summary>Gets or sets whether layer records are written back at all, for a test to compare with the drawing read.</summary>
         internal bool PutsLayersBack { get; set; } = true;
 
@@ -38,16 +41,23 @@ namespace OpenCAD2D
                 && r.Property != "Rename layer"
             );
 
+        // Whether writing layers back can give a state: the steps changed layer values alone, and the state has the open
+        // drawing's $HANDSEED, which only goes up in an open drawing. A state of before a U of something made has a lower one:
+        // it is read, with no save and compare first to learn it, which cost more than the reading (0.52 s for 0.16).
+        private bool MayBePutBack(KeptState state, IReadOnlyList<CadEditRecord> records) =>
+            AreLayerValues(records) && string.Equals(state.Handseed, Database.Handseed, StringComparison.Ordinal);
+
         // Makes the open drawing the one of the state by writing its LAYER records, where that does it; false where it does
         // not, the drawing then to be read from the state.
         private bool TryPutLayersBack(KeptState state, IReadOnlyList<CadEditRecord> records)
         {
-            if (!PutsLayersBack || RefEdit != null || !AreLayerValues(records))
+            if (!PutsLayersBack || RefEdit != null || !MayBePutBack(state, records))
             {
                 return false;
             }
 
             byte[] wanted = state.Bytes.Unpack();
+            LayersCompared++;
             SavedSlices now = SaveSlices();
             int shorter = Math.Min(wanted.Length, (int)now.Length);
             int head = CommonHead(now, wanted);

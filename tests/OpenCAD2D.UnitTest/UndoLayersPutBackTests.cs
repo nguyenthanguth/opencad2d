@@ -252,10 +252,57 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, document.LayersPutBack);
             Assert.True(second.SequenceEqual(State(document)));
 
+            // The step before was kept with the lower $HANDSEED: it is no step to write back, and is read ahead as any other.
+            Assert.NotNull(Reading(document, "_readUndo"));
+            int compared = document.LayersCompared;
+
             LetReadingsGo(document);
             Assert.True(document.Undo());
             Assert.Equal(1, document.LayersPutBack);
             Assert.True(first.SequenceEqual(State(document)));
+
+            // Nor is the drawing saved and set against it first, which cost more than reading it.
+            Assert.Equal(compared, document.LayersCompared);
+        }
+
+        // AutoCAD 2021 keeps what was erased through a U of a layer change: OOPS brings the line back with its handle
+        // (measured in accoreconsole). The drawing read back holds no erased object and OOPS appends a copy of it.
+        [Fact]
+        public void OopsAfterAWrittenBackU_BringsBackTheErasedObjectItself()
+        {
+            CadDocument document = Make(6);
+            CadCommandSession session = Session(document);
+            string line = document.ModelSpace.Block.OfType<DxfLine>().First().Handle;
+            Run(session, "ERASE", new[] { line }, Enter);
+            Assert.True(CadLayerEditor.SetColor(document, "L2", 5).Succeeded);
+            LetReadingsGo(document);
+            Assert.True(document.Undo());
+            Assert.Equal(1, document.LayersPutBack);
+
+            Run(session, "OOPS");
+
+            Assert.NotNull(document.FindEntity(line));
+        }
+
+        // The drawing written back is the one of its step, so that the drawing left by the next U is taken again by REDO.
+        [Fact]
+        public void TheDrawingWrittenBack_IsTakenAgainAfterTheNextUndoAndRedo()
+        {
+            CadDocument document = Make(5);
+            Run(Session(document), "LINE", "0,0", "5,7", Enter);
+            Assert.True(CadLayerEditor.SetColor(document, "L2", 5).Succeeded);
+            LetReadingsGo(document);
+            Assert.True(document.Undo());
+            Assert.Equal(1, document.LayersPutBack);
+            DxfDatabase written = document.Database;
+
+            LetReadingsGo(document);
+            Assert.True(document.Undo());
+            object redo = Reading(document, "_readRedo");
+            redo.GetType().GetMethod("Wait").Invoke(redo, null);
+            Assert.True(document.Redo());
+
+            Assert.Same(written, document.Database);
         }
 
         // A neighbour that will be written back is not read ahead: it would be a whole drawing read for nothing.

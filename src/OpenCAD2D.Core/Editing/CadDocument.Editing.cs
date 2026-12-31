@@ -3277,7 +3277,7 @@ namespace OpenCAD2D
             Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new KeptState(saved, _savedLength > LargeDrawingLimit, Database.UnreadState);
+            return new KeptState(saved, _savedLength > LargeDrawingLimit, Database.UnreadState, Database.Handseed);
         }
 
         // The bytes of the drawing the last save for undo wrote: a savepoint or a snapshot is about as long.
@@ -3462,10 +3462,12 @@ namespace OpenCAD2D
             /// <param name="saved">The drawing saved.</param>
             /// <param name="background">Whether it is packed on a few threads of low priority, as a large drawing is.</param>
             /// <param name="unread">What the drawing keeps of its DWG without reading it (<see cref="DxfDatabase.UnreadState"/>).</param>
-            public KeptState(SavedSlices saved, bool background, object unread)
+            /// <param name="handseed">The <c>$HANDSEED</c> the drawing was saved with; null where it has none.</param>
+            public KeptState(SavedSlices saved, bool background, object unread, string handseed)
             {
                 Length = (int)saved.Length;
                 Unread = unread;
+                Handseed = handseed;
                 Func<PackedDrawing> pack = () =>
                 {
                     PackedDrawing packed = PackedDrawing.Pack(saved, background);
@@ -3482,6 +3484,9 @@ namespace OpenCAD2D
 
             /// <summary>Gets what the drawing of this state keeps of its DWG without reading it, beside its bytes.</summary>
             public object Unread { get; }
+
+            /// <summary>Gets the <c>$HANDSEED</c> of the state; null where the drawing has none.</summary>
+            public string Handseed { get; }
 
             /// <summary>Gets what the state counts in the budget of the undo list: an eighth of its text, packed or not yet.</summary>
             public long Weight => Length / TextPerWeight;
@@ -3522,6 +3527,9 @@ namespace OpenCAD2D
                 taken?.Drop();
                 Rebind(Database, records, sameDrawing: true);
                 Database.UnreadState = state.Unread;
+
+                // It saves to the bytes of the state, as one read from them: the next U that reads leaves it to be taken again.
+                _shownState = state;
                 ReadAround(afterEdit: false, wroteBack: true);
                 return;
             }
@@ -3610,12 +3618,12 @@ namespace OpenCAD2D
             // read, a whole drawing for nothing, unless it is read already.
             if (wroteBack)
             {
-                if (undo != null && AreLayerValues(_steps[_position - 1].Records) && !IsReadAlready(older, undo))
+                if (undo != null && MayBePutBack(undo, _steps[_position - 1].Records) && !IsReadAlready(older, undo))
                 {
                     undo = null;
                 }
 
-                if (redo != null && AreLayerValues(_steps[_position].Records) && !IsReadAlready(older, redo))
+                if (redo != null && MayBePutBack(redo, _steps[_position].Records) && !IsReadAlready(older, redo))
                 {
                     redo = null;
                 }

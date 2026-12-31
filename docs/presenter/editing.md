@@ -102,6 +102,7 @@ objects, a setting was changed since the step, or the step is the first edit aft
 handle is not given again), and after the layers were changed by a tool's own transaction, the drawing is read as before. U of
 a layer's colour takes about 0.1 s for 0.4 s in a DWG of 38 712 entities and 6 421 blocks, and 0.2 s for 1 s in the DWG
 of 801 MB above.
+After such a U, OOPS brings back the erased object itself, with its handle, as AutoCAD 2021 does.
 
 ### The values commands keep
 

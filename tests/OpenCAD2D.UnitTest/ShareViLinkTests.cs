@@ -39,6 +39,16 @@ namespace OpenCAD2D.UnitTest
         [InlineData("https://opencad2d.com/%C3%A9%C3%A9/share/stairs")]
         [InlineData("https://opencad2d.com/share/vi/stairs")]
         [InlineData("https://example.com/vi/share/stairs")]
+        [InlineData("https://vi.opencad2d.com/share/stairs")]
+        [InlineData("https://opencad2d.com.example.com/vi/share/stairs")]
+        [InlineData("https://opencad2d.com@example.com/vi/share/stairs")]
+        [InlineData("https://someone@opencad2d.com/vi/share/stairs")]
+        [InlineData("https://opencad2d.com:8443/vi/share/stairs")]
+        [InlineData("http://opencad2d.com/vi/share/stairs")]
+        [InlineData("//opencad2d.com/vi/share/stairs")]
+        [InlineData("https://opencad2d.com/vi//share/stairs")]
+        [InlineData("https://opencad2d.com/vi%2Fshare%2Fstairs")]
+        [InlineData("https://opencad2d.com/vi/share/stairs/code")]
         public void AnotherPageUnderALanguage_GivesNoSlug(string link)
         {
             Assert.False(ShareLink.TryGetSlug(link, ShareLink.Site, out string slug));
