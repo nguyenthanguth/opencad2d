@@ -1140,6 +1140,13 @@ namespace OpenCAD2D
             _document?.StateSetsOf(space, out shown, out hidden);
             _refHidden = _document?.RefEditHiddenOriginals();
             ReadConstructionStyle(space);
+            bool splices = Splices && isModel && hidden == null && shown == null && _refHidden == null;
+            LayerSplice splice = splices ? SpliceFor(older, changedLayers, renamedFrom) : null;
+
+            if (splices)
+            {
+                list.Looks = Looks;
+            }
 
             try
             {
@@ -1183,7 +1190,8 @@ namespace OpenCAD2D
                             overflowChanged,
                             renamedFrom,
                             root,
-                            table
+                            table,
+                            splice
                         )
                     )
                     {
@@ -1289,11 +1297,11 @@ namespace OpenCAD2D
                             met[found] = true;
                             metCount++;
 
-                            if (
-                                !older.RunReadsLayer(found, layers, overflowChanged)
-                                && (filter == null || !filter.MayContain(handle) || !handles.Contains(handle))
-                                && (readsKey == null || !readsKey[found])
-                            )
+                            bool edited =
+                                (filter != null && filter.MayContain(handle) && handles.Contains(handle))
+                                || (readsKey != null && readsKey[found]);
+
+                            if (!older.RunReadsLayer(found, layers, overflowChanged) && !edited)
                             {
                                 if (stretchCount > 0 && found == stretchFirst + stretchCount)
                                 {
@@ -1307,6 +1315,17 @@ namespace OpenCAD2D
                                 }
 
                                 continue;
+                            }
+
+                            if (splice != null && !edited)
+                            {
+                                list.CopyRuns(older, stretchFirst, stretchCount);
+                                stretchCount = 0;
+
+                                if (TrySplice(splice, found, entity, item, root, list))
+                                {
+                                    continue;
+                                }
                             }
 
                             // Drawn again: its points are those it keeps now.
@@ -1904,15 +1923,7 @@ namespace OpenCAD2D
         private void DrawRun(DxfEntity entity, DxfItem item, string handle, Frame root, DisplayList2 list, bool shown)
         {
             int start = list.Count;
-            _runLayers = 0;
-            _runOverflowSingle = -1;
-            _runOverflowMany?.Clear();
-            _runReads = null;
-            _runReadsIndex = null;
-            _runOwnReads = 0;
-            _runHasZ = false;
-            _runMinZ = 0.0;
-            _runMaxZ = 0.0;
+            StartRun(list);
 
             try
             {
@@ -1939,6 +1950,7 @@ namespace OpenCAD2D
                 _runOverflowSingle,
                 overflowMany
             );
+            list.AddSplice(TakeRunSplice());
         }
 
         private void NoteRunZ(double z, Frame frame)
@@ -2010,6 +2022,11 @@ namespace OpenCAD2D
             if (target == null)
             {
                 target = this;
+
+                if (_building != null)
+                {
+                    NoteChainHeight(worldZ);
+                }
             }
             else
             {
@@ -2100,7 +2117,8 @@ namespace OpenCAD2D
             bool[] overflowChanged,
             ICollection<string> renamedFrom,
             Frame root,
-            DxfDrawOrderTable table
+            DxfDrawOrderTable table,
+            LayerSplice splice
         )
         {
             DxfSpace entities = space.EntitySpace;
@@ -2332,6 +2350,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // The runs the edit names or whose reads it changed: drawn whole, whatever layers were switched with it.
+            var edited = splice == null ? null : new HashSet<int>(dirty);
             bool[] readsKey = RunsReading(older, KeysOf(older, handles));
 
             if (readsKey != null)
@@ -2341,6 +2361,7 @@ namespace OpenCAD2D
                     if (readsKey[run])
                     {
                         dirty.Add(run);
+                        edited?.Add(run);
                     }
                 }
             }
@@ -2443,6 +2464,31 @@ namespace OpenCAD2D
 
                 before = run;
                 CopyTo(run);
+
+                if (splice != null && !edited.Contains(run))
+                {
+                    int place = run;
+
+                    foreach (int away in goneRuns)
+                    {
+                        if (away < run)
+                        {
+                            place--;
+                        }
+                    }
+
+                    if (TrySplice(splice, run, null, table != null ? again[run] : entities[place], root, list))
+                    {
+                        taken = run + 1;
+
+                        if (run == above)
+                        {
+                            DrawAdded();
+                        }
+
+                        continue;
+                    }
+                }
 
                 // Drawn again, or gone: its points are those it keeps now, none for an entity erased.
                 list.DropInsertions(older, run);
@@ -3915,6 +3961,12 @@ namespace OpenCAD2D
         /// </summary>
         private void Draw(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown = false)
         {
+            if (_walk != null && !_walk.Drawing)
+            {
+                Walk(entity, frame, list, forcedHandle, shown);
+                return;
+            }
+
             int from = list.Items.Count;
 
             // Construction geometry is kept invisible, and only the Block Editor draws it, dashed and grey.
@@ -3930,6 +3982,9 @@ namespace OpenCAD2D
 
                 shown = true;
             }
+
+            int chain = _chain.Count;
+            int apart = list.ApartCount;
 
             if (Overrules == null || !DrawOverruled(entity, frame, list, forcedHandle, shown))
             {
@@ -3949,6 +4004,18 @@ namespace OpenCAD2D
                 AddLinetypeText(list, from);
             }
 
+            if (list.Items.Count != from && _building != null)
+            {
+                NoteSensitivity(entity, list, from, chain);
+            }
+
+            if (list.ApartCount != apart && _building != null)
+            {
+                NoteApart();
+            }
+
+            PopChain(chain);
+
             if (list.Items.Count == from)
             {
                 return;
@@ -3964,6 +4031,11 @@ namespace OpenCAD2D
                 }
             }
 
+            MarkNotPlotted(list, from);
+        }
+
+        private static void MarkNotPlotted(DisplayList2 list, int from)
+        {
             for (int k = from; k < list.Items.Count; k++)
             {
                 if (list.Items[k] is DisplayViewport2 viewport)
@@ -4085,12 +4157,29 @@ namespace OpenCAD2D
 
             if ((hidden && !frameHidden) || (!shown && !entity.Visible))
             {
+                if (hidden && frame.Depth > 0 && _building != null && layerState != null && !layerState.Visible)
+                {
+                    NoteGap(slot.Index, list);
+                }
+
                 return;
             }
 
             if (HasNoAnnotationScale(entity))
             {
                 return;
+            }
+
+            // A curve of the space itself, most entities of most drawings, stands in nothing and draws on its own layer alone.
+            if (
+                _building != null
+                && (
+                    frame.Depth > 0
+                    || !(entity is DxfLine || entity is DxfArc || entity is DxfCircle || entity is DxfPolyline)
+                )
+            )
+            {
+                PushChain(slot.Index, layerName);
             }
 
             string handle = forcedHandle ?? frame.RootHandle ?? entity.Handle ?? string.Empty;
@@ -4213,7 +4302,7 @@ namespace OpenCAD2D
                     }
 
                     // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
-                    if (frame.RootHandle == null && forcedHandle == null)
+                    if (frame.RootHandle == null && forcedHandle == null && (_walk == null || _walk.Drawing))
                     {
                         // At a scale other than the default's the words are where that scale holds them.
                         GeoPoint3 tp = string.Equals(
@@ -4260,6 +4349,7 @@ namespace OpenCAD2D
                     // hides what it holds on other layers too.
                     int firstOfReference = list.Count;
                     DrawInsert(reference, read, placing, frame, list, handle, layerName, style);
+
                     MarkReferenceItems(list, firstOfReference, layerName);
                     return;
                 case DxfAttributeDefinition definition when frame.RootHandle != null && !definition.Constant:
@@ -4914,6 +5004,16 @@ namespace OpenCAD2D
 
             if (block.IsFromExternalReference)
             {
+                // What a drawing referenced draws is noted by a builder of its own, which keeps no gaps.
+                _runInexact = true;
+                _runWhole = true;
+
+                if (_walk != null)
+                {
+                    _walk.Failed = true;
+                    return;
+                }
+
                 DrawXref(
                     reference,
                     block,
@@ -5185,7 +5285,7 @@ namespace OpenCAD2D
                             list.PopClip(before);
                         }
 
-                        if (frameRing != null)
+                        if (frameRing != null && (_walk == null || _walk.Drawing))
                         {
                             DrawClipFrame(frameRing, list, handle, layerName, style);
                         }
@@ -5568,7 +5668,8 @@ namespace OpenCAD2D
             DisplayList2 list,
             HashSet<string> hidden,
             IReadOnlyList<DxfSpatialFilter.Slab> slabs,
-            SectionLevels levels
+            SectionLevels levels,
+            int[] places = null
         )
         {
             if (content == null)
@@ -5624,12 +5725,16 @@ namespace OpenCAD2D
             bool canCull = clip != null && levels == null;
             bool similarity = canCull && frame.Matrix.IsSimilarity;
 
-            for (int i = 0; i < entities.Count; i++)
+            int walked = places?.Length ?? entities.Count;
+
+            for (int n = 0; n < walked; n++)
             {
-                if ((i & ReportEvery) == 0)
+                if ((n & ReportEvery) == 0)
                 {
                     LookForStop();
                 }
+
+                int i = places == null ? n : places[n];
 
                 try
                 {
@@ -6080,6 +6185,26 @@ namespace OpenCAD2D
                 return;
             }
 
+            int[] places = null;
+
+            if (_walk != null && !_walk.Drawing)
+            {
+                BlockContent walked = ContentOf(block);
+                places = PlacesOf(block, walked);
+
+                if (places != null && places.Length == 0)
+                {
+                    return;
+                }
+
+                // A block cut by the planes of a clip is drawn whole.
+                if (slabs != null || levels != null)
+                {
+                    _walk.Failed = true;
+                    return;
+                }
+            }
+
             Frame inner = ChildFrame(
                 frame,
                 placement.Then(frame.Matrix),
@@ -6103,7 +6228,7 @@ namespace OpenCAD2D
                 Read(block.Handle, own: frame.Depth == 0);
             }
 
-            DrawBlockEntities(block, content, inner, list, _refHidden, slabs, levels);
+            DrawBlockEntities(block, content, inner, list, _refHidden, slabs, levels, places);
         }
 
         private static bool SameLayers(HashSet<string> one, HashSet<string> other) =>

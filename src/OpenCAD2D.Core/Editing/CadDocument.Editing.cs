@@ -2757,7 +2757,7 @@ namespace OpenCAD2D
         }
 
         private DisplayBuilder NewScreenBuilder(DxfDatabase database) =>
-            new DisplayBuilder(database, this, resolveAlpha: _transparencyDisplay);
+            new DisplayBuilder(database, this, resolveAlpha: _transparencyDisplay) { Splices = true };
 
         /// <summary>Drops every display list and pick index, so that each space is drawn again from the drawing, as REGEN does.</summary>
         public void Regen()
@@ -4711,6 +4711,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // Before the list looked at is marked: one that is as the list of the objects is kept with it.
+                DisplayList2 shown = space.IsModel ? CleanShown(space) : null;
+
                 if (!space.IsModel && layers)
                 {
                     // A layout is drawn whole after a layer changed, or from a list kept in which every layer looks the same.
@@ -4748,6 +4751,12 @@ namespace OpenCAD2D
                 }
 
                 _stale.TryGetValue(space, out StaleDisplay stale);
+
+                if (shown != null && stale != null)
+                {
+                    stale.Shown = shown;
+                    stale.ShownRevision = _shownRevision;
+                }
 
                 if (stale != null)
                 {
@@ -5177,6 +5186,11 @@ namespace OpenCAD2D
             public HashSet<string> Handles { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             public HashSet<string> Layers { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>What was looked at beside the list where a tool overrules, and what overruled then; null for none.</summary>
+            public DisplayList2 Shown { get; set; }
+
+            public int ShownRevision { get; set; }
         }
 
         /// <summary>Whether a setting changes how every space is drawn: $LTSCALE, $PSLTSCALE, MSLTSCALE, CANNOSCALE, $PDMODE, $PDSIZE, $ATTMODE, $FILLMODE and $QTEXTMODE of the header, PDFFRAME and PDFOSNAP of the document.</summary>

@@ -19,6 +19,23 @@ namespace OpenCAD2D
 
         internal void Add(string layer, Look look) => _looks[layer] = look;
 
+        internal bool TryGet(string layer, out Look look) => _looks.TryGetValue(layer, out look);
+
+        /// <summary>The layers switched off or frozen, by name, in no order.</summary>
+        internal IEnumerable<string> HiddenLayers
+        {
+            get
+            {
+                foreach (KeyValuePair<string, Look> pair in _looks)
+                {
+                    if (!pair.Value.Visible)
+                    {
+                        yield return pair.Key;
+                    }
+                }
+            }
+        }
+
         /// <summary>The layers drawn otherwise than in <paramref name="older"/>, those made or gone since among them, by name.</summary>
         internal HashSet<string> ChangedSince(CadLayerLooks older)
         {
