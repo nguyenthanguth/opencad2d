@@ -152,7 +152,7 @@
                                 VerticalAlignment="Center"
                                 Margin="8,0,0,0"
                                 Visibility="{Binding IsProgramFolder, Converter={StaticResource Shown}}"
-                                ToolTip="Always trusted"
+                                ToolTip="{local:T ui.options.tip.always-trusted}"
                             />
                         </Grid>
                     </Border>

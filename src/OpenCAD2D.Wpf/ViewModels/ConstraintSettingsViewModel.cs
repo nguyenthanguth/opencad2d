@@ -218,7 +218,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the choices of the name format, in the order of CONSTRAINTNAMEFORMAT.</summary>
-        public IReadOnlyList<string> NameFormats { get; } = new[] { "Name", "Value", "Name and Expression" };
+        public IReadOnlyList<string> NameFormats { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.constraint-settings.name"),
+                CadTexts.Get("ui.constraint-settings.value"),
+                CadTexts.Get("ui.constraint-settings.name-and-expression"),
+            };
 
         /// <summary>Gets or sets whether new dimensional constraints are annotational (CCONSTRAINTFORM 1) rather than dynamic.</summary>
         public bool Annotational
@@ -351,8 +357,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what is wrong with the dialog; empty where all is well.</summary>
         public string Message =>
             !TryNumber(_distanceText, _shownDistance, out _)
-                ? "The distance tolerance must be a number, nought or more."
-            : !TryNumber(_angleText, _shownAngle, out _) ? "The angle tolerance must be a number, nought or more."
+                ? CadTexts.Get("ui.constraint-settings.the-distance-tolerance-must-be-a")
+            : !TryNumber(_angleText, _shownAngle, out _)
+                ? CadTexts.Get("ui.constraint-settings.the-angle-tolerance-must-be-a")
             : string.Empty;
 
         /// <summary>Gives the settings the dialog holds to the request, as OK does, and sets its action to OK.</summary>

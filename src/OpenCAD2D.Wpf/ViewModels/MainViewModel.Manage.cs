@@ -134,7 +134,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            IReadOnlyList<string> paths = AskLispFiles(AppLoadViewModel.LispFilter, Settings.AppLoadFolder);
+            IReadOnlyList<string> paths = AskLispFiles(CadTexts.Get("ui.app-load.lisp-filter"), Settings.AppLoadFolder);
 
             if (paths != null && paths.Count > 0)
             {

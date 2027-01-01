@@ -16,12 +16,15 @@ namespace OpenCAD2D.Wpf
         {
             Info = info;
             Name = info.Name;
-            Kind = info.IsExtraction ? "Data extraction" : "Excel";
+            Kind = info.IsExtraction ? CadTexts.Get("ui.data-link.data-extraction") : "Excel";
             Details = info.Details.Replace("\n", " - ");
-            Tables = info.Tables == 0 ? "not used" : info.Tables.ToString(CultureInfo.InvariantCulture) + " table(s)";
+            Tables =
+                info.Tables == 0
+                    ? CadTexts.Get("ui.data-link.not-used")
+                    : CadTexts.Format("ui.data-link.table-s", info.Tables.ToString(CultureInfo.InvariantCulture));
             Updated = info.LastUpdate.HasValue
                 ? info.LastUpdate.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-                : "never";
+                : CadTexts.Get("ui.data-link.never");
         }
 
         internal CadDataLinkInfo Info { get; }
@@ -87,10 +90,13 @@ namespace OpenCAD2D.Wpf
         public bool IsPicking { get; }
 
         /// <summary>Gets the dialog's title: Data Link Manager, or Select a Data Link.</summary>
-        public string Title => IsPicking ? "Select a Data Link" : "Data Link Manager";
+        public string Title =>
+            IsPicking
+                ? CadTexts.Get("ui.data-link.title.select-a-data-link")
+                : CadTexts.Get("ui.data-link.title.data-link-manager");
 
         /// <summary>Gets what the button that closes the dialog says: Cancel where a link is picked, Close for the manager.</summary>
-        public string CloseText => IsPicking ? "Cancel" : "Close";
+        public string CloseText => IsPicking ? CadTexts.Get("ui.data-link.cancel") : CadTexts.Get("ui.data-link.close");
 
         /// <summary>Gets whether the drawing can hold data links: a drawing of AutoCAD 2007 or later.</summary>
         public bool CanCreate => CadDataLinks.CanHold(_document);
@@ -227,7 +233,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (Confirm != null && !Confirm("Are you sure you want to delete \"" + _selected.Name + "\"?"))
+            if (Confirm != null && !Confirm(CadTexts.Format("ui.data-link.are-you-sure-you-want-to", _selected.Name)))
             {
                 return;
             }
@@ -317,7 +323,10 @@ namespace OpenCAD2D.Wpf
         public Func<string, string> BrowseFile { get; set; }
 
         /// <summary>Gets the dialog's title: New Excel Data Link, or Modify Excel Link, with the link's name.</summary>
-        public string Title => (_editing == null ? "New Excel Data Link: " : "Modify Excel Link: ") + _settings.Name;
+        public string Title =>
+            _editing == null
+                ? CadTexts.Format("ui.data-link.title.new-excel-data-link", _settings.Name)
+                : CadTexts.Format("ui.data-link.title.modify-excel-link", _settings.Name);
 
         /// <summary>Gets or sets the link's name.</summary>
         public string Name
@@ -536,6 +545,7 @@ namespace OpenCAD2D.Wpf
 
             for (int i = 1; ; i++)
             {
+                // not translated: the name a new link is stored by
                 string name = "Data Link " + i.ToString(CultureInfo.InvariantCulture);
 
                 if (!taken.Contains(name))
@@ -654,10 +664,7 @@ namespace OpenCAD2D.Wpf
                     || exception is System.Xml.XmlException
                 )
             {
-                Message =
-                    file.Length == 0
-                        ? string.Empty
-                        : "The file selected is not a valid Excel file. Please select a different file.";
+                Message = file.Length == 0 ? string.Empty : CadTexts.Get("ui.data-link.the-file-selected-is-not-a");
                 Preview = string.Empty;
                 return;
             }
@@ -715,7 +722,7 @@ namespace OpenCAD2D.Wpf
                 Message =
                     _settings.Range.Length == 0
                         ? string.Empty
-                        : "Invalid Range: enter A1:D10 for a rectangular region, A:A for one whole column, A:D for a set of columns.";
+                        : CadTexts.Get("ui.data-link.invalid-range-enter-a1-d10-for");
                 return;
             }
 

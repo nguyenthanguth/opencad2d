@@ -118,7 +118,10 @@ namespace OpenCAD2D.Wpf
                 && !WholeInRange(_selectionCyclingDistance, 0, 400, out values.Distance)
             )
             {
-                return Refuse(SelectionCyclingDistanceBox, "The distance must be a whole number from 0 to 400.");
+                return Refuse(
+                    SelectionCyclingDistanceBox,
+                    CadTexts.Get("ui.drafting-settings.the-distance-must-be-a-whole")
+                );
             }
 
             return true;

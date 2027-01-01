@@ -287,7 +287,7 @@ namespace OpenCAD2D.Wpf
     internal sealed class BlockPictureNotReadyException : Exception
     {
         internal BlockPictureNotReadyException()
-            : base("The drawing was not prepared for its blocks' pictures.") { }
+            : base(CadTexts.Get("ui.block-picture-cache.the-drawing-was-not-prepared-for")) { }
     }
 
     /// <summary>The pictures of the blocks drawn one after another off the window's thread, in the order they were asked for, which is the order the tiles are shown in.</summary>

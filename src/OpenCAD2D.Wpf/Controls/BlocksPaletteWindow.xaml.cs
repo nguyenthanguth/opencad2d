@@ -230,15 +230,17 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadDrawingFile.OpenFilter,
-                Title = "Select Drawing File",
+                Title = CadTexts.Get("ui.blocks-palette.title.select-drawing-file"),
             };
 
             if (dialog.ShowDialog(Host) == true && !Model.OpenOther(dialog.FileName))
             {
                 MessageBox.Show(
                     Host,
-                    "The drawing " + dialog.FileName + " cannot be read.",
-                    "Blocks",
+                    CadUiLanguage.Show(
+                        CadTexts.Format("ui.blocks-palette.the-drawing-cannot-be-read", dialog.FileName)
+                    ),
+                    CadUiLanguage.Show(CadTexts.Get("ui.blocks-palette.blocks")),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning
                 );
@@ -315,28 +317,40 @@ namespace OpenCAD2D.Wpf
 
             void Add(string header, Action click, bool enabled = true)
             {
-                var item = new MenuItem { Header = header, IsEnabled = enabled };
+                var item = new MenuItem { Header = CadUiLanguage.Show(header), IsEnabled = enabled };
                 item.Click += (s, e) => click();
                 menu.Items.Add(item);
             }
 
             if (tile.Kind == BlockTileKind.Drawing)
             {
-                Add("Open", () => Take(tile));
+                Add(CadTexts.Get("ui.blocks-palette.open"), () => Take(tile));
                 return;
             }
 
-            Add(tile.Kind == BlockTileKind.Folder ? "Open" : "Insert", () => Take(tile), !tile.IsMissing);
+            Add(
+                tile.Kind == BlockTileKind.Folder
+                    ? CadTexts.Get("ui.blocks-palette.open")
+                    : CadTexts.Get("ui.blocks-palette.insert"),
+                () => Take(tile),
+                !tile.IsMissing
+            );
 
             if (Model.IsFavorites && tile.Kind == BlockTileKind.Block)
             {
-                Add("Redefine", () => _main?.RedefineFromFavorite(tile.Path, tile.Name), Model.CanRedefine(tile));
+                Add(
+                    CadTexts.Get("ui.blocks-palette.redefine"),
+                    () => _main?.RedefineFromFavorite(tile.Path, tile.Name),
+                    Model.CanRedefine(tile)
+                );
             }
 
             if (tile.HasStar)
             {
                 Add(
-                    tile.IsFavorite ? "Remove from Favorites" : "Add to Favorites",
+                    tile.IsFavorite
+                        ? CadTexts.Get("ui.blocks-palette.remove-from-favorites")
+                        : CadTexts.Get("ui.blocks-palette.add-to-favorites"),
                     () => Model.ToggleFavorite(tile),
                     tile.CanStar
                 );

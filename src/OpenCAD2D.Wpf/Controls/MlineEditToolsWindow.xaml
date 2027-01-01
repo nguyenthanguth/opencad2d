@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MlineEditToolsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Multiline Edit Tools"
+    Title="{local:T ui.mline-edit-tools.title.multiline-edit-tools}"
     Width="560"
     Height="510"
     WindowStyle="None"
@@ -45,10 +46,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mline-edit-tools.tip.close}"
                     />
                     <TextBlock
-                        Text="Multiline Edit Tools"
+                        Text="{local:T ui.mline-edit-tools.multiline-edit-tools}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -60,7 +61,7 @@
                 <Button
                     HorizontalAlignment="Right"
                     Style="{StaticResource GhCloseButton}"
-                    Content="Close"
+                    Content="{local:T ui.mline-edit-tools.close}"
                     Padding="14,5"
                     MinWidth="75"
                     Click="OnClose"
@@ -74,9 +75,13 @@
                     Margin="0,0,0,10"
                     FontSize="11"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="To use a tool, click the icon. You must select the mlines after you choose the tool."
+                    Text="{local:T ui.mline-edit-tools.to-use-a-tool-click-the}"
+                    TextWrapping="Wrap"
                 />
-                <ItemsControl ItemsSource="{Binding Tools}" AutomationProperties.Name="Tools">
+                <ItemsControl
+                    ItemsSource="{Binding Tools}"
+                    AutomationProperties.Name="{local:T ui.mline-edit-tools.reader.tools}"
+                >
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="4" />
@@ -89,8 +94,8 @@
                                 Margin="4"
                                 Padding="6"
                                 Tag="{Binding Code}"
-                                ToolTip="{Binding Name}"
-                                AutomationProperties.Name="{Binding Name}"
+                                ToolTip="{local:Shown Name}"
+                                AutomationProperties.Name="{local:Shown Name}"
                                 Click="OnTool"
                             >
                                 <StackPanel>
@@ -101,7 +106,13 @@
                                             StrokeThickness="2"
                                         />
                                     </Border>
-                                    <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    <TextBlock
+                                        Text="{local:Shown Name}"
+                                        HorizontalAlignment="Center"
+                                        TextAlignment="Center"
+                                        TextWrapping="Wrap"
+                                        Margin="0,4,0,0"
+                                    />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>

@@ -18,8 +18,19 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class PlotStampViewModel : ObservableObject
     {
-        private static readonly string[] LocationNames = { "Bottom Left", "Bottom Right", "Top Left", "Top Right" };
-        private static readonly string[] UnitNames = { "Inches", "Millimeters", "Pixels" };
+        private static readonly string[] LocationNames =
+        {
+            CadTexts.Get("ui.dialogs-five.bottom-left"),
+            CadTexts.Get("ui.dialogs-five.bottom-right"),
+            CadTexts.Get("ui.dialogs-five.top-left"),
+            CadTexts.Get("ui.dialogs-five.top-right"),
+        };
+        private static readonly string[] UnitNames =
+        {
+            CadTexts.Get("ui.dialogs-five.inches"),
+            CadTexts.Get("ui.dialogs-five.millimeters"),
+            CadTexts.Get("ui.dialogs-five.pixels"),
+        };
         private readonly CadPlotStamp _stamp;
         private string _offsetX;
         private string _offsetY;
@@ -137,12 +148,14 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the orientations offered: Horizontal and Vertical.</summary>
-        public IReadOnlyList<string> Orientations { get; } = new[] { "Horizontal", "Vertical" };
+        public IReadOnlyList<string> Orientations { get; } =
+            new[] { CadTexts.Get("ui.dialogs-five.horizontal"), CadTexts.Get("ui.dialogs-five.vertical") };
 
         /// <summary>Gets or sets whether the stamp reads along the sheet or up it.</summary>
         public string Orientation
         {
-            get => _stamp.Vertical ? "Vertical" : "Horizontal";
+            get =>
+                _stamp.Vertical ? CadTexts.Get("ui.dialogs-five.vertical") : CadTexts.Get("ui.dialogs-five.horizontal");
             set
             {
                 _stamp.Vertical = value == "Vertical";
@@ -335,7 +348,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The item of the Field lists that shows no field.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string NoField = "< none >";
+
+        private static readonly string NoFieldText = CadTexts.Get("ui.dialogs-five.no-field");
 
         private string _parameterFile = string.Empty;
 
@@ -344,7 +360,7 @@ namespace OpenCAD2D.Wpf
         /// before (-PLOTSTAMP) that is not in the list.
         /// </summary>
         public IReadOnlyList<string> UserFieldChoices =>
-            new[] { NoField }
+            new[] { NoFieldText }
                 .Concat(_stamp.UserFields)
                 .Concat(new[] { _stamp.UserField1, _stamp.UserField2 }.Where(f => f.Length > 0))
                 .Distinct(StringComparer.Ordinal)
@@ -353,14 +369,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the item of the Field 1 list: a user field, or &lt; none &gt;.</summary>
         public string UserField1Choice
         {
-            get => _stamp.UserField1.Length == 0 ? NoField : _stamp.UserField1;
+            get => _stamp.UserField1.Length == 0 ? NoFieldText : _stamp.UserField1;
             set => UserField1 = value == NoField ? string.Empty : value;
         }
 
         /// <summary>Gets or sets the item of the Field 2 list: a user field, or &lt; none &gt;.</summary>
         public string UserField2Choice
         {
-            get => _stamp.UserField2.Length == 0 ? NoField : _stamp.UserField2;
+            get => _stamp.UserField2.Length == 0 ? NoFieldText : _stamp.UserField2;
             set => UserField2 = value == NoField ? string.Empty : value;
         }
 
@@ -478,13 +494,13 @@ namespace OpenCAD2D.Wpf
                 || !BlockNumbers.TryRead(_offsetY, _shownOffsetY, out double y)
             )
             {
-                Message = "Requires an offset as x,y.";
+                Message = CadTexts.Get("ui.dialogs-five.requires-an-offset-as-x-y");
                 return false;
             }
 
             if (!BlockNumbers.TryRead(_height, _shownHeight, out double height) || !(height > 0.0))
             {
-                Message = "The text height is a number above nought.";
+                Message = CadTexts.Get("ui.dialogs-five.the-text-height-is-a-number");
                 return false;
             }
 
@@ -559,9 +575,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line under the sliders: how many images are adjusted.</summary>
         public string Caption =>
             _request.Count == 1
-                ? "1 image selected."
-                : _request.Count.ToString(CultureInfo.InvariantCulture)
-                    + " images selected: each takes the values set, from 50, 50 and 0.";
+                ? CadTexts.Get("ui.dialogs-five.1-image-selected")
+                : CadTexts.Format(
+                    "ui.dialogs-five.images-selected-each-takes-the-values",
+                    _request.Count.ToString(CultureInfo.InvariantCulture)
+                );
 
         /// <summary>Gets or sets the brightness, 0 to 100.</summary>
         public int Brightness
@@ -727,8 +745,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line beside Select Objects: "Number found: 12", or the whole drawing where none were selected.</summary>
         public string NumberFound =>
             _request.Selected == null
-                ? "Number found: all"
-                : "Number found: " + _request.Selected.Count.ToString(CultureInfo.InvariantCulture);
+                ? CadTexts.Get("ui.dialogs-five.number-found-all")
+                : CadTexts.Format(
+                    "ui.dialogs-five.number-found",
+                    _request.Selected.Count.ToString(CultureInfo.InvariantCulture)
+                );
 
         /// <summary>Gets or sets the template file.</summary>
         public string TemplateFile
@@ -796,13 +817,13 @@ namespace OpenCAD2D.Wpf
         {
             if (NeedsTemplate && string.IsNullOrWhiteSpace(_request.TemplateFile))
             {
-                Message = "A CDF or SDF extract needs a template file.";
+                Message = CadTexts.Get("ui.dialogs-five.a-cdf-or-sdf-extract-needs");
                 return false;
             }
 
             if (string.IsNullOrWhiteSpace(_request.OutputFile))
             {
-                Message = "Enter an output file.";
+                Message = CadTexts.Get("ui.dialogs-five.enter-an-output-file");
                 return false;
             }
 

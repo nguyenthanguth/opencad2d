@@ -61,26 +61,26 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly CharacterMapBlock[] Blocks =
         {
-            new CharacterMapBlock("Basic Latin", 0x20, 0x7E),
-            new CharacterMapBlock("Latin-1 Supplement", 0xA0, 0xFF),
-            new CharacterMapBlock("Latin Extended-A", 0x100, 0x17F),
-            new CharacterMapBlock("Latin Extended-B", 0x180, 0x24F),
-            new CharacterMapBlock("IPA Extensions", 0x250, 0x2AF),
-            new CharacterMapBlock("Spacing Modifier Letters", 0x2B0, 0x2FF),
-            new CharacterMapBlock("Greek and Coptic", 0x370, 0x3FF),
-            new CharacterMapBlock("Cyrillic", 0x400, 0x4FF),
-            new CharacterMapBlock("General Punctuation", 0x2000, 0x206F),
-            new CharacterMapBlock("Superscripts and Subscripts", 0x2070, 0x209F),
-            new CharacterMapBlock("Currency Symbols", 0x20A0, 0x20CF),
-            new CharacterMapBlock("Letterlike Symbols", 0x2100, 0x214F),
-            new CharacterMapBlock("Number Forms", 0x2150, 0x218F),
-            new CharacterMapBlock("Arrows", 0x2190, 0x21FF),
-            new CharacterMapBlock("Mathematical Operators", 0x2200, 0x22FF),
-            new CharacterMapBlock("Miscellaneous Technical", 0x2300, 0x23FF),
-            new CharacterMapBlock("Box Drawing", 0x2500, 0x257F),
-            new CharacterMapBlock("Geometric Shapes", 0x25A0, 0x25FF),
-            new CharacterMapBlock("Miscellaneous Symbols", 0x2600, 0x26FF),
-            new CharacterMapBlock("Private Use Area", 0xE000, 0xE2FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.basic-latin"), 0x20, 0x7E),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.latin-1-supplement"), 0xA0, 0xFF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.latin-extended-a"), 0x100, 0x17F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.latin-extended-b"), 0x180, 0x24F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.ipa-extensions"), 0x250, 0x2AF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.spacing-modifier-letters"), 0x2B0, 0x2FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.greek-and-coptic"), 0x370, 0x3FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.cyrillic"), 0x400, 0x4FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.general-punctuation"), 0x2000, 0x206F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.superscripts-and-subscripts"), 0x2070, 0x209F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.currency-symbols"), 0x20A0, 0x20CF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.letterlike-symbols"), 0x2100, 0x214F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.number-forms"), 0x2150, 0x218F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.arrows"), 0x2190, 0x21FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.mathematical-operators"), 0x2200, 0x22FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.miscellaneous-technical"), 0x2300, 0x23FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.box-drawing"), 0x2500, 0x257F),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.geometric-shapes"), 0x25A0, 0x25FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.miscellaneous-symbols"), 0x2600, 0x26FF),
+            new CharacterMapBlock(CadTexts.Get("ui.mtext-tools.private-use-area"), 0xE000, 0xE2FF),
         };
 
         private string _font;
@@ -177,7 +177,11 @@ namespace OpenCAD2D.Wpf
         public string Info =>
             _selected != null
                 ? _selected.Hex
-                : _cells.Count.ToString(CultureInfo.InvariantCulture) + " characters in " + (_block?.Name ?? "no set");
+                : CadTexts.Plural(
+                    "ui.mtext-tools.characters-in",
+                    _cells.Count,
+                    _block?.Name ?? CadTexts.Get("ui.mtext-tools.no-set")
+                );
 
         /// <summary>Gets or sets the Characters to copy box.</summary>
         public string CharactersToCopy
@@ -219,7 +223,7 @@ namespace OpenCAD2D.Wpf
 
             if (CadWindowsClipboard.Write(SetClipboardText, _toCopy, said => Message = said))
             {
-                Message = "Copied. Paste it into the words with Ctrl+V.";
+                Message = CadTexts.Get("ui.mtext-tools.copied-paste-it-into-the-words");
             }
         }
 
@@ -279,12 +283,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the main dictionary as the dialog names it: English with the number of its words.</summary>
         public string MainDictionary =>
-            "English (built in), "
-            + CadSpellDictionary.BuiltInCount.ToString("N0", CultureInfo.InvariantCulture)
-            + " words";
+            CadTexts.Format(
+                "ui.mtext-tools.english-built-in-words",
+                CadSpellDictionary.BuiltInCount.ToString("N0", CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the custom dictionary file; where there is none, that the words are kept for the session only.</summary>
-        public string CustomFile => _dictionary.CustomFile ?? "(none: the words are kept for the session)";
+        public string CustomFile =>
+            _dictionary.CustomFile ?? CadTexts.Get("ui.mtext-tools.none-the-words-are-kept-for");
 
         /// <summary>Gets the custom words, in order.</summary>
         public IReadOnlyList<string> Words => _dictionary.CustomWords;
@@ -328,13 +334,13 @@ namespace OpenCAD2D.Wpf
 
             if (word[0] == '#' || word.Any(char.IsWhiteSpace))
             {
-                Message = "A word has no spaces and does not start with #.";
+                Message = CadTexts.Get("ui.mtext-tools.a-word-has-no-spaces-and");
                 return;
             }
 
             if (Words.Contains(word, StringComparer.OrdinalIgnoreCase))
             {
-                Message = "\"" + word + "\" is in the dictionary already.";
+                Message = CadTexts.Format("ui.mtext-tools.is-in-the-dictionary-already", word);
                 return;
             }
 

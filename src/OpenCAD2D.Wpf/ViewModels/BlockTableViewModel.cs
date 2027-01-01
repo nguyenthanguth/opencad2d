@@ -12,7 +12,10 @@ namespace OpenCAD2D.Wpf
     public sealed class BlockTableViewModel : CellTableViewModel
     {
         /// <summary>What the default value of a column reads where it keeps the value it had.</summary>
+        // not translated: compared by value; what is listed is the text of the language files.
         public const string LastValue = "Last Value";
+
+        private static readonly string LastValueText = CadTexts.Get("ui.block-table.last-value");
 
         private const int Listed = 6;
 
@@ -34,7 +37,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Block Properties Table";
+        public string Title => CadTexts.Get("ui.block-table.title.block-properties-table");
 
         /// <summary>Gets the name of the property a block reference shows the table by.</summary>
         public string TableName => _request.Name;
@@ -79,14 +82,14 @@ namespace OpenCAD2D.Wpf
         {
             IEnumerable<string> values = _request.Columns[column].Choices
                 ?? (IEnumerable<string>)_request.Rows.Select(r => r[column]).Where(c => !string.IsNullOrWhiteSpace(c));
-            return new[] { LastValue }.Concat(values.Distinct(StringComparer.Ordinal)).ToList();
+            return new[] { LastValueText }.Concat(values.Distinct(StringComparer.Ordinal)).ToList();
         }
 
         /// <summary>The default value of a column as the window shows it.</summary>
         /// <param name="column">The column.</param>
         /// <returns>The value, or Last Value.</returns>
         public string DefaultOf(int column) =>
-            _request.Columns[column].DefaultValue.Length == 0 ? LastValue : _request.Columns[column].DefaultValue;
+            _request.Columns[column].DefaultValue.Length == 0 ? LastValueText : _request.Columns[column].DefaultValue;
 
         /// <summary>Sets what a column takes where no row matches.</summary>
         /// <param name="column">The column.</param>
@@ -102,10 +105,13 @@ namespace OpenCAD2D.Wpf
 
             if (_faults.Count > Listed)
             {
-                lines.Add("and " + (_faults.Count - Listed) + " more.");
+                lines.Add(CadTexts.Format("ui.block-table.and-more", (_faults.Count - Listed)));
             }
 
-            Status = _faults.Count == 0 ? "No errors found." : string.Join("\n", lines);
+            Status =
+                _faults.Count == 0
+                    ? CadTexts.Get("ui.block-table.no-errors-found")
+                    : lines.Aggregate((said, next) => CadTexts.Join(said, "\n", next));
             OnRows();
         }
 
@@ -121,7 +127,8 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            return ConfirmClose != null && ConfirmClose(Status + "\nThe table is not saved. Close dialog anyway?");
+            return ConfirmClose != null
+                && ConfirmClose(CadTexts.Format("ui.block-table.the-table-is-not-saved-close", Status));
         }
 
         /// <summary>Puts properties into the table.</summary>

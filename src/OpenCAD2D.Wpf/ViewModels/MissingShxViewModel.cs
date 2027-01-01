@@ -105,7 +105,12 @@ namespace OpenCAD2D.Wpf
         /// OpenCAD2D ISO), or the drawing font, or question marks for a big font.
         /// </summary>
         public string DrawnInText =>
-            DrawnInNow.Length == 0 ? (IsBigFont ? "question marks" : "the drawing font")
+            DrawnInNow.Length == 0
+                ? (
+                    IsBigFont
+                        ? CadTexts.Get("ui.missing-shx.question-marks")
+                        : CadTexts.Get("ui.missing-shx.the-drawing-font")
+                )
             : string.Equals(DrawnInNow, CadFonts.BuiltInTitle, StringComparison.OrdinalIgnoreCase)
                 ? CadFonts.BuiltInName
             : DrawnInNow;
@@ -176,7 +181,7 @@ namespace OpenCAD2D.Wpf
             var option = new MissingShxOption(
                 MissingShxOptionKind.Font,
                 name,
-                MissingShxViewModel.IsBigFontFile(path) ? "big font" : string.Empty,
+                MissingShxViewModel.IsBigFontFile(path) ? CadTexts.Get("ui.missing-shx.big-font") : string.Empty,
                 path
             );
             int separator = Options.IndexOf(Options.FirstOrDefault(o => o.Kind == MissingShxOptionKind.Separator));
@@ -227,9 +232,12 @@ namespace OpenCAD2D.Wpf
         internal MissingTrueTypeRowViewModel(string family, string drawingFont)
         {
             Family = family;
-            DrawnIn =
-                (string.IsNullOrWhiteSpace(drawingFont) ? "the drawing font" : drawingFont.Trim())
-                + ", letters it lacks from another font";
+            DrawnIn = CadTexts.Format(
+                "ui.missing-shx.letters-from-another-font",
+                string.IsNullOrWhiteSpace(drawingFont)
+                    ? CadTexts.Get("ui.missing-shx.the-drawing-font")
+                    : drawingFont.Trim()
+            );
         }
 
         /// <summary>Gets the family or file as the drawing writes it: DotumChe, gulim.ttc.</summary>
@@ -295,7 +303,10 @@ namespace OpenCAD2D.Wpf
                 .Select(f => new MissingTrueTypeRowViewModel(f, drawingFont))
                 .ToList()
                 .AsReadOnly();
-            Title = (TrueTypeRows.Count > 0 ? "Missing Fonts · " : "Missing SHX files · ") + document.Title;
+            Title =
+                TrueTypeRows.Count > 0
+                    ? CadTexts.Format("ui.missing-shx.title.fonts-of", document.Title)
+                    : CadTexts.Format("ui.missing-shx.title.shx-files-of", document.Title);
         }
 
         /// <summary>Gets the document.</summary>
@@ -317,16 +328,7 @@ namespace OpenCAD2D.Wpf
         /// Gets the words beside the warning of the TrueType list: "This drawing uses 2 TrueType fonts that are not installed
         /// on this machine. Their text is drawn in the replacement shown."
         /// </summary>
-        public string TrueTypeExplanation =>
-            "This drawing uses "
-            + (
-                TrueTypeRows.Count == 1
-                    ? "1 TrueType font that is"
-                    : TrueTypeRows.Count.ToString(CultureInfo.InvariantCulture) + " TrueType fonts that are"
-            )
-            + " not installed on this machine. "
-            + (TrueTypeRows.Count == 1 ? "Its" : "Their")
-            + " text is drawn in the replacement shown.";
+        public string TrueTypeExplanation => CadTexts.Plural("ui.missing-shx.truetype-explanation", TrueTypeRows.Count);
 
         /// <summary>Gets the rows, a file each, in the order of their names.</summary>
         public IReadOnlyList<MissingShxRowViewModel> Rows { get; }
@@ -335,14 +337,7 @@ namespace OpenCAD2D.Wpf
         /// Gets the words beside the warning: "This drawing uses 3 SHX font files that are not in the font search folders
         /// (Options › Files › Font File Search Path). Until you choose otherwise, text in those styles is drawn in the replacement shown."
         /// </summary>
-        public string Explanation =>
-            "This drawing uses "
-            + (
-                Rows.Count == 1
-                    ? "1 SHX font file that is"
-                    : Rows.Count.ToString(CultureInfo.InvariantCulture) + " SHX font files that are"
-            )
-            + " not in the font search folders (Options › Files › Font File Search Path). Until you choose otherwise, text in those styles is drawn in the replacement shown.";
+        public string Explanation => CadTexts.Plural("ui.missing-shx.shx-explanation", Rows.Count);
 
         /// <summary>
         /// Gets the words of the second choice: "Text stays in the FONTALT replacement, OpenCAD2D ISO, and gbcbig.shx
@@ -357,18 +352,14 @@ namespace OpenCAD2D.Wpf
                 string font = (comma < 0 ? replacement : replacement.Substring(0, comma)).Trim();
                 string big = comma < 0 ? string.Empty : replacement.Substring(comma + 1).Trim();
                 font =
-                    font.Length == 0 ? "the drawing font"
+                    font.Length == 0 ? CadTexts.Get("ui.missing-shx.the-drawing-font")
                     : string.Equals(font, CadFonts.BuiltInName, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(font, CadFonts.BuiltInName + ".shx", StringComparison.OrdinalIgnoreCase)
                         ? CadFonts.BuiltInTitle
                     : font;
-                return "Text stays in the FONTALT replacement, "
-                    + font
-                    + (
-                        big.Length > 0
-                            ? ", and " + big + " for big fonts."
-                            : "; a big font's letters are drawn as question marks."
-                    );
+                return big.Length > 0
+                    ? CadTexts.Format("ui.missing-shx.stays-and-big", font, big)
+                    : CadTexts.Format("ui.missing-shx.stays-and-question-marks", font);
             }
         }
 
@@ -478,8 +469,18 @@ namespace OpenCAD2D.Wpf
         {
             var options = new List<MissingShxOption>
             {
-                new MissingShxOption(MissingShxOptionKind.Heading, "Found in the font folders", null, null),
-                new MissingShxOption(MissingShxOptionKind.Font, CadFonts.BuiltInName, "built-in", CadFonts.BuiltInName),
+                new MissingShxOption(
+                    MissingShxOptionKind.Heading,
+                    CadTexts.Get("ui.missing-shx.found-in-the-font-folders"),
+                    null,
+                    null
+                ),
+                new MissingShxOption(
+                    MissingShxOptionKind.Font,
+                    CadFonts.BuiltInName,
+                    CadTexts.Get("ui.missing-shx.built-in"),
+                    CadFonts.BuiltInName
+                ),
             };
             var found = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string own =
@@ -537,12 +538,14 @@ namespace OpenCAD2D.Wpf
                 found.Select(f => new MissingShxOption(
                     MissingShxOptionKind.Font,
                     f.Key,
-                    IsBigFontFile(f.Value) ? "big font" : string.Empty,
+                    IsBigFontFile(f.Value) ? CadTexts.Get("ui.missing-shx.big-font") : string.Empty,
                     f.Key
                 ))
             );
             options.Add(new MissingShxOption(MissingShxOptionKind.Separator, string.Empty, null, null));
-            options.Add(new MissingShxOption(MissingShxOptionKind.Browse, "Browse…", null, null));
+            options.Add(
+                new MissingShxOption(MissingShxOptionKind.Browse, CadTexts.Get("ui.missing-shx.browse"), null, null)
+            );
             return options;
         }
 

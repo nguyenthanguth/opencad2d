@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ToolPaletteViewOptionsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="View Options"
+    Title="{local:T ui.tool-palette-view-options.title.view-options}"
     Width="360"
     SizeToContent="Height"
     WindowStyle="None"
@@ -44,9 +45,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.tool-palette-view-options.tip.close}"
                     />
-                    <TextBlock Text="View Options" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.tool-palette-view-options.view-options}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -54,7 +60,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.tool-palette-view-options.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -63,7 +69,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.tool-palette-view-options.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -73,7 +79,11 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Icon size" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.tool-palette-view-options.icon-size}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel Orientation="Horizontal">
                         <Slider
                             Width="190"
@@ -84,11 +94,11 @@
                             TickFrequency="4"
                             IsSnapToTickEnabled="True"
                             VerticalAlignment="Center"
-                            AutomationProperties.Name="Icon size"
+                            AutomationProperties.Name="{local:T ui.tool-palette-view-options.reader.icon-size}"
                             Value="{Binding IconSize, Mode=TwoWay}"
                         />
                         <TextBlock
-                            Text="{Binding IconSizeText}"
+                            Text="{local:Shown IconSizeText}"
                             Width="52"
                             Margin="10,0,0,0"
                             VerticalAlignment="Center"
@@ -97,43 +107,50 @@
                     </StackPanel>
                 </HeaderedContentControl>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="View style" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.tool-palette-view-options.view-style}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel>
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Style"
-                            Content="Icon only"
+                            Content="{local:T ui.tool-palette-view-options.icon-only}"
                             IsChecked="{Binding IsIconOnly, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Style"
-                            Content="Icon with text"
+                            Content="{local:T ui.tool-palette-view-options.icon-with-text}"
                             IsChecked="{Binding IsIconWithText, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Style"
-                            Content="List view"
+                            Content="{local:T ui.tool-palette-view-options.list-view}"
                             IsChecked="{Binding IsList, Mode=TwoWay}"
                             Margin="0"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Apply to">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.tool-palette-view-options.apply-to}"
+                >
                     <StackPanel>
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Apply"
-                            Content="Current palette"
+                            Content="{local:T ui.tool-palette-view-options.current-palette}"
                             IsChecked="True"
                         />
                         <RadioButton
                             x:Name="AllPalettes"
                             Style="{StaticResource BlockRadio}"
                             GroupName="Apply"
-                            Content="All palettes"
+                            Content="{local:T ui.tool-palette-view-options.all-palettes}"
                             Margin="0"
                         />
                     </StackPanel>

@@ -251,17 +251,21 @@ namespace OpenCAD2D.Wpf
 
             List<ToolItemViewModel> chosen = ItemList.SelectedItems.Cast<ToolItemViewModel>().ToList();
             ContextMenu menu = NewMenu();
-            menu.Items.Add(Entry("Cut", () => Model.Cut(chosen)));
-            menu.Items.Add(Entry("Copy", () => Model.Copy(chosen)));
-            menu.Items.Add(Entry("Paste", () => Model.Paste(under), Model.CanPaste));
-            menu.Items.Add(Entry("Delete", () => Model.Delete(chosen)));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.cut"), () => Model.Cut(chosen)));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.copy"), () => Model.Copy(chosen)));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.paste"), () => Model.Paste(under), Model.CanPaste));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.delete"), () => Model.Delete(chosen)));
             menu.Items.Add(new Separator());
             menu.Items.Add(
-                Entry("Rename…", () => RenameTool(under), chosen.Count == 1 && under.Kind != CadToolKind.Separator)
+                Entry(
+                    CadTexts.Get("ui.tool-palettes.rename"),
+                    () => RenameTool(under),
+                    chosen.Count == 1 && under.Kind != CadToolKind.Separator
+                )
             );
             menu.Items.Add(
                 Entry(
-                    "Properties…",
+                    CadTexts.Get("ui.tool-palettes.properties"),
                     () => ShowProperties(under),
                     chosen.Count == 1 && under.Kind != CadToolKind.Separator
                 )
@@ -274,19 +278,21 @@ namespace OpenCAD2D.Wpf
         {
             ContextMenu menu = NewMenu();
             bool has = Model.HasPalette;
-            menu.Items.Add(Entry("New Palette…", NewPalette));
-            menu.Items.Add(Entry("Rename Palette…", RenamePalette, has));
-            menu.Items.Add(Entry("Delete Palette", DeletePalette, has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.new-palette"), NewPalette));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.rename-palette"), RenamePalette, has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.delete-palette"), DeletePalette, has));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("Add Text…", () => AddText(after), has));
-            menu.Items.Add(Entry("Add Separator", () => Model.AddSeparator(after), has));
-            menu.Items.Add(Entry("Paste", () => Model.Paste(after), Model.CanPaste));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.add-text"), () => AddText(after), has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.add-separator"), () => Model.AddSeparator(after), has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.paste"), () => Model.Paste(after), Model.CanPaste));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("View Options…", ViewOptions, has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.view-options"), ViewOptions, has));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("Import Palette…", ImportPalettes));
-            menu.Items.Add(Entry("Export Palette…", () => ExportPalettes(false), has));
-            menu.Items.Add(Entry("Export All Palettes…", () => ExportPalettes(true), has));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.import-palette"), ImportPalettes));
+            menu.Items.Add(Entry(CadTexts.Get("ui.tool-palettes.export-palette"), () => ExportPalettes(false), has));
+            menu.Items.Add(
+                Entry(CadTexts.Get("ui.tool-palettes.export-all-palettes"), () => ExportPalettes(true), has)
+            );
             return menu;
         }
 
@@ -296,7 +302,7 @@ namespace OpenCAD2D.Wpf
         {
             var item = new MenuItem
             {
-                Header = text,
+                Header = CadUiLanguage.Show(text),
                 Style = (Style)FindResource("GhMenuItem"),
                 IsEnabled = enabled,
             };
@@ -306,7 +312,11 @@ namespace OpenCAD2D.Wpf
 
         private void NewPalette()
         {
-            var question = new ToolPaletteNameViewModel("New Palette", "Palette name:", CadToolPalettes.NewPaletteName);
+            var question = new ToolPaletteNameViewModel(
+                CadTexts.Get("ui.tool-palettes.title.new-palette"),
+                CadTexts.Get("ui.tool-palettes.palette-name"),
+                CadToolPalettes.NewPaletteName
+            );
 
             if (ToolPaletteNameWindow.Show(Host, question))
             {
@@ -323,7 +333,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            var question = new ToolPaletteNameViewModel("Rename Palette", "Palette name:", tab.Name);
+            var question = new ToolPaletteNameViewModel(
+                CadTexts.Get("ui.tool-palettes.title.rename-palette"),
+                CadTexts.Get("ui.tool-palettes.palette-name"),
+                tab.Name
+            );
 
             if (ToolPaletteNameWindow.Show(Host, question))
             {
@@ -341,13 +355,14 @@ namespace OpenCAD2D.Wpf
             }
 
             var ask = new CadQuestionWindow(
-                "Delete the palette?",
-                "The palette and its "
-                    + tab.Palette.Tools.Count.ToString(CultureInfo.InvariantCulture)
-                    + " tools are deleted.",
+                CadTexts.Get("ui.tool-palettes.delete-the-palette"),
+                CadTexts.Format(
+                    "ui.tool-palettes.the-palette-and-its-tools-are",
+                    tab.Palette.Tools.Count.ToString(CultureInfo.InvariantCulture)
+                ),
                 tab.Name,
-                "Delete",
-                "Keep"
+                CadTexts.Get("ui.tool-palettes.delete"),
+                CadTexts.Get("ui.tool-palettes.keep")
             )
             {
                 Owner = Host,
@@ -362,7 +377,11 @@ namespace OpenCAD2D.Wpf
 
         private void AddText(ToolItemViewModel after)
         {
-            var question = new ToolPaletteNameViewModel("Add Text", "Text:", "Text");
+            var question = new ToolPaletteNameViewModel(
+                CadTexts.Get("ui.tool-palettes.title.add-text"),
+                CadTexts.Get("ui.tool-palettes.text"),
+                "Text"
+            );
 
             if (ToolPaletteNameWindow.Show(Host, question))
             {
@@ -373,8 +392,10 @@ namespace OpenCAD2D.Wpf
         private void RenameTool(ToolItemViewModel item)
         {
             var question = new ToolPaletteNameViewModel(
-                item.IsText ? "Edit Text" : "Rename Tool",
-                item.IsText ? "Text:" : "Tool name:",
+                item.IsText
+                    ? CadTexts.Get("ui.tool-palettes.title.edit-text")
+                    : CadTexts.Get("ui.tool-palettes.title.rename-tool"),
+                item.IsText ? CadTexts.Get("ui.tool-palettes.text") : CadTexts.Get("ui.tool-palettes.tool-name"),
                 item.Name
             );
 
@@ -413,8 +434,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Tool palettes (*.ghtp;*.json)|*.ghtp;*.json|All files (*.*)|*.*",
-                Title = "Import Tool Palettes",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-palettes.tool-palettes-ghtp-json-ghtp-json")),
+                Title = CadTexts.Get("ui.tool-palettes.title.import-tool-palettes"),
             };
 
             if (dialog.ShowDialog(Host) == true)
@@ -427,8 +448,10 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "Tool palettes (*.ghtp)|*.ghtp",
-                Title = all ? "Export All Tool Palettes" : "Export Tool Palette",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-palettes.tool-palettes-ghtp-ghtp")),
+                Title = all
+                    ? CadTexts.Get("ui.tool-palettes.title.export-all-tool-palettes")
+                    : CadTexts.Get("ui.tool-palettes.title.export-tool-palette"),
                 FileName = all ? "ToolPalettes" : Model.Active?.Name,
                 DefaultExt = ".ghtp",
             };

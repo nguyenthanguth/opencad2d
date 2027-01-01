@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Tool Palettes"
+    Title="{local:T ui.tool-palettes.title.tool-palettes}"
     Width="340"
     Height="640"
     MinWidth="220"
@@ -46,16 +46,16 @@
                     TextElement.Foreground="{StaticResource GhText}"
                 >
                     <StackPanel>
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock Text="{local:Shown Name}" FontWeight="SemiBold" />
                         <TextBlock
-                            Text="{Binding Description}"
+                            Text="{local:Shown Description}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,2,0,0"
                             Visibility="{Binding HasDescription, Converter={StaticResource Shown}}"
                         />
-                        <TextBlock Text="{Binding RunRule}" Margin="0,2,0,0" />
+                        <TextBlock Text="{local:Shown RunRule}" Margin="0,2,0,0" />
                         <TextBlock
-                            Text="{Binding Macro}"
+                            Text="{local:Shown Macro}"
                             FontFamily="{StaticResource GhMonoFont}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,2,0,0"
@@ -135,7 +135,7 @@
                         <Image Source="{Binding Picture}" Stretch="Uniform" />
                     </Grid>
                     <TextBlock
-                        Text="{Binding Name}"
+                        Text="{local:Shown Name}"
                         TextAlignment="Center"
                         TextWrapping="Wrap"
                         TextTrimming="CharacterEllipsis"
@@ -165,7 +165,7 @@
                         />
                         <Image Source="{Binding Picture}" Stretch="Uniform" />
                     </Grid>
-                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{local:Shown Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
             </DataTemplate>
 
@@ -179,7 +179,7 @@
                     Margin="0,4,0,2"
                 >
                     <TextBlock
-                        Text="{Binding Name}"
+                        Text="{local:Shown Name}"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource GhTextMuted}"
                         TextTrimming="CharacterEllipsis"
@@ -244,7 +244,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close (TOOLPALETTESCLOSE)"
+                        ToolTip="{local:T ui.tool-palettes.tip.close-toolpalettesclose}"
                     />
                     <TextBlock
                         Text="TOOL PALETTES"
@@ -270,11 +270,11 @@
                         Style="{StaticResource TpTool}"
                         Content="⋯"
                         Click="OnMenuButton"
-                        ToolTip="Palette menu: New Palette, Rename, Delete, Add Text, Add Separator, View Options, Import, Export"
-                        AutomationProperties.Name="Palette menu"
+                        ToolTip="{local:T ui.tool-palettes.tip.palette-menu-new-palette-rename-delete}"
+                        AutomationProperties.Name="{local:T ui.tool-palettes.reader.palette-menu}"
                     />
                     <TextBlock
-                        Text="{Binding Active.Name, FallbackValue=No palette}"
+                        Text="{local:Shown ActiveName}"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -292,8 +292,8 @@
                 <TextBlock
                     TextTrimming="CharacterEllipsis"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="{Binding Message}"
-                    ToolTip="{Binding Message}"
+                    Text="{local:Shown Message}"
+                    ToolTip="{local:Shown Message}"
                 />
             </Border>
 
@@ -310,7 +310,7 @@
                 PreviewMouseLeftButtonDown="OnTabDown"
                 PreviewMouseRightButtonDown="OnTabDown"
                 ContextMenuOpening="OnPaletteMenuOpening"
-                AutomationProperties.Name="Tool palette tabs"
+                AutomationProperties.Name="{local:T ui.tool-palettes.reader.tool-palette-tabs}"
             />
 
             <!-- The tools of the palette shown. -->
@@ -339,7 +339,7 @@
                         PreviewMouseMove="OnItemMove"
                         PreviewKeyDown="OnItemKey"
                         ContextMenuOpening="OnItemMenuOpening"
-                        AutomationProperties.Name="Tool palette"
+                        AutomationProperties.Name="{local:T ui.tool-palettes.reader.tool-palette}"
                     >
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -348,7 +348,7 @@
                         </ListBox.ItemsPanel>
                     </ListBox>
                     <TextBlock
-                        Text="{Binding EmptyText}"
+                        Text="{local:Shown EmptyText}"
                         TextWrapping="Wrap"
                         TextAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"

@@ -32,7 +32,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the state in words, On or Off, as the dialog's State column says it.</summary>
-        public string State => _isOn ? "On" : "Off";
+        public string State => _isOn ? CadTexts.Get("ui.pdf.on") : CadTexts.Get("ui.pdf.off");
     }
 
     /// <summary>
@@ -56,7 +56,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<PdfLayerRowViewModel> Rows { get; }
 
         /// <summary>Gets the title: PDF Layers.</summary>
-        public string Title => "PDF Layers";
+        public string Title => CadTexts.Get("ui.pdf.title.pdf-layers");
 
         /// <summary>Gets the line under the title: the underlay's name.</summary>
         public string Caption => _request.UnderlayName;

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Blocks"
+    Title="{local:T ui.blocks-palette.title.blocks}"
     Width="440"
     Height="800"
     WindowStyle="None"
@@ -127,7 +127,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close (BLOCKSPALETTECLOSE)"
+                        ToolTip="{local:T ui.blocks-palette.tip.close-blockspaletteclose}"
                     />
                     <TextBlock
                         Text="BLOCKS"
@@ -150,7 +150,7 @@
                         x:Name="CurrentTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Current drawing"
+                        Content="{local:T ui.blocks-palette.current-drawing}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -158,21 +158,21 @@
                         x:Name="RecentTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Recent"
+                        Content="{local:T ui.blocks-palette.recent}"
                         Checked="OnTab"
                     />
                     <RadioButton
                         x:Name="FavoritesTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Favorites"
+                        Content="{local:T ui.blocks-palette.favorites}"
                         Checked="OnTab"
                     />
                     <RadioButton
                         x:Name="OtherTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
-                        Content="Other drawing"
+                        Content="{local:T ui.blocks-palette.other-drawing}"
                         Checked="OnTab"
                     />
                 </StackPanel>
@@ -182,7 +182,7 @@
                 <Button
                     DockPanel.Dock="Right"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Browse…"
+                    Content="{local:T ui.blocks-palette.browse}"
                     Padding="8,3"
                     Margin="6,0,0,0"
                     Click="OnBrowse"
@@ -204,9 +204,9 @@
                             BorderThickness="0"
                             Padding="0"
                             Background="Transparent"
-                            Tag="Filter…"
+                            Tag="{local:T ui.blocks-palette.filter}"
                             Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Filter blocks"
+                            AutomationProperties.Name="{local:T ui.blocks-palette.reader.filter-blocks}"
                         />
                     </DockPanel>
                 </Border>
@@ -220,9 +220,9 @@
                     Style="{StaticResource StarButton}"
                     Click="OnFolderStar"
                     IsEnabled="{Binding CanStarFolder}"
-                    ToolTip="{Binding FolderStarTip}"
+                    ToolTip="{local:Shown FolderStarTip}"
                     ToolTipService.ShowOnDisabled="True"
-                    AutomationProperties.Name="{Binding FolderStarTip}"
+                    AutomationProperties.Name="{local:Shown FolderStarTip}"
                     IsChecked="{Binding IsFolderFavorite, Mode=OneWay}"
                     Visibility="{Binding IsOtherDrawing, Converter={StaticResource Shown}}"
                 />
@@ -231,13 +231,13 @@
                     DockPanel.Dock="Right"
                     Style="{StaticResource GhFlatButton}"
                     Foreground="{StaticResource GhAccent}"
-                    Content="Favorites"
+                    Content="{local:T ui.blocks-palette.favorites}"
                     Padding="4,0"
                     Click="OnFavoritesLink"
                     Visibility="{Binding IsFavoriteFolderShown, Converter={StaticResource Shown}}"
                 />
                 <TextBlock
-                    Text="{Binding SourceText}"
+                    Text="{local:Shown SourceText}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextTrimming="CharacterEllipsis"
                     VerticalAlignment="Center"
@@ -290,7 +290,7 @@
                                 <StackPanel>
                                     <TextBlock
                                         x:Name="Heading"
-                                        Text="{Binding Heading}"
+                                        Text="{local:Shown Heading}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         FontSize="11"
                                         FontWeight="SemiBold"
@@ -313,7 +313,7 @@
                                                         KeyDown="OnTileKey"
                                                         ContextMenu="{StaticResource TileMenu}"
                                                         ContextMenuOpening="OnTileMenu"
-                                                        ToolTip="{Binding Description}"
+                                                        ToolTip="{local:Shown Description}"
                                                     >
                                                         <StackPanel>
                                                             <Border
@@ -330,7 +330,7 @@
                                                                 />
                                                             </Border>
                                                             <TextBlock
-                                                                Text="{Binding DisplayName}"
+                                                                Text="{local:Shown DisplayName}"
                                                                 FontSize="11"
                                                                 FontWeight="Medium"
                                                                 TextTrimming="CharacterEllipsis"
@@ -340,7 +340,7 @@
                                                             />
                                                             <TextBlock
                                                                 x:Name="Place"
-                                                                Text="{Binding Place}"
+                                                                Text="{local:Shown Place}"
                                                                 FontSize="11"
                                                                 Foreground="{StaticResource GhTextMuted}"
                                                                 TextTrimming="CharacterEllipsis"
@@ -436,13 +436,13 @@
                             Stretch="Uniform"
                         />
                         <TextBlock
-                            Text="No favorites yet"
+                            Text="{local:T ui.blocks-palette.no-favorites-yet}"
                             FontWeight="SemiBold"
                             HorizontalAlignment="Center"
                             Margin="0,10,0,4"
                         />
                         <TextBlock
-                            Text="Point at a block, or at the folder line of Other drawing, and click its star. It is then listed here in every drawing."
+                            Text="{local:T ui.blocks-palette.point-at-a-block-or-at}"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
                             TextAlignment="Center"
@@ -457,14 +457,18 @@
                         Padding="12,10"
                     >
                         <StackPanel>
-                            <TextBlock Text="Insertion Options" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <TextBlock
+                                Text="{local:T ui.blocks-palette.insertion-options}"
+                                FontWeight="SemiBold"
+                                Margin="0,0,0,6"
+                            />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
                                 IsChecked="{Binding SpecifyPointOnScreen, Mode=TwoWay}"
                             >
                                 <TextBlock>
-                                    <Run Text="Insertion Point " /><Run
-                                        Text="(pick on the canvas)"
+                                    <Run Text="{local:T ui.blocks-palette.insertion-point}" /><Run
+                                        Text="{local:T ui.blocks-palette.pick-on-the-canvas}"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                 </TextBlock>
@@ -474,14 +478,14 @@
                                     Style="{StaticResource StyleCheck}"
                                     IsChecked="{Binding SpecifyScaleOnScreen, Mode=TwoWay}"
                                     Margin="0,0,6,0"
-                                    ToolTip="Specify scale on the command line"
+                                    ToolTip="{local:T ui.blocks-palette.tip.specify-scale-on-the-command-line}"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     Width="120"
                                     ItemsSource="{Binding ScaleKinds}"
                                     SelectedItem="{Binding ScaleKind, Mode=TwoWay}"
-                                    AutomationProperties.Name="Scale kind"
+                                    AutomationProperties.Name="{local:T ui.blocks-palette.reader.scale-kind}"
                                 />
                                 <TextBox
                                     Style="{StaticResource BlockNumber}"
@@ -489,7 +493,7 @@
                                     Margin="6,0,0,0"
                                     Text="{Binding Scale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     Visibility="{Binding IsScaleUniform, Converter={StaticResource Shown}}"
-                                    AutomationProperties.Name="Uniform scale"
+                                    AutomationProperties.Name="{local:T ui.blocks-palette.reader.uniform-scale}"
                                 />
                                 <StackPanel
                                     Orientation="Horizontal"
@@ -505,7 +509,7 @@
                                         Style="{StaticResource BlockNumber}"
                                         Width="52"
                                         Text="{Binding ScaleX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.Name="X scale"
+                                        AutomationProperties.Name="{local:T ui.blocks-palette.reader.x-scale}"
                                     />
                                     <TextBlock
                                         Text="Y"
@@ -517,7 +521,7 @@
                                         Style="{StaticResource BlockNumber}"
                                         Width="52"
                                         Text="{Binding ScaleY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.Name="Y scale"
+                                        AutomationProperties.Name="{local:T ui.blocks-palette.reader.y-scale}"
                                     />
                                     <TextBlock
                                         Text="Z"
@@ -529,7 +533,7 @@
                                         Style="{StaticResource BlockNumber}"
                                         Width="52"
                                         Text="{Binding ScaleZ, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.Name="Z scale"
+                                        AutomationProperties.Name="{local:T ui.blocks-palette.reader.z-scale}"
                                     />
                                 </StackPanel>
                             </StackPanel>
@@ -537,15 +541,15 @@
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
                                     Width="126"
-                                    Content="Rotation"
+                                    Content="{local:T ui.blocks-palette.rotation}"
                                     IsChecked="{Binding SpecifyRotationOnScreen, Mode=TwoWay}"
-                                    ToolTip="Specify rotation on the command line"
+                                    ToolTip="{local:T ui.blocks-palette.tip.specify-rotation-on-the-command-line}"
                                 />
                                 <TextBox
                                     Style="{StaticResource BlockNumber}"
                                     Width="70"
                                     Text="{Binding Rotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Rotation angle"
+                                    AutomationProperties.Name="{local:T ui.blocks-palette.reader.rotation-angle}"
                                 />
                                 <TextBlock
                                     Text="°"
@@ -554,21 +558,25 @@
                                     VerticalAlignment="Center"
                                 />
                             </StackPanel>
-                            <CheckBox Style="{StaticResource BlockCheck}" Content="Auto-placement" IsEnabled="False" />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Repeat Placement"
+                                Content="{local:T ui.blocks-palette.auto-placement}"
+                                IsEnabled="False"
+                            />
+                            <CheckBox
+                                Style="{StaticResource BlockCheck}"
+                                Content="{local:T ui.blocks-palette.repeat-placement}"
                                 IsChecked="{Binding Repeat, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Explode"
+                                Content="{local:T ui.blocks-palette.explode}"
                                 IsChecked="{Binding Explode, Mode=TwoWay}"
                             />
                             <TextBlock
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
-                                Text="Click a block to insert it. Other drawing: Browse… picks a .dxf; each of its blocks shows here, or the whole file as one block."
+                                Text="{local:T ui.blocks-palette.click-a-block-to-insert-it}"
                             />
                         </StackPanel>
                     </Border>

@@ -58,8 +58,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new SaveFileDialog
                 {
-                    Title = "Save Data Extraction As",
-                    Filter = "Data extraction (*.dxe)|*.dxe",
+                    Title = CadTexts.Get("ui.data-extraction.title.save-data-extraction-as"),
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.data-extraction-dxe-dxe")),
                     DefaultExt = ".dxe",
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
@@ -69,8 +69,8 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = "Open Data Extraction",
-                    Filter = "Data extraction (*.dxe)|*.dxe|All files (*.*)|*.*",
+                    Title = CadTexts.Get("ui.data-extraction.title.open-data-extraction"),
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.data-extraction-dxe-dxe-all-files")),
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
@@ -79,19 +79,21 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = "Add Drawings",
-                    Filter = "Drawings (*.dwg;*.dxf)|*.dwg;*.dxf|All files (*.*)|*.*",
+                    Title = CadTexts.Get("ui.data-extraction.title.add-drawings"),
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.drawings-dwg-dxf-dwg-dxf-all")),
                     Multiselect = true,
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileNames : Enumerable.Empty<string>();
             };
-            model.AskFolder = () => CadFolderDialog.Pick(this, "Add Folder");
+            model.AskFolder = () => CadFolderDialog.Pick(this, CadTexts.Get("ui.data-extraction.title.add-folder"));
             model.AskOutput = present =>
             {
                 var dialog = new SaveFileDialog
                 {
-                    Title = "Output File",
-                    Filter = "Excel workbook (*.xlsx)|*.xlsx|Comma delimited (*.csv)|*.csv|Text (*.txt)|*.txt",
+                    Title = CadTexts.Get("ui.data-extraction.title.output-file"),
+                    Filter = CadUiLanguage.Show(
+                        CadTexts.Get("ui.data-extraction.excel-workbook-xlsx-xlsx-comma-delimited")
+                    ),
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;

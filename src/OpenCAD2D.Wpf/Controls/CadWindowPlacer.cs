@@ -146,6 +146,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // not translated: written into a log
             model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
         }
 
@@ -174,6 +175,7 @@ namespace OpenCAD2D.Wpf
 
                 if (placement != null)
                 {
+                    // not translated: written into a log
                     model.ChangeSettings(settings => keep(settings, placement), "a palette was closed");
                 }
             }

@@ -137,7 +137,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words before the count of the current space, as AutoCAD's own: "Found in model space: " on the Model tab, "Found in current layout: " on a layout's.</summary>
         public string FoundInCurrentSpaceLabel =>
-            Request.Document.WorkingSpace.IsModel ? "Found in model space: " : "Found in current layout: ";
+            Request.Document.WorkingSpace.IsModel
+                ? CadTexts.Get("ui.attribute-manager.found-in-model-space")
+                : CadTexts.Get("ui.attribute-manager.found-in-current-layout");
 
         /// <summary>Gets the count of "Found in model space: 12" or "Found in current layout: 3" for the block shown.</summary>
         public string FoundInCurrentSpace => Request.FoundInCurrentSpace.ToString(CultureInfo.InvariantCulture);
@@ -298,6 +300,50 @@ namespace OpenCAD2D.Wpf
             Rebuild(at + by);
         }
 
+        // A column of CadAttributeManagerSettings, by the text shown; the settings keep the same value.
+        internal static string ColumnName(string name)
+        {
+            switch (name)
+            {
+                case "Tag":
+                    return CadTexts.Get("ui.attribute-manager.column-tag");
+                case "Prompt":
+                    return CadTexts.Get("ui.attribute-manager.column-prompt");
+                case "Default":
+                    return CadTexts.Get("ui.attribute-manager.default");
+                case "Modes":
+                    return CadTexts.Get("ui.attribute-manager.column-modes");
+                case "Annotative":
+                    return CadTexts.Get("ui.attribute-manager.column-annotative");
+                case "Style":
+                    return CadTexts.Get("ui.attribute-manager.column-style");
+                case "Justification":
+                    return CadTexts.Get("ui.attribute-manager.column-justification");
+                case "Height":
+                    return CadTexts.Get("ui.attribute-manager.column-height");
+                case "Rotation":
+                    return CadTexts.Get("ui.attribute-manager.column-rotation");
+                case "Width Factor":
+                    return CadTexts.Get("ui.attribute-manager.column-width-factor");
+                case "Oblique Angle":
+                    return CadTexts.Get("ui.attribute-manager.column-oblique-angle");
+                case "Boundary Width":
+                    return CadTexts.Get("ui.attribute-manager.column-boundary-width");
+                case "Layer":
+                    return CadTexts.Get("ui.attribute-manager.column-layer");
+                case "Linetype":
+                    return CadTexts.Get("ui.attribute-manager.column-linetype");
+                case "Color":
+                    return CadTexts.Get("ui.attribute-manager.column-color");
+                case "Lineweight":
+                    return CadTexts.Get("ui.attribute-manager.column-lineweight");
+                case "Plot style":
+                    return CadTexts.Get("ui.attribute-manager.column-plot-style");
+                default:
+                    return name;
+            }
+        }
+
         /// <summary>The columns and rows made again from the request, the row at an index chosen.</summary>
         private void Rebuild(int choose)
         {
@@ -307,7 +353,7 @@ namespace OpenCAD2D.Wpf
             double fixedWidth = shown.Where(c => c != "Prompt").Sum(Width);
             var columns = shown
                 .Select(c => new AttributeColumnViewModel(
-                    c,
+                    ColumnName(c),
                     c == "Prompt" ? Math.Max(120.0, 552.0 - fixedWidth) : Width(c)
                 ))
                 .ToList();
@@ -396,7 +442,7 @@ namespace OpenCAD2D.Wpf
                 case "Modes":
                     return row.Modes;
                 case "Annotative":
-                    return "No";
+                    return CadTexts.Get("ui.attribute-manager.no");
                 case "Style":
                     return row.TextStyle ?? "Standard";
                 case "Justification":
@@ -433,7 +479,7 @@ namespace OpenCAD2D.Wpf
     public sealed class EditAttributeViewModel : ObservableObject
     {
         private readonly CadAttributeDefinitionRow _row;
-        private string _tab = "Attribute";
+        private string _tab = CadTexts.Get("ui.attribute-manager.attribute");
         private string _height;
         private string _rotation;
         private string _width;
@@ -502,7 +548,13 @@ namespace OpenCAD2D.Wpf
         public CadAttributeDefinitionRow Edited { get; private set; }
 
         /// <summary>Gets the tabs.</summary>
-        public IReadOnlyList<string> Tabs { get; } = new[] { "Attribute", "Text Options", "Properties" };
+        public IReadOnlyList<string> Tabs { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.attribute-manager.attribute"),
+                CadTexts.Get("ui.attribute-manager.text-options"),
+                CadTexts.Get("ui.attribute-manager.properties"),
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -510,7 +562,7 @@ namespace OpenCAD2D.Wpf
             get => _tab;
             set
             {
-                if (Set(ref _tab, Tabs.Contains(value) ? value : "Attribute"))
+                if (Set(ref _tab, Tabs.Contains(value) ? value : CadTexts.Get("ui.attribute-manager.attribute")))
                 {
                     Raise(nameof(IsAttributeTab));
                     Raise(nameof(IsTextTab));
@@ -625,11 +677,22 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the colours offered: ByLayer, ByBlock and the seven named.</summary>
         public IReadOnlyList<string> Colors { get; } =
-            new[] { "ByLayer", "ByBlock", "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+            new[]
+            {
+                "ByLayer",
+                "ByBlock",
+                CadTexts.Get("ui.attribute-manager.red"),
+                CadTexts.Get("ui.attribute-manager.yellow"),
+                CadTexts.Get("ui.attribute-manager.green"),
+                CadTexts.Get("ui.attribute-manager.cyan"),
+                CadTexts.Get("ui.attribute-manager.blue"),
+                CadTexts.Get("ui.attribute-manager.magenta"),
+                CadTexts.Get("ui.attribute-manager.white"),
+            };
 
         /// <summary>Gets the lineweights offered: ByLayer, ByBlock, Default and AutoCAD's widths in millimetres.</summary>
         public IReadOnlyList<string> LineWeights { get; } =
-            new[] { "ByLayer", "ByBlock", "Default" }
+            new[] { "ByLayer", "ByBlock", CadTexts.Get("ui.attribute-manager.default") }
                 .Concat(
                     new[]
                     {
@@ -796,7 +859,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!CadBlocks.IsTag(_row.Tag))
             {
-                Message = "The tag is one word, with no space.";
+                Message = CadTexts.Get("ui.attribute-manager.the-tag-is-one-word-with");
                 return false;
             }
 
@@ -810,15 +873,15 @@ namespace OpenCAD2D.Wpf
                 || (!obliqueKept && !BlockNumbers.TryRead(_oblique, out _))
             )
             {
-                Message = "Requires a number.";
+                Message = CadTexts.Get("ui.attribute-manager.requires-a-number");
                 return false;
             }
 
             if (!(height > 0.0) || !(width > 0.0))
             {
                 Message = !(height > 0.0)
-                    ? "Text height must be set to a positive value."
-                    : "Value must be positive and nonzero.";
+                    ? CadTexts.Get("ui.attribute-manager.text-height-must-be-set-to")
+                    : CadTexts.Get("ui.attribute-manager.value-must-be-positive-and-nonzero");
                 return false;
             }
 
@@ -864,7 +927,7 @@ namespace OpenCAD2D.Wpf
 
             Columns = CadAttributeManagerSettings
                 .AllColumns.Select(c => new AttributeSettingColumnViewModel(
-                    c,
+                    BlockAttributeManagerViewModel.ColumnName(c),
                     c == "Tag" || settings.Columns.Contains(c),
                     c != "Tag" && c != "Plot style"
                 ))
@@ -994,10 +1057,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets "Page 1 of 2".</summary>
         public string PageText =>
-            "Page "
-            + (_page + 1).ToString(CultureInfo.InvariantCulture)
-            + " of "
-            + Pages.ToString(CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.attribute-manager.page-of",
+                (_page + 1).ToString(CultureInfo.InvariantCulture),
+                Pages.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets whether there is a page before.</summary>
         public bool CanPrevious => _page > 0;

@@ -72,8 +72,30 @@ namespace OpenCAD2D.Wpf
             _delay = settings.AutoCompleteDelay.ToString(CultureInfo.InvariantCulture);
             _searchContent = settings.SearchContent;
             ContentTypes = new ObservableCollection<ContentTypeRowViewModel>(
-                settings.ContentTypes.Select(t => new ContentTypeRowViewModel(t.Name, t.IsSearched))
+                settings.ContentTypes.Select(t => new ContentTypeRowViewModel(KindName(t.Name), t.IsSearched))
             );
+        }
+
+        // A kind of named object, by the text shown; the settings keep the same value.
+        private static string KindName(string name)
+        {
+            switch (name)
+            {
+                case "Block":
+                    return CadTexts.Get("ui.input-search-options.kind-block");
+                case "Layer":
+                    return CadTexts.Get("ui.input-search-options.kind-layer");
+                case "Hatch":
+                    return CadTexts.Get("ui.input-search-options.kind-hatch");
+                case "Visual Style":
+                    return CadTexts.Get("ui.input-search-options.kind-visual-style");
+                case "Text Style":
+                    return CadTexts.Get("ui.input-search-options.kind-text-style");
+                case "Dim Style":
+                    return CadTexts.Get("ui.input-search-options.kind-dim-style");
+                default:
+                    return name;
+            }
         }
 
         /// <summary>Gets or sets Enable AutoComplete; off, the options under it grey.</summary>
@@ -208,13 +230,13 @@ namespace OpenCAD2D.Wpf
         {
             if (!TryWhole(_rememberAfter, 1, 50, out _))
             {
-                Message = "Invalid input. Mistypes value must be between 1 and 50";
+                Message = CadTexts.Get("ui.input-search-options.invalid-input-mistypes-value-must-be");
                 return false;
             }
 
             if (!TryWhole(_delay, 100, 10000, out _))
             {
-                Message = "Invalid input. Delay time must be between 100 and 10000 milliseconds";
+                Message = CadTexts.Get("ui.input-search-options.invalid-input-delay-time-must-be");
                 return false;
             }
 

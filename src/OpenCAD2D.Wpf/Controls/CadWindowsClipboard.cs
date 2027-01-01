@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf
         private const int Tries = 5;
 
         /// <summary>What the user is told when another program keeps the clipboard and a copy was given up.</summary>
-        internal const string BusyMessage = "The clipboard is in use by another program: try again.";
+        internal static readonly string BusyMessage = CadTexts.Get("ui.clipboard.busy");
 
         private readonly Action<DataObject> _write;
         private readonly Func<IDataObject> _readObject;

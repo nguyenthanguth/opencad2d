@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Drafting Settings"
+    Title="{local:T ui.drafting-settings.title.drafting-settings}"
     Width="680"
     Height="540"
     WindowStyle="None"
@@ -52,7 +52,7 @@
 
             <!-- The edge of a box: none, red while the box is the one refused. -->
             <Style x:Key="Edge" TargetType="Border">
-                <Setter Property="Width" Value="100" />
+                <Setter Property="MinWidth" Value="100" />
                 <Setter Property="Height" Value="24" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="2" />
@@ -60,7 +60,7 @@
             </Style>
 
             <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
-                <Setter Property="Width" Value="90" />
+                <Setter Property="MinWidth" Value="90" />
                 <Setter Property="Padding" Value="6,3" />
                 <Setter Property="Background" Value="{StaticResource GhInput}" />
                 <Setter Property="FontFamily" Value="{StaticResource GhMonoFont}" />
@@ -83,7 +83,7 @@
                 <StackPanel
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
-                    ToolTip="{Binding ToolTip}"
+                    ToolTip="{local:Shown ToolTip}"
                     ToolTipService.ShowOnDisabled="True"
                     IsEnabled="{Binding IsAvailable}"
                     Background="Transparent"
@@ -91,7 +91,7 @@
                     <CheckBox
                         Style="{StaticResource Check}"
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                        AutomationProperties.Name="{Binding Name}"
+                        AutomationProperties.Name="{local:Shown Name}"
                     />
                     <Image
                         Source="{Binding Kind, Converter={StaticResource Marker}}"
@@ -99,7 +99,7 @@
                         Height="16"
                         Margin="0,0,8,0"
                     />
-                    <TextBlock x:Name="Name" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="Name" Text="{local:Shown Name}" VerticalAlignment="Center" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsAvailable}" Value="False">
@@ -122,13 +122,13 @@
                         Grid.Column="0"
                         Style="{StaticResource Check}"
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                        AutomationProperties.Name="{Binding Name}"
+                        AutomationProperties.Name="{local:Shown Name}"
                     />
                     <Image Grid.Column="1" Source="{Binding Glyph}" Width="16" Height="16" Margin="0,0,8,0" />
-                    <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{local:Shown Name}" VerticalAlignment="Center" />
                     <TextBlock
                         Grid.Column="3"
-                        Text="{Binding Keyword}"
+                        Text="{local:Shown Keyword}"
                         FontFamily="{StaticResource GhMonoFont}"
                         FontSize="{StaticResource GhSmallFontSize}"
                         Foreground="{StaticResource GhTextMuted}"
@@ -137,7 +137,7 @@
                     />
                     <TextBlock
                         Grid.Column="4"
-                        Text="{Binding PluginName}"
+                        Text="{local:Shown PluginName}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -171,10 +171,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CancelCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.drafting-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Drafting Settings"
+                        Text="{local:T ui.drafting-settings.drafting-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -188,17 +188,17 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Options…"
+                        Content="{local:T ui.drafting-settings.options}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,12,0"
                         Command="{Binding OptionsCommand}"
-                        ToolTip="Open Options on the Drafting tab"
+                        ToolTip="{local:T ui.drafting-settings.tip.open-options-on-the-drafting-tab}"
                     />
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="OK"
+                            Content="{local:T ui.drafting-settings.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,6,0"
@@ -207,7 +207,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.drafting-settings.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,6,0"
@@ -216,14 +216,14 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Apply"
+                            Content="{local:T ui.drafting-settings.apply}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnApply"
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Notice}"
+                        Text="{local:Shown Notice}"
                         Foreground="{StaticResource GhWarn}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -237,37 +237,37 @@
                 <StackPanel Orientation="Horizontal">
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Snap and Grid"
+                        Content="{local:T ui.drafting-settings.snap-and-grid}"
                         IsChecked="{Binding IsSnapAndGridTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Polar Tracking"
+                        Content="{local:T ui.drafting-settings.polar-tracking}"
                         IsChecked="{Binding IsPolarTrackingTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Object Snap"
+                        Content="{local:T ui.drafting-settings.object-snap}"
                         IsChecked="{Binding IsObjectSnapTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Dynamic Input"
+                        Content="{local:T ui.drafting-settings.dynamic-input}"
                         IsChecked="{Binding IsDynamicInputTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Quick Properties"
+                        Content="{local:T ui.drafting-settings.quick-properties}"
                         IsChecked="{Binding IsQuickPropertiesTab, Mode=TwoWay}"
                         Margin="0,0,6,0"
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="Selection Cycling"
+                        Content="{local:T ui.drafting-settings.selection-cycling}"
                         IsChecked="{Binding IsSelectionCyclingTab, Mode=TwoWay}"
                     />
                 </StackPanel>
@@ -287,18 +287,21 @@
                     <StackPanel>
                         <StackPanel Style="{StaticResource Row}" Margin="0,0,0,2">
                             <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsGridSnapOn, Mode=TwoWay}" />
-                            <TextBlock Style="{StaticResource Words}" Text="Snap On (F9)" />
+                            <TextBlock
+                                Style="{StaticResource Words}"
+                                Text="{local:T ui.drafting-settings.snap-on-f9}"
+                            />
                         </StackPanel>
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Snap spacing"
+                            Header="{local:T ui.drafting-settings.snap-spacing}"
                             Margin="0,0,0,6"
                         >
                             <StackPanel>
                                 <StackPanel Style="{StaticResource Row}" IsEnabled="{Binding CanEditSnapX}">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Snap X spacing:"
+                                        Text="{local:T ui.drafting-settings.snap-x-spacing}"
                                         Width="104"
                                         Margin="0,0,8,0"
                                     />
@@ -320,14 +323,14 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding SnapX}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Snap X spacing"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.snap-x-spacing}"
                                         />
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}" IsEnabled="{Binding CanEditSnapY}">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Snap Y spacing:"
+                                        Text="{local:T ui.drafting-settings.snap-y-spacing}"
                                         Width="104"
                                         Margin="0,0,8,0"
                                     />
@@ -349,7 +352,7 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding SnapY}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Snap Y spacing"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.snap-y-spacing}"
                                         />
                                     </Border>
                                 </StackPanel>
@@ -358,19 +361,22 @@
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsEqualSpacing, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Equal X and Y spacing" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.equal-x-and-y-spacing}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </HeaderedContentControl>
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Polar spacing"
+                            Header="{local:T ui.drafting-settings.polar-spacing}"
                             Margin="0,0,0,6"
                         >
                             <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanEditPolarDistance}">
                                 <TextBlock
                                     Style="{StaticResource Words}"
-                                    Text="Polar distance:"
+                                    Text="{local:T ui.drafting-settings.polar-distance}"
                                     Width="104"
                                     Margin="0,0,8,0"
                                 />
@@ -389,22 +395,25 @@
                                         Style="{StaticResource SnapNumber}"
                                         Text="{Binding PolarDistance}"
                                         KeyDown="OnBoxKeyDown"
-                                        AutomationProperties.Name="Polar distance"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.polar-distance}"
                                     />
                                 </Border>
                             </StackPanel>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Snap type">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.drafting-settings.snap-type}"
+                        >
                             <StackPanel>
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
-                                    Content="Grid snap"
+                                    Content="{local:T ui.drafting-settings.grid-snap}"
                                     GroupName="SnapType"
                                     IsChecked="{Binding IsGridSnapType, Mode=TwoWay}"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
-                                    Content="Rectangular snap"
+                                    Content="{local:T ui.drafting-settings.rectangular-snap}"
                                     GroupName="SnapStyle"
                                     Margin="20,0,0,6"
                                     IsEnabled="{Binding CanChooseSnapStyle}"
@@ -412,7 +421,7 @@
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
-                                    Content="Isometric snap"
+                                    Content="{local:T ui.drafting-settings.isometric-snap}"
                                     GroupName="SnapStyle"
                                     Margin="20,0,0,6"
                                     IsEnabled="{Binding CanChooseSnapStyle}"
@@ -432,16 +441,19 @@
                     <StackPanel Grid.Column="2">
                         <StackPanel Style="{StaticResource Row}" Margin="0,0,0,2">
                             <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsGridOn, Mode=TwoWay}" />
-                            <TextBlock Style="{StaticResource Words}" Text="Grid On (F7)" />
+                            <TextBlock
+                                Style="{StaticResource Words}"
+                                Text="{local:T ui.drafting-settings.grid-on-f7}"
+                            />
                         </StackPanel>
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Grid style"
+                            Header="{local:T ui.drafting-settings.grid-style}"
                             Margin="0,0,0,6"
                         >
                             <StackPanel>
                                 <TextBlock
-                                    Text="Display dotted grid in:"
+                                    Text="{local:T ui.drafting-settings.display-dotted-grid-in}"
                                     Foreground="{StaticResource GhIcon}"
                                     Margin="0,0,0,6"
                                 />
@@ -450,14 +462,20 @@
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsDottedInModel, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="2D model space" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.2d-model-space}"
+                                    />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}" Margin="12,0,0,6">
                                     <CheckBox
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsDottedInBlockEditor, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Block editor" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.block-editor}"
+                                    />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}" Margin="12,0,0,0">
                                     <CheckBox
@@ -470,14 +488,14 @@
                         </HeaderedContentControl>
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Grid spacing"
+                            Header="{local:T ui.drafting-settings.grid-spacing}"
                             Margin="0,0,0,6"
                         >
                             <StackPanel>
                                 <StackPanel Style="{StaticResource Row}" IsEnabled="{Binding CanEditGridX}">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Grid X spacing:"
+                                        Text="{local:T ui.drafting-settings.grid-x-spacing}"
                                         Width="104"
                                         Margin="0,0,8,0"
                                     />
@@ -499,14 +517,14 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding GridX}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Grid X spacing"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.grid-x-spacing}"
                                         />
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Grid Y spacing:"
+                                        Text="{local:T ui.drafting-settings.grid-y-spacing}"
                                         Width="104"
                                         Margin="0,0,8,0"
                                     />
@@ -528,14 +546,14 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding GridY}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Grid Y spacing"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.grid-y-spacing}"
                                         />
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Major line every:"
+                                        Text="{local:T ui.drafting-settings.major-line-every}"
                                         Width="104"
                                         Margin="0,0,8,0"
                                     />
@@ -557,20 +575,26 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding MajorLineEvery}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Major line every"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.major-line-every}"
                                         />
                                     </Border>
                                 </StackPanel>
                             </StackPanel>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Grid behavior">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.drafting-settings.grid-behavior}"
+                        >
                             <StackPanel>
                                 <StackPanel Style="{StaticResource Row}" Margin="0,0,0,6">
                                     <CheckBox
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsAdaptiveGrid, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Adaptive grid" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.adaptive-grid}"
+                                    />
                                 </StackPanel>
                                 <!-- Its words wrap, as the column is narrower than they are. -->
                                 <DockPanel Margin="20,0,0,6" IsEnabled="{Binding CanSubdivide}">
@@ -582,7 +606,7 @@
                                     />
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Allow subdivision below grid spacing"
+                                        Text="{local:T ui.drafting-settings.allow-subdivision-below-grid-spacing}"
                                         TextWrapping="Wrap"
                                     />
                                 </DockPanel>
@@ -591,14 +615,20 @@
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsBeyondLimits, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Display grid beyond Limits" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.display-grid-beyond-limits}"
+                                    />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}" Margin="0">
                                     <CheckBox
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsFollowingUcs, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Follow Dynamic UCS" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.follow-dynamic-ucs}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </HeaderedContentControl>
@@ -610,7 +640,10 @@
                 <StackPanel Visibility="{Binding IsPolarTrackingTab, Converter={StaticResource Shown}}">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsPolarOn, Mode=TwoWay}" />
-                        <TextBlock Text="Polar Tracking On (F10)" VerticalAlignment="Center" />
+                        <TextBlock
+                            Text="{local:T ui.drafting-settings.polar-tracking-on-f10}"
+                            VerticalAlignment="Center"
+                        />
                     </StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -618,10 +651,13 @@
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Polar Angle Settings">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.drafting-settings.polar-angle-settings}"
+                        >
                             <StackPanel>
                                 <TextBlock
-                                    Text="Increment angle:"
+                                    Text="{local:T ui.drafting-settings.increment-angle}"
                                     Foreground="{StaticResource GhIcon}"
                                     Margin="0,0,0,4"
                                 />
@@ -633,14 +669,17 @@
                                     FontFamily="{StaticResource GhMonoFont}"
                                     ItemsSource="{Binding IncrementAngles}"
                                     Text="{Binding IncrementAngle, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                    AutomationProperties.Name="Increment angle"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.increment-angle}"
                                 />
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
                                     <CheckBox
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsAdditionalAngles, Mode=TwoWay}"
                                     />
-                                    <TextBlock Text="Additional angles" VerticalAlignment="Center" />
+                                    <TextBlock
+                                        Text="{local:T ui.drafting-settings.additional-angles}"
+                                        VerticalAlignment="Center"
+                                    />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Border
@@ -668,7 +707,7 @@
                                                 IsVisibleChanged="OnNewAngleShown"
                                                 KeyDown="OnNewAngleKeyDown"
                                                 LostKeyboardFocus="OnNewAngleLeft"
-                                                AutomationProperties.Name="New additional angle"
+                                                AutomationProperties.Name="{local:T ui.drafting-settings.reader.new-additional-angle}"
                                             />
                                             <ListBox
                                                 ItemsSource="{Binding AdditionalAngles}"
@@ -678,14 +717,14 @@
                                                 Foreground="{StaticResource GhText}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                AutomationProperties.Name="Additional angles"
+                                                AutomationProperties.Name="{local:T ui.drafting-settings.reader.additional-angles}"
                                             />
                                         </DockPanel>
                                     </Border>
                                     <StackPanel Margin="8,0,0,0">
                                         <Button
                                             Style="{StaticResource GhDialogButton}"
-                                            Content="New"
+                                            Content="{local:T ui.drafting-settings.new}"
                                             Width="74"
                                             Margin="0,0,0,8"
                                             Command="{Binding NewAngleCommand}"
@@ -693,7 +732,7 @@
                                         />
                                         <Button
                                             Style="{StaticResource GhDialogButton}"
-                                            Content="Delete"
+                                            Content="{local:T ui.drafting-settings.delete}"
                                             Width="74"
                                             Command="{Binding DeleteAngleCommand}"
                                             IsEnabled="{Binding CanDeleteAngle}"
@@ -701,7 +740,7 @@
                                     </StackPanel>
                                 </StackPanel>
                                 <TextBlock
-                                    Text="{Binding AngleError}"
+                                    Text="{local:Shown AngleError}"
                                     Foreground="{StaticResource GhWarn}"
                                     TextWrapping="Wrap"
                                     Margin="0,6,0,0"
@@ -711,20 +750,20 @@
                         <StackPanel Grid.Column="2">
                             <HeaderedContentControl
                                 Style="{StaticResource BlockGroup}"
-                                Header="Object Snap Tracking Settings"
+                                Header="{local:T ui.drafting-settings.object-snap-tracking-settings}"
                                 Margin="0,0,0,12"
                             >
                                 <StackPanel>
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
-                                        Content="Track orthogonally only"
+                                        Content="{local:T ui.drafting-settings.track-orthogonally-only}"
                                         GroupName="PolarTrack"
                                         IsChecked="{Binding IsTrackingOrthogonally, Mode=TwoWay}"
                                         Margin="0,0,0,8"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
-                                        Content="Track using all polar angle settings"
+                                        Content="{local:T ui.drafting-settings.track-using-all-polar-angle-settings}"
                                         GroupName="PolarTrack"
                                         IsChecked="{Binding IsTrackingAllPolar, Mode=TwoWay}"
                                     />
@@ -732,19 +771,19 @@
                             </HeaderedContentControl>
                             <HeaderedContentControl
                                 Style="{StaticResource BlockGroup}"
-                                Header="Polar Angle measurement"
+                                Header="{local:T ui.drafting-settings.polar-angle-measurement}"
                             >
                                 <StackPanel>
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
-                                        Content="Absolute"
+                                        Content="{local:T ui.drafting-settings.absolute}"
                                         GroupName="PolarMeasure"
                                         IsChecked="{Binding IsAbsolute, Mode=TwoWay}"
                                         Margin="0,0,0,8"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
-                                        Content="Relative to last segment"
+                                        Content="{local:T ui.drafting-settings.relative-to-last-segment}"
                                         GroupName="PolarMeasure"
                                         IsChecked="{Binding IsRelativeToLastSegment, Mode=TwoWay}"
                                     />
@@ -760,23 +799,33 @@
                 <StackPanel Visibility="{Binding IsObjectSnapTab, Converter={StaticResource Shown}}">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsSnapOn, Mode=TwoWay}" />
-                        <TextBlock Text="Object Snap On (F3)" VerticalAlignment="Center" Margin="0,0,24,0" />
+                        <TextBlock
+                            Text="{local:T ui.drafting-settings.object-snap-on-f3}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,24,0"
+                        />
                         <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsTrackingOn, Mode=TwoWay}" />
-                        <TextBlock Text="Object Snap Tracking On (F11)" VerticalAlignment="Center" />
+                        <TextBlock
+                            Text="{local:T ui.drafting-settings.object-snap-tracking-on-f11}"
+                            VerticalAlignment="Center"
+                        />
                     </StackPanel>
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Object Snap modes">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.drafting-settings.object-snap-modes}"
+                    >
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Top">
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Select All"
+                                    Content="{local:T ui.drafting-settings.select-all}"
                                     Width="96"
                                     Command="{Binding SelectAllCommand}"
                                     Margin="0,0,0,6"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Clear All"
+                                    Content="{local:T ui.drafting-settings.clear-all}"
                                     Width="96"
                                     Command="{Binding ClearAllCommand}"
                                 />
@@ -806,7 +855,7 @@
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
                         x:Name="PluginSnapsGroup"
-                        Header="Plugin snaps"
+                        Header="{local:T ui.drafting-settings.plugin-snaps}"
                         Margin="0,10,0,0"
                         Visibility="Collapsed"
                     >
@@ -819,7 +868,7 @@
                         </ScrollViewer>
                     </HeaderedContentControl>
                     <TextBlock
-                        Text="To track from an Osnap point, pause over the point while in a command. A tracking vector appears when you move the cursor. To stop tracking, pause over the point again."
+                        Text="{local:T ui.drafting-settings.to-track-from-an-osnap-point}"
                         FontSize="{StaticResource GhSmallFontSize}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
@@ -842,11 +891,17 @@
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="{Binding IsPointerInputEnabled, Mode=TwoWay}"
-                                    AutomationProperties.Name="Enable Pointer Input"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.enable-pointer-input}"
                                 />
-                                <TextBlock Style="{StaticResource Words}" Text="Enable Pointer Input" />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="{local:T ui.drafting-settings.enable-pointer-input}"
+                                />
                             </StackPanel>
-                            <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Pointer Input">
+                            <HeaderedContentControl
+                                Style="{StaticResource BlockGroup}"
+                                Header="{local:T ui.drafting-settings.pointer-input}"
+                            >
                                 <StackPanel>
                                     <!-- Static preview of pointer input tooltip near the crosshairs. -->
                                     <Border
@@ -923,7 +978,7 @@
                                         </Canvas>
                                     </Border>
                                     <TextBlock
-                                        Text="When a command is active, specify points in a tooltip near the cursor."
+                                        Text="{local:T ui.drafting-settings.when-a-command-is-active-specify}"
                                         FontSize="{StaticResource GhSmallFontSize}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         TextWrapping="Wrap"
@@ -932,13 +987,13 @@
                                     <Button
                                         x:Name="PointerInputSettingsButton"
                                         Style="{StaticResource GhDialogButton}"
-                                        Content="Settings…"
+                                        Content="{local:T ui.drafting-settings.settings}"
                                         MinWidth="86"
                                         HorizontalAlignment="Left"
                                         IsEnabled="False"
-                                        ToolTip="Not built yet"
+                                        ToolTip="{local:T ui.drafting-settings.tip.not-built-yet}"
                                         ToolTipService.ShowOnDisabled="True"
-                                        AutomationProperties.Name="Pointer Input Settings"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.pointer-input-settings}"
                                     />
                                 </StackPanel>
                             </HeaderedContentControl>
@@ -949,14 +1004,17 @@
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="{Binding IsDimensionInputEnabled, Mode=TwoWay}"
-                                    AutomationProperties.Name="Enable Dimension Input where possible"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.enable-dimension-input-where-possible}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource Words}"
-                                    Text="Enable Dimension Input where possible"
+                                    Text="{local:T ui.drafting-settings.enable-dimension-input-where-possible}"
                                 />
                             </StackPanel>
-                            <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Dimension Input">
+                            <HeaderedContentControl
+                                Style="{StaticResource BlockGroup}"
+                                Header="{local:T ui.drafting-settings.dimension-input}"
+                            >
                                 <StackPanel>
                                     <!-- Static preview of dimensional length and angle fields. -->
                                     <Border
@@ -1017,7 +1075,7 @@
                                         </Canvas>
                                     </Border>
                                     <TextBlock
-                                        Text="When a command asks for a second point, show distance and angle fields."
+                                        Text="{local:T ui.drafting-settings.when-a-command-asks-for-a}"
                                         FontSize="{StaticResource GhSmallFontSize}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         TextWrapping="Wrap"
@@ -1026,13 +1084,13 @@
                                     <Button
                                         x:Name="DimensionInputSettingsButton"
                                         Style="{StaticResource GhDialogButton}"
-                                        Content="Settings…"
+                                        Content="{local:T ui.drafting-settings.settings}"
                                         MinWidth="86"
                                         HorizontalAlignment="Left"
                                         IsEnabled="False"
-                                        ToolTip="Not built yet"
+                                        ToolTip="{local:T ui.drafting-settings.tip.not-built-yet}"
                                         ToolTipService.ShowOnDisabled="True"
-                                        AutomationProperties.Name="Dimension Input Settings"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.dimension-input-settings}"
                                     />
                                 </StackPanel>
                             </HeaderedContentControl>
@@ -1041,7 +1099,7 @@
 
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="Dynamic Prompts"
+                        Header="{local:T ui.drafting-settings.dynamic-prompts}"
                         Margin="0,12,0,12"
                     >
                         <StackPanel>
@@ -1049,29 +1107,29 @@
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="{Binding IsDynamicPromptEnabled, Mode=TwoWay}"
-                                    AutomationProperties.Name="Show command prompting and command input near the crosshairs"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.show-command-prompting-and-command-input}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource Words}"
-                                    Text="Show command prompting and command input near the crosshairs"
+                                    Text="{local:T ui.drafting-settings.show-command-prompting-and-command-input}"
                                 />
                             </StackPanel>
                             <StackPanel
                                 Style="{StaticResource Row}"
                                 Margin="0"
                                 IsEnabled="False"
-                                ToolTip="Not built yet"
+                                ToolTip="{local:T ui.drafting-settings.tip.not-built-yet}"
                                 ToolTipService.ShowOnDisabled="True"
                             >
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="False"
                                     IsEnabled="False"
-                                    ToolTip="Not built yet"
+                                    ToolTip="{local:T ui.drafting-settings.tip.not-built-yet}"
                                 />
                                 <TextBlock
                                     Style="{StaticResource Words}"
-                                    Text="Show additional tips with command prompting"
+                                    Text="{local:T ui.drafting-settings.show-additional-tips-with-command-prompting}"
                                 />
                             </StackPanel>
                         </StackPanel>
@@ -1080,11 +1138,11 @@
                     <Button
                         x:Name="TooltipAppearanceButton"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Drafting Tooltip Appearance…"
+                        Content="{local:T ui.drafting-settings.drafting-tooltip-appearance}"
                         Padding="14,5"
                         HorizontalAlignment="Left"
                         IsEnabled="False"
-                        ToolTip="Not built yet"
+                        ToolTip="{local:T ui.drafting-settings.tip.not-built-yet}"
                         ToolTipService.ShowOnDisabled="True"
                     />
                 </StackPanel>
@@ -1095,30 +1153,30 @@
                         <CheckBox
                             Style="{StaticResource Check}"
                             IsChecked="{Binding IsQuickPropertiesOn, Mode=TwoWay}"
-                            AutomationProperties.Name="Display the Quick Properties palette on selection"
+                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.display-the-quick-properties-palette-on}"
                         />
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="Display the Quick Properties palette on selection"
+                            Text="{local:T ui.drafting-settings.display-the-quick-properties-palette-on}"
                         />
                     </StackPanel>
 
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="Palette Display"
+                        Header="{local:T ui.drafting-settings.palette-display}"
                         Margin="0,0,0,10"
                     >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
-                                Content="All objects"
+                                Content="{local:T ui.drafting-settings.all-objects}"
                                 GroupName="QpDisplay"
                                 IsChecked="{Binding IsQuickPropertiesAllObjects, Mode=TwoWay}"
                                 Margin="0,0,0,6"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
-                                Content="Only objects with defined Quick Properties"
+                                Content="{local:T ui.drafting-settings.only-objects-with-defined-quick-properties}"
                                 GroupName="QpDisplay"
                                 IsChecked="{Binding IsQuickPropertiesDefinedOnly, Mode=TwoWay}"
                                 Margin="0"
@@ -1128,13 +1186,13 @@
 
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="Palette Location"
+                        Header="{local:T ui.drafting-settings.palette-location}"
                         Margin="0,0,0,10"
                     >
                         <StackPanel>
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
-                                Content="Cursor-dependent"
+                                Content="{local:T ui.drafting-settings.cursor-dependent}"
                                 GroupName="QpLocation"
                                 IsChecked="{Binding IsQuickPropertiesCursorDependent, Mode=TwoWay}"
                                 Margin="0,0,0,6"
@@ -1143,7 +1201,7 @@
                                 <StackPanel Style="{StaticResource Row}">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Quadrant:"
+                                        Text="{local:T ui.drafting-settings.quadrant}"
                                         Width="148"
                                         Margin="0,0,8,0"
                                     />
@@ -1152,13 +1210,13 @@
                                         Width="140"
                                         ItemsSource="{Binding CursorQuadrants}"
                                         SelectedItem="{Binding QuickPropertiesQuadrant, Mode=TwoWay}"
-                                        AutomationProperties.Name="Quick Properties quadrant"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.quick-properties-quadrant}"
                                     />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource Row}" Margin="0">
                                     <TextBlock
                                         Style="{StaticResource Words}"
-                                        Text="Distance in pixels:"
+                                        Text="{local:T ui.drafting-settings.distance-in-pixels}"
                                         Width="148"
                                         Margin="0,0,8,0"
                                     />
@@ -1183,7 +1241,7 @@
                                             Style="{StaticResource SnapNumber}"
                                             Text="{Binding QuickPropertiesDistance}"
                                             KeyDown="OnBoxKeyDown"
-                                            AutomationProperties.Name="Quick Properties distance"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.quick-properties-distance}"
                                         />
                                     </Border>
                                     <TextBlock
@@ -1196,7 +1254,7 @@
                             </StackPanel>
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
-                                Content="Static"
+                                Content="{local:T ui.drafting-settings.static}"
                                 GroupName="QpLocation"
                                 IsChecked="{Binding IsQuickPropertiesStatic, Mode=TwoWay}"
                                 Margin="0"
@@ -1204,15 +1262,21 @@
                         </StackPanel>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Palette Behavior">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.drafting-settings.palette-behavior}"
+                    >
                         <StackPanel>
                             <StackPanel Style="{StaticResource Row}" Margin="0,0,0,8">
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="{Binding IsQuickPropertiesCollapse, Mode=TwoWay}"
-                                    AutomationProperties.Name="Collapse palette automatically"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.collapse-palette-automatically}"
                                 />
-                                <TextBlock Style="{StaticResource Words}" Text="Collapse palette automatically" />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="{local:T ui.drafting-settings.collapse-palette-automatically}"
+                                />
                             </StackPanel>
                             <StackPanel
                                 Style="{StaticResource Row}"
@@ -1221,7 +1285,7 @@
                             >
                                 <TextBlock
                                     Style="{StaticResource Words}"
-                                    Text="Minimum number of rows:"
+                                    Text="{local:T ui.drafting-settings.minimum-number-of-rows}"
                                     Width="148"
                                     Margin="0,0,8,0"
                                 />
@@ -1243,7 +1307,7 @@
                                         Style="{StaticResource SnapNumber}"
                                         Text="{Binding QuickPropertiesMinRows}"
                                         KeyDown="OnBoxKeyDown"
-                                        AutomationProperties.Name="Minimum number of rows"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.minimum-number-of-rows}"
                                     />
                                 </Border>
                                 <TextBlock
@@ -1263,25 +1327,34 @@
                         <CheckBox
                             Style="{StaticResource Check}"
                             IsChecked="{Binding IsSelectionCyclingOn, Mode=TwoWay}"
-                            AutomationProperties.Name="Allow selection cycling"
+                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.allow-selection-cycling}"
                         />
-                        <TextBlock Style="{StaticResource Words}" Text="Allow selection cycling" />
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="{local:T ui.drafting-settings.allow-selection-cycling}"
+                        />
                     </StackPanel>
 
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Display Settings">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.drafting-settings.display-settings}"
+                    >
                         <StackPanel>
                             <StackPanel Style="{StaticResource Row}" Margin="0,0,0,10">
                                 <CheckBox
                                     Style="{StaticResource Check}"
                                     IsChecked="{Binding IsSelectionCyclingListBox, Mode=TwoWay}"
-                                    AutomationProperties.Name="Display selection cycling list box"
+                                    AutomationProperties.Name="{local:T ui.drafting-settings.reader.display-selection-cycling-list-box}"
                                 />
-                                <TextBlock Style="{StaticResource Words}" Text="Display selection cycling list box" />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="{local:T ui.drafting-settings.display-selection-cycling-list-box}"
+                                />
                             </StackPanel>
                             <StackPanel Margin="22,0,0,0" IsEnabled="{Binding IsSelectionCyclingListBox}">
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
-                                    Content="Cursor-dependent"
+                                    Content="{local:T ui.drafting-settings.cursor-dependent}"
                                     GroupName="ScLocation"
                                     IsChecked="{Binding IsSelectionCyclingCursorDependent, Mode=TwoWay}"
                                     Margin="0,0,0,6"
@@ -1290,7 +1363,7 @@
                                     <StackPanel Style="{StaticResource Row}">
                                         <TextBlock
                                             Style="{StaticResource Words}"
-                                            Text="Quadrant:"
+                                            Text="{local:T ui.drafting-settings.quadrant}"
                                             Width="148"
                                             Margin="0,0,8,0"
                                         />
@@ -1299,13 +1372,13 @@
                                             Width="140"
                                             ItemsSource="{Binding CursorQuadrants}"
                                             SelectedItem="{Binding SelectionCyclingQuadrant, Mode=TwoWay}"
-                                            AutomationProperties.Name="Selection Cycling quadrant"
+                                            AutomationProperties.Name="{local:T ui.drafting-settings.reader.selection-cycling-quadrant}"
                                         />
                                     </StackPanel>
                                     <StackPanel Style="{StaticResource Row}" Margin="0">
                                         <TextBlock
                                             Style="{StaticResource Words}"
-                                            Text="Distance in pixels:"
+                                            Text="{local:T ui.drafting-settings.distance-in-pixels}"
                                             Width="148"
                                             Margin="0,0,8,0"
                                         />
@@ -1330,7 +1403,7 @@
                                                 Style="{StaticResource SnapNumber}"
                                                 Text="{Binding SelectionCyclingDistance}"
                                                 KeyDown="OnBoxKeyDown"
-                                                AutomationProperties.Name="Selection Cycling distance"
+                                                AutomationProperties.Name="{local:T ui.drafting-settings.reader.selection-cycling-distance}"
                                             />
                                         </Border>
                                         <TextBlock
@@ -1343,7 +1416,7 @@
                                 </StackPanel>
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
-                                    Content="Static"
+                                    Content="{local:T ui.drafting-settings.static}"
                                     GroupName="ScLocation"
                                     IsChecked="{Binding IsSelectionCyclingStatic, Mode=TwoWay}"
                                     Margin="0,0,0,10"
@@ -1352,9 +1425,12 @@
                                     <CheckBox
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsSelectionCyclingTitleBar, Mode=TwoWay}"
-                                        AutomationProperties.Name="Show title bar"
+                                        AutomationProperties.Name="{local:T ui.drafting-settings.reader.show-title-bar}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Show title bar" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.show-title-bar}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>

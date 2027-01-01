@@ -103,7 +103,9 @@ namespace OpenCAD2D.Wpf
 
                 CadConstraintBar bar = entry.Value.Key;
                 CadConstraintIcon icon = entry.Value.Value;
-                var items = new List<CadMenuItemViewModel> { new CadMenuItemViewModel("Delete " + icon.Label, () =>
+                var items = new List<CadMenuItemViewModel>
+                {
+                    new CadMenuItemViewModel(CadTexts.Format("ui.canvas.delete", icon.Label), () =>
                     {
                         CadEditResult result = document.ConstraintBars.Delete(space, icon.Index);
 
@@ -114,15 +116,18 @@ namespace OpenCAD2D.Wpf
 
                         SelectionChanged?.Invoke(this, EventArgs.Empty);
                         InvalidateVisual();
-                    }), new CadMenuItemViewModel("Hide", () =>
+                    }),
+                    new CadMenuItemViewModel(CadTexts.Get("ui.canvas.hide"), () =>
                     {
                         document.ConstraintBars.HideBars(new[] { bar.Handle });
                         InvalidateVisual();
-                    }), new CadMenuItemViewModel("Hide All", () =>
+                    }),
+                    new CadMenuItemViewModel(CadTexts.Get("ui.canvas.hide-all"), () =>
                     {
                         document.ConstraintBars.HideBars(_barIcons.Select(b => b.Value.Key.Handle).Distinct());
                         InvalidateVisual();
-                    }) };
+                    }),
+                };
                 System.Windows.Controls.ContextMenu menu = CadMenus.Make(items);
                 menu.PlacementTarget = this;
                 menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;

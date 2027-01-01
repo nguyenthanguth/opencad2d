@@ -27,3 +27,18 @@ a space at the start or end of a text is kept.
 | `ui.pdf-ribbon.*` | underlay: a PDF or image shown behind, not part of the drawing | short |
 | `ui.status.tip.*` | name of a drafting aid; the variable and key follow in brackets | |
 | `ui.snap.*`, `ui.global-settings.snap.*` | names of object snaps, as a draughtsman says them | menu, no limit |
+| `ui.attribute-manager.red` and its kin, `ui.block.*`, `ui.tool-properties.*`, `ui.mline-dialogs.*` colours | colours by AutoCAD's names, in a list | short |
+| `ui.block.left` to `.bottom-right` | justifications of a text, as AutoCAD's list | a list, short |
+| `ui.block.scale`, `.uniform-scale` | kinds of scale of the Blocks palette: a box each, or one box | short |
+| `ui.tool-properties.pattern`, `.solid`, `.gradient`, `.user-defined` | types of hatch | short |
+| `ui.xref.millimeter` to `.mile`, `.unitless` | units in the singular, in a list | short |
+| `ui.xref.current`, `.nested`, `.opened` | the type or state of a referenced drawing in a table | a column, short |
+| `ui.package.state`, `ui.pdf.on`, `.off` | heading of a column, and its two values: on or off | short |
+| `ui.app-load.kind-*`, `ui.app-load.loaded`, `.not-loaded`, `.left-out` | kind and state of a row of Load/Unload Applications | a column, short |
+| `ui.app-load.all-2`, `.lisp`, `.python`, `.plugins`, `.c-source` | chips that filter the list, with their counts; Lisp, Python and C# stay | short |
+| `ui.block-table.last-value` | a default that keeps the value a column had | short |
+| `ui.data-extraction.greater-than` and its kin | conditions of a filter; the sign stays at the end | a list, short |
+| `ui.system-variables.drawing`, `.app`, `.not-saved`, `.read-only`, `.all` | where a variable is kept: chips and a column | short |
+| `ui.share-download.*` | AutoCAD has no such dialog: "Share" is the website's page of tools and stays | |
+| `ui.*.reader.*` | said by screen readers, not seen | no limit |
+| `ui.missing-shx.*` | SHX, FONTALT and TrueType stay | |

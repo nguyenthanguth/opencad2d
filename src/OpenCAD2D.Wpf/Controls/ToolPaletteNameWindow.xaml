@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ToolPaletteNameWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Tool palette name"
+    Title="{local:T ui.tool-palette-name.title.tool-palette-name}"
     Width="380"
     SizeToContent="Height"
     WindowStyle="None"
@@ -44,9 +45,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.tool-palette-name.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -54,7 +60,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.tool-palette-name.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -64,7 +70,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.tool-palette-name.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -74,15 +80,15 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <TextBlock Text="{Binding Label}" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,6" />
+                <TextBlock Text="{local:Shown Label}" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,6" />
                 <TextBox
                     x:Name="NameBox"
                     Style="{StaticResource BlockBox}"
                     Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Name"
+                    AutomationProperties.Name="{local:T ui.tool-palette-name.reader.name}"
                 />
                 <TextBlock
-                    Text="{Binding Error}"
+                    Text="{local:Shown Error}"
                     Foreground="{StaticResource GhProblem}"
                     TextWrapping="Wrap"
                     Margin="0,6,0,0"

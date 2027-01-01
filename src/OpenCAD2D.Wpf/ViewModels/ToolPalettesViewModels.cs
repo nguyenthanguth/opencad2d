@@ -157,12 +157,12 @@ namespace OpenCAD2D.Wpf
 
                 if (!transparent)
                 {
-                    return "Ends the running command first";
+                    return CadTexts.Get("ui.tool-palettes.ends-the-running-command-first");
                 }
 
                 return CadCommandSession.IsTransparentName(_owner.Model.Session?.Registry, words[0])
-                    ? "Runs inside the running command"
-                    : "Cannot run inside a command; runs only at the Command prompt";
+                    ? CadTexts.Get("ui.tool-palettes.runs-inside-the-running-command")
+                    : CadTexts.Get("ui.tool-palettes.cannot-run-inside-a-command-runs");
             }
         }
 
@@ -176,25 +176,34 @@ namespace OpenCAD2D.Wpf
             {
                 string what =
                     Tool.Kind == CadToolKind.Command ? Macro
-                    : Tool.Kind == CadToolKind.Block
-                        ? "Block: "
-                            + (Tool.BlockName.Length > 0 ? Tool.BlockName : "the whole drawing")
-                            + (Tool.File == null ? string.Empty : "\nFrom: " + Tool.File)
+                    : Tool.Kind == CadToolKind.Block ? BlockTip()
                     : Tool.Kind == CadToolKind.Hatch
-                        ? "Hatch: "
-                            + (
-                                Tool.HatchType == CadHatchType.Solid ? "solid fill"
+                        ? CadTexts.Format(
+                            "ui.tool-palettes.hatch",
+                            Tool.HatchType == CadHatchType.Solid ? CadTexts.Get("ui.tool-palettes.solid-fill")
                                 : Tool.HatchType == CadHatchType.Gradient ? Tool.Gradient
-                                : Tool.HatchType == CadHatchType.UserDefined ? "lines of your own"
+                                : Tool.HatchType == CadHatchType.UserDefined
+                                    ? CadTexts.Get("ui.tool-palettes.lines-of-your-own")
                                 : Tool.Pattern
-                            )
+                        )
                     : null;
 
-                return string.Join(
-                    "\n",
-                    new[] { Name, Tool.Description, RunRule, what }.Where(s => !string.IsNullOrEmpty(s))
-                );
+                return new[] { Name, Tool.Description, RunRule, what }
+                    .Where(s => !string.IsNullOrEmpty(s))
+                    .Aggregate(string.Empty, (said, next) => said.Length == 0 ? next : CadTexts.Join(said, "\n", next));
             }
+        }
+
+        // "Block: Door", and under it the file a block of another drawing is read from.
+        private string BlockTip()
+        {
+            string block = CadTexts.Format(
+                "ui.tool-palettes.block",
+                Tool.BlockName.Length > 0 ? Tool.BlockName : CadTexts.Get("ui.tool-palettes.the-whole-drawing")
+            );
+            return Tool.File == null
+                ? block
+                : CadTexts.Join(block, "\n", CadTexts.Format("ui.tool-palettes.from", Tool.File));
         }
 
         /// <summary>
@@ -321,6 +330,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the palette chosen; null where there is none.</summary>
         public CadToolPalette Active => ToolSet.Active;
 
+        /// <summary>Gets the name of the palette chosen, or the words that say there is none.</summary>
+        public string ActiveName => Active?.Name ?? CadTexts.Get("ui.tool-palettes.no-palette");
+
         /// <summary>Gets whether there is a palette chosen.</summary>
         public bool HasPalette => ToolSet.Active != null;
 
@@ -358,8 +370,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what an empty palette says: how to add tools, or how to make a palette.</summary>
         public string EmptyText =>
             HasPalette
-                ? "This palette has no tools: drag objects of the drawing, or blocks of DesignCenter, onto it."
-                : "There is no palette: right-click and choose New Palette.";
+                ? CadTexts.Get("ui.tool-palettes.this-palette-has-no-tools-drag")
+                : CadTexts.Get("ui.tool-palettes.there-is-no-palette-right-click");
 
         /// <summary>
         /// Reads the set again into the tabs and the items: after the set was changed outside the window, or the drawing shown
@@ -406,12 +418,14 @@ namespace OpenCAD2D.Wpf
 
             if (!_model.HasDocument)
             {
-                Message = "Open a drawing first.";
+                Message = CadTexts.Get("ui.tool-palettes.open-a-drawing-first");
                 return false;
             }
 
             bool started = _model.RunTool(item.Tool);
-            Message = started ? item.Name + " started." : item.Name + " did not start: see the command line.";
+            Message = started
+                ? CadTexts.Format("ui.tool-palettes.started", item.Name)
+                : CadTexts.Format("ui.tool-palettes.did-not-start-see-the-command", item.Name);
             return started;
         }
 
@@ -615,7 +629,9 @@ namespace OpenCAD2D.Wpf
                     path,
                     all ? ToolSet.Palettes : (IEnumerable<CadToolPalette>)new[] { Active }.Where(p => p != null)
                 );
-                Message = (all ? "All palettes" : Active?.Name) + " exported to " + Path.GetFileName(path) + ".";
+                Message = all
+                    ? CadTexts.Format("ui.tool-palettes.all-palettes-exported-to", Path.GetFileName(path))
+                    : CadTexts.Format("ui.tool-palettes.exported-to", Active?.Name, Path.GetFileName(path));
                 return true;
             }
             catch (Exception exception)
@@ -629,7 +645,7 @@ namespace OpenCAD2D.Wpf
                     "ToolPalettesViewModel: the palettes were not exported to " + path + ".",
                     exception
                 );
-                Message = "Cannot write " + path + ": " + exception.Message;
+                Message = CadTexts.Format("ui.tool-palettes.cannot-write", path, exception.Message);
                 return false;
             }
         }
@@ -644,12 +660,12 @@ namespace OpenCAD2D.Wpf
                 IReadOnlyList<CadToolPalette> added = ToolSet.Import(path);
                 Reload();
                 Changed();
-                Message =
-                    added.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + (added.Count == 1 ? " palette" : " palettes")
-                    + " imported from "
-                    + Path.GetFileName(path)
-                    + ".";
+                Message = CadTexts.Plural(
+                    "ui.tool-palettes.palettes-imported-from",
+                    added.Count,
+                    added.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Path.GetFileName(path)
+                );
                 return true;
             }
             catch (Exception exception)
@@ -664,7 +680,7 @@ namespace OpenCAD2D.Wpf
                     "ToolPalettesViewModel: the palettes of " + path + " were not imported.",
                     exception
                 );
-                Message = "Cannot import " + path + ": " + exception.Message;
+                Message = CadTexts.Format("ui.tool-palettes.cannot-import", path, exception.Message);
                 return false;
             }
         }
@@ -729,12 +745,12 @@ namespace OpenCAD2D.Wpf
                 ToolSet.Touch();
                 ShowActive();
                 Changed();
-                Message =
-                    count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + (count == 1 ? " tool" : " tools")
-                    + " added to "
-                    + Active.Name
-                    + ".";
+                Message = CadTexts.Plural(
+                    "ui.tool-palettes.tools-added-to",
+                    count,
+                    count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Active.Name
+                );
             }
 
             return count > 0;
@@ -866,6 +882,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Raise(nameof(Active));
+            Raise(nameof(ActiveName));
             Raise(nameof(HasPalette));
             Raise(nameof(ViewStyle));
             Raise(nameof(IconSize));

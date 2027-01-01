@@ -218,7 +218,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title: <c>Plugin Settings – Circle marks</c>.</summary>
-        public string Title => "Plugin Settings – " + _plugin;
+        public string Title => CadTexts.Format("ui.plugin-settings.title.plugin-settings", _plugin);
 
         /// <summary>Gets the line under the title: what the plugin is, where it is, and that its values are kept in the settings file.</summary>
         public string Description { get; }
@@ -300,15 +300,15 @@ namespace OpenCAD2D.Wpf
 
             if (setting.Kind == CadSettingKind.Integer)
             {
-                return least && most ? "A whole number from " + from + " to " + to + "."
-                    : least ? "A whole number, at least " + from + "."
-                    : most ? "A whole number, at most " + to + "."
-                    : "A whole number.";
+                return least && most ? CadTexts.Format("ui.plugin-settings.a-whole-number-from-to", from, to)
+                    : least ? CadTexts.Format("ui.plugin-settings.a-whole-number-at-least", from)
+                    : most ? CadTexts.Format("ui.plugin-settings.a-whole-number-at-most", to)
+                    : CadTexts.Get("ui.plugin-settings.a-whole-number");
             }
 
-            return least && most ? "From " + from + " to " + to + "."
-                : least ? "At least " + from + "."
-                : most ? "At most " + to + "."
+            return least && most ? CadTexts.Format("ui.plugin-settings.from-to", from, to)
+                : least ? CadTexts.Format("ui.plugin-settings.at-least", from)
+                : most ? CadTexts.Format("ui.plugin-settings.at-most", to)
                 : string.Empty;
         }
     }

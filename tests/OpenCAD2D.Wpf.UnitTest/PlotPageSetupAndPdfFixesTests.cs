@@ -547,7 +547,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             XDocument saveAsPdfXaml = XDocument.Load(Path.Combine(controls, "SaveAsPdfWindow.xaml"));
             XElement windowBtn = saveAsPdfXaml
                 .Descendants()
-                .Single(e => e.Name.LocalName == "Button" && (string)e.Attribute("Content") == "Window <");
+                .Single(e => e.Name.LocalName == "Button" && (string)e.Attribute("Content") == "{local:T ui.save-as-pdf.window}");
             Assert.Equal("True", (string)windowBtn.Attribute("ToolTipService.ShowOnDisabled"));
 
             XDocument plotXaml = XDocument.Load(Path.Combine(controls, "PlotWindow.xaml"));

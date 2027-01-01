@@ -48,9 +48,10 @@ namespace OpenCAD2D.Wpf.Plugins
                         project.LangVersionLine,
                         project.LangVersionColumn,
                         "CS1617",
-                        "Invalid option '"
-                            + project.LangVersion
-                            + "' for /langversion. Use '/langversion:?' to list supported values."
+                        CadTexts.Format(
+                            "ui.plugin-roslyn.invalid-option-for-langversion-use-langversion",
+                            project.LangVersion
+                        )
                     )
                 );
                 return emit;

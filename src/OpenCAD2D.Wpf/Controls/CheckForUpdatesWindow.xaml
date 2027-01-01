@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Check for Updates"
+    Title="{local:T ui.check-for-updates.title.check-for-updates}"
     Width="520"
     SizeToContent="Height"
     WindowStyle="None"
@@ -102,7 +102,7 @@
                         Margin="2,0,8,0"
                         Visibility="{Binding IsBullet, Converter={StaticResource Show}}"
                     />
-                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap">
+                    <TextBlock Grid.Column="1" Text="{local:Shown Text}" TextWrapping="Wrap">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -145,10 +145,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.check-for-updates.tip.close}"
                     />
                     <TextBlock
-                        Text="Check for Updates"
+                        Text="{local:T ui.check-for-updates.check-for-updates}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -170,7 +170,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="{Binding DownloadCaption}"
+                            Content="{local:Shown DownloadCaption}"
                             Command="{Binding DownloadCommand}"
                             IsDefault="{Binding IsAvailable}"
                             Visibility="{Binding IsAvailable, Converter={StaticResource Show}}"
@@ -180,7 +180,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Install and Restart"
+                            Content="{local:T ui.check-for-updates.install-and-restart}"
                             Command="{Binding InstallCommand}"
                             IsDefault="{Binding IsReady}"
                             Visibility="{Binding IsReady, Converter={StaticResource Show}}"
@@ -190,7 +190,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Retry"
+                            Content="{local:T ui.check-for-updates.retry}"
                             Command="{Binding RetryCommand}"
                             IsDefault="{Binding ShowsRetry}"
                             Visibility="{Binding ShowsRetry, Converter={StaticResource Show}}"
@@ -200,7 +200,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Install Anyway"
+                            Content="{local:T ui.check-for-updates.install-anyway}"
                             Command="{Binding InstallAnywayCommand}"
                             Visibility="{Binding ShowsInstallAnyway, Converter={StaticResource Show}}"
                         />
@@ -209,7 +209,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Skip This Version"
+                            Content="{local:T ui.check-for-updates.skip-this-version}"
                             Command="{Binding SkipCommand}"
                             Visibility="{Binding IsAvailable, Converter={StaticResource Show}}"
                         />
@@ -218,7 +218,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Remind Me Later"
+                            Content="{local:T ui.check-for-updates.remind-me-later}"
                             Command="{Binding LaterCommand}"
                             IsCancel="{Binding IsAvailable}"
                             Visibility="{Binding IsAvailable, Converter={StaticResource Show}}"
@@ -228,7 +228,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Cancel"
+                            Content="{local:T ui.check-for-updates.cancel}"
                             Command="{Binding CancelCommand}"
                             IsCancel="{Binding ShowsCancel}"
                             Visibility="{Binding ShowsCancel, Converter={StaticResource Show}}"
@@ -238,7 +238,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Close"
+                            Content="{local:T ui.check-for-updates.close}"
                             Command="{Binding CloseCommand}"
                             IsCancel="{Binding ShowsClose}"
                             Visibility="{Binding ShowsClose, Converter={StaticResource Show}}"
@@ -248,7 +248,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="Help"
+                            Content="{local:T ui.check-for-updates.help}"
                             Command="{Binding HelpCommand}"
                             Visibility="{Binding ShowsHelp, Converter={StaticResource Show}}"
                         />
@@ -256,7 +256,7 @@
                     <TextBlock
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="You can keep working while it downloads."
+                        Text="{local:T ui.check-for-updates.you-can-keep-working-while-it}"
                         Visibility="{Binding IsDownloading, Converter={StaticResource Show}}"
                     />
                 </DockPanel>
@@ -305,15 +305,20 @@
                         </local:IconView>
                     </Grid>
                     <StackPanel>
-                        <TextBlock Text="{Binding Headline}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock
-                            Text="{Binding Line}"
+                            Text="{local:Shown Headline}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            TextWrapping="Wrap"
+                        />
+                        <TextBlock
+                            Text="{local:Shown Line}"
                             Style="{StaticResource Key}"
                             TextWrapping="Wrap"
                             Margin="0,4,0,0"
                         />
                         <TextBlock
-                            Text="{Binding SecondLine}"
+                            Text="{local:Shown SecondLine}"
                             Style="{StaticResource Key}"
                             TextWrapping="Wrap"
                             Margin="0,4,0,0"
@@ -336,29 +341,37 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Style="{StaticResource Key}" Text="Installed version" />
-                            <TextBlock Grid.Column="1" Text="{Binding InstalledVersion}" />
-                            <TextBlock Grid.Row="1" Margin="0,4,0,0" Style="{StaticResource Key}" Text="New version" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" Text="{Binding NewVersion}" />
+                            <TextBlock
+                                Style="{StaticResource Key}"
+                                Text="{local:T ui.check-for-updates.installed-version}"
+                            />
+                            <TextBlock Grid.Column="1" Text="{local:Shown InstalledVersion}" />
+                            <TextBlock
+                                Grid.Row="1"
+                                Margin="0,4,0,0"
+                                Style="{StaticResource Key}"
+                                Text="{local:T ui.check-for-updates.new-version}"
+                            />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" Text="{local:Shown NewVersion}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Margin="0,4,0,0"
                                 Style="{StaticResource Key}"
-                                Text="Released"
+                                Text="{local:T ui.check-for-updates.released}"
                                 Visibility="{Binding HasReleased, Converter={StaticResource Show}}"
                             />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="1"
                                 Margin="0,4,0,0"
-                                Text="{Binding Released}"
+                                Text="{local:Shown Released}"
                                 Visibility="{Binding HasReleased, Converter={StaticResource Show}}"
                             />
                             <TextBlock
                                 Grid.Row="3"
                                 Margin="0,4,0,0"
                                 Style="{StaticResource Key}"
-                                Text="Download"
+                                Text="{local:T ui.check-for-updates.download}"
                                 Visibility="{Binding HasDownloadText, Converter={StaticResource Show}}"
                             />
                             <TextBlock
@@ -366,12 +379,16 @@
                                 Grid.Column="1"
                                 Margin="0,4,0,0"
                                 TextWrapping="Wrap"
-                                Text="{Binding DownloadText}"
+                                Text="{local:Shown DownloadText}"
                                 Visibility="{Binding HasDownloadText, Converter={StaticResource Show}}"
                             />
                         </Grid>
                     </Border>
-                    <TextBlock Style="{StaticResource Key}" Text="Release notes" Margin="0,12,0,4" />
+                    <TextBlock
+                        Style="{StaticResource Key}"
+                        Text="{local:T ui.check-for-updates.release-notes}"
+                        Margin="0,12,0,4"
+                    />
                     <Border
                         Background="{StaticResource GhInput}"
                         BorderBrush="{StaticResource GhBorder}"
@@ -383,7 +400,7 @@
                             VerticalScrollBarVisibility="Auto"
                             HorizontalScrollBarVisibility="Disabled"
                             Padding="12,8,12,2"
-                            AutomationProperties.Name="Release notes"
+                            AutomationProperties.Name="{local:T ui.check-for-updates.reader.release-notes}"
                         >
                             <ItemsControl
                                 ItemsSource="{Binding Notes}"
@@ -402,7 +419,7 @@
                         Maximum="100"
                         Value="{Binding Percent, Mode=OneWay}"
                         Focusable="False"
-                        AutomationProperties.Name="Download progress"
+                        AutomationProperties.Name="{local:T ui.check-for-updates.reader.download-progress}"
                     >
                         <ProgressBar.Template>
                             <ControlTemplate TargetType="ProgressBar">
@@ -428,9 +445,9 @@
                         <TextBlock
                             DockPanel.Dock="Right"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="{Binding SpeedText}"
+                            Text="{local:Shown SpeedText}"
                         />
-                        <TextBlock Foreground="{StaticResource GhTextMuted}" Text="{Binding ProgressText}" />
+                        <TextBlock Foreground="{StaticResource GhTextMuted}" Text="{local:Shown ProgressText}" />
                     </DockPanel>
                 </StackPanel>
 
@@ -440,13 +457,13 @@
                         <TextBlock
                             FontWeight="SemiBold"
                             TextWrapping="Wrap"
-                            Text="Save your drawings: OpenCAD2D will close and reopen."
+                            Text="{local:T ui.check-for-updates.save-your-drawings-opencad2d-will-close}"
                         />
                         <TextBlock
                             Margin="0,6,0,0"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
-                            Text="{Binding UnsavedText}"
+                            Text="{local:Shown UnsavedText}"
                         />
                     </StackPanel>
                 </Border>
@@ -462,21 +479,29 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource Key}" Text="Expected SHA-256" />
+                        <TextBlock
+                            Style="{StaticResource Key}"
+                            Text="{local:T ui.check-for-updates.expected-sha-256}"
+                        />
                         <TextBlock
                             Grid.Column="1"
                             FontFamily="{StaticResource GhMonoFont}"
                             FontSize="11"
-                            Text="{Binding ExpectedHash}"
+                            Text="{local:Shown ExpectedHash}"
                         />
-                        <TextBlock Grid.Row="1" Margin="0,4,0,0" Style="{StaticResource Key}" Text="Downloaded" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Margin="0,4,0,0"
+                            Style="{StaticResource Key}"
+                            Text="{local:T ui.check-for-updates.downloaded}"
+                        />
                         <TextBlock
                             Grid.Row="1"
                             Grid.Column="1"
                             Margin="0,4,0,0"
                             FontFamily="{StaticResource GhMonoFont}"
                             FontSize="11"
-                            Text="{Binding ActualHash}"
+                            Text="{local:Shown ActualHash}"
                         />
                     </Grid>
                 </Border>

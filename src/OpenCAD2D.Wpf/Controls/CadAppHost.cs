@@ -141,6 +141,7 @@ namespace OpenCAD2D.Wpf
         /// presenter knows, after the name of the program.
         /// </summary>
         protected virtual string Usage =>
+            // not translated: written to the console of the command line
             "Usage: "
             + (Assembly.GetEntryAssembly()?.GetName().Name ?? "app")
             + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|\"Express Tools\"|Settings|Layout] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|window-colors[:Context]|plot-style-table|hidden-messages|right-click|field-update|grip-colors|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|updates[:checking|up-to-date|available|downloading|ready|no-connection|digest-mismatch|setup-failed|programs-open|notice|help]|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll] [--language vi]";
@@ -700,17 +701,20 @@ namespace OpenCAD2D.Wpf
                     // The icon of a drawing file is the one beside the exe; where it is missing, the exe's own.
                     string icon = Path.Combine(Path.GetDirectoryName(exePath) ?? "", "drawing-file.ico");
                     CadFileAssociation.Register(classes, AppName, exePath, File.Exists(icon) ? icon : exePath + ",0");
+                    // not translated: written to the console of the command line
                     output.WriteLine(".dxf and .dwg files open with " + AppName + ": " + exePath + ".");
                 }
                 else if (CadFileAssociation.NamesAnotherExe(classes, exePath))
                 {
                     // An OpenCAD2D registered from another folder keeps its association; the setup's uninstaller runs this
                     // unconditionally and relies on the exe to decide.
+                    // not translated: written to the console of the command line
                     output.WriteLine(".dxf and .dwg files open with another " + AppName + ", which is left as it is.");
                 }
                 else
                 {
                     CadFileAssociation.Unregister(classes);
+                    // not translated: written to the console of the command line
                     output.WriteLine(".dxf and .dwg files no longer open with " + AppName + ".");
                 }
 
@@ -722,7 +726,11 @@ namespace OpenCAD2D.Wpf
             {
                 GeometryHelperLog.Warn("Program: " + option + " failed.", ex);
                 output.WriteLine(
-                    ".dxf and .dwg files could not be " + (register ? "registered" : "unregistered") + ": " + ex.Message
+                    // not translated: written to the console of the command line
+                    ".dxf and .dwg files could not be "
+                        + (register ? "registered" : "unregistered")
+                        + ": "
+                        + ex.Message
                 );
                 return 1;
             }
@@ -1324,6 +1332,7 @@ namespace OpenCAD2D.Wpf
                 GlobalSettingsViewModel settings = model.CreateGlobalSettings(
                     dialogName.StartsWith("window-colors", StringComparison.OrdinalIgnoreCase)
                         ? "Display"
+                        // not translated: the names of Options' tabs and groups, found by their English
                         : "Plot and Publish"
                 );
 
@@ -1361,6 +1370,7 @@ namespace OpenCAD2D.Wpf
                 bool field = string.Equals(dialogName, "field-update", StringComparison.OrdinalIgnoreCase);
                 GlobalSettingsViewModel settings = model.CreateGlobalSettings(
                     hidden ? "System"
+                    // not translated: the names of Options' tabs and groups, found by their English
                     : right || field ? "User Preferences"
                     : "Selection"
                 );
@@ -2221,21 +2231,29 @@ namespace OpenCAD2D.Wpf
             {
                 "Files",
                 "Display",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Open and Save",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Plot and Publish",
                 "System",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "User Preferences",
                 "Drafting",
                 "Selection",
                 "Profiles",
                 "OpenCAD2D",
                 "Appearance",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Canvas and cursor",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Units and rounding",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Text and fonts",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Folder preference",
                 "Security",
                 "Shortcuts",
+                // not translated: the names of Options' tabs and groups, found by their English
                 "Save and export",
             };
             category = null;
@@ -2320,6 +2338,7 @@ namespace OpenCAD2D.Wpf
                             {
                                 Objects = selected,
                                 BasePoint = new GeometryHelper.Geometry.GeoPoint3(1200, 800, 0),
+                                // not translated: sample data of the screenshot tool
                                 Description = "Grid bubble, 10 mm circle, letter as attribute GRID.",
                             }
                         )
@@ -2352,6 +2371,7 @@ namespace OpenCAD2D.Wpf
                         new WriteBlockViewModel(
                             new CadWriteBlockRequest(document)
                             {
+                                // not translated: sample data of the screenshot tool
                                 FileName = @"D:\Plans\Workshop A\blocks\new block.dxf",
                             }
                         )
@@ -2364,6 +2384,7 @@ namespace OpenCAD2D.Wpf
                             new CadAttributeDefinitionRequest(document, null, 3.5)
                             {
                                 Tag = "GRID",
+                                // not translated: sample data of the screenshot tool
                                 Prompt = "Grid letter",
                                 Default = "A",
                                 Justification = DxfAttachmentPoint.MiddleCenter,
@@ -2402,10 +2423,14 @@ namespace OpenCAD2D.Wpf
                     var edit = new BlockEditWindow(
                         new BlockEditViewModel(
                             kind == "bedit"
-                                ? new CadBlockEditRequest(document, "Edit Block Definition", offered)
+                                ? new CadBlockEditRequest(
+                                    document,
+                                    CadTexts.Get("ui.app-host.title.edit-block-definition"),
+                                    offered
+                                )
                                 : new CadBlockEditRequest(
                                     document,
-                                    "Save Block As",
+                                    CadTexts.Get("ui.app-host.title.save-block-as"),
                                     parts.Length > 1 ? parts[1] : string.Empty
                                 )
                         )
@@ -2824,6 +2849,7 @@ namespace OpenCAD2D.Wpf
                     else
                     {
                         var newView = new NewViewWindow(
+                            // not translated: sample data of the screenshot tool
                             new NewViewViewModel(views.Request) { ViewName = "Stair core" }
                         );
                         (window, root) = (newView, newView.Body);
@@ -2968,7 +2994,9 @@ namespace OpenCAD2D.Wpf
                     (window, root) = (text, text.Body);
                     return true;
                 case "style-new":
-                    var name = new StyleNameWindow(new StyleNameViewModel("New Text Style", "style1", null));
+                    var name = new StyleNameWindow(
+                        new StyleNameViewModel(CadTexts.Get("ui.app-host.title.new-text-style"), "style1", null)
+                    );
                     (window, root) = (name, name.Body);
                     return true;
                 case "dimstyle":
@@ -2979,7 +3007,8 @@ namespace OpenCAD2D.Wpf
                     string start = manager.SelectedStyle?.Name;
                     var ask = new StyleNameWindow(
                         new StyleNameViewModel(
-                            "Create New Dimension Style",
+                            CadTexts.Get("ui.app-host.title.create-new-dimension-style"),
+                            // not translated: sample data of the screenshot tool
                             "Copy of " + start,
                             null,
                             manager.Styles.Select(s => s.Name).ToList(),
@@ -3078,6 +3107,7 @@ namespace OpenCAD2D.Wpf
         internal static void AttachSettingsPersistence(MainViewModel model)
         {
             // DYN switched (F12, the status bar, DYN typed) is kept in the settings file at once, as AutoCAD keeps DYNMODE.
+            // not translated: written into a log
             model.DynamicInput.PropertyChanged += (s, e) => model.SaveSettings("DYN was switched");
 
             // The object snaps ticked in the OSNAP menu or Drafting Settings are kept too, as AutoCAD keeps OSMODE.
@@ -3085,11 +3115,13 @@ namespace OpenCAD2D.Wpf
             {
                 if (e.PropertyName == nameof(MainViewModel.SnapModes))
                 {
+                    // not translated: written into a log
                     model.SaveSettings("the object snaps changed");
                 }
             };
 
             // PICKBOX, APERTURE, POLARANG, LWDISPLAY, SaveCommandUse and the increment of Drafting Settings, too.
+            // not translated: written into a log
             model.SettingsChanged += (s, e) => model.SaveSettings("a setting changed");
         }
     }

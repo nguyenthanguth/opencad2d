@@ -544,6 +544,7 @@ namespace OpenCAD2D.Wpf
                 connection.Thread = new Thread(() => Serve(connection))
                 {
                     IsBackground = true,
+                    // not translated: a thread's name
                     Name = "CadLaunchChannel start",
                 };
 

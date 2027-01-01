@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:sys="clr-namespace:System;assembly=mscorlib"
-    Title="About OpenCAD2D"
+    Title="{local:T ui.about.title.about-opencad2d}"
     Width="520"
     Height="580"
     WindowStyle="None"
@@ -55,9 +55,14 @@
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnOk"
                         IsTabStop="False"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.about.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -68,7 +73,7 @@
                         Style="{StaticResource GhDialogButton}"
                         Padding="14,5"
                         MinWidth="75"
-                        Content="Copy"
+                        Content="{local:T ui.about.copy}"
                         Click="OnCopy"
                         TabIndex="1"
                     />
@@ -77,14 +82,14 @@
                         Style="{StaticResource StylePrimaryButton}"
                         Padding="14,5"
                         MinWidth="75"
-                        Content="OK"
+                        Content="{local:T ui.about.ok}"
                         Click="OnOk"
                         IsDefault="True"
                         IsCancel="True"
                         TabIndex="2"
                     />
                     <TextBlock
-                        Text="Copied"
+                        Text="{local:T ui.about.copied}"
                         Foreground="#3FB950"
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
@@ -111,7 +116,10 @@
                     />
                     <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="OpenCAD2D" FontSize="20" FontWeight="Bold" />
-                        <TextBlock Text="2D CAD for Windows" Foreground="{StaticResource GhTextMuted}" />
+                        <TextBlock
+                            Text="{local:T ui.about.2d-cad-for-windows}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
                     </StackPanel>
                 </StackPanel>
 
@@ -123,8 +131,8 @@
                                     <ColumnDefinition Width="28*" />
                                     <ColumnDefinition Width="72*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource GhTextMuted}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:Shown Name}" Foreground="{StaticResource GhTextMuted}" />
+                                <TextBlock Grid.Column="1" Text="{local:Shown Value}" TextWrapping="Wrap" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -132,7 +140,7 @@
 
                 <TextBlock
                     Grid.Row="2"
-                    Text="Licence and third-party notices"
+                    Text="{local:T ui.about.licence-and-third-party-notices}"
                     FontWeight="SemiBold"
                     Margin="0,12,0,12"
                 />
@@ -152,7 +160,7 @@
                     FontSize="11"
                     Foreground="#C9D1DB"
                     TabIndex="0"
-                    AutomationProperties.Name="Licence and third-party notices"
+                    AutomationProperties.Name="{local:T ui.about.reader.licence-and-third-party-notices}"
                 />
             </Grid>
         </DockPanel>

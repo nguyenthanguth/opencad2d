@@ -16,10 +16,16 @@ namespace OpenCAD2D.Wpf
     public sealed class SaveAsPdfViewModel : ObservableObject
     {
         /// <summary>The Page Setup choice that exports each space by its own page setup.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string Current = "Current";
 
         /// <summary>The Page Setup choice that exports by the page setup Page Setup Override sets.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string Override = "Override";
+
+        private static readonly string CurrentChoice = CadTexts.Get("ui.dialogs-nine.current");
+
+        private static readonly string OverrideText = CadTexts.Get("ui.dialogs-nine.override");
 
         private readonly CadExportJob _job;
         private readonly CadExportPdfOptions _options;
@@ -94,13 +100,29 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // A choice of the Export list, by the text shown; the value stays what the export takes.
+        private static string ExportName(string name)
+        {
+            switch (name)
+            {
+                case "Display":
+                    return CadTexts.Get("ui.dialogs-nine.export-display");
+                case "Extents":
+                    return CadTexts.Get("ui.dialogs-nine.export-extents");
+                case "Window":
+                    return CadTexts.Get("ui.dialogs-nine.export-window");
+                default:
+                    return name;
+            }
+        }
+
         /// <summary>Gets what the Export list offers.</summary>
-        public IReadOnlyList<string> Exports => _options.Exports;
+        public IReadOnlyList<string> Exports => _options.Exports.Select(ExportName).ToList();
 
         /// <summary>Gets or sets what is exported.</summary>
         public string Export
         {
-            get => _options.Export;
+            get => ExportName(_options.Export);
             set
             {
                 if (value != null && _options.Exports.Contains(value))
@@ -117,12 +139,12 @@ namespace OpenCAD2D.Wpf
         public bool IsWindow => _options.Export == CadExportPdfOptions.Window;
 
         /// <summary>Gets the Page Setup choices: Current and Override.</summary>
-        public IReadOnlyList<string> PageSetups { get; } = new[] { Current, Override };
+        public IReadOnlyList<string> PageSetups { get; } = new[] { CurrentChoice, OverrideText };
 
         /// <summary>Gets or sets the Page Setup choice.</summary>
         public string PageSetup
         {
-            get => _options.OverridePageSetup ? Override : Current;
+            get => _options.OverridePageSetup ? OverrideText : CurrentChoice;
             set
             {
                 _options.OverridePageSetup = value == Override;
@@ -131,7 +153,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the options in a line beside Options…, as "Hyperlinks included".</summary>
-        public string OptionsSummary => _options.IncludeHyperlinks ? "Hyperlinks included" : "Hyperlinks left out";
+        public string OptionsSummary =>
+            _options.IncludeHyperlinks
+                ? CadTexts.Get("ui.dialogs-nine.hyperlinks-included")
+                : CadTexts.Get("ui.dialogs-nine.hyperlinks-left-out");
 
         /// <summary>Browse…: the Save dialog of PDF (*.pdf) on the file; the file it chose taken, a cancel leaving it.</summary>
         public void Browse()
@@ -220,13 +245,13 @@ namespace OpenCAD2D.Wpf
 
             if (file == null)
             {
-                Message = "Enter a file name.";
+                Message = CadTexts.Get("ui.dialogs-nine.enter-a-file-name");
                 return false;
             }
 
             if (CadTrueTypeFonts.HasInvalidPathChars(file))
             {
-                Message = "Invalid file name.";
+                Message = CadTexts.Get("ui.dialogs-nine.invalid-file-name");
                 return false;
             }
 
@@ -234,7 +259,7 @@ namespace OpenCAD2D.Wpf
 
             if (string.IsNullOrEmpty(fileName) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                Message = "Invalid file name.";
+                Message = CadTexts.Get("ui.dialogs-nine.invalid-file-name");
                 return false;
             }
 
@@ -267,7 +292,7 @@ namespace OpenCAD2D.Wpf
     {
         /// <summary>The built-in colour-dependent plot style table names: None, monochrome.ctb and grayscale.ctb; an instance lists the drawing's plot style folder through <see cref="StyleTables"/>.</summary>
         public static IReadOnlyList<string> StyleTableNames { get; } =
-            new[] { "None", "monochrome.ctb", "grayscale.ctb" };
+            new[] { CadTexts.Get("ui.dialogs-nine.none"), "monochrome.ctb", "grayscale.ctb" };
 
         private readonly CadPlotSettings _settings;
         private readonly List<CadPaper> _papers;
@@ -408,7 +433,7 @@ namespace OpenCAD2D.Wpf
                 !_fitToPaper && (!TryNumber(_paperUnits, out paperUnits) || !TryNumber(_drawingUnits, out drawingUnits))
             )
             {
-                Message = "Enter a scale above nought.";
+                Message = CadTexts.Get("ui.dialogs-nine.enter-a-scale-above-nought");
                 return false;
             }
 

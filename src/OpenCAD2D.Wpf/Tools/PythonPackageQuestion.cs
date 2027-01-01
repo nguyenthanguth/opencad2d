@@ -60,19 +60,14 @@ namespace OpenCAD2D.Wpf
             }
 
             return new PackageQuestionViewModel(
-                "Packages for Python tool " + tool,
-                "The tool "
-                    + tool
-                    + " ("
-                    + requirements
-                    + ") needs these packages in its own environment. pip worked out the list; nothing is installed yet.",
-                "Asked as",
+                CadTexts.Format("ui.python-package-question.title.packages-for-python-tool", tool),
+                CadTexts.Format("ui.python-package-question.the-tool-needs-these-packages-in", tool, requirements),
+                CadTexts.Get("ui.python-package-question.asked-as"),
                 rows,
-                "Installing runs the packages’ code with your rights. The tool gets an environment of its own in "
-                    + "%LocalAppData%\\OpenCAD2D\\python\\envs, so its versions never change another tool’s.",
-                "With pip, from the Python package index",
-                "Don’t install",
-                "Install"
+                CadTexts.Get("ui.python-package-question.installing-runs-the-packages-code-with"),
+                CadTexts.Get("ui.python-package-question.with-pip-from-the-python-package"),
+                CadTexts.Get("ui.python-package-question.dont-install"),
+                CadTexts.Get("ui.python-package-question.install")
             );
         }
     }

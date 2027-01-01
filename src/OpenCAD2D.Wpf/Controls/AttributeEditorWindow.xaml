@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Enhanced Attribute Editor"
+    Title="{local:T ui.attribute-editor.title.enhanced-attribute-editor}"
     Width="600"
     Height="560"
     WindowStyle="None"
@@ -78,10 +78,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.attribute-editor.tip.close}"
                     />
                     <TextBlock
-                        Text="Enhanced Attribute Editor"
+                        Text="{local:T ui.attribute-editor.enhanced-attribute-editor}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -107,25 +107,30 @@
                             Stretch="Uniform"
                             Margin="0,0,6,0"
                         />
-                        <TextBlock Text="Select block" />
+                        <TextBlock Text="{local:T ui.attribute-editor.select-block}" />
                     </StackPanel>
                 </Button>
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="Auto" MinWidth="44" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Block:" Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Grid.Column="1" Text="{Binding Block}" FontWeight="SemiBold" />
-                    <TextBlock Grid.Row="1" Text="Tag:" Foreground="{StaticResource GhTextMuted}" Margin="0,2,0,0" />
+                    <TextBlock Text="{local:T ui.attribute-editor.block}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Grid.Column="1" Text="{local:Shown Block}" FontWeight="SemiBold" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Text="{local:T ui.attribute-editor.tag}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,2,0,0"
+                    />
                     <TextBlock
                         Grid.Row="1"
                         Grid.Column="1"
-                        Text="{Binding Tag}"
+                        Text="{local:Shown Tag}"
                         FontFamily="{StaticResource GhMonoFont}"
                         Margin="0,2,0,0"
                     />
@@ -142,21 +147,21 @@
                     <RadioButton
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
-                        Content="Attribute"
+                        Content="{local:T ui.attribute-editor.attribute}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
                     <RadioButton
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
-                        Content="Text Options"
+                        Content="{local:T ui.attribute-editor.text-options}"
                         Checked="OnTab"
                         x:Name="TextTab"
                     />
                     <RadioButton
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
-                        Content="Properties"
+                        Content="{local:T ui.attribute-editor.properties}"
                         Checked="OnTab"
                         x:Name="PropertiesTab"
                     />
@@ -168,7 +173,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Apply"
+                            Content="{local:T ui.attribute-editor.apply}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -176,7 +181,7 @@
                         />
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.attribute-editor.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -185,7 +190,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.attribute-editor.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -193,13 +198,13 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="Double-click a block with attributes opens this editor."
+                        Text="{local:T ui.attribute-editor.double-click-a-block-with-attributes}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         Visibility="{Binding HasNoMessage, Converter={StaticResource Shown}}"
                     />
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         Visibility="{Binding HasMessage, Converter={StaticResource Shown}}"
@@ -219,12 +224,12 @@
                         <StackPanel>
                             <Grid Background="{StaticResource GhHeader}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="Auto" MinWidth="110" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="Auto" MinWidth="180" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    Text="Tag"
+                                    Text="{local:T ui.attribute-editor.tag-2}"
                                     Padding="10,5"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -232,7 +237,7 @@
                                 />
                                 <TextBlock
                                     Grid.Column="1"
-                                    Text="Prompt"
+                                    Text="{local:T ui.attribute-editor.prompt}"
                                     Padding="10,5"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -240,7 +245,7 @@
                                 />
                                 <TextBlock
                                     Grid.Column="2"
-                                    Text="Value"
+                                    Text="{local:T ui.attribute-editor.value}"
                                     Padding="10,5"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -260,26 +265,26 @@
                                     <DataTemplate DataType="{x:Type local:AttributeRowViewModel}">
                                         <Grid Width="566">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" MinWidth="110" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="180" />
+                                                <ColumnDefinition Width="Auto" MinWidth="180" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
-                                                Text="{Binding Tag}"
+                                                Text="{local:Shown Tag}"
                                                 Padding="10,5"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 Foreground="{StaticResource GhText}"
                                             />
                                             <TextBlock
                                                 Grid.Column="1"
-                                                Text="{Binding Prompt}"
+                                                Text="{local:Shown Prompt}"
                                                 Padding="10,5"
                                                 TextTrimming="CharacterEllipsis"
                                                 Foreground="{StaticResource GhText}"
                                             />
                                             <TextBlock
                                                 Grid.Column="2"
-                                                Text="{Binding Value}"
+                                                Text="{local:Shown Value}"
                                                 Padding="10,5,24,5"
                                                 TextTrimming="CharacterEllipsis"
                                                 FontFamily="{StaticResource GhMonoFont}"
@@ -293,7 +298,7 @@
                     </Border>
                     <DockPanel Margin="0,0,0,10">
                         <TextBlock
-                            Text="Value:"
+                            Text="{local:T ui.attribute-editor.value-2}"
                             Width="52"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
@@ -306,7 +311,7 @@
                             Padding="0"
                             Margin="6,0,0,0"
                             IsEnabled="{Binding CanInsertField}"
-                            ToolTip="Insert field"
+                            ToolTip="{local:T ui.attribute-editor.tip.insert-field}"
                             Click="OnInsertField"
                         />
                         <TextBox
@@ -314,13 +319,13 @@
                             Style="{StaticResource BlockNumber}"
                             BorderBrush="{StaticResource GhAccent}"
                             Text="{Binding Selected.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Value"
+                            AutomationProperties.Name="{local:T ui.attribute-editor.reader.value}"
                         />
                     </DockPanel>
                     <TextBlock
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
-                        Text="Apply writes the values and keeps the dialog open for the next attribute."
+                        Text="{local:T ui.attribute-editor.apply-writes-the-values-and-keeps}"
                     />
                 </StackPanel>
 
@@ -331,10 +336,10 @@
                     VerticalAlignment="Top"
                 >
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" MinWidth="110" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" MinWidth="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -344,7 +349,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource FieldLabel}" Text="Text Style:" />
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="{local:T ui.attribute-editor.text-style}" />
                     <ComboBox
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
@@ -352,7 +357,11 @@
                         ItemsSource="{Binding DataContext.Styles, ElementName=Root}"
                         SelectedItem="{Binding TextStyle, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Justification:" />
+                    <TextBlock
+                        Grid.Column="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.justification}"
+                    />
                     <ComboBox
                         Grid.Column="4"
                         Style="{StaticResource GhComboBox}"
@@ -360,7 +369,11 @@
                         ItemsSource="{Binding DataContext.Justifications, ElementName=Root}"
                         SelectedItem="{Binding Justification, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Height:" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.height}"
+                    />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="1"
@@ -368,7 +381,12 @@
                         Margin="0,0,0,8"
                         Text="{Binding Height, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Rotation:" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.rotation}"
+                    />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="4"
@@ -376,7 +394,11 @@
                         Margin="0,0,0,8"
                         Text="{Binding Rotation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Backwards:" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.backwards}"
+                    />
                     <CheckBox
                         Grid.Row="2"
                         Grid.Column="1"
@@ -384,7 +406,12 @@
                         Margin="0,0,0,8"
                         IsChecked="{Binding Backwards, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Upside down:" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Grid.Column="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.upside-down}"
+                    />
                     <CheckBox
                         Grid.Row="2"
                         Grid.Column="4"
@@ -392,7 +419,11 @@
                         Margin="0,0,0,8"
                         IsChecked="{Binding UpsideDown, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Width Factor:" />
+                    <TextBlock
+                        Grid.Row="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.width-factor}"
+                    />
                     <TextBox
                         Grid.Row="3"
                         Grid.Column="1"
@@ -400,7 +431,12 @@
                         Margin="0,0,0,8"
                         Text="{Binding WidthFactor, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <TextBlock Grid.Row="3" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Oblique Angle:" />
+                    <TextBlock
+                        Grid.Row="3"
+                        Grid.Column="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.oblique-angle}"
+                    />
                     <TextBox
                         Grid.Row="3"
                         Grid.Column="4"
@@ -408,7 +444,11 @@
                         Margin="0,0,0,8"
                         Text="{Binding Oblique, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
-                    <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Annotative:" />
+                    <TextBlock
+                        Grid.Row="4"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.annotative}"
+                    />
                     <CheckBox
                         Grid.Row="4"
                         Grid.Column="1"
@@ -420,7 +460,7 @@
                         Grid.Row="4"
                         Grid.Column="3"
                         Style="{StaticResource FieldLabel}"
-                        Text="Boundary Width:"
+                        Text="{local:T ui.attribute-editor.boundary-width}"
                     />
                     <TextBox
                         Grid.Row="4"
@@ -439,7 +479,7 @@
                     VerticalAlignment="Top"
                 >
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" MinWidth="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -449,7 +489,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource FieldLabel}" Text="Layer:" />
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="{local:T ui.attribute-editor.layer}" />
                     <ComboBox
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
@@ -457,7 +497,11 @@
                         ItemsSource="{Binding DataContext.Layers, ElementName=Root}"
                         SelectedItem="{Binding Layer, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Linetype:" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.linetype}"
+                    />
                     <ComboBox
                         Grid.Row="1"
                         Grid.Column="1"
@@ -466,7 +510,11 @@
                         ItemsSource="{Binding DataContext.Linetypes, ElementName=Root}"
                         SelectedItem="{Binding Linetype, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Color:" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.color}"
+                    />
                     <ComboBox
                         Grid.Row="2"
                         Grid.Column="1"
@@ -475,7 +523,11 @@
                         ItemsSource="{Binding DataContext.Colors, ElementName=Root}"
                         SelectedItem="{Binding Color, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="Lineweight:" />
+                    <TextBlock
+                        Grid.Row="3"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.lineweight}"
+                    />
                     <ComboBox
                         Grid.Row="3"
                         Grid.Column="1"
@@ -484,13 +536,17 @@
                         ItemsSource="{Binding DataContext.LineWeights, ElementName=Root}"
                         SelectedItem="{Binding LineWeight, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Plot style:" />
+                    <TextBlock
+                        Grid.Row="4"
+                        Style="{StaticResource FieldLabel}"
+                        Text="{local:T ui.attribute-editor.plot-style}"
+                    />
                     <TextBox
                         Grid.Row="4"
                         Grid.Column="1"
                         Style="{StaticResource BlockBox}"
                         Margin="0,0,0,8"
-                        Text="ByColor (not available)"
+                        Text="{local:T ui.attribute-editor.bycolor-not-available}"
                         IsEnabled="False"
                     />
                 </Grid>

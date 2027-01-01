@@ -90,6 +90,7 @@ namespace OpenCAD2D.Wpf
                     Dispatcher.Run();
                 })
                 {
+                    // not translated: a thread's name
                     Name = "OpenCAD2D start-up window",
                     IsBackground = true,
                 };

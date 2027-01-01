@@ -24,11 +24,11 @@ namespace OpenCAD2D.Wpf
         public CadQuestionWindow(string title, string text, string detail, string yes, string no)
         {
             InitializeComponent();
-            HeadingText.Text = title ?? string.Empty;
-            BodyText.Text = text ?? string.Empty;
-            DetailText.Text = detail ?? string.Empty;
-            YesButton.Content = yes ?? "Yes";
-            NoButton.Content = no ?? "No";
+            HeadingText.Text = CadUiLanguage.Show(title) ?? string.Empty;
+            BodyText.Text = CadUiLanguage.Show(text) ?? string.Empty;
+            DetailText.Text = CadUiLanguage.Show(detail) ?? string.Empty;
+            YesButton.Content = yes ?? CadUiLanguage.Show(CadTexts.Get("ui.question.yes"));
+            NoButton.Content = no ?? CadUiLanguage.Show(CadTexts.Get("ui.question.no"));
         }
 
         /// <summary>Gets the question's content, so that a screenshot can draw it with no window shown.</summary>
@@ -80,11 +80,11 @@ namespace OpenCAD2D.Wpf
         public static CadQuestionWindow ForOpenReadOnly(string line)
         {
             var question = new CadQuestionWindow(
-                "Would you like to open the file read-only?",
+                CadTexts.Get("ui.question.would-you-like-to-open-the"),
                 line,
                 string.Empty,
-                "Yes",
-                "No"
+                CadTexts.Get("ui.question.yes"),
+                CadTexts.Get("ui.question.no")
             );
             question.DetailScroll.Visibility = Visibility.Collapsed;
             question.Buttons.Children.Remove(question.YesButton);
@@ -112,7 +112,7 @@ namespace OpenCAD2D.Wpf
         public static CadQuestionWindow ForRecover(string line)
         {
             CadQuestionWindow question = ForOpenReadOnly(line);
-            question.HeadingText.Text = "Recover the damaged drawing?";
+            question.HeadingText.Text = CadUiLanguage.Show(CadTexts.Get("ui.question.recover-the-damaged-drawing"));
             return question;
         }
 
@@ -148,13 +148,13 @@ namespace OpenCAD2D.Wpf
             }
 
             return new CadQuestionWindow(
-                "eTransmit - Save Changes",
+                CadTexts.Get("ui.question.etransmit-save-changes"),
                 document.HasFile
-                    ? "You must save changes before continuing with eTransmit. Save changes?"
-                    : "You must save as a DWG file before continuing with eTransmit. Save?",
+                    ? CadTexts.Get("ui.question.you-must-save-changes-before-continuing")
+                    : CadTexts.Get("ui.question.you-must-save-as-a-dwg"),
                 document.HasFile ? document.FileName : document.Title,
-                "Yes",
-                "No"
+                CadTexts.Get("ui.question.yes"),
+                CadTexts.Get("ui.question.no")
             );
         }
 
@@ -175,10 +175,16 @@ namespace OpenCAD2D.Wpf
 
             if (files.Count > Named)
             {
-                names += "\nand " + (files.Count - Named).ToString(CultureInfo.InvariantCulture) + " more";
+                string more = (files.Count - Named).ToString(CultureInfo.InvariantCulture);
+                names = CadTexts.Join(names, "\n", CadTexts.Format("ui.question.and-more", more));
             }
 
-            return AskEtransmit(owner, "eTransmit - Overwrite", "Overwrite these files?", names);
+            return AskEtransmit(
+                owner,
+                CadTexts.Get("ui.question.etransmit-overwrite"),
+                CadTexts.Get("ui.question.overwrite-these-files"),
+                names
+            );
         }
 
         /// <summary>Asks whether to delete a transmittal setup, in AutoCAD's words.</summary>
@@ -186,11 +192,22 @@ namespace OpenCAD2D.Wpf
         /// <param name="name">The setup.</param>
         /// <returns>True where it is to be deleted.</returns>
         public static bool AskEtransmitDelete(Window owner, string name) =>
-            AskEtransmit(owner, "eTransmit", "Delete transmittal setup \"" + name + "\"?", string.Empty);
+            AskEtransmit(
+                owner,
+                "eTransmit",
+                CadTexts.Format("ui.question.delete-transmittal-setup", name),
+                string.Empty
+            );
 
         private static bool AskEtransmit(Window owner, string title, string text, string detail)
         {
-            var question = new CadQuestionWindow(title, text, detail, "Yes", "No");
+            var question = new CadQuestionWindow(
+                title,
+                text,
+                detail,
+                CadTexts.Get("ui.question.yes"),
+                CadTexts.Get("ui.question.no")
+            );
 
             if (owner != null && owner.IsVisible)
             {
@@ -212,18 +229,27 @@ namespace OpenCAD2D.Wpf
             int count = documents?.Count ?? 0;
             string title =
                 count == 1
-                    ? "Save changes to " + documents[0].Title + "?"
-                    : "Save changes to " + count.ToString(CultureInfo.InvariantCulture) + " drawings?";
+                    ? CadTexts.Format("ui.question.title.save-changes-to", documents[0].Title)
+                    : CadTexts.Format(
+                        "ui.question.title.save-changes-to-drawings",
+                        count.ToString(CultureInfo.InvariantCulture)
+                    );
             string text =
                 count == 1
-                    ? "The drawing has changes not saved. Closing it without saving drops them."
-                    : "These drawings have changes not saved; closing without saving drops them all.";
+                    ? CadTexts.Get("ui.question.the-drawing-has-changes-not-saved")
+                    : CadTexts.Get("ui.question.these-drawings-have-changes-not-saved");
             string detail =
                 count == 1
                     ? documents[0].FileName ?? documents[0].Title
                     : string.Join("\n", documents.Select(d => d.Title));
-            var question = new CadQuestionWindow(title, text, detail, "Save", "Don't save");
-            question.ThirdButton.Content = "Cancel";
+            var question = new CadQuestionWindow(
+                title,
+                text,
+                detail,
+                CadTexts.Get("ui.question.save"),
+                CadTexts.Get("ui.question.dont-save")
+            );
+            question.ThirdButton.Content = CadUiLanguage.Show(CadTexts.Get("ui.question.cancel"));
             question.ThirdButton.Visibility = Visibility.Visible;
             question.NoButton.IsCancel = false;
             question.ThirdButton.IsCancel = true;
@@ -257,15 +283,24 @@ namespace OpenCAD2D.Wpf
         public static CadQuestionWindow ForPublishInProgress(CadPublishInProgress publish)
         {
             bool closingApp = publish == null || publish.ClosingApp;
-            string drawing = string.IsNullOrEmpty(publish?.DrawingTitle) ? "this drawing" : publish.DrawingTitle;
-            string title = closingApp ? "Publish job in progress" : "Close " + drawing + " while publishing?";
+            string drawing = string.IsNullOrEmpty(publish?.DrawingTitle)
+                ? CadTexts.Get("ui.question.this-drawing")
+                : publish.DrawingTitle;
+            string title = closingApp
+                ? CadTexts.Get("ui.question.title.publish-job-in-progress")
+                : CadTexts.Format("ui.question.title.close-while-publishing", drawing);
             string text = closingApp
-                ? "A publish job is still writing its PDF. Wait for it to finish, cancel it, or keep OpenCAD2D open?"
-                : "A publish job is still reading "
-                    + drawing
-                    + ". Wait for it to finish, cancel it, or keep the drawing open?";
+                ? CadTexts.Get("ui.question.a-publish-job-is-still-writing")
+                : CadTexts.Format("ui.question.a-publish-job-is-still-reading", drawing);
             string detail = publish == null ? string.Empty : publish.Target;
-            CadQuestionWindow question = ForChoice(title, text, detail, "Wait", "Cancel publish", "Keep open");
+            CadQuestionWindow question = ForChoice(
+                title,
+                text,
+                detail,
+                CadTexts.Get("ui.question.wait"),
+                CadTexts.Get("ui.question.cancel-publish"),
+                CadTexts.Get("ui.question.keep-open")
+            );
 
             if (question.Buttons.Children.Count > 0 && question.Buttons.Children[0] is Button wait)
             {
@@ -291,11 +326,11 @@ namespace OpenCAD2D.Wpf
         public static bool ConfirmUntrustedPlugin(Window owner, string path)
         {
             var question = new CadQuestionWindow(
-                "Load a plugin from a folder that is not trusted?",
-                "Loading a plugin runs its code with your rights. Load it only if you know where it comes from.",
+                CadTexts.Get("ui.question.load-a-plugin-from-a-folder"),
+                CadTexts.Get("ui.question.loading-a-plugin-runs-its-code"),
                 path,
-                "Load",
-                "Don't load"
+                CadTexts.Get("ui.question.load"),
+                CadTexts.Get("ui.question.dont-load")
             );
 
             if (owner != null && owner.IsVisible)
@@ -416,12 +451,12 @@ namespace OpenCAD2D.Wpf
         public static ScaleListResetChoice AskResetScaleList(Window owner)
         {
             CadQuestionWindow dialog = ForChoice(
-                ScaleListEditViewModel.ResetTitle,
-                ScaleListEditViewModel.ResetQuestion,
-                ScaleListEditViewModel.ResetDetail,
-                ScaleListEditViewModel.ResetMetric,
-                ScaleListEditViewModel.ResetImperial,
-                ScaleListEditViewModel.ResetMetricAndImperial,
+                CadTexts.Get("ui.scale-list.reset-title"),
+                CadTexts.Get("ui.scale-list.reset-question"),
+                CadTexts.Get("ui.scale-list.reset-detail"),
+                CadTexts.Get("ui.scale-list.metric-scales"),
+                CadTexts.Get("ui.scale-list.imperial-scales"),
+                CadTexts.Get("ui.scale-list.metric-and-imperial-scales"),
                 CadQuestionTexts.Cancel
             );
             Shown(owner, dialog);
@@ -438,12 +473,15 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether to delete the scales not in use.</returns>
         public static bool AskDeleteScalesInUse(Window owner)
         {
-            string[] lines = ScaleListEditViewModel.DeleteInUseQuestion.Split(
-                new[] { "\r\n" },
-                2,
-                StringSplitOptions.None
+            // The two lines of DeleteInUseQuestion.
+            var question = new CadQuestionWindow(
+                CadTexts.Get("ui.scale-list.in-use-cannot-be-deleted"),
+                CadTexts.Get("ui.scale-list.delete-those-not-in-use"),
+                string.Empty,
+                CadTexts.Get("ui.question.yes"),
+                CadTexts.Get("ui.question.no")
             );
-            return Shown(owner, new CadQuestionWindow(lines[0].Trim(), lines[1], string.Empty, "Yes", "No")) == true;
+            return Shown(owner, question) == true;
         }
 
         /// <summary>Asks Add Scale's question of Edit Drawing Scales over a name used: "1:25 already exists.  Would you like to redefine this scale?".</summary>
@@ -457,8 +495,8 @@ namespace OpenCAD2D.Wpf
                     ScaleEditViewModel.RedefineQuestion(name),
                     string.Empty,
                     string.Empty,
-                    "Yes",
-                    "No"
+                    CadTexts.Get("ui.question.yes"),
+                    CadTexts.Get("ui.question.no")
                 )
             ) == true;
 
@@ -477,8 +515,8 @@ namespace OpenCAD2D.Wpf
                     CadQuestionTexts.OverwriteLayerStateTitle,
                     CadQuestionTexts.OverwriteLayerState(name),
                     string.Empty,
-                    "Yes",
-                    "No"
+                    CadTexts.Get("ui.question.yes"),
+                    CadTexts.Get("ui.question.no")
                 )
             ) == true;
 
@@ -497,8 +535,8 @@ namespace OpenCAD2D.Wpf
                     CadQuestionTexts.AttributeChangesLine,
                     CadQuestionTexts.AttributeChangesQuestion,
                     string.Empty,
-                    "Yes",
-                    "No"
+                    CadTexts.Get("ui.question.yes"),
+                    CadTexts.Get("ui.question.no")
                 )
             ) == true;
 
@@ -515,8 +553,8 @@ namespace OpenCAD2D.Wpf
                     CadQuestionTexts.DiscardOverridesTitle,
                     CadQuestionTexts.DiscardOverridesLine,
                     string.Empty,
-                    "OK",
-                    "Cancel"
+                    CadTexts.Get("ui.question.ok"),
+                    CadTexts.Get("ui.question.cancel")
                 )
             ) == true;
 
@@ -539,18 +577,21 @@ namespace OpenCAD2D.Wpf
         public static CadQuestionWindow ForDeleteLayouts(IReadOnlyList<string> names)
         {
             IReadOnlyList<string> list = names ?? Array.Empty<string>();
-            string title = list.Count == 1 ? "Delete Layout" : "Delete Layouts";
+            string title =
+                list.Count == 1
+                    ? CadTexts.Get("ui.question.title.delete-layout")
+                    : CadTexts.Get("ui.question.title.delete-layouts");
             string joined = string.Join(", ", list);
             string text =
                 list.Count == 1
-                    ? "The selected layout (" + joined + ") will be permanently deleted."
-                    : "The selected layouts (" + joined + ") will be permanently deleted.";
+                    ? CadTexts.Format("ui.question.the-selected-layout-will-be-permanently", joined)
+                    : CadTexts.Format("ui.question.the-selected-layouts-will-be-permanently", joined);
             var dialog = new CadQuestionWindow(
                 title,
                 text,
-                "To delete the selected layouts, click OK. To cancel the deletion, click Cancel.",
-                "OK",
-                "Cancel"
+                CadTexts.Get("ui.question.to-delete-the-selected-layouts-click"),
+                CadTexts.Get("ui.question.ok"),
+                CadTexts.Get("ui.question.cancel")
             );
             dialog.YesButton.IsDefault = true;
             dialog.NoButton.IsCancel = true;
@@ -569,7 +610,7 @@ namespace OpenCAD2D.Wpf
                 titled ? title : message,
                 titled ? message : string.Empty,
                 detail,
-                "OK",
+                CadTexts.Get("ui.question.ok"),
                 null
             );
             dialog.NoButton.Visibility = Visibility.Collapsed;
@@ -599,7 +640,7 @@ namespace OpenCAD2D.Wpf
                 int index = i;
                 var button = new Button
                 {
-                    Content = labels[i],
+                    Content = CadUiLanguage.Show(labels[i]),
                     Style = (Style)question.FindResource("GhDialogButton"),
                     Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0),
                     IsCancel = i == labels.Length - 1,

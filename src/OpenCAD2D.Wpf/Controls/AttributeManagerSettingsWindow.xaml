@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Block Attribute Settings"
+    Title="{local:T ui.attribute-manager-settings.title.block-attribute-settings}"
     Width="460"
     Height="460"
     WindowStyle="None"
@@ -44,10 +44,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.attribute-manager-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Block Attribute Settings"
+                        Text="{local:T ui.attribute-manager-settings.block-attribute-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -59,7 +59,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.attribute-manager-settings.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -68,7 +68,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.attribute-manager-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -78,7 +78,11 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Display in list" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.attribute-manager-settings.display-in-list}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel>
                         <ItemsControl ItemsSource="{Binding Columns}">
                             <ItemsControl.ItemsPanel>
@@ -90,7 +94,7 @@
                                 <DataTemplate DataType="{x:Type local:AttributeSettingColumnViewModel}">
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="{Binding Name}"
+                                        Content="{local:Shown Name}"
                                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                         IsEnabled="{Binding IsEnabled}"
                                     />
@@ -100,14 +104,14 @@
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Select All"
+                                Content="{local:T ui.attribute-manager-settings.select-all}"
                                 Padding="12,4"
                                 Margin="0,0,6,0"
                                 Click="OnSelectAll"
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Clear All"
+                                Content="{local:T ui.attribute-manager-settings.clear-all}"
                                 Padding="12,4"
                                 Click="OnClearAll"
                             />
@@ -116,20 +120,20 @@
                 </HeaderedContentControl>
                 <CheckBox
                     Style="{StaticResource BlockCheck}"
-                    Content="Emphasize duplicate tags"
+                    Content="{local:T ui.attribute-manager-settings.emphasize-duplicate-tags}"
                     IsChecked="{Binding EmphasizeDuplicateTags, Mode=TwoWay}"
                     Margin="0,0,0,10"
                 />
                 <CheckBox
                     Style="{StaticResource BlockCheck}"
-                    Content="Apply changes to existing references"
+                    Content="{local:T ui.attribute-manager-settings.apply-changes-to-existing-references}"
                     IsChecked="{Binding ApplyToExistingReferences, Mode=TwoWay}"
                     Margin="0,0,0,10"
                 />
                 <TextBlock
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
-                    Text="Tag is always shown and stays greyed. A checked column is added to the manager's grid in this order. Duplicate tags are drawn in red in the grid."
+                    Text="{local:T ui.attribute-manager-settings.tag-is-always-shown-and-stays}"
                 />
             </StackPanel>
         </DockPanel>

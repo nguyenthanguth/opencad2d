@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.BlockTableWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="600"
     Height="360"
     WindowStyle="None"
@@ -60,9 +61,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.block-table.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -76,7 +82,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.block-table.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,8,0"
@@ -85,7 +91,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.block-table.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnClose"
@@ -95,7 +101,7 @@
                     <ScrollViewer MaxHeight="48" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center">
                         <TextBlock
                             x:Name="StatusLine"
-                            Text="{Binding Status}"
+                            Text="{local:Shown Status}"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
                         />
@@ -108,8 +114,8 @@
                     <Button
                         Style="{StaticResource TableTool}"
                         Click="OnAddProperties"
-                        ToolTip="Add properties which appear as columns in the table"
-                        AutomationProperties.Name="Add properties"
+                        ToolTip="{local:T ui.block-table.tip.add-properties-which-appear-as-columns}"
+                        AutomationProperties.Name="{local:T ui.block-table.reader.add-properties}"
                     >
                         <Viewbox Width="16" Height="16">
                             <Path
@@ -121,8 +127,8 @@
                     <Button
                         Style="{StaticResource TableTool}"
                         Click="OnNewParameter"
-                        ToolTip="Create a new user parameter and add it to the table"
-                        AutomationProperties.Name="New parameter"
+                        ToolTip="{local:T ui.block-table.tip.create-a-new-user-parameter-and}"
+                        AutomationProperties.Name="{local:T ui.block-table.reader.new-parameter}"
                     >
                         <Viewbox Width="16" Height="16">
                             <Path
@@ -134,27 +140,33 @@
                     <Button
                         Style="{StaticResource TableTool}"
                         Click="OnAudit"
-                        ToolTip="Audit the block properties table for errors"
-                        AutomationProperties.Name="Audit"
+                        ToolTip="{local:T ui.block-table.tip.audit-the-block-properties-table-for}"
+                        AutomationProperties.Name="{local:T ui.block-table.reader.audit}"
                     >
                         <Viewbox Width="16" Height="16">
                             <Path Style="{StaticResource TableToolIcon}" Data="M5 12l5 5 9-10" />
                         </Viewbox>
                     </Button>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="Table name" Foreground="{StaticResource GhTextMuted}" />
-                        <TextBlock Text="{Binding TableName}" Margin="8,0,0,0" />
+                        <TextBlock
+                            Text="{local:T ui.block-table.table-name}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Text="{local:Shown TableName}" Margin="8,0,0,0" />
                     </StackPanel>
                 </DockPanel>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Block properties must match a row in the table"
+                        Content="{local:T ui.block-table.block-properties-must-match-a-row}"
                         IsChecked="{Binding MustMatch}"
                     />
                     <DockPanel Margin="0,8,0,0" LastChildFill="False">
-                        <TextBlock Text="Default value when properties do not match table" VerticalAlignment="Center" />
+                        <TextBlock
+                            Text="{local:T ui.block-table.default-value-when-properties-do-not}"
+                            VerticalAlignment="Center"
+                        />
                         <Button
                             x:Name="DefaultList"
                             DockPanel.Dock="Right"
@@ -163,7 +175,7 @@
                             Padding="0"
                             Content="▾"
                             Click="OnDefaultList"
-                            AutomationProperties.Name="Default values"
+                            AutomationProperties.Name="{local:T ui.block-table.reader.default-values}"
                         />
                         <TextBox
                             x:Name="DefaultBox"
@@ -175,7 +187,7 @@
                             BorderBrush="{StaticResource GhBorder}"
                             Padding="4,2"
                             VerticalContentAlignment="Center"
-                            AutomationProperties.Name="Default value of the column"
+                            AutomationProperties.Name="{local:T ui.block-table.reader.default-value-of-the-column}"
                         />
                     </DockPanel>
                 </StackPanel>

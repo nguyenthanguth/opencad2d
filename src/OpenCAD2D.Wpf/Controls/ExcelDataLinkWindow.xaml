@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Excel Data Link"
+    Title="{local:T ui.excel-data-link.title.excel-data-link}"
     Width="560"
     Height="640"
     WindowStyle="None"
@@ -52,9 +52,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.excel-data-link.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -69,7 +74,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.excel-data-link.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -78,7 +83,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.excel-data-link.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Command="{Binding CancelCommand}"
@@ -86,7 +91,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -105,20 +110,21 @@
                     <DockPanel Margin="0,0,0,10">
                         <TextBlock
                             DockPanel.Dock="Left"
-                            Text="Name:"
-                            Width="48"
+                            Text="{local:T ui.excel-data-link.name}"
+                            MinWidth="48"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
                         <TextBox
                             Style="{StaticResource StyleBox}"
-                            AutomationProperties.Name="Data link name"
+                            AutomationProperties.Name="{local:T ui.excel-data-link.reader.data-link-name}"
                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         />
                     </DockPanel>
 
                     <TextBlock
-                        Text="Choose an Excel file (.xlsx) or a comma delimited file (.csv):"
+                        Text="{local:T ui.excel-data-link.choose-an-excel-file-xlsx-or}"
+                        TextWrapping="Wrap"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,0,0,4"
                     />
@@ -127,28 +133,32 @@
                             DockPanel.Dock="Right"
                             Style="{StaticResource SideButton}"
                             Margin="8,0,0,0"
-                            Content="Browse…"
+                            Content="{local:T ui.excel-data-link.browse}"
                             Click="OnBrowse"
                         />
                         <TextBox
                             Style="{StaticResource StyleBox}"
-                            AutomationProperties.Name="Excel file"
+                            AutomationProperties.Name="{local:T ui.excel-data-link.reader.excel-file}"
                             Text="{Binding File, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                         />
                     </DockPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <TextBlock Text="Path type:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,12,0" />
+                        <TextBlock
+                            Text="{local:T ui.excel-data-link.path-type}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,12,0"
+                        />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Path"
-                            Content="Full path"
+                            Content="{local:T ui.excel-data-link.full-path}"
                             Margin="0,0,14,0"
                             IsChecked="{Binding IsFullPath, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Path"
-                            Content="Relative path"
+                            Content="{local:T ui.excel-data-link.relative-path}"
                             Margin="0,0,14,0"
                             IsEnabled="{Binding CanBeRelative}"
                             IsChecked="{Binding IsRelativePath, Mode=TwoWay}"
@@ -156,15 +166,18 @@
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Path"
-                            Content="No path"
+                            Content="{local:T ui.excel-data-link.no-path}"
                             IsChecked="{Binding IsNoPath, Mode=TwoWay}"
                         />
                     </StackPanel>
 
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Link options">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.excel-data-link.link-options}"
+                    >
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="Auto" MinWidth="180" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -175,7 +188,7 @@
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Link"
-                                Content="Link entire sheet"
+                                Content="{local:T ui.excel-data-link.link-entire-sheet}"
                                 Margin="0,0,0,8"
                                 IsChecked="{Binding IsEntireSheet, Mode=TwoWay}"
                             />
@@ -186,13 +199,13 @@
                                 IsEnabled="{Binding IsEntireSheet}"
                                 ItemsSource="{Binding Sheets}"
                                 SelectedItem="{Binding Sheet, Mode=TwoWay}"
-                                AutomationProperties.Name="Sheet"
+                                AutomationProperties.Name="{local:T ui.excel-data-link.reader.sheet}"
                             />
                             <RadioButton
                                 Grid.Row="1"
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Link"
-                                Content="Link to a named range"
+                                Content="{local:T ui.excel-data-link.link-to-a-named-range}"
                                 Margin="0,0,0,8"
                                 IsChecked="{Binding IsNamedRange, Mode=TwoWay}"
                             />
@@ -204,13 +217,13 @@
                                 IsEnabled="{Binding IsNamedRange}"
                                 ItemsSource="{Binding NamedRanges}"
                                 SelectedItem="{Binding NamedRange, Mode=TwoWay}"
-                                AutomationProperties.Name="Named range"
+                                AutomationProperties.Name="{local:T ui.excel-data-link.reader.named-range}"
                             />
                             <RadioButton
                                 Grid.Row="2"
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Link"
-                                Content="Link to a range"
+                                Content="{local:T ui.excel-data-link.link-to-a-range}"
                                 IsChecked="{Binding IsCellRange, Mode=TwoWay}"
                             />
                             <StackPanel
@@ -224,16 +237,16 @@
                                     Margin="0,0,0,6"
                                     ItemsSource="{Binding Sheets}"
                                     SelectedItem="{Binding Sheet, Mode=TwoWay}"
-                                    AutomationProperties.Name="Sheet of the range"
+                                    AutomationProperties.Name="{local:T ui.excel-data-link.reader.sheet-of-the-range}"
                                 />
                                 <TextBox
                                     Style="{StaticResource StyleBox}"
-                                    AutomationProperties.Name="Range"
-                                    ToolTip="A1:D10 for a rectangular region, A:A for one whole column, A:D for a set of columns"
+                                    AutomationProperties.Name="{local:T ui.excel-data-link.reader.range}"
+                                    ToolTip="{local:T ui.excel-data-link.tip.a1-d10-for-a-rectangular-region}"
                                     Text="{Binding Range, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 />
                                 <TextBlock
-                                    Text="&lt;Example: A1:M9&gt;"
+                                    Text="{local:T ui.excel-data-link.example}"
                                     FontSize="11"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,2,0,0"
@@ -242,7 +255,10 @@
                         </Grid>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Preview">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.excel-data-link.preview}"
+                    >
                         <Border
                             Height="130"
                             Background="{StaticResource GhInput}"
@@ -252,27 +268,30 @@
                         >
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                                 <TextBlock
-                                    Text="{Binding Preview}"
+                                    Text="{local:Shown Preview}"
                                     FontFamily="{StaticResource GhMonoFont}"
                                     FontSize="11"
                                     Padding="8,6"
-                                    AutomationProperties.Name="Preview"
+                                    AutomationProperties.Name="{local:T ui.excel-data-link.reader.preview}"
                                 />
                             </ScrollViewer>
                         </Border>
                     </HeaderedContentControl>
 
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="More options">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.excel-data-link.more-options}"
+                    >
                         <StackPanel>
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Use Excel formatting"
+                                Content="{local:T ui.excel-data-link.use-excel-formatting}"
                                 Margin="0,0,0,6"
                                 IsChecked="{Binding UseExcelFormatting, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Allow writing to the source file"
+                                Content="{local:T ui.excel-data-link.allow-writing-to-the-source-file}"
                                 IsChecked="{Binding AllowWritingToSource, Mode=TwoWay}"
                             />
                         </StackPanel>

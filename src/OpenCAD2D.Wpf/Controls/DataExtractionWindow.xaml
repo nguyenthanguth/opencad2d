@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Data Extraction"
+    Title="{local:T ui.data-extraction.title.data-extraction}"
     Width="780"
     Height="640"
     WindowStyle="None"
@@ -65,19 +65,19 @@
                 <DockPanel Margin="8,3">
                     <TextBlock
                         DockPanel.Dock="Right"
-                        Text="{Binding Count}"
+                        Text="{local:Shown Count}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="8,0,4,0"
                     />
                     <TextBlock
                         DockPanel.Dock="Right"
-                        Text="{Binding Category}"
+                        Text="{local:Shown Category}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="8,0,4,0"
                     />
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="{Binding Name}"
+                        Content="{local:Shown Name}"
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
                     />
                 </DockPanel>
@@ -110,10 +110,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CancelCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.data-extraction.tip.close}"
                     />
                     <TextBlock
-                        Text="{Binding PageTitle}"
+                        Text="{local:Shown PageTitle}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -132,7 +132,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="&lt; Back"
+                            Content="{local:T ui.data-extraction.back}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -140,7 +140,7 @@
                         />
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Next &gt;"
+                            Content="{local:T ui.data-extraction.next}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -149,7 +149,7 @@
                         />
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Finish"
+                            Content="{local:T ui.data-extraction.finish}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -157,7 +157,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.data-extraction.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Command="{Binding CancelCommand}"
@@ -165,7 +165,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -176,7 +176,7 @@
 
             <TextBlock
                 DockPanel.Dock="Top"
-                Text="{Binding PageHelp}"
+                Text="{local:Shown PageHelp}"
                 TextWrapping="Wrap"
                 Margin="16,12,16,4"
                 Foreground="{StaticResource GhTextMuted}"
@@ -194,21 +194,21 @@
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Start"
-                            Content="Create a new data extraction"
+                            Content="{local:T ui.data-extraction.create-a-new-data-extraction}"
                             Margin="0,8,0,8"
                             IsChecked="{Binding IsCreateNew, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Start"
-                            Content="Use previous extraction as a template (.dxe)"
+                            Content="{local:T ui.data-extraction.use-previous-extraction-as-a-template}"
                             Margin="0,0,0,8"
                             IsChecked="{Binding IsUseTemplate, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Start"
-                            Content="Edit an existing data extraction"
+                            Content="{local:T ui.data-extraction.edit-an-existing-data-extraction}"
                             Margin="0,0,0,8"
                             IsChecked="{Binding IsEditExisting, Mode=TwoWay}"
                         />
@@ -217,12 +217,12 @@
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource SideButton}"
                                 Margin="8,0,0,0"
-                                Content="Browse…"
+                                Content="{local:T ui.data-extraction.browse}"
                                 Click="OnBrowseExisting"
                             />
                             <TextBox
                                 Style="{StaticResource StyleBox}"
-                                AutomationProperties.Name="Data extraction file"
+                                AutomationProperties.Name="{local:T ui.data-extraction.reader.data-extraction-file}"
                                 Text="{Binding ExistingFile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             />
                         </DockPanel>
@@ -231,7 +231,7 @@
                             TextWrapping="Wrap"
                             FontSize="11"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="Next asks the name of the .dxe file the settings are saved in. A .dxe written by AutoCAD is not read: its format is AutoCAD's own."
+                            Text="{local:T ui.data-extraction.next-asks-the-name-of-the}"
                         />
                     </StackPanel>
 
@@ -240,13 +240,13 @@
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Source"
-                            Content="Drawing files and folders:"
+                            Content="{local:T ui.data-extraction.drawing-files-and-folders}"
                             Margin="0,0,0,6"
                             IsChecked="{Binding UseDrawingFiles, Mode=TwoWay}"
                         />
                         <Border Style="{StaticResource ListFrame}" Height="130" Margin="22,0,0,6">
                             <ListBox
-                                AutomationProperties.Name="Sources"
+                                AutomationProperties.Name="{local:T ui.data-extraction.reader.sources}"
                                 ItemsSource="{Binding Sources}"
                                 SelectedItem="{Binding SelectedSource, Mode=TwoWay}"
                                 Background="Transparent"
@@ -255,19 +255,31 @@
                             />
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="22,0,0,10" IsEnabled="{Binding UseDrawingFiles}">
-                            <Button Style="{StaticResource SideButton}" Content="Add Drawings…" Click="OnAddDrawings" />
-                            <Button Style="{StaticResource SideButton}" Content="Add Folder…" Click="OnAddFolder" />
-                            <Button Style="{StaticResource SideButton}" Content="Remove" Click="OnRemoveSource" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="{local:T ui.data-extraction.add-drawings}"
+                                Click="OnAddDrawings"
+                            />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="{local:T ui.data-extraction.add-folder}"
+                                Click="OnAddFolder"
+                            />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="{local:T ui.data-extraction.remove}"
+                                Click="OnRemoveSource"
+                            />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Include subfolders"
+                                Content="{local:T ui.data-extraction.include-subfolders}"
                                 Margin="8,0,16,0"
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding IncludeSubfolders, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource BlockCheck}"
-                                Content="Include current drawing"
+                                Content="{local:T ui.data-extraction.include-current-drawing}"
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding IncludeCurrentDrawing, Mode=TwoWay}"
                             />
@@ -276,59 +288,62 @@
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Source"
-                                Content="Select objects in the current drawing"
+                                Content="{local:T ui.data-extraction.select-objects-in-the-current-drawing}"
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding UseSelectedObjects, Mode=TwoWay}"
                             />
                             <Button
                                 Style="{StaticResource SideButton}"
                                 Margin="12,0,8,0"
-                                Content="Select objects &lt;"
+                                Content="{local:T ui.data-extraction.select-objects}"
                                 Click="OnSelectObjects"
                             />
                             <TextBlock
-                                Text="{Binding NumberSelected}"
+                                Text="{local:Shown NumberSelected}"
                                 VerticalAlignment="Center"
                                 Foreground="{StaticResource GhTextMuted}"
                             />
                         </StackPanel>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Additional settings">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.data-extraction.additional-settings}"
+                        >
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                     <TextBlock
-                                        Text="Extract from:"
+                                        Text="{local:T ui.data-extraction.extract-from}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         Margin="0,0,12,0"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
                                         GroupName="Extent"
-                                        Content="All objects in drawing"
+                                        Content="{local:T ui.data-extraction.all-objects-in-drawing}"
                                         Margin="0,0,16,0"
                                         IsChecked="{Binding AllObjectsInDrawing, Mode=TwoWay}"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
                                         GroupName="Extent"
-                                        Content="Objects in model space"
+                                        Content="{local:T ui.data-extraction.objects-in-model-space}"
                                         IsChecked="{Binding ModelSpaceOnly, Mode=TwoWay}"
                                     />
                                 </StackPanel>
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Extract objects from blocks"
+                                    Content="{local:T ui.data-extraction.extract-objects-from-blocks}"
                                     Margin="0,0,0,4"
                                     IsChecked="{Binding ExtractFromBlocks, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Extract objects from xrefs"
+                                    Content="{local:T ui.data-extraction.extract-objects-from-xrefs}"
                                     Margin="0,0,0,4"
                                     IsChecked="{Binding ExtractFromXrefs, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Include xrefs in block counts"
+                                    Content="{local:T ui.data-extraction.include-xrefs-in-block-counts}"
                                     IsChecked="{Binding IncludeXrefsInCounts, Mode=TwoWay}"
                                 />
                             </StackPanel>
@@ -338,38 +353,41 @@
                     <!-- Page 3: Select Objects -->
                     <DockPanel Visibility="{Binding Page, Converter={StaticResource PageShown}, ConverterParameter=2}">
                         <StackPanel DockPanel.Dock="Right" Width="250" Margin="16,0,0,0">
-                            <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Display options">
+                            <HeaderedContentControl
+                                Style="{StaticResource BlockGroup}"
+                                Header="{local:T ui.data-extraction.display-options}"
+                            >
                                 <StackPanel>
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
                                         GroupName="Display"
-                                        Content="Display all object types"
+                                        Content="{local:T ui.data-extraction.display-all-object-types}"
                                         Margin="0,0,0,4"
                                         IsChecked="{Binding DisplayAll, Mode=TwoWay}"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
                                         GroupName="Display"
-                                        Content="Display blocks only"
+                                        Content="{local:T ui.data-extraction.display-blocks-only}"
                                         Margin="0,0,0,4"
                                         IsChecked="{Binding DisplayBlocksOnly, Mode=TwoWay}"
                                     />
                                     <RadioButton
                                         Style="{StaticResource BlockRadio}"
                                         GroupName="Display"
-                                        Content="Display non-blocks only"
+                                        Content="{local:T ui.data-extraction.display-non-blocks-only}"
                                         Margin="0,0,0,8"
                                         IsChecked="{Binding DisplayNonBlocksOnly, Mode=TwoWay}"
                                     />
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="Display blocks with attributes only"
+                                        Content="{local:T ui.data-extraction.display-blocks-with-attributes-only}"
                                         Margin="0,0,0,4"
                                         IsChecked="{Binding DisplayAttributesOnly, Mode=TwoWay}"
                                     />
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="Display objects currently in-use only"
+                                        Content="{local:T ui.data-extraction.display-objects-currently-in-use-only}"
                                         IsChecked="{Binding DisplayUsedOnly, Mode=TwoWay}"
                                     />
                                 </StackPanel>
@@ -377,12 +395,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <Button
                                     Style="{StaticResource SideButton}"
-                                    Content="Check All"
+                                    Content="{local:T ui.data-extraction.check-all}"
                                     Click="OnCheckAllTypes"
                                 />
                                 <Button
                                     Style="{StaticResource SideButton}"
-                                    Content="Uncheck All"
+                                    Content="{local:T ui.data-extraction.uncheck-all}"
                                     Click="OnUncheckAllTypes"
                                 />
                             </StackPanel>
@@ -391,14 +409,14 @@
                             <DockPanel>
                                 <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                                     <TextBlock
-                                        Text="Object"
+                                        Text="{local:T ui.data-extraction.object}"
                                         Padding="10,6"
                                         FontSize="11"
                                         FontWeight="Medium"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
-                                        Text="Count"
+                                        Text="{local:T ui.data-extraction.count}"
                                         Padding="10,6"
                                         FontSize="11"
                                         FontWeight="Medium"
@@ -407,7 +425,7 @@
                                     />
                                 </Grid>
                                 <ListBox
-                                    AutomationProperties.Name="Object types"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.object-types}"
                                     ItemsSource="{Binding Types}"
                                     Background="Transparent"
                                     BorderThickness="0"
@@ -421,10 +439,13 @@
                     <!-- Page 4: Select Properties -->
                     <DockPanel Visibility="{Binding Page, Converter={StaticResource PageShown}, ConverterParameter=3}">
                         <StackPanel DockPanel.Dock="Right" Width="230" Margin="16,0,0,0">
-                            <TextBlock Text="Category filter" Style="{StaticResource StyleGroup}" />
+                            <TextBlock
+                                Text="{local:T ui.data-extraction.category-filter}"
+                                Style="{StaticResource StyleGroup}"
+                            />
                             <Border Style="{StaticResource ListFrame}" Margin="0,0,0,8">
                                 <ListBox
-                                    AutomationProperties.Name="Categories"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.categories}"
                                     ItemsSource="{Binding Categories}"
                                     Background="Transparent"
                                     BorderThickness="0"
@@ -436,12 +457,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <Button
                                     Style="{StaticResource SideButton}"
-                                    Content="Check All"
+                                    Content="{local:T ui.data-extraction.check-all}"
                                     Click="OnCheckAllProperties"
                                 />
                                 <Button
                                     Style="{StaticResource SideButton}"
-                                    Content="Uncheck All"
+                                    Content="{local:T ui.data-extraction.uncheck-all}"
                                     Click="OnUncheckAllProperties"
                                 />
                             </StackPanel>
@@ -450,14 +471,14 @@
                             <DockPanel>
                                 <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                                     <TextBlock
-                                        Text="Property"
+                                        Text="{local:T ui.data-extraction.property}"
                                         Padding="10,6"
                                         FontSize="11"
                                         FontWeight="Medium"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
-                                        Text="Category"
+                                        Text="{local:T ui.data-extraction.category}"
                                         Padding="10,6"
                                         FontSize="11"
                                         FontWeight="Medium"
@@ -466,7 +487,7 @@
                                     />
                                 </Grid>
                                 <ListBox
-                                    AutomationProperties.Name="Properties"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.properties}"
                                     ItemsSource="{Binding Properties}"
                                     Background="Transparent"
                                     BorderThickness="0"
@@ -488,66 +509,72 @@
                             <StackPanel DockPanel.Dock="Right" Width="250" Margin="16,0,0,0">
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Combine identical rows"
+                                    Content="{local:T ui.data-extraction.combine-identical-rows}"
                                     Margin="0,0,0,4"
                                     IsChecked="{Binding CombineIdenticalRows, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Show count column"
+                                    Content="{local:T ui.data-extraction.show-count-column}"
                                     Margin="0,0,0,4"
                                     IsChecked="{Binding ShowCount, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Show name column"
+                                    Content="{local:T ui.data-extraction.show-name-column}"
                                     Margin="0,0,0,4"
                                     IsChecked="{Binding ShowName, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Use property names as additional column headers"
+                                    Content="{local:T ui.data-extraction.use-property-names-as-additional-column}"
                                     Margin="0,0,0,10"
                                     IsChecked="{Binding UsePropertyNamesAsHeaders, Mode=TwoWay}"
                                 />
-                                <TextBlock Text="Sort columns" Style="{StaticResource StyleGroup}" />
+                                <TextBlock
+                                    Text="{local:T ui.data-extraction.sort-columns}"
+                                    Style="{StaticResource StyleGroup}"
+                                />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     Margin="0,0,0,4"
                                     ItemsSource="{Binding ColumnKeys}"
                                     SelectedItem="{Binding SortColumn, Mode=TwoWay}"
-                                    AutomationProperties.Name="Sort column"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.sort-column}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Descending"
+                                    Content="{local:T ui.data-extraction.descending}"
                                     Margin="0,0,0,10"
                                     IsChecked="{Binding SortDescending, Mode=TwoWay}"
                                 />
-                                <TextBlock Text="Filter" Style="{StaticResource StyleGroup}" />
+                                <TextBlock
+                                    Text="{local:T ui.data-extraction.filter}"
+                                    Style="{StaticResource StyleGroup}"
+                                />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     Margin="0,0,0,4"
                                     ItemsSource="{Binding ColumnKeys}"
                                     SelectedItem="{Binding FilterColumn, Mode=TwoWay}"
-                                    AutomationProperties.Name="Filter column"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.filter-column}"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     Margin="0,0,0,4"
                                     ItemsSource="{Binding FilterConditions}"
                                     SelectedItem="{Binding FilterCondition, Mode=TwoWay}"
-                                    AutomationProperties.Name="Filter condition"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.filter-condition}"
                                 />
                                 <TextBox
                                     Style="{StaticResource StyleBox}"
                                     Margin="0,0,0,4"
-                                    AutomationProperties.Name="Filter value"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.filter-value}"
                                     Text="{Binding FilterValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                 />
                                 <TextBox
                                     Style="{StaticResource StyleBox}"
-                                    AutomationProperties.Name="Filter second value"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.filter-second-value}"
                                     IsEnabled="{Binding FilterNeedsSecond}"
                                     Text="{Binding FilterSecond, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                 />
@@ -556,22 +583,22 @@
                                 <Button
                                     Style="{StaticResource SideButton}"
                                     Margin="0,0,0,6"
-                                    Content="Up"
+                                    Content="{local:T ui.data-extraction.up}"
                                     Click="OnColumnUp"
-                                    ToolTip="Move the column chosen to the left"
+                                    ToolTip="{local:T ui.data-extraction.tip.move-the-column-chosen-to-the}"
                                 />
                                 <Button
                                     Style="{StaticResource SideButton}"
-                                    Content="Down"
+                                    Content="{local:T ui.data-extraction.down}"
                                     Click="OnColumnDown"
-                                    ToolTip="Move the column chosen to the right"
+                                    ToolTip="{local:T ui.data-extraction.tip.move-the-column-chosen-to-the-2}"
                                 />
                             </StackPanel>
                             <Border Style="{StaticResource ListFrame}">
                                 <DockPanel>
                                     <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                                         <TextBlock
-                                            Text="Column (double-click a name to rename it)"
+                                            Text="{local:T ui.data-extraction.column-double-click-a-name-to}"
                                             Padding="10,6"
                                             FontSize="11"
                                             FontWeight="Medium"
@@ -579,7 +606,7 @@
                                         />
                                     </Grid>
                                     <ListBox
-                                        AutomationProperties.Name="Columns"
+                                        AutomationProperties.Name="{local:T ui.data-extraction.reader.columns}"
                                         ItemsSource="{Binding Columns}"
                                         SelectedItem="{Binding SelectedColumn, Mode=TwoWay}"
                                         Background="Transparent"
@@ -591,7 +618,7 @@
                                                 <DockPanel Margin="8,2">
                                                     <TextBlock
                                                         DockPanel.Dock="Right"
-                                                        Text="{Binding Original}"
+                                                        Text="{local:Shown Original}"
                                                         Foreground="{StaticResource GhTextMuted}"
                                                         Margin="8,0,4,0"
                                                         VerticalAlignment="Center"
@@ -608,15 +635,20 @@
                                 </DockPanel>
                             </Border>
                         </DockPanel>
-                        <TextBlock Grid.Row="1" Text="Preview" Style="{StaticResource StyleGroup}" Margin="0,8,0,4" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Text="{local:T ui.data-extraction.preview}"
+                            Style="{StaticResource StyleGroup}"
+                            Margin="0,8,0,4"
+                        />
                         <Border Grid.Row="2" Style="{StaticResource ListFrame}">
                             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                                 <TextBlock
-                                    Text="{Binding Preview}"
+                                    Text="{local:Shown Preview}"
                                     FontFamily="{StaticResource GhMonoFont}"
                                     FontSize="11"
                                     Padding="8,6"
-                                    AutomationProperties.Name="Preview"
+                                    AutomationProperties.Name="{local:T ui.data-extraction.reader.preview}"
                                 />
                             </ScrollViewer>
                         </Border>
@@ -626,13 +658,13 @@
                     <StackPanel Visibility="{Binding Page, Converter={StaticResource PageShown}, ConverterParameter=5}">
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Insert data extraction table into drawing"
+                            Content="{local:T ui.data-extraction.insert-data-extraction-table-into-drawing}"
                             Margin="0,8,0,12"
                             IsChecked="{Binding InsertTable, Mode=TwoWay}"
                         />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Output data to external file (.xlsx .csv .txt)"
+                            Content="{local:T ui.data-extraction.output-data-to-external-file-xlsx}"
                             Margin="0,0,0,6"
                             IsChecked="{Binding OutputToFile, Mode=TwoWay}"
                         />
@@ -641,12 +673,12 @@
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource SideButton}"
                                 Margin="8,0,0,0"
-                                Content="Browse…"
+                                Content="{local:T ui.data-extraction.browse}"
                                 Click="OnBrowseOutput"
                             />
                             <TextBox
                                 Style="{StaticResource StyleBox}"
-                                AutomationProperties.Name="Output file"
+                                AutomationProperties.Name="{local:T ui.data-extraction.reader.output-file}"
                                 Text="{Binding OutputFile, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             />
                         </DockPanel>
@@ -655,28 +687,32 @@
                             TextWrapping="Wrap"
                             FontSize="11"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="If you chose to insert a table, you will be prompted for an insertion point after you click Finish. Any external files to create will be created when clicking Finish."
+                            Text="{local:T ui.data-extraction.if-you-chose-to-insert-a}"
                         />
                     </StackPanel>
 
                     <!-- Page 7: Table Style -->
                     <StackPanel Visibility="{Binding Page, Converter={StaticResource PageShown}, ConverterParameter=6}">
-                        <TextBlock Text="Table style" Style="{StaticResource StyleGroup}" Margin="0,8,0,6" />
+                        <TextBlock
+                            Text="{local:T ui.data-extraction.table-style}"
+                            Style="{StaticResource StyleGroup}"
+                            Margin="0,8,0,6"
+                        />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
                             Margin="0,0,0,16"
                             ItemsSource="{Binding TableStyles}"
                             SelectedItem="{Binding TableStyle, Mode=TwoWay}"
-                            AutomationProperties.Name="Table style"
+                            AutomationProperties.Name="{local:T ui.data-extraction.reader.table-style}"
                         />
                         <TextBlock
-                            Text="Enter a title for your table:"
+                            Text="{local:T ui.data-extraction.enter-a-title-for-your-table}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,0,4"
                         />
                         <TextBox
                             Style="{StaticResource StyleBox}"
-                            AutomationProperties.Name="Table title"
+                            AutomationProperties.Name="{local:T ui.data-extraction.reader.table-title}"
                             Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         />
                     </StackPanel>
@@ -684,18 +720,18 @@
                     <!-- Page 8: Finish -->
                     <StackPanel Visibility="{Binding Page, Converter={StaticResource PageShown}, ConverterParameter=7}">
                         <TextBlock
-                            Text="Click Finish to complete the extraction."
+                            Text="{local:T ui.data-extraction.click-finish-to-complete-the-extraction}"
                             Margin="0,16,0,8"
                             FontSize="13"
                             FontWeight="SemiBold"
                         />
                         <TextBlock
-                            Text="The settings are saved in:"
+                            Text="{local:T ui.data-extraction.the-settings-are-saved-in}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,8,0,2"
                         />
                         <TextBlock
-                            Text="{Binding DxeFile}"
+                            Text="{local:Shown DxeFile}"
                             TextWrapping="Wrap"
                             FontFamily="{StaticResource GhMonoFont}"
                         />

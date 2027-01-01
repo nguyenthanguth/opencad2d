@@ -16,8 +16,8 @@ namespace OpenCAD2D.Wpf
         {
             _model = model;
             Release = release;
-            Headline = "OpenCAD2D " + release.Version + " is available";
-            Detail = "You have " + model.UpdateCurrentVersion + ".";
+            Headline = CadTexts.Format("ui.update-notice.opencad2d-is-available", release.Version);
+            Detail = CadTexts.Format("ui.update-notice.you-have", model.UpdateCurrentVersion);
             DetailsCommand = new DelegateCommand(_ => _model.ShowUpdateNoticeDetails());
             CloseCommand = new DelegateCommand(_ => _model.DismissUpdateNotice());
         }

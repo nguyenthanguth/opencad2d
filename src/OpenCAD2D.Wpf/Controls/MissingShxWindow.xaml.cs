@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
-            Title = model.Title;
+            Title = CadUiLanguage.Show(model.Title);
             DataContext = model;
             model.BrowseFont = PickFont;
         }
@@ -49,8 +49,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Font files (*.shx;*.ttf;*.ttc;*.otf)|*.shx;*.ttf;*.ttc;*.otf|All files (*.*)|*.*",
-                Title = "Select Font File",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.missing-shx.font-files-shx-ttf-ttc-otf")),
+                Title = CadTexts.Get("ui.missing-shx.title.select-font-file"),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

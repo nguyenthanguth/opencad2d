@@ -80,12 +80,13 @@ namespace OpenCAD2D.Wpf.Plugins
                 }
             }
 
-            return "Download "
-                + count.ToString(CultureInfo.InvariantCulture)
-                + (count == 1 ? " package" : " packages")
-                + " for "
-                + plugin
-                + " from nuget.org? [Yes/No] <No>:";
+            return CadTexts.Prompt(
+                "ui.package.download-for-from-nuget-org",
+                "[Yes/No]",
+                "<No>",
+                CadTexts.Plural("ui.package.counted-packages", count),
+                plugin
+            );
         }
 
         /// <summary>
@@ -133,27 +134,29 @@ namespace OpenCAD2D.Wpf.Plugins
                         package.Id,
                         package.Version,
                         package.IsDirect,
-                        package.IsCached ? "in the cache" : "download",
+                        package.IsCached
+                            ? CadTexts.Get("ui.package.in-the-cache")
+                            : CadTexts.Get("ui.package.download"),
                         !package.IsCached
                     )
                 );
             }
 
             return new PackageQuestionViewModel(
-                "Packages for " + plugin,
-                "The plugin "
-                    + plugin
-                    + (project != null ? " (" + project + ")" : string.Empty)
-                    + " uses "
-                    + download.ToString(CultureInfo.InvariantCulture)
-                    + (download == 1 ? " package that is" : " packages that are")
-                    + " not on this computer yet.",
-                "State",
+                CadTexts.Format("ui.package.title.packages-for", plugin),
+                CadTexts.Plural(
+                    "ui.package.the-plugin-uses-packages-that-are",
+                    download,
+                    plugin,
+                    (project != null ? " (" + project + ")" : string.Empty),
+                    download.ToString(CultureInfo.InvariantCulture)
+                ),
+                CadTexts.Get("ui.package.state"),
                 rows,
-                "Loading a plugin runs its code, and its packages’ code, with your rights. The packages are kept in %LocalAppData%\\OpenCAD2D\\NuGet and shared by every plugin.",
-                "From nuget.org",
-                "Don’t load",
-                "Download and load"
+                CadTexts.Get("ui.package.loading-a-plugin-runs-its-code"),
+                CadTexts.Get("ui.package.from-nuget-org"),
+                CadTexts.Get("ui.package.dont-load"),
+                CadTexts.Get("ui.package.download-and-load")
             );
         }
 

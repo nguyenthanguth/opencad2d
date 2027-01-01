@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="540"
     SizeToContent="Height"
     WindowStyle="None"
@@ -67,11 +67,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.plugin-settings.tip.close}"
                     />
                     <TextBlock
                         x:Name="TitleText"
-                        Text="{Binding Title}"
+                        Text="{local:Shown Title}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -91,7 +91,7 @@
                             x:Name="OkButton"
                             Style="{StaticResource GhAccentButton}"
                             Margin="0,0,8,0"
-                            Content="OK"
+                            Content="{local:T ui.plugin-settings.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             IsDefault="True"
@@ -101,7 +101,7 @@
                         <Button
                             x:Name="CancelButton"
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.plugin-settings.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             IsCancel="True"
@@ -111,7 +111,7 @@
                     <TextBlock
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
-                        Text="OK applies every value at once."
+                        Text="{local:T ui.plugin-settings.ok-applies-every-value-at-once}"
                     />
                 </DockPanel>
             </Border>
@@ -126,7 +126,7 @@
                 <StackPanel Margin="16,12">
                     <TextBlock
                         x:Name="DescriptionText"
-                        Text="{Binding Description}"
+                        Text="{local:Shown Description}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,0,0,6"
                         TextWrapping="Wrap"
@@ -141,7 +141,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
-                                            Text="{Binding Label}"
+                                            Text="{local:Shown Label}"
                                             Margin="0,4,12,0"
                                             TextTrimming="CharacterEllipsis"
                                         />
@@ -151,7 +151,7 @@
                                                     Style="{StaticResource GhTextBox}"
                                                     FontFamily="{StaticResource GhMonoFont}"
                                                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                                    AutomationProperties.Name="{Binding Label}"
+                                                    AutomationProperties.Name="{local:Shown Label}"
                                                 />
                                             </Border>
                                             <CheckBox
@@ -160,7 +160,7 @@
                                                 Margin="0,4"
                                                 HorizontalAlignment="Left"
                                                 IsChecked="{Binding IsChecked}"
-                                                AutomationProperties.Name="{Binding Label}"
+                                                AutomationProperties.Name="{local:Shown Label}"
                                                 Visibility="Collapsed"
                                             />
                                             <ComboBox
@@ -170,19 +170,19 @@
                                                 HorizontalAlignment="Left"
                                                 ItemsSource="{Binding Choices}"
                                                 SelectedItem="{Binding Choice}"
-                                                AutomationProperties.Name="{Binding Label}"
+                                                AutomationProperties.Name="{local:Shown Label}"
                                                 Visibility="Collapsed"
                                             />
                                             <TextBlock
                                                 Style="{StaticResource Small}"
                                                 Foreground="{StaticResource GhTextMuted}"
-                                                Text="{Binding Hint}"
+                                                Text="{local:Shown Hint}"
                                             />
                                             <TextBlock
                                                 x:Name="Refusal"
                                                 Style="{StaticResource Small}"
                                                 Foreground="{StaticResource GhProblem}"
-                                                Text="{Binding Error}"
+                                                Text="{local:Shown Error}"
                                                 Visibility="Collapsed"
                                             />
                                         </StackPanel>

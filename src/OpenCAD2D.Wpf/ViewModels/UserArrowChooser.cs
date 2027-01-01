@@ -13,10 +13,12 @@ namespace OpenCAD2D.Wpf
     public sealed class UserArrowChooser : ObservableObject
     {
         /// <summary>The last entry of an arrowhead list, which asks for a block of the drawing as the arrow.</summary>
+        // not translated: public consts the dimension and leader dialogs compare and show
         public const string UserArrowEntry = "User Arrow...";
 
         /// <summary>The line of Select Custom Arrow Block in a drawing of no block, as board QLeaderUserArrowNoBlocks says it.</summary>
         public const string NoBlocks =
+            // not translated: public consts the dimension and leader dialogs compare and show
             "The drawing has no block to use as an arrow. Make one with BLOCK first, or Cancel.";
 
         private bool _choosing;
@@ -99,7 +101,9 @@ namespace OpenCAD2D.Wpf
 
             if (name == null)
             {
-                UserArrowMessage = HasUserArrowBlocks ? "The drawing has no block " + typed + "." : NoBlocks;
+                UserArrowMessage = HasUserArrowBlocks
+                    ? CadTexts.Format("ui.user-arrow-chooser.the-drawing-has-no-block", typed)
+                    : CadTexts.Get("ui.user-arrow-chooser.no-blocks");
                 IsUserArrowNotFound = HasUserArrowBlocks;
                 return false;
             }

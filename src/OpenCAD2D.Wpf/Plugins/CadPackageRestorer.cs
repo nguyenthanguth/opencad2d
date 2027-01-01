@@ -245,14 +245,13 @@ namespace OpenCAD2D.Wpf.Plugins
 
                     if (has.Count > 0)
                     {
-                        return package.Id
-                            + " "
-                            + package.Version
-                            + " has nothing for "
-                            + Target.GetShortFolderName()
-                            + " (it has "
-                            + string.Join(", ", has)
-                            + ").";
+                        return CadTexts.Format(
+                            "ui.package-restorer.has-nothing-for-it-has",
+                            package.Id,
+                            package.Version,
+                            Target.GetShortFolderName(),
+                            string.Join(", ", has)
+                        );
                     }
                 }
             }
@@ -352,7 +351,9 @@ namespace OpenCAD2D.Wpf.Plugins
 
                         if (!found)
                         {
-                            throw new IOException(identity + " is not on the source.");
+                            throw new IOException(
+                                CadTexts.Format("ui.package-restorer.is-not-on-the-source", identity)
+                            );
                         }
 
                         copy.Position = 0;
@@ -427,11 +428,11 @@ namespace OpenCAD2D.Wpf.Plugins
                                 request.Line,
                                 request.Column,
                                 "OC0002",
-                                "Version '"
-                                    + request.Version
-                                    + "' of "
-                                    + request.Id
-                                    + " is not a NuGet version or range."
+                                CadTexts.Format(
+                                    "ui.package-restorer.version-of-is-not-a-nuget",
+                                    request.Version,
+                                    request.Id
+                                )
                             )
                         );
                         continue;
@@ -510,7 +511,7 @@ namespace OpenCAD2D.Wpf.Plugins
                         0,
                         0,
                         "OC0002",
-                        _tool + "'s packages need each other in a way that never settles."
+                        CadTexts.Format("ui.package-restorer.s-packages-need-each-other-in", _tool)
                     )
                 );
                 return null;
@@ -561,19 +562,18 @@ namespace OpenCAD2D.Wpf.Plugins
                                 "NU1202",
                                 0,
                                 0,
-                                info.PackageIdentity.Id
-                                    + " "
-                                    + version.ToNormalizedString()
-                                    + " has nothing for "
-                                    + Target.GetShortFolderName()
-                                    + " (it has "
-                                    + string.Join(
+                                CadTexts.Format(
+                                    "ui.package-restorer.has-nothing-for-it-has",
+                                    info.PackageIdentity.Id,
+                                    version.ToNormalizedString(),
+                                    Target.GetShortFolderName(),
+                                    string.Join(
                                         ", ",
                                         info.DependencyGroups.Select(g => g.TargetFramework.GetShortFolderName())
                                             .Distinct(StringComparer.Ordinal)
                                             .OrderBy(n => n, StringComparer.Ordinal)
                                     )
-                                    + ")."
+                                )
                             );
                         }
 
@@ -671,16 +671,14 @@ namespace OpenCAD2D.Wpf.Plugins
                             "NU1101",
                             need.Request?.Line ?? 0,
                             need.Request?.Column ?? 0,
-                            need.Requirer
-                                + " needs "
-                                + id
-                                + " "
-                                + asked
-                                + "; "
-                                + _restorer.SourceName
-                                + " has no package "
-                                + id
-                                + "."
+                            CadTexts.Format(
+                                "ui.package-restorer.needs-has-no-package",
+                                need.Requirer,
+                                id,
+                                asked,
+                                _restorer.SourceName,
+                                id
+                            )
                         );
                     }
                     else
@@ -689,16 +687,14 @@ namespace OpenCAD2D.Wpf.Plugins
                             "NU1102",
                             need.Request?.Line ?? 0,
                             need.Request?.Column ?? 0,
-                            need.Requirer
-                                + " needs "
-                                + id
-                                + " "
-                                + asked
-                                + "; "
-                                + _restorer.SourceName
-                                + " has no such version (the latest is "
-                                + all[all.Count - 1].ToNormalizedString()
-                                + ")."
+                            CadTexts.Format(
+                                "ui.package-restorer.needs-has-no-such-version-the",
+                                need.Requirer,
+                                id,
+                                asked,
+                                _restorer.SourceName,
+                                all[all.Count - 1].ToNormalizedString()
+                            )
                         );
                     }
                 }
@@ -737,12 +733,20 @@ namespace OpenCAD2D.Wpf.Plugins
                             "NU1107",
                             first?.Request.Line ?? 0,
                             first?.Request.Column ?? 0,
-                            string.Join(
-                                "; ",
+                            CadTexts.Format(
+                                "ui.package-restorer.no-version-meets-both",
                                 all.OrderBy(n => n.Direct ? 0 : 1)
                                     .ThenBy(n => n.Requirer, StringComparer.OrdinalIgnoreCase)
-                                    .Select(n => n.Requirer + " needs " + Name(pair.Key) + " " + n.Describe())
-                            ) + "; no version meets both."
+                                    .Select(n =>
+                                        CadTexts.Format(
+                                            "ui.package-restorer.needs",
+                                            n.Requirer,
+                                            Name(pair.Key),
+                                            n.Describe()
+                                        )
+                                    )
+                                    .Aggregate((said, next) => CadTexts.Join(said, "; ", next))
+                            )
                         );
                         continue;
                     }
@@ -759,18 +763,15 @@ namespace OpenCAD2D.Wpf.Plugins
                                 "NU1605",
                                 asked.Request.Line,
                                 asked.Request.Column,
-                                _tool
-                                    + " asks "
-                                    + Name(pair.Key)
-                                    + " "
-                                    + asked.Request.Version
-                                    + ", and "
-                                    + other.Requirer
-                                    + " needs "
-                                    + Name(pair.Key)
-                                    + " "
-                                    + other.Describe()
-                                    + "."
+                                CadTexts.Format(
+                                    "ui.package-restorer.asks-and-needs",
+                                    _tool,
+                                    Name(pair.Key),
+                                    asked.Request.Version,
+                                    other.Requirer,
+                                    Name(pair.Key),
+                                    other.Describe()
+                                )
                             );
                         }
                     }
@@ -828,7 +829,7 @@ namespace OpenCAD2D.Wpf.Plugins
             /// <summary>Gets the range as the lines write it: <c>1.2.0 or higher</c> for a lower end alone, else <c>[2.0.0, 3.0.0)</c>.</summary>
             internal string Describe() =>
                 Range.IsMinInclusive && !Range.HasUpperBound && Range.MinVersion != null && !Range.IsFloating
-                    ? Range.MinVersion.ToNormalizedString() + " or higher"
+                    ? CadTexts.Format("ui.package-restorer.or-higher", Range.MinVersion.ToNormalizedString())
                     : Range.ToNormalizedString();
         }
     }
@@ -961,7 +962,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 when (ex.InnerException is SocketException s && s.SocketErrorCode == SocketError.TimedOut)
             {
                 _inner.Dispose();
-                throw new IOException("The request timed out.");
+                throw new IOException(CadTexts.Get("ui.package-restorer.the-request-timed-out"));
             }
         }
 
@@ -975,7 +976,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 when (ex.InnerException is SocketException s && s.SocketErrorCode == SocketError.TimedOut)
             {
                 _inner.Dispose();
-                throw new IOException("The request timed out.");
+                throw new IOException(CadTexts.Get("ui.package-restorer.the-request-timed-out"));
             }
         }
 
@@ -1002,7 +1003,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
                     _inner.Dispose();
-                    throw new IOException("The request timed out.");
+                    throw new IOException(CadTexts.Get("ui.package-restorer.the-request-timed-out"));
                 }
             }
         }

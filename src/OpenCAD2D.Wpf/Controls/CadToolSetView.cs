@@ -44,7 +44,7 @@ namespace OpenCAD2D.Wpf
             ScrollViewer.SetHorizontalScrollBarVisibility(_tabs, ScrollBarVisibility.Disabled);
             // By pixels: tabs differ in height, and a scroll by items would leave the last one out of sight.
             ScrollViewer.SetCanContentScroll(_tabs, false);
-            System.Windows.Automation.AutomationProperties.SetName(_tabs, "Palette tabs");
+            System.Windows.Automation.AutomationProperties.SetName(_tabs, CadTexts.Get("ui.tool-set.palette-tabs"));
             _tabs.PreviewMouseLeftButtonDown += OnTabDown;
             SetDock(_tabs, Dock.Right);
             Children.Add(_tabs);

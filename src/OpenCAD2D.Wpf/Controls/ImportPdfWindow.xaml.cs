@@ -43,8 +43,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Select PDF File",
-                Filter = "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*",
+                Title = CadTexts.Get("ui.import-pdf.title.select-pdf-file"),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.import-pdf.pdf-files-pdf-pdf-all-files")),
             };
 
             if (model.Request.Document.HasFile)

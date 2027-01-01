@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Block Attribute Manager"
+    Title="{local:T ui.block-attribute-manager.title.block-attribute-manager}"
     Width="820"
     Height="540"
     WindowStyle="None"
@@ -77,10 +77,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.block-attribute-manager.tip.close}"
                     />
                     <TextBlock
-                        Text="Block Attribute Manager"
+                        Text="{local:T ui.block-attribute-manager.block-attribute-manager}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -105,11 +105,11 @@
                             Stretch="Uniform"
                             Margin="0,0,6,0"
                         />
-                        <TextBlock Text="Select block" />
+                        <TextBlock Text="{local:T ui.block-attribute-manager.select-block}" />
                     </StackPanel>
                 </Button>
                 <TextBlock
-                    Text="Block:"
+                    Text="{local:T ui.block-attribute-manager.block}"
                     Foreground="{StaticResource GhTextMuted}"
                     VerticalAlignment="Center"
                     Margin="10,0,6,0"
@@ -121,13 +121,19 @@
                     ItemsSource="{Binding Blocks}"
                     SelectedItem="{Binding Block, Mode=TwoWay}"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Block"
+                    AutomationProperties.Name="{local:T ui.block-attribute-manager.reader.block}"
                 />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="Found in drawing: " Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Text="{Binding FoundInDrawing}" Margin="0,0,10,0" />
-                    <TextBlock Text="{Binding FoundInCurrentSpaceLabel}" Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Text="{Binding FoundInCurrentSpace}" />
+                    <TextBlock
+                        Text="{local:T ui.block-attribute-manager.found-in-drawing}"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
+                    <TextBlock Text="{local:Shown FoundInDrawing}" Margin="0,0,10,0" />
+                    <TextBlock
+                        Text="{local:Shown FoundInCurrentSpaceLabel}"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
+                    <TextBlock Text="{local:Shown FoundInCurrentSpace}" />
                 </StackPanel>
             </DockPanel>
 
@@ -135,7 +141,7 @@
                 <DockPanel>
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Settings…"
+                        Content="{local:T ui.block-attribute-manager.settings}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnSettings"
@@ -143,7 +149,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Apply"
+                            Content="{local:T ui.block-attribute-manager.apply}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -151,7 +157,7 @@
                         />
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.block-attribute-manager.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -160,7 +166,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.block-attribute-manager.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -190,7 +196,7 @@
                     <TextBlock
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
-                        Text="Modes: I invisible · C constant · V verify · P preset · L lock position · M multiple lines. Apply and OK write the block; Sync rewrites every reference of the block to this order and these definitions, keeping the values typed in them."
+                        Text="{local:T ui.block-attribute-manager.modes-i-invisible-c-constant-v}"
                     />
                 </DockPanel>
             </Border>
@@ -199,7 +205,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="Auto" MinWidth="110" />
                 </Grid.ColumnDefinitions>
                 <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
                     <DockPanel>
@@ -216,7 +222,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:AttributeColumnViewModel}">
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         Width="{Binding Width}"
                                         Padding="10,6"
                                         FontSize="11"
@@ -252,7 +258,7 @@
                                             <DataTemplate DataType="{x:Type local:AttributeCellViewModel}">
                                                 <TextBlock
                                                     x:Name="Cell"
-                                                    Text="{Binding Text}"
+                                                    Text="{local:Shown Text}"
                                                     Width="{Binding Width}"
                                                     Padding="10,5"
                                                     TextTrimming="CharacterEllipsis"
@@ -284,22 +290,26 @@
                     </DockPanel>
                 </Border>
                 <StackPanel Grid.Column="2">
-                    <Button Style="{StaticResource SideButton}" Content="Sync" Click="OnSync" />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Move Up"
+                        Content="{local:T ui.block-attribute-manager.sync}"
+                        Click="OnSync"
+                    />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.block-attribute-manager.move-up}"
                         Click="OnMoveUp"
                         IsEnabled="{Binding CanMoveUp}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Move Down"
+                        Content="{local:T ui.block-attribute-manager.move-down}"
                         Click="OnMoveDown"
                         IsEnabled="{Binding CanMoveDown}"
                     />
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Edit…"
+                        Content="{local:T ui.block-attribute-manager.edit}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         Click="OnEdit"
@@ -307,7 +317,7 @@
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Remove"
+                        Content="{local:T ui.block-attribute-manager.remove}"
                         Click="OnRemove"
                         IsEnabled="{Binding CanRemove}"
                     />

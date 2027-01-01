@@ -15,9 +15,9 @@ namespace OpenCAD2D.Wpf
         internal CadSplashWindow(Assembly assembly, string appName)
         {
             InitializeComponent();
-            VersionText.Text = CadSplashText.VersionLine(assembly);
-            CopyrightText.Text = CadSplashText.CopyrightLine(assembly);
-            Apply(new CadStartStep("Starting " + appName + "…", 0));
+            VersionText.Text = CadUiLanguage.Show(CadSplashText.VersionLine(assembly));
+            CopyrightText.Text = CadUiLanguage.Show(CadSplashText.CopyrightLine(assembly));
+            Apply(new CadStartStep(CadTexts.Format("ui.splash.starting", appName), 0));
         }
 
         /// <summary>Gets the window's content, so that a test can draw it with no window shown.</summary>
@@ -27,7 +27,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="step">The step.</param>
         internal void Apply(CadStartStep step)
         {
-            StepText.Text = step.Text;
+            StepText.Text = CadUiLanguage.Show(step.Text);
             Fill.Width = CadSplashText.FillWidth(step);
         }
     }

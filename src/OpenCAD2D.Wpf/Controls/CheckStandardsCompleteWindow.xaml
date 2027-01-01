@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Check Standards - Check Complete"
+    Title="{local:T ui.check-standards-complete.title.check-standards-check-complete}"
     Width="440"
     Height="316"
     WindowStyle="None"
@@ -45,11 +45,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.check-standards-complete.tip.close}"
                         IsTabStop="False"
                     />
                     <TextBlock
-                        Text="Check Standards - Check Complete"
+                        Text="{local:T ui.check-standards-complete.check-standards-check-complete}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -64,7 +64,7 @@
                         Style="{StaticResource StandardsFooterButton}"
                         Padding="14,5"
                         MinWidth="75"
-                        Content="Check Again"
+                        Content="{local:T ui.check-standards-complete.check-again}"
                         Click="OnAgain"
                     />
                     <Button
@@ -73,7 +73,7 @@
                         Padding="14,5"
                         MinWidth="75"
                         Margin="8,0,0,0"
-                        Content="Close"
+                        Content="{local:T ui.check-standards-complete.close}"
                         Click="OnClose"
                         IsCancel="True"
                         IsDefault="True"
@@ -92,13 +92,9 @@
                         Margin="0,0,12,0"
                     />
                     <StackPanel Width="360">
+                        <TextBlock Text="{local:Shown CompleteTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock
-                            Text="{Binding CompleteTitle, Mode=OneWay}"
-                            FontWeight="SemiBold"
-                            TextWrapping="Wrap"
-                        />
-                        <TextBlock
-                            Text="{Binding CompleteDetail, Mode=OneWay}"
+                            Text="{local:Shown CompleteDetail}"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
                         />
@@ -119,21 +115,21 @@
                                         <ColumnDefinition Width="14*" />
                                         <ColumnDefinition Width="40*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="Label" Padding="10,5" Text="{Binding Label}" />
+                                    <TextBlock x:Name="Label" Padding="10,5" Text="{local:Shown Label}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         Padding="10,5"
-                                        Text="{Binding Count}"
+                                        Text="{local:Shown Count}"
                                         TextAlignment="Right"
                                         FontFamily="{StaticResource GhMonoFont}"
                                     />
                                     <TextBlock
                                         Grid.Column="2"
                                         Padding="10,5"
-                                        Text="{Binding Names}"
+                                        Text="{local:Shown Names}"
                                         TextTrimming="CharacterEllipsis"
                                         Foreground="{StaticResource GhTextMuted}"
-                                        ToolTip="{Binding Names}"
+                                        ToolTip="{local:Shown Names}"
                                     />
                                 </Grid>
                                 <DataTemplate.Triggers>

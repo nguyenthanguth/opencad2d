@@ -141,7 +141,7 @@ namespace OpenCAD2D.Wpf.Plugins
 
                 if (lowest != null && app != null && CadPackageRestorer.IsAbove(lowest, app))
                 {
-                    warnings.Add(tool + " was written for " + name + " " + lowest + "; this app has " + app + ".");
+                    warnings.Add(CadTexts.Line("ui.package-set.was-written-for-this-app-has", tool, name, lowest, app));
                 }
             }
 
@@ -170,14 +170,13 @@ namespace OpenCAD2D.Wpf.Plugins
                 {
                     throw new CadPluginException(
                         tool,
-                        tool
-                            + " was not loaded: "
-                            + restorer.SourceName
-                            + " could not be reached ("
-                            + exception.Message
-                            + "). Connect and run PLUGINRELOAD "
-                            + tool
-                            + ".",
+                        CadTexts.Format(
+                            "ui.package-set.was-not-loaded-could-not-be",
+                            tool,
+                            restorer.SourceName,
+                            exception.Message,
+                            tool
+                        ),
                         exception
                     );
                 }
@@ -220,16 +219,14 @@ namespace OpenCAD2D.Wpf.Plugins
                 if (chosen != null && CadPackageRestorer.IsFloating(request.Version))
                 {
                     warnings.Add(
-                        project.FileName
-                            + ": "
-                            + request.Id
-                            + " "
-                            + request.Version
-                            + " is a range: "
-                            + chosen.Id
-                            + " "
-                            + chosen.Version
-                            + " was chosen and stays until the .csproj changes."
+                        CadTexts.Line(
+                            "ui.package-set.is-a-range-was-chosen-and",
+                            project.FileName,
+                            request.Id,
+                            request.Version,
+                            chosen.Id,
+                            chosen.Version
+                        )
                     );
                 }
             }
@@ -261,7 +258,10 @@ namespace OpenCAD2D.Wpf.Plugins
 
             if (!Confirmed(confirm, tool, question))
             {
-                throw new CadPluginException(tool, tool + " was not loaded: its packages were not downloaded.");
+                throw new CadPluginException(
+                    tool,
+                    CadTexts.Format("ui.package-set.was-not-loaded-its-packages-were", tool)
+                );
             }
 
             restorer.Download(missing);

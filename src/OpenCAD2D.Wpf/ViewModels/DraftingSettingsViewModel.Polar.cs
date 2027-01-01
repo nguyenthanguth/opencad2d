@@ -174,7 +174,7 @@ namespace OpenCAD2D.Wpf
 
             if (typed.IndexOf(';') >= 0 || !CadUnits.TryAngle(typed, Aunits, out _))
             {
-                AngleError = "Not an angle. Type a number in the drawing’s angle units, for example 15 or 22.5.";
+                AngleError = CadTexts.Get("ui.drafting-settings.not-an-angle-type-a-number");
                 return false;
             }
 
@@ -240,7 +240,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            Notice = "An additional angle is not an angle.";
+            Notice = CadTexts.Get("ui.drafting-settings.an-additional-angle-is-not-an");
             return false;
         }
 

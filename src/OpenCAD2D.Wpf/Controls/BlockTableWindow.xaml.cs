@@ -142,15 +142,23 @@ namespace OpenCAD2D.Wpf
             heading.MouseDown += (sender, e) => Choose(c);
             var menu = new ContextMenu();
             menu.Opened += (sender, e) => Choose(c);
-            TableCells.Item(menu, "Sort", () => Model.Sort(c));
-            TableCells.Item(menu, "Move left", () => Model.MoveColumn(c, -1));
-            TableCells.Item(menu, "Move right", () => Model.MoveColumn(c, 1));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.sort")), () => Model.Sort(c));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.move-left")), () =>
+                Model.MoveColumn(c, -1)
+            );
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.move-right")), () =>
+                Model.MoveColumn(c, 1)
+            );
             menu.Items.Add(new Separator());
-            TableCells.Item(menu, "Delete property column", () => Model.DeleteColumn(c));
+            TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.delete-property-column")), () =>
+                Model.DeleteColumn(c)
+            );
 
             if (!column.IsReadOnly)
             {
-                TableCells.Item(menu, "Clear contents", () => Model.ClearColumn(c));
+                TableCells.Item(menu, CadUiLanguage.Show(CadTexts.Get("ui.block-table.clear-contents")), () =>
+                    Model.ClearColumn(c)
+                );
             }
 
             heading.ContextMenu = menu;
@@ -267,7 +275,9 @@ namespace OpenCAD2D.Wpf
             DefaultBox.IsEnabled = any;
             DefaultList.IsEnabled = any;
             DefaultBox.Text = any ? Model.DefaultOf(_column) : BlockTableViewModel.LastValue;
-            DefaultBox.ToolTip = any ? "Of the column " + _built[_column].Name : null;
+            DefaultBox.ToolTip = any
+                ? CadUiLanguage.Show(CadTexts.Format("ui.block-table.tip.of-the-column", _built[_column].Name))
+                : null;
         }
 
         private void CommitDefault()

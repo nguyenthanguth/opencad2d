@@ -35,8 +35,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Select Customization File",
-                Filter = "Customization files (*.cuix)|*.cuix|All files (*.*)|*.*",
+                Title = CadTexts.Get("ui.customizations.title.select-customization-file"),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.customizations.customization-files-cuix-cuix-all-files")),
                 FileName = typed,
             };
 

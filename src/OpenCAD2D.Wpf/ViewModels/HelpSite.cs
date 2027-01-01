@@ -296,6 +296,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
+            // not translated: written into a file
             return "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"refresh\" content=\"0;url="
                 + address
                     .Replace("&", "&amp;")

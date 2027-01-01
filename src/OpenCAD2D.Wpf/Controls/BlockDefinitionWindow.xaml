@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Block Definition"
+    Title="{local:T ui.block-definition.title.block-definition}"
     Width="760"
     Height="620"
     WindowStyle="None"
@@ -41,9 +41,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.block-definition.tip.close}"
                     />
-                    <TextBlock Text="Block Definition" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.block-definition.block-definition}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -58,7 +63,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.block-definition.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -68,7 +73,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.block-definition.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -77,9 +82,9 @@
                     </StackPanel>
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Open in block editor"
+                        Content="{local:T ui.block-definition.open-in-block-editor}"
                         IsChecked="{Binding OpenInBlockEditor, Mode=TwoWay}"
-                        ToolTip="BEDIT on the block once it is made"
+                        ToolTip="{local:T ui.block-definition.tip.bedit-on-the-block-once-it}"
                     />
                 </DockPanel>
             </Border>
@@ -102,12 +107,16 @@
                             BorderThickness="1"
                             CornerRadius="4"
                             VerticalAlignment="Bottom"
-                            AutomationProperties.Name="Block preview"
+                            AutomationProperties.Name="{local:T ui.block-definition.reader.block-preview}"
                         >
                             <Image Source="{Binding Preview}" Stretch="Uniform" />
                         </Border>
                         <StackPanel>
-                            <TextBlock Text="Name:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,3" />
+                            <TextBlock
+                                Text="{local:T ui.block-definition.name}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                Margin="0,0,0,3"
+                            />
                             <!-- The name typed, or a block of the drawing chosen from the list beside it to define it again. -->
                             <Grid>
                                 <TextBox
@@ -115,7 +124,7 @@
                                     BorderBrush="{StaticResource GhAccent}"
                                     Padding="6,3,28,3"
                                     Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Block name"
+                                    AutomationProperties.Name="{local:T ui.block-definition.reader.block-name}"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
@@ -125,7 +134,7 @@
                                     BorderThickness="0"
                                     ItemsSource="{Binding Names}"
                                     SelectionChanged="OnNameChosen"
-                                    ToolTip="Blocks of the drawing"
+                                    ToolTip="{local:T ui.block-definition.tip.blocks-of-the-drawing}"
                                 />
                             </Grid>
                         </StackPanel>
@@ -134,13 +143,13 @@
                     <UniformGrid Columns="3" Margin="0,0,0,4">
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Base point"
+                            Header="{local:T ui.block-definition.base-point}"
                             Margin="0,0,5,0"
                         >
                             <StackPanel>
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Specify On-screen"
+                                    Content="{local:T ui.block-definition.specify-on-screen}"
                                     IsChecked="{Binding SpecifyBasePointOnScreen, Mode=TwoWay}"
                                 />
                                 <Button
@@ -158,7 +167,7 @@
                                             Stretch="Uniform"
                                             Margin="0,0,6,0"
                                         />
-                                        <TextBlock Text="Pick point" />
+                                        <TextBlock Text="{local:T ui.block-definition.pick-point}" />
                                     </StackPanel>
                                 </Button>
                                 <DockPanel Margin="0,0,0,6">
@@ -203,11 +212,15 @@
                             </StackPanel>
                         </HeaderedContentControl>
 
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Objects" Margin="5,0,5,0">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.block-definition.objects}"
+                            Margin="5,0,5,0"
+                        >
                             <StackPanel>
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Specify On-screen"
+                                    Content="{local:T ui.block-definition.specify-on-screen}"
                                     IsChecked="{Binding SpecifyObjectsOnScreen, Mode=TwoWay}"
                                 />
                                 <Button Style="{StaticResource BlockPickButton}" Click="OnSelectObjects">
@@ -221,25 +234,25 @@
                                             Stretch="Uniform"
                                             Margin="0,0,6,0"
                                         />
-                                        <TextBlock Text="Select objects" />
+                                        <TextBlock Text="{local:T ui.block-definition.select-objects}" />
                                     </StackPanel>
                                 </Button>
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Keep"
-                                    Content="Retain"
+                                    Content="{local:T ui.block-definition.retain}"
                                     IsChecked="{Binding IsRetain, Mode=TwoWay}"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Keep"
-                                    Content="Convert to block"
+                                    Content="{local:T ui.block-definition.convert-to-block}"
                                     IsChecked="{Binding IsConvert, Mode=TwoWay}"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Keep"
-                                    Content="Delete"
+                                    Content="{local:T ui.block-definition.delete}"
                                     IsChecked="{Binding IsDelete, Mode=TwoWay}"
                                 />
                                 <StackPanel Orientation="Horizontal">
@@ -262,30 +275,38 @@
                                         </Ellipse.Style>
                                     </Ellipse>
                                     <TextBlock
-                                        Text="{Binding ObjectsText}"
+                                        Text="{local:Shown ObjectsText}"
                                         Foreground="{Binding Fill, ElementName=ObjectsDot}"
                                     />
                                 </StackPanel>
                             </StackPanel>
                         </HeaderedContentControl>
 
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Behaviour" Margin="5,0,0,0">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.block-definition.behaviour}"
+                            Margin="5,0,0,0"
+                        >
                             <StackPanel>
-                                <CheckBox Style="{StaticResource BlockCheck}" Content="Annotative" IsEnabled="False" />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Match block orientation to layout"
+                                    Content="{local:T ui.block-definition.annotative}"
+                                    IsEnabled="False"
+                                />
+                                <CheckBox
+                                    Style="{StaticResource BlockCheck}"
+                                    Content="{local:T ui.block-definition.match-block-orientation-to-layout}"
                                     IsEnabled="False"
                                     Margin="18,0,0,6"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Scale uniformly"
+                                    Content="{local:T ui.block-definition.scale-uniformly}"
                                     IsChecked="{Binding ScaleUniformly, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource BlockCheck}"
-                                    Content="Allow exploding"
+                                    Content="{local:T ui.block-definition.allow-exploding}"
                                     IsChecked="{Binding AllowExploding, Mode=TwoWay}"
                                 />
                             </StackPanel>
@@ -297,10 +318,14 @@
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="2*" />
                         </Grid.ColumnDefinitions>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Settings" Margin="0,0,5,0">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.block-definition.settings}"
+                            Margin="0,0,5,0"
+                        >
                             <StackPanel>
                                 <TextBlock
-                                    Text="Block unit:"
+                                    Text="{local:T ui.block-definition.block-unit}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,0,0,3"
                                 />
@@ -308,10 +333,10 @@
                                     Style="{StaticResource GhComboBox}"
                                     ItemsSource="{Binding Units}"
                                     SelectedItem="{Binding Unit, Mode=TwoWay}"
-                                    AutomationProperties.Name="Block unit"
+                                    AutomationProperties.Name="{local:T ui.block-definition.reader.block-unit}"
                                 />
                                 <TextBlock
-                                    Text="INSUNITS of the block: scaled to the drawing's units on insert."
+                                    Text="{local:T ui.block-definition.insunits-of-the-block-scaled-to}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     FontSize="11"
                                     TextWrapping="Wrap"
@@ -322,7 +347,7 @@
                         <HeaderedContentControl
                             Grid.Column="1"
                             Style="{StaticResource BlockGroup}"
-                            Header="Description"
+                            Header="{local:T ui.block-definition.description}"
                             Margin="5,0,0,0"
                         >
                             <TextBox
@@ -332,7 +357,7 @@
                                 TextWrapping="Wrap"
                                 VerticalContentAlignment="Top"
                                 Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="Description"
+                                AutomationProperties.Name="{local:T ui.block-definition.reader.description}"
                             />
                         </HeaderedContentControl>
                     </Grid>
@@ -349,7 +374,7 @@
                             <TextBlock
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
-                                Text="Base point and objects are picked on the canvas: the dialog hides, the command line asks, then it comes back. A name already used asks whether to redefine it, and every reference then shows the new definition."
+                                Text="{local:T ui.block-definition.base-point-and-objects-are-picked}"
                             />
                         </DockPanel>
                     </Border>

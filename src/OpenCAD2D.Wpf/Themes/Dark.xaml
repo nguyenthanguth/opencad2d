@@ -982,7 +982,13 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="ComboBoxItem">
                                 <Border x:Name="Row" Background="Transparent" Padding="6,3">
-                                    <ContentPresenter />
+                                    <!-- A text of the engine in a list is shown in the language chosen; the item stays. -->
+                                    <ContentPresenter
+                                        Content="{local:Shown Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                        ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                    />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsHighlighted" Value="True">

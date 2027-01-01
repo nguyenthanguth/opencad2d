@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.XrefBindWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Bind Xrefs/DGN Underlays"
+    Title="{local:T ui.xref-bind.title.bind-xrefs-dgn-underlays}"
     Width="380"
     SizeToContent="Height"
     WindowStyle="None"
@@ -44,10 +45,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close, same as Cancel"
+                        ToolTip="{local:T ui.xref-bind.tip.close-same-as-cancel}"
                     />
                     <TextBlock
-                        Text="Bind Xrefs/DGN Underlays"
+                        Text="{local:T ui.xref-bind.bind-xrefs-dgn-underlays}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -56,16 +57,16 @@
             </Border>
 
             <StackPanel Margin="16,14">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Bind Type">
+                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="{local:T ui.xref-bind.bind-type}">
                     <StackPanel>
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="Bind"
+                            Content="{local:T ui.xref-bind.bind}"
                             IsChecked="{Binding IsBind, Mode=TwoWay}"
                             Margin="0"
                         />
                         <TextBlock
-                            Text="Names renamed after the reference: layer WALL of grid-base becomes grid-base$0$WALL."
+                            Text="{local:T ui.xref-bind.names-renamed-after-the-reference-layer}"
                             Foreground="{StaticResource GhTextMuted}"
                             FontSize="11"
                             TextWrapping="Wrap"
@@ -73,12 +74,12 @@
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="Insert"
+                            Content="{local:T ui.xref-bind.insert}"
                             IsChecked="{Binding IsInsert, Mode=TwoWay}"
                             Margin="0"
                         />
                         <TextBlock
-                            Text="Merged by name, as if detached and inserted: WALL stays WALL, the drawing's own kept."
+                            Text="{local:T ui.xref-bind.merged-by-name-as-if-detached}"
                             Foreground="{StaticResource GhTextMuted}"
                             FontSize="11"
                             TextWrapping="Wrap"
@@ -87,7 +88,7 @@
                     </StackPanel>
                 </HeaderedContentControl>
                 <TextBlock
-                    Text="{Binding NamesText}"
+                    Text="{local:Shown NamesText}"
                     Foreground="{StaticResource GhTextMuted}"
                     FontSize="11"
                     TextWrapping="Wrap"
@@ -99,7 +100,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.xref-bind.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -108,7 +109,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.xref-bind.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"

@@ -4,7 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Load/Unload Customizations"
+    Title="{local:T ui.customizations.title.load-unload-customizations}"
     Width="560"
     SizeToContent="Height"
     WindowStyle="None"
@@ -47,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.customizations.tip.close}"
                     />
                     <TextBlock
-                        Text="Load/Unload Customizations"
+                        Text="{local:T ui.customizations.load-unload-customizations}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -62,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.customizations.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -73,7 +73,7 @@
 
             <StackPanel Margin="12,10,12,0">
                 <TextBlock
-                    Text="Loaded customization groups"
+                    Text="{local:T ui.customizations.loaded-customization-groups}"
                     Foreground="{StaticResource GhTextMuted}"
                     Margin="0,0,0,6"
                 />
@@ -87,7 +87,7 @@
                     SelectedItem="{Binding Selected}"
                     HorizontalContentAlignment="Stretch"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                    AutomationProperties.Name="Loaded customization groups"
+                    AutomationProperties.Name="{local:T ui.customizations.reader.loaded-customization-groups}"
                 >
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
@@ -114,10 +114,10 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel Margin="4,2">
-                                <TextBlock Text="{Binding Name}" Margin="0,0,16,0" />
+                                <TextBlock Text="{local:Shown Name}" Margin="0,0,16,0" />
                                 <TextBlock
-                                    Text="{Binding Where}"
-                                    ToolTip="{Binding Where}"
+                                    Text="{local:Shown Where}"
+                                    ToolTip="{local:Shown Where}"
                                     HorizontalAlignment="Right"
                                     TextTrimming="CharacterEllipsis"
                                     Opacity="0.65"
@@ -129,20 +129,24 @@
                 <Button
                     x:Name="UnloadButton"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Unload"
+                    Content="{local:T ui.customizations.unload}"
                     MinWidth="80"
                     Padding="14,5"
                     Margin="0,8,0,0"
                     HorizontalAlignment="Right"
                     Command="{Binding UnloadCommand}"
                 />
-                <TextBlock Text="File name" Foreground="{StaticResource GhTextMuted}" Margin="0,8,0,6" />
+                <TextBlock
+                    Text="{local:T ui.customizations.file-name}"
+                    Foreground="{StaticResource GhTextMuted}"
+                    Margin="0,8,0,6"
+                />
                 <DockPanel>
                     <Button
                         x:Name="LoadButton"
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Load"
+                        Content="{local:T ui.customizations.load}"
                         MinWidth="80"
                         Padding="14,5"
                         Margin="8,0,0,0"
@@ -153,7 +157,7 @@
                         x:Name="BrowseButton"
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Browse..."
+                        Content="{local:T ui.customizations.browse}"
                         MinWidth="80"
                         Padding="14,5"
                         Margin="8,0,0,0"
@@ -164,7 +168,7 @@
                         Style="{StaticResource GhTextBox}"
                         VerticalContentAlignment="Center"
                         Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="File name"
+                        AutomationProperties.Name="{local:T ui.customizations.reader.file-name}"
                     />
                 </DockPanel>
             </StackPanel>

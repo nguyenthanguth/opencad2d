@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Missing SHX files"
+    Title="{local:T ui.missing-shx.title.missing-shx-files}"
     Width="640"
     SizeToContent="Height"
     WindowStyle="None"
@@ -122,7 +122,7 @@
                         <!-- The tag in the open list alone: the closed box, no item of a list, shows the name. -->
                         <TextBlock
                             DockPanel.Dock="Right"
-                            Text="{Binding Tag}"
+                            Text="{local:Shown Tag}"
                             Foreground="{StaticResource GhIcon}"
                             FontSize="11"
                             Margin="6,0,0,0"
@@ -131,7 +131,7 @@
                         />
                         <TextBlock
                             x:Name="Name"
-                            Text="{Binding Name}"
+                            Text="{local:Shown Name}"
                             FontFamily="{StaticResource GhMonoFont}"
                             VerticalAlignment="Center"
                         />
@@ -181,10 +181,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.missing-shx.tip.close}"
                     />
                     <TextBlock
-                        Text="{Binding Title}"
+                        Text="{local:Shown Title}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -198,7 +198,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.missing-shx.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -207,7 +207,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.missing-shx.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -222,7 +222,7 @@
                             Margin="0,0,6,0"
                         />
                         <TextBlock
-                            Text="Do not show again"
+                            Text="{local:T ui.missing-shx.do-not-show-again}"
                             VerticalAlignment="Center"
                             MouseLeftButtonDown="OnDoNotShowAgainText"
                         />
@@ -243,7 +243,7 @@
                             VerticalAlignment="Top"
                             Margin="0,0,10,0"
                         />
-                        <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" />
+                        <TextBlock Text="{local:Shown Explanation}" TextWrapping="Wrap" />
                     </DockPanel>
 
                     <!-- The table: the missing file, the styles that use it, what it is drawn in or the replacement chosen. -->
@@ -267,9 +267,13 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="210" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Missing file" Margin="10,5" />
-                                <TextBlock Grid.Column="1" Text="Styles that use it" Margin="10,5" />
-                                <TextBlock Grid.Column="2" Text="Drawn in" Margin="10,5" />
+                                <TextBlock Text="{local:T ui.missing-shx.missing-file}" Margin="10,5" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{local:T ui.missing-shx.styles-that-use-it}"
+                                    Margin="10,5"
+                                />
+                                <TextBlock Grid.Column="2" Text="{local:T ui.missing-shx.drawn-in}" Margin="10,5" />
                             </Grid>
                             <ScrollViewer MaxHeight="165" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding Rows}">
@@ -288,7 +292,7 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Orientation="Horizontal" Margin="10,4">
                                                         <TextBlock
-                                                            Text="{Binding File}"
+                                                            Text="{local:Shown File}"
                                                             FontFamily="{StaticResource GhMonoFont}"
                                                             VerticalAlignment="Center"
                                                         />
@@ -309,7 +313,7 @@
                                                     </StackPanel>
                                                     <TextBlock
                                                         Grid.Column="1"
-                                                        Text="{Binding Styles}"
+                                                        Text="{local:Shown Styles}"
                                                         Foreground="{StaticResource GhIcon}"
                                                         Margin="10,4"
                                                         VerticalAlignment="Center"
@@ -322,7 +326,7 @@
                                                             SelectedItem="{Binding Replacement, Mode=TwoWay}"
                                                             ItemContainerStyle="{StaticResource OptionItem}"
                                                             ItemTemplate="{StaticResource OptionTemplate}"
-                                                            ToolTip="{Binding File, StringFormat='Replacement for {0}'}"
+                                                            ToolTip="{local:Shown File, FormatKey=ui.missing-shx.replacement-for}"
                                                             Visibility="{Binding DataContext.Replace, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource Shown}}"
                                                         />
                                                         <StackPanel
@@ -330,11 +334,11 @@
                                                             Visibility="{Binding DataContext.Replace, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource Hidden}}"
                                                         >
                                                             <TextBlock
-                                                                Text="{Binding DrawnInText}"
+                                                                Text="{local:Shown DrawnInText}"
                                                                 FontFamily="{StaticResource GhMonoFont}"
                                                             />
                                                             <TextBlock
-                                                                Text=" (FONTALT)"
+                                                                Text="{local:T ui.missing-shx.fontalt}"
                                                                 Foreground="{StaticResource GhTextMuted}"
                                                                 Visibility="{Binding IsDrawnByFontAlt, Converter={StaticResource Shown}}"
                                                             />
@@ -357,9 +361,12 @@
                             IsChecked="{Binding Replace, Mode=TwoWay}"
                         >
                             <StackPanel>
-                                <TextBlock Text="Specify a replacement for each SHX file" FontWeight="SemiBold" />
                                 <TextBlock
-                                    Text="Pick a font for each row from the fonts found, or Browse… for a file. The choice holds while the drawing is open."
+                                    Text="{local:T ui.missing-shx.specify-a-replacement-for-each-shx}"
+                                    FontWeight="SemiBold"
+                                />
+                                <TextBlock
+                                    Text="{local:T ui.missing-shx.pick-a-font-for-each-row}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                     Margin="0,2,0,0"
@@ -373,9 +380,12 @@
                             Margin="0"
                         >
                             <StackPanel>
-                                <TextBlock Text="Ignore the missing SHX files and continue" FontWeight="SemiBold" />
                                 <TextBlock
-                                    Text="{Binding IgnoreDetail}"
+                                    Text="{local:T ui.missing-shx.ignore-the-missing-shx-files-and}"
+                                    FontWeight="SemiBold"
+                                />
+                                <TextBlock
+                                    Text="{local:Shown IgnoreDetail}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                     Margin="0,2,0,0"
@@ -403,7 +413,7 @@
                             VerticalAlignment="Top"
                             Margin="0,0,10,0"
                         />
-                        <TextBlock Text="{Binding TrueTypeExplanation}" TextWrapping="Wrap" />
+                        <TextBlock Text="{local:Shown TrueTypeExplanation}" TextWrapping="Wrap" />
                     </DockPanel>
                     <Border
                         BorderBrush="{StaticResource GhBorder}"
@@ -423,8 +433,8 @@
                                     <ColumnDefinition Width="180" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Missing TrueType font" Margin="10,5" />
-                                <TextBlock Grid.Column="1" Text="Drawn in" Margin="10,5" />
+                                <TextBlock Text="{local:T ui.missing-shx.missing-truetype-font}" Margin="10,5" />
+                                <TextBlock Grid.Column="1" Text="{local:T ui.missing-shx.drawn-in}" Margin="10,5" />
                             </Grid>
                             <ScrollViewer MaxHeight="165" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding TrueTypeRows}" Focusable="False">
@@ -446,7 +456,7 @@
                                                         TextTrimming="CharacterEllipsis"
                                                     >
                                                         <Run
-                                                            Text="{Binding Family, Mode=OneWay}"
+                                                            Text="{local:Shown Family}"
                                                             FontFamily="{StaticResource GhMonoFont}"
                                                         /><Run
                                                             Text="{Binding LocalText, Mode=OneWay, StringFormat='  {0}'}"
@@ -456,7 +466,7 @@
                                                     </TextBlock>
                                                     <TextBlock
                                                         Grid.Column="1"
-                                                        Text="{Binding DrawnIn}"
+                                                        Text="{local:Shown DrawnIn}"
                                                         Foreground="{StaticResource GhIcon}"
                                                         Margin="10,4"
                                                         VerticalAlignment="Center"
