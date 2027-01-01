@@ -1,9 +1,10 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.TransmittalReportWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="Transmittal Report"
+    Title="{local:T ui.transmittal-report.title.transmittal-report}"
     Width="640"
     Height="480"
     WindowStyle="None"
@@ -57,11 +58,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.transmittal-report.tip.close}"
                     />
                     <TextBlock
                         x:Name="Heading"
-                        Text="Transmittal Report"
+                        Text="{local:T ui.transmittal-report.transmittal-report}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -73,7 +74,7 @@
                     <Button
                         x:Name="SaveAsButton"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Save As..."
+                        Content="{local:T ui.transmittal-report.save-as}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -82,7 +83,7 @@
                     />
                     <Button
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.transmittal-report.close}"
                         Padding="14,5"
                         MinWidth="75"
                         IsDefault="True"
@@ -101,7 +102,7 @@
                 HorizontalScrollBarVisibility="Auto"
                 VerticalScrollBarVisibility="Auto"
                 FontFamily="{StaticResource GhMonoFont}"
-                AutomationProperties.Name="Report"
+                AutomationProperties.Name="{local:T ui.transmittal-report.reader.report}"
             />
         </DockPanel>
     </Border>

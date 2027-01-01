@@ -43,45 +43,45 @@ namespace OpenCAD2D.Wpf
                 .Where(l => l != null)
                 .Select(l => PathText(l, File.Folder))
                 .FirstOrDefault();
-            AddSection("Subset");
+            AddSection(CadTexts.Get("ui.sheet-set-subset-properties.subset"));
             AddText(
-                "Subset name",
+                CadTexts.Get("ui.sheet-set-subset-properties.subset-name"),
                 subset?.Name ?? string.Empty,
-                "The subset's name in the tree. With Create Folder Hierarchy Yes it is also the name of its folder under the parent's New Sheet Location."
+                CadTexts.Get("ui.sheet-set-subset-properties.the-subsets-name-in-the-tree")
             );
             AddYesNo(
-                "Create Folder Hierarchy",
+                CadTexts.Get("ui.sheet-set-subset-properties.create-folder-hierarchy"),
                 false,
-                "Yes makes a folder for the subset at OK, named after it inside the parent's New Sheet Location, and points New Sheet Location to it."
+                CadTexts.Get("ui.sheet-set-subset-properties.yes-makes-a-folder-for-the")
             );
             AddYesNo(
-                "Publish Sheets in Subset",
+                CadTexts.Get("ui.sheet-set-subset-properties.publish-sheets-in-subset"),
                 subset == null || subset.PublishSheets,
-                "No leaves the sheets of this subset out of every publish."
+                CadTexts.Get("ui.sheet-set-subset-properties.no-leaves-the-sheets-of-this")
             );
             AddPath(
-                "New Sheet Location",
+                CadTexts.Get("ui.sheet-set-subset-properties.new-sheet-location"),
                 location ?? string.Empty,
-                "The folder a new sheet of this subset is saved in. It starts as the parent's.",
+                CadTexts.Get("ui.sheet-set-subset-properties.the-folder-a-new-sheet-of"),
                 BrowseLocation
             );
             AddPath(
-                "Sheet Creation Template",
+                CadTexts.Get("ui.sheet-set-subset-properties.sheet-creation-template"),
                 DrawingText(_template, File.Folder),
-                "The template layout a new sheet of this subset is made from. It starts as the parent's. The ... button opens Select Layout as Sheet Template.",
+                CadTexts.Get("ui.sheet-set-subset-properties.the-template-layout-a-new-sheet"),
                 PickSheetTemplate,
                 true
             );
             AddYesNo(
-                "Prompt for Template",
+                CadTexts.Get("ui.sheet-set-subset-properties.prompt-for-template"),
                 (subset ?? parent).PromptForTemplate,
-                "Yes asks which template layout to use each time a sheet is made in this subset."
+                CadTexts.Get("ui.sheet-set-subset-properties.yes-asks-which-template-layout-to")
             );
-            SelectedRow = Row("Subset name");
+            SelectedRow = Row(CadTexts.Get("ui.sheet-set-subset-properties.subset-name"));
         }
 
         /// <summary>Gets the dialog's title: "Subset Properties".</summary>
-        public override string Title => Titled("Subset Properties");
+        public override string Title => Titled(CadTexts.Get("ui.sheet-set-subset-properties.subset-properties"));
 
         /// <summary>Gets the ID of the subset the dialog made or changed; null for a new subset that OK has not made yet.</summary>
         public string SubsetId { get; private set; }
@@ -139,11 +139,14 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <inheritdoc />
-        protected override bool IsComplete => Row("Subset name").Text.Trim().Length > 0;
+        protected override bool IsComplete =>
+            Row(CadTexts.Get("ui.sheet-set-subset-properties.subset-name")).Text.Trim().Length > 0;
 
         /// <inheritdoc />
         protected override bool IsLocked(SheetSetGridRow row) =>
-            row.Label == "New Sheet Location" && Rows.Count > 0 && Row("Create Folder Hierarchy").Text == "Yes";
+            row.Label == "New Sheet Location"
+            && Rows.Count > 0
+            && Row(CadTexts.Get("ui.sheet-set-subset-properties.create-folder-hierarchy")).Text == "Yes";
 
         /// <inheritdoc />
         protected override void OnRowEdited(SheetSetGridRow row)
@@ -153,11 +156,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (Row("Create Folder Hierarchy").Text == "Yes")
+            if (Row(CadTexts.Get("ui.sheet-set-subset-properties.create-folder-hierarchy")).Text == "Yes")
             {
-                string name = Row("Subset name").Text.Trim();
+                string name = Row(CadTexts.Get("ui.sheet-set-subset-properties.subset-name")).Text.Trim();
                 string combined = name.Length == 0 ? string.Empty : FolderOf(name);
-                Row("New Sheet Location").Text = combined.Length == 0 ? _parentLocation : combined;
+                Row(CadTexts.Get("ui.sheet-set-subset-properties.new-sheet-location")).Text =
+                    combined.Length == 0 ? _parentLocation : combined;
             }
 
             RaiseRowsReadOnly();
@@ -166,7 +170,7 @@ namespace OpenCAD2D.Wpf
         /// <inheritdoc />
         protected override string Validate()
         {
-            SheetSetGridRow name = Row("Subset name");
+            SheetSetGridRow name = Row(CadTexts.Get("ui.sheet-set-subset-properties.subset-name"));
             string text = name.Text.Trim();
             string refusal = null;
             if (text.Length > 0)
@@ -177,14 +181,18 @@ namespace OpenCAD2D.Wpf
                 );
                 if (sibling != null)
                 {
-                    refusal = _parentName + " already holds a subset named " + sibling.Name + ".";
+                    refusal = CadTexts.Format(
+                        "ui.sheet-set-subset-properties.already-holds-a-subset-named",
+                        _parentName,
+                        sibling.Name
+                    );
                 }
                 else if (
-                    Row("Create Folder Hierarchy").Text == "Yes"
+                    Row(CadTexts.Get("ui.sheet-set-subset-properties.create-folder-hierarchy")).Text == "Yes"
                     && (text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || text.Trim('.', ' ').Length == 0)
                 )
                 {
-                    refusal = "The name \"" + text + "\" cannot be the name of a folder.";
+                    refusal = CadTexts.Format("ui.sheet-set-subset-properties.the-name-cannot-be-the-name", text);
                 }
             }
 
@@ -195,11 +203,11 @@ namespace OpenCAD2D.Wpf
         /// <inheritdoc />
         protected override void Save()
         {
-            string name = Row("Subset name").Text.Trim();
-            bool folder = Row("Create Folder Hierarchy").Text == "Yes";
-            bool publish = Row("Publish Sheets in Subset").Text == "Yes";
-            SheetSetGridRow location = Row("New Sheet Location");
-            SheetSetGridRow prompt = Row("Prompt for Template");
+            string name = Row(CadTexts.Get("ui.sheet-set-subset-properties.subset-name")).Text.Trim();
+            bool folder = Row(CadTexts.Get("ui.sheet-set-subset-properties.create-folder-hierarchy")).Text == "Yes";
+            bool publish = Row(CadTexts.Get("ui.sheet-set-subset-properties.publish-sheets-in-subset")).Text == "Yes";
+            SheetSetGridRow location = Row(CadTexts.Get("ui.sheet-set-subset-properties.new-sheet-location"));
+            SheetSetGridRow prompt = Row(CadTexts.Get("ui.sheet-set-subset-properties.prompt-for-template"));
             Commit(set =>
             {
                 CadSheetSubset parent = Part<CadSheetSubset>(set, _parentId, "subset");
@@ -272,7 +280,7 @@ namespace OpenCAD2D.Wpf
 
         private bool BrowseLocation()
         {
-            SheetSetGridRow row = Row("New Sheet Location");
+            SheetSetGridRow row = Row(CadTexts.Get("ui.sheet-set-subset-properties.new-sheet-location"));
             string folder = AskFolder(row.Text);
             if (folder == null)
             {
@@ -293,7 +301,10 @@ namespace OpenCAD2D.Wpf
 
             _template = chosen;
             _templateChanged = true;
-            Row("Sheet Creation Template").Text = DrawingText(chosen, File.Folder);
+            Row(CadTexts.Get("ui.sheet-set-subset-properties.sheet-creation-template")).Text = DrawingText(
+                chosen,
+                File.Folder
+            );
             return true;
         }
     }

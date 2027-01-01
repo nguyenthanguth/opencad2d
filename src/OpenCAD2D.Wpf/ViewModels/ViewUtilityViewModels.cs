@@ -16,7 +16,7 @@ namespace OpenCAD2D.Wpf
     public sealed class ViewportsViewModel : ObservableObject
     {
         /// <summary>The first entry of Standard viewports: the tiles as they are.</summary>
-        public const string ActiveConfiguration = "*Active Model Configuration*";
+        public static readonly string ActiveConfiguration = CadTexts.Get("ui.view-utility.active-model-configuration");
 
         private static readonly HashSet<string> InternalVisualStyles = new HashSet<string>(
             new[]
@@ -57,7 +57,9 @@ namespace OpenCAD2D.Wpf
         public ViewportsViewModel(CadTiledViewports tiles)
         {
             _tiles = tiles ?? throw new ArgumentNullException(nameof(tiles));
-            _applyTo = tiles.AppliesToCurrentViewport ? "Current Viewport" : "Display";
+            _applyTo = tiles.AppliesToCurrentViewport
+                ? CadTexts.Get("ui.view-utility.current-viewport")
+                : CadTexts.Get("ui.view-utility.display");
             Configurations = new[] { ActiveConfiguration }.Concat(CadTiledViewports.StandardNames).ToList();
             _named = _tiles.Names.FirstOrDefault();
             _renameText = _named ?? string.Empty;
@@ -275,7 +277,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the choices of Apply to.</summary>
-        public IReadOnlyList<string> ApplyToOptions { get; } = new[] { "Display", "Current Viewport" };
+        public IReadOnlyList<string> ApplyToOptions { get; } =
+            new[] { CadTexts.Get("ui.view-utility.display"), CadTexts.Get("ui.view-utility.current-viewport") };
 
         /// <summary>Gets or sets Apply to: Display splits the whole drawing area, Current Viewport the current tile.</summary>
         public string ApplyTo
@@ -399,7 +402,7 @@ namespace OpenCAD2D.Wpf
 
             if (saveName.Length > 0 && !CadLayerEditor.IsLayerName(saveName))
             {
-                Message = "Invalid viewport configuration name.";
+                Message = CadTexts.Get("ui.view-utility.invalid-viewport-configuration-name");
                 return false;
             }
 
@@ -441,7 +444,7 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                Message = "Viewport spacing is a number, 0 or more.";
+                Message = CadTexts.Get("ui.view-utility.viewport-spacing-is-a-number-0");
                 return false;
             }
 
@@ -1015,7 +1018,7 @@ namespace OpenCAD2D.Wpf
             {
                 Message = ex.Message.Split('\r', '\n')[0].Replace(" (Parameter 'value')", string.Empty);
                 Message = Message.StartsWith("Invalid Color number.", StringComparison.Ordinal)
-                    ? "Invalid Color number."
+                    ? CadTexts.Get("ui.view-utility.invalid-color-number")
                     : Message;
                 return null;
             }
@@ -1197,7 +1200,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (CadCalcException ex)
             {
-                Message = "Error in Expression: " + ex.Message;
+                Message = CadTexts.Format("ui.view-utility.error-in-expression", ex.Message);
                 return false;
             }
         }
@@ -1330,7 +1333,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_pick == null)
             {
-                Message = "Open a drawing to pick points in it.";
+                Message = CadTexts.Get("ui.view-utility.open-a-drawing-to-pick-points");
                 return;
             }
 

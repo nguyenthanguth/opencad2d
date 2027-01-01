@@ -116,17 +116,17 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] Titles =
         {
-            "Begin",
-            "Printer",
-            "Paper Size",
-            "Orientation",
-            "Title Block",
-            "Define Viewports",
-            "Pick Location",
-            "Finish",
+            CadTexts.Get("ui.layout-wizard.step-begin"),
+            CadTexts.Get("ui.layout-wizard.step-printer"),
+            CadTexts.Get("ui.layout-wizard.paper-size"),
+            CadTexts.Get("ui.layout-wizard.step-orientation"),
+            CadTexts.Get("ui.layout-wizard.title-block"),
+            CadTexts.Get("ui.layout-wizard.define-viewports"),
+            CadTexts.Get("ui.layout-wizard.pick-location"),
+            CadTexts.Get("ui.layout-wizard.step-finish"),
         };
 
-        private const string ScaledToFit = "Scaled to Fit";
+        private static readonly string ScaledToFit = CadTexts.Get("ui.layout-wizard.scaled-to-fit");
 
         private readonly List<IPlotPrinter> _printers;
         private readonly Dictionary<string, IReadOnlyList<CadPaper>> _printerPapers = new Dictionary<
@@ -215,7 +215,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title: <c>Create Layout - Begin</c> and on.</summary>
-        public string Title => "Create Layout - " + Titles[(int)_step];
+        public string Title => CadTexts.Format("ui.layout-wizard.title.create-layout", Titles[(int)_step]);
 
         /// <summary>Gets the steps of the list; they are not clickable.</summary>
         public IReadOnlyList<LayoutWizardStepRow> Steps =>
@@ -252,7 +252,8 @@ namespace OpenCAD2D.Wpf
         public bool CanNext => Problem() == null;
 
         /// <summary>Gets the words of the primary button: <c>Next &gt;</c>, and <c>Finish</c> on the last step.</summary>
-        public string NextText => IsFinish ? "Finish" : "Next >";
+        public string NextText =>
+            IsFinish ? CadTexts.Get("ui.layout-wizard.step-finish") : CadTexts.Get("ui.layout-wizard.next");
 
         /// <summary>Gets why the wizard cannot go on, told in the footer; empty where it can or the name is just empty.</summary>
         public string Message =>
@@ -277,13 +278,13 @@ namespace OpenCAD2D.Wpf
                 if (IsArray && (!TryCount(_rows, out _) || !TryCount(_columns, out _)))
                 {
                     return IsTooMany(_rows) || IsTooMany(_columns)
-                        ? "Rows and Columns are 100 at most."
-                        : "Rows and Columns are whole numbers, 1 or more.";
+                        ? CadTexts.Get("ui.layout-wizard.rows-and-columns-are-100-at")
+                        : CadTexts.Get("ui.layout-wizard.rows-and-columns-are-whole-numbers");
                 }
 
                 if (HasSpacing && (!TrySpace(_rowSpacing, out _) || !TrySpace(_columnSpacing, out _)))
                 {
-                    return "The spacing is a number, nought or more.";
+                    return CadTexts.Get("ui.layout-wizard.the-spacing-is-a-number-nought");
                 }
 
                 try
@@ -544,7 +545,11 @@ namespace OpenCAD2D.Wpf
             Length(Setup.Landscape ? Long : Short) + " x " + Length(Setup.Landscape ? Short : Long) + " " + Unit;
 
         /// <summary>Gets the sheet in words: <c>ISO A3, Landscape</c>.</summary>
-        public string PaperText => Setup.Paper.Name + ", " + (Setup.Landscape ? "Landscape" : "Portrait");
+        public string PaperText =>
+            CadTexts.Join(
+                Setup.Paper.Name + ", ",
+                Setup.Landscape ? CadTexts.Get("ui.layout-wizard.landscape") : CadTexts.Get("ui.layout-wizard.portrait")
+            );
 
         /// <summary>Gets the width of the small picture of the sheet, 150 at most.</summary>
         public double PictureWidth => 150.0 * (Setup.Landscape ? 1.0 : Short / Long);
@@ -951,19 +956,30 @@ namespace OpenCAD2D.Wpf
             {
                 string apart =
                     Setup.RowSpacing == Setup.ColumnSpacing
-                        ? Text(Setup.RowSpacing) + " " + Unit + " apart"
-                        : Text(Setup.RowSpacing) + " and " + Text(Setup.ColumnSpacing) + " " + Unit + " apart";
+                        ? CadTexts.Format("ui.layout-wizard.spacing-apart", Text(Setup.RowSpacing), Unit)
+                        : CadTexts.Format(
+                            "ui.layout-wizard.spacings-apart",
+                            Text(Setup.RowSpacing),
+                            Text(Setup.ColumnSpacing),
+                            Unit
+                        );
 
                 switch (Setup.Viewports)
                 {
                     case CadWizardViewports.None:
-                        return "None";
+                        return CadTexts.Get("ui.common.none");
                     case CadWizardViewports.Single:
-                        return "Single, " + Scale;
+                        return CadTexts.Format("ui.layout-wizard.viewports-single", Scale);
                     case CadWizardViewports.EngineeringViews:
-                        return "Std. 3D Engineering Views, " + apart + ", " + Scale;
+                        return CadTexts.Format("ui.layout-wizard.viewports-engineering", apart, Scale);
                     default:
-                        return "Array, " + Setup.Rows + " x " + Setup.Columns + ", " + apart + ", " + Scale;
+                        return CadTexts.Format(
+                            "ui.layout-wizard.viewports-array",
+                            Setup.Rows,
+                            Setup.Columns,
+                            apart,
+                            Scale
+                        );
                 }
             }
         }
@@ -994,15 +1010,22 @@ namespace OpenCAD2D.Wpf
         private DisplayBox _printable;
 
         private string Corners(DisplayBox box) =>
-            Fixed(box.MinX) + ", " + Fixed(box.MinY) + " to " + Fixed(box.MaxX) + ", " + Fixed(box.MaxY);
+            CadTexts.Format(
+                "ui.layout-wizard.corners",
+                Fixed(box.MinX),
+                Fixed(box.MinY),
+                Fixed(box.MaxX),
+                Fixed(box.MaxY)
+            );
 
         private static string Fixed(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
         /// <summary>Gets what was picked, <c>Picked: 45.00, 97.00 to 372.00, 263.00</c>; empty before a pick.</summary>
-        public string PickedText => Setup.Area is DisplayBox area ? "Picked: " + Corners(area) : string.Empty;
+        public string PickedText =>
+            Setup.Area is DisplayBox area ? CadTexts.Format("ui.layout-wizard.picked", Corners(area)) : string.Empty;
 
         /// <summary>Gets the words over the Finish page's table.</summary>
-        public string FinishText => "The new layout " + Setup.Name.Trim() + " is ready to be made.";
+        public string FinishText => CadTexts.Format("ui.layout-wizard.the-new-layout-is-ready-to", Setup.Name.Trim());
 
         /// <summary>Gets the table of the Finish page.</summary>
         public IReadOnlyList<LayoutWizardSummaryRow> Summary
@@ -1011,25 +1034,41 @@ namespace OpenCAD2D.Wpf
             {
                 var rows = new List<LayoutWizardSummaryRow>
                 {
-                    new LayoutWizardSummaryRow("Layout", Setup.Name.Trim()),
-                    new LayoutWizardSummaryRow("Plotter", Setup.Device),
+                    new LayoutWizardSummaryRow(CadTexts.Get("ui.layout-wizard.summary-layout"), Setup.Name.Trim()),
+                    new LayoutWizardSummaryRow(CadTexts.Get("ui.layout-wizard.summary-plotter"), Setup.Device),
                     new LayoutWizardSummaryRow(
-                        "Paper size",
-                        Setup.Paper.Name + ", " + SizeText + ", " + (Setup.Landscape ? "Landscape" : "Portrait")
+                        CadTexts.Get("ui.layout-wizard.paper-size-2"),
+                        CadTexts.Join(
+                            Setup.Paper.Name + ", " + SizeText + ", ",
+                            Setup.Landscape
+                                ? CadTexts.Get("ui.layout-wizard.landscape")
+                                : CadTexts.Get("ui.layout-wizard.portrait")
+                        )
                     ),
                     new LayoutWizardSummaryRow(
-                        "Title block",
-                        Setup.TitleBlock == null
-                            ? "None"
-                            : Path.GetFileName(Setup.TitleBlock)
-                                + (Setup.TitleBlockAsXref ? ", attached as an Xref" : ", inserted as a block")
+                        CadTexts.Get("ui.layout-wizard.title-block-2"),
+                        Setup.TitleBlock == null ? CadTexts.Get("ui.common.none")
+                            : Setup.TitleBlockAsXref
+                                ? CadTexts.Format(
+                                    "ui.layout-wizard.attached-as-an-xref",
+                                    Path.GetFileName(Setup.TitleBlock)
+                                )
+                            : CadTexts.Format(
+                                "ui.layout-wizard.inserted-as-a-block",
+                                Path.GetFileName(Setup.TitleBlock)
+                            )
                     ),
-                    new LayoutWizardSummaryRow("Viewports", ViewportsText),
+                    new LayoutWizardSummaryRow(CadTexts.Get("ui.layout-wizard.summary-viewports"), ViewportsText),
                 };
 
                 if (!IsNone)
                 {
-                    rows.Add(new LayoutWizardSummaryRow("Location", Corners(Setup.Area ?? Printable())));
+                    rows.Add(
+                        new LayoutWizardSummaryRow(
+                            CadTexts.Get("ui.layout-wizard.summary-location"),
+                            Corners(Setup.Area ?? Printable())
+                        )
+                    );
                 }
 
                 return rows;

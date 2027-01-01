@@ -79,7 +79,7 @@ namespace OpenCAD2D
             int places = PlacesFor(pixelsPerUnit);
             var svg = new StringBuilder();
             svg.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-            svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"")
+            svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"") // not translated: written into the file
                 .Append(Positive(width * pixelsPerUnit))
                 .Append("\" height=\"")
                 .Append(Positive(height * pixelsPerUnit))
@@ -229,7 +229,7 @@ namespace OpenCAD2D
         )
         {
             double weight = StrokeWidth(stroke, pixelsPerUnit);
-            svg.Append(stroke.Closed ? "<polygon points=\"" : "<polyline points=\"");
+            svg.Append(stroke.Closed ? "<polygon points=\"" : "<polyline points=\""); // not translated: written into the file
 
             for (int i = 0; i + 1 < stroke.Xy.Length; i += 2)
             {
@@ -239,7 +239,7 @@ namespace OpenCAD2D
                     .Append(N(box.MaxY - stroke.Xy[i + 1], places));
             }
 
-            svg.Append("\" fill=\"none\" stroke=\"").Append(Colour(stroke.Rgb)).Append("\" stroke-width=\"");
+            svg.Append("\" fill=\"none\" stroke=\"").Append(Colour(stroke.Rgb)).Append("\" stroke-width=\""); // not translated: written into the file
             svg.Append(Positive(weight)).Append('"');
 
             if (stroke.Dashes != null && stroke.Dashes.Length > 0)
@@ -265,7 +265,7 @@ namespace OpenCAD2D
         /// <summary>The definition of a clip: a rectangle for the frame of a viewport, a path of the even-odd rule for its outline.</summary>
         private static void WriteClipPath(StringBuilder svg, CadVectorClip clip, int id, DisplayBox box, int places)
         {
-            svg.Append("<clipPath id=\"clip").Append(id.ToString(CultureInfo.InvariantCulture)).Append("\">");
+            svg.Append("<clipPath id=\"clip").Append(id.ToString(CultureInfo.InvariantCulture)).Append("\">"); // not translated: written into the file
 
             if (clip.IsRectangle)
             {
@@ -325,12 +325,12 @@ namespace OpenCAD2D
                 svg.Append(" Z ");
             }
 
-            svg.Append("\" fill=\"").Append(Colour(fill.Rgb)).Append("\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
+            svg.Append("\" fill=\"").Append(Colour(fill.Rgb)).Append("\" fill-rule=\"evenodd\" stroke=\"none\"/>\n"); // not translated: written into the file
         }
 
         private static void WriteText(StringBuilder svg, CadVectorText text, DisplayBox box, int places)
         {
-            svg.Append("<text transform=\"translate(")
+            svg.Append("<text transform=\"translate(") // not translated: written into the file
                 .Append(N(text.X - box.MinX, places))
                 .Append(' ')
                 .Append(N(box.MaxY - text.Y, places))

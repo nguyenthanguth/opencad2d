@@ -32,7 +32,12 @@ namespace OpenCAD2D.Wpf
 
             if (model.AskFolder == null)
             {
-                model.AskFolder = folder => CadFolderDialog.Pick(this, "Select the Folder of Title Blocks", folder);
+                model.AskFolder = folder =>
+                    CadFolderDialog.Pick(
+                        this,
+                        CadTexts.Get("ui.layout-wizard.title.select-the-folder-of-title-blocks"),
+                        folder
+                    );
             }
 
             ShowPreview();

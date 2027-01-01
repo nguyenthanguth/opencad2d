@@ -48,8 +48,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Select File",
-                Filter = "Drawings (*.dwg;*.dxf;*.dwt)|*.dwg;*.dxf;*.dwt|All files (*.*)|*.*",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.page-setup-manager.title.select-file")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.page-setup-manager.drawings-dwg-dxf-dwt-dwg-dxf")),
             };
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }

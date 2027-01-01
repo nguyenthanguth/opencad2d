@@ -75,10 +75,10 @@ namespace OpenCAD2D.Wpf
         public string FileName { get; }
 
         /// <summary>Gets the title.</summary>
-        public string Title => "Import Page Setups";
+        public string Title => CadTexts.Get("ui.import-page-setups.title.import-page-setups");
 
         /// <summary>Gets the words over the drawing's path: "Source drawing name:".</summary>
-        public string FromText => "Source drawing name:";
+        public string FromText => CadTexts.Get("ui.import-page-setups.source-drawing-name");
 
         /// <summary>Gets the page of the guide the Help button opens.</summary>
         public string HelpUrl => PlotHelp.PageSetups;

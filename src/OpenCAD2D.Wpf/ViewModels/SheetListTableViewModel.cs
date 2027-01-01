@@ -250,16 +250,16 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly (CadSheetListData Data, string Name)[] Standard =
         {
-            (CadSheetListData.SheetNumber, "Sheet Number"),
-            (CadSheetListData.SheetTitle, "Sheet Title"),
-            (CadSheetListData.SheetDescription, "Sheet Description"),
-            (CadSheetListData.SubsetName, "Subset name"),
-            (CadSheetListData.RevisionNumber, "Revision number"),
-            (CadSheetListData.RevisionDate, "Revision date"),
-            (CadSheetListData.IssuePurpose, "Issue purpose"),
+            (CadSheetListData.SheetNumber, CadTexts.Get("ui.sheet-list-table.sheet-number")),
+            (CadSheetListData.SheetTitle, CadTexts.Get("ui.sheet-list-table.sheet-title")),
+            (CadSheetListData.SheetDescription, CadTexts.Get("ui.sheet-list-table.sheet-description")),
+            (CadSheetListData.SubsetName, CadTexts.Get("ui.sheet-list-table.subset-name")),
+            (CadSheetListData.RevisionNumber, CadTexts.Get("ui.sheet-list-table.revision-number")),
+            (CadSheetListData.RevisionDate, CadTexts.Get("ui.sheet-list-table.revision-date")),
+            (CadSheetListData.IssuePurpose, CadTexts.Get("ui.sheet-list-table.issue-purpose")),
             (CadSheetListData.Category, "Category"),
-            (CadSheetListData.DrawingFileName, "Drawing file name"),
-            (CadSheetListData.LayoutName, "Layout name"),
+            (CadSheetListData.DrawingFileName, CadTexts.Get("ui.sheet-list-table.drawing-file-name")),
+            (CadSheetListData.LayoutName, CadTexts.Get("ui.sheet-list-table.layout-name")),
         };
 
         private readonly CadDocument _document;
@@ -320,7 +320,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "Insert Sheet List Table", or "Edit Sheet List Table Settings" where a table is edited.</summary>
-        public override string Title => IsEditing ? "Edit Sheet List Table Settings" : "Insert Sheet List Table";
+        public override string Title =>
+            IsEditing
+                ? CadTexts.Get("ui.sheet-list-table.title.edit-sheet-list-table-settings")
+                : CadTexts.Get("ui.sheet-list-table.title.insert-sheet-list-table");
 
         /// <summary>Gets whether the dialog edits the settings of a table that is there, and not those of one to be made.</summary>
         public bool IsEditing { get; }
@@ -543,12 +546,12 @@ namespace OpenCAD2D.Wpf
         {
             if (Columns.Count == 0)
             {
-                return "The table needs a column.";
+                return CadTexts.Get("ui.sheet-list-table.the-table-needs-a-column");
             }
 
             return _nodes.Any(n => n.Kind == SheetSetNodeKind.Sheet && n.IsChecked == true)
                 ? null
-                : "No sheet is checked, so the table would list nothing.";
+                : CadTexts.Get("ui.sheet-list-table.no-sheet-is-checked-so-the");
         }
 
         internal void ColumnsChanged()

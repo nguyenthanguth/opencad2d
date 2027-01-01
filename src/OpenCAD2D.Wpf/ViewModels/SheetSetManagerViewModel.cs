@@ -37,7 +37,7 @@ namespace OpenCAD2D.Wpf
     {
         private const int PreviewWidth = 300;
         private const int PreviewHeight = 190;
-        private const string SheetListTab = "Sheet List";
+        private static readonly string SheetListTab = CadTexts.Get("ui.sheet-set-manager.sheet-list");
 
         private readonly MainViewModel _main;
         private readonly List<CadSheetSetFile> _sets = new List<CadSheetSetFile>();
@@ -86,7 +86,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what the tree says where no set is open.</summary>
         public string EmptyHint =>
-            "No sheet set is open." + Environment.NewLine + "Pick New Sheet Set… or Open… in the list above.";
+            CadTexts.Format("ui.sheet-set-manager.no-sheet-set-is-open-pick", Environment.NewLine);
 
         /// <summary>Gets whether the current set is read-only: its file is, or another user holds its lock. Every change is refused and the lock shows by the control.</summary>
         public bool IsLocked => _lockReason != null;
@@ -96,7 +96,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the tooltip of the lock icon by the control; null where the set is not locked.</summary>
         public string LockToolTip =>
-            _lockReason == null ? null : _lockReason + Environment.NewLine + "The sheet set opens read-only.";
+            _lockReason == null
+                ? null
+                : CadTexts.Join(
+                    _lockReason,
+                    Environment.NewLine,
+                    CadTexts.Get("ui.sheet-set-manager.tip.the-sheet-set-opens-read-only")
+                );
 
         /// <summary>Gets or sets the tab shown: "Sheet List", "Sheet Views" or "Model Views".</summary>
         public string Tab
@@ -214,7 +220,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsFileProblem(ex))
             {
-                _main.Say("Cannot open the sheet set " + path + ": " + ex.Message);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.cannot-open-the-sheet-set", path, ex.Message));
                 return false;
             }
 
@@ -223,7 +229,7 @@ namespace OpenCAD2D.Wpf
 
             if (silent != null)
             {
-                _main.Say("Cannot open the sheet set " + full + ": " + silent);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.cannot-open-the-sheet-set", full, silent));
                 return false;
             }
 
@@ -243,7 +249,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsFileProblem(ex))
             {
-                _main.Say("Cannot open the sheet set " + full + ": " + ex.Message);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.cannot-open-the-sheet-set", full, ex.Message));
                 return false;
             }
 
@@ -298,7 +304,13 @@ namespace OpenCAD2D.Wpf
                 }
                 catch (Exception ex) when (IsFileProblem(ex))
                 {
-                    _main.Say("Cannot read the sheet set " + _current.Path + " again: " + ex.Message);
+                    _main.Say(
+                        CadTexts.Format(
+                            "ui.sheet-set-manager.cannot-read-the-sheet-set-again",
+                            _current.Path,
+                            ex.Message
+                        )
+                    );
                 }
 
                 _lockReason = LockReasonOf(_current);
@@ -633,22 +645,29 @@ namespace OpenCAD2D.Wpf
         private void DescribeSet(SheetSetNodeViewModel node)
         {
             CadSheetSet set = _current.SheetSet;
-            Details.Add(new SheetSetDetailRow("Sheet set", set.Name));
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.sheet-set"), set.Name));
             Details.Add(
                 IsLocked
-                    ? new SheetSetDetailRow("Status", _lockReason, SheetSetTone.Warn)
-                    : new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
+                    ? new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.status"), _lockReason, SheetSetTone.Warn)
+                    : new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadTexts.Get("ui.sheet-set-manager.available"),
+                        SheetSetTone.Ok
+                    )
             );
-            Details.Add(new SheetSetDetailRow("Data file", _current.Path));
-            Details.Add(new SheetSetDetailRow("Sheets", Counted(node)));
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.data-file"), _current.Path));
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.sheets"), Counted(node)));
             AddDescription(set.Description);
         }
 
         private void DescribeSubset(SheetSetNodeViewModel node)
         {
-            Details.Add(new SheetSetDetailRow("Subset", node.Text));
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.subset"), node.Text));
             Details.Add(
-                new SheetSetDetailRow("Sheets", Walk(node).Count(n => n.IsSheet).ToString(CultureInfo.InvariantCulture))
+                new SheetSetDetailRow(
+                    CadTexts.Get("ui.sheet-set-manager.sheets"),
+                    Walk(node).Count(n => n.IsSheet).ToString(CultureInfo.InvariantCulture)
+                )
             );
             AddDescription((_current.SheetSet.Find(node.Id) as CadSheetSubset)?.Description);
         }
@@ -656,7 +675,7 @@ namespace OpenCAD2D.Wpf
         private void DescribeSheet(SheetSetNodeViewModel node)
         {
             var sheet = _current.SheetSet.Find(node.Id) as CadSheetSetSheet;
-            Details.Add(new SheetSetDetailRow("Sheet", node.Text));
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.sheet"), node.Text));
 
             if (node.IsMissing)
             {
@@ -667,19 +686,27 @@ namespace OpenCAD2D.Wpf
                     .FirstOrDefault(p => !CadShareProbe.Shared.Answers(p));
                 Details.Add(
                     new SheetSetDetailRow(
-                        "Status",
+                        CadTexts.Get("ui.sheet-set-manager.status"),
                         found.DrawingFile == null && unasked != null ? CadShareProbe.Shared.NotAnswered(unasked)
-                            : found.DrawingFile == null ? "Not found: the drawing file does not exist."
-                            : "Not found: the drawing has no layout \"" + node.Expected?.Name + "\".",
+                            : found.DrawingFile == null
+                                ? CadTexts.Get("ui.sheet-set-manager.not-found-the-drawing-file-does")
+                            : CadTexts.Format("ui.sheet-set-manager.not-found-the-drawing-has-no", node.Expected?.Name),
                         SheetSetTone.Error
                     )
                 );
-                Details.Add(new SheetSetDetailRow("Expected", ExpectedPath(node.Expected)));
-                Details.Add(new SheetSetDetailRow("Layout", node.Expected?.Name ?? string.Empty));
+                Details.Add(
+                    new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.expected"), ExpectedPath(node.Expected))
+                );
                 Details.Add(
                     new SheetSetDetailRow(
-                        "To fix",
-                        "Sheet Properties, Expected layout: pick the drawing and layout, or Remove Sheet."
+                        CadTexts.Get("ui.sheet-set-manager.layout"),
+                        node.Expected?.Name ?? string.Empty
+                    )
+                );
+                Details.Add(
+                    new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.to-fix"),
+                        CadTexts.Get("ui.sheet-set-manager.sheet-properties-expected-layout-pick-the")
                     )
                 );
                 return;
@@ -701,26 +728,53 @@ namespace OpenCAD2D.Wpf
             }
 
             Details.Add(
-                !answers ? new SheetSetDetailRow("Status", "Its server has not answered yet.", SheetSetTone.Warn)
+                !answers
+                    ? new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadTexts.Get("ui.sheet-set-manager.its-server-has-not-answered-yet"),
+                        SheetSetTone.Warn
+                    )
                 : !exists
-                    ? new SheetSetDetailRow("Status", "Not found: the drawing does not exist.", SheetSetTone.Error)
-                : node.IsOpen ? new SheetSetDetailRow("Status", "Open in this session", SheetSetTone.Ok)
-                : new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
+                    ? new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadTexts.Get("ui.sheet-set-manager.not-found-the-drawing-does-not"),
+                        SheetSetTone.Error
+                    )
+                : node.IsOpen
+                    ? new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadTexts.Get("ui.sheet-set-manager.open-in-this-session"),
+                        SheetSetTone.Ok
+                    )
+                : new SheetSetDetailRow(
+                    CadTexts.Get("ui.sheet-set-manager.status"),
+                    CadTexts.Get("ui.sheet-set-manager.available"),
+                    SheetSetTone.Ok
+                )
             );
-            Details.Add(new SheetSetDetailRow("Subset", node.Parent?.Text ?? string.Empty));
+            Details.Add(
+                new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.subset"), node.Parent?.Text ?? string.Empty)
+            );
             AddDescription(sheet?.Description);
-            Details.Add(new SheetSetDetailRow("File", CadTrueTypeFonts.SafeFileName(drawing) ?? drawing));
-            Details.Add(new SheetSetDetailRow("Folder", CadPaths.SafeDirectoryName(drawing)));
-            Details.Add(new SheetSetDetailRow("Layout", node.Found.LayoutName));
+            Details.Add(
+                new SheetSetDetailRow(
+                    CadTexts.Get("ui.sheet-set-manager.file"),
+                    CadTrueTypeFonts.SafeFileName(drawing) ?? drawing
+                )
+            );
+            Details.Add(
+                new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.folder"), CadPaths.SafeDirectoryName(drawing))
+            );
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.layout"), node.Found.LayoutName));
 
             if (exists)
             {
                 try
                 {
-                    Details.Add(new SheetSetDetailRow("Size", SizeOf(info.Length)));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.size"), SizeOf(info.Length)));
                     Details.Add(
                         new SheetSetDetailRow(
-                            "Last saved",
+                            CadTexts.Get("ui.sheet-set-manager.last-saved"),
                             info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                         )
                     );
@@ -733,7 +787,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!string.IsNullOrEmpty(description))
             {
-                Details.Add(new SheetSetDetailRow("Description", description));
+                Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.description"), description));
             }
         }
 
@@ -745,10 +799,12 @@ namespace OpenCAD2D.Wpf
             string count = sheets.ToString(CultureInfo.InvariantCulture);
             return subsets == 0
                 ? count
-                : count
-                    + " in "
-                    + subsets.ToString(CultureInfo.InvariantCulture)
-                    + (subsets == 1 ? " subset" : " subsets");
+                : CadTexts.Plural(
+                    "ui.sheet-set-manager.in-subsets",
+                    subsets,
+                    count,
+                    subsets.ToString(CultureInfo.InvariantCulture)
+                );
         }
 
         private string ExpectedPath(CadDrawingReference reference)
@@ -861,7 +917,7 @@ namespace OpenCAD2D.Wpf
         internal static string LockReasonOf(CadSheetSetFile file)
         {
             string reason = file.ReadOnlyReason;
-            return reason == null ? null : "Read-only: " + reason;
+            return reason == null ? null : CadTexts.Format("ui.sheet-set-manager.read-only", reason);
         }
 
         private static bool SamePath(string a, string b)

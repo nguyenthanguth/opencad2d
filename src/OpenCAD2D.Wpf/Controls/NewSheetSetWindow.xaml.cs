@@ -25,14 +25,16 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = "Select Sheet Set Example",
-                    Filter = "Sheet set data (*.dst)|*.dst|All files (*.*)|*.*",
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.new-sheet-set.title.select-sheet-set-example")),
+                    Filter = CadUiLanguage.Show(CadTexts.Get("ui.new-sheet-set.sheet-set-data-dst-dst-all")),
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
-            model.AskStorageFolder = present => AskFolder("Store Sheet Set Data File In", present);
-            model.AskDrawingFolder = () => AskFolder("Add Folder of Drawings", null);
+            model.AskStorageFolder = present =>
+                AskFolder(CadTexts.Get("ui.new-sheet-set.title.store-sheet-set-data-file-in"), present);
+            model.AskDrawingFolder = () =>
+                AskFolder(CadTexts.Get("ui.new-sheet-set.title.add-folder-of-drawings"), null);
             model.AskImportOptions = options => SheetImportOptionsWindow.Show(this, options);
             model.AskProperties = draft =>
                 SheetSetDialogs.ShowSheetSetProperties(this, draft, new SheetSetDialogOptions { NameReadOnly = true });

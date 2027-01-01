@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.PlotStampWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Plot Stamp"
+    Title="{local:T ui.plot-stamp.title.plot-stamp}"
     Width="620"
     Height="520"
     WindowStyle="None"
@@ -50,9 +51,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.plot-stamp.tip.close}"
                     />
-                    <TextBlock Text="Plot Stamp" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.plot-stamp.plot-stamp}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -61,7 +67,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.plot-stamp.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -69,7 +75,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.plot-stamp.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -77,7 +83,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                     />
@@ -91,83 +97,86 @@
                     <ColumnDefinition Width="220" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Plot stamp fields">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.plot-stamp.plot-stamp-fields}"
+                    >
                         <UniformGrid Columns="2">
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Drawing name"
+                                Content="{local:T ui.plot-stamp.drawing-name}"
                                 IsChecked="{Binding DrawingName, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Device name"
+                                Content="{local:T ui.plot-stamp.device-name}"
                                 IsChecked="{Binding DeviceName, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Layout name"
+                                Content="{local:T ui.plot-stamp.layout-name}"
                                 IsChecked="{Binding LayoutName, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Paper size"
+                                Content="{local:T ui.plot-stamp.paper-size}"
                                 IsChecked="{Binding PaperSize, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Date and Time"
+                                Content="{local:T ui.plot-stamp.date-and-time}"
                                 IsChecked="{Binding DateAndTime, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Plot scale"
+                                Content="{local:T ui.plot-stamp.plot-scale}"
                                 IsChecked="{Binding PlotScale, Mode=TwoWay}"
                             />
                             <CheckBox
                                 Style="{StaticResource Field}"
-                                Content="Login name"
+                                Content="{local:T ui.plot-stamp.login-name}"
                                 IsChecked="{Binding LoginName, Mode=TwoWay}"
                             />
                         </UniformGrid>
                     </HeaderedContentControl>
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="User defined fields"
+                        Header="{local:T ui.plot-stamp.user-defined-fields}"
                         Margin="0,10,0,0"
                     >
                         <!-- Design PlotStamp (dialogs7): two lists of the user's fields and Add / Edit… for User Defined Fields. -->
                         <StackPanel>
                             <DockPanel>
                                 <TextBlock
-                                    Text="Field 1"
+                                    Text="{local:T ui.plot-stamp.field-1}"
                                     Width="50"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
-                                    AutomationProperties.Name="User field 1"
+                                    AutomationProperties.Name="{local:T ui.plot-stamp.reader.user-field-1}"
                                     ItemsSource="{Binding UserFieldChoices}"
                                     SelectedItem="{Binding UserField1Choice, Mode=TwoWay}"
                                 />
                             </DockPanel>
                             <DockPanel Margin="0,6,0,0">
                                 <TextBlock
-                                    Text="Field 2"
+                                    Text="{local:T ui.plot-stamp.field-2}"
                                     Width="50"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
-                                    AutomationProperties.Name="User field 2"
+                                    AutomationProperties.Name="{local:T ui.plot-stamp.reader.user-field-2}"
                                     ItemsSource="{Binding UserFieldChoices}"
                                     SelectedItem="{Binding UserField2Choice, Mode=TwoWay}"
                                 />
                             </DockPanel>
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Add / Edit…"
+                                Content="{local:T ui.plot-stamp.add-edit}"
                                 Padding="12,4"
                                 Margin="0,6,0,0"
                                 HorizontalAlignment="Left"
@@ -177,7 +186,7 @@
                     </HeaderedContentControl>
                     <HeaderedContentControl
                         Style="{StaticResource BlockGroup}"
-                        Header="Plot stamp parameter file"
+                        Header="{local:T ui.plot-stamp.plot-stamp-parameter-file}"
                         Margin="0,10,0,0"
                     >
                         <StackPanel>
@@ -185,7 +194,7 @@
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Save As…"
+                                    Content="{local:T ui.plot-stamp.save-as}"
                                     Padding="10,4"
                                     Margin="6,0,0,0"
                                     Click="OnSaveParameters"
@@ -193,7 +202,7 @@
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Load…"
+                                    Content="{local:T ui.plot-stamp.load}"
                                     Padding="10,4"
                                     Margin="6,0,0,0"
                                     Click="OnLoadParameters"
@@ -201,7 +210,7 @@
                                 <TextBox
                                     Style="{StaticResource StyleBox}"
                                     IsReadOnly="True"
-                                    AutomationProperties.Name="Plot stamp parameter file"
+                                    AutomationProperties.Name="{local:T ui.plot-stamp.reader.plot-stamp-parameter-file}"
                                     Text="{Binding ParameterFile, Mode=OneWay}"
                                 />
                             </DockPanel>
@@ -210,12 +219,16 @@
                                 FontSize="11"
                                 TextWrapping="Wrap"
                                 Foreground="{StaticResource GhTextMuted}"
-                                Text="AutoCAD's .pss: Load takes the fields, the user fields, the place, the text and the log file of one; Save As writes them."
+                                Text="{local:T ui.plot-stamp.autocads-pss-load-takes-the-fields}"
                             />
                         </StackPanel>
                     </HeaderedContentControl>
                 </StackPanel>
-                <HeaderedContentControl Grid.Column="2" Style="{StaticResource BlockGroup}" Header="Preview">
+                <HeaderedContentControl
+                    Grid.Column="2"
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.plot-stamp.preview}"
+                >
                     <StackPanel>
                         <Canvas Width="190" Height="140" Background="#14181D">
                             <Rectangle Canvas.Left="10" Canvas.Top="10" Width="170" Height="120" Fill="White" />
@@ -234,11 +247,11 @@
                             FontSize="11"
                             TextWrapping="Wrap"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="The stamp's corner, turned and offset as Advanced sets them."
+                            Text="{local:T ui.plot-stamp.the-stamps-corner-turned-and-offset}"
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Advanced…"
+                            Content="{local:T ui.plot-stamp.advanced}"
                             Padding="12,5"
                             HorizontalAlignment="Left"
                             Click="OnAdvanced"

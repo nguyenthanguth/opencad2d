@@ -56,8 +56,8 @@ namespace OpenCAD2D
             string folder = c.Document.PlotStyleFolder;
             c.Write(
                 string.IsNullOrWhiteSpace(folder)
-                    ? "Plot style tables (built in):"
-                    : "Plot style tables in " + folder + ":"
+                    ? CadTexts.Get("cmd.styles-manager.plot-style-tables-built-in")
+                    : CadTexts.Format("cmd.styles-manager.plot-style-tables-in", folder)
             );
             string silent = CadShareProbe.Shared.Silence(folder);
 
@@ -83,7 +83,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ConvertCtb(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter plot style table to convert").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.styles-manager.enter-plot-style-table-to-convert"))
+                .AllowingSpaces();
 
             if (c.Input.Kind != CadInputKind.Text)
             {
@@ -115,7 +117,7 @@ namespace OpenCAD2D
             if (source.IsNamed)
             {
                 string fileName = Path.GetFileName(resolvedPath ?? source.FileName);
-                c.Write("\"" + fileName + "\" is not a color-dependent plot style table (.ctb).");
+                c.Write(CadTexts.Format("cmd.styles-manager.is-not-a-color-dependent-plot", fileName));
                 yield break;
             }
 
@@ -124,7 +126,9 @@ namespace OpenCAD2D
                 Path.GetFileNameWithoutExtension(resolvedPath ?? source.FileName) + CadPlotStyleSheet.NamedExtension;
             string offered = string.IsNullOrEmpty(defaultDir) ? baseName : Path.Combine(defaultDir, baseName);
 
-            yield return CadPrompt.ForString("Save converted plot style table as", offered).AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.styles-manager.save-converted-plot-style-table-as"), offered)
+                .AllowingSpaces();
 
             if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
             {
@@ -153,7 +157,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("A named plot style table must use the .stb extension.");
+                    c.Write(CadTexts.Get("cmd.styles-manager.a-named-plot-style-table-must"));
                     yield break;
                 }
 
@@ -176,7 +180,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("The plot style table \"" + Path.GetFileName(outPath) + "\" has been created.");
+            c.Write(CadTexts.Format("cmd.styles-manager.the-plot-style-table-has-been", Path.GetFileName(outPath)));
         }
 
         /// <summary>
@@ -187,13 +191,13 @@ namespace OpenCAD2D
         {
             if (CadDrawingFile.IsBefore(c.Database, "AC1015"))
             {
-                c.Write("CONVERTPSTYLES requires a drawing of R2000 (AC1015) or later.");
+                c.Write(CadTexts.Get("cmd.styles-manager.convertpstyles-requires-a-drawing-of-r2000"));
                 yield break;
             }
 
             if (c.Database.PlotStyleNameDictionary == null)
             {
-                c.Write("CONVERTPSTYLES requires an ACAD_PLOTSTYLENAME dictionary in the drawing.");
+                c.Write(CadTexts.Get("cmd.styles-manager.convertpstyles-requires-an-acad-plotstylename-dictionary"));
                 yield break;
             }
 
@@ -207,7 +211,7 @@ namespace OpenCAD2D
 
                 if (stbToCtb.Succeeded)
                 {
-                    c.Write("Drawing converted from Named plot style mode to Color Dependent mode.");
+                    c.Write(CadTexts.Get("cmd.styles-manager.drawing-converted-from-named-plot-style"));
                 }
                 else if (!string.IsNullOrEmpty(stbToCtb.Message))
                 {
@@ -218,7 +222,7 @@ namespace OpenCAD2D
             }
 
             // Color Dependent mode (CTB) -> Named plot style mode (STB): requires a colour-mapped .stb file.
-            yield return CadPrompt.ForString("Enter file name").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name")).AllowingSpaces();
 
             if (c.Input.Kind != CadInputKind.Text)
             {
@@ -251,13 +255,13 @@ namespace OpenCAD2D
 
             if (!sheet.IsNamed)
             {
-                c.Write("\"" + fileName + "\" is not a named plot style table (.stb).");
+                c.Write(CadTexts.Format("cmd.styles-manager.is-not-a-named-plot-style", fileName));
                 yield break;
             }
 
             if (!sheet.HasColorMapping)
             {
-                c.Write(fileName + " does not contain a color mapping table and cannot be used to convert drawings.");
+                c.Write(CadTexts.Format("cmd.styles-manager.does-not-contain-a-color-mapping", fileName));
                 yield break;
             }
 
@@ -268,7 +272,7 @@ namespace OpenCAD2D
 
             if (ctbToStb.Succeeded)
             {
-                c.Write("Drawing converted from Color Dependent mode to Named plot style mode.");
+                c.Write(CadTexts.Get("cmd.styles-manager.drawing-converted-from-color-dependent-mode"));
             }
             else if (!string.IsNullOrEmpty(ctbToStb.Message))
             {
@@ -705,7 +709,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            error = "\"" + typed + "\": Can't find file.";
+            error = CadTexts.Format("cmd.common.file-not-found", typed);
             return false;
         }
     }

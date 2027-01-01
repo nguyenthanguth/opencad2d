@@ -121,7 +121,11 @@ namespace OpenCAD2D.SheetSets
                 if (view == null)
                 {
                     throw new InvalidOperationException(
-                        "The drawing " + Path.GetFileName(full) + " has no view named \"" + viewName + "\"."
+                        CadTexts.Format(
+                            "cmd.sheet-set-placement.the-drawing-has-no-view-named",
+                            Path.GetFileName(full),
+                            viewName
+                        )
                     );
                 }
 
@@ -136,7 +140,11 @@ namespace OpenCAD2D.SheetSets
                 )
                 {
                     throw new InvalidOperationException(
-                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                        CadTexts.Format(
+                            "cmd.sheet-set-placement.the-view-in-has-no-valid",
+                            view.Name,
+                            Path.GetFileName(full)
+                        )
                     );
                 }
 
@@ -150,7 +158,11 @@ namespace OpenCAD2D.SheetSets
                 if (!IsValidBox(around))
                 {
                     throw new InvalidOperationException(
-                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                        CadTexts.Format(
+                            "cmd.sheet-set-placement.the-view-in-has-no-valid",
+                            view.Name,
+                            Path.GetFileName(full)
+                        )
                     );
                 }
 
@@ -163,7 +175,7 @@ namespace OpenCAD2D.SheetSets
             if (!IsValidBox(bounds))
             {
                 throw new InvalidOperationException(
-                    "The drawing " + Path.GetFileName(full) + " has nothing in model space to place."
+                    CadTexts.Format("cmd.sheet-set-placement.the-drawing-has-nothing-in-model", Path.GetFileName(full))
                 );
             }
 
@@ -358,7 +370,7 @@ namespace OpenCAD2D.SheetSets
         {
             if (c.Space.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -370,7 +382,7 @@ namespace OpenCAD2D.SheetSets
             {
                 string now = scale;
                 yield return CadPrompt
-                    .ForPoint("Specify insertion point", null, new[] { "Scale" })
+                    .ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"), null, new[] { "Scale" })
                     .Previewing(CadPreview.MakingOne(c, input => Outline(plan, now, factor, input.Point)));
 
                 if (c.Input.IsPoint)
@@ -397,7 +409,7 @@ namespace OpenCAD2D.SheetSets
 
                     if (result != null)
                     {
-                        c.Write("View \"" + plan.Title + "\" placed at " + result.Scale + ".");
+                        c.Write(CadTexts.Line("cmd.sheet-set-placement.view-placed-at", plan.Title, result.Scale));
                         placed(result);
                     }
 
@@ -409,7 +421,11 @@ namespace OpenCAD2D.SheetSets
                     yield break;
                 }
 
-                yield return CadPrompt.ForKeywordOrText("Enter scale", scales, scale);
+                yield return CadPrompt.ForKeywordOrText(
+                    CadTexts.Get("cmd.sheet-set-placement.enter-scale"),
+                    scales,
+                    scale
+                );
                 string typed =
                     c.Input.Kind == CadInputKind.Keyword || c.Input.Kind == CadInputKind.Text
                         ? c.Input.Text.Trim()
@@ -426,7 +442,7 @@ namespace OpenCAD2D.SheetSets
                 }
                 else
                 {
-                    c.Write("\"" + typed + "\" is not a scale: write it as 1:100.");
+                    c.Write(CadTexts.Line("cmd.sheet-set-placement.is-not-a-scale-write-it", typed));
                 }
             }
         }
@@ -484,7 +500,7 @@ namespace OpenCAD2D.SheetSets
         {
             if (layout.IsModel)
             {
-                throw new InvalidOperationException("** Command not allowed in Model Tab **");
+                throw new InvalidOperationException(CadTexts.Get("cmd.common.not-in-model-tab"));
             }
 
             if (!CadViewports.TryReadScale(scale, out double ratio))
@@ -532,7 +548,9 @@ namespace OpenCAD2D.SheetSets
 
                     if (!CadCommands.IsBlockName(candidate) || candidate.IndexOf('|') >= 0)
                     {
-                        throw new InvalidOperationException("Invalid xref name \"" + candidate + "\".");
+                        throw new InvalidOperationException(
+                            CadTexts.Format("cmd.sheet-set-placement.invalid-xref-name", candidate)
+                        );
                     }
 
                     if (!database.BlockTable.Has(candidate))
@@ -558,7 +576,7 @@ namespace OpenCAD2D.SheetSets
 
             if (attached)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attach xref", null, name));
+                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attach xref", null, name)); // not translated: an edit's name, read by programs
             }
 
             planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, plan.Title));

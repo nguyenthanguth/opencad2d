@@ -41,3 +41,19 @@ a space at the start or end of a text is kept.
 | `ui.rename.*`, `ui.mline-style.*`, `ui.mline-style-edit.*` | refusals and titles of Rename and Multiline Style; STANDARD and the names stay | |
 | `ui.mline-style-edit.red` to `.white`, `.none`, `.select-color` | colours of a list, as AutoCAD names them | 140 px |
 | `ui.lineweight-settings.title.lineweight`, `.current-lineweight` | the title where the window only picks a width; the line under the settings | |
+| `ui.plot.*`, `ui.page-setup-*`, `ui.publish.*`, `cmd.plot.*`, `cmd.paper.*` | plotting: a page setup is a saved set of plot settings; the names of paper sizes, plotters, plot style tables and page setups stay as they are | narrow dialogs, short |
+| `cmd.plot-style.*dash*`, `.sparse-dot`, `.use-object-linetype`, `cmd.plot-style.iso-*` | the line types of the Plot Style Table Editor, as AutoCAD lists them | one line of a list |
+| `ui.viewport-configuration.*` | AutoCAD's standard viewport arrangements: how many windows, and where the big one is | a list 150 px wide |
+| `ui.layout-wizard.summary-*`, `ui.layout-wizard.spacing*`, `ui.layout-wizard.viewports-*` | rows of the wizard's Finish page; `{0} {1} apart` is a distance and its unit | |
+| `ui.sheet-set-manager.*`, `ui.sheet-set-properties.*`, `ui.sheet-set-sheet-properties.*`, `ui.sheet-set-subset-properties.*` | a sheet set: a list of drawing sheets kept in a .dst file; a subset is a folder of it; labels of property grids | a label column 170 px |
+| `ui.sheet-set-new-sheet.*`, `ui.new-sheet-set.*` | `(first layout)`, `none` are values of the preview's lines | |
+| `ui.etransmit.*`, `ui.transmittal.*` | eTransmit: a package (zip) of a drawing or a sheet set with the files it needs | |
+| `ui.common.yes`, `.no`, `.none` | values of a list of a property grid or of the Finish page | short |
+| `ui.view-manager.*` | rows of the View Manager's properties, as AutoCAD names them; `.off` is the state Off | a label column, short |
+| `ui.view-utility.display`, `.current-viewport` | choices of "Apply to:" in Viewports | short |
+| `ui.plot-dialog.what-the-view-shows`, `.every-object`, `.the-sheet`, `.two-points`, `.limmin-to-limmax` | the words beside a choice of what to plot | short |
+| `ui.ucs-manager.once` | beside a tick box: the setting is applied this once, and no variable keeps it | short |
+| `cmd.vector-out.size-width-height` | headings of a table of sizes; the spaces line the words up with the columns | |
+| `ui.ucs-manager.details-button` | the button Details of the UCS dialog; `_` stands before the letter Alt reaches it by | 90 px |
+| `ui.layout-wizard.step-*`, `.next`, `ui.new-sheet-set.page-*` | the steps of a wizard, listed at its left, and its button | short |
+| `ui.page-setup-manager.size-*`, `ui.common.no-page-setup`, `ui.new-view.none-choice` | `<None>` keeps its angle brackets | short |

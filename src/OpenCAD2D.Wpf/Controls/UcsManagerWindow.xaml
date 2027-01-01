@@ -64,26 +64,46 @@
             <ContextMenu x:Key="NamedMenu" Style="{StaticResource GhContextMenu}">
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Set Current"
+                    Header="{local:T ui.ucs-manager.set-current}"
                     Command="{Binding SetCurrentCommand}"
                 />
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Rename" Command="{Binding RenameCommand}" />
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Delete" Command="{Binding DeleteCommand}" />
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Details..." Command="{Binding DetailsCommand}" />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.ucs-manager.rename}"
+                    Command="{Binding RenameCommand}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.ucs-manager.delete}"
+                    Command="{Binding DeleteCommand}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.ucs-manager.details}"
+                    Command="{Binding DetailsCommand}"
+                />
             </ContextMenu>
 
             <!-- The menu of an orthographic row: Set Current, Reset, Depth, Details... -->
             <ContextMenu x:Key="OrthoMenu" Style="{StaticResource GhContextMenu}">
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Set Current"
+                    Header="{local:T ui.ucs-manager.set-current}"
                     Command="{Binding OrthoSetCurrentCommand}"
                 />
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Reset" Command="{Binding OrthoResetCommand}" />
-                <MenuItem Style="{StaticResource GhMenuItem}" Header="Depth" Command="{Binding OrthoDepthCommand}" />
                 <MenuItem
                     Style="{StaticResource GhMenuItem}"
-                    Header="Details..."
+                    Header="{local:T ui.ucs-manager.reset}"
+                    Command="{Binding OrthoResetCommand}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.ucs-manager.depth}"
+                    Command="{Binding OrthoDepthCommand}"
+                />
+                <MenuItem
+                    Style="{StaticResource GhMenuItem}"
+                    Header="{local:T ui.ucs-manager.details}"
                     Command="{Binding OrthoDetailsCommand}"
                 />
             </ContextMenu>
@@ -117,7 +137,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.ucs-manager.tip.close}"
                     />
                     <TextBlock Text="UCS" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
@@ -135,7 +155,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.ucs-manager.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -144,7 +164,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.ucs-manager.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -153,14 +173,14 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Help"
+                            Content="{local:T ui.ucs-manager.help}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnHelp"
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Notice}"
+                        Text="{local:Shown Notice}"
                         Foreground="{StaticResource GhWarn}"
                         FontSize="11"
                         VerticalAlignment="Center"
@@ -180,17 +200,17 @@
                 <StackPanel Orientation="Horizontal">
                     <RadioButton
                         Style="{StaticResource StyleTab}"
-                        Content="Named UCSs"
+                        Content="{local:T ui.ucs-manager.named-ucss}"
                         IsChecked="{Binding IsNamedTab, Mode=TwoWay}"
                     />
                     <RadioButton
                         Style="{StaticResource StyleTab}"
-                        Content="Orthographic UCSs"
+                        Content="{local:T ui.ucs-manager.orthographic-ucss}"
                         IsChecked="{Binding IsOrthoTab, Mode=TwoWay}"
                     />
                     <RadioButton
                         Style="{StaticResource StyleTab}"
-                        Content="Settings"
+                        Content="{local:T ui.ucs-manager.settings}"
                         IsChecked="{Binding IsSettingsTab, Mode=TwoWay}"
                     />
                 </StackPanel>
@@ -200,15 +220,17 @@
                 <!-- Named UCSs: the list, Set Current and Details. -->
                 <DockPanel Visibility="{Binding IsNamedTab, Converter={StaticResource Shown}}">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="Current UCS:  " Foreground="{StaticResource GhIcon}" />
-                        <TextBlock Text="{Binding CurrentName}" FontWeight="SemiBold" />
+                        <TextBlock Foreground="{StaticResource GhIcon}">
+                            <Run Text="{local:T ui.ucs-manager.current-ucs}" /><Run Text="  " />
+                        </TextBlock>
+                        <TextBlock Text="{local:Shown CurrentName}" FontWeight="SemiBold" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
                         <Button Style="{StaticResource UcsSideButton}" Command="{Binding SetCurrentCommand}">
-                            <AccessText Text="Set _Current" />
+                            <AccessText Text="{local:T ui.ucs-manager.set-current-2}" />
                         </Button>
                         <Button Style="{StaticResource UcsSideButton}" Command="{Binding DetailsCommand}">
-                            <AccessText Text="De_tails" />
+                            <AccessText Text="{local:T ui.ucs-manager.details-button}" />
                         </Button>
                     </StackPanel>
                     <ListBox
@@ -222,7 +244,7 @@
                         BorderThickness="1"
                         Padding="0,2"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        AutomationProperties.Name="Named UCSs"
+                        AutomationProperties.Name="{local:T ui.ucs-manager.reader.named-ucss}"
                         PreviewKeyDown="OnNamedKeyDown"
                         PreviewMouseLeftButtonDown="OnNamedMouseDown"
                         PreviewMouseLeftButtonUp="OnNamedMouseUp"
@@ -238,7 +260,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
-                                        Text="{Binding Mark}"
+                                        Text="{local:Shown Mark}"
                                         FontSize="9"
                                         VerticalAlignment="Center"
                                         HorizontalAlignment="Left"
@@ -258,7 +280,7 @@
                                     />
                                     <TextBlock
                                         Grid.Column="2"
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         VerticalAlignment="Center"
                                         Visibility="{Binding IsEditing, Converter={StaticResource Hidden}}"
                                     />
@@ -272,7 +294,7 @@
                                         IsVisibleChanged="OnEditorShown"
                                         PreviewKeyDown="OnEditorKeyDown"
                                         LostKeyboardFocus="OnEditorLostFocus"
-                                        AutomationProperties.Name="New name"
+                                        AutomationProperties.Name="{local:T ui.ucs-manager.reader.new-name}"
                                     />
                                 </Grid>
                             </DataTemplate>
@@ -283,12 +305,14 @@
                 <!-- Orthographic UCSs: the six faces and their depth, Relative to. -->
                 <DockPanel Visibility="{Binding IsOrthoTab, Converter={StaticResource Shown}}">
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="Current UCS:  " Foreground="{StaticResource GhIcon}" />
-                        <TextBlock Text="{Binding CurrentName}" FontWeight="SemiBold" />
+                        <TextBlock Foreground="{StaticResource GhIcon}">
+                            <Run Text="{local:T ui.ucs-manager.current-ucs}" /><Run Text="  " />
+                        </TextBlock>
+                        <TextBlock Text="{local:Shown CurrentName}" FontWeight="SemiBold" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock
-                            Text="Relative to:"
+                            Text="{local:T ui.ucs-manager.relative-to}"
                             Foreground="{StaticResource GhIcon}"
                             VerticalAlignment="Center"
                             Margin="0,0,8,0"
@@ -299,15 +323,15 @@
                             ItemsSource="{Binding OrthoBaseChoices}"
                             SelectedItem="{Binding OrthoBase, Mode=TwoWay}"
                             DisplayMemberPath="Name"
-                            AutomationProperties.Name="Relative to"
+                            AutomationProperties.Name="{local:T ui.ucs-manager.reader.relative-to}"
                         />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
                         <Button Style="{StaticResource UcsSideButton}" Command="{Binding OrthoSetCurrentCommand}">
-                            <AccessText Text="Set _Current" />
+                            <AccessText Text="{local:T ui.ucs-manager.set-current-2}" />
                         </Button>
                         <Button Style="{StaticResource UcsSideButton}" Command="{Binding OrthoDetailsCommand}">
-                            <AccessText Text="De_tails" />
+                            <AccessText Text="{local:T ui.ucs-manager.details-button}" />
                         </Button>
                     </StackPanel>
                     <Border
@@ -329,13 +353,13 @@
                                         <ColumnDefinition Width="80" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
-                                        Text="Name"
+                                        Text="{local:T ui.ucs-manager.name}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         FontWeight="SemiBold"
                                     />
                                     <TextBlock
                                         Grid.Column="1"
-                                        Text="Depth"
+                                        Text="{local:T ui.ucs-manager.depth}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         FontWeight="SemiBold"
                                     />
@@ -350,7 +374,7 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                AutomationProperties.Name="Orthographic UCSs"
+                                AutomationProperties.Name="{local:T ui.ucs-manager.reader.orthographic-ucss}"
                                 PreviewMouseDoubleClick="OnOrthoDoubleClick"
                                 ContextMenu="{StaticResource OrthoMenu}"
                                 PreviewMouseRightButtonDown="OnRowRightClick"
@@ -382,11 +406,11 @@
                                                         Height="14"
                                                     />
                                                 </Grid>
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{local:Shown Name}" VerticalAlignment="Center" />
                                             </StackPanel>
                                             <TextBlock
                                                 Grid.Column="1"
-                                                Text="{Binding DepthText}"
+                                                Text="{local:Shown DepthText}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 VerticalAlignment="Center"
                                             />
@@ -400,60 +424,67 @@
 
                 <!-- Settings: the UCS icon and the UCS, each box reading its variable at the opening and writing it at OK. -->
                 <StackPanel Visibility="{Binding IsSettingsTab, Converter={StaticResource Shown}}">
-                    <HeaderedContentControl Style="{StaticResource UcsGroup}" Header="UCS Icon settings">
+                    <HeaderedContentControl
+                        Style="{StaticResource UcsGroup}"
+                        Header="{local:T ui.ucs-manager.ucs-icon-settings}"
+                    >
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,7">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="On"
+                                    Content="{local:T ui.ucs-manager.on}"
                                     IsChecked="{Binding IconOn}"
                                 />
                                 <TextBlock Style="{StaticResource UcsVariable}" Text="UCSICON 1" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                            </WrapPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,7">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Display at UCS origin point"
+                                    Content="{local:T ui.ucs-manager.display-at-ucs-origin-point}"
                                     IsChecked="{Binding IconAtOrigin}"
                                 />
                                 <TextBlock Style="{StaticResource UcsVariable}" Text="UCSICON 2" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                            </WrapPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,7">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Apply to all active viewports"
+                                    Content="{local:T ui.ucs-manager.apply-to-all-active-viewports}"
                                     IsChecked="{Binding ApplyToAllViewports}"
                                 />
-                                <TextBlock Style="{StaticResource UcsVariable}" Text="once" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource UcsVariable}" Text="{local:T ui.ucs-manager.once}" />
+                            </WrapPanel>
+                            <WrapPanel Orientation="Horizontal">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Allow Selecting UCS icon"
+                                    Content="{local:T ui.ucs-manager.allow-selecting-ucs-icon}"
                                     IsChecked="{Binding IconSelectable}"
                                 />
                                 <TextBlock Style="{StaticResource UcsVariable}" Text="UCSSELECTMODE" />
-                            </StackPanel>
+                            </WrapPanel>
                         </StackPanel>
                     </HeaderedContentControl>
-                    <HeaderedContentControl Style="{StaticResource UcsGroup}" Header="UCS settings" Margin="0,10,0,0">
+                    <HeaderedContentControl
+                        Style="{StaticResource UcsGroup}"
+                        Header="{local:T ui.ucs-manager.ucs-settings}"
+                        Margin="0,10,0,0"
+                    >
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,7">
+                            <WrapPanel Orientation="Horizontal" Margin="0,0,0,7">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Save UCS with viewport"
+                                    Content="{local:T ui.ucs-manager.save-ucs-with-viewport}"
                                     IsChecked="{Binding SaveWithViewport}"
                                 />
                                 <TextBlock Style="{StaticResource UcsVariable}" Text="UCSVP" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
+                            </WrapPanel>
+                            <WrapPanel Orientation="Horizontal">
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Update view to Plan when UCS is changed"
+                                    Content="{local:T ui.ucs-manager.update-view-to-plan-when-ucs}"
                                     IsChecked="{Binding FollowToPlan}"
                                 />
                                 <TextBlock Style="{StaticResource UcsVariable}" Text="UCSFOLLOW" />
-                            </StackPanel>
+                            </WrapPanel>
                         </StackPanel>
                     </HeaderedContentControl>
                 </StackPanel>

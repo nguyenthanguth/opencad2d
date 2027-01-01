@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Style="{DynamicResource SheetSetWindow}"
     WindowStartupLocation="CenterOwner"
     Width="400"
@@ -19,7 +19,7 @@
     <local:SheetSetDialogFrame
         x:Name="Frame"
         Style="{StaticResource SheetSetFrame}"
-        Title="{Binding Title}"
+        Title="{local:Shown Title}"
         OkEnabled="{Binding CanApply}"
     >
         <StackPanel Margin="16,14">
@@ -28,12 +28,12 @@
                     <ColumnDefinition Width="100" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SheetSetLabel}" Text="Name:" />
+                <TextBlock Style="{StaticResource SheetSetLabel}" Text="{local:T ui.sheet-set-add-property.name}" />
                 <TextBox
                     x:Name="NameBox"
                     Grid.Column="1"
                     Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Name"
+                    AutomationProperties.Name="{local:T ui.sheet-set-add-property.reader.name}"
                 >
                     <TextBox.Style>
                         <Style TargetType="TextBox" BasedOn="{StaticResource SheetSetBox}">
@@ -51,13 +51,16 @@
                     <ColumnDefinition Width="100" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SheetSetLabel}" Text="Default value:" />
+                <TextBlock
+                    Style="{StaticResource SheetSetLabel}"
+                    Text="{local:T ui.sheet-set-add-property.default-value}"
+                />
                 <TextBox
                     x:Name="ValueBox"
                     Grid.Column="1"
                     Style="{StaticResource SheetSetBox}"
                     Text="{Binding DefaultValue, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Default value"
+                    AutomationProperties.Name="{local:T ui.sheet-set-add-property.reader.default-value}"
                 />
             </Grid>
             <Border
@@ -65,7 +68,7 @@
                 Margin="0,0,0,8"
                 Visibility="{Binding HasError, Converter={StaticResource SheetSetShown}}"
             >
-                <TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" />
+                <TextBlock x:Name="ErrorText" Text="{local:Shown Error}" TextWrapping="Wrap" />
             </Border>
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -73,13 +76,13 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource SheetSetLabel}" Text="Owner:" />
+                <TextBlock Style="{StaticResource SheetSetLabel}" Text="{local:T ui.sheet-set-add-property.owner}" />
                 <RadioButton
                     x:Name="OwnerSet"
                     Grid.Column="1"
                     Style="{StaticResource BlockRadio}"
                     Margin="0,0,24,0"
-                    Content="Sheet Set"
+                    Content="{local:T ui.sheet-set-add-property.sheet-set}"
                     GroupName="Owner"
                     Checked="OnOwnerSet"
                 />
@@ -87,7 +90,7 @@
                     x:Name="OwnerSheet"
                     Grid.Column="2"
                     Style="{StaticResource BlockRadio}"
-                    Content="Sheet"
+                    Content="{local:T ui.sheet-set-add-property.sheet}"
                     GroupName="Owner"
                     Checked="OnOwnerSheet"
                 />

@@ -53,7 +53,7 @@ namespace OpenCAD2D
             "DWF6Version",
             "DWF6MinorVersion",
             "Target",
-            "SheetSet Properties",
+            "SheetSet Properties", // not translated: a key of the sheet list file (.dsd)
         };
 
         private readonly List<CadPublishSheet> _sheets = new List<CadPublishSheet>();
@@ -853,20 +853,21 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0)
             {
-                return "Enter a name for the sheet.";
+                return CadTexts.Get("cmd.publish-list.enter-a-name-for-the-sheet");
             }
 
             if (trimmed.IndexOfAny(InvalidNameLetters.ToCharArray()) >= 0)
             {
-                return "Invalid characters in sheet name: \""
-                    + trimmed
-                    + "\". The following characters are not valid in sheet names: "
-                    + InvalidNameLetters;
+                return CadTexts.Format(
+                    "cmd.publish-list.invalid-characters-in-sheet-name-the",
+                    trimmed,
+                    InvalidNameLetters
+                );
             }
 
             if (_sheets.Any(s => !ReferenceEquals(s, sheet) && NameIs(s, trimmed)))
             {
-                return trimmed + ": This sheet name already exists.";
+                return CadTexts.Format("cmd.publish-list.this-sheet-name-already-exists", trimmed);
             }
 
             sheet.Name = trimmed;
@@ -1234,7 +1235,7 @@ namespace OpenCAD2D
 
             for (int n = 2; !taken.Add(tried); n++)
             {
-                tried = file.Substring(0, file.Length - ".pdf".Length) + " (" + n + ").pdf";
+                tried = file.Substring(0, file.Length - ".pdf".Length) + " (" + n + ").pdf"; // not translated: a key of the sheet list file (.dsd)
             }
 
             return tried;
@@ -1458,7 +1459,7 @@ namespace OpenCAD2D
                         : CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty
                 )
                 {
-                    step.Skipped = "Nothing to plot: the plot area is empty.";
+                    step.Skipped = CadTexts.Get("cmd.publish-list.nothing-to-plot-the-plot-area");
                     step.Printer = null;
                     step.File = null;
                     continue;
@@ -1607,7 +1608,7 @@ namespace OpenCAD2D
 
                 if (type == 0 || type == 1 || type == 3 || type == 4)
                 {
-                    notes.Add("DWF and DWFx files have no writer in the presenter: the sheets are published as PDF.");
+                    notes.Add(CadTexts.Get("cmd.publish-list.dwf-and-dwfx-files-have-no"));
                 }
 
                 string file = Absolute(Unquote(target.Get("DWF")), folder);
@@ -1622,7 +1623,7 @@ namespace OpenCAD2D
                         when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
                     {
                         _options.FileName = string.Empty;
-                        notes.Add("Target output file path is not valid: " + file);
+                        notes.Add(CadTexts.Line("cmd.publish-list.target-output-file-path-is-not", file));
                     }
                 }
                 else
@@ -1647,12 +1648,12 @@ namespace OpenCAD2D
                     else
                     {
                         _options.OutputFolder = string.Empty;
-                        notes.Add("Target output folder path is not valid: " + outDir);
+                        notes.Add(CadTexts.Line("cmd.publish-list.target-output-folder-path-is-not", outDir));
                     }
                 }
             }
 
-            CadDsdSection properties = dsd.Find("SheetSet Properties");
+            CadDsdSection properties = dsd.Find("SheetSet Properties"); // not translated: a key of the sheet list file (.dsd)
 
             if (properties != null)
             {
@@ -1762,7 +1763,7 @@ namespace OpenCAD2D
                         : sheet.PageSetup + "|" + sheet.PageSetupFile
                 );
                 section.Set("OriginalSheetPath", drawing);
-                section.Set("Has Plot Port", "0");
+                section.Set("Has Plot Port", "0"); // not translated: a key of the sheet list file (.dsd)
                 section.Set("Has3DDWF", "0");
                 dsd.Sections.Add(section);
             }
@@ -1814,7 +1815,7 @@ namespace OpenCAD2D
                 }
             }
 
-            CadDsdSection properties = Copy(_kept?.Find("SheetSet Properties"), "SheetSet Properties");
+            CadDsdSection properties = Copy(_kept?.Find("SheetSet Properties"), "SheetSet Properties"); // not translated: a key of the sheet list file (.dsd)
 
             if (properties.Pairs.Count == 0)
             {
@@ -1823,7 +1824,7 @@ namespace OpenCAD2D
                     {
                         "IsSheetSet=FALSE",
                         "IsHomogeneous=FALSE",
-                        "SheetSet Name=",
+                        "SheetSet Name=", // not translated: a key of the sheet list file (.dsd)
                         "NoOfCopies=1",
                         "PlotStampOn=FALSE",
                         "ViewFile=FALSE",
@@ -1853,7 +1854,7 @@ namespace OpenCAD2D
             if (SheetSetName != null)
             {
                 properties.Set("IsSheetSet", "TRUE");
-                properties.Set("SheetSet Name", SheetSetName);
+                properties.Set("SheetSet Name", SheetSetName); // not translated: a key of the sheet list file (.dsd)
             }
 
             properties.Set("NoOfCopies", _options.Copies.ToString(System.Globalization.CultureInfo.InvariantCulture));

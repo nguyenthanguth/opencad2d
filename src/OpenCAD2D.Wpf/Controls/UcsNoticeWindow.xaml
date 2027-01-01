@@ -1,4 +1,5 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.UcsNoticeWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -52,7 +53,7 @@
             >
                 <Button
                     Style="{StaticResource GhCloseButton}"
-                    Content="Close"
+                    Content="{local:T ui.ucs-notice.close}"
                     Padding="14,5"
                     MinWidth="75"
                     HorizontalAlignment="Right"

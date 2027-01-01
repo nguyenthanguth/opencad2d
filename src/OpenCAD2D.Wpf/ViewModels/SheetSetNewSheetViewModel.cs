@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "New Sheet".</summary>
-        public override string Title => Titled("New Sheet");
+        public override string Title => Titled(CadTexts.Get("ui.sheet-set-new-sheet.new-sheet"));
 
         /// <summary>Gets whether the group's Prompt for template is Yes: the template is chosen first, and given as <see cref="Template"/>.</summary>
         public bool PromptsForTemplate { get; }
@@ -174,7 +174,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_template == null && !PromptsForTemplate)
             {
-                return "There is no sheet creation template: set one in the Sheet Set Properties of the sheet set or the subset.";
+                return CadTexts.Get("ui.sheet-set-new-sheet.there-is-no-sheet-creation-template");
             }
 
             string name = _fileName.Trim();
@@ -185,7 +185,7 @@ namespace OpenCAD2D.Wpf
 
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                return "The file name \"" + name + "\" holds a character a file cannot.";
+                return CadTexts.Format("ui.sheet-set-new-sheet.the-file-name-holds-a-character", name);
             }
 
             string withExtension = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? name : name + ".dwg";
@@ -195,8 +195,7 @@ namespace OpenCAD2D.Wpf
             }
 
             return System.IO.File.Exists(Path.Combine(FolderPath, withExtension))
-                ? withExtension
-                    + " already exists in this folder. Choose another file name, or Import Layout as Sheet to use that drawing."
+                ? CadTexts.Format("ui.sheet-set-new-sheet.already-exists-in-this-folder-choose", withExtension)
                 : null;
         }
 
@@ -263,8 +262,9 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class SheetSetTemplatePickViewModel : SheetSetDialogViewModel
     {
-        private const string Filter =
-            "Drawing templates (*.dwt)|*.dwt|Drawings (*.dwg;*.dxf)|*.dwg;*.dxf|All files (*.*)|*.*";
+        private static readonly string Filter = CadTexts.Get(
+            "ui.sheet-set-new-sheet.drawing-templates-dwt-dwt-drawings-dwg"
+        );
 
         private readonly bool _blocks;
         private readonly string _title;
@@ -318,9 +318,9 @@ namespace OpenCAD2D.Wpf
             new SheetSetTemplatePickViewModel(
                 file,
                 false,
-                "Select Layout as Sheet Template",
-                "Drawing template file name:",
-                "Select a layout to create new sheets:",
+                CadTexts.Get("ui.sheet-set-new-sheet.title.select-layout-as-sheet-template"),
+                CadTexts.Get("ui.sheet-set-new-sheet.drawing-template-file-name"),
+                CadTexts.Get("ui.sheet-set-new-sheet.select-a-layout-to-create-new"),
                 current,
                 options
             );
@@ -339,9 +339,9 @@ namespace OpenCAD2D.Wpf
             new SheetSetTemplatePickViewModel(
                 file,
                 false,
-                "Select Expected Layout",
-                "Drawing file name:",
-                "Select the layout the sheet is:",
+                CadTexts.Get("ui.sheet-set-new-sheet.title.select-expected-layout"),
+                CadTexts.Get("ui.sheet-set-new-sheet.drawing-file-name"),
+                CadTexts.Get("ui.sheet-set-new-sheet.select-the-layout-the-sheet-is"),
                 current,
                 options
             );
@@ -360,9 +360,9 @@ namespace OpenCAD2D.Wpf
             new SheetSetTemplatePickViewModel(
                 file,
                 true,
-                "Select Block as Label Block",
-                "Drawing file name:",
-                "Select a block:",
+                CadTexts.Get("ui.sheet-set-new-sheet.title.select-block-as-label-block"),
+                CadTexts.Get("ui.sheet-set-new-sheet.drawing-file-name"),
+                CadTexts.Get("ui.sheet-set-new-sheet.select-a-block"),
                 current,
                 options
             );
@@ -459,7 +459,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (!System.IO.File.Exists(path))
                     {
-                        _loadError = "The file " + path + " is not there.";
+                        _loadError = CadTexts.Format("ui.sheet-set-new-sheet.the-file-is-not-there", path);
                     }
                     else
                     {
@@ -475,7 +475,7 @@ namespace OpenCAD2D.Wpf
                         || e is InvalidOperationException
                     )
                 {
-                    _loadError = "The file " + text + " cannot be read: " + e.Message;
+                    _loadError = CadTexts.Format("ui.sheet-set-new-sheet.the-file-cannot-be-read", text, e.Message);
                 }
             }
 

@@ -48,7 +48,16 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the layout's own page setup, as the list shows it: <c>&lt;Default: None&gt;</c>, or <c>&lt;Default: A4 sheet&gt;</c> where the layout is set to a page setup of that name.</summary>
         public string DefaultText =>
-            "<Default: " + (_owner.List.CurrentSetupOf(Sheet) is string name && name.Length > 0 ? name : "None") + ">";
+            CadTexts.Join(
+                "<",
+                CadTexts.Format(
+                    "ui.publish.default-setup",
+                    _owner.List.CurrentSetupOf(Sheet) is string name && name.Length > 0
+                        ? name
+                        : CadTexts.Get("ui.common.none")
+                ),
+                ">"
+            );
 
         /// <summary>Gets the page setups to choose from: the layout's own, those of the sheet's drawing by name, the one imported where there is one, and Import….</summary>
         public IReadOnlyList<string> PageSetupChoices
@@ -68,7 +77,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private string ImportedText => "Imported: " + Sheet.PageSetup;
+        private string ImportedText => CadTexts.Format("ui.publish.imported", Sheet.PageSetup);
 
         /// <summary>
         /// Gets or sets the page setup shown: the layout's own, a page setup of the drawing, or the one imported. Choosing
@@ -132,7 +141,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title: <c>Import Page Setups for Publishing</c>.</summary>
-        public string Title => "Import Page Setups for Publishing";
+        public string Title => CadTexts.Get("ui.publish.title.import-page-setups-for-publishing");
 
         /// <summary>Gets the drawing the page setups come from.</summary>
         public string FileName { get; }
@@ -168,7 +177,7 @@ namespace OpenCAD2D.Wpf
     public sealed class PublishViewModel : ObservableObject
     {
         /// <summary>The Publish to entry that sends each sheet to the plotter its page setup names.</summary>
-        public const string PlotterEntry = "Plotter named in page setup";
+        public static readonly string PlotterEntry = CadTexts.Get("ui.publish.plotter-named-in-page-setup");
 
         /// <summary>The Publish to entry that writes PDF.</summary>
         public const string PdfEntry = "PDF";
@@ -200,7 +209,7 @@ namespace OpenCAD2D.Wpf
         public CadPublishOptions Options => List.Options;
 
         /// <summary>Gets the title: <c>Publish</c>.</summary>
-        public string Title => "Publish";
+        public string Title => CadTexts.Get("ui.publish.title.publish");
 
         /// <summary>Gets the page of the guide the Help button opens.</summary>
         public string HelpUrl => PlotHelp.Publish;
@@ -276,7 +285,11 @@ namespace OpenCAD2D.Wpf
 
             Reload();
             Say(null);
-            _notice = Count(copies.Count, "sheet") + " copied, " + Count(Rows.Count, "sheet") + " listed";
+            _notice = CadTexts.Format(
+                "ui.publish.copied-listed",
+                CadTexts.Plural("ui.publish.sheets", copies.Count),
+                CadTexts.Plural("ui.publish.sheets", Rows.Count)
+            );
             Raise(nameof(Message));
             Select(Rows.Where(r => copies.Contains(r.Sheet)).ToList());
             EditName?.Invoke(Selected);
@@ -290,7 +303,7 @@ namespace OpenCAD2D.Wpf
         public string Message =>
             _message.Length > 0 ? _message
             : _notice.Length > 0 ? _notice
-            : Count(Rows.Count, "sheet") + " listed";
+            : CadTexts.Format("ui.publish.listed", CadTexts.Plural("ui.publish.sheets", Rows.Count));
 
         /// <summary>Gets whether the last thing told is a refusal, which the dialog shows in its warning colour.</summary>
         public bool HasProblem => _message.Length > 0;
@@ -668,7 +681,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("PublishViewModel: the sheet list " + file + " could not be read.", exception);
-                Say("Error reading list file.");
+                Say(CadTexts.Get("ui.publish.error-reading-list-file"));
                 return false;
             }
         }
@@ -699,7 +712,7 @@ namespace OpenCAD2D.Wpf
                     "PublishViewModel: the sheet list " + file + " could not be written.",
                     exception
                 );
-                Say("Error writing list.");
+                Say(CadTexts.Get("ui.publish.error-writing-list"));
                 return false;
             }
         }
@@ -739,7 +752,7 @@ namespace OpenCAD2D.Wpf
 
             if (names.Count == 0)
             {
-                Say("The drawing " + Path.GetFileName(file) + " has no page setups.");
+                Say(CadTexts.Format("ui.publish.the-drawing-has-no-page-setups", Path.GetFileName(file)));
                 return;
             }
 
@@ -762,7 +775,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsCopiesEnabled && !TryCopies(out _))
             {
-                Say("The number of copies must be between 1 and 99.");
+                Say(CadTexts.Get("ui.publish.the-number-of-copies-must-be"));
                 return false;
             }
 

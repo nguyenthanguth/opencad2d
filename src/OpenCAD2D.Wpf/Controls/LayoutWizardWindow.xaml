@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="660"
     Height="470"
     WindowStyle="None"
@@ -67,7 +67,7 @@
                         </Grid>
                         <TextBlock
                             x:Name="Name"
-                            Text="{Binding Title}"
+                            Text="{local:Shown Title}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -115,16 +115,21 @@
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
                         IsTabStop="False"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.layout-wizard.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <DockPanel Grid.Row="1">
                 <Border
                     DockPanel.Dock="Left"
-                    Width="150"
+                    MinWidth="150"
                     Background="{StaticResource GhBg}"
                     BorderBrush="{StaticResource GhBorder}"
                     BorderThickness="0,0,1,0"
@@ -135,7 +140,7 @@
                         ItemTemplate="{StaticResource StepRow}"
                         Margin="0,12,0,0"
                         Focusable="False"
-                        AutomationProperties.Name="Steps"
+                        AutomationProperties.Name="{local:T ui.layout-wizard.reader.steps}"
                     />
                 </Border>
 
@@ -144,11 +149,11 @@
                     <StackPanel Visibility="{Binding IsBegin, Converter={StaticResource Shown}}">
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="This wizard makes a new layout: its plotter, its sheet, a title block and the viewports that show the model. Everything chosen here can be changed later in the Page Setup Manager and on the layout itself."
+                            Text="{local:T ui.layout-wizard.this-wizard-makes-a-new-layout}"
                         />
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="Enter a name for the new layout you are creating:"
+                            Text="{local:T ui.layout-wizard.enter-a-name-for-the-new}"
                             Margin="0,0,0,4"
                         />
                         <TextBox
@@ -157,7 +162,7 @@
                             Width="260"
                             HorizontalAlignment="Left"
                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Layout name"
+                            AutomationProperties.Name="{local:T ui.layout-wizard.reader.layout-name}"
                         />
                     </StackPanel>
 
@@ -166,17 +171,17 @@
                         <TextBlock
                             DockPanel.Dock="Top"
                             Style="{StaticResource Words}"
-                            Text="Select a configured plotter for the new layout."
+                            Text="{local:T ui.layout-wizard.select-a-configured-plotter-for-the}"
                         />
                         <TextBlock
                             DockPanel.Dock="Bottom"
                             Style="{StaticResource Muted}"
-                            Text="A printer missing here is added in Windows, under Printers &amp; scanners."
+                            Text="{local:T ui.layout-wizard.a-printer-missing-here-is-added}"
                         />
                         <TextBlock
                             DockPanel.Dock="Bottom"
                             Style="{StaticResource Muted}"
-                            Text="{Binding DeviceDescription}"
+                            Text="{local:Shown DeviceDescription}"
                             Margin="0,8,0,4"
                         />
                         <ListBox
@@ -185,7 +190,7 @@
                             Foreground="{StaticResource GhText}"
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
-                            AutomationProperties.Name="Plotter"
+                            AutomationProperties.Name="{local:T ui.layout-wizard.reader.plotter}"
                         >
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource SetupRow}">
@@ -195,7 +200,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:PlotDeviceRow}">
                                     <StackPanel Orientation="Horizontal" Margin="6,2">
-                                        <TextBlock Text="{Binding Name}">
+                                        <TextBlock Text="{local:Shown Name}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Style.Triggers>
@@ -208,7 +213,7 @@
                                             </TextBlock.Style>
                                         </TextBlock>
                                         <TextBlock
-                                            Text="{Binding Kind}"
+                                            Text="{local:Shown Kind}"
                                             Margin="8,0,0,0"
                                             Foreground="{StaticResource GhTextMuted}"
                                         />
@@ -222,7 +227,7 @@
                     <StackPanel Visibility="{Binding IsPaperSize, Converter={StaticResource Shown}}">
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="Select a paper size to be used by the layout. The sizes listed are those of the plotter chosen."
+                            Text="{local:T ui.layout-wizard.select-a-paper-size-to-be}"
                         />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
@@ -231,62 +236,70 @@
                             ItemsSource="{Binding Papers}"
                             SelectedItem="{Binding Paper, Mode=TwoWay}"
                             DisplayMemberPath="Label"
-                            AutomationProperties.Name="Paper size"
+                            AutomationProperties.Name="{local:T ui.layout-wizard.reader.paper-size}"
                         />
                         <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                             <StackPanel Width="160">
-                                <TextBlock Text="Drawing units" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <TextBlock
+                                    Text="{local:T ui.layout-wizard.drawing-units}"
+                                    FontWeight="SemiBold"
+                                    Margin="0,0,0,6"
+                                />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Units"
-                                    Content="Millimeters"
+                                    Content="{local:T ui.layout-wizard.millimeters}"
                                     IsChecked="{Binding IsMillimetres, Mode=TwoWay}"
                                     IsEnabled="{Binding IsSheetInLengths}"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Units"
-                                    Content="Inches"
+                                    Content="{local:T ui.layout-wizard.inches}"
                                     IsChecked="{Binding IsInches, Mode=TwoWay}"
                                     IsEnabled="{Binding IsSheetInLengths}"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Units"
-                                    Content="Pixels"
+                                    Content="{local:T ui.layout-wizard.pixels}"
                                     IsChecked="{Binding IsRaster, Mode=OneWay}"
                                     IsEnabled="{Binding IsRaster}"
                                 />
                             </StackPanel>
                             <StackPanel>
-                                <TextBlock Text="Paper size in units" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <TextBlock
+                                    Text="{local:T ui.layout-wizard.paper-size-in-units}"
+                                    FontWeight="SemiBold"
+                                    Margin="0,0,0,6"
+                                />
                                 <TextBlock Margin="0,0,0,4">
-                                    <Run Text="Width: " /><Run Text="{Binding WidthText, Mode=OneWay}" />
+                                    <Run Text="{local:T ui.layout-wizard.width}" /><Run Text=" " /><Run Text="{local:Shown WidthText}" />
                                 </TextBlock>
                                 <TextBlock>
-                                    <Run Text="Height: " /><Run Text="{Binding HeightText, Mode=OneWay}" />
+                                    <Run Text="{local:T ui.layout-wizard.height}" /><Run Text=" " /><Run Text="{local:Shown HeightText}" />
                                 </TextBlock>
                             </StackPanel>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PaperText}" Margin="0,16,0,0" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{local:Shown PaperText}" Margin="0,16,0,0" />
                     </StackPanel>
 
                     <!-- Orientation -->
                     <StackPanel Visibility="{Binding IsOrientation, Converter={StaticResource Shown}}">
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="Select the orientation of the drawing on the paper."
+                            Text="{local:T ui.layout-wizard.select-the-orientation-of-the-drawing}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Orientation"
-                            Content="Portrait"
+                            Content="{local:T ui.layout-wizard.portrait}"
                             IsChecked="{Binding IsPortrait, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="Orientation"
-                            Content="Landscape"
+                            Content="{local:T ui.layout-wizard.landscape}"
                             IsChecked="{Binding IsLandscape, Mode=TwoWay}"
                         />
                         <!-- The sheet turned as chosen, its letter upright. -->
@@ -301,7 +314,7 @@
                                 />
                             </Border>
                         </Grid>
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding SizeText}" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{local:Shown SizeText}" />
                     </StackPanel>
 
                     <!-- Title Block -->
@@ -309,27 +322,31 @@
                         <TextBlock
                             DockPanel.Dock="Top"
                             Style="{StaticResource Words}"
-                            Text="Select a title block for the layout, inserted at the corner of the sheet. Titles larger than the sheet are marked."
+                            Text="{local:T ui.layout-wizard.select-a-title-block-for-the}"
                         />
                         <StackPanel DockPanel.Dock="Right" Width="170" Margin="14,0,0,0">
-                            <TextBlock Text="Type" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <TextBlock Text="{local:T ui.layout-wizard.type}" FontWeight="SemiBold" Margin="0,0,0,6" />
                             <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasTitleBlock}">
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Type"
-                                    Content="Block"
+                                    Content="{local:T ui.layout-wizard.block}"
                                     IsChecked="{Binding IsBlockType, Mode=TwoWay}"
                                     Margin="0,0,16,0"
                                 />
                                 <RadioButton
                                     Style="{StaticResource BlockRadio}"
                                     GroupName="Type"
-                                    Content="Xref"
+                                    Content="{local:T ui.layout-wizard.xref}"
                                     Margin="0"
                                     IsChecked="{Binding IsXrefType, Mode=TwoWay}"
                                 />
                             </StackPanel>
-                            <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,10,0,6" />
+                            <TextBlock
+                                Text="{local:T ui.layout-wizard.preview}"
+                                FontWeight="SemiBold"
+                                Margin="0,10,0,6"
+                            />
                             <Border Width="170" Height="120" Background="Black" HorizontalAlignment="Left">
                                 <Image x:Name="TitlePreview" Stretch="Uniform" />
                             </Border>
@@ -342,12 +359,12 @@
                                 Padding="10,3"
                                 Margin="8,0,0,0"
                                 Click="OnBrowse"
-                                ToolTip="Browse"
+                                ToolTip="{local:T ui.layout-wizard.tip.browse}"
                             />
                             <TextBox
                                 Style="{StaticResource BlockBox}"
                                 Text="{Binding TitleFolder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Folder of the title blocks"
+                                AutomationProperties.Name="{local:T ui.layout-wizard.reader.folder-of-the-title-blocks}"
                             />
                         </DockPanel>
                         <ListBox
@@ -357,19 +374,19 @@
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
                             ItemContainerStyle="{StaticResource SetupRow}"
-                            AutomationProperties.Name="Title blocks"
+                            AutomationProperties.Name="{local:T ui.layout-wizard.reader.title-blocks}"
                         >
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:LayoutWizardTitleRow}">
                                     <DockPanel Margin="6,2">
                                         <TextBlock
                                             DockPanel.Dock="Right"
-                                            Text="too large"
+                                            Text="{local:T ui.layout-wizard.too-large}"
                                             Foreground="{StaticResource GhWarn}"
                                             Visibility="{Binding IsTooLarge, Converter={StaticResource Shown}}"
                                             Margin="8,0,0,0"
                                         />
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{local:Shown Name}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -381,10 +398,14 @@
                         <TextBlock
                             DockPanel.Dock="Top"
                             Style="{StaticResource Words}"
-                            Text="Choose how many viewports the layout gets, and their scale."
+                            Text="{local:T ui.layout-wizard.choose-how-many-viewports-the-layout}"
                         />
                         <StackPanel DockPanel.Dock="Right" Width="150" Margin="14,0,0,0">
-                            <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <TextBlock
+                                Text="{local:T ui.layout-wizard.preview}"
+                                FontWeight="SemiBold"
+                                Margin="0,0,0,6"
+                            />
                             <Grid Width="150" Height="106">
                                 <Canvas>
                                     <Rectangle
@@ -427,37 +448,45 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </Grid>
-                            <TextBlock Style="{StaticResource Muted}" Text="{Binding ViewportsText}" Margin="0,6,0,0" />
+                            <TextBlock
+                                Style="{StaticResource Muted}"
+                                Text="{local:Shown ViewportsText}"
+                                Margin="0,6,0,0"
+                            />
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="Viewport setup" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock
+                                Text="{local:T ui.layout-wizard.viewport-setup}"
+                                FontWeight="SemiBold"
+                                Margin="0,0,0,4"
+                            />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Viewports"
-                                Content="None"
+                                Content="{local:T ui.layout-wizard.none}"
                                 IsChecked="{Binding IsNone, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Viewports"
-                                Content="Single"
+                                Content="{local:T ui.layout-wizard.single}"
                                 IsChecked="{Binding IsSingle, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Viewports"
-                                Content="Std. 3D Engineering Views"
+                                Content="{local:T ui.layout-wizard.std-3d-engineering-views}"
                                 IsChecked="{Binding IsEngineering, Mode=TwoWay}"
                             />
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
                                 GroupName="Viewports"
-                                Content="Array"
+                                Content="{local:T ui.layout-wizard.array}"
                                 IsChecked="{Binding IsArray, Mode=TwoWay}"
                             />
                             <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="Auto" MinWidth="160" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -468,23 +497,23 @@
                                     <RowDefinition Height="28" />
                                 </Grid.RowDefinitions>
                                 <TextBlock
-                                    Text="Viewport scale:"
+                                    Text="{local:T ui.layout-wizard.viewport-scale}"
                                     Style="{StaticResource BoxWords}"
                                     IsEnabled="{Binding HasScale}"
                                 />
                                 <ComboBox
                                     Grid.Column="1"
                                     Style="{StaticResource GhComboBox}"
-                                    Width="120"
+                                    MinWidth="120"
                                     HorizontalAlignment="Left"
                                     ItemsSource="{Binding Scales}"
                                     SelectedItem="{Binding Scale, Mode=TwoWay}"
                                     IsEnabled="{Binding HasScale}"
-                                    AutomationProperties.Name="Viewport scale"
+                                    AutomationProperties.Name="{local:T ui.layout-wizard.reader.viewport-scale}"
                                 />
                                 <TextBlock
                                     Grid.Row="1"
-                                    Text="Rows:"
+                                    Text="{local:T ui.layout-wizard.rows}"
                                     Style="{StaticResource BoxWords}"
                                     IsEnabled="{Binding IsArray}"
                                 />
@@ -496,11 +525,11 @@
                                     HorizontalAlignment="Left"
                                     Text="{Binding Rows, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     IsEnabled="{Binding IsArray}"
-                                    AutomationProperties.Name="Rows"
+                                    AutomationProperties.Name="{local:T ui.layout-wizard.reader.rows}"
                                 />
                                 <TextBlock
                                     Grid.Row="2"
-                                    Text="Columns:"
+                                    Text="{local:T ui.layout-wizard.columns}"
                                     Style="{StaticResource BoxWords}"
                                     IsEnabled="{Binding IsArray}"
                                 />
@@ -512,11 +541,11 @@
                                     HorizontalAlignment="Left"
                                     Text="{Binding Columns, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     IsEnabled="{Binding IsArray}"
-                                    AutomationProperties.Name="Columns"
+                                    AutomationProperties.Name="{local:T ui.layout-wizard.reader.columns}"
                                 />
                                 <TextBlock
                                     Grid.Row="3"
-                                    Text="Spacing between rows:"
+                                    Text="{local:T ui.layout-wizard.spacing-between-rows}"
                                     Style="{StaticResource BoxWords}"
                                     IsEnabled="{Binding HasSpacing}"
                                 />
@@ -528,11 +557,11 @@
                                     HorizontalAlignment="Left"
                                     Text="{Binding RowSpacing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     IsEnabled="{Binding HasSpacing}"
-                                    AutomationProperties.Name="Spacing between rows"
+                                    AutomationProperties.Name="{local:T ui.layout-wizard.reader.spacing-between-rows}"
                                 />
                                 <TextBlock
                                     Grid.Row="4"
-                                    Text="Spacing between columns:"
+                                    Text="{local:T ui.layout-wizard.spacing-between-columns}"
                                     Style="{StaticResource BoxWords}"
                                     IsEnabled="{Binding HasSpacing}"
                                 />
@@ -544,7 +573,7 @@
                                     HorizontalAlignment="Left"
                                     Text="{Binding ColumnSpacing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     IsEnabled="{Binding HasSpacing}"
-                                    AutomationProperties.Name="Spacing between columns"
+                                    AutomationProperties.Name="{local:T ui.layout-wizard.reader.spacing-between-columns}"
                                 />
                             </Grid>
                         </StackPanel>
@@ -554,31 +583,34 @@
                     <StackPanel Visibility="{Binding IsLocation, Converter={StaticResource Shown}}">
                         <TextBlock
                             Style="{StaticResource Words}"
-                            Text="Select location places the viewports: the wizard steps aside while you pick two corners on the new layout. Without a pick they fill the printable area of the sheet."
+                            Text="{local:T ui.layout-wizard.select-location-places-the-viewports-the}"
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Select location &lt;"
+                            Content="{local:T ui.layout-wizard.select-location}"
                             HorizontalAlignment="Left"
                             Padding="14,5"
                             Click="OnSelectLocation"
                         />
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PickedText}" Margin="0,10,0,0" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{local:Shown PickedText}" Margin="0,10,0,0" />
                     </StackPanel>
 
                     <!-- Finish -->
                     <StackPanel Visibility="{Binding IsFinish, Converter={StaticResource Shown}}">
-                        <TextBlock Style="{StaticResource Words}" Text="{Binding FinishText}" />
+                        <TextBlock Style="{StaticResource Words}" Text="{local:Shown FinishText}" />
                         <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:LayoutWizardSummaryRow}">
                                     <Grid Margin="0,3">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="Auto" MinWidth="100" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource GhTextMuted}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Text="{local:Shown Name}"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                        />
+                                        <TextBlock Grid.Column="1" Text="{local:Shown Value}" TextWrapping="Wrap" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -586,7 +618,7 @@
                         <TextBlock
                             Style="{StaticResource Muted}"
                             Margin="0,14,0,0"
-                            Text="Finish makes the layout and shows it. To change it later, use the Page Setup Manager (PAGESETUP) and the viewports themselves."
+                            Text="{local:T ui.layout-wizard.finish-makes-the-layout-and-shows}"
                         />
                     </StackPanel>
                 </Grid>
@@ -597,7 +629,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="&lt; Back"
+                            Content="{local:T ui.layout-wizard.back}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -606,7 +638,7 @@
                         />
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="{Binding NextText}"
+                            Content="{local:Shown NextText}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -616,7 +648,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.layout-wizard.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -624,11 +656,11 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
-                        ToolTip="{Binding Message}"
+                        ToolTip="{local:Shown Message}"
                         Margin="0,0,12,0"
                     />
                 </DockPanel>

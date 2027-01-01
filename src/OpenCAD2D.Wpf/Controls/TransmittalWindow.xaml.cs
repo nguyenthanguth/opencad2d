@@ -51,8 +51,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Transmittal Zip File",
-                Filter = "Zip files (*.zip)|*.zip",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.transmittal.title.transmittal-zip-file")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.transmittal.zip-files-zip-zip")),
                 DefaultExt = ".zip",
                 OverwritePrompt = false,
             };
@@ -63,11 +63,11 @@ namespace OpenCAD2D.Wpf
 
         private bool AskReplace(string path) =>
             new CadQuestionWindow(
-                "Replace the zip file?",
-                "A file of that name is there already. It is replaced once the new zip is written.",
+                CadUiLanguage.Show(CadTexts.Get("ui.transmittal.replace-the-zip-file")),
+                CadUiLanguage.Show(CadTexts.Get("ui.transmittal.a-file-of-that-name-is")),
                 path,
-                "Replace",
-                "Cancel"
+                CadUiLanguage.Show(CadTexts.Get("ui.transmittal.replace")),
+                CadUiLanguage.Show(CadTexts.Get("ui.transmittal.cancel"))
             )
             {
                 Owner = this,

@@ -78,8 +78,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException)
             {
                 // The file is half written, or held by another program: the dialog shows the set as it was last read, and says so.
-                _staleNotice =
-                    "The sheet set file could not be read again, so this is the set as it was last read: " + Words(e);
+                _staleNotice = CadTexts.Format("ui.sheet-set-dialog.the-sheet-set-file-could-not", Words(e));
             }
         }
 
@@ -93,7 +92,10 @@ namespace OpenCAD2D.Wpf
         public bool IsReadOnly => _options.ReadOnlyReason != null;
 
         /// <summary>Gets the line a locked set is announced with: "The sheet set is locked by h.le on WS-07. Nothing here can be changed."; null where it is not locked.</summary>
-        public string ReadOnlyNotice => IsReadOnly ? _options.ReadOnlyReason + " Nothing here can be changed." : null;
+        public string ReadOnlyNotice =>
+            IsReadOnly
+                ? CadTexts.Format("ui.sheet-set-dialog.nothing-here-can-be-changed", _options.ReadOnlyReason)
+                : null;
 
         /// <summary>Gets the red line, in the dialog's words, that says why a value is refused; null where none is. OK is greyed while it shows.</summary>
         public string Error
@@ -220,7 +222,10 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown, as a refusal the red line says, where the set has no such part.</exception>
         private protected static T Part<T>(CadSheetSet set, string id, string what)
             where T : class =>
-            set.Find(id) as T ?? throw new InvalidOperationException("The " + what + " is no longer in the sheet set.");
+            set.Find(id) as T
+            ?? throw new InvalidOperationException(
+                CadTexts.Format("ui.sheet-set-dialog.the-is-no-longer-in-the", what)
+            );
 
         /// <summary>Checks the values again after one was edited, and shows the red line or takes it away.</summary>
         protected void Revalidate()
@@ -254,6 +259,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The title with " (read-only)" after it where the set is locked.</summary>
         /// <param name="title">The title.</param>
         /// <returns>The title to show.</returns>
-        protected string Titled(string title) => IsReadOnly ? title + " (read-only)" : title;
+        protected string Titled(string title) =>
+            IsReadOnly ? CadTexts.Format("ui.sheet-set-dialog.read-only", title) : title;
     }
 }

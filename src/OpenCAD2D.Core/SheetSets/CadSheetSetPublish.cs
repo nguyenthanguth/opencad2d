@@ -80,9 +80,7 @@ namespace OpenCAD2D.SheetSets
                 if (overrides == null)
                 {
                     throw new InvalidOperationException(
-                        "The sheet set names no page setup overrides file to take the page setup \""
-                            + pageSetupOverride
-                            + "\" from."
+                        CadTexts.Format("cmd.sheet-set-publish.the-sheet-set-names-no-page", pageSetupOverride)
                     );
                 }
             }
@@ -131,21 +129,23 @@ namespace OpenCAD2D.SheetSets
                 AddSheet(list, sheet, folder, overrides, pageSetupOverride);
             }
 
-            string summary =
-                "Publishing "
-                + set.Name
-                + ": "
-                + Sheets(count)
-                + ", "
-                + included.Count.ToString(CultureInfo.InvariantCulture)
-                + " to publish, in "
-                + (saved.ReverseOrder ? "reverse set order" : "set order")
-                + ".";
+            string summary = saved.ReverseOrder
+                ? CadTexts.Format(
+                    "cmd.sheet-set-publish.publishing-in-reverse-set-order",
+                    set.Name,
+                    Sheets(count),
+                    included.Count.ToString(CultureInfo.InvariantCulture)
+                )
+                : CadTexts.Format(
+                    "cmd.sheet-set-publish.publishing-in-set-order",
+                    set.Name,
+                    Sheets(count),
+                    included.Count.ToString(CultureInfo.InvariantCulture)
+                );
             return new CadSheetSetPublish(list, summary, skipped);
         }
 
-        private static string Sheets(int n) =>
-            n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " sheet" : " sheets");
+        private static string Sheets(int n) => CadTexts.Plural("cmd.sheet-set-publish.sheets", n);
 
         private sealed class WalkFrame
         {
@@ -216,16 +216,16 @@ namespace OpenCAD2D.SheetSets
                 if (frame.NotPublishing != null)
                 {
                     skipped.Add(
-                        "Skipped "
-                            + Name(sheet)
-                            + ": the subset "
-                            + frame.NotPublishing
-                            + " does not publish its sheets."
+                        CadTexts.Format(
+                            "cmd.sheet-set-publish.skipped-the-subset-does-not-publish",
+                            Name(sheet),
+                            frame.NotPublishing
+                        )
                     );
                 }
                 else if (!sheet.IncludeForPublish)
                 {
-                    skipped.Add("Skipped " + Name(sheet) + ": not included for publish.");
+                    skipped.Add(CadTexts.Format("cmd.sheet-set-publish.skipped-not-included-for-publish", Name(sheet)));
                 }
                 else
                 {

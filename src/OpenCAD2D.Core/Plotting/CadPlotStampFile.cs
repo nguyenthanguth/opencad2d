@@ -88,7 +88,7 @@ namespace OpenCAD2D
             )
             {
                 throw new InvalidDataException(
-                    "\"" + Path.GetFileName(path) + "\" is not a plot stamp parameter file (.pss)."
+                    CadTexts.Format("cmd.plot-stamp-file.is-not-a-plot-stamp-parameter", Path.GetFileName(path))
                 );
             }
 
@@ -109,14 +109,14 @@ namespace OpenCAD2D
             catch (InvalidDataException)
             {
                 throw new InvalidDataException(
-                    "\"" + Path.GetFileName(path) + "\" is not a plot stamp parameter file (.pss): its data is damaged."
+                    CadTexts.Format("cmd.plot-stamp-file.is-not-a-plot-stamp-parameter-2", Path.GetFileName(path))
                 );
             }
 
             if (raw.Length < BitConverter.ToInt32(bytes, head.Length + 4))
             {
                 throw new InvalidDataException(
-                    "\"" + Path.GetFileName(path) + "\" is not a plot stamp parameter file (.pss): its data is damaged."
+                    CadTexts.Format("cmd.plot-stamp-file.is-not-a-plot-stamp-parameter-2", Path.GetFileName(path))
                 );
             }
 

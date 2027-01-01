@@ -98,11 +98,16 @@ namespace OpenCAD2D.Wpf
 
                 if (LayoutName != null && LayoutName.IndexOf('#') >= 0)
                 {
-                    return "# in the name";
+                    return CadTexts.Get("ui.new-sheet-set-layout-node.in-the-name");
                 }
 
                 Match set = SetFile.Match(Refusal);
-                return set.Success ? "in " + System.IO.Path.GetFileName(set.Groups[1].Value) : "not a sheet";
+                return set.Success
+                    ? CadTexts.Format(
+                        "ui.new-sheet-set-layout-node.in",
+                        System.IO.Path.GetFileName(set.Groups[1].Value)
+                    )
+                    : CadTexts.Get("ui.new-sheet-set-layout-node.not-a-sheet");
             }
         }
 

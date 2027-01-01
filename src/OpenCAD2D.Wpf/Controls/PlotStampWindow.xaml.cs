@@ -57,13 +57,15 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private const string ParameterFilter = "Plot stamp parameter files (*.pss)|*.pss|All files (*.*)|*.*";
+        private static readonly string ParameterFilter = CadTexts.Get(
+            "ui.plot-stamp.plot-stamp-parameter-files-pss-pss"
+        );
 
         internal static SaveFileDialog BuildLogFileDialog(string name)
         {
             var dialog = new SaveFileDialog
             {
-                Filter = "Log files (*.log)|*.log|All files (*.*)|*.*",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.plot-stamp.log-files-log-log-all-files")),
                 OverwritePrompt = false,
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name, setDirectory: true);
@@ -72,14 +74,14 @@ namespace OpenCAD2D.Wpf
 
         internal static OpenFileDialog BuildLoadParametersDialog(string parameterFile)
         {
-            var dialog = new OpenFileDialog { Filter = ParameterFilter };
+            var dialog = new OpenFileDialog { Filter = CadUiLanguage.Show(ParameterFilter) };
             CadGetFileDialog.ApplyInitialPath(dialog, parameterFile, setDirectory: true);
             return dialog;
         }
 
         internal static SaveFileDialog BuildSaveParametersDialog(string parameterFile)
         {
-            var dialog = new SaveFileDialog { Filter = ParameterFilter, DefaultExt = ".pss" };
+            var dialog = new SaveFileDialog { Filter = CadUiLanguage.Show(ParameterFilter), DefaultExt = ".pss" };
             CadGetFileDialog.ApplyInitialPath(dialog, parameterFile, setDirectory: true);
             return dialog;
         }

@@ -82,7 +82,7 @@ namespace OpenCAD2D.SheetSets
         /// Gets the words that say who holds the lock, as the lock icon's tooltip shows them: "Locked for Edit by Engineer on
         /// STUDIO-PC-07".
         /// </summary>
-        public string Description => "Locked for Edit by " + UserName + " on " + Machine;
+        public string Description => CadTexts.Format("cmd.sheet-set-lock.locked-for-edit-by-on", UserName, Machine);
 
         /// <summary>Gets the path of the lock file of a sheet set data file: the .dst's own path with .DBL in place of .dst.</summary>
         /// <param name="dst">The path of the .dst.</param>
@@ -135,12 +135,22 @@ namespace OpenCAD2D.SheetSets
                 {
                     // A .DBL that exists but is held exclusively (e.g. by AutoCAD) is a lock held by another process, never unlocked.
                     return File.Exists(file)
-                        ? new CadSheetSetLock("an unknown user", "an unknown machine", true)
+                        ? new CadSheetSetLock(
+                            CadTexts.Get("cmd.sheet-set-lock.an-unknown-user"),
+                            CadTexts.Get("cmd.sheet-set-lock.an-unknown-machine"),
+                            true
+                        )
                         : null;
                 }
             }
 
-            return File.Exists(file) ? new CadSheetSetLock("an unknown user", "an unknown machine", true) : null;
+            return File.Exists(file)
+                ? new CadSheetSetLock(
+                    CadTexts.Get("cmd.sheet-set-lock.an-unknown-user"),
+                    CadTexts.Get("cmd.sheet-set-lock.an-unknown-machine"),
+                    true
+                )
+                : null;
         }
 
         private static byte[] ReadAll(Stream stream)
@@ -172,8 +182,8 @@ namespace OpenCAD2D.SheetSets
             }
 
             return new CadSheetSetLock(
-                user.Length == 0 ? "an unknown user" : user,
-                machine.Length == 0 ? "an unknown machine" : machine,
+                user.Length == 0 ? CadTexts.Get("cmd.sheet-set-lock.an-unknown-user") : user,
+                machine.Length == 0 ? CadTexts.Get("cmd.sheet-set-lock.an-unknown-machine") : machine,
                 Array.TrueForAll(bytes, x => x < 0x80)
             );
         }

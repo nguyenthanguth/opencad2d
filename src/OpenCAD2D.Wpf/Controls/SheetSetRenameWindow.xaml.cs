@@ -20,8 +20,17 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             Wire(Frame);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            buttons.Children.Add(Step("< Previous", "HasPrevious", () => model.Previous(), 8));
-            buttons.Children.Add(Step("Next >", "HasNext", () => model.Next(), 0));
+            buttons.Children.Add(
+                Step(
+                    CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-rename.previous")),
+                    "HasPrevious",
+                    () => model.Previous(),
+                    8
+                )
+            );
+            buttons.Children.Add(
+                Step(CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-rename.next")), "HasNext", () => model.Next(), 0)
+            );
             Frame.FooterContent = buttons;
         }
 

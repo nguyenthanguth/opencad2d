@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf
     public sealed class MoveCopyLayoutViewModel : ObservableObject
     {
         /// <summary>The last list entry, placing the moved or copied layout(s) after the last tab.</summary>
-        public const string MoveToEnd = "(move to end)";
+        public static readonly string MoveToEnd = CadTexts.Get("ui.move-copy-layout.move-to-end");
 
         private string _selectedTarget;
         private bool _createCopy;
@@ -51,8 +51,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the subtitle shown above the list.</summary>
         public string Subtitle =>
             SelectedLayouts.Count == 1
-                ? "Move or copy selected layout: " + SelectedLayouts[0]
-                : "Move or copy " + SelectedLayouts.Count.ToString(CultureInfo.InvariantCulture) + " selected layouts";
+                ? CadTexts.Format("ui.move-copy-layout.title.move-or-copy-selected-layout", SelectedLayouts[0])
+                : CadTexts.Format(
+                    "ui.move-copy-layout.title.move-or-copy-selected-layouts",
+                    SelectedLayouts.Count.ToString(CultureInfo.InvariantCulture)
+                );
 
         /// <summary>Gets the target list: every layout in tab order, followed by <see cref="MoveToEnd"/>.</summary>
         public IReadOnlyList<string> Targets { get; }

@@ -110,7 +110,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 }
 
                 if (!Path.IsPathRooted(file))
@@ -140,7 +140,9 @@ namespace OpenCAD2D
 
         // The meter of a vector file being made, which Esc stops: the command then ends with *Cancel* and writes nothing.
         private static CadProgressMeter Writing(CadCommandContext c, string file) =>
-            c.Session.Progress.Start("Writing " + Path.GetFileName(file), null, true).MakeCurrent();
+            c
+                .Session.Progress.Start(CadTexts.Format("cmd.vector-out.writing", Path.GetFileName(file)), null, true)
+                .MakeCurrent();
 
         /// <summary>Writes bytes to a file, or says "Can't open file." where it cannot be written; true where it was written.</summary>
         private static bool WriteOutFile(CadCommandContext c, string file, byte[] bytes)
@@ -166,7 +168,7 @@ namespace OpenCAD2D
                     || exception is PathTooLongException
                 )
             {
-                c.Write("Can't open file.");
+                c.Write(CadTexts.Get("cmd.vector-out.cant-open-file"));
                 return false;
             }
         }
@@ -232,9 +234,9 @@ namespace OpenCAD2D
                 CadPrompt prompt in AskOutFile(
                     c,
                     "WMFOUT",
-                    "Create WMF File",
+                    CadTexts.Get("cmd.vector-out.create-wmf-file"),
                     CadExportJob.Metafile,
-                    "Enter file name",
+                    CadTexts.Get("cmd.common.enter-file-name"),
                     file
                 )
             )
@@ -269,7 +271,7 @@ namespace OpenCAD2D
 
                 if (picture.IsEmpty)
                 {
-                    c.Write("Nothing to export: the objects selected have no vector form.");
+                    c.Write(CadTexts.Get("cmd.vector-out.nothing-to-export-the-objects-selected"));
                     yield break;
                 }
 
@@ -292,9 +294,9 @@ namespace OpenCAD2D
                 CadPrompt prompt in AskOutFile(
                     c,
                     "SVGOUT",
-                    "Create SVG File",
+                    CadTexts.Get("cmd.vector-out.create-svg-file"),
                     CadExportJob.Svg,
-                    "Enter file name",
+                    CadTexts.Get("cmd.common.enter-file-name"),
                     file
                 )
             )
@@ -307,14 +309,16 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForSelection("Select objects or <all objects and viewports>");
+            yield return CadPrompt.ForSelection(
+                CadTexts.Prompt("cmd.vector-out.select-objects-or", null, "<all objects and viewports>")
+            );
             using (Writing(c, file.Path))
             {
                 CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, c.Input.Handles, DisplayBox.Empty);
 
                 if (picture.IsEmpty)
                 {
-                    c.Write("Nothing to export: no objects to draw.");
+                    c.Write(CadTexts.Get("cmd.vector-out.nothing-to-export-no-objects-to"));
                     yield break;
                 }
 
@@ -341,7 +345,9 @@ namespace OpenCAD2D
             while (solids.Count == 0)
             {
                 foreach (
-                    CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select solids or watertight meshes"))
+                    CadPrompt prompt in c.SelectFirst(
+                        CadPrompt.ForSelection(CadTexts.Get("cmd.vector-out.select-solids-or-watertight-meshes"))
+                    )
                 )
                 {
                     yield return prompt;
@@ -377,20 +383,20 @@ namespace OpenCAD2D
 
                 if (removed > 0)
                 {
-                    c.Write(
-                        removed == 1
-                            ? "1 was filtered out"
-                            : removed.ToString(CultureInfo.InvariantCulture) + " were filtered out"
-                    );
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", removed));
                 }
 
                 if (smoothed > 0)
                 {
-                    c.Write("A smoothed mesh is not written: lower its smoothness to none.");
+                    c.Write(CadTexts.Get("cmd.vector-out.a-smoothed-mesh-is-not-written"));
                 }
             }
 
-            yield return CadPrompt.ForKeyword("Create a binary STL file?", new[] { "Yes", "No" }, "Y");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.vector-out.create-a-binary-stl-file"),
+                new[] { "Yes", "No" },
+                "Y"
+            );
             bool binary = !c.Input.Is("No");
 
             if (file == null)
@@ -401,9 +407,9 @@ namespace OpenCAD2D
                     CadPrompt prompt in AskOutFile(
                         c,
                         "STLOUT",
-                        "STL File",
+                        CadTexts.Get("cmd.vector-out.stl-file"),
                         CadExportJob.Lithography,
-                        "Enter STL file name",
+                        CadTexts.Get("cmd.vector-out.enter-stl-file-name"),
                         asked
                     )
                 )
@@ -593,7 +599,11 @@ namespace OpenCAD2D
                 catch (AggregateException e)
                     when (e.InnerException is NotSupportedException || e.InnerException is InvalidOperationException)
                 {
-                    refused = "3DSOLID " + solids[i].Handle + " cannot be written: " + e.InnerException.Message;
+                    refused = CadTexts.Format(
+                        "error.vector-out.3dsolid-cannot-be-written",
+                        solids[i].Handle,
+                        e.InnerException.Message
+                    );
                     return default;
                 }
             }
@@ -616,7 +626,7 @@ namespace OpenCAD2D
             if (refused != null)
             {
                 c.Write(refused);
-                c.Write("No STL file was written.");
+                c.Write(CadTexts.Get("cmd.vector-out.no-stl-file-was-written"));
                 return;
             }
 
@@ -655,9 +665,9 @@ namespace OpenCAD2D
                 CadPrompt prompt in AskOutFile(
                     c,
                     "PSOUT",
-                    "Create PostScript File",
+                    CadTexts.Get("cmd.vector-out.create-postscript-file"),
                     CadExportJob.PostScript,
-                    "Enter PostScript file name",
+                    CadTexts.Get("cmd.vector-out.enter-postscript-file-name"),
                     file
                 )
             )
@@ -700,7 +710,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "What to plot -- Display, Extents, Limits, View, or Window",
+                    CadTexts.Get("cmd.vector-out.what-to-plot-display-extents-limits"),
                     areaNames[area].Substring(0, 1)
                 );
                 string typed = Typed(c, areaNames[area].Substring(0, 1)).Trim();
@@ -715,7 +725,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires Display, Extents, Limits, View or Window.");
+                c.Write(CadTexts.Get("cmd.vector-out.requires-display-extents-limits-view-or"));
             }
 
             c.Remember(PostScriptAreaKey, area);
@@ -730,7 +740,7 @@ namespace OpenCAD2D
 
             if (area == 3)
             {
-                yield return CadPrompt.ForString("Enter view name").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.vector-out.enter-view-name")).AllowingSpaces();
                 string name = Typed(c, string.Empty).Trim();
                 bool known = c.Document.Database.ViewTable.Any(v =>
                     v.IsPaperspaceView == !space.IsModel
@@ -739,7 +749,7 @@ namespace OpenCAD2D
 
                 if (!known)
                 {
-                    c.Write("Invalid view - output canceled.");
+                    c.Write(CadTexts.Get("cmd.vector-out.invalid-view-output-canceled"));
                     yield break;
                 }
 
@@ -747,8 +757,8 @@ namespace OpenCAD2D
             }
             else if (area == 4)
             {
-                c.Write("Specify window for export");
-                yield return CadPrompt.ForPoint("Specify first corner");
+                c.Write(CadTexts.Get("cmd.vector-out.specify-window-for-export"));
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -759,7 +769,7 @@ namespace OpenCAD2D
                 GeoPoint2 picked = c.Input.Point;
                 GeoPoint2? pickedOnCanvas = c.Input.Text == null ? picked : (GeoPoint2?)null;
                 GeoPoint2 first = OnPaper(c.Document, c.Input, null, default);
-                yield return CadPrompt.ForPoint("Specify opposite corner", picked);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), picked);
 
                 if (!c.Input.IsPoint)
                 {
@@ -776,7 +786,7 @@ namespace OpenCAD2D
 
                 if (!CadPlotPage.IsFiniteBox(window) || !(window.Width > 0.0) || !(window.Height > 0.0))
                 {
-                    c.Write("Invalid window - output canceled.");
+                    c.Write(CadTexts.Get("cmd.vector-out.invalid-window-output-canceled"));
                     yield break;
                 }
 
@@ -784,7 +794,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter screen preview image type",
+                CadTexts.Get("cmd.vector-out.enter-screen-preview-image-type"),
                 new[] { "None", "EPSI", "TIFF" },
                 "None"
             );
@@ -792,16 +802,16 @@ namespace OpenCAD2D
             if (c.Input.Is("EPSI") || c.Input.Is("TIFF"))
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter size of preview image (128x128 is standard)",
+                    CadTexts.Get("cmd.vector-out.enter-size-of-preview-image-128x128"),
                     new[] { "128", "256", "512" },
                     "128"
                 );
-                c.Write("The file holds no screen preview: the picture alone is written.");
+                c.Write(CadTexts.Get("cmd.vector-out.the-file-holds-no-screen-preview"));
             }
 
             bool millimetres = Kept(c.Session, PostScriptUnitsKey, 0.0) == 1.0;
             yield return CadPrompt.ForKeyword(
-                "Enter size units",
+                CadTexts.Get("cmd.vector-out.enter-size-units"),
                 new[] { "Inches", "Millimeters" },
                 millimetres ? "Millimeters" : "Inches"
             );
@@ -819,7 +829,7 @@ namespace OpenCAD2D
                 || !(plotted.Height > 0.0)
             )
             {
-                c.Write("Nothing to export: the area to plot is empty.");
+                c.Write(CadTexts.Get("cmd.vector-out.nothing-to-export-the-area-to"));
                 yield break;
             }
 
@@ -828,9 +838,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Enter plotted "
-                        + (millimetres ? "Millimeters" : "Inches")
-                        + " to drawing units (as P=D) or [Fit/? (help)]",
+                    CadTexts.Format(
+                        "cmd.vector-out.enter-plotted-to-drawing-units",
+                        // not translated: the keywords of the units
+                        millimetres ? "Millimeters" : "Inches",
+                        "[Fit/? (help)]"
+                    ),
                     "F"
                 );
                 string typed = Typed(c, "F").Trim();
@@ -844,12 +857,8 @@ namespace OpenCAD2D
 
                 if (typed == "?")
                 {
-                    c.Write(
-                        "To specify an explicit scale enter the number of output "
-                            + units
-                            + " per number of Drawing Units, for example: \"2=1\" or choose Fit to scale"
-                    );
-                    c.Write("the output to be as large as possible for the selected paper size.");
+                    c.Write(CadTexts.Line("cmd.vector-out.to-specify-an-explicit-scale-enter", units));
+                    c.Write(CadTexts.Get("cmd.vector-out.the-output-to-be-as-large"));
                     continue;
                 }
 
@@ -858,7 +867,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires two positive numbers as P=D, or Fit.");
+                c.Write(CadTexts.Get("cmd.vector-out.requires-two-positive-numbers-as-p"));
             }
 
             double outWidth = 0.0;
@@ -866,7 +875,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter the Size or Width,Height (in " + units + ")", "USER");
+                yield return CadPrompt.ForString(
+                    CadTexts.Format("cmd.vector-out.enter-the-size-or-width-height", units),
+                    "USER"
+                );
                 string typed = Typed(c, "USER").Trim();
 
                 if (typed.Length == 0 || string.Equals(typed, "USER", StringComparison.OrdinalIgnoreCase))
@@ -913,7 +925,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid size label");
+                c.Write(CadTexts.Get("cmd.vector-out.invalid-size-label"));
             }
 
             // The scale in output units to a drawing unit, and the output box in output units.
@@ -958,7 +970,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(epsOffsetY)
             )
             {
-                c.Write("Invalid size label");
+                c.Write(CadTexts.Get("cmd.vector-out.invalid-size-label"));
                 yield break;
             }
 
@@ -970,7 +982,7 @@ namespace OpenCAD2D
 
                 if (picture.IsEmpty)
                 {
-                    c.Write("Nothing to export: the area to plot holds no objects.");
+                    c.Write(CadTexts.Get("cmd.vector-out.nothing-to-export-the-area-to-2"));
                     yield break;
                 }
 
@@ -996,19 +1008,19 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                "Effective plotting area:  "
-                    + (plotted.Width * scale).ToString("0.00", CultureInfo.InvariantCulture)
-                    + " wide by "
-                    + (plotted.Height * scale).ToString("0.00", CultureInfo.InvariantCulture)
-                    + " high"
+                CadTexts.Format(
+                    "cmd.vector-out.effective-plotting-area-wide-by-high",
+                    (plotted.Width * scale).ToString("0.00", CultureInfo.InvariantCulture),
+                    (plotted.Height * scale).ToString("0.00", CultureInfo.InvariantCulture)
+                )
             );
         }
 
         /// <summary>"Standard values for output size": the table of <see cref="PostScriptSizes"/> in the units chosen, as AutoCAD's console prints it.</summary>
         private static void WriteSizes(CadCommandContext c, double perUnit)
         {
-            c.Write("Standard values for output size");
-            c.Write("Size      Width      Height");
+            c.Write(CadTexts.Get("cmd.vector-out.standard-values-for-output-size"));
+            c.Write(CadTexts.Get("cmd.vector-out.size-width-height"));
 
             foreach (KeyValuePair<string, double[]> size in PostScriptSizes)
             {

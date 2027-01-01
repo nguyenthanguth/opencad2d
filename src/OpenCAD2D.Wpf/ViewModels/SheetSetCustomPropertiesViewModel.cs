@@ -32,7 +32,10 @@ namespace OpenCAD2D.Wpf
         public CadSheetSetPropertyFlags Owner { get; }
 
         /// <summary>Gets the owner as the list says it: "Sheet Set" or "Sheet".</summary>
-        public string OwnerText => Owner == CadSheetSetPropertyFlags.Sheet ? "Sheet" : "Sheet Set";
+        public string OwnerText =>
+            Owner == CadSheetSetPropertyFlags.Sheet
+                ? CadTexts.Get("ui.sheet-set-custom-properties.sheet")
+                : CadTexts.Get("ui.sheet-set-custom-properties.sheet-set");
 
         /// <summary>Gets whether the property is added in this dialog and not written yet.</summary>
         public bool IsNew { get; }
@@ -73,7 +76,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "Custom Properties".</summary>
-        public override string Title => Titled("Custom Properties");
+        public override string Title => Titled(CadTexts.Get("ui.sheet-set-custom-properties.custom-properties"));
 
         /// <summary>Gets the properties in the list, those added here at the end.</summary>
         public IReadOnlyList<SheetSetCustomPropertyItem> Items => _items;
@@ -107,20 +110,22 @@ namespace OpenCAD2D.Wpf
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                return "A custom property needs a name.";
+                return CadTexts.Get("ui.sheet-set-custom-properties.a-custom-property-needs-a-name");
             }
 
             string trimmed = name.Trim();
 
             if (trimmed.IndexOf('.') >= 0 || trimmed.IndexOf('"') >= 0)
             {
-                return "The name \"" + trimmed + "\" holds a dot or a double quote, which a field cannot carry.";
+                return CadTexts.Format("ui.sheet-set-custom-properties.the-name-holds-a-dot-or", trimmed);
             }
 
             SheetSetCustomPropertyItem used = _items.FirstOrDefault(i =>
                 string.Equals(i.Name, trimmed, StringComparison.OrdinalIgnoreCase)
             );
-            return used == null ? null : "A custom property named " + used.Name + " already exists in this sheet set.";
+            return used == null
+                ? null
+                : CadTexts.Format("ui.sheet-set-custom-properties.a-custom-property-named-already-exists", used.Name);
         }
 
         /// <summary>Adds a property to the list; it is written at OK.</summary>
@@ -218,7 +223,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the dialog's title: "Add Custom Property".</summary>
-        public override string Title => "Add Custom Property";
+        public override string Title => CadTexts.Get("ui.sheet-set-custom-properties.title.add-custom-property");
 
         /// <summary>Gets or sets the name.</summary>
         public string Name

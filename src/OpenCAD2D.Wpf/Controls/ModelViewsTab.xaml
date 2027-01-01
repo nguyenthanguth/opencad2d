@@ -27,16 +27,16 @@
                 <Button
                     Style="{StaticResource SsmTabTool}"
                     Click="OnRefresh"
-                    ToolTip="Refresh"
-                    AutomationProperties.Name="Refresh"
+                    ToolTip="{local:T ui.model-views-tab.tip.refresh}"
+                    AutomationProperties.Name="{local:T ui.model-views-tab.reader.refresh}"
                 >
                     <local:SheetSetIcon Glyph="refresh" Size="18" />
                 </Button>
                 <Button
                     Style="{StaticResource SsmTabTool}"
                     Click="OnAddLocation"
-                    ToolTip="Add New Location"
-                    AutomationProperties.Name="Add New Location"
+                    ToolTip="{local:T ui.model-views-tab.tip.add-new-location}"
+                    AutomationProperties.Name="{local:T ui.model-views-tab.reader.add-new-location}"
                 >
                     <local:SheetSetIcon Glyph="folder-add" Size="18" />
                 </Button>
@@ -61,7 +61,7 @@
                 PreviewKeyDown="OnTreeKeyDown"
             />
             <TextBlock
-                Text="{Binding ModelsHint}"
+                Text="{local:Shown ModelsHint}"
                 Foreground="{StaticResource GhTextMuted}"
                 TextAlignment="Center"
                 TextWrapping="Wrap"
