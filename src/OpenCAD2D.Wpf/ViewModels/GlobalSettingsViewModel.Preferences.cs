@@ -327,9 +327,69 @@ namespace OpenCAD2D.Wpf
 
         // ---- The User Preferences tab
 
+        // A unit by the engine's name of it (BlockNumbers.UnitName), by key so that the list is shown in the language.
+        private static string UnitText(DxfUnits units)
+        {
+            switch (units)
+            {
+                case DxfUnits.Undefined:
+                    return CadTexts.Get("ui.global-settings.units.undefined");
+                case DxfUnits.Inches:
+                    return CadTexts.Get("ui.global-settings.units.inches");
+                case DxfUnits.Feet:
+                    return CadTexts.Get("ui.global-settings.units.feet");
+                case DxfUnits.Miles:
+                    return CadTexts.Get("ui.global-settings.units.miles");
+                case DxfUnits.Millimeters:
+                    return CadTexts.Get("ui.global-settings.units.millimeters");
+                case DxfUnits.Centimeters:
+                    return CadTexts.Get("ui.global-settings.units.centimeters");
+                case DxfUnits.Meters:
+                    return CadTexts.Get("ui.global-settings.units.meters");
+                case DxfUnits.Kilometers:
+                    return CadTexts.Get("ui.global-settings.units.kilometers");
+                case DxfUnits.MicroInches:
+                    return CadTexts.Get("ui.global-settings.units.microinches");
+                case DxfUnits.Mils:
+                    return CadTexts.Get("ui.global-settings.units.mils");
+                case DxfUnits.Yards:
+                    return CadTexts.Get("ui.global-settings.units.yards");
+                case DxfUnits.Angstroms:
+                    return CadTexts.Get("ui.global-settings.units.angstroms");
+                case DxfUnits.Nanometers:
+                    return CadTexts.Get("ui.global-settings.units.nanometers");
+                case DxfUnits.Microns:
+                    return CadTexts.Get("ui.global-settings.units.microns");
+                case DxfUnits.Decimeters:
+                    return CadTexts.Get("ui.global-settings.units.decimeters");
+                case DxfUnits.Dekameters:
+                    return CadTexts.Get("ui.global-settings.units.dekameters");
+                case DxfUnits.Hectometers:
+                    return CadTexts.Get("ui.global-settings.units.hectometers");
+                case DxfUnits.Gigameters:
+                    return CadTexts.Get("ui.global-settings.units.gigameters");
+                case DxfUnits.Astronomical:
+                    return CadTexts.Get("ui.global-settings.units.astronomical");
+                case DxfUnits.LightYears:
+                    return CadTexts.Get("ui.global-settings.units.light-years");
+                case DxfUnits.Parsecs:
+                    return CadTexts.Get("ui.global-settings.units.parsecs");
+                case DxfUnits.USSurveyFeet:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-feet");
+                case DxfUnits.USSurveyInch:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-inch");
+                case DxfUnits.USSurveyYard:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-yard");
+                case DxfUnits.USSurveyMile:
+                    return CadTexts.Get("ui.global-settings.units.us-survey-mile");
+                default:
+                    return BlockNumbers.UnitName(units);
+            }
+        }
+
         private GlobalSettingRow UnitChoice(string label, string name)
         {
-            IReadOnlyList<string> names = InsertionUnits.Select(BlockNumbers.UnitName).ToList();
+            IReadOnlyList<string> names = InsertionUnits.Select(UnitText).ToList();
             return Choice(
                 label,
                 names,

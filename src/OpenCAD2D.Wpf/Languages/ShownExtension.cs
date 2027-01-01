@@ -38,8 +38,64 @@ namespace OpenCAD2D.Wpf
         /// <summary>A format of no words the value shown is put into, as "{0} ▴".</summary>
         public string Format { get; set; }
 
+        // The binding of an element of its own, made at the first and shared by every copy of a template.
+        private Binding _one;
+
         /// <inheritdoc />
         public override object ProvideValue(IServiceProvider serviceProvider)
+        {
+            var target = serviceProvider?.GetService(typeof(IProvideValueTarget)) as IProvideValueTarget;
+
+            // One binding with a converter, and CadTextPlaces tells it of a change of language: in Options a MultiBinding
+            // for each of some 900 rows cost 40 ms of 760.
+            if (target?.TargetObject is DependencyObject && target.TargetProperty is DependencyProperty)
+            {
+                if (_one == null)
+                {
+                    _one = Value();
+                    _one.Converter =
+                        FormatKey == null && Format == null && Converter == null
+                            ? Said.Plain
+                            : new Said(Converter, Sentence(), Format);
+                }
+
+                object provided = _one.ProvideValue(serviceProvider);
+
+                if (provided is BindingExpression expression)
+                {
+                    CadTextPlaces.Add(expression);
+                }
+
+                return provided;
+            }
+
+            // A template is asked again for each of its copies, with the element of the copy.
+            if (target?.TargetObject?.GetType().FullName == "System.Windows.SharedDp")
+            {
+                return this;
+            }
+
+            // A setter gives one value to every element of its style: that one listens to the language itself.
+            var binding = new MultiBinding
+            {
+                Mode = BindingMode.OneWay,
+                Converter = new Said(null, Sentence(), Format),
+            };
+            Binding value = Value();
+
+            if (Converter != null)
+            {
+                value.Converter = Converter;
+            }
+
+            binding.Bindings.Add(value);
+            binding.Bindings.Add(CadLanguageStamp.Binding);
+            return binding.ProvideValue(serviceProvider);
+        }
+
+        private string Sentence() => FormatKey == null ? null : CadTexts.Get(FormatKey);
+
+        private Binding Value()
         {
             var value = new Binding { Mode = BindingMode.OneWay };
 
@@ -53,38 +109,35 @@ namespace OpenCAD2D.Wpf
                 value.RelativeSource = RelativeSource;
             }
 
-            if (Converter != null)
-            {
-                value.Converter = Converter;
-            }
-
-            var binding = new MultiBinding
-            {
-                Mode = BindingMode.OneWay,
-                Converter = new Said(FormatKey == null ? null : CadTexts.Get(FormatKey), Format),
-            };
-            binding.Bindings.Add(value);
-            binding.Bindings.Add(CadLanguageStamp.Binding);
-            return binding.ProvideValue(serviceProvider);
+            return value;
         }
 
-        private sealed class Said : IMultiValueConverter
+        private sealed class Said : IMultiValueConverter, IValueConverter
         {
-            // The text of FormatKey, in English and with its source, and the format of no words.
+            /// <summary>For a value with no converter of its own and no format.</summary>
+            public static readonly Said Plain = new Said(null, null, null);
+
+            // The converter run first, where there is one binding; the text of FormatKey, in English and with its source,
+            // and the format of no words.
+            private readonly IValueConverter _first;
             private readonly string _sentence;
             private readonly string _format;
 
-            public Said(string sentence, string format)
+            public Said(IValueConverter first, string sentence, string format)
             {
+                _first = first;
                 _sentence = sentence;
                 _format = format;
             }
 
-            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
             {
-                object value = values[0];
+                if (_first != null)
+                {
+                    value = _first.Convert(value, typeof(object), null, culture);
+                }
 
-                if (value == DependencyProperty.UnsetValue)
+                if (value == DependencyProperty.UnsetValue || value == Binding.DoNothing)
                 {
                     return value;
                 }
@@ -104,6 +157,12 @@ namespace OpenCAD2D.Wpf
                 // A Text takes a string alone: a number is written as a Binding would write it.
                 return targetType == typeof(string) && value != null ? System.Convert.ToString(value, culture) : value;
             }
+
+            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+                Convert(values[0], targetType, parameter, culture);
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+                Binding.DoNothing;
 
             public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
                 null;
