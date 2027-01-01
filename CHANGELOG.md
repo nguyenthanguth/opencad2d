@@ -4,13 +4,31 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-**NEW.** The app speaks Vietnamese. Options, tab OpenCAD2D, starts with **Language**: ten languages by their own names, of
-which English and Vietnamese have their words so far. Apply or OK changes the window at once, with no restart, and neither
-the drawing nor the command running is touched. A first start takes the language of Windows; a machine with settings from
-an earlier version stays English until its user chooses. The main window, the ribbon, the menus and Options are
-translated; command names, aliases, variables and option keywords (`[Close/Undo]`) stay English, and so does everything
-AutoLISP, Remote, MCP and plugins read. The prompts and messages of most commands, the Properties palette and the other
-windows are still in English.
+**NEW.** The app speaks ten languages: English, 简体中文, Español, Português (Brasil), Français, Deutsch, 日本語, 한국어,
+Русский and Tiếng Việt. Options, tab OpenCAD2D, starts with **Language**, the ten by their own names. Apply or OK changes the
+window at once, with no restart, and neither the drawing nor the command running is touched. A first start takes the language
+of Windows; a machine with settings from an earlier version stays English until its user chooses. The ribbon, the menus, the
+tooltips, the palettes, the dialogs, the messages and what the command line explains are translated. Command names, aliases,
+variables and option keywords (`[Close/Undo]`) stay English, and so does everything written into a drawing and everything
+AutoLISP, scripts, Remote, MCP, Python and plugins read: 492 commands and 60 mixed sessions gave the same answers and the same
+DXF in each language, but for the clocks. A text not translated is shown in English.
+
+**NEW.** The setup speaks the same ten languages, that of Windows by itself, and the setup of an update the app starts that of
+the app.
+
+**CHANGED.** The release is compiled ahead: a drawing of 40 000 objects, the first one opened, takes 0.37 s for 0.66 s, and the
+window 0.68 s for 0.70 s. The program folder is 76 MB larger.
+
+**CHANGED.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
+that uses them in an attribute, a `case` or a `const` of its own has to be changed, and all other code compiled again.
+
+**FIXED.** TRIM by a fence no longer stops at "Value cannot be null." where the fence cuts a piece it has just made.
+
+**FIXED.** HATCH and BOUNDARY no longer run out of memory when a point is picked beside a MINSERT whose many cells overlap one
+another: only the cells near the area are traced.
+
+**FIXED.** The description of SECURELOAD says what its values do: 1 asks before it loads a file from outside the trusted
+folders, 2 loads only from the trusted folders.
 
 ## 7.1.0 (2027-01-01)
 

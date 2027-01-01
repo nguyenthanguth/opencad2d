@@ -72,8 +72,8 @@ language English); a settings file from an earlier version stays English until i
 What stays English in every language: command names, aliases, system variables and option keywords (`Specify next point
 or [Undo]`), the names of layers, styles and blocks and everything written into a drawing, and what AutoLISP, scripts,
 Remote, MCP, Python and plugins read: the history they read, the titles of the ribbon's tabs and panels, and menus.
-Numbers keep the decimal point. A text not translated yet is shown in English; so far Vietnamese has the main window, the
-ribbon, the menus and Options. The other seven languages are listed and show English.
+Numbers keep the decimal point, and a colour is typed by its English name (Red to White). A text with no translation is shown
+in English. The setup speaks the same ten languages: that of Windows, or the one given with `/LANG=`, `/LANG=vietnamese`.
 
 **The OpenCAD2D tab.** The two colours of its Colours group, colour 7 on a dark background and the table indicator, are each one box with the swatch before the name and hex of the colour, as "White #FFFFFF" (the list: Black, Dark grey, Mid grey, Grey, Light grey, White, Blue, Green, Amber, Red, Cyan). A colour that is none of them is the first entry, as "Custom #123456", and the last entry, **Select Color...**, opens the Select Color dialog on the colour now and takes the true colour it gives back (Cancel keeps the colour). Numbers shown ends with one line of example in the units chosen, "Example: 12 345.68 mm, 30.0°", which follows the decimals and the separators as they are changed.
 
@@ -2245,9 +2245,9 @@ not started and the app running as it was; Cancel, Esc or the x at any step stop
    and Cancel there leaves the app running with the setup not started. Then it starts the setup with the handle still open, and
    lets the handle go once the setup has started.
 
-The setup is started with `/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1` and the app closes without
-asking a second time. `/SUPPRESSMSGBOXES` is left out, so that if the setup still finds files in use it shows its own Retry
-or Abort question instead of stopping silently. The app is gone, or going, as the setup starts, so the setup closes it if it is
+The setup is started with `/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1`, and with `/LANG=` and the
+language of the app (`/LANG=vietnamese`), and the app closes without asking a second time. `/SUPPRESSMSGBOXES` is left out, so
+that if the setup still finds files in use it shows its own Retry or Abort question instead of stopping silently. The app is gone, or going, as the setup starts, so the setup closes it if it is
 still there (`/CLOSEAPPLICATIONS`: the Restart Manager waits for it to end before any file is replaced, so no file is in use)
 and, since nothing is left for the setup's own restart of programs to start, starts OpenCAD2D itself once it is done:
 `tools\installer\OpenCAD2D.iss` has a `[Run]` entry for `{app}\OpenCAD2D.exe`, `nowait`, taken only where the command line has

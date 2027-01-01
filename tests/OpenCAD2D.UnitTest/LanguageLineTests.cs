@@ -13,6 +13,23 @@ namespace OpenCAD2D.UnitTest
         public LanguageLineTests() => LanguageTables.Add();
 
         [Fact]
+        public void TheSetupOfAnUpdateSpeaksTheLanguageOfTheScreen()
+        {
+            try
+            {
+                CadTexts.Screen = CadLanguage.Find("vi");
+                Assert.EndsWith(
+                    " /RELAUNCH=1 /LANG=vietnamese",
+                    OpenCAD2D.Updates.UpdateSetup.StartInfo("setup.exe").Arguments
+                );
+            }
+            finally
+            {
+                CadTexts.Screen = CadLanguage.English;
+            }
+        }
+
+        [Fact]
         public void InEnglishALineIsAPlainStringWithNumbersThatHaveAPoint()
         {
             string line = CadTexts.Line("test.number", 2.5);

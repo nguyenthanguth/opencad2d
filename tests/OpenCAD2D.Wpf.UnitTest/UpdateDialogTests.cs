@@ -568,7 +568,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(1, asked);
             Assert.Equal(dialog.SetupPath, started.FileName);
-            Assert.Equal("/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1", started.Arguments);
+            Assert.Equal(
+                "/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1 /LANG=english",
+                started.Arguments
+            );
             Assert.Equal(1, quits);
             Assert.True(dialog.IsClosed);
 

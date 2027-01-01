@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenCAD2D.Tests;
+using OpenCAD2D.TextGuard;
 using OpenCAD2D.Updates;
 using Xunit;
 
@@ -910,6 +911,16 @@ namespace OpenCAD2D.UnitTest
         // ---- Starting the setup
 
         [Fact]
+        public void EveryLanguageOfTheAppIsOneOfTheSetup()
+        {
+            string script = File.ReadAllText(Path.Combine(CadSource.Root(), "tools", "installer", "OpenCAD2D.iss"));
+            string[] switches = CadLanguage.All.Select(UpdateSetup.LanguageSwitch).ToArray();
+
+            Assert.Equal(switches.Length, switches.Distinct().Count());
+            Assert.All(switches, s => Assert.Contains("Name: \"" + s.Substring("/LANG=".Length) + "\";", script));
+        }
+
+        [Fact]
         public void TheSetup_IsStartedSilently_ClosingTheApp_AskingToRelaunchIt_NeverRestartingTheComputer()
         {
             System.Diagnostics.ProcessStartInfo started = null;
@@ -923,7 +934,10 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(1, calls);
             Assert.Equal(@"C:\Temp\OpenCAD2D-update\OpenCAD2D-Setup-3.2.0.exe", started.FileName);
-            Assert.Equal("/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1", started.Arguments);
+            Assert.Equal(
+                "/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1 /LANG=english",
+                started.Arguments
+            );
             Assert.True(started.UseShellExecute);
         }
 

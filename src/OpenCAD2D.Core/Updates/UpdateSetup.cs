@@ -15,7 +15,39 @@ namespace OpenCAD2D.Updates
         /// </summary>
         internal const string Arguments = "/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1";
 
-        /// <summary>Makes what starts the setup: the file itself, through the shell, so that a setup that asks for permission is asked for it.</summary>
+        /// <summary>
+        /// The switch that gives the setup the language of the app, <c>/LANG=vietnamese</c>: by itself it goes by the language
+        /// of Windows. The name is that of the setup's own list (<c>[Languages]</c> of tools/installer/OpenCAD2D.iss).
+        /// </summary>
+        /// <param name="language">The language.</param>
+        internal static string LanguageSwitch(CadLanguage language)
+        {
+            switch (language.Tag)
+            {
+                case "zh-CN":
+                    return "/LANG=chinesesimplified";
+                case "es":
+                    return "/LANG=spanish";
+                case "pt-BR":
+                    return "/LANG=brazilianportuguese";
+                case "fr":
+                    return "/LANG=french";
+                case "de":
+                    return "/LANG=german";
+                case "ja":
+                    return "/LANG=japanese";
+                case "ko":
+                    return "/LANG=korean";
+                case "ru":
+                    return "/LANG=russian";
+                case "vi":
+                    return "/LANG=vietnamese";
+                default:
+                    return "/LANG=english";
+            }
+        }
+
+        /// <summary>Makes what starts the setup: the file itself, through the shell, so that a setup that asks for permission is asked for it. It speaks the language of the app.</summary>
         /// <param name="setupPath">The full path of the setup.</param>
         /// <returns>The start information.</returns>
         /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
@@ -26,7 +58,10 @@ namespace OpenCAD2D.Updates
                 throw new ArgumentException("The path is empty.", nameof(setupPath));
             }
 
-            return new ProcessStartInfo(setupPath, Arguments) { UseShellExecute = true };
+            return new ProcessStartInfo(setupPath, Arguments + " " + LanguageSwitch(CadTexts.Screen))
+            {
+                UseShellExecute = true,
+            };
         }
 
         /// <summary>Starts the setup and does not wait for it.</summary>
