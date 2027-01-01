@@ -374,7 +374,7 @@ namespace OpenCAD2D.Wpf
         /// error, as the command line writes them (<c>Plugin Stairs was not loaded: 1 error</c>, then
         /// <c>Stairs.cs(12,9): error CS0103: ...</c>). Empty while the line is hidden.
         /// </summary>
-        public string LoadError => _loadErrorTip ?? LoadErrorName + LoadErrorText;
+        public string LoadError => _loadErrorTip ?? CadTexts.Join(LoadErrorName, LoadErrorText);
 
         /// <summary>
         /// Gets what the line says at its right: <c>Every error is on the command line</c> for a C# source that did not compile,

@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-properties.drawings-dwg-dxf-dwg-dxf-drawing")),
-                Title = CadTexts.Get("ui.tool-properties.title.select-source-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.tool-properties.title.select-source-file")),
             };
 
             if (dialog.ShowDialog(this) == true)

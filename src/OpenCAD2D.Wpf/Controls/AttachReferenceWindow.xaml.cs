@@ -91,10 +91,12 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = model.IsImage
-                    ? CadTexts.Get("ui.attach-reference.title.select-image-file")
-                    : CadTexts.Get("ui.attach-reference.title.select-reference-file"),
-                Filter = model.BrowseFilter,
+                Title = CadUiLanguage.Show(
+                    model.IsImage
+                        ? CadTexts.Get("ui.attach-reference.title.select-image-file")
+                        : CadTexts.Get("ui.attach-reference.title.select-reference-file")
+                ),
+                Filter = CadUiLanguage.Show(model.BrowseFilter),
             };
 
             if (!string.IsNullOrEmpty(from))

@@ -148,6 +148,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.attribute-editor.attribute}"
+                        Tag="{local:En ui.attribute-editor.attribute}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -155,6 +156,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.attribute-editor.text-options}"
+                        Tag="{local:En ui.attribute-editor.text-options}"
                         Checked="OnTab"
                         x:Name="TextTab"
                     />
@@ -162,6 +164,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.attribute-editor.properties}"
+                        Tag="{local:En ui.attribute-editor.properties}"
                         Checked="OnTab"
                         x:Name="PropertiesTab"
                     />
@@ -199,6 +202,7 @@
                     </StackPanel>
                     <TextBlock
                         Text="{local:T ui.attribute-editor.double-click-a-block-with-attributes}"
+                        TextWrapping="Wrap"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         Visibility="{Binding HasNoMessage, Converter={StaticResource Shown}}"
@@ -299,7 +303,7 @@
                     <DockPanel Margin="0,0,0,10">
                         <TextBlock
                             Text="{local:T ui.attribute-editor.value-2}"
-                            Width="52"
+                            MinWidth="52"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />

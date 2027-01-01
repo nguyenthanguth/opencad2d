@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using OpenCAD2D.TextGuard;
 using Xunit;
 
@@ -56,6 +58,61 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void EveryKeyAskedForIsInEnglishAndEveryEnglishKeyIsAskedFor() =>
             Assert.Empty(KeyProblems(CadSource.Files(".cs").Concat(CadSource.Files(".xaml")), English(), Awaited));
+
+        // A dialog of Windows is handed a string and shows it as it is, so its title and filter are asked for in the screen's
+        // language there: no walk of the app's own windows reaches them.
+        private static readonly Regex EnglishFileDialog = new Regex(
+            "new (?:Microsoft\\.Win32\\.)?\\w*(?:File|Folder)Dialog\\b[^;]*?\\b(?:Title|Filter)\\s*=\\s*(?:CadTexts|CadQuestionTexts)\\.",
+            RegexOptions.CultureInvariant
+        );
+
+        [Fact]
+        public void TheTitleAndFilterOfAFileDialogOfWindowsAreShownInTheLanguage() =>
+            Assert.Empty(
+                CadSource
+                    .Files(".cs")
+                    .SelectMany(f =>
+                        EnglishFileDialog.Matches(f.Value).Cast<Match>().Select(m => f.Key + " at " + m.Index)
+                    )
+            );
+
+        // The words of a message box of Windows, the same: what is handed to it is a literal or asked for in the screen's
+        // language right there. AutoLISP's alerts are the script's own words, the crash log asks where it makes its call, and
+        // the windows of publishing and sheet sets are walked with their own.
+        private static readonly string[] OwnMessages =
+        {
+            "CadCrashLog.cs",
+            "CadWorkspace.xaml.cs",
+            "PublishWindow.xaml.cs",
+            "SheetSetManagerWindow.xaml.cs",
+        };
+
+        [Fact]
+        public void TheWordsOfAMessageBoxOfWindowsAreShownInTheLanguage() =>
+            Assert.Empty(
+                CadSource
+                    .Files(".cs")
+                    .Where(f => f.Key.Contains("OpenCAD2D.Wpf") && !OwnMessages.Any(f.Key.EndsWith))
+                    .SelectMany(f =>
+                        CSharpSyntaxTree
+                            .ParseText(f.Value)
+                            .GetRoot()
+                            .DescendantNodes()
+                            .OfType<InvocationExpressionSyntax>()
+                            .Where(call => call.Expression.ToString() == "MessageBox.Show")
+                            .SelectMany(call => call.ArgumentList.Arguments.Select(a => a.Expression))
+                            .Where(a =>
+                                (
+                                    a is IdentifierNameSyntax name
+                                    && name.Identifier.Text.IndexOfAny(new[] { 't', 'q' }) == 0
+                                )
+                                || (a is MemberAccessExpressionSyntax member && member.Name.Identifier.Text == "Title")
+                                || a.ToString().StartsWith("CadQuestionTexts.", StringComparison.Ordinal)
+                                || a.ToString().StartsWith("CadTexts.", StringComparison.Ordinal)
+                            )
+                            .Select(a => f.Key + ": " + a)
+                    )
+            );
 
         [Fact]
         public void AKeyTheFileLacksAndAKeyNothingAsksForAreFound()

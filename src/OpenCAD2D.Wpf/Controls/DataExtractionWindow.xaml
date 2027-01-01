@@ -254,7 +254,7 @@
                                 ItemContainerStyle="{StaticResource ListRow}"
                             />
                         </Border>
-                        <StackPanel Orientation="Horizontal" Margin="22,0,0,10" IsEnabled="{Binding UseDrawingFiles}">
+                        <WrapPanel Orientation="Horizontal" Margin="22,0,0,10" IsEnabled="{Binding UseDrawingFiles}">
                             <Button
                                 Style="{StaticResource SideButton}"
                                 Content="{local:T ui.data-extraction.add-drawings}"
@@ -283,7 +283,7 @@
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding IncludeCurrentDrawing, Mode=TwoWay}"
                             />
-                        </StackPanel>
+                        </WrapPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                             <RadioButton
                                 Style="{StaticResource BlockRadio}"
@@ -530,7 +530,13 @@
                                     Content="{local:T ui.data-extraction.use-property-names-as-additional-column}"
                                     Margin="0,0,0,10"
                                     IsChecked="{Binding UsePropertyNamesAsHeaders, Mode=TwoWay}"
-                                />
+                                >
+                                    <CheckBox.ContentTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="228" />
+                                        </DataTemplate>
+                                    </CheckBox.ContentTemplate>
+                                </CheckBox>
                                 <TextBlock
                                     Text="{local:T ui.data-extraction.sort-columns}"
                                     Style="{StaticResource StyleGroup}"

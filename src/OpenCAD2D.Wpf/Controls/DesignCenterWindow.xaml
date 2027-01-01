@@ -292,6 +292,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.design-center.folders}"
+                        Tag="{local:En ui.design-center.folders}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -300,6 +301,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.design-center.open-drawings}"
+                        Tag="{local:En ui.design-center.open-drawings}"
                         Checked="OnTab"
                     />
                     <RadioButton
@@ -307,6 +309,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.design-center.history}"
+                        Tag="{local:En ui.design-center.history}"
                         Checked="OnTab"
                     />
                 </StackPanel>

@@ -106,7 +106,13 @@
                         Background="Transparent"
                         BorderBrush="{StaticResource GhBorder}"
                         Height="300"
-                    />
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{local:Shown Name}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2">

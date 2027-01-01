@@ -141,57 +141,60 @@
                     </ListBox>
                 </DockPanel>
 
-                <StackPanel Grid.Column="2">
-                    <TextBlock
-                        Text="{local:T ui.block-edit.preview}"
-                        Foreground="{StaticResource GhTextMuted}"
-                        Margin="0,0,0,8"
-                    />
-                    <Border
-                        Height="160"
-                        Background="Black"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="2"
-                        Margin="0,0,0,8"
-                        AutomationProperties.Name="{local:T ui.block-edit.reader.block-preview}"
-                    >
-                        <Image Source="{Binding Preview}" Stretch="Uniform" Margin="10" />
-                    </Border>
-                    <TextBlock
-                        Text="{local:T ui.block-edit.description}"
-                        Foreground="{StaticResource GhTextMuted}"
-                        Margin="0,0,0,3"
-                    />
-                    <TextBox
-                        Style="{StaticResource BlockBox}"
-                        Height="52"
-                        IsReadOnly="True"
-                        TextWrapping="Wrap"
-                        VerticalContentAlignment="Top"
-                        VerticalScrollBarVisibility="Auto"
-                        Foreground="{StaticResource GhIcon}"
-                        Text="{Binding Description, Mode=OneWay}"
-                        AutomationProperties.Name="{local:T ui.block-edit.reader.description}"
-                        Margin="0,0,0,8"
-                    />
-                    <Border Style="{StaticResource StyleFrame}">
-                        <DockPanel>
-                            <Ellipse
-                                Width="8"
-                                Height="8"
-                                Fill="{StaticResource GhAccent}"
-                                VerticalAlignment="Top"
-                                Margin="0,4,8,0"
-                            />
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextWrapping="Wrap"
-                                Text="{local:T ui.block-edit.current-drawing-opens-model-space}"
-                            />
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
+                <!-- Scrolled where the words of a language are longer than the room, never cut. -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel>
+                        <TextBlock
+                            Text="{local:T ui.block-edit.preview}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,8"
+                        />
+                        <Border
+                            Height="160"
+                            Background="Black"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Margin="0,0,0,8"
+                            AutomationProperties.Name="{local:T ui.block-edit.reader.block-preview}"
+                        >
+                            <Image Source="{Binding Preview}" Stretch="Uniform" Margin="10" />
+                        </Border>
+                        <TextBlock
+                            Text="{local:T ui.block-edit.description}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,3"
+                        />
+                        <TextBox
+                            Style="{StaticResource BlockBox}"
+                            Height="52"
+                            IsReadOnly="True"
+                            TextWrapping="Wrap"
+                            VerticalContentAlignment="Top"
+                            VerticalScrollBarVisibility="Auto"
+                            Foreground="{StaticResource GhIcon}"
+                            Text="{Binding Description, Mode=OneWay}"
+                            AutomationProperties.Name="{local:T ui.block-edit.reader.description}"
+                            Margin="0,0,0,8"
+                        />
+                        <Border Style="{StaticResource StyleFrame}">
+                            <DockPanel>
+                                <Ellipse
+                                    Width="8"
+                                    Height="8"
+                                    Fill="{StaticResource GhAccent}"
+                                    VerticalAlignment="Top"
+                                    Margin="0,4,8,0"
+                                />
+                                <TextBlock
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    TextWrapping="Wrap"
+                                    Text="{local:T ui.block-edit.current-drawing-opens-model-space}"
+                                />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </DockPanel>
     </Border>

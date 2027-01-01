@@ -37,7 +37,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = CadTexts.Get("ui.hyperlink.title.browse-select-hyperlink"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.hyperlink.title.browse-select-hyperlink")),
                 };
                 return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
             };

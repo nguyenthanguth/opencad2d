@@ -17,6 +17,9 @@ namespace OpenCAD2D.Wpf
 
         private static readonly string LastValueText = CadTexts.Get("ui.block-table.last-value");
 
+        // The word as the screen asks for it in its language.
+        internal string LastValueShown => LastValueText;
+
         private const int Listed = 6;
 
         private readonly CadBlockTableRequest _request;
@@ -95,7 +98,8 @@ namespace OpenCAD2D.Wpf
         /// <param name="column">The column.</param>
         /// <param name="text">The value; empty or Last Value to keep the value it had.</param>
         public void SetDefault(int column, string text) =>
-            _request.Columns[column].DefaultValue = text == null || text == LastValue ? string.Empty : text;
+            _request.Columns[column].DefaultValue =
+                text == null || text == LastValue || text == CadUiLanguage.Show(LastValueText) ? string.Empty : text;
 
         /// <summary>Audit: every fault listed under the table.</summary>
         public void Audit()

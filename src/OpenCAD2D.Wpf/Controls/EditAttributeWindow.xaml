@@ -77,6 +77,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.edit-attribute.attribute}"
+                        Tag="{local:En ui.edit-attribute.attribute}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -84,6 +85,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.edit-attribute.text-options}"
+                        Tag="{local:En ui.edit-attribute.text-options}"
                         Checked="OnTab"
                         x:Name="TextTab"
                     />
@@ -91,6 +93,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Tabs"
                         Content="{local:T ui.edit-attribute.properties}"
+                        Tag="{local:En ui.edit-attribute.properties}"
                         Checked="OnTab"
                         x:Name="PropertiesTab"
                     />

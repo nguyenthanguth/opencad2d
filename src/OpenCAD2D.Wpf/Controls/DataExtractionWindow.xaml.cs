@@ -58,7 +58,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new SaveFileDialog
                 {
-                    Title = CadTexts.Get("ui.data-extraction.title.save-data-extraction-as"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.title.save-data-extraction-as")),
                     Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.data-extraction-dxe-dxe")),
                     DefaultExt = ".dxe",
                 };
@@ -69,7 +69,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = CadTexts.Get("ui.data-extraction.title.open-data-extraction"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.title.open-data-extraction")),
                     Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.data-extraction-dxe-dxe-all-files")),
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, present);
@@ -79,7 +79,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = CadTexts.Get("ui.data-extraction.title.add-drawings"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.title.add-drawings")),
                     Filter = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.drawings-dwg-dxf-dwg-dxf-all")),
                     Multiselect = true,
                 };
@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new SaveFileDialog
                 {
-                    Title = CadTexts.Get("ui.data-extraction.title.output-file"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.data-extraction.title.output-file")),
                     Filter = CadUiLanguage.Show(
                         CadTexts.Get("ui.data-extraction.excel-workbook-xlsx-xlsx-comma-delimited")
                     ),

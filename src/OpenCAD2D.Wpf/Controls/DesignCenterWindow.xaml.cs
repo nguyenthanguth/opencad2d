@@ -118,7 +118,8 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Tab = (string)((RadioButton)sender).Content;
+                // The tab by its English, which the button keeps beside the words it shows.
+                Model.Tab = (string)((RadioButton)sender).Tag;
             }
         }
 
@@ -127,7 +128,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.design-center.drawings-dwg-dws-dwt-dxf-dwg")),
-                Title = CadTexts.Get("ui.design-center.title.load-designcenter"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.design-center.title.load-designcenter")),
             };
 
             if (dialog.ShowDialog(Host) == true)

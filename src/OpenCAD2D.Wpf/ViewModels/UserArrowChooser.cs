@@ -16,6 +16,9 @@ namespace OpenCAD2D.Wpf
         // not translated: public consts the dimension and leader dialogs compare and show
         public const string UserArrowEntry = "User Arrow...";
 
+        // The entry as a list holds it: equal to the const, and shown in the language.
+        internal static readonly string UserArrowText = CadTexts.Get("ui.user-arrow-chooser.user-arrow");
+
         /// <summary>The line of Select Custom Arrow Block in a drawing of no block, as board QLeaderUserArrowNoBlocks says it.</summary>
         public const string NoBlocks =
             // not translated: public consts the dimension and leader dialogs compare and show
@@ -164,7 +167,8 @@ namespace OpenCAD2D.Wpf
                 : UserArrowBlocks.Contains(inUse) ? inUse
                 : UserArrowBlocks.Contains(Kept) ? Kept
                 : UserArrowBlocks[0];
-            UserArrowMessage = UserArrowBlocks.Count == 0 ? NoBlocks : string.Empty;
+            UserArrowMessage =
+                UserArrowBlocks.Count == 0 ? CadTexts.Get("ui.user-arrow-chooser.no-blocks") : string.Empty;
             IsUserArrowNotFound = false;
             IsChoosingUserArrow = true;
         }

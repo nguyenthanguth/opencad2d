@@ -58,8 +58,13 @@ namespace OpenCAD2D.Wpf
             }
 
             model.ConfirmClose = text =>
-                MessageBox.Show(dialog, text, model.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    dialog,
+                    CadUiLanguage.Show(text),
+                    CadUiLanguage.Show(model.Title),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning
+                ) == MessageBoxResult.Yes;
             dialog.ShowDialog();
         }
 

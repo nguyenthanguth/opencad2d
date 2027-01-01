@@ -486,7 +486,96 @@ namespace OpenCAD2D
                 tag == CadLanguage.English.Tag
                     ? null
                     : new Dictionary<string, string>(Table("en"), StringComparer.Ordinal);
-            return new ConcurrentDictionary<string, string>(ReadTable(file, english), StringComparer.Ordinal);
+            // The app's own files are written one entry a line: read as such, 9 500 keys cost 7 ms of the start less than
+            // through the parser of JSON, which any other file goes through.
+            Dictionary<string, string> words = file == null ? null : ReadLines(Encoding.UTF8.GetString(file));
+            Dictionary<string, string> table =
+                words == null ? ReadTable(file, english)
+                : english == null ? words
+                : words
+                    .Where(p => Fits(p.Key, p.Value, english))
+                    .ToDictionary(p => p.Key, p => p.Value, words.Comparer);
+            return new ConcurrentDictionary<string, string>(table, StringComparer.Ordinal);
+        }
+
+        /// <summary>
+        /// Reads a file of words laid out as the app's own are: <c>{</c>, then <c>  "key": "text",</c> a line an entry, then
+        /// <c>}</c>, LF. Null for a file laid out any other way, which <see cref="ReadTable"/> reads; a text that is empty
+        /// is left out, as there.
+        /// </summary>
+        internal static Dictionary<string, string> ReadLines(string text)
+        {
+            if (!text.StartsWith("{\n", StringComparison.Ordinal) || !text.EndsWith("\n}\n", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var table = new Dictionary<string, string>(StringComparer.Ordinal);
+            int last = text.Length - 3;
+
+            for (int at = 2; at < last; )
+            {
+                int end = text.IndexOf('\n', at);
+                int stop = end == last ? end - 1 : end - 2;
+                int colon = text.IndexOf("\": \"", at, end - at, StringComparison.Ordinal);
+
+                // Two spaces and a quote before the key; a quote, and a comma on every line but the last, after the text.
+                if (
+                    colon < at + 3
+                    || stop < colon + 4
+                    || string.CompareOrdinal(text, at, "  \"", 0, 3) != 0
+                    || text[stop] != '"'
+                    || end != last && text[end - 1] != ','
+                )
+                {
+                    return null;
+                }
+
+                string key = text.Substring(at + 3, colon - at - 3);
+                string value = text.Substring(colon + 4, stop - colon - 4);
+
+                if (key.IndexOf('\\') >= 0 || key.IndexOf('"') >= 0)
+                {
+                    return null;
+                }
+
+                if (value.IndexOf('\\') >= 0)
+                {
+                    value = Unescaped(value);
+                }
+                else if (value.IndexOf('"') >= 0)
+                {
+                    return null;
+                }
+
+                if (value == null)
+                {
+                    return null;
+                }
+
+                if (value.Length > 0)
+                {
+                    table[key] = value;
+                }
+
+                at = end + 1;
+            }
+
+            return table;
+        }
+
+        // A text with escapes, as the parser of JSON reads it; null where it does not.
+        private static string Unescaped(string written)
+        {
+            try
+            {
+                var one = RemoteJson.Parse("{\"v\":\"" + written + "\"}") as JsonObject;
+                return one?.Members.Count == 1 ? one.Members[0].Value as string : null;
+            }
+            catch (Exception exception) when (exception is FormatException || exception is ArgumentException)
+            {
+                return null;
+            }
         }
 
         // The same placeholders as the English text. A form of a counted text may leave the count out ("One object found"),

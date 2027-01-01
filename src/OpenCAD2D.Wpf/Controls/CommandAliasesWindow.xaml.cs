@@ -53,7 +53,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.command-aliases.program-parameters-files-pgp-pgp-all")),
-                Title = CadTexts.Get("ui.command-aliases.title.import-command-aliases"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.command-aliases.title.import-command-aliases")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

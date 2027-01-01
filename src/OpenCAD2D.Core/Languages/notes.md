@@ -56,3 +56,8 @@ a space at the start or end of a text is kept.
 | `ui.rename.*`, `ui.mline-style.*`, `ui.mline-style-edit.*` | refusals and titles of Rename and Multiline Style; STANDARD and the names stay | |
 | `ui.mline-style-edit.red` to `.white`, `.none`, `.select-color` | colours of a list, as AutoCAD names them | 140 px |
 | `ui.lineweight-settings.title.lineweight`, `.current-lineweight` | the title where the window only picks a width; the line under the settings | |
+| `ui.hidden-messages.*` | the tree and the preview of Hidden Message Settings; `.hidden` and `.always` take the answer kept | `{0}` is another text of these |
+| `ui.constraint-settings.coincident` to `.equal`, `.autoconstrain` | the kinds of geometric constraint as AutoCAD names them | |
+| `ui.system-variables.type-*` | what a system variable holds: a column of the list, short | |
+| `ui.drafting-settings.quadrant-*` | where a palette opens beside the cursor | 140 px |
+| `ui.tool-palettes.heading` | the heading of the Tool Palettes window, in capitals as the other palettes | |

@@ -33,7 +33,7 @@ namespace OpenCAD2D.Wpf
             model.AskConfirm = text =>
                 MessageBox.Show(
                     this,
-                    text,
+                    CadUiLanguage.Show(text),
                     CadUiLanguage.Show(CadTexts.Get("ui.share-download.download-from-share")),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning

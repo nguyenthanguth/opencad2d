@@ -189,7 +189,22 @@ namespace OpenCAD2D.Wpf
             };
 
         /// <summary>Gets the cursor-relative quadrants offered by the Quick Properties and Selection Cycling tabs.</summary>
-        public IReadOnlyList<string> CursorQuadrants => GlobalSettings.CursorQuadrants;
+        public IReadOnlyList<string> CursorQuadrants => Quadrants;
+
+        // The settings' own names, each from a key so that the list shows it in the language; what is kept stays the name.
+        private static readonly IReadOnlyList<string> Quadrants = GlobalSettings
+            .CursorQuadrants.Select(Quadrant)
+            .ToArray();
+
+        private static string Quadrant(string name) =>
+            name switch
+            {
+                "Top-Right" => CadTexts.Get("ui.drafting-settings.quadrant-top-right"),
+                "Top-Left" => CadTexts.Get("ui.drafting-settings.quadrant-top-left"),
+                "Bottom-Right" => CadTexts.Get("ui.drafting-settings.quadrant-bottom-right"),
+                "Bottom-Left" => CadTexts.Get("ui.drafting-settings.quadrant-bottom-left"),
+                _ => name,
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab

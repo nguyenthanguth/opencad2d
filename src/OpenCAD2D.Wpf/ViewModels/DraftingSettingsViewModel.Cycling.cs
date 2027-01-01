@@ -64,7 +64,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the Selection Cycling cursor-dependent quadrant (<see cref="GlobalSettings.SelectionCyclingQuadrant"/>).</summary>
         public string SelectionCyclingQuadrant
         {
-            get => _selectionCyclingQuadrant;
+            get => Quadrant(_selectionCyclingQuadrant);
             set => Set(ref _selectionCyclingQuadrant, value ?? GlobalSettings.CursorQuadrants[0]);
         }
 

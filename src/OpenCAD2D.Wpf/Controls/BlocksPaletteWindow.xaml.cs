@@ -212,7 +212,8 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Tab = (string)((RadioButton)sender).Content;
+                // The tab by its English, which the button keeps beside the words it shows.
+                Model.Tab = (string)((RadioButton)sender).Tag;
             }
         }
 
@@ -230,7 +231,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadDrawingFile.OpenFilter,
-                Title = CadTexts.Get("ui.blocks-palette.title.select-drawing-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.blocks-palette.title.select-drawing-file")),
             };
 
             if (dialog.ShowDialog(Host) == true && !Model.OpenOther(dialog.FileName))

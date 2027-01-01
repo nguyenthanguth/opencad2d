@@ -50,7 +50,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.missing-shx.font-files-shx-ttf-ttc-otf")),
-                Title = CadTexts.Get("ui.missing-shx.title.select-font-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.missing-shx.title.select-font-file")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

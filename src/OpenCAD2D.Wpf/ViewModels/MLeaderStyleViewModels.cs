@@ -1311,7 +1311,7 @@ namespace OpenCAD2D.Wpf
                 .Select(n => new MLeaderChoice(n, n, true, ArrowPicture))
                 .ToList();
             choices.Add(
-                new MLeaderChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
+                new MLeaderChoice(UserArrowChooser.UserArrowText, UserArrowChooser.UserArrowEntry, true, ArrowPicture)
             );
             return choices;
         }

@@ -55,7 +55,7 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = CadTexts.Get("ui.app-load.title.load-a-plugin"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.app-load.title.load-a-plugin")),
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.app-load.plugins-dll-dll-c-plugin-csproj")),
             };
 

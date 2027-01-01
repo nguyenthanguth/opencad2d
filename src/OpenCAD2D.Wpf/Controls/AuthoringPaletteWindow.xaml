@@ -47,6 +47,8 @@
                     />
                     <TextBlock
                         Text="{local:Shown Title}"
+                        ToolTip="{local:Shown Title}"
+                        TextTrimming="CharacterEllipsis"
                         FontSize="12"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -55,7 +57,7 @@
             </Border>
 
             <!-- Three tabs, as AutoCAD's palette names them; each a column of tools that start BPARAMETER, BCPARAMETER or BACTION. -->
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,0">
+            <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,0">
                 <RadioButton
                     x:Name="ParametersTab"
                     Style="{StaticResource BlockRadio}"
@@ -81,7 +83,7 @@
                     Checked="OnTab"
                     AutomationProperties.Name="{local:T ui.authoring-palette.reader.actions-tab}"
                 />
-            </StackPanel>
+            </WrapPanel>
 
             <Grid Margin="8">
                 <ItemsControl x:Name="ParametersList" ItemsSource="{Binding Parameters}" Focusable="False">

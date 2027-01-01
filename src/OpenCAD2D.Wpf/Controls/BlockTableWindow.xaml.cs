@@ -61,8 +61,13 @@ namespace OpenCAD2D.Wpf
             }
 
             model.ConfirmClose = text =>
-                MessageBox.Show(dialog, text, model.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    dialog,
+                    CadUiLanguage.Show(text),
+                    CadUiLanguage.Show(model.Title),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning
+                ) == MessageBoxResult.Yes;
             dialog.ShowDialog();
         }
 
@@ -274,7 +279,8 @@ namespace OpenCAD2D.Wpf
             bool any = _column >= 0 && _column < _built.Count;
             DefaultBox.IsEnabled = any;
             DefaultList.IsEnabled = any;
-            DefaultBox.Text = any ? Model.DefaultOf(_column) : BlockTableViewModel.LastValue;
+            // "Last Value" is shown in the language; SetDefault takes the word back as it was shown.
+            DefaultBox.Text = CadUiLanguage.Show(any ? Model.DefaultOf(_column) : Model.LastValueShown);
             DefaultBox.ToolTip = any
                 ? CadUiLanguage.Show(CadTexts.Format("ui.block-table.tip.of-the-column", _built[_column].Name))
                 : null;
@@ -294,9 +300,10 @@ namespace OpenCAD2D.Wpf
 
             foreach (string choice in Model.DefaultChoices(_column))
             {
-                TableCells.Item(menu, choice.Replace("_", "__"), () =>
+                string shown = CadUiLanguage.Show(choice);
+                TableCells.Item(menu, shown.Replace("_", "__"), () =>
                 {
-                    DefaultBox.Text = choice;
+                    DefaultBox.Text = shown;
                     CommitDefault();
                 });
             }

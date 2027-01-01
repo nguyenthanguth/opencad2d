@@ -10,6 +10,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using GeometryHelper.Dxf;
+using OpenCAD2D.Plugins;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -36,6 +38,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             (@"^<Current Drawing>$", "the engine's name of model space in BEDIT: the engine's bundle"),
             (@"^(Desktop|Documents)$", "a folder of Windows, by its name"),
             (@"^DesignCenter$", "a name of AutoCAD's"),
+            (@"^\d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d$|^c90-[a-z]+(\.lsp)?$", "a date, or a file of the test"),
+            (@"^[0-9a-f]{8}…[0-9a-f]{8}$", "the digest of a download"),
+            (@"^\d+ px$", "a length of the screen"),
+            (@"^PolarSnap$", "a name of AutoCAD's"),
+            (@"^(Draw|Modify|Annotation|Hatches|ISO Hatches|Architectural Hatches)$", "a tool palette, by its name"),
         };
 
         // Data Extraction lists the types, properties and categories of objects as the engine names them, which are also
@@ -46,6 +53,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                 found.StartsWith("CheckBox", StringComparison.Ordinal)
                 || found.StartsWith("TextBlock", StringComparison.Ordinal)
             );
+
+        // The notes of the sample release are the release's own, the values and descriptions of the system variables the
+        // engine's, which the bundles of the engine translate.
+        private static bool AsItIs(MainViewModel model, string window, string found)
+        {
+            string text = found.Substring(found.IndexOf(": ", StringComparison.Ordinal) + 2);
+            return window == "updates:available" && found.StartsWith("TextBlock", StringComparison.Ordinal)
+                || window == "sysvar"
+                    && (
+                        text.StartsWith("\"", StringComparison.Ordinal)
+                        || new SystemVariablesViewModel(model).Rows.Any(r => r.Description == text)
+                    );
+        }
 
         private const string Drawing =
             "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$HANDLING\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n"
@@ -99,7 +119,226 @@ namespace OpenCAD2D.Wpf.UnitTest
             "updates:up-to-date",
             "updates:available",
             "updates:no-connection",
+            "updates:downloading",
+            "updates:ready",
+            "updates:digest-mismatch",
+            "updates:setup-failed",
+            "updates:programs-open",
         };
+
+        // The settings of a plugin as its author writes them: their labels and descriptions are the plugin's own words.
+        private sealed class SampleSettings
+        {
+            [CadSetting("DOOR", Description = "DOOR")]
+            public double Width { get; set; } = 900;
+
+            [CadSetting("MARK")]
+            public string Prefix { get; set; } = "A";
+
+            [CadSetting("TAG")]
+            public bool Grid { get; set; } = true;
+        }
+
+        private static IReadOnlyList<CadPluginSetting> Settings()
+        {
+            var target = new SampleSettings();
+            CadSettingKind[] kinds = { CadSettingKind.Number, CadSettingKind.Text, CadSettingKind.Boolean };
+            return typeof(SampleSettings)
+                .GetProperties()
+                .Select(
+                    (p, i) => new CadPluginSetting(p, target, p.GetCustomAttribute<CadSettingAttribute>(), kinds[i])
+                )
+                .ToArray();
+        }
+
+        private static CadDocument Standards(string folder)
+        {
+            var standard = new DxfDatabase("AC1027");
+            var database = new DxfDatabase("AC1027");
+            standard.LayerTable.Add(new DxfLayerTableRecord { Name = "GRID", ColorIndex = 1 });
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "DOOR", ColorIndex = 3 });
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "GRID", ColorIndex = 3 });
+            string dws = Path.Combine(folder, "c90-office.dws");
+            CadDrawingFile.Save(standard, dws);
+            CadDocument document = CadDocument.From(database, Path.Combine(folder, "c90-plan.dxf"));
+            Assert.True(CadDwsCheck.SetFiles(document, new[] { dws }).Succeeded);
+            return document;
+        }
+
+        private static GlobalSettingsViewModel Begun(MainViewModel model, OptionsSubDialog dialog)
+        {
+            GlobalSettingsViewModel settings = model.CreateGlobalSettings("System");
+            settings.BeginSubDialog(dialog);
+            return settings;
+        }
+
+        // The windows a command opens over what it asks, and those reached from another window.
+        private static IEnumerable<(string Name, Func<Window> Make)> Asked(MainViewModel model)
+        {
+            string folder = Path.GetTempPath();
+            CadDocument checkedDrawing = Standards(folder);
+            var check = new CheckStandardsViewModel(new CadCheckStandardsRequest(checkedDrawing), new GlobalSettings());
+            check.Start();
+
+            yield return ("standards-configure", () =>
+                new ConfigureStandardsWindow(
+                    new ConfigureStandardsViewModel(
+                        new CadStandardsConfigureRequest(checkedDrawing),
+                        new GlobalSettings()
+                    )
+                )
+            );
+            yield return ("standards-check", () => new CheckStandardsWindow(check));
+            yield return ("standards-complete", () => new CheckStandardsCompleteWindow(check));
+            yield return ("standards-settings", () =>
+                new StandardsSettingsWindow(
+                    new StandardsSettingsViewModel(new GlobalSettings(), new[] { @"C:\x\office.dws" })
+                )
+            );
+            yield return ("standards-alert", () =>
+                new StandardsAlertWindow(
+                    new StandardsAlertViewModel(
+                        new[] { new CadDwsProblem(CadDwsKind.Layer, "DOOR", new List<CadDwsReplacement>(), -1) }
+                    )
+                )
+            );
+            yield return ("sysvar", () =>
+            {
+                var variables = new SystemVariablesViewModel(model);
+                variables.Selected = variables.Rows.First(r => r.Name == "LTSCALE");
+                return new SystemVariablesWindow(variables);
+            });
+            yield return ("constraintsettings", () =>
+                new ConstraintSettingsWindow(
+                    new ConstraintSettingsViewModel(new CadConstraintSettingsRequest(new CadConstraintSettings(), 0))
+                )
+            );
+
+            foreach (string tab in model.CreateDraftingSettings().Tabs)
+            {
+                string at = tab;
+                yield return ("drafting-" + at, () => new DraftingSettingsWindow(model.CreateDraftingSettings(at)));
+            }
+
+            yield return ("question-readonly", () => CadQuestionWindow.ForOpenReadOnly("DOOR"));
+            yield return ("question-save", () => CadQuestionWindow.ForSave(new[] { model.Document }));
+            yield return ("question-etransmit", () => CadQuestionWindow.ForEtransmitSave(model.Document));
+            yield return ("question-folder", () => CadQuestionWindow.ForWritableTrustedFolder(@"C:\x"));
+            yield return ("question-layouts", () => CadQuestionWindow.ForDeleteLayouts(new[] { "GRID" }));
+            yield return ("question-publish", () => CadQuestionWindow.ForPublishInProgress(null));
+            yield return ("question-redefine", () => CadQuestionWindow.ForRedefineBlock("DOOR"));
+            yield return ("question-purge", () => CadQuestionWindow.ForPurgeItem("DOOR"));
+            yield return ("pastespecial", () =>
+                new PasteSpecialWindow(new PasteSpecialViewModel(new CadClipboardData(null, "A")))
+            );
+            yield return ("hiddenmessages", () =>
+                new HiddenMessagesWindow(Begun(model, OptionsSubDialog.HiddenMessages))
+            );
+            yield return ("security", () => new SecurityOptionsWindow(model.CreateGlobalSettings("Security")));
+            yield return ("fieldupdate", () =>
+                new FieldUpdateSettingsWindow(Begun(model, OptionsSubDialog.FieldUpdateSettings))
+            );
+            yield return ("gripcolors", () => new GripColorsWindow(Begun(model, OptionsSubDialog.GripColors)));
+            yield return ("loadsecurity", () =>
+            {
+                string code = Path.Combine(folder, "c90-tool.lsp");
+                File.WriteAllText(code, "(princ)");
+                return new LoadSecurityWindow(new LoadSecurityViewModel(code));
+            });
+            yield return ("missingshx", () =>
+                new MissingShxWindow(
+                    new MissingShxViewModel(
+                        model.Document,
+                        new[] { new CadMissingFont("A", false, "A", "style1", true) },
+                        new[] { "Arial" },
+                        "Arial"
+                    )
+                )
+            );
+            yield return ("pluginsettings", () =>
+                new PluginSettingsWindow(new PluginSettingsViewModel(model, "DOOR", "MARK", Settings()))
+            );
+            yield return ("overkill", () =>
+                new OverkillWindow(new OverkillViewModel(new CadOverkillRequest(new CadOverkillSettings(), 2)))
+            );
+            yield return ("toolpalettes", () => new ToolPalettesWindow(new ToolPalettesViewModel(model)));
+            yield return ("toolpalettename", () =>
+                new ToolPaletteNameWindow(new ToolPaletteNameViewModel("GRID", "DOOR", "A"))
+            );
+            yield return ("toolpaletteview", () =>
+                new ToolPaletteViewOptionsWindow(new ToolPaletteViewOptionsViewModel(CadToolViewStyle.IconWithText, 40))
+            );
+            yield return ("scaleedit", () => new ScaleEditWindow(new ScaleEditViewModel(new[] { "1:1" })));
+            yield return ("paragraph", () =>
+                new ParagraphWindow(
+                    new ParagraphViewModel(new CadMTextEditor("A", 2.5, CadMTextFrame.Of(55.0)), 55.0, 4, true)
+                )
+            );
+
+            foreach (
+                DxfDataType kind in new[]
+                {
+                    DxfDataType.Double,
+                    DxfDataType.General,
+                    DxfDataType.String,
+                    DxfDataType.Date,
+                    DxfDataType.Point,
+                }
+            )
+            {
+                DxfDataType of = kind;
+                yield return ("dataformat-" + of, () =>
+                    new DataFormatWindow(new DataFormatViewModel("A", of, DxfUnitType.Unitless, string.Empty))
+                );
+            }
+
+            yield return ("cellborders", () =>
+                new CellBordersWindow(new CellBordersViewModel("A", new[] { "Continuous" }))
+            );
+            yield return ("xbind", () =>
+                new XbindWindow(
+                    new XbindViewModel(
+                        new CadXbindRequest(
+                            new[]
+                            {
+                                new CadXbindReference(
+                                    "GRID",
+                                    new[]
+                                    {
+                                        new KeyValuePair<string, IReadOnlyList<string>>("Block", new[] { "DOOR" }),
+                                        new KeyValuePair<string, IReadOnlyList<string>>("Layer", new[] { "MARK" }),
+                                    }
+                                ),
+                            }
+                        )
+                    )
+                )
+            );
+            yield return ("xrefbind", () => new XrefBindWindow(new XrefBindViewModel(new[] { "GRID" }, 0)));
+            yield return ("xrefbindrefused", () =>
+                new XrefBindRefusedWindow(new XrefBindRefusedViewModel(new[] { "DOOR" }, "MARK"))
+            );
+            yield return ("imageadjust-alone", () =>
+                new ImageAdjustWindow(new ImageAdjustViewModel(new CadImageAdjustRequest(1, 50, 50, 0, null)))
+            );
+            yield return ("datalinkname", () => new DataLinkNameWindow("GRID"));
+            yield return ("userdefinedfields", () =>
+                new UserDefinedFieldsWindow(new UserDefinedFieldsViewModel(new[] { "DOOR" }))
+            );
+            yield return ("pdfimportsettings", () => new PdfImportSettingsWindow(new PdfImportSettings()));
+            yield return ("pdflayers", () =>
+                new PdfLayersWindow(
+                    new PdfLayersViewModel(
+                        new CadPdfLayersRequest(
+                            "GRID",
+                            new[] { "DOOR" },
+                            new Dictionary<string, bool>(),
+                            new PdfLayer[0]
+                        )
+                    )
+                )
+            );
+        }
 
         private static void InTheMarks(bool longer, Action<MainViewModel> body)
         {
@@ -202,8 +441,17 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             if (CadAppUpdateDialogs.Knows(name))
             {
+                // A model of its own for each state: one check runs at a time, and "checking" never ends.
                 return CadAppUpdateDialogs.TryCreate(
-                    model,
+                    new MainViewModel
+                    {
+                        ShowMissingShx = null,
+                        SettingsPath = Path.Combine(
+                            Path.GetTempPath(),
+                            "c90-update-" + Guid.NewGuid().ToString("N"),
+                            "settings.json"
+                        ),
+                    },
                     name,
                     "OpenCAD2D",
                     out Window update,
@@ -267,8 +515,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static void Draw(Window window, FrameworkElement root, string file)
         {
             double width = double.IsNaN(window.Width) ? 640 : window.Width;
-            root.Measure(new Size(width, double.IsNaN(window.Height) ? double.PositiveInfinity : window.Height));
-            double height = double.IsNaN(window.Height) ? root.DesiredSize.Height : window.Height;
+            Lay(root, width);
+            double height = Height(window, root, width);
+            root.Measure(new Size(width, height));
             root.Arrange(new Rect(0, 0, width, height));
             root.UpdateLayout();
             root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -313,7 +562,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             }
 
-            foreach ((string name, Func<Window> make) in Others(model))
+            foreach ((string name, Func<Window> make) in Others(model).Concat(Asked(model)))
             {
                 Window window = make();
                 take(name, window, (FrameworkElement)window.Content);
@@ -349,7 +598,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                                         )
                                     )
                                 )
-                                .Where(u => !OfTheEngine(name, u))
+                                .Where(u => !OfTheEngine(name, u) && !AsItIs(model, name, u))
                                 .Select(u => name + " | " + u)
                         );
                     },
@@ -357,6 +606,330 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
                 Assert.True(walked > 40, walked + " windows; none for " + string.Join(", ", none));
                 Assert.True(found.Count == 0, "none for " + string.Join(", ", none) + "\n" + string.Join("\n", found));
+            });
+
+        // The words the app offers in a box or a list are shown in the language, and what is kept for them is as before.
+        [Fact]
+        public void TheDefaultValueOfABlockTable_ShowsItsWord_AndKeepsTheValue() => InTheMarks(false, model =>
+            {
+                BlockTableViewModel table = null;
+                model.ShowBlockTable = dialog => table = dialog;
+
+                foreach (
+                    string line in new[] { "-BEDIT", "DOOR", "BPARAMETER", "Linear", "0,0", "9,0", "4,-5", "" }.Concat(
+                        new[] { "BTABLE", "3,-3", "1" }
+                    )
+                )
+                {
+                    model.Execute(line);
+                }
+
+                table.Add(table.Available);
+                table.Paste(0, 0, "9");
+                var window = new BlockTableWindow(table);
+                var box = (System.Windows.Controls.TextBox)window.FindName("DefaultBox");
+                Lay(window.Body, 900);
+                Assert.DoesNotContain(LanguageMarks.Unmarked(window.Body), u =>
+                    !Regex.IsMatch(u, "DOOR|TAG|Distance|Block Table1|: 9$")
+                );
+                Assert.Equal("⟦Last Value⟧", box.Text);
+
+                table.SetDefault(0, "9");
+                Assert.Equal("9", table.DefaultOf(0));
+                table.SetDefault(0, box.Text == "9" ? "⟦Last Value⟧" : box.Text);
+                Assert.Equal(BlockTableViewModel.LastValue, table.DefaultOf(0));
+            });
+
+        [Fact]
+        public void TheUserArrowEntryOfEveryArrowheadList_IsShownInTheLanguage() => InTheMarks(false, model =>
+            {
+                var shown = new List<string>();
+                var values = new List<string>();
+                model.ShowLeaderSettings = dialog =>
+                {
+                    shown.Add(CadUiLanguage.Show(dialog.ArrowChoices.Last().Name));
+                    shown.Add(CadUiLanguage.Show(dialog.Arrows.Last()));
+                    values.Add(dialog.Arrows.Last());
+                    dialog.Arrow = LeaderSettingsViewModel.UserArrowEntry;
+                    shown.Add(CadUiLanguage.Show(dialog.IsChoosingUserArrow ? "⟦chosen⟧" : "not chosen"));
+                    dialog.DropUserArrow();
+                    return false;
+                };
+                model.StartCommand("QLEADER");
+                model.Execute("S");
+                model.Escape();
+
+                DimStyleEditViewModel edit = model.CreateDimStyleManager().CreateModify();
+                DimChoice last = edit.FieldsOf("Symbols and arrows")
+                    .First(f => f.Label == "First" && f.Kind == DimFieldKind.Choice)
+                    .Choices.Last();
+                shown.Add(CadUiLanguage.Show(last.Label));
+                values.Add(last.Label);
+                MLeaderChoice symbol = model
+                    .CreateMLeaderStyleManager()
+                    .CreateModify()
+                    .FieldsOf("Leader Format")
+                    .First(f => f.Label == "Symbol")
+                    .Choices.Last();
+                shown.Add(CadUiLanguage.Show(symbol.Label));
+                values.Add(symbol.Label);
+
+                Assert.Equal(
+                    new[] { "⟦User Arrow...⟧", "⟦User Arrow...⟧", "⟦chosen⟧", "⟦User Arrow...⟧", "⟦User Arrow...⟧" },
+                    shown
+                );
+                Assert.All(values, v => Assert.Equal(LeaderSettingsViewModel.UserArrowEntry, v));
+            });
+
+        [Fact]
+        public void TheRedLineOfAFailedLoadIsShownWholeInTheLanguage() => InTheMarks(false, model =>
+            {
+                string folder = Path.Combine(Path.GetTempPath(), "c90-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder);
+
+                try
+                {
+                    string lsp = Path.Combine(folder, "bad.lsp");
+                    File.WriteAllText(lsp, "(car 5)");
+                    model.LoadSecurity.SecureLoad = 0;
+
+                    using (var dialog = new AppLoadViewModel(model))
+                    {
+                        dialog.Load(new[] { lsp });
+
+                        Assert.Contains("⟦failed to load: ", CadUiLanguage.Show(dialog.LoadErrorText));
+                        Assert.Contains("⟦failed to load: ", CadUiLanguage.Show(dialog.LoadError));
+                        Assert.StartsWith("bad.lsp failed to load: ", dialog.LoadError);
+                    }
+                }
+                finally
+                {
+                    Directory.Delete(folder, true);
+                }
+            });
+
+        // The height a window takes: its own, or for one that grows with what it holds, no less than its least.
+        private static double Height(Window window, FrameworkElement root, double width)
+        {
+            if (window.SizeToContent != SizeToContent.Height && !double.IsNaN(window.Height))
+            {
+                return window.Height;
+            }
+
+            root.Measure(new Size(width, double.PositiveInfinity));
+            return Math.Max(window.MinHeight, root.DesiredSize.Height);
+        }
+
+        // The texts of which a part is outside what their panels show: those a ScrollViewer can bring into view, and those
+        // that end in an ellipsis on purpose, aside.
+        private static IEnumerable<string> Cut(FrameworkElement root)
+        {
+            var left = new Queue<DependencyObject>();
+            left.Enqueue(root);
+
+            while (left.Count > 0)
+            {
+                DependencyObject element = left.Dequeue();
+
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+                {
+                    left.Enqueue(VisualTreeHelper.GetChild(element, i));
+                }
+
+                if (
+                    !(element is System.Windows.Controls.TextBlock text)
+                    || !text.IsVisible && !Shows(text, root)
+                    || text.TextTrimming != TextTrimming.None
+                    || string.IsNullOrWhiteSpace(text.Text) && text.Inlines.Count < 2
+                )
+                {
+                    continue;
+                }
+
+                Rect whole = text.TransformToAncestor(root).TransformBounds(new Rect(text.RenderSize));
+                Rect seen = Rect.Intersect(whole, new Rect(root.RenderSize));
+
+                for (DependencyObject at = text; at != root; at = VisualTreeHelper.GetParent(at))
+                {
+                    if (at is System.Windows.Controls.ScrollContentPresenter scrolled)
+                    {
+                        // Up and down, what is outside is scrolled to; across only where the bar across is shown.
+                        Rect shown = scrolled.TransformToAncestor(root).TransformBounds(new Rect(scrolled.RenderSize));
+                        var viewer = scrolled.TemplatedParent as System.Windows.Controls.ScrollViewer;
+
+                        if (viewer?.ComputedHorizontalScrollBarVisibility == Visibility.Visible)
+                        {
+                            seen = whole;
+                        }
+                        else if (!seen.IsEmpty)
+                        {
+                            seen.Intersect(new Rect(shown.X, seen.Y, shown.Width, seen.Height));
+                        }
+
+                        if (!seen.IsEmpty)
+                        {
+                            seen = new Rect(seen.X, whole.Y, seen.Width, whole.Height);
+                        }
+
+                        break;
+                    }
+
+                    var framework = (FrameworkElement)at;
+                    Geometry clip = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(framework);
+
+                    if (clip != null && !seen.IsEmpty)
+                    {
+                        seen.Intersect(framework.TransformToAncestor(root).TransformBounds(clip.Bounds));
+                    }
+                }
+
+                if (
+                    whole.Width > 1
+                    && (seen.IsEmpty || seen.Width < whole.Width - 1.5 || seen.Height < whole.Height - 1.5)
+                )
+                {
+                    yield return text.Text;
+                }
+            }
+        }
+
+        // Off the screen nothing is "visible": no element up to the root is collapsed or hidden.
+        private static bool Shows(DependencyObject element, DependencyObject root)
+        {
+            for (DependencyObject at = element; at != null && at != root; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is UIElement ui && ui.Visibility != Visibility.Visible)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The windows in which the coder of the bundle, or its review, saw a longer text cut.
+        private static readonly string[] Longest =
+        {
+            "battman",
+            "battman-settings",
+            "bauthorpalette",
+            "bedit",
+            "bsaveas",
+            "insert",
+            "boundary",
+            "eattedit",
+            "insertobject",
+            "saveaspdf",
+            "dataextraction-1",
+            "dataextraction-4",
+            "exceldatalink",
+        };
+
+        [Fact]
+        public void NoTextOfTheseWindowsIsCutWhereEveryTextIsHalfAsLongAgain() => InTheMarks(true, model =>
+            {
+                var found = new List<string>();
+                int walked = 0;
+                Walk(
+                    model,
+                    (name, window, root) =>
+                    {
+                        if (!Longest.Contains(name))
+                        {
+                            return;
+                        }
+
+                        walked++;
+                        double width = double.IsNaN(window.Width) ? 640 : window.Width;
+                        // Laid out once first: the items of a list are made then, and they are a part of the height.
+                        Lay(root, width);
+                        double height = Height(window, root, width);
+                        root.Measure(new Size(width, height));
+                        root.Arrange(new Rect(0, 0, width, height));
+                        root.UpdateLayout();
+                        root.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        found.AddRange(Cut(root).Select(c => name + " | " + c));
+                    },
+                    new List<string>()
+                );
+                Assert.Equal(Longest.Length, walked);
+                Assert.True(found.Count == 0, string.Join("\n", found));
+            });
+
+        [Fact]
+        public void ThePythonsPassedOverSayWhyInTheLanguage() => InTheMarks(false, model =>
+            {
+                // The rows of Python are there once the window runs tools.
+                model.UsePython(Dispatcher.CurrentDispatcher);
+                GlobalSettingsViewModel settings = model.CreateGlobalSettings("Files");
+                string reason = CadTexts.Join(
+                    "3.12",
+                    ": ",
+                    CadTexts.Format("ui.python-installation.did-not-run-as-python", "python.exe")
+                );
+                ((List<string>)settings.PythonPassedOver).Add(reason);
+                var left = new Queue<OptionsFileNode>(settings.FileNodes);
+                var helps = new List<string>();
+
+                while (left.Count > 0)
+                {
+                    OptionsFileNode node = left.Dequeue();
+                    helps.Add(node.Help);
+
+                    foreach (OptionsFileNode child in node.Children)
+                    {
+                        left.Enqueue(child);
+                    }
+                }
+
+                string help = helps.First(h => h.Contains(reason));
+
+                Assert.StartsWith("3.12: ⟦", CadUiLanguage.Show(reason));
+                Assert.Contains(CadUiLanguage.Show(reason), CadUiLanguage.Show(help));
+                model.DisposePython();
+            });
+
+        // A tab's button shows its words in the language, and the window goes to its page by the English.
+        [Theory]
+        [InlineData("eattedit", "Attribute|Text Options|Properties")]
+        [InlineData("battman-edit", "Attribute|Text Options|Properties")]
+        [InlineData("insert", "Current drawing|Recent|Favorites|Other drawing")]
+        [InlineData("designcenter", "Folders|Open Drawings|History")]
+        public void EachTabClickedShowsItsPageInAnyLanguage(string name, string tabs) => InTheMarks(false, model =>
+            {
+                Window window =
+                    name == "designcenter"
+                        ? new DesignCenterWindow(new DesignCenterViewModel(model))
+                        : Make(model, name).Window;
+                var radios = new List<System.Windows.Controls.RadioButton>();
+                var left = new Queue<object>(new object[] { window });
+
+                while (left.Count > 0)
+                {
+                    if (left.Dequeue() is DependencyObject element)
+                    {
+                        if (element is System.Windows.Controls.RadioButton radio)
+                        {
+                            radios.Add(radio);
+                        }
+
+                        foreach (object child in LogicalTreeHelper.GetChildren(element))
+                        {
+                            left.Enqueue(child);
+                        }
+                    }
+                }
+
+                object shown = window.GetType().GetProperty("Model").GetValue(window);
+                PropertyInfo tab = shown.GetType().GetProperty("Tab");
+                string[] english = tabs.Split('|');
+
+                // From the last to the first: the first is the one the window opens on.
+                foreach (string wanted in Enumerable.Reverse(english))
+                {
+                    radios.Single(r => (r.Content as string) == "⟦" + wanted + "⟧").IsChecked = true;
+                    Assert.Equal(wanted, (string)tab.GetValue(shown));
+                }
             });
 
         [Fact]

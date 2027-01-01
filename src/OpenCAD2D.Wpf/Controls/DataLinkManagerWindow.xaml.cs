@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf
             model.Confirm = question =>
                 MessageBox.Show(
                     this,
-                    question,
+                    CadUiLanguage.Show(question),
                     CadUiLanguage.Show(CadTexts.Get("ui.data-link-manager.data-link-manager")),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question

@@ -482,7 +482,10 @@
                                         Style="{StaticResource Check}"
                                         IsChecked="{Binding IsDottedInLayout, Mode=TwoWay}"
                                     />
-                                    <TextBlock Style="{StaticResource Words}" Text="Sheet/Layout" />
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="{local:T ui.drafting-settings.sheet-layout}"
+                                    />
                                 </StackPanel>
                             </StackPanel>
                         </HeaderedContentControl>

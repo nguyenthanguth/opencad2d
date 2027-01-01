@@ -23,7 +23,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = CadTexts.Get("ui.excel-data-link.title.open-excel-file"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.excel-data-link.title.open-excel-file")),
                     Filter = CadUiLanguage.Show(
                         CadTexts.Get("ui.excel-data-link.excel-and-comma-delimited-files-xlsx")
                     ),

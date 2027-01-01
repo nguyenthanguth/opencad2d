@@ -4,8 +4,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using OpenCAD2D.TextGuard;
 using Xunit;
 
 namespace OpenCAD2D.UnitTest
@@ -503,6 +505,41 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void TheAppsOwnFilesReadLineByLineAsTheParserReadsThem()
+        {
+            foreach (string tag in new[] { "en", "vi" })
+            {
+                byte[] file = File.ReadAllBytes(
+                    Path.Combine(CadSource.Root(), "src", "OpenCAD2D.Core", "Languages", tag + ".json")
+                );
+                Dictionary<string, string> lines = CadTexts.ReadLines(Encoding.UTF8.GetString(file));
+
+                Assert.NotNull(lines);
+                Assert.Equal(
+                    CadTexts.ReadTable(file, null).OrderBy(p => p.Key, StringComparer.Ordinal),
+                    lines.OrderBy(p => p.Key, StringComparer.Ordinal)
+                );
+            }
+
+            Assert.Equal("a \"b\"\n", CadTexts.ReadLines("{\n  \"k\": \"a \\\"b\\\"\\n\"\n}\n")["k"]);
+
+            foreach (
+                string other in new[]
+                {
+                    "{\"k\": \"v\"}",
+                    "{\n  \"k\": \"v\",\n}\n",
+                    "{\n  \"k\": \"v\"\n  \"l\": \"w\"\n}\n",
+                    "{\n  \"k\": \"a\"b\"\n}\n",
+                    "{\n  \"k\": 1\n}\n",
+                    "{\r\n  \"k\": \"v\"\r\n}\r\n",
+                }
+            )
+            {
+                Assert.Null(CadTexts.ReadLines(other));
+            }
         }
     }
 }

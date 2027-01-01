@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = CadTexts.Get("ui.configure-standards.title.select-standards-file"),
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.configure-standards.title.select-standards-file")),
                     Filter = CadUiLanguage.Show(CadTexts.Get("ui.configure-standards.standards-dws-dws")),
                     Multiselect = true,
                 };

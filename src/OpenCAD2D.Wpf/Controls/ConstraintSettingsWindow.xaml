@@ -133,7 +133,7 @@
                     />
                     <RadioButton
                         Style="{StaticResource GhChip}"
-                        Content="AutoConstrain"
+                        Content="{local:T ui.constraint-settings.autoconstrain}"
                         IsChecked="{Binding IsAutoConstrainTab, Mode=TwoWay}"
                     />
                 </StackPanel>

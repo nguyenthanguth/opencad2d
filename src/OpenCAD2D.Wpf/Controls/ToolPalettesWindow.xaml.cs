@@ -435,7 +435,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-palettes.tool-palettes-ghtp-json-ghtp-json")),
-                Title = CadTexts.Get("ui.tool-palettes.title.import-tool-palettes"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.tool-palettes.title.import-tool-palettes")),
             };
 
             if (dialog.ShowDialog(Host) == true)
@@ -449,9 +449,11 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-palettes.tool-palettes-ghtp-ghtp")),
-                Title = all
-                    ? CadTexts.Get("ui.tool-palettes.title.export-all-tool-palettes")
-                    : CadTexts.Get("ui.tool-palettes.title.export-tool-palette"),
+                Title = CadUiLanguage.Show(
+                    all
+                        ? CadTexts.Get("ui.tool-palettes.title.export-all-tool-palettes")
+                        : CadTexts.Get("ui.tool-palettes.title.export-tool-palette")
+                ),
                 FileName = all ? "ToolPalettes" : Model.Active?.Name,
                 DefaultExt = ".ghtp",
             };

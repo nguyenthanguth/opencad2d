@@ -897,7 +897,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(aliases > 0);
             Assert.True(button > aliases);
             Assert.True(button - aliases < 1200);
-            Assert.Contains("System Variables (SYSVDLG): see and set every system variable.", xaml);
+            Assert.Contains("ToolTip=\"{local:T ui.workspace.tip.system-variables-sysvdlg-see-and-set}\"", xaml);
+            Assert.Equal(
+                "System Variables (SYSVDLG): see and set every system variable.",
+                CadTexts.Get("ui.workspace.tip.system-variables-sysvdlg-see-and-set")
+            );
         }
 
         [Fact]

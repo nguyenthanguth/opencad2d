@@ -697,7 +697,7 @@ namespace OpenCAD2D.Wpf
                 .ArrowNames(new[] { Words("Dimblk"), Words("Dimblk1"), Words("Dimblk2"), Words("Dimldrblk") })
                 .Select(n => new DimChoice(n, n, ArrowPicture))
                 .ToList();
-            choices.Add(new DimChoice(UserArrowChooser.UserArrowEntry, UserArrowChooser.UserArrowEntry, ArrowPicture));
+            choices.Add(new DimChoice(UserArrowChooser.UserArrowText, UserArrowChooser.UserArrowEntry, ArrowPicture));
             return choices;
         }
 

@@ -111,7 +111,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the text on the chip: the name and the count, as "App 129"; the name alone where there is no drawing.</summary>
-        public string Text => ShowsCount ? Name + " " + Count.ToString(CultureInfo.InvariantCulture) : Name;
+        public string Text =>
+            ShowsCount ? CadTexts.Join(Name, " ", Count.ToString(CultureInfo.InvariantCulture)) : Name;
 
         internal bool ShowsCount
         {

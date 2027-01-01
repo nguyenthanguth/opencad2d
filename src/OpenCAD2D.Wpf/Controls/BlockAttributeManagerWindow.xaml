@@ -123,18 +123,22 @@
                     VerticalAlignment="Center"
                     AutomationProperties.Name="{local:T ui.block-attribute-manager.reader.block}"
                 />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock
-                        Text="{local:T ui.block-attribute-manager.found-in-drawing}"
-                        Foreground="{StaticResource GhTextMuted}"
-                    />
-                    <TextBlock Text="{local:Shown FoundInDrawing}" Margin="0,0,10,0" />
-                    <TextBlock
-                        Text="{local:Shown FoundInCurrentSpaceLabel}"
-                        Foreground="{StaticResource GhTextMuted}"
-                    />
-                    <TextBlock Text="{local:Shown FoundInCurrentSpace}" />
-                </StackPanel>
+                <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            Text="{local:T ui.block-attribute-manager.found-in-drawing}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Text="{local:Shown FoundInDrawing}" Margin="0,0,10,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            Text="{local:Shown FoundInCurrentSpaceLabel}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Text="{local:Shown FoundInCurrentSpace}" />
+                    </StackPanel>
+                </WrapPanel>
             </DockPanel>
 
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
@@ -223,6 +227,7 @@
                                 <DataTemplate DataType="{x:Type local:AttributeColumnViewModel}">
                                     <TextBlock
                                         Text="{local:Shown Name}"
+                                        ToolTip="{local:Shown Name}"
                                         Width="{Binding Width}"
                                         Padding="10,6"
                                         FontSize="11"

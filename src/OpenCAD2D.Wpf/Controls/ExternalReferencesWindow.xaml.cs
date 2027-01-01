@@ -172,7 +172,7 @@ namespace OpenCAD2D.Wpf
 
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = CadTexts.Get("ui.external-references.title.select-new-path"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.external-references.title.select-new-path")),
                 Filter = row.IsImage ? CadImageFile.OpenFilter : CadDrawingFile.OpenFilter,
                 FileName = row.Reference.FoundAt ?? string.Empty,
             };

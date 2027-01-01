@@ -145,12 +145,13 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,8,12,0"
             >
-                <StackPanel Orientation="Horizontal">
+                <WrapPanel Orientation="Horizontal">
                     <RadioButton
                         x:Name="CurrentTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.blocks-palette.current-drawing}"
+                        Tag="{local:En ui.blocks-palette.current-drawing}"
                         IsChecked="True"
                         Checked="OnTab"
                     />
@@ -159,6 +160,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.blocks-palette.recent}"
+                        Tag="{local:En ui.blocks-palette.recent}"
                         Checked="OnTab"
                     />
                     <RadioButton
@@ -166,6 +168,7 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.blocks-palette.favorites}"
+                        Tag="{local:En ui.blocks-palette.favorites}"
                         Checked="OnTab"
                     />
                     <RadioButton
@@ -173,9 +176,10 @@
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
                         Content="{local:T ui.blocks-palette.other-drawing}"
+                        Tag="{local:En ui.blocks-palette.other-drawing}"
                         Checked="OnTab"
                     />
-                </StackPanel>
+                </WrapPanel>
             </Border>
 
             <DockPanel DockPanel.Dock="Top" Margin="12,8">
@@ -482,7 +486,7 @@
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
-                                    Width="120"
+                                    MinWidth="120"
                                     ItemsSource="{Binding ScaleKinds}"
                                     SelectedItem="{Binding ScaleKind, Mode=TwoWay}"
                                     AutomationProperties.Name="{local:T ui.blocks-palette.reader.scale-kind}"

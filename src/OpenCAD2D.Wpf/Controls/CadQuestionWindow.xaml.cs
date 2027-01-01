@@ -27,8 +27,10 @@ namespace OpenCAD2D.Wpf
             HeadingText.Text = CadUiLanguage.Show(title) ?? string.Empty;
             BodyText.Text = CadUiLanguage.Show(text) ?? string.Empty;
             DetailText.Text = CadUiLanguage.Show(detail) ?? string.Empty;
-            YesButton.Content = yes ?? CadUiLanguage.Show(CadTexts.Get("ui.question.yes"));
-            NoButton.Content = no ?? CadUiLanguage.Show(CadTexts.Get("ui.question.no"));
+            YesButton.Content = yes ?? CadTexts.Get("ui.question.yes");
+            NoButton.Content = no ?? CadTexts.Get("ui.question.no");
+            YesButton.Content = CadUiLanguage.Show((string)YesButton.Content);
+            NoButton.Content = CadUiLanguage.Show((string)NoButton.Content);
         }
 
         /// <summary>Gets the question's content, so that a screenshot can draw it with no window shown.</summary>
@@ -377,23 +379,21 @@ namespace OpenCAD2D.Wpf
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="name">The name of the block.</param>
         /// <returns>Whether to redefine it.</returns>
-        public static bool AskRedefineBlock(Window owner, string name) =>
-            Shown(
-                owner,
-                new CadQuestionWindow(
-                    CadQuestionTexts.RedefineBlockTitle,
-                    CadQuestionTexts.RedefineBlockQuestion(name),
-                    CadQuestionTexts.RedefineBlock
-                        + ": "
-                        + CadQuestionTexts.RedefineBlockDetail
-                        + "\n"
-                        + CadQuestionTexts.KeepBlock(name)
-                        + ": "
-                        + CadQuestionTexts.KeepBlockDetail,
-                    CadQuestionTexts.RedefineBlock,
-                    CadQuestionTexts.KeepBlock(name)
-                )
-            ) == true;
+        public static bool AskRedefineBlock(Window owner, string name) => Shown(owner, ForRedefineBlock(name)) == true;
+
+        // The question AskRedefineBlock shows, not shown.
+        internal static CadQuestionWindow ForRedefineBlock(string name) =>
+            new CadQuestionWindow(
+                CadQuestionTexts.RedefineBlockTitle,
+                CadQuestionTexts.RedefineBlockQuestion(name),
+                CadTexts.Join(
+                    CadTexts.Join(CadQuestionTexts.RedefineBlock, ": ", CadQuestionTexts.RedefineBlockDetail),
+                    "\n",
+                    CadTexts.Join(CadQuestionTexts.KeepBlock(name), ": ", CadQuestionTexts.KeepBlockDetail)
+                ),
+                CadQuestionTexts.RedefineBlock,
+                CadQuestionTexts.KeepBlock(name)
+            );
 
         /// <summary>
         /// Asks whether New View replaces the view of a name used, in the words of the task dialog AutoCAD 2021 gives a manager
@@ -423,6 +423,16 @@ namespace OpenCAD2D.Wpf
         /// <returns>True to purge it, false to keep it, null to stop the purge.</returns>
         public static bool? ConfirmPurgeItem(Window owner, string question)
         {
+            CadQuestionWindow dialog = ForPurgeItem(question);
+            Shown(owner, dialog);
+            return dialog.Answer == CadSaveChoice.Save ? true
+                : dialog.Answer == CadSaveChoice.DontSave ? (bool?)false
+                : null;
+        }
+
+        // The question ConfirmPurgeItem shows, not shown.
+        internal static CadQuestionWindow ForPurgeItem(string question)
+        {
             var dialog = new CadQuestionWindow(
                 CadQuestionTexts.PurgeTitle,
                 question,
@@ -430,14 +440,11 @@ namespace OpenCAD2D.Wpf
                 CadQuestionTexts.PurgeThisItem,
                 CadQuestionTexts.SkipThisItem
             );
-            dialog.ThirdButton.Content = CadQuestionTexts.Cancel;
+            dialog.ThirdButton.Content = CadUiLanguage.Show(CadQuestionTexts.Cancel);
             dialog.ThirdButton.Visibility = Visibility.Visible;
             dialog.NoButton.IsCancel = false;
             dialog.ThirdButton.IsCancel = true;
-            Shown(owner, dialog);
-            return dialog.Answer == CadSaveChoice.Save ? true
-                : dialog.Answer == CadSaveChoice.DontSave ? (bool?)false
-                : null;
+            return dialog;
         }
 
         /// <summary>

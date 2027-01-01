@@ -139,7 +139,7 @@ src/OpenCAD2D.Core/Editing/CadRecovery.cs 4
 src/OpenCAD2D.Core/Editing/CadSelectSimilar.cs 3
 src/OpenCAD2D.Core/Editing/CadSelectionFilter.Nfl.cs 14
 src/OpenCAD2D.Core/Editing/CadSelectionFilter.cs 16
-src/OpenCAD2D.Core/Editing/CadSystemVariable.cs 40
+src/OpenCAD2D.Core/Editing/CadSystemVariable.cs 38
 src/OpenCAD2D.Core/Editing/CadTableDrag.cs 5
 src/OpenCAD2D.Core/Editing/CadTableEditor.Breaks.cs 6
 src/OpenCAD2D.Core/Editing/CadTableEditor.CellStyles.cs 15
@@ -520,7 +520,6 @@ src/OpenCAD2D.Wpf/ViewModels/NewSheetSetLayoutNode.cs 3
 src/OpenCAD2D.Wpf/ViewModels/NewSheetSetViewModel.Layouts.cs 23
 src/OpenCAD2D.Wpf/ViewModels/NewSheetSetViewModel.Pages.cs 19
 src/OpenCAD2D.Wpf/ViewModels/NewSheetSetViewModel.cs 4
-src/OpenCAD2D.Wpf/ViewModels/OptionsDialogViewModels.cs 36
 src/OpenCAD2D.Wpf/ViewModels/PageSetupManagerViewModel.cs 15
 src/OpenCAD2D.Wpf/ViewModels/PageSetupNameViewModel.cs 1
 src/OpenCAD2D.Wpf/ViewModels/PlotDialogViewModel.cs 28

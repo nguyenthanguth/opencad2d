@@ -7,6 +7,28 @@ using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
 {
+    // The names of the constraint types as the window lists them, in the order of CadConstraintType.
+    internal static class ConstraintTypeWords
+    {
+        private static readonly string[] Words =
+        {
+            CadTexts.Get("ui.constraint-settings.coincident"),
+            CadTexts.Get("ui.constraint-settings.collinear"),
+            CadTexts.Get("ui.constraint-settings.concentric"),
+            CadTexts.Get("ui.constraint-settings.fix"),
+            CadTexts.Get("ui.constraint-settings.parallel"),
+            CadTexts.Get("ui.constraint-settings.perpendicular"),
+            CadTexts.Get("ui.constraint-settings.horizontal"),
+            CadTexts.Get("ui.constraint-settings.vertical"),
+            CadTexts.Get("ui.constraint-settings.tangent"),
+            CadTexts.Get("ui.constraint-settings.smooth"),
+            CadTexts.Get("ui.constraint-settings.symmetric"),
+            CadTexts.Get("ui.constraint-settings.equal"),
+        };
+
+        internal static string Of(CadConstraintType type) => Words[(int)type];
+    }
+
     /// <summary>One line of the AutoConstrain list of the Constraint Settings dialog: a constraint type with the box that lets AUTOCONSTRAIN apply it.</summary>
     public sealed class AutoConstrainRuleViewModel : ObservableObject
     {
@@ -22,7 +44,7 @@ namespace OpenCAD2D.Wpf
         public CadConstraintType Type { get; }
 
         /// <summary>Gets the name of the type as AutoCAD lists it.</summary>
-        public string Name => Type.ToString();
+        public string Name => ConstraintTypeWords.Of(Type);
 
         /// <summary>Gets or sets whether AUTOCONSTRAIN applies the type.</summary>
         public bool Enabled
@@ -47,7 +69,7 @@ namespace OpenCAD2D.Wpf
         public CadConstraintType Type { get; }
 
         /// <summary>Gets the name of the type.</summary>
-        public string Name => Type.ToString();
+        public string Name => ConstraintTypeWords.Of(Type);
 
         /// <summary>Gets or sets whether the bars show the type.</summary>
         public bool Shown
