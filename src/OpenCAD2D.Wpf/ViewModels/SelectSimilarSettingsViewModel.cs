@@ -49,8 +49,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<SelectSimilarOptionViewModel> Options { get; }
 
         /// <summary>Gets the words that tell what the boxes mean.</summary>
-        public string Note =>
-            "Objects of the same type are selected, and of those only the ones that match every property ticked.";
+        public string Note => CadTexts.Get("ui.select-similar-settings.objects-of-the-same-type-are");
 
         /// <summary>Gets the bits of SELECTSIMILARMODE the boxes make: the bit of each box checked.</summary>
         public int Mode => Options.Where(o => o.IsChecked).Aggregate(0, (bits, o) => bits | o.Bit);

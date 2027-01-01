@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Find and Replace"
+    Title="{local:T ui.find-replace.title.find-and-replace}"
     Width="720"
     Height="660"
     WindowStyle="None"
@@ -148,9 +148,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.find-replace.tip.close}"
                     />
-                    <TextBlock Text="Find and Replace" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.find-replace.find-and-replace}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -164,7 +169,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Replace"
+                        Content="{local:T ui.find-replace.replace}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -172,7 +177,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Replace All"
+                        Content="{local:T ui.find-replace.replace-all}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -180,7 +185,7 @@
                     />
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Find Next"
+                        Content="{local:T ui.find-replace.find-next}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -189,7 +194,7 @@
                     />
                     <Button
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.find-replace.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -217,28 +222,36 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Find what:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,3" />
+                            <TextBlock
+                                Text="{local:T ui.find-replace.find-what}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                Margin="0,0,0,3"
+                            />
                             <TextBox
                                 x:Name="FindBox"
                                 Style="{StaticResource StyleBox}"
                                 Padding="6,3"
                                 FontFamily="{StaticResource GhMonoFont}"
-                                AutomationProperties.Name="Find what"
+                                AutomationProperties.Name="{local:T ui.find-replace.reader.find-what}"
                                 Text="{Binding FindWhat, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Find where:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,3" />
+                            <TextBlock
+                                Text="{local:T ui.find-replace.find-where}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                Margin="0,0,0,3"
+                            />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
-                                AutomationProperties.Name="Find where"
+                                AutomationProperties.Name="{local:T ui.find-replace.reader.find-where}"
                                 ItemsSource="{Binding FindWhereOptions}"
                                 SelectedItem="{Binding FindWhere, Mode=TwoWay}"
                             />
                         </StackPanel>
                         <StackPanel Grid.Row="2">
                             <TextBlock
-                                Text="Replace with:"
+                                Text="{local:T ui.find-replace.replace-with}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 Margin="0,0,0,3"
                             />
@@ -246,7 +259,7 @@
                                 Style="{StaticResource StyleBox}"
                                 Padding="6,3"
                                 FontFamily="{StaticResource GhMonoFont}"
-                                AutomationProperties.Name="Replace with"
+                                AutomationProperties.Name="{local:T ui.find-replace.reader.replace-with}"
                                 Text="{Binding ReplaceWith, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             />
                         </StackPanel>
@@ -254,7 +267,7 @@
                             Grid.Row="2"
                             Grid.Column="2"
                             Style="{StaticResource GhCheckBox}"
-                            Content="List results"
+                            Content="{local:T ui.find-replace.list-results}"
                             VerticalAlignment="Bottom"
                             Margin="0,0,0,4"
                             IsChecked="{Binding ListResults, Mode=TwoWay}"
@@ -267,78 +280,89 @@
                             <ColumnDefinition Width="10" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <GroupBox Header="Search Options" Style="{StaticResource SearchGroup}">
+                        <GroupBox
+                            Header="{local:T ui.find-replace.search-options}"
+                            Style="{StaticResource SearchGroup}"
+                        >
                             <StackPanel Margin="4">
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Match case"
+                                    Content="{local:T ui.find-replace.match-case}"
                                     IsChecked="{Binding MatchCase, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Find whole words only"
+                                    Content="{local:T ui.find-replace.find-whole-words-only}"
                                     IsChecked="{Binding WholeWords, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Use wildcards"
+                                    Content="{local:T ui.find-replace.use-wildcards}"
                                     IsChecked="{Binding UseWildcards, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Search xrefs"
+                                    Content="{local:T ui.find-replace.search-xrefs}"
                                     IsEnabled="False"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Search blocks"
+                                    Content="{local:T ui.find-replace.search-blocks}"
                                     IsChecked="{Binding SearchBlocks, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Ignore hidden items"
+                                    Content="{local:T ui.find-replace.ignore-hidden-items}"
                                     IsChecked="{Binding IgnoreHidden, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Match diacritics"
+                                    Content="{local:T ui.find-replace.match-diacritics}"
                                     IsEnabled="False"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Match half/full width forms"
+                                    Content="{local:T ui.find-replace.match-half-full-width-forms}"
                                     IsEnabled="False"
                                 />
                             </StackPanel>
                         </GroupBox>
-                        <GroupBox Grid.Column="2" Header="Text Types" Style="{StaticResource SearchGroup}">
+                        <GroupBox
+                            Grid.Column="2"
+                            Header="{local:T ui.find-replace.text-types}"
+                            Style="{StaticResource SearchGroup}"
+                        >
                             <StackPanel Margin="4">
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Block attribute value"
+                                    Content="{local:T ui.find-replace.block-attribute-value}"
                                     IsChecked="{Binding BlockAttributes, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Dimension or leader text"
+                                    Content="{local:T ui.find-replace.dimension-or-leader-text}"
                                     IsChecked="{Binding DimensionText, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Single-line or multiline text"
+                                    Content="{local:T ui.find-replace.single-line-or-multiline-text}"
                                     IsChecked="{Binding Text, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Table text"
+                                    Content="{local:T ui.find-replace.table-text}"
                                     IsChecked="{Binding TableText, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Style="{StaticResource OptionCheck}"
-                                    Content="Hyperlink description"
+                                    Content="{local:T ui.find-replace.hyperlink-description}"
                                     IsEnabled="False"
                                 />
-                                <CheckBox Style="{StaticResource OptionCheck}" Content="Hyperlink" IsEnabled="False" />
+                                <CheckBox
+                                    Style="{StaticResource OptionCheck}"
+                                    Content="{local:T ui.find-replace.hyperlink}"
+                                    IsEnabled="False"
+                                />
                             </StackPanel>
                         </GroupBox>
                     </Grid>
@@ -355,22 +379,22 @@
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Select"
+                                    Content="{local:T ui.find-replace.select}"
                                     Padding="8,2"
                                     Click="OnSelect"
-                                    ToolTip="Create a selection set of the results"
+                                    ToolTip="{local:T ui.find-replace.tip.create-a-selection-set-of-the}"
                                 />
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Zoom"
+                                    Content="{local:T ui.find-replace.zoom}"
                                     Padding="8,2"
                                     Margin="0,0,8,0"
                                     Click="OnZoom"
-                                    ToolTip="Zoom to the highlighted result"
+                                    ToolTip="{local:T ui.find-replace.tip.zoom-to-the-highlighted-result}"
                                 />
                                 <TextBlock
-                                    Text="{Binding Summary}"
+                                    Text="{local:Shown Summary}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                 />
@@ -383,22 +407,22 @@
                                 Foreground="{StaticResource GhText}"
                                 ItemContainerStyle="{StaticResource ResultRow}"
                                 MouseDoubleClick="OnZoom"
-                                AutomationProperties.Name="Results"
+                                AutomationProperties.Name="{local:T ui.find-replace.reader.results}"
                             >
                                 <ListView.View>
                                     <GridView ColumnHeaderContainerStyle="{StaticResource ResultHeader}">
                                         <GridViewColumn
-                                            Header="Location"
+                                            Header="{local:T ui.find-replace.location}"
                                             Width="90"
                                             DisplayMemberBinding="{Binding Location}"
                                         />
                                         <GridViewColumn
-                                            Header="Object type"
+                                            Header="{local:T ui.find-replace.object-type}"
                                             Width="150"
                                             DisplayMemberBinding="{Binding ObjectType}"
                                         />
                                         <GridViewColumn
-                                            Header="Text"
+                                            Header="{local:T ui.find-replace.text}"
                                             Width="420"
                                             DisplayMemberBinding="{Binding Text}"
                                         />

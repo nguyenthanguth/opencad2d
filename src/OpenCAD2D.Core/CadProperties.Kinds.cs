@@ -15,10 +15,10 @@ namespace OpenCAD2D
     /// </summary>
     public static partial class CadProperties
     {
-        private static readonly string[] LeaderPathChoices = { "Straight", "Spline" };
+        private static readonly string[] LeaderPathChoices = { Word.Straight, Word.Spline };
 
         /// <summary>What the Constrain row of a helix offers, in the order of <see cref="DxfHelixConstraint"/>.</summary>
-        internal static readonly string[] HelixConstraintChoices = { "Turn Height", "Turns", "Height" };
+        internal static readonly string[] HelixConstraintChoices = { Word.TurnHeight, Word.Turns, Word.Height };
 
         private static CadPropertyRow Shown(string label, Func<string> value, bool isReadOnly = false) =>
             new CadPropertyRow(label, RowText(label, value), isReadOnly);
@@ -44,23 +44,23 @@ namespace OpenCAD2D
 
             return new List<CadPropertyRow>
             {
-                Flag("Enabled", () => table.BreakEnabled),
+                Flag(Word.Enabled, () => table.BreakEnabled),
                 Chosen(
-                    "Break direction",
+                    Word.BreakDirection,
                     () => none ? BreakDirections[0] : table.BreakFlowDirection.ToString(),
                     BreakDirections,
                     old
                 ),
-                Flag("Repeat top labels", () => table.RepeatTopLabels),
-                Flag("Repeat bottom labels", () => table.RepeatBottomLabels),
-                Flag("Manual positions", () => table.AllowManualPositions),
-                Flag("Manual heights", () => table.AllowManualHeights),
-                Shown("Table break height", () => Length(table.TableBreakHeight), old),
-                Shown("Spacing", () => Length(table.BreakSpacing), old),
+                Flag(Word.RepeatTopLabels, () => table.RepeatTopLabels),
+                Flag(Word.RepeatBottomLabels, () => table.RepeatBottomLabels),
+                Flag(Word.ManualPositions, () => table.AllowManualPositions),
+                Flag(Word.ManualHeights, () => table.AllowManualHeights),
+                Shown(Word.TableBreakHeight, () => Length(table.TableBreakHeight), old),
+                Shown(Word.Spacing, () => Length(table.BreakSpacing), old),
             };
         }
 
-        internal static readonly string[] BreakDirections = { "Right", "Down", "Left" };
+        internal static readonly string[] BreakDirections = { Word.Right, Word.Down, Word.Left };
 
         /// <summary>Three rows of a point's coordinates: "Position X", "Position Y" and "Position Z".</summary>
         private static IEnumerable<CadPropertyRow> Coordinates(string name, Func<GeoPoint3> point, bool isReadOnly)
@@ -76,25 +76,25 @@ namespace OpenCAD2D
         /// </summary>
         private static CadPropertyGroup HelixGroup(DxfHelix helix, Formats f)
         {
-            var rows = new List<CadPropertyRow>(Coordinates("Position", () => f.Point(helix.AxisBasePoint), false))
+            var rows = new List<CadPropertyRow>(Coordinates(Word.Position, () => f.Point(helix.AxisBasePoint), false))
             {
-                Shown("Height", () => Length(helix.Height)),
-                Shown("Turns", () => Factor(helix.Turns)),
-                Shown("Turn Height", () => Length(helix.TurnHeight)),
+                Shown(Word.Height2, () => Length(helix.Height)),
+                Shown(Word.Turns2, () => Factor(helix.Turns)),
+                Shown(Word.TurnHeight2, () => Length(helix.TurnHeight)),
                 Shown(
-                    "Turn Slope",
+                    Word.TurnSlope,
                     () => f.Degrees(Math.Atan2(helix.TopRadius - helix.BaseRadius, helix.Height)),
                     true
                 ),
-                Shown("Base Radius", () => Length(helix.BaseRadius)),
-                Shown("Top Radius", () => Length(helix.TopRadius)),
-                Chosen("Counterclockwise", () => YesNo(helix.CounterClockwise), YesNoChoices),
-                Chosen("Constrain", () => HelixConstraintChoices[(int)helix.Constrain], HelixConstraintChoices),
-                Shown("Total length", () => Length(helix.GetDistanceAtParameter(helix.EndParam)), true),
+                Shown(Word.BaseRadius, () => Length(helix.BaseRadius)),
+                Shown(Word.TopRadius, () => Length(helix.TopRadius)),
+                Chosen(Word.Counterclockwise, () => YesNo(helix.CounterClockwise), YesNoChoices),
+                Chosen(Word.Constrain, () => HelixConstraintChoices[(int)helix.Constrain], HelixConstraintChoices),
+                Shown(Word.TotalLength, () => Length(helix.GetDistanceAtParameter(helix.EndParam)), true),
             };
-            rows.AddRange(Coordinates("Start", () => f.Point(helix.StartPoint), true));
-            rows.AddRange(Coordinates("End", () => f.Point(helix.EndPoint), true));
-            return new CadPropertyGroup("Geometry", rows);
+            rows.AddRange(Coordinates(Word.Start, () => f.Point(helix.StartPoint), true));
+            rows.AddRange(Coordinates(Word.End, () => f.Point(helix.EndPoint), true));
+            return new CadPropertyGroup(Word.Geometry, rows);
         }
 
         /// <summary>The zero-based index of a one-based vertex number clamped to a vertex count.</summary>
@@ -105,9 +105,9 @@ namespace OpenCAD2D
         {
             var rows = new List<CadPropertyRow>
             {
-                Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
+                Shown(Word.CurrentVertex, () => (at + 1).ToString(CultureInfo.InvariantCulture)),
             };
-            rows.AddRange(Coordinates("Vertex", point, false));
+            rows.AddRange(Coordinates(Word.Vertex, point, false));
             return rows;
         }
 
@@ -197,15 +197,15 @@ namespace OpenCAD2D
         /// <summary>AutoCAD's names of the nine gradients, as the palette and HATCH's dialog say them.</summary>
         internal static readonly string[] GradientChoices =
         {
-            "Linear",
-            "Cylinder",
-            "Inverted Cylinder",
-            "Spherical",
-            "Inverted Spherical",
-            "Hemispherical",
-            "Inverted Hemispherical",
-            "Curved",
-            "Inverted Curved",
+            Word.Linear,
+            Word.Cylinder,
+            Word.InvertedCylinder,
+            Word.Spherical,
+            Word.InvertedSpherical,
+            Word.Hemispherical,
+            Word.InvertedHemispherical,
+            Word.Curved,
+            Word.InvertedCurved,
         };
 
         /// <summary>The names a drawing keeps the gradients of <see cref="GradientChoices"/> under, in the same order.</summary>
@@ -230,12 +230,14 @@ namespace OpenCAD2D
             for (int i = 0; i < colours.Length && i < 2; i++)
             {
                 int at = i;
-                yield return Shown("Color " + (at + 1), () => ColorText(colours[at].Color));
+                yield return Shown(CadTexts.Format("prop.properties.color", (at + 1)), () =>
+                    ColorText(colours[at].Color)
+                );
             }
 
-            yield return Chosen("Centered", () => YesNo(hatch.GradientShift == 0.0f), YesNoChoices);
+            yield return Chosen(Word.Centered2, () => YesNo(hatch.GradientShift == 0.0f), YesNoChoices);
             yield return Chosen(
-                "Gradient name",
+                Word.GradientName,
                 () =>
                 {
                     int index = Array.FindIndex(GradientNames, n =>
@@ -254,8 +256,8 @@ namespace OpenCAD2D
             {
                 case DxfDBPoint point:
                     yield return new CadPropertyGroup(
-                        "Geometry",
-                        Coordinates("Position", () => f.Point(point.Position), false).ToList()
+                        Word.Geometry,
+                        Coordinates(Word.Position, () => f.Point(point.Position), false).ToList()
                     );
                     break;
                 case DxfUnknownEntity unknown when MlineOf(unknown) is DxfMlineBuilder mline:
@@ -266,22 +268,26 @@ namespace OpenCAD2D
                     break;
                 case DxfSpline spline:
                     yield return new CadPropertyGroup(
-                        "Geometry",
-                        new List<CadPropertyRow>(Coordinates("Start", () => f.Point(spline.StartPoint), true))
+                        Word.Geometry,
+                        new List<CadPropertyRow>(Coordinates(Word.Start, () => f.Point(spline.StartPoint), true))
                         {
                             Shown(
-                                "Control points",
+                                Word.ControlPoints,
                                 () => spline.NumControlPoints.ToString(CultureInfo.InvariantCulture),
                                 true
                             ),
-                            Shown("Fit points", () => spline.NumFitPoints.ToString(CultureInfo.InvariantCulture), true),
-                            Shown("Degree", () => spline.Degree.ToString(CultureInfo.InvariantCulture), true),
-                            Shown("Length", () => Length(spline.GetDistanceAtParameter(spline.EndParam)), true),
-                            Shown("End X", () => Length(f.Point(spline.EndPoint).X), true),
-                            Shown("End Y", () => Length(f.Point(spline.EndPoint).Y), true),
-                            Shown("End Z", () => Length(f.Point(spline.EndPoint).Z), true),
-                            Shown("Planar", () => YesNo(spline.IsPlanar), true),
-                            Shown("Periodic", () => YesNo(spline.IsPeriodic), true),
+                            Shown(
+                                Word.FitPoints,
+                                () => spline.NumFitPoints.ToString(CultureInfo.InvariantCulture),
+                                true
+                            ),
+                            Shown(Word.Degree, () => spline.Degree.ToString(CultureInfo.InvariantCulture), true),
+                            Shown(Word.Length, () => Length(spline.GetDistanceAtParameter(spline.EndParam)), true),
+                            Shown(Word.EndX, () => Length(f.Point(spline.EndPoint).X), true),
+                            Shown(Word.EndY, () => Length(f.Point(spline.EndPoint).Y), true),
+                            Shown(Word.EndZ, () => Length(f.Point(spline.EndPoint).Z), true),
+                            Shown(Word.Planar, () => YesNo(spline.IsPlanar), true),
+                            Shown(Word.Periodic, () => YesNo(spline.IsPeriodic), true),
                         }
                     );
                     yield return SplineGroup(spline);
@@ -296,8 +302,8 @@ namespace OpenCAD2D
                 {
                     int at = VertexIndex(f.Vertex, 4);
                     List<CadPropertyRow> rows = VertexRows(at, () => f.Point(solid.GetPointAt((short)at)));
-                    rows.Add(Shown("Elevation", () => Length(SolidElevation(solid))));
-                    yield return new CadPropertyGroup("Geometry", rows);
+                    rows.Add(Shown(Word.Elevation, () => Length(SolidElevation(solid))));
+                    yield return new CadPropertyGroup(Word.Geometry, rows);
                     break;
                 }
 
@@ -305,17 +311,33 @@ namespace OpenCAD2D
                 {
                     int at = VertexIndex(f.Vertex, 4);
                     yield return new CadPropertyGroup(
-                        "Geometry",
+                        Word.Geometry,
                         VertexRows(at, () => f.Point(face.GetVertexAt((short)at)))
                     );
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Edge 1", () => EdgeVisibilityText(face.IsEdgeVisibleAt(0)), EdgeVisibilityChoices),
-                            Chosen("Edge 2", () => EdgeVisibilityText(face.IsEdgeVisibleAt(1)), EdgeVisibilityChoices),
-                            Chosen("Edge 3", () => EdgeVisibilityText(face.IsEdgeVisibleAt(2)), EdgeVisibilityChoices),
-                            Chosen("Edge 4", () => EdgeVisibilityText(face.IsEdgeVisibleAt(3)), EdgeVisibilityChoices),
+                            Chosen(
+                                Word.Edge1,
+                                () => EdgeVisibilityText(face.IsEdgeVisibleAt(0)),
+                                EdgeVisibilityChoices
+                            ),
+                            Chosen(
+                                Word.Edge2,
+                                () => EdgeVisibilityText(face.IsEdgeVisibleAt(1)),
+                                EdgeVisibilityChoices
+                            ),
+                            Chosen(
+                                Word.Edge3,
+                                () => EdgeVisibilityText(face.IsEdgeVisibleAt(2)),
+                                EdgeVisibilityChoices
+                            ),
+                            Chosen(
+                                Word.Edge4,
+                                () => EdgeVisibilityText(face.IsEdgeVisibleAt(3)),
+                                EdgeVisibilityChoices
+                            ),
                         }
                     );
                     break;
@@ -326,11 +348,11 @@ namespace OpenCAD2D
                     List<DxfVertex2d> vertices = Read(() => VerticesOf(poly2d), new List<DxfVertex2d>());
                     int at = VertexIndex(f.Vertex, vertices.Count);
                     yield return new CadPropertyGroup(
-                        "Geometry",
+                        Word.Geometry,
                         new List<CadPropertyRow>
                         {
-                            Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
-                            Shown("Vertex X", () =>
+                            Shown(Word.CurrentVertex, () => (at + 1).ToString(CultureInfo.InvariantCulture)),
+                            Shown(Word.VertexX, () =>
                                 Length(
                                     f.Point(
                                         new GeoPoint3(
@@ -341,7 +363,7 @@ namespace OpenCAD2D
                                     ).X
                                 )
                             ),
-                            Shown("Vertex Y", () =>
+                            Shown(Word.VertexY, () =>
                                 Length(
                                     f.Point(
                                         new GeoPoint3(
@@ -352,24 +374,24 @@ namespace OpenCAD2D
                                     ).Y
                                 )
                             ),
-                            Shown("Start segment width", () => Length(vertices[at].StartWidth)),
-                            Shown("End segment width", () => Length(vertices[at].EndWidth)),
-                            Shown("Global width", () => Length(poly2d.ConstantWidth)),
-                            Shown("Elevation", () => Length(f.Point(new GeoPoint3(0.0, 0.0, poly2d.Elevation)).Z)),
-                            Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true),
-                            Shown("Length", () => Length(poly2d.Length), true),
-                            Shown("Area", () => Factor(poly2d.Area), true),
+                            Shown(Word.StartSegmentWidth, () => Length(vertices[at].StartWidth)),
+                            Shown(Word.EndSegmentWidth, () => Length(vertices[at].EndWidth)),
+                            Shown(Word.GlobalWidth, () => Length(poly2d.ConstantWidth)),
+                            Shown(Word.Elevation, () => Length(f.Point(new GeoPoint3(0.0, 0.0, poly2d.Elevation)).Z)),
+                            Shown(Word.Vertices, () => vertices.Count.ToString(CultureInfo.InvariantCulture), true),
+                            Shown(Word.Length, () => Length(poly2d.Length), true),
+                            Shown(Word.Area, () => Factor(poly2d.Area), true),
                         }
                     );
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Closed", () => YesNo(poly2d.Closed), YesNoChoices),
+                            Chosen(Word.Closed, () => YesNo(poly2d.Closed), YesNoChoices),
                             Chosen("Fit/Smooth", () => Poly2dFitText(poly2d.PolyType), Poly2dFitChoices),
                             Chosen(
-                                "Linetype generation",
-                                () => poly2d.LinetypeGenerationOn ? "Enabled" : "Disabled",
+                                Word.LinetypeGeneration,
+                                () => poly2d.LinetypeGenerationOn ? Word.Enabled2 : Word.Disabled,
                                 EnabledChoices
                             ),
                         }
@@ -385,14 +407,14 @@ namespace OpenCAD2D
                     );
                     int at = VertexIndex(f.Vertex, vertices.Count);
                     List<CadPropertyRow> rows = VertexRows(at, () => f.Point(vertices[at].Position));
-                    rows.Add(Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true));
-                    rows.Add(Shown("Length", () => Length(poly3d.Length), true));
-                    yield return new CadPropertyGroup("Geometry", rows);
+                    rows.Add(Shown(Word.Vertices, () => vertices.Count.ToString(CultureInfo.InvariantCulture), true));
+                    rows.Add(Shown(Word.Length, () => Length(poly3d.Length), true));
+                    yield return new CadPropertyGroup(Word.Geometry, rows);
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Closed", () => YesNo(poly3d.Closed), YesNoChoices),
+                            Chosen(Word.Closed, () => YesNo(poly3d.Closed), YesNoChoices),
                             Chosen("Fit/Smooth", () => Poly3dFitText(poly3d.PolyType), Poly3dFitChoices),
                         }
                     );
@@ -401,19 +423,23 @@ namespace OpenCAD2D
 
                 case DxfWipeout wipeout:
                 {
-                    var place = Coordinates("Position", () => f.Point(ImageOrigin(wipeout)), false).ToList();
-                    place.Add(Shown("Width", () => Length(wipeout.Width)));
-                    place.Add(Shown("Height", () => Length(wipeout.Height)));
+                    var place = Coordinates(Word.Position, () => f.Point(ImageOrigin(wipeout)), false).ToList();
+                    place.Add(Shown(Word.Width, () => Length(wipeout.Width)));
+                    place.Add(Shown(Word.Height2, () => Length(wipeout.Height)));
                     place.Add(
-                        Shown("Vertices", () => BoundaryVertices(wipeout).ToString(CultureInfo.InvariantCulture), true)
+                        Shown(
+                            Word.Vertices,
+                            () => BoundaryVertices(wipeout).ToString(CultureInfo.InvariantCulture),
+                            true
+                        )
                     );
-                    yield return new CadPropertyGroup("Geometry", place);
+                    yield return new CadPropertyGroup(Word.Geometry, place);
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Shown("Frame", () => YesNo(FramesShown(f.Database)), true),
-                            Shown("Show clipped", () => YesNo(wipeout.IsClipped), true),
+                            Shown(Word.Frame, () => YesNo(FramesShown(f.Database)), true),
+                            Shown(Word.ShowClipped, () => YesNo(wipeout.IsClipped), true),
                         }
                     );
                     break;
@@ -422,29 +448,29 @@ namespace OpenCAD2D
                 case DxfRasterImage image:
                 {
                     yield return new CadPropertyGroup(
-                        "Image Adjust",
+                        Word.ImageAdjust,
                         new List<CadPropertyRow>
                         {
-                            Shown("Brightness", () => image.Brightness.ToString(CultureInfo.InvariantCulture)),
-                            Shown("Contrast", () => image.Contrast.ToString(CultureInfo.InvariantCulture)),
-                            Shown("Fade", () => image.Fade.ToString(CultureInfo.InvariantCulture)),
+                            Shown(Word.Brightness, () => image.Brightness.ToString(CultureInfo.InvariantCulture)),
+                            Shown(Word.Contrast, () => image.Contrast.ToString(CultureInfo.InvariantCulture)),
+                            Shown(Word.Fade, () => image.Fade.ToString(CultureInfo.InvariantCulture)),
                         }
                     );
-                    var geometry = Coordinates("Position", () => f.Point(ImageOrigin(image)), false).ToList();
-                    geometry.Add(Shown("Rotation", () => f.Angle(image.Rotation)));
-                    geometry.Add(Shown("Width", () => Length(image.Width)));
-                    geometry.Add(Shown("Height", () => Length(image.Height)));
-                    geometry.Add(Shown("Scale", () => Factor(ImageScale(f.Database, image))));
-                    yield return new CadPropertyGroup("Geometry", geometry);
+                    var geometry = Coordinates(Word.Position, () => f.Point(ImageOrigin(image)), false).ToList();
+                    geometry.Add(Shown(Word.Rotation, () => f.Angle(image.Rotation)));
+                    geometry.Add(Shown(Word.Width, () => Length(image.Width)));
+                    geometry.Add(Shown(Word.Height2, () => Length(image.Height)));
+                    geometry.Add(Shown(Word.Scale, () => Factor(ImageScale(f.Database, image))));
+                    yield return new CadPropertyGroup(Word.Geometry, geometry);
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Show image", () => YesNo(image.ShowImage), YesNoChoices),
-                            Chosen("Show clipped", () => YesNo(image.IsClipped), YesNoChoices),
-                            Chosen("Background transparency", () => YesNo(image.ImageTransparency), YesNoChoices),
-                            Shown("Name", () => image.Name ?? string.Empty, true),
-                            Shown("Path", () => image.Path ?? string.Empty, true),
+                            Chosen(Word.ShowImage, () => YesNo(image.ShowImage), YesNoChoices),
+                            Chosen(Word.ShowClipped, () => YesNo(image.IsClipped), YesNoChoices),
+                            Chosen(Word.BackgroundTransparency, () => YesNo(image.ImageTransparency), YesNoChoices),
+                            Shown(Word.Name, () => image.Name ?? string.Empty, true),
+                            Shown(Word.Path, () => image.Path ?? string.Empty, true),
                         }
                     );
                     break;
@@ -471,100 +497,100 @@ namespace OpenCAD2D
                     double pdfWidth = sheet != null ? sheet.WidthInches * scale.X : 0.0;
                     double pdfHeight = sheet != null ? sheet.HeightInches * scale.Y : 0.0;
                     yield return new CadPropertyGroup(
-                        "Underlay Adjust",
+                        Word.UnderlayAdjust,
                         new List<CadPropertyRow>
                         {
-                            Shown("Contrast", () => underlay.Contrast.ToString(CultureInfo.InvariantCulture)),
-                            Shown("Fade", () => underlay.Fade.ToString(CultureInfo.InvariantCulture)),
-                            Chosen("Monochrome", () => YesNo(underlay.Monochrome), YesNoChoices),
+                            Shown(Word.Contrast, () => underlay.Contrast.ToString(CultureInfo.InvariantCulture)),
+                            Shown(Word.Fade, () => underlay.Fade.ToString(CultureInfo.InvariantCulture)),
+                            Chosen(Word.Monochrome, () => YesNo(underlay.Monochrome), YesNoChoices),
                             Chosen(
-                                "Adjust colors for background",
+                                Word.AdjustColorsForBackground,
                                 () => YesNo(underlay.AdjustColorForBackground),
                                 YesNoChoices
                             ),
                         }
                     );
-                    var geometry = Coordinates("Position", () => f.Point(underlay.Position), false).ToList();
-                    geometry.Add(Shown("Rotation", () => f.Angle(underlay.Rotation)));
-                    geometry.Add(Shown("Scale", () => Factor(underlay.ScaleFactors.X)));
-                    geometry.Add(Shown("Width", () => Length(pdfWidth), true));
-                    geometry.Add(Shown("Height", () => Length(pdfHeight), true));
-                    yield return new CadPropertyGroup("Geometry", geometry);
+                    var geometry = Coordinates(Word.Position, () => f.Point(underlay.Position), false).ToList();
+                    geometry.Add(Shown(Word.Rotation, () => f.Angle(underlay.Rotation)));
+                    geometry.Add(Shown(Word.Scale, () => Factor(underlay.ScaleFactors.X)));
+                    geometry.Add(Shown(Word.Width, () => Length(pdfWidth), true));
+                    geometry.Add(Shown(Word.Height2, () => Length(pdfHeight), true));
+                    yield return new CadPropertyGroup(Word.Geometry, geometry);
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Show underlay", () => YesNo(underlay.IsOn), YesNoChoices),
-                            Chosen("Show clipped", () => YesNo(underlay.IsClipped), YesNoChoices),
-                            Shown("Name", () => underlay.Name ?? string.Empty, true),
-                            Shown("Path", () => underlay.Path ?? string.Empty, true),
-                            Shown("Page number", () => underlay.NameOfSheet ?? string.Empty, true),
+                            Chosen(Word.ShowUnderlay, () => YesNo(underlay.IsOn), YesNoChoices),
+                            Chosen(Word.ShowClipped, () => YesNo(underlay.IsClipped), YesNoChoices),
+                            Shown(Word.Name, () => underlay.Name ?? string.Empty, true),
+                            Shown(Word.Path, () => underlay.Path ?? string.Empty, true),
+                            Shown(Word.PageNumber, () => underlay.NameOfSheet ?? string.Empty, true),
                         }
                     );
                     break;
                 }
                 case DxfLeader leader:
                     yield return new CadPropertyGroup(
-                        "Misc",
+                        Word.Misc2,
                         new List<CadPropertyRow>
                         {
                             Chosen(
-                                "Dim style",
+                                Word.DimStyle2,
                                 () => leader.DimensionStyleName,
                                 f.DimStyles(leader.DimensionStyleName)
                             ),
-                            Chosen("Type", () => leader.IsSplined ? "Spline" : "Straight", LeaderPathChoices),
+                            Chosen(Word.Type, () => leader.IsSplined ? Word.Spline : Word.Straight, LeaderPathChoices),
                         }
                     );
                     yield return new CadPropertyGroup(
-                        "Lines & Arrows",
+                        Word.LinesArrows2,
                         new List<CadPropertyRow>
                         {
-                            Chosen("Arrow", () => CadArrowheads.NameOf(leader.Dimldrblk), CadArrowheads.Names),
-                            Shown("Arrow size", () => Length(leader.Dimasz)),
-                            Shown("Dim line lineweight", () => LineWeightText(leader.Dimlwd)),
-                            Shown("Dim line color", () => ColorText(leader.Dimclrd)),
+                            Chosen(Word.Arrow, () => CadArrowheads.NameOf(leader.Dimldrblk), CadArrowheads.Names),
+                            Shown(Word.ArrowSize2, () => Length(leader.Dimasz)),
+                            Shown(Word.DimLineLineweight2, () => LineWeightText(leader.Dimlwd)),
+                            Shown(Word.DimLineColor2, () => ColorText(leader.Dimclrd)),
                         }
                     );
                     yield return new CadPropertyGroup(
-                        "Fit",
-                        new List<CadPropertyRow> { Shown("Dim scale overall", () => Factor(leader.Dimscale)) }
+                        Word.Fit2,
+                        new List<CadPropertyRow> { Shown(Word.DimScaleOverall2, () => Factor(leader.Dimscale)) }
                     );
                     yield return new CadPropertyGroup(
-                        "Text",
+                        Word.Text2,
                         new List<CadPropertyRow>
                         {
-                            Shown("Text offset", () => Length(leader.Dimgap)),
-                            Chosen("Text pos vert", () => VerticalText(leader.Dimtad), VerticalChoices),
+                            Shown(Word.TextOffset2, () => Length(leader.Dimgap)),
+                            Chosen(Word.TextPosVert2, () => VerticalText(leader.Dimtad), VerticalChoices),
                         }
                     );
                     break;
                 case DxfTable table:
                     yield return new CadPropertyGroup(
-                        "Geometry",
-                        Coordinates("Insertion point", () => f.Point(table.Position), false).ToList()
+                        Word.Geometry,
+                        Coordinates(Word.InsertionPoint, () => f.Point(table.Position), false).ToList()
                     );
                     yield return new CadPropertyGroup(
-                        "Table",
+                        Word.Table,
                         new List<CadPropertyRow>
                         {
                             Chosen(
-                                "Table style",
+                                Word.TableStyle,
                                 () => table.TableStyleName ?? string.Empty,
                                 CadTableStyleEditor.Styles(f.Database)
                             ),
                             Shown(
-                                "Direction",
-                                () => table.FlowDirection == DxfFlowDirection.BottomToTop ? "Up" : "Down",
+                                Word.Direction,
+                                () => table.FlowDirection == DxfFlowDirection.BottomToTop ? Word.Up : Word.Down,
                                 true
                             ),
-                            Shown("Rows", () => table.NumRows.ToString(CultureInfo.InvariantCulture), true),
-                            Shown("Columns", () => table.NumColumns.ToString(CultureInfo.InvariantCulture), true),
-                            Shown("Table width", () => Length(table.Width)),
-                            Shown("Table height", () => Length(table.Height)),
+                            Shown(Word.Rows, () => table.NumRows.ToString(CultureInfo.InvariantCulture), true),
+                            Shown(Word.Columns, () => table.NumColumns.ToString(CultureInfo.InvariantCulture), true),
+                            Shown(Word.TableWidth, () => Length(table.Width)),
+                            Shown(Word.TableHeight, () => Length(table.Height)),
                         }
                     );
-                    yield return new CadPropertyGroup("Table Breaks", BreakRows(f, table));
+                    yield return new CadPropertyGroup(Word.TableBreaks, BreakRows(f, table));
                     break;
             }
         }
@@ -573,11 +599,11 @@ namespace OpenCAD2D
         private static CadPropertyGroup LineGroup(Formats f, Func<GeoPoint3> basePoint, Func<GeoVector3> direction)
         {
             var rows = new List<CadPropertyRow>();
-            rows.AddRange(Coordinates("Basepoint", () => f.Point(basePoint()), false));
-            rows.AddRange(Coordinates("Second point", () => f.Point(basePoint().Add(direction())), false));
+            rows.AddRange(Coordinates(Word.Basepoint, () => f.Point(basePoint()), false));
+            rows.AddRange(Coordinates(Word.SecondPoint, () => f.Point(basePoint().Add(direction())), false));
             rows.AddRange(
                 Coordinates(
-                    "Direction vector",
+                    Word.DirectionVector,
                     () =>
                     {
                         GeoVector3 d = f.Vector(direction());
@@ -586,7 +612,7 @@ namespace OpenCAD2D
                     false
                 )
             );
-            return new CadPropertyGroup("Geometry", rows);
+            return new CadPropertyGroup(Word.Geometry, rows);
         }
 
         /// <summary>How many corners the boundary of a wipeout has, its closing point not counted again.</summary>
@@ -603,20 +629,20 @@ namespace OpenCAD2D
         /// <summary>Whether the drawing shows the frames of its wipeouts (WIPEOUTFRAME not 0): they are shown where the drawing keeps none.</summary>
         internal static bool FramesShown(DxfDatabase database) => CadCommands.WipeoutFrameOf(database) != 0;
 
-        private static string EdgeVisibilityText(bool visible) => visible ? "Visible" : "Hidden";
+        private static string EdgeVisibilityText(bool visible) => visible ? Word.Visible : Word.Hidden;
 
         private static string Poly2dFitText(DxfPoly2dType type)
         {
             switch (type)
             {
                 case DxfPoly2dType.FitCurvePoly:
-                    return "Curve fit";
+                    return Word.CurveFit;
                 case DxfPoly2dType.QuadSplinePoly:
-                    return "Quadratic";
+                    return Word.Quadratic;
                 case DxfPoly2dType.CubicSplinePoly:
-                    return "Cubic";
+                    return Word.Cubic;
                 default:
-                    return "None";
+                    return Word.None;
             }
         }
 
@@ -625,11 +651,11 @@ namespace OpenCAD2D
             switch (type)
             {
                 case DxfPoly3dType.QuadSplinePoly:
-                    return "Quadratic";
+                    return Word.Quadratic;
                 case DxfPoly3dType.CubicSplinePoly:
-                    return "Cubic";
+                    return Word.Cubic;
                 default:
-                    return "None";
+                    return Word.None;
             }
         }
     }

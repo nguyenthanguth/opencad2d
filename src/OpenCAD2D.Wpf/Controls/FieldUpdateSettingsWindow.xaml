@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Field Update Settings"
+    Title="{local:T ui.field-update-settings.title.field-update-settings}"
     Width="400"
     Height="230"
     WindowStyle="None"
@@ -47,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.field-update-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Field Update Settings"
+                        Text="{local:T ui.field-update-settings.field-update-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -68,7 +68,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Help"
+                        Content="{local:T ui.field-update-settings.help}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnHelp"
@@ -76,7 +76,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Cancel"
+                        Content="{local:T ui.field-update-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -85,7 +85,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
-                        Content="Apply &amp; Close"
+                        Content="{local:T ui.field-update-settings.apply-close}"
                         Padding="14,5"
                         MinWidth="75"
                         IsDefault="True"
@@ -97,7 +97,10 @@
 
             <StackPanel Margin="16,12" IsEnabled="{Binding IsAvailable}">
                 <WrapPanel Margin="0,0,0,10">
-                    <TextBlock Text="Automatically update fields:" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.field-update-settings.automatically-update-fields}"
+                        VerticalAlignment="Center"
+                    />
                     <local:IconView
                         Size="12"
                         StrokeThickness="1.3"
@@ -105,7 +108,7 @@
                         Data="M3 1.5h7l3 3v10H3zM10 1.5v3h3M5.5 9h5M5.5 11.5h5"
                         VerticalAlignment="Center"
                         Margin="6,0,0,0"
-                        ToolTip="Saved in the drawing"
+                        ToolTip="{local:T ui.field-update-settings.tip.saved-in-the-drawing}"
                     />
                 </WrapPanel>
                 <Grid Margin="16,0,0,0">
@@ -117,18 +120,18 @@
                         <CheckBox
                             Style="{StaticResource GhCheckBox}"
                             Margin="0,0,0,8"
-                            Content="Open"
+                            Content="{local:T ui.field-update-settings.open}"
                             IsChecked="{Binding OnOpen, Mode=TwoWay}"
                         />
                         <CheckBox
                             Style="{StaticResource GhCheckBox}"
                             Margin="0,0,0,8"
-                            Content="Save"
+                            Content="{local:T ui.field-update-settings.save}"
                             IsChecked="{Binding OnSave, Mode=TwoWay}"
                         />
                         <CheckBox
                             Style="{StaticResource GhCheckBox}"
-                            Content="Plot"
+                            Content="{local:T ui.field-update-settings.plot}"
                             IsChecked="{Binding OnPlot, Mode=TwoWay}"
                         />
                     </StackPanel>
@@ -141,7 +144,7 @@
                         />
                         <CheckBox
                             Style="{StaticResource GhCheckBox}"
-                            Content="Regen"
+                            Content="{local:T ui.field-update-settings.regen}"
                             IsChecked="{Binding OnRegen, Mode=TwoWay}"
                         />
                     </StackPanel>

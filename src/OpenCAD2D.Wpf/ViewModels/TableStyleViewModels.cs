@@ -170,16 +170,22 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the cell styles the rows can take, as the boxes list them.</summary>
-        public IReadOnlyList<string> CellStyles { get; } = new[] { "Title", "Header", "Data" };
+        public IReadOnlyList<string> CellStyles { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.table-style.title"),
+                CadTexts.Get("ui.table-style.header"),
+                CadTexts.Get("ui.table-style.data"),
+            };
 
         /// <summary>Gets the cell style of the first row: the title, as a table of the file of R2000 to R2018 holds it.</summary>
-        public string FirstRowStyle => "Title";
+        public string FirstRowStyle => CadTexts.Get("ui.table-style.title");
 
         /// <summary>Gets the cell style of the second row: the header.</summary>
-        public string SecondRowStyle => "Header";
+        public string SecondRowStyle => CadTexts.Get("ui.table-style.header");
 
         /// <summary>Gets the cell style of the other rows: the data.</summary>
-        public string OtherRowStyle => "Data";
+        public string OtherRowStyle => CadTexts.Get("ui.table-style.data");
 
         /// <summary>Gets whether every number typed is one a table takes: whole columns and rows of 1 to 32767, a width above nought.</summary>
         public bool IsValid =>
@@ -320,10 +326,10 @@ namespace OpenCAD2D.Wpf
     public sealed class TableStyleManagerViewModel : ObservableObject
     {
         /// <summary>The filter of every style.</summary>
-        public const string AllStyles = "All styles";
+        public static readonly string AllStyles = CadTexts.Get("ui.table-style.all-styles");
 
         /// <summary>The filter of the styles a table is written in.</summary>
-        public const string StylesInUse = "Styles in use";
+        public static readonly string StylesInUse = CadTexts.Get("ui.table-style.styles-in-use");
 
         private readonly CadDocument _document;
         private string _filter = AllStyles;
@@ -394,7 +400,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the line over the preview: Preview of: OC_SCHEDULE.</summary>
-        public string PreviewTitle => _selected == null ? "Preview" : "Preview of: " + _selected.Name;
+        public string PreviewTitle =>
+            _selected == null
+                ? CadTexts.Get("ui.table-style.title.preview")
+                : CadTexts.Format("ui.table-style.title.preview-of", _selected.Name);
 
         /// <summary>Gets the settings of the style selected, which the preview draws; null for none.</summary>
         public CadTableStyleSettings Preview
@@ -463,7 +472,7 @@ namespace OpenCAD2D.Wpf
         {
             Standard();
             IReadOnlyList<string> names = CadTableStyleEditor.Styles(_document.Database);
-            string offered = "Copy of " + (_selected?.Name ?? "Standard");
+            string offered = "Copy of " + (_selected?.Name ?? "Standard"); // not translated: a name written into the drawing
             Tuple<string, string> answer = AskNewStyle?.Invoke(offered, names);
 
             if (answer == null)
@@ -545,8 +554,9 @@ namespace OpenCAD2D.Wpf
                 }
 
                 string hint =
-                    string.Equals(name, current, StringComparison.OrdinalIgnoreCase) ? "current"
-                    : uses > 0 ? uses.ToString(CultureInfo.InvariantCulture) + (uses == 1 ? " table" : " tables")
+                    string.Equals(name, current, StringComparison.OrdinalIgnoreCase)
+                        ? CadTexts.Get("ui.table-style.current")
+                    : uses > 0 ? CadTexts.Plural("ui.table-style.tables", uses)
                     : string.Empty;
                 Styles.Add(new TableStyleRowViewModel(name, hint));
             }
@@ -574,15 +584,15 @@ namespace OpenCAD2D.Wpf
         {
             new TableFillChoice("ByBlock", 0),
             new TableFillChoice("ByLayer", 256),
-            new TableFillChoice("Red", 1),
-            new TableFillChoice("Yellow", 2),
-            new TableFillChoice("Green", 3),
-            new TableFillChoice("Cyan", 4),
-            new TableFillChoice("Blue", 5),
-            new TableFillChoice("Magenta", 6),
-            new TableFillChoice("White", 7),
-            new TableFillChoice("Color 8", 8),
-            new TableFillChoice("Color 9", 9),
+            new TableFillChoice(CadTexts.Get("ui.table-style.red"), 1),
+            new TableFillChoice(CadTexts.Get("ui.table-style.yellow"), 2),
+            new TableFillChoice(CadTexts.Get("ui.table-style.green"), 3),
+            new TableFillChoice(CadTexts.Get("ui.table-style.cyan"), 4),
+            new TableFillChoice(CadTexts.Get("ui.table-style.blue"), 5),
+            new TableFillChoice(CadTexts.Get("ui.table-style.magenta"), 6),
+            new TableFillChoice(CadTexts.Get("ui.table-style.white"), 7),
+            new TableFillChoice(CadTexts.Get("ui.table-style.color-8"), 8),
+            new TableFillChoice(CadTexts.Get("ui.table-style.color-9"), 9),
         };
 
         /// <summary>The lineweights the Borders tab offers, by name.</summary>
@@ -590,7 +600,7 @@ namespace OpenCAD2D.Wpf
         {
             "ByBlock",
             "ByLayer",
-            "Default",
+            CadTexts.Get("ui.table-style.default"),
             "0.00 mm",
             "0.13 mm",
             "0.18 mm",
@@ -621,8 +631,8 @@ namespace OpenCAD2D.Wpf
         private readonly bool _adding;
         private readonly string _startWith;
         private readonly CadTableStyleSettings _settings;
-        private string _cellStyle = "Data";
-        private string _tab = "General";
+        private string _cellStyle = CadTexts.Get("ui.table-style.data");
+        private string _tab = CadTexts.Get("ui.table-style.general");
         private string _borderWeight = "ByBlock";
         private TableFillChoice _borderColor = Colors[0];
         private string _message = string.Empty;
@@ -666,7 +676,9 @@ namespace OpenCAD2D.Wpf
             _name = adding ? name : style.Name;
             _settings =
                 style == null ? CadTableStyleEditor.Standard(document.Database) : CadTableStyleSettings.Of(style);
-            Title = (isNew ? "New Table Style: " : "Modify Table Style: ") + _name;
+            Title = isNew
+                ? CadTexts.Format("ui.table-style.title.new-table-style-2", _name)
+                : CadTexts.Format("ui.table-style.title.modify-table-style", _name);
             TextStyles = CadTextStyleEditor.Styles(document.Database).Select(s => s.Name).ToList();
             BorderCommand = new DelegateCommand(p => Border(p as string));
             OkCommand = new DelegateCommand(_ => Ok());
@@ -784,12 +796,16 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the table directions: Down, Up.</summary>
-        public IReadOnlyList<string> Directions { get; } = new[] { "Down", "Up" };
+        public IReadOnlyList<string> Directions { get; } =
+            new[] { CadTexts.Get("ui.table-style.down"), CadTexts.Get("ui.table-style.up") };
 
         /// <summary>Gets or sets the table direction.</summary>
         public string Direction
         {
-            get => _settings.FlowDirection == DxfFlowDirection.BottomToTop ? "Up" : "Down";
+            get =>
+                _settings.FlowDirection == DxfFlowDirection.BottomToTop
+                    ? CadTexts.Get("ui.table-style.up")
+                    : CadTexts.Get("ui.table-style.down");
             set
             {
                 _settings.FlowDirection = value == "Up" ? DxfFlowDirection.BottomToTop : DxfFlowDirection.TopToBottom;
@@ -798,7 +814,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the cell styles: Data, Header, Title.</summary>
-        public IReadOnlyList<string> CellStyles { get; } = new[] { "Data", "Header", "Title" };
+        public IReadOnlyList<string> CellStyles { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.table-style.data"),
+                CadTexts.Get("ui.table-style.header"),
+                CadTexts.Get("ui.table-style.title"),
+            };
 
         /// <summary>Gets or sets the cell style shown.</summary>
         public string CellStyle
@@ -834,7 +856,13 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the tabs of a cell style: General, Text, Borders.</summary>
-        public IReadOnlyList<string> Tabs { get; } = new[] { "General", "Text", "Borders" };
+        public IReadOnlyList<string> Tabs { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.table-style.general"),
+                CadTexts.Get("ui.table-style.text"),
+                CadTexts.Get("ui.table-style.borders"),
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -862,7 +890,7 @@ namespace OpenCAD2D.Wpf
 
         private static readonly IReadOnlyList<TableFillChoice> NoneAndColors = new[]
         {
-            new TableFillChoice("None", null),
+            new TableFillChoice(CadTexts.Get("ui.table-style.none"), null),
         }
             .Concat(Colors)
             .ToList();
@@ -935,7 +963,7 @@ namespace OpenCAD2D.Wpf
                 DataFormatKind kind = DataFormatViewModel.Kinds.FirstOrDefault(k =>
                     k.Kind == Cell.DataType && k.Unit == Cell.UnitType
                 );
-                string name = kind?.Name ?? "General";
+                string name = kind?.Name ?? CadTexts.Get("ui.table-style.general");
                 return string.IsNullOrEmpty(Cell.Format) ? name : name + " (" + Cell.Format + ")";
             }
         }

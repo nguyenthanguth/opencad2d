@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.UserDefinedFieldsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="User Defined Fields"
+    Title="{local:T ui.user-defined-fields.title.user-defined-fields}"
     Width="400"
     Height="360"
     WindowStyle="None"
@@ -45,10 +46,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.user-defined-fields.tip.close}"
                     />
                     <TextBlock
-                        Text="User Defined Fields"
+                        Text="{local:T ui.user-defined-fields.user-defined-fields}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -60,7 +61,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.user-defined-fields.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -69,7 +70,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.user-defined-fields.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -82,14 +83,14 @@
                 <StackPanel DockPanel.Dock="Right" Width="86" Margin="12,0,0,0">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Add"
+                        Content="{local:T ui.user-defined-fields.add}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         Click="OnAdd"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Edit"
+                        Content="{local:T ui.user-defined-fields.edit}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         IsEnabled="{Binding HasPicked}"
@@ -97,18 +98,22 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Delete"
+                        Content="{local:T ui.user-defined-fields.delete}"
                         Padding="8,5"
                         IsEnabled="{Binding HasPicked}"
                         Click="OnDelete"
                     />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" IsEnabled="{Binding HasPicked}">
-                    <TextBlock Text="Field text" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,4" />
+                    <TextBlock
+                        Text="{local:T ui.user-defined-fields.field-text}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,0,0,4"
+                    />
                     <TextBox
                         x:Name="FieldText"
                         Style="{StaticResource StyleBox}"
-                        AutomationProperties.Name="Field text"
+                        AutomationProperties.Name="{local:T ui.user-defined-fields.reader.field-text}"
                         Text="{Binding Picked.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
                 </StackPanel>
@@ -117,14 +122,14 @@
                     BorderBrush="{StaticResource GhBorder}"
                     Foreground="{StaticResource GhText}"
                     ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="User defined fields"
+                    AutomationProperties.Name="{local:T ui.user-defined-fields.reader.user-defined-fields}"
                     ItemsSource="{Binding Rows}"
                     SelectedItem="{Binding Picked, Mode=TwoWay}"
                     MouseDoubleClick="OnEdit"
                 >
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Text}" />
+                            <TextBlock Text="{local:Shown Text}" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

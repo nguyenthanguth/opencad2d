@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Purge"
+    Title="{local:T ui.purge.title.purge-2}"
     Width="640"
     Height="700"
     WindowStyle="None"
@@ -105,9 +105,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.purge.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -115,7 +120,7 @@
                 <RadioButton
                     Style="{StaticResource ModeTab}"
                     GroupName="Mode"
-                    Content="Purgeable Items"
+                    Content="{local:T ui.purge.purgeable-items}"
                     IsChecked="{Binding IsPurgeable, Mode=OneWay}"
                     Checked="OnMode"
                     Margin="0,0,3,0"
@@ -123,7 +128,7 @@
                 <RadioButton
                     Style="{StaticResource ModeTab}"
                     GroupName="Mode"
-                    Content="Find Non-Purgeable Items"
+                    Content="{local:T ui.purge.find-non-purgeable-items}"
                     IsChecked="{Binding IsNonPurgeable, Mode=OneWay}"
                     Checked="OnMode"
                     Margin="3,0,0,0"
@@ -141,7 +146,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.purge.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -153,7 +158,7 @@
                     >
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Purge Checked Items"
+                            Content="{local:T ui.purge.purge-checked-items}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -161,7 +166,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Purge All"
+                            Content="{local:T ui.purge.purge-all}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -169,7 +174,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding FootNote}"
+                        Text="{local:Shown FootNote}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -193,7 +198,7 @@
                     <DockPanel>
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="{Binding TreeTitle}"
+                            Text="{local:Shown TreeTitle}"
                             FontWeight="SemiBold"
                             Margin="0,0,0,6"
                         />
@@ -203,18 +208,18 @@
                         >
                             <HeaderedContentControl
                                 Style="{StaticResource BlockGroup}"
-                                Header="Options"
+                                Header="{local:T ui.purge.options}"
                                 Margin="0,4,0,0"
                             >
                                 <StackPanel>
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="Confirm each item to be purged"
+                                        Content="{local:T ui.purge.confirm-each-item-to-be-purged}"
                                         IsChecked="{Binding ConfirmEach, Mode=TwoWay}"
                                     />
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="Purge nested items"
+                                        Content="{local:T ui.purge.purge-nested-items}"
                                         IsChecked="{Binding PurgeNested, Mode=TwoWay}"
                                         Margin="0"
                                     />
@@ -222,26 +227,26 @@
                             </HeaderedContentControl>
                             <HeaderedContentControl
                                 Style="{StaticResource BlockGroup}"
-                                Header="Unnamed Objects"
+                                Header="{local:T ui.purge.unnamed-objects}"
                                 Margin="0,4,0,0"
                             >
                                 <StackPanel>
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="{Binding ZeroLengthText}"
+                                        Content="{local:Shown ZeroLengthText}"
                                         IsChecked="{Binding PurgeZeroLength, Mode=TwoWay}"
                                     />
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="{Binding EmptyTextText}"
+                                        Content="{local:Shown EmptyTextText}"
                                         IsChecked="{Binding PurgeEmptyText, Mode=TwoWay}"
                                     />
                                     <CheckBox
                                         Style="{StaticResource BlockCheck}"
-                                        Content="Clean up orphaned data"
+                                        Content="{local:T ui.purge.clean-up-orphaned-data}"
                                         IsEnabled="False"
                                         Margin="0"
-                                        ToolTip="Not built: the DXF reader keeps no orphaned data."
+                                        ToolTip="{local:T ui.purge.tip.not-built-the-dxf-reader-keeps}"
                                         ToolTipService.ShowOnDisabled="True"
                                     />
                                 </StackPanel>
@@ -268,13 +273,13 @@
                                         <DockPanel x:Name="Line" Margin="{Binding Indent}" Background="Transparent">
                                             <TextBlock
                                                 DockPanel.Dock="Right"
-                                                Text="{Binding Count}"
+                                                Text="{local:Shown Count}"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 Margin="6,3,10,3"
                                             />
                                             <TextBlock
-                                                Text="{Binding Twisty}"
+                                                Text="{local:Shown Twisty}"
                                                 Width="12"
                                                 Foreground="{StaticResource GhTextMuted}"
                                                 Margin="0,3,6,3"
@@ -287,11 +292,11 @@
                                                 IsEnabled="{Binding IsEnabled}"
                                                 Margin="0,3,6,3"
                                                 Visibility="{Binding HasCheckBox, Converter={StaticResource Shown}}"
-                                                AutomationProperties.Name="{Binding Name}"
+                                                AutomationProperties.Name="{local:Shown Name}"
                                             />
                                             <TextBlock
                                                 x:Name="Name"
-                                                Text="{Binding Name}"
+                                                Text="{local:Shown Name}"
                                                 Margin="0,3"
                                                 TextTrimming="CharacterEllipsis"
                                             />
@@ -312,7 +317,7 @@
                     </DockPanel>
 
                     <StackPanel Grid.Column="2" Visibility="{Binding IsPurgeable, Converter={StaticResource Shown}}">
-                        <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock Text="{local:T ui.purge.preview}" FontWeight="SemiBold" Margin="0,0,0,6" />
                         <Border
                             Height="180"
                             BorderBrush="{StaticResource GhBorder}"
@@ -344,7 +349,7 @@
                             CornerRadius="4"
                         >
                             <TextBlock
-                                Text="{Binding PreviewNote}"
+                                Text="{local:Shown PreviewNote}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
                             />
@@ -354,7 +359,7 @@
                     <DockPanel Grid.Column="2" Visibility="{Binding IsNonPurgeable, Converter={StaticResource Shown}}">
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="Possible reasons"
+                            Text="{local:T ui.purge.possible-reasons}"
                             FontWeight="SemiBold"
                             Margin="0,0,0,6"
                         />
@@ -366,14 +371,14 @@
                         >
                             <StackPanel>
                                 <TextBlock
-                                    Text="{Binding ReasonsTitle}"
+                                    Text="{local:Shown ReasonsTitle}"
                                     FontFamily="{StaticResource GhMonoFont}"
                                     Margin="0,0,0,8"
                                 />
                                 <ItemsControl ItemsSource="{Binding Reasons}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                            <TextBlock Text="{local:Shown}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -394,7 +399,7 @@
                                             Stretch="Uniform"
                                             Margin="0,0,6,0"
                                         />
-                                        <TextBlock Text="Select Objects" />
+                                        <TextBlock Text="{local:T ui.purge.select-objects}" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>

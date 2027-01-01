@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="1040"
     Height="600"
     WindowStyle="None"
@@ -79,9 +79,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.edit-layer-state.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -96,7 +101,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.edit-layer-state.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -105,7 +110,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.edit-layer-state.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -116,7 +121,7 @@
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
-                        Text="Edits change the saved state only; the drawing changes when the state is restored."
+                        Text="{local:T ui.edit-layer-state.edits-change-the-saved-state-only}"
                     />
                 </DockPanel>
             </Border>
@@ -136,28 +141,28 @@
 
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <Run Text="Layers in the state" FontWeight="SemiBold" />
+                            <Run Text="{local:T ui.edit-layer-state.layers-in-the-state}" FontWeight="SemiBold" />
                             <Run Text="·" Foreground="{StaticResource GhTextMuted}" />
-                            <Run Text="{Binding Summary, Mode=OneWay}" Foreground="{StaticResource GhTextMuted}" />
+                            <Run Text="{local:Shown Summary}" Foreground="{StaticResource GhTextMuted}" />
                         </TextBlock>
                         <TextBlock
                             DockPanel.Dock="Bottom"
                             Margin="0,6,0,0"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
-                            Text="● differs from the layer in the drawing now · ○ no longer in the drawing (kept in the state, skipped on restore). Plot Style is greyed."
+                            Text="{local:T ui.edit-layer-state.differs-from-the-layer-in-the}"
                         />
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Add layers…"
+                                Content="{local:T ui.edit-layer-state.add-layers}"
                                 Padding="10,5"
                                 Margin="0,0,6,0"
                                 Click="OnAddLayers"
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Remove layers"
+                                Content="{local:T ui.edit-layer-state.remove-layers}"
                                 Padding="10,5"
                                 Click="OnRemoveLayers"
                             />
@@ -179,22 +184,62 @@
                                         <ColumnDefinition Width="66" />
                                         <ColumnDefinition Width="66" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Name" />
-                                    <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="On" />
-                                    <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Frz" />
-                                    <TextBlock Grid.Column="4" Style="{StaticResource Head}" Text="Lock" />
-                                    <TextBlock Grid.Column="5" Style="{StaticResource Head}" Text="Plot" />
-                                    <TextBlock Grid.Column="6" Style="{StaticResource Head}" Text="Color" />
-                                    <TextBlock Grid.Column="7" Style="{StaticResource Head}" Text="Linetype" />
-                                    <TextBlock Grid.Column="8" Style="{StaticResource Head}" Text="Lineweight" />
-                                    <TextBlock Grid.Column="9" Style="{StaticResource Head}" Text="Transp." />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.name}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.on}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.frz}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="4"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.lock}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="5"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.plot}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="6"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.color}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="7"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.linetype}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="8"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.lineweight}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="9"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.transp}"
+                                    />
                                     <TextBlock
                                         Grid.Column="10"
                                         Style="{StaticResource Head}"
-                                        Text="Plot Style"
+                                        Text="{local:T ui.edit-layer-state.plot-style}"
                                         Opacity="0.5"
                                     />
-                                    <TextBlock Grid.Column="11" Style="{StaticResource Head}" Text="New VP Frz" />
+                                    <TextBlock
+                                        Grid.Column="11"
+                                        Style="{StaticResource Head}"
+                                        Text="{local:T ui.edit-layer-state.new-vp-frz}"
+                                    />
                                 </Grid>
                                 <ListBox
                                     ItemsSource="{Binding Rows}"
@@ -204,7 +249,7 @@
                                     ItemContainerStyle="{StaticResource LayerRow}"
                                     HorizontalContentAlignment="Stretch"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                    AutomationProperties.Name="Layers in the state"
+                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.layers-in-the-state}"
                                 >
                                     <ListBox.ItemTemplate>
                                         <DataTemplate DataType="{x:Type local:EditLayerStateRowViewModel}">
@@ -259,28 +304,28 @@
                                                     Style="{StaticResource StyleCheck}"
                                                     IsChecked="{Binding IsOn, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresOn, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="On"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.on}"
                                                 />
                                                 <CheckBox
                                                     Grid.Column="3"
                                                     Style="{StaticResource StyleCheck}"
                                                     IsChecked="{Binding IsFrozen, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresFrozen, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Frozen"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.frozen}"
                                                 />
                                                 <CheckBox
                                                     Grid.Column="4"
                                                     Style="{StaticResource StyleCheck}"
                                                     IsChecked="{Binding IsLocked, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresLocked, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Locked"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.locked}"
                                                 />
                                                 <CheckBox
                                                     Grid.Column="5"
                                                     Style="{StaticResource StyleCheck}"
                                                     IsChecked="{Binding IsPlotted, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresPlot, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Plot"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.plot}"
                                                 />
                                                 <Button
                                                     Grid.Column="6"
@@ -290,7 +335,7 @@
                                                     Padding="4,2"
                                                     Command="{Binding ChooseColorCommand}"
                                                     IsEnabled="{Binding DataContext.RestoresColor, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Color"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.color}"
                                                 >
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border
@@ -301,7 +346,7 @@
                                                             BorderThickness="1"
                                                             Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
                                                         />
-                                                        <TextBlock Text="{Binding ColorName}" />
+                                                        <TextBlock Text="{local:Shown ColorName}" />
                                                     </StackPanel>
                                                 </Button>
                                                 <Button
@@ -310,10 +355,10 @@
                                                     Style="{StaticResource GhFlatButton}"
                                                     HorizontalContentAlignment="Left"
                                                     Padding="4,2"
-                                                    Content="{Binding Linetype}"
+                                                    Content="{local:Shown Linetype}"
                                                     Command="{Binding ChooseLinetypeCommand}"
                                                     IsEnabled="{Binding DataContext.RestoresLinetype, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Linetype"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.linetype}"
                                                 />
                                                 <ComboBox
                                                     Grid.Column="8"
@@ -322,7 +367,7 @@
                                                     ItemsSource="{Binding WeightOptions}"
                                                     SelectedItem="{Binding Weight, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresLineweight, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Lineweight"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.lineweight}"
                                                 />
                                                 <TextBox
                                                     Grid.Column="9"
@@ -330,11 +375,11 @@
                                                     Style="{StaticResource StyleBox}"
                                                     Text="{Binding Transparency, UpdateSourceTrigger=LostFocus}"
                                                     IsEnabled="{Binding DataContext.RestoresTransparency, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="Transparency"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.transparency}"
                                                 />
                                                 <TextBlock
                                                     Grid.Column="10"
-                                                    Text="Normal"
+                                                    Text="{local:T ui.edit-layer-state.normal}"
                                                     Padding="4"
                                                     Foreground="{StaticResource GhTextMuted}"
                                                     Opacity="0.5"
@@ -344,7 +389,7 @@
                                                     Style="{StaticResource StyleCheck}"
                                                     IsChecked="{Binding IsNewViewportFrozen, Mode=TwoWay}"
                                                     IsEnabled="{Binding DataContext.RestoresNewViewportFreeze, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                    AutomationProperties.Name="New VP Freeze"
+                                                    AutomationProperties.Name="{local:T ui.edit-layer-state.reader.new-vp-freeze}"
                                                 />
                                             </Grid>
                                         </DataTemplate>
@@ -357,21 +402,21 @@
                     <HeaderedContentControl
                         Grid.Column="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="Layer properties to restore"
+                        Header="{local:T ui.edit-layer-state.layer-properties-to-restore}"
                         Margin="0"
                     >
                         <DockPanel>
                             <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Select All"
+                                    Content="{local:T ui.edit-layer-state.select-all}"
                                     Padding="6,4"
                                     Margin="0,0,3,0"
                                     Click="OnSelectAll"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Clear All"
+                                    Content="{local:T ui.edit-layer-state.clear-all}"
                                     Padding="6,4"
                                     Margin="3,0,0,0"
                                     Click="OnClearAll"
@@ -382,11 +427,11 @@
                                     <DataTemplate DataType="{x:Type local:EditLayerStatePropertyViewModel}">
                                         <CheckBox
                                             Style="{StaticResource StyleCheck}"
-                                            Content="{Binding Name}"
+                                            Content="{local:Shown Name}"
                                             IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                             IsEnabled="{Binding IsEnabled}"
                                             Margin="0,0,0,5"
-                                            AutomationProperties.Name="{Binding Name}"
+                                            AutomationProperties.Name="{local:Shown Name}"
                                         />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

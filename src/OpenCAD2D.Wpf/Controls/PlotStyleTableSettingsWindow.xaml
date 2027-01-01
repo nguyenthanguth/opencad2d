@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Plot Style Table Settings"
+    Title="{local:T ui.plot-style-table-settings.title.plot-style-table-settings}"
     Width="420"
     Height="440"
     WindowStyle="None"
@@ -47,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.plot-style-table-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Plot Style Table Settings"
+                        Text="{local:T ui.plot-style-table-settings.plot-style-table-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -68,7 +68,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Help"
+                        Content="{local:T ui.plot-style-table-settings.help}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnHelp"
@@ -76,7 +76,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Cancel"
+                        Content="{local:T ui.plot-style-table-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -85,7 +85,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
-                        Content="OK"
+                        Content="{local:T ui.plot-style-table-settings.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         IsDefault="True"
@@ -98,56 +98,65 @@
             <StackPanel Margin="16,12">
                 <GroupBox
                     Style="{StaticResource StyleGroupBox}"
-                    Header="Default plot style behavior for new drawings"
+                    Header="{local:T ui.plot-style-table-settings.default-plot-style-behavior-for-new}"
                     Margin="0,0,0,12"
                 >
                     <StackPanel Margin="0,6,0,0">
                         <RadioButton
                             Style="{StaticResource SecurityRadio}"
                             GroupName="Behavior"
-                            Content="Use color dependent plot styles"
+                            Content="{local:T ui.plot-style-table-settings.use-color-dependent-plot-styles}"
                             IsChecked="{Binding UsesColorDependentStyles, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource SecurityRadio}"
                             GroupName="Behavior"
                             Margin="0"
-                            Content="Use named plot styles"
+                            Content="{local:T ui.plot-style-table-settings.use-named-plot-styles}"
                             IsChecked="{Binding UsesNamedStyles, Mode=TwoWay}"
                         />
                     </StackPanel>
                 </GroupBox>
                 <GroupBox
                     Style="{StaticResource StyleGroupBox}"
-                    Header="Current plot style table settings"
+                    Header="{local:T ui.plot-style-table-settings.current-plot-style-table-settings}"
                     Margin="0,0,0,12"
                 >
                     <StackPanel Margin="0,6,0,0">
-                        <TextBlock Text="Default plot style table:" Margin="0,0,0,4" />
+                        <TextBlock
+                            Text="{local:T ui.plot-style-table-settings.default-plot-style-table}"
+                            Margin="0,0,0,4"
+                        />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
                             Margin="0,0,0,10"
                             ItemsSource="{Binding DefaultStyleTables}"
                             SelectedItem="{Binding DefaultStyleTable, Mode=TwoWay}"
-                            AutomationProperties.Name="Default plot style table"
+                            AutomationProperties.Name="{local:T ui.plot-style-table-settings.reader.default-plot-style-table}"
                         />
                         <StackPanel IsEnabled="{Binding UsesNamedStyles}">
-                            <TextBlock Text="Default plot style for layer 0:" Margin="0,0,0,4" />
+                            <TextBlock
+                                Text="{local:T ui.plot-style-table-settings.default-plot-style-for-layer-0}"
+                                Margin="0,0,0,4"
+                            />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
                                 Margin="0,0,0,10"
                                 IsEditable="True"
                                 ItemsSource="{Binding NamedPlotStyles}"
                                 Text="{Binding DefaultLayerStyle, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Default plot style for layer 0"
+                                AutomationProperties.Name="{local:T ui.plot-style-table-settings.reader.default-plot-style-for-layer-0}"
                             />
-                            <TextBlock Text="Default plot style for objects:" Margin="0,0,0,4" />
+                            <TextBlock
+                                Text="{local:T ui.plot-style-table-settings.default-plot-style-for-objects}"
+                                Margin="0,0,0,4"
+                            />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
                                 IsEditable="True"
                                 ItemsSource="{Binding NamedPlotStyles}"
                                 Text="{Binding DefaultObjectStyle, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Default plot style for objects"
+                                AutomationProperties.Name="{local:T ui.plot-style-table-settings.reader.default-plot-style-for-objects}"
                             />
                         </StackPanel>
                     </StackPanel>
@@ -157,7 +166,7 @@
                     HorizontalAlignment="Left"
                     Margin="0"
                     Padding="12,3"
-                    Content="Add or Edit Plot Style Tables..."
+                    Content="{local:T ui.plot-style-table-settings.add-or-edit-plot-style-tables}"
                     Command="{Binding EditPlotStyleTablesCommand}"
                 />
             </StackPanel>

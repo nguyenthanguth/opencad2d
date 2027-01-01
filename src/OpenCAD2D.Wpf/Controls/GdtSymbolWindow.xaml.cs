@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf
             Choices.ItemsSource = GeometricToleranceViewModel
                 .Symbols.Select(g => new GdtChoiceViewModel(
                     g,
-                    g.Code == null ? "Blank: no symbol" : g.Name,
+                    g.Code == null ? CadTexts.Get("ui.gdt-symbol.blank-no-symbol") : g.Name,
                     g.Code == current && current != null
                 ))
                 .ToList();

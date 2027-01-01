@@ -281,15 +281,14 @@ namespace OpenCAD2D.Wpf
             }
 
             string layout = Document.CurrentSpace.Name;
-            return _target == null ? " · " + layout + ", no viewport current"
-                : _target.Number == 1 ? " · " + layout + ", paper space"
-                : " · "
-                    + layout
-                    + ", viewport "
-                    + _target.Number.ToString(CultureInfo.InvariantCulture)
-                    + " "
-                    + CadViewports.ScaleName(_target.CustomScale)
-                    + " current";
+            return _target == null ? CadTexts.Format("ui.layer-manager.title.no-viewport-current", layout)
+                : _target.Number == 1 ? CadTexts.Format("ui.layer-manager.title.paper-space", layout)
+                : CadTexts.Format(
+                    "ui.layer-manager.title.viewport-current",
+                    layout,
+                    _target.Number.ToString(CultureInfo.InvariantCulture),
+                    CadViewports.ScaleName(_target.CustomScale)
+                );
         }
 
         /// <summary>The line under the table while a viewport is acted on: "8 layers · 1 frozen in this viewport · 2 overrides".</summary>
@@ -297,13 +296,12 @@ namespace OpenCAD2D.Wpf
         {
             int frozen = Rows.Count(r => r.IsVpFrozen);
             int overrides = Rows.Sum(r => r.OverrideCount);
-            return MainViewModel.Count(layers)
-                + (layers == 1 ? " layer" : " layers")
-                + " · "
-                + MainViewModel.Count(frozen)
-                + " frozen in this viewport · "
-                + MainViewModel.Count(overrides)
-                + (overrides == 1 ? " override" : " overrides");
+            return CadTexts.Format(
+                "ui.layer-manager.viewport-summary",
+                CadTexts.Plural("ui.layer-manager.layers", layers, MainViewModel.Count(layers)),
+                MainViewModel.Count(frozen),
+                CadTexts.Plural("ui.layer-manager.overrides", overrides, MainViewModel.Count(overrides))
+            );
         }
 
         private void RemoveOverrides(string which)
@@ -314,7 +312,7 @@ namespace OpenCAD2D.Wpf
 
             if (current && _target == null)
             {
-                Say("There is no current viewport: enter one (MSPACE) or select one first.");
+                Say(CadTexts.Get("ui.layer-manager.there-is-no-current-viewport-enter"));
                 return;
             }
 
@@ -572,7 +570,11 @@ namespace OpenCAD2D.Wpf
                 {
                     if (target != null)
                     {
-                        _owner.Done(CadEditResult.Refuse("Invalid transparency \"" + value + "\": give 0 to 90."));
+                        _owner.Done(
+                            CadEditResult.Refuse(
+                                CadTexts.Format("ui.layer-manager.invalid-transparency-give-0-to-90", value)
+                            )
+                        );
                     }
 
                     Raise(nameof(VpTransparency));
@@ -675,7 +677,7 @@ namespace OpenCAD2D.Wpf
 
         private static string WeightText(DxfLineWeight weight) =>
             weight == DxfLineWeight.ByLineWeightDefault
-                ? "Default"
+                ? CadTexts.Get("ui.layer-manager.default")
                 : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
 
         private static int Percent(DxfTransparency transparency) =>

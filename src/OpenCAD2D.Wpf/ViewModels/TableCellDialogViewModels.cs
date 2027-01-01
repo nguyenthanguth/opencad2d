@@ -14,7 +14,15 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class CellBordersViewModel : ObservableObject
     {
-        private static readonly string[] Lines = { "Outside", "Inside", "Bottom", "Left", "Top", "Right" };
+        private static readonly string[] Lines =
+        {
+            CadTexts.Get("ui.table-cell-dialog.outside"),
+            CadTexts.Get("ui.table-cell-dialog.inside"),
+            CadTexts.Get("ui.table-cell-dialog.bottom"),
+            CadTexts.Get("ui.table-cell-dialog.left"),
+            CadTexts.Get("ui.table-cell-dialog.top"),
+            CadTexts.Get("ui.table-cell-dialog.right"),
+        };
 
         private static readonly DxfGridLineType[] LineTypes =
         {
@@ -71,7 +79,17 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the border buttons: All, Outside, Inside, Bottom, Left, Top, Right, No Border.</summary>
         public static IReadOnlyList<string> Buttons { get; } =
-            new[] { "All", "Outside", "Inside", "Bottom", "Left", "Top", "Right", "No Border" };
+            new[]
+            {
+                CadTexts.Get("ui.table-cell-dialog.all"),
+                CadTexts.Get("ui.table-cell-dialog.outside"),
+                CadTexts.Get("ui.table-cell-dialog.inside"),
+                CadTexts.Get("ui.table-cell-dialog.bottom"),
+                CadTexts.Get("ui.table-cell-dialog.left"),
+                CadTexts.Get("ui.table-cell-dialog.top"),
+                CadTexts.Get("ui.table-cell-dialog.right"),
+                CadTexts.Get("ui.table-cell-dialog.no-border"),
+            };
 
         /// <summary>Gets the lineweights offered, by name.</summary>
         public IReadOnlyList<string> LineWeightChoices => TableStyleModifyViewModel.LineWeights;
@@ -345,26 +363,66 @@ namespace OpenCAD2D.Wpf
         /// <summary>The kinds of data, in the order of the list.</summary>
         public static readonly IReadOnlyList<DataFormatKind> Kinds = new[]
         {
-            new DataFormatKind("Angle", DxfDataType.Double, DxfUnitType.Angle, "apdw"),
-            new DataFormatKind("Currency", DxfDataType.Double, DxfUnitType.Currency, "pdtwf"),
-            new DataFormatKind("Date", DxfDataType.Date, DxfUnitType.Unitless, "e"),
-            new DataFormatKind("Decimal Number", DxfDataType.Double, DxfUnitType.Unitless, "upwdtfz"),
-            new DataFormatKind("General", DxfDataType.General, DxfUnitType.Unitless, string.Empty),
-            new DataFormatKind("Percentage", DxfDataType.Double, DxfUnitType.Percentage, "pdw"),
-            new DataFormatKind("Point", DxfDataType.Point3d, DxfUnitType.Distance, "p"),
-            new DataFormatKind("Text", DxfDataType.String, DxfUnitType.Unitless, string.Empty),
-            new DataFormatKind("Whole Number", DxfDataType.Long, DxfUnitType.Unitless, "t"),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.angle"),
+                DxfDataType.Double,
+                DxfUnitType.Angle,
+                "apdw"
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.currency"),
+                DxfDataType.Double,
+                DxfUnitType.Currency,
+                "pdtwf"
+            ),
+            new DataFormatKind(CadTexts.Get("ui.table-cell-dialog.date"), DxfDataType.Date, DxfUnitType.Unitless, "e"),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.decimal-number"),
+                DxfDataType.Double,
+                DxfUnitType.Unitless,
+                "upwdtfz"
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.general"),
+                DxfDataType.General,
+                DxfUnitType.Unitless,
+                string.Empty
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.percentage"),
+                DxfDataType.Double,
+                DxfUnitType.Percentage,
+                "pdw"
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.point"),
+                DxfDataType.Point3d,
+                DxfUnitType.Distance,
+                "p"
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.text"),
+                DxfDataType.String,
+                DxfUnitType.Unitless,
+                string.Empty
+            ),
+            new DataFormatKind(
+                CadTexts.Get("ui.table-cell-dialog.whole-number"),
+                DxfDataType.Long,
+                DxfUnitType.Unitless,
+                "t"
+            ),
         };
 
         /// <summary>The units a number can be written in, as AutoCAD's Table Cell Format lists them, with their <c>%lu</c> number.</summary>
         public static readonly IReadOnlyList<string> Units = new[]
         {
-            "Decimal",
-            "Scientific",
-            "Engineering",
-            "Architectural",
-            "Fractional",
-            "Current units",
+            CadTexts.Get("ui.table-cell-dialog.decimal"),
+            CadTexts.Get("ui.table-cell-dialog.scientific"),
+            CadTexts.Get("ui.table-cell-dialog.engineering"),
+            CadTexts.Get("ui.table-cell-dialog.architectural"),
+            CadTexts.Get("ui.table-cell-dialog.fractional"),
+            CadTexts.Get("ui.table-cell-dialog.current-units"),
         };
 
         private static readonly int[] UnitNumbers = { 2, 1, 3, 4, 5, 6 };
@@ -372,37 +430,52 @@ namespace OpenCAD2D.Wpf
         /// <summary>The units an angle can be written in, with their <c>%au</c> number.</summary>
         public static readonly IReadOnlyList<string> AngleUnits = new[]
         {
-            "Decimal Degrees",
+            CadTexts.Get("ui.table-cell-dialog.decimal-degrees"),
             "Deg/Min/Sec",
-            "Grads",
-            "Radians",
-            "Surveyor's Units",
+            CadTexts.Get("ui.table-cell-dialog.grads"),
+            CadTexts.Get("ui.table-cell-dialog.radians"),
+            CadTexts.Get("ui.table-cell-dialog.surveyors-units"),
         };
 
         /// <summary>The formats of a date, as the <c>%x</c> short date, <c>%X</c> time and <c>%c</c> both.</summary>
-        public static readonly IReadOnlyList<string> DateFormats = new[] { "Date", "Time", "Date and time" };
+        public static readonly IReadOnlyList<string> DateFormats = new[]
+        {
+            CadTexts.Get("ui.table-cell-dialog.date"),
+            CadTexts.Get("ui.table-cell-dialog.time"),
+            CadTexts.Get("ui.table-cell-dialog.date-and-time"),
+        };
 
         private static readonly string[] DateCodes = { "%x", "%X", "%c" };
 
         /// <summary>The separators a number of thousands can have.</summary>
-        public static readonly IReadOnlyList<string> Thousands = new[] { "None", "Comma", "Period", "Space" };
+        public static readonly IReadOnlyList<string> Thousands = new[]
+        {
+            CadTexts.Get("ui.table-cell-dialog.none"),
+            CadTexts.Get("ui.table-cell-dialog.comma"),
+            CadTexts.Get("ui.table-cell-dialog.period"),
+            CadTexts.Get("ui.table-cell-dialog.space"),
+        };
 
         /// <summary>The separators of the decimals.</summary>
-        public static readonly IReadOnlyList<string> Decimals = new[] { "Period", "Comma" };
+        public static readonly IReadOnlyList<string> Decimals = new[]
+        {
+            CadTexts.Get("ui.table-cell-dialog.period"),
+            CadTexts.Get("ui.table-cell-dialog.comma"),
+        };
 
         private DataFormatKind _kind = Kinds[3];
-        private string _unit = "Decimal";
-        private string _angle = "Decimal Degrees";
+        private string _unit = CadTexts.Get("ui.table-cell-dialog.decimal");
+        private string _angle = CadTexts.Get("ui.table-cell-dialog.decimal-degrees");
         private int _precision = 4;
-        private string _thousand = "None";
-        private string _decimal = "Period";
+        private string _thousand = CadTexts.Get("ui.table-cell-dialog.none");
+        private string _decimal = CadTexts.Get("ui.table-cell-dialog.period");
         private string _prefix = string.Empty;
         private string _suffix = string.Empty;
         private string _factor = "1";
         private bool _leading;
         private bool _trailing;
         private int _otherZeros;
-        private string _date = "Date";
+        private string _date = CadTexts.Get("ui.table-cell-dialog.date");
 
         /// <summary>Makes the dialog, starting from a format of cells.</summary>
         /// <param name="cellName">The name of the cells, shown in the title.</param>
@@ -459,7 +532,7 @@ namespace OpenCAD2D.Wpf
                     if (value.Name == "Currency")
                     {
                         _precision = 2;
-                        _thousand = "Comma";
+                        _thousand = CadTexts.Get("ui.table-cell-dialog.comma");
                     }
                     else if (value.Name == "Percentage")
                     {
@@ -685,7 +758,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_kind.Name == "Text")
                 {
-                    return "Text";
+                    return CadTexts.Get("ui.table-cell-dialog.text");
                 }
 
                 if (_kind.Name == "General")
@@ -844,12 +917,14 @@ namespace OpenCAD2D.Wpf
                 _factor = times.Groups[1].Value;
             }
 
-            _decimal = text.Contains("%ds44") ? "Comma" : "Period";
+            _decimal = text.Contains("%ds44")
+                ? CadTexts.Get("ui.table-cell-dialog.comma")
+                : CadTexts.Get("ui.table-cell-dialog.period");
             _thousand =
-                text.Contains("%th44") || text.Contains(@"%th[\,]") ? "Comma"
-                : text.Contains("%th46") ? "Period"
-                : text.Contains("%th32") ? "Space"
-                : "None";
+                text.Contains("%th44") || text.Contains(@"%th[\,]") ? CadTexts.Get("ui.table-cell-dialog.comma")
+                : text.Contains("%th46") ? CadTexts.Get("ui.table-cell-dialog.period")
+                : text.Contains("%th32") ? CadTexts.Get("ui.table-cell-dialog.space")
+                : CadTexts.Get("ui.table-cell-dialog.none");
             int flags = CadFieldFormat.Parse(text).Zeros;
             _leading = (flags & 4) != 0;
             _trailing = (flags & 8) != 0;
@@ -867,7 +942,7 @@ namespace OpenCAD2D.Wpf
         private string _scale = "1";
         private bool _autoFit = true;
         private string _rotation = "0";
-        private string _alignment = "Middle Center";
+        private string _alignment = CadTexts.Get("ui.table-cell-dialog.middle-center");
 
         /// <summary>Makes the dialog for a cell.</summary>
         /// <param name="cellName">The name of the cell, B3.</param>
@@ -1013,7 +1088,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The Create New Cell Style dialog: the name of the new cell style and the one it starts with.</summary>
     public sealed class CreateCellStyleViewModel : ObservableObject
     {
-        private string _name = "Cell Style 1";
+        private string _name = "Cell Style 1"; // not translated: a name written into the drawing
         private string _startWith;
         private readonly Func<string, bool> _taken;
 
@@ -1058,8 +1133,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets why the name is not allowed; empty where it is.</summary>
         public string Message =>
-            _name.Trim().Length == 0 ? "A cell style needs a name."
-            : _taken(_name.Trim()) ? "The cell style \"" + _name.Trim() + "\" already exists."
+            _name.Trim().Length == 0 ? CadTexts.Get("ui.table-cell-dialog.a-cell-style-needs-a-name")
+            : _taken(_name.Trim()) ? CadTexts.Format("ui.table-cell-dialog.the-cell-style-already-exists", _name.Trim())
             : string.Empty;
 
         /// <summary>Gets whether OK is allowed.</summary>
@@ -1181,7 +1256,7 @@ namespace OpenCAD2D.Wpf
         {
             if (Ask == null)
             {
-                Message = "The Create New Cell Style dialog is shown by the window.";
+                Message = CadTexts.Get("ui.table-cell-dialog.the-create-new-cell-style-dialog");
                 return;
             }
 
@@ -1221,7 +1296,15 @@ namespace OpenCAD2D.Wpf
             DxfTableStyle style = CadTableStyleEditor.Find(_document.Database, _tableStyle);
             Styles.Clear();
 
-            foreach (string name in style?.GetCellStyleNames() ?? new[] { "Title", "Header", "Data" })
+            foreach (
+                string name in style?.GetCellStyleNames()
+                    ?? new[]
+                    {
+                        CadTexts.Get("ui.table-cell-dialog.title"),
+                        CadTexts.Get("ui.table-cell-dialog.header"),
+                        CadTexts.Get("ui.table-cell-dialog.data"),
+                    }
+            )
             {
                 Styles.Add(name);
             }

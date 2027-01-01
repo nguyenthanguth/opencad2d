@@ -243,20 +243,20 @@
                 Foreground="{StaticResource GhOk}"
                 Visibility="Hidden"
             />
-            <Grid DockPanel.Dock="Right" MaxWidth="112" Margin="6,0,0,0" ToolTip="{Binding DetailAll}">
+            <Grid DockPanel.Dock="Right" MaxWidth="112" Margin="6,0,0,0" ToolTip="{local:Shown DetailAll}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
-                    Text="{Binding Detail}"
+                    Text="{local:Shown Detail}"
                     Foreground="{StaticResource GhTextMuted}"
                     FontFamily="{StaticResource GhMonoFont}"
                     TextTrimming="CharacterEllipsis"
                 />
                 <TextBlock
                     Grid.Column="1"
-                    Text="{Binding DetailLocal}"
+                    Text="{local:Shown DetailLocal}"
                     Margin="6,0,0,0"
                     MaxWidth="52"
                     Foreground="{StaticResource GhTextMuted}"
@@ -265,7 +265,12 @@
                     TextTrimming="CharacterEllipsis"
                 />
             </Grid>
-            <TextBlock x:Name="Label" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock
+                x:Name="Label"
+                Text="{local:Shown Label}"
+                FontWeight="SemiBold"
+                TextTrimming="CharacterEllipsis"
+            />
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
@@ -285,7 +290,7 @@
     where this machine lacks it.
     -->
     <DataTemplate x:Key="FontItemTemplate" DataType="{x:Type local:FontItemViewModel}">
-        <Grid ToolTip="{Binding AllNames}">
+        <Grid ToolTip="{local:Shown AllNames}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -303,13 +308,13 @@
             </Border>
             <TextBlock
                 Grid.Column="1"
-                Text="{Binding Name}"
+                Text="{local:Shown Name}"
                 VerticalAlignment="Center"
                 FontFamily="{StaticResource GhMonoFont}"
             />
             <TextBlock
                 Grid.Column="2"
-                Text="{Binding LocalText}"
+                Text="{local:Shown LocalText}"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center"
                 Foreground="{StaticResource GhTextMuted}"
@@ -318,7 +323,7 @@
             />
             <TextBlock
                 Grid.Column="3"
-                Text="{Binding Hint}"
+                Text="{local:Shown Hint}"
                 Margin="6,0,0,0"
                 VerticalAlignment="Center"
                 Foreground="{StaticResource GhTextMuted}"
@@ -335,9 +340,9 @@
     <!-- A big font of the Big font list: its name, and "(not found)" where no font folder has it. -->
     <DataTemplate x:Key="BigFontItemTemplate" DataType="{x:Type local:FontItemViewModel}">
         <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+            <TextBlock Text="{local:Shown Name}" VerticalAlignment="Center" />
             <TextBlock
-                Text="{Binding Hint}"
+                Text="{local:Shown Hint}"
                 Margin="6,0,0,0"
                 VerticalAlignment="Center"
                 Foreground="{StaticResource GhTextMuted}"
@@ -362,7 +367,7 @@
                     Margin="0,0,6,0"
                     Stretch="None"
                 />
-                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <TextBlock Text="{local:Shown Label}" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
         <DataTemplate.Triggers>
@@ -417,17 +422,17 @@
                 Fill="{StaticResource GhAccent}"
                 Visibility="Collapsed"
             />
-            <StackPanel x:Name="Caption" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                <TextBlock x:Name="CaptionText" Text="{Binding Label}" VerticalAlignment="Center" />
+            <WrapPanel x:Name="Caption" VerticalAlignment="Center" Margin="0,0,8,0">
+                <TextBlock x:Name="CaptionText" Text="{local:Shown Label}" VerticalAlignment="Center" />
                 <TextBlock
-                    Text="{Binding VariableText}"
+                    Text="{local:Shown VariableText}"
                     Margin="6,0,0,0"
                     FontSize="10"
                     FontFamily="{StaticResource GhMonoFont}"
                     Foreground="{StaticResource GhTextMuted}"
                     VerticalAlignment="Center"
                 />
-            </StackPanel>
+            </WrapPanel>
             <DockPanel x:Name="Control" Grid.Column="1" Width="{Binding FieldWidth}" IsEnabled="{Binding IsEnabled}">
                 <Border
                     x:Name="Swatch"
@@ -450,7 +455,7 @@
                     Margin="4,0,0,0"
                     Visibility="Collapsed"
                     Command="{Binding DataContext.TextStylesCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                    ToolTip="Open the Text style dialog"
+                    ToolTip="{local:T ui.style-dialogs.tip.open-the-text-style-dialog}"
                 />
                 <Grid>
                     <TextBox
@@ -542,7 +547,7 @@
         <Grid>
             <ContentControl
                 x:Name="Single"
-                Content="{Binding First}"
+                Content="{local:Shown First}"
                 ContentTemplate="{StaticResource DimFieldTemplate}"
                 HorizontalContentAlignment="Stretch"
                 Focusable="False"
@@ -553,9 +558,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <TextBlock Text="{Binding Caption}" VerticalAlignment="Center" />
+                    <TextBlock Text="{local:Shown Caption}" VerticalAlignment="Center" />
                     <TextBlock
-                        Text="{Binding Variables}"
+                        Text="{local:Shown Variables}"
                         Margin="6,0,0,0"
                         FontSize="10"
                         FontFamily="{StaticResource GhMonoFont}"
@@ -567,7 +572,7 @@
                     <Border Style="{StaticResource DimPairCell}" DataContext="{Binding First}">
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
-                            Content="{Binding PairWords}"
+                            Content="{local:Shown PairWords}"
                             IsChecked="{Binding IsChecked, Mode=TwoWay}"
                             IsEnabled="{Binding IsEnabled}"
                         />
@@ -575,7 +580,7 @@
                     <Border Style="{StaticResource DimPairCell}" DataContext="{Binding Second}" Margin="12,0,0,0">
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
-                            Content="{Binding PairWords}"
+                            Content="{local:Shown PairWords}"
                             IsChecked="{Binding IsChecked, Mode=TwoWay}"
                             IsEnabled="{Binding IsEnabled}"
                         />
@@ -595,7 +600,7 @@
     A group box of a tab: its title in the top line, its rows in one column, or two (24 apart) for the wide group.
     -->
     <DataTemplate x:Key="DimGroupTemplate" DataType="{x:Type local:DimGroupViewModel}">
-        <GroupBox Header="{Binding Title}" Style="{StaticResource StyleGroupBox}" Margin="0,0,0,10">
+        <GroupBox Header="{local:Shown Title}" Style="{StaticResource StyleGroupBox}" Margin="0,0,0,10">
             <ItemsControl ItemsSource="{Binding Columns}" Margin="-12,0" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

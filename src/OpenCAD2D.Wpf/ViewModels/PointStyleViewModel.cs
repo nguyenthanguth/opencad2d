@@ -90,7 +90,14 @@ namespace OpenCAD2D.Wpf
             99,
             100,
         };
-        private static readonly string[] ShapeNames = { "dot", "nothing", "plus", "cross", "tick" };
+        private static readonly string[] ShapeNames =
+        {
+            CadTexts.Get("ui.point-style.shape-dot"),
+            CadTexts.Get("ui.point-style.shape-nothing"),
+            CadTexts.Get("ui.point-style.shape-plus"),
+            CadTexts.Get("ui.point-style.shape-cross"),
+            CadTexts.Get("ui.point-style.shape-tick"),
+        };
         private static IReadOnlyList<KeyValuePair<string, bool>> _symbols;
 
         private readonly int _startMode;
@@ -187,7 +194,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the words after the size box: "% of the screen height" or "drawing units".</summary>
-        public string UnitText => _relative ? "% of the screen height" : "drawing units";
+        public string UnitText =>
+            _relative
+                ? CadTexts.Get("ui.point-style.of-the-screen-height")
+                : CadTexts.Get("ui.point-style.drawing-units");
 
         /// <summary>Gets whether the size typed is a number above nought, so that OK can be pressed.</summary>
         public bool IsSizeValid => TryParseSize(out _);
@@ -216,7 +226,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the line under the choices: "PDMODE 34 · PDSIZE -5.0000".</summary>
-        public string Summary => "PDMODE " + _mode.ToString(CultureInfo.InvariantCulture) + " · PDSIZE " + Text(Pdsize);
+        public string Summary =>
+            CadTexts.Format("ui.point-style.pdmode-pdsize", _mode.ToString(CultureInfo.InvariantCulture), Text(Pdsize));
 
         /// <summary>
         /// Writes the PDMODE and PDSIZE chosen as one undo step named PTYPE, as OK does, and every point is drawn again; nothing
@@ -229,7 +240,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!IsSizeValid)
             {
-                return CadEditResult.Refuse("The point size is to be a number above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("ui.point-style.the-point-size-is-to-be"));
             }
 
             int mode = _mode;
@@ -284,11 +295,16 @@ namespace OpenCAD2D.Wpf
         private static string Label(int mode)
         {
             string around =
-                (mode & 96) == 96 ? ", circle and square around"
-                : (mode & 32) != 0 ? ", circle around"
-                : (mode & 64) != 0 ? ", square around"
+                (mode & 96) == 96 ? CadTexts.Get("ui.point-style.circle-and-square-around")
+                : (mode & 32) != 0 ? CadTexts.Get("ui.point-style.circle-around")
+                : (mode & 64) != 0 ? CadTexts.Get("ui.point-style.square-around")
                 : string.Empty;
-            return "PDMODE " + mode.ToString(CultureInfo.InvariantCulture) + ", " + ShapeNames[mode & 31] + around;
+            return CadTexts.Format(
+                "ui.point-style.pdmode",
+                mode.ToString(CultureInfo.InvariantCulture),
+                ShapeNames[mode & 31],
+                around
+            );
         }
 
         /// <summary>

@@ -15,7 +15,7 @@ namespace OpenCAD2D.Wpf
     public sealed class PlotStyleNewViewModel : ObservableObject
     {
         /// <summary>The words of the choice that starts from nothing.</summary>
-        public const string FromScratch = "Start from scratch";
+        public static readonly string FromScratch = CadTexts.Get("ui.plot-style-files.start-from-scratch");
 
         private readonly string _folder;
         private string _name = string.Empty;
@@ -42,7 +42,10 @@ namespace OpenCAD2D.Wpf
         public bool IsNamed { get; }
 
         /// <summary>Gets what kind of table is made: "Colour-dependent plot style table (.ctb)" or "Named plot style table (.stb)".</summary>
-        public string Kind => IsNamed ? "Named plot style table (.stb)" : "Colour-dependent plot style table (.ctb)";
+        public string Kind =>
+            IsNamed
+                ? CadTexts.Get("ui.plot-style-files.named-plot-style-table-stb")
+                : CadTexts.Get("ui.plot-style-files.colour-dependent-plot-style-table-ctb");
 
         /// <summary>Gets the choices of what to start from: <see cref="FromScratch"/>, then the tables of the folder of this kind.</summary>
         public IReadOnlyList<string> Sources { get; }
@@ -102,7 +105,7 @@ namespace OpenCAD2D.Wpf
                     .Any(n => string.Equals(n, fileName, StringComparison.OrdinalIgnoreCase))
             )
             {
-                Message = "A plot style table named " + fileName + " is there already.";
+                Message = CadTexts.Format("ui.plot-style-files.a-plot-style-table-named-is", fileName);
                 return false;
             }
 
@@ -113,7 +116,7 @@ namespace OpenCAD2D.Wpf
 
             if (sheet == null)
             {
-                Message = "The table " + _source + " could not be read.";
+                Message = CadTexts.Format("ui.plot-style-files.the-table-could-not-be-read", _source);
                 return false;
             }
 
@@ -123,7 +126,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                Message = "The table could not be saved: " + exception.Message;
+                Message = CadTexts.Format("ui.plot-style-files.the-table-could-not-be-saved", exception.Message);
                 return false;
             }
 
@@ -151,7 +154,8 @@ namespace OpenCAD2D.Wpf
         public bool IsNamed { get; }
 
         /// <summary>Gets what kind it is: "Colour-dependent" or "Named".</summary>
-        public string Kind => IsNamed ? "Named" : "Colour-dependent";
+        public string Kind =>
+            IsNamed ? CadTexts.Get("ui.plot-style-files.named") : CadTexts.Get("ui.plot-style-files.colour-dependent");
 
         /// <summary>Gets the table's description; empty for none, or where the file does not read.</summary>
         public string Description { get; }
@@ -234,10 +238,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the words under the list: "9 plot style tables in D:\Plot Styles".</summary>
         public string Summary =>
             !CadShareProbe.Shared.Answers(Folder)
-                ? "The folder has not answered yet: " + Folder
-                : Items.Count.ToString(CultureInfo.InvariantCulture)
-                    + (Items.Count == 1 ? " plot style table in " : " plot style tables in ")
-                    + Folder;
+                ? CadTexts.Format("ui.plot-style-files.the-folder-has-not-answered-yet", Folder)
+                : CadTexts.Plural("ui.plot-style-files.plot-style-tables-in", Items.Count, Folder);
 
         // Nothing of a folder on a share that does not answer, rather than hold the dialog.
         private IEnumerable<string> NamesOf(bool named) =>
@@ -268,7 +270,7 @@ namespace OpenCAD2D.Wpf
                             || exception is InvalidDataException
                         )
                     {
-                        description = "(does not read)";
+                        description = CadTexts.Get("ui.plot-style-files.does-not-read");
                     }
 
                     rows.Add(new PlotStyleFileRow(name, named, description, modified));
@@ -367,7 +369,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                Message = "The file could not be deleted: " + exception.Message;
+                Message = CadTexts.Format("ui.plot-style-files.the-file-could-not-be-deleted", exception.Message);
                 return false;
             }
 

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Dimension Style Manager"
+    Title="{local:T ui.dim-style-manager.title.dimension-style-manager-2}"
     Width="780"
     Height="540"
     WindowStyle="None"
@@ -41,9 +41,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CloseCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.dim-style-manager.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -53,14 +58,14 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.dim-style-manager.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding CloseCommand}"
                         IsCancel="True"
                     />
                     <TextBlock
-                        Text="{Binding Footer}"
+                        Text="{local:Shown Footer}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -81,11 +86,15 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock
                             DockPanel.Dock="Right"
-                            Text="{Binding CurrentStyleText}"
+                            Text="{local:Shown CurrentStyleText}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
-                        <TextBlock Style="{StaticResource StyleGroup}" Text="Styles" Margin="0" />
+                        <TextBlock
+                            Style="{StaticResource StyleGroup}"
+                            Text="{local:T ui.dim-style-manager.styles}"
+                            Margin="0"
+                        />
                     </DockPanel>
                     <ComboBox
                         DockPanel.Dock="Bottom"
@@ -96,7 +105,7 @@
                     >
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding StringFormat='List: {0}'}" />
+                                <TextBlock Text="{local:Shown FormatKey=ui.dim-style-manager.list}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
@@ -117,17 +126,17 @@
                                 <ContextMenu Style="{StaticResource GhContextMenu}">
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Rename…"
+                                        Header="{local:T ui.dim-style-manager.rename}"
                                         Command="{Binding RenameCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Delete"
+                                        Header="{local:T ui.dim-style-manager.delete}"
                                         Command="{Binding DeleteCommand}"
                                     />
                                     <MenuItem
                                         Style="{StaticResource GhMenuItem}"
-                                        Header="Save to current style"
+                                        Header="{local:T ui.dim-style-manager.save-to-current-style}"
                                         Command="{Binding SaveToCurrentStyleCommand}"
                                         IsEnabled="{Binding SelectedStyle.IsOverrides}"
                                     />
@@ -140,15 +149,18 @@
                 <!-- The preview of the style selected, its description and the notice. -->
                 <StackPanel Grid.Column="2">
                     <local:StylePreviewPanel
-                        Title="{Binding PreviewTitle}"
+                        Title="{local:Shown PreviewTitle}"
                         Model="{Binding PreviewModel}"
                         Height="282"
                         Margin="0,0,0,8"
                     />
                     <Border Style="{StaticResource StyleFrame}" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="Description" Foreground="{StaticResource GhTextMuted}" />
-                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                            <TextBlock
+                                Text="{local:T ui.dim-style-manager.description}"
+                                Foreground="{StaticResource GhTextMuted}"
+                            />
+                            <TextBlock Text="{local:Shown Description}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                     <Border
@@ -164,7 +176,7 @@
                                 VerticalAlignment="Top"
                                 Style="{StaticResource NoticeDot}"
                             />
-                            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+                            <TextBlock Text="{local:Shown Notice}" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
                 </StackPanel>
@@ -173,25 +185,29 @@
                 <StackPanel Grid.Column="4">
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Set current"
+                        Content="{local:T ui.dim-style-manager.set-current}"
                         Command="{Binding SetCurrentCommand}"
                     />
-                    <Button Style="{StaticResource StyleSideButton}" Content="New…" Command="{Binding NewCommand}" />
+                    <Button
+                        Style="{StaticResource StyleSideButton}"
+                        Content="{local:T ui.dim-style-manager.new}"
+                        Command="{Binding NewCommand}"
+                    />
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Modify…"
+                        Content="{local:T ui.dim-style-manager.modify}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         Command="{Binding ModifyCommand}"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Override…"
+                        Content="{local:T ui.dim-style-manager.override}"
                         Command="{Binding OverrideCommand}"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Compare…"
+                        Content="{local:T ui.dim-style-manager.compare}"
                         Command="{Binding CompareCommand}"
                     />
                 </StackPanel>

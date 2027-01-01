@@ -176,13 +176,13 @@ namespace OpenCAD2D.Wpf
         public string CurrentLinetype => _current;
 
         /// <summary>Gets the line above the list: "Current Linetype: ByLayer".</summary>
-        public string CurrentText => "Current Linetype: " + _current;
+        public string CurrentText => CadTexts.Format("ui.linetype.current-linetype", _current);
 
         /// <summary>Gets or sets the global scale factor ($LTSCALE), as typed; a number above nought.</summary>
         public string GlobalScale
         {
             get => _globalScale;
-            set => SetScale(ref _globalScale, value, "Global scale factor");
+            set => SetScale(ref _globalScale, value, CadTexts.Get("ui.linetype.global-scale-factor"));
         }
 
         /// <summary>Gets or sets the current object scale ($CELTSCALE), as typed; a number above nought.</summary>
@@ -191,7 +191,7 @@ namespace OpenCAD2D.Wpf
             get => _objectScale;
             set
             {
-                SetScale(ref _objectScale, value, "Current object scale");
+                SetScale(ref _objectScale, value, CadTexts.Get("ui.linetype.current-object-scale"));
                 Set(ref _isoPenWidth, null, nameof(IsoPenWidth));
             }
         }
@@ -228,7 +228,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the words of the details button: "Show details" or "Hide details".</summary>
-        public string DetailsText => _showDetails ? "Hide details" : "Show details";
+        public string DetailsText =>
+            _showDetails ? CadTexts.Get("ui.linetype.hide-details") : CadTexts.Get("ui.linetype.show-details");
 
         /// <summary>Gets why the last action was refused; empty where it was not.</summary>
         public string Message
@@ -307,7 +308,10 @@ namespace OpenCAD2D.Wpf
                 );
             }
 
-            Message = present.Count == 0 ? string.Empty : "Already loaded: " + string.Join(", ", present) + ".";
+            Message =
+                present.Count == 0
+                    ? string.Empty
+                    : CadTexts.Format("ui.linetype.already-loaded", string.Join(", ", present));
         }
 
         /// <summary>Makes the linetype chosen current, once OK is pressed.</summary>
@@ -322,7 +326,7 @@ namespace OpenCAD2D.Wpf
 
             if (linetypes.Has(SelectedRow.Name) && linetypes[SelectedRow.Name].IsDependent)
             {
-                Message = "A linetype of an external reference cannot be made current.";
+                Message = CadTexts.Get("ui.linetype.a-linetype-of-an-external-reference");
                 return;
             }
 
@@ -348,20 +352,19 @@ namespace OpenCAD2D.Wpf
 
             if (CadLinetypes.IsKept(row.Name))
             {
-                Message =
-                    "The linetype " + row.Name + " cannot be deleted: AutoCAD keeps ByLayer, ByBlock and Continuous.";
+                Message = CadTexts.Format("ui.linetype.the-linetype-cannot-be-deleted-autocad", row.Name);
                 return false;
             }
 
             if (string.Equals(row.Name, _current, StringComparison.OrdinalIgnoreCase))
             {
-                Message = "The linetype " + row.Name + " is current and cannot be deleted.";
+                Message = CadTexts.Format("ui.linetype.the-linetype-is-current-and-cannot", row.Name);
                 return false;
             }
 
             if (!row.IsPending && CadLinetypes.IsInUse(Document.Database, row.Name))
             {
-                Message = "The linetype " + row.Name + " is in use and cannot be deleted.";
+                Message = CadTexts.Format("ui.linetype.the-linetype-is-in-use-and", row.Name);
                 return false;
             }
 
@@ -450,7 +453,7 @@ namespace OpenCAD2D.Wpf
                         }
 
                         s.Record(
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Load linetype", null, row.Name)
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Load linetype", null, row.Name) // not translated: what an edit record names, which plugins read
                             {
                                 ForgetsNames = !s.Document.LinetypeRead(row.Name),
                             }
@@ -466,7 +469,7 @@ namespace OpenCAD2D.Wpf
                 {
                     s.Database.LinetypeTable[name].Erase();
                     s.Record(
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete linetype", name, null)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete linetype", name, null) // not translated: what an edit record names, which plugins read
                         {
                             ForgetsNames = !s.Document.LinetypeRead(name),
                         }
@@ -507,7 +510,7 @@ namespace OpenCAD2D.Wpf
                 || double.IsInfinity(scale)
             )
             {
-                Message = what + " is a number above nought.";
+                Message = CadTexts.Format("ui.linetype.is-a-number-above-nought", what);
                 Raise(what == "Global scale factor" ? nameof(GlobalScale) : nameof(CurrentObjectScale));
                 return;
             }
@@ -564,7 +567,10 @@ namespace OpenCAD2D.Wpf
     public sealed class LoadLinetypesViewModel : ObservableObject
     {
         /// <summary>The words of the file box while no file is chosen: Built-in (OpenCAD2D.lin).</summary>
-        public const string BuiltInText = "Built-in (" + CadLinetypeFile.BuiltInName + ")";
+        public static readonly string BuiltInText = CadTexts.Format(
+            "ui.linetype.built-in",
+            CadLinetypeFile.BuiltInName
+        );
 
         private string _file;
         private string _message = string.Empty;
@@ -617,8 +623,7 @@ namespace OpenCAD2D.Wpf
         public string FileText => IsBuiltIn ? BuiltInText : FilePath ?? _file;
 
         /// <summary>Gets the line under the file box.</summary>
-        public string Hint =>
-            "A .lin file chosen with Browse… lists its linetypes after the built-in ones; a built-in name wins.";
+        public string Hint => CadTexts.Get("ui.linetype.a-lin-file-chosen-with-browse");
 
         /// <summary>Gets the file the linetypes are read from: a full path, or <see cref="CadLinetypeFile.BuiltInName"/>.</summary>
         public string FilePath { get; private set; }
@@ -709,7 +714,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Message = linetypes == null ? "Cannot read linetype file \"" + name + "\"." : string.Empty;
+            Message = linetypes == null ? CadTexts.Format("ui.linetype.cannot-read-linetype-file", name) : string.Empty;
 
             // The file's linetypes after the set's, a name the set has passed over.
             foreach (CadLinetypeDefinition linetype in linetypes ?? Array.Empty<CadLinetypeDefinition>())
