@@ -464,7 +464,7 @@ namespace OpenCAD2D
             if (unique.Count == 0)
             {
                 return hadLocked
-                    ? CadEditResult.Refuse("The object is on a locked layer.")
+                    ? CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"))
                     : CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
@@ -488,7 +488,7 @@ namespace OpenCAD2D
                         : new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Block text",
+                            "Block text", // not translated: the name of an edit, read by programs
                             result.Text,
                             result.Target
                         )
@@ -1180,13 +1180,31 @@ namespace OpenCAD2D
                     case DxfAttributeDefinition attDef:
                         if (_options.BlockAttributes && depth == 0)
                         {
-                            Add(top, entity.Handle, location, "Attribute Definition", attDef.Tag, -1, -1, "Tag");
-                            Add(top, entity.Handle, location, "Attribute Definition", attDef.Prompt, -1, -1, "Prompt");
                             Add(
                                 top,
                                 entity.Handle,
                                 location,
-                                "Attribute Definition",
+                                CadTexts.Get("cmd.find.attribute-definition"),
+                                attDef.Tag,
+                                -1,
+                                -1,
+                                "Tag"
+                            );
+                            Add(
+                                top,
+                                entity.Handle,
+                                location,
+                                CadTexts.Get("cmd.find.attribute-definition"),
+                                attDef.Prompt,
+                                -1,
+                                -1,
+                                "Prompt"
+                            );
+                            Add(
+                                top,
+                                entity.Handle,
+                                location,
+                                CadTexts.Get("cmd.find.attribute-definition"),
                                 attDef.TextString,
                                 -1,
                                 -1,
@@ -1325,7 +1343,7 @@ namespace OpenCAD2D
                                         top,
                                         entity.Handle,
                                         location,
-                                        "Table cell",
+                                        CadTexts.Get("cmd.find.table-cell"),
                                         Plain(table.TextString(row, column) ?? string.Empty, out _, out _),
                                         row,
                                         column

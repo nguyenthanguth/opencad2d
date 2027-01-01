@@ -56,7 +56,7 @@ namespace OpenCAD2D
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {
-                    throw new XmlException("The text ends before its objects and arrays close.");
+                    throw new XmlException(CadTexts.Get("cmd.tool-palettes.the-text-ends-before-its-objects"));
                 }
 
                 using (
@@ -75,13 +75,13 @@ namespace OpenCAD2D
                     || exception is InvalidOperationException
                 )
             {
-                problem = "It is not JSON: " + exception.Message;
+                problem = CadTexts.Format("error.tool-palettes.it-is-not-json", exception.Message);
                 return false;
             }
 
             if (!string.Equals(Text(root, "format"), Format, StringComparison.Ordinal))
             {
-                problem = "It is not a file of tool palettes: its format is not " + Format + ".";
+                problem = CadTexts.Format("error.tool-palettes.it-is-not-a-file-of", Format);
                 return false;
             }
 
@@ -375,7 +375,9 @@ namespace OpenCAD2D
 
             if (!TryParse(File.ReadAllText(path, Encoding.UTF8), out CadToolPalettes read, out string problem))
             {
-                throw new FormatException(Path.GetFileName(path) + " is not read: " + problem);
+                throw new FormatException(
+                    CadTexts.Format("cmd.tool-palettes.is-not-read", Path.GetFileName(path), problem)
+                );
             }
 
             List<CadToolPalette> added = read._palettes.ToList();

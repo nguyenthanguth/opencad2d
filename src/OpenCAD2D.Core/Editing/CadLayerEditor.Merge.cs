@@ -49,10 +49,10 @@ namespace OpenCAD2D
 
             if (into.IsDependent)
             {
-                return Refuse("Invalid layer name.");
+                return Refuse(CadTexts.Get("cmd.common.invalid-layer-name"));
             }
 
-            List<DxfLayerTableRecord> sources = Sources(document, names, "merged", out refused);
+            List<DxfLayerTableRecord> sources = Sources(document, names, true, out refused);
 
             if (sources == null)
             {
@@ -61,7 +61,7 @@ namespace OpenCAD2D
 
             if (sources.Exists(s => string.Equals(s.Name, into.Name, StringComparison.OrdinalIgnoreCase)))
             {
-                return Refuse("Cannot merge a layer with itself. Layer " + into.Name + " is already selected.");
+                return Refuse(CadTexts.Format("error.layer-editor.cannot-merge-a-layer-with-itself", into.Name));
             }
 
             string targetName = into.Name;
@@ -76,7 +76,7 @@ namespace OpenCAD2D
             foreach (DxfLayerTableRecord source in sources)
             {
                 planned.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Merge layer", source.Name, targetName)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Merge layer", source.Name, targetName) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = recorded,
                     }
@@ -132,7 +132,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(names));
             }
 
-            List<DxfLayerTableRecord> sources = Sources(document, names, "deleted", out CadEditResult refused);
+            List<DxfLayerTableRecord> sources = Sources(document, names, false, out CadEditResult refused);
 
             if (sources == null)
             {
@@ -148,7 +148,7 @@ namespace OpenCAD2D
             foreach (DxfLayerTableRecord source in sources)
             {
                 planned.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", source.Name, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", source.Name, null) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = recorded,
                     }
@@ -185,7 +185,7 @@ namespace OpenCAD2D
         private static List<DxfLayerTableRecord> Sources(
             CadDocument document,
             IReadOnlyCollection<string> names,
-            string what,
+            bool merging,
             out CadEditResult refused
         )
         {
@@ -210,33 +210,47 @@ namespace OpenCAD2D
                 if (layer.IsDependent)
                 {
                     refused = Refuse(
-                        "Layer \"" + layerName + "\" cannot be " + what + ": it is part of an external reference."
+                        merging
+                            ? CadTexts.Format("error.layer-editor.cannot-be-merged-part-of-xref", layerName)
+                            : CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-it-is-2", layerName)
                     );
                     return null;
                 }
 
                 if (layer.IsLocked)
                 {
-                    refused = Refuse("Layer \"" + layerName + "\" is locked and cannot be " + what + ".");
+                    refused = Refuse(
+                        merging
+                            ? CadTexts.Format("error.layer-merge.layer-is-locked-and-cannot-be-merged", layerName)
+                            : CadTexts.Format("error.layer-merge.layer-is-locked-and-cannot-be-deleted", layerName)
+                    );
                     return null;
                 }
 
                 if (string.Equals(layerName, document.Database.Clayer, StringComparison.OrdinalIgnoreCase))
                 {
-                    refused = Refuse("Layer \"" + layerName + "\" cannot be " + what + ": it is the current layer.");
+                    refused = Refuse(
+                        merging
+                            ? CadTexts.Format("error.layer-editor.cannot-be-merged-current", layerName)
+                            : CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-it-is", layerName)
+                    );
                     return null;
                 }
 
                 if (layerName == "0")
                 {
-                    refused = Refuse("Layer \"0\" cannot be " + what + ": layer 0 is kept.");
+                    refused = Refuse(
+                        merging
+                            ? CadTexts.Get("error.layer-editor.layer-0-cannot-be-merged")
+                            : CadTexts.Get("error.layer-editor.layer-0-cannot-be-deleted")
+                    );
                     return null;
                 }
 
                 sources.Add(layer);
             }
 
-            refused = sources.Count == 0 ? Refuse("No layer is selected.") : null;
+            refused = sources.Count == 0 ? Refuse(CadTexts.Get("error.layer-editor.no-layer-is-selected")) : null;
             return sources.Count == 0 ? null : sources;
         }
 
@@ -355,16 +369,14 @@ namespace OpenCAD2D
             if (layer.Item.File.LayersDrawnOn().Contains(layer.Name))
             {
                 throw new InvalidOperationException(
-                    "The layer " + layer.Name + " has entities on it, and is not erased."
+                    CadTexts.Format("cmd.layer-editor.the-layer-has-entities-on-it", layer.Name)
                 );
             }
 
             if (layer.Item.File.PointedAtByRecords(layer.Handle) || IsFrozenByNamePreR2000(database, layer))
             {
                 throw new InvalidOperationException(
-                    "The layer "
-                        + layer.Name
-                        + " is pointed at by an object of the file, as a viewport that freezes it, and is not erased."
+                    CadTexts.Format("cmd.layer-editor.the-layer-is-pointed-at-by", layer.Name)
                 );
             }
 

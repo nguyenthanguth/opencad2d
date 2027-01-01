@@ -56,7 +56,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter a base point option for scaling",
+                CadTexts.Get("cmd.scale-text.enter-a-base-point-option-for"),
                 ScaleTextBases,
                 ScaleTextBases[(int)c.Remembered("scaletext.base", 0.0)]
             );
@@ -79,12 +79,12 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForDistance(
-                        "Specify new model height",
+                        CadTexts.Get("cmd.scale-text.specify-new-model-height"),
                         null,
                         new[] { "Paper height", "Match object", "Scale factor" },
                         Length(c, c.Remembered("scaletext.height", TextSize(c)))
                     )
-                    .Refusing("Requires numeric distance, two points, or option keyword.");
+                    .Refusing(CadTexts.Get("cmd.common.requires-distance-points-or-option"));
 
                 if (c.Input.Is("Paper height"))
                 {
@@ -92,12 +92,12 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance(
-                                "Specify new paper height",
+                                CadTexts.Get("cmd.scale-text.specify-new-paper-height"),
                                 null,
                                 null,
                                 Length(c, c.Remembered("scaletext.height", TextSize(c)))
                             )
-                            .Refusing("Requires numeric distance or two points.");
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                     } while (NotPositive(c));
 
                     how = 2;
@@ -114,7 +114,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Match object"))
                 {
-                    yield return CadPrompt.ForEntity("Select a text object with the desired height");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.scale-text.select-a-text-object-with-the"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -125,7 +125,7 @@ namespace OpenCAD2D
 
                     if (!IsText(picked))
                     {
-                        c.Write("*Invalid selection*");
+                        c.Write(CadTexts.Get("cmd.scale-text.invalid-selection"));
                         yield break;
                     }
 
@@ -177,7 +177,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             DxfAnnotationScale scale = null;
@@ -233,7 +233,7 @@ namespace OpenCAD2D
 
             if (ignored > 0)
             {
-                c.Write(ignored.ToString(CultureInfo.InvariantCulture) + " non-annotative objects ignored");
+                c.Write(CadTexts.Plural("cmd.scale-text.non-annotative-objects-ignored", ignored));
             }
 
             if (jobs.Count == 0)
@@ -243,7 +243,7 @@ namespace OpenCAD2D
 
             if (ScaleTexts(c, jobs))
             {
-                c.Write(jobs.Count.ToString(CultureInfo.InvariantCulture) + " objects changed");
+                c.Write(CadTexts.Plural("cmd.scale-text.objects-changed", jobs.Count));
             }
         }
 
@@ -313,20 +313,20 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForDistance(
-                        "Specify scale factor",
+                        CadTexts.Get("cmd.common.specify-scale-factor"),
                         null,
                         new[] { "Reference" },
                         Length(c.Remembered("scaletext.factor", 2.0))
                     )
-                    .Refusing("Requires numeric distance, two points, or option keyword.");
+                    .Refusing(CadTexts.Get("cmd.common.requires-distance-points-or-option"));
 
                 if (c.Input.Is("Reference"))
                 {
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify reference length", null, null, "1")
-                            .Refusing("Requires numeric distance or two points.");
+                            .ForDistance(CadTexts.Get("cmd.scale-text.specify-reference-length"), null, null, "1")
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                     } while (NotPositive(c));
 
                     double reference = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
@@ -334,9 +334,9 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify new length", null, null, null)
-                            .Refusing("Requires numeric distance or two points.");
-                    } while (NotPositive(c, 0.0, "Requires numeric distance or two points."));
+                            .ForDistance(CadTexts.Get("cmd.scale-text.specify-new-length"), null, null, null)
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
+                    } while (NotPositive(c, 0.0, CadTexts.Get("cmd.common.requires-distance-or-two-points")));
 
                     double length = c.Input.Number;
                     factor.Value = reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0;

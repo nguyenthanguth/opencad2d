@@ -195,7 +195,7 @@ namespace OpenCAD2D
 
             if (!(page.Width > 0.0) || !(page.Height > 0.0))
             {
-                throw new PdfException("The page has no size.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-import.the-page-has-no-size"));
             }
 
             PdfScene scene;
@@ -208,7 +208,7 @@ namespace OpenCAD2D
                 when (!(exception is OutOfMemoryException) && !(exception is OperationCanceledException))
             {
                 GeometryHelperLog.Warn("PdfImport: page " + number + " could not be read.", exception);
-                throw new PdfException("The page could not be read.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-import.the-page-could-not-be-read"));
             }
 
             progress?.Report(0.3);
@@ -288,14 +288,14 @@ namespace OpenCAD2D
 
             if (Settings.Text && scene.Dropped.Contains(PdfInterpreter.NoUnicodeMap))
             {
-                Notes.Add("Some text was left out: its font has no Unicode map.");
+                Notes.Add(CadTexts.Get("cmd.pdf-import.some-text-was-left-out-its"));
             }
 
             foreach (string reason in scene.Dropped)
             {
                 if (reason != PdfInterpreter.NoUnicodeMap)
                 {
-                    Notes.Add("Not imported: " + reason + ".");
+                    Notes.Add(CadTexts.Lasting(CadTexts.Format("cmd.pdf-import.not-imported", reason)));
                 }
             }
 
@@ -317,8 +317,8 @@ namespace OpenCAD2D
             {
                 Notes.Add(
                     _tooSmall == 1
-                        ? "1 area too small to fill was left out."
-                        : _tooSmall.ToString(CultureInfo.InvariantCulture) + " areas too small to fill were left out."
+                        ? CadTexts.Get("cmd.pdf-import.1-area-too-small-to-fill")
+                        : CadTexts.Lasting(CadTexts.Plural("cmd.pdf-import.areas-too-small-to-fill-were", _tooSmall))
                 );
             }
 

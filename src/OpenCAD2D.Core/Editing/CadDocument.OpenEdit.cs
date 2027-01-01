@@ -71,7 +71,7 @@ namespace OpenCAD2D
 
             return _owners.GetEditRule(entity) == CadEditRule.Free
                 ? null
-                : "The " + KindName(entity) + " " + entity.Handle + " belongs to the model and cannot be changed here.";
+                : CadTexts.Format("cmd.document.the-belongs-to-the-model-and", KindName(entity), entity.Handle);
         }
 
         /// <summary>One level of an open edit, as one transaction of a tool.</summary>
@@ -341,7 +341,7 @@ namespace OpenCAD2D
 
             private void BlockChanging(string block)
             {
-                if (_noted.Add("block " + block))
+                if (_noted.Add("block " + block)) // not translated: what plugins and Remote read, or the name of an edit
                 {
                     Table(
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: block)

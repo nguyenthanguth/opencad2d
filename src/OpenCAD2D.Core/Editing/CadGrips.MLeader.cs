@@ -278,35 +278,35 @@ namespace OpenCAD2D
 
             if (!(document.FindEntity(handle) is DxfMLeader mleader))
             {
-                return CadEditResult.Refuse("The drawing has no multileader " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-multileader", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
 
             if (grip == null)
             {
-                return CadEditResult.Refuse("The multileader has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-multileader-has-no-grip", gripIndex));
             }
 
             if (grip.Role != MLeaderRole.Landing && grip.Role != MLeaderRole.LandingEnd)
             {
-                return CadEditResult.Refuse("Only a landing grip can be lengthened.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-landing-grip-can-be"));
             }
 
             if (!LengthenLandingAt(mleader.Clone(), gripIndex, target))
             {
-                return CadEditResult.Refuse("The landing length cannot be negative.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-landing-length-cannot-be-negative"));
             }
 
             string was = mleader
                 .GetDoglegLength(grip.Leader)
                 .ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-            return Reshape(document, handle, "Landing distance", was, null, () =>
+            return Reshape(document, handle, "Landing distance", was, null, () => // not translated: the name of an edit, read by programs
                 LengthenLandingAt(document.FindEntity(handle), gripIndex, target)
             );
         }
@@ -366,25 +366,27 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
 
             if (grip == null || grip.Role != MLeaderRole.Vertex)
             {
-                return CadEditResult.Refuse("The multileader has no vertex grip " + gripIndex + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-multileader-has-no-vertex-grip", gripIndex)
+                );
             }
 
             if (!point.IsValid)
             {
-                return CadEditResult.Refuse("The vertex point is not valid.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-vertex-point-is-not-valid"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Add vertex",
+                "Add vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => AddMLeaderVertexAt(document.FindEntity(handle), gripIndex, point)
@@ -397,25 +399,27 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
 
             if (grip == null || grip.Role != MLeaderRole.Vertex)
             {
-                return CadEditResult.Refuse("The multileader has no vertex grip " + gripIndex + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-multileader-has-no-vertex-grip", gripIndex)
+                );
             }
 
             if (mleader.VerticesCount(grip.Line) <= 2)
             {
-                return CadEditResult.Refuse("A leader line keeps two vertices at least.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-leader-line-keeps-two-vertices"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Remove vertex",
+                "Remove vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.Point.X, grip.Point.Y),
                 null,
                 () =>
@@ -483,7 +487,7 @@ namespace OpenCAD2D
 
             if (beforeText == null)
             {
-                refusal = "The multileader has no MText content.";
+                refusal = CadTexts.Get("error.grips.the-multileader-has-no-mtext-content");
                 return false;
             }
 
@@ -494,7 +498,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(computed))
             {
-                refusal = "The text width is not finite.";
+                refusal = CadTexts.Get("error.grips.the-text-width-is-not-finite");
                 return false;
             }
 
@@ -524,7 +528,7 @@ namespace OpenCAD2D
 
             if (gripIndex >= list.Count)
             {
-                return CadEditResult.Refuse("The multileader has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-multileader-has-no-grip", gripIndex));
             }
 
             MLeaderGrip grip = list[gripIndex];

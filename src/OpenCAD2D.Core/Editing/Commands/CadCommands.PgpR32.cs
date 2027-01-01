@@ -72,8 +72,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> ImageAdjust(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select image(s)"), e =>
-                    e is DxfRasterImage && !(e is DxfWipeout)
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection(CadTexts.Get("cmd.pgp-r32.select-image-s")),
+                    e => e is DxfRasterImage && !(e is DxfWipeout)
                 )
             )
             {
@@ -102,7 +103,7 @@ namespace OpenCAD2D
 
             if (handles.Count < before)
             {
-                c.Write("Bitonal images cannot be adjusted.");
+                c.Write(CadTexts.Get("cmd.pgp-r32.bitonal-images-cannot-be-adjusted"));
 
                 if (handles.Count == 0)
                 {
@@ -133,7 +134,11 @@ namespace OpenCAD2D
         /// <summary>The option and its value, asked of the images selected as -IMAGEADJUST asks them, then given them.</summary>
         private static IEnumerable<CadPrompt> ImageAdjustOptions(CadCommandContext c, List<string> handles)
         {
-            yield return CadPrompt.ForKeyword("Enter image option", ImageAdjustChoices, "Brightness");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.pgp-r32.enter-image-option"),
+                ImageAdjustChoices,
+                "Brightness"
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -149,7 +154,9 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Enter " + option.ToLowerInvariant() + " value (0-100)",
+                    option == "Brightness" ? CadTexts.Get("cmd.pgp-r32.enter-brightness-value")
+                        : option == "Contrast" ? CadTexts.Get("cmd.pgp-r32.enter-contrast-value")
+                        : CadTexts.Get("cmd.pgp-r32.enter-fade-value"),
                     offered.ToString(CultureInfo.InvariantCulture)
                 );
 
@@ -178,7 +185,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be an integer between 0 and 100.");
+                c.Write(CadTexts.Get("cmd.pgp-r32.value-must-be-an-integer-between"));
             }
 
             var changed = new List<string>();
@@ -214,7 +221,7 @@ namespace OpenCAD2D
 
             if (locked > 0)
             {
-                c.Write("The image is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.common.image-on-locked-layer"));
             }
 
             if (changed.Count == 0)

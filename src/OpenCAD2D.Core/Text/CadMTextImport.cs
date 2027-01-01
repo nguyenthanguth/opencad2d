@@ -121,7 +121,7 @@ namespace OpenCAD2D
 
             if (info.Length > MaxBytes)
             {
-                throw new IOException("The file is over 32 KB, which Import Text does not take.");
+                throw new IOException(CadTexts.Get("cmd.mtext-import.the-file-is-over-32-kb"));
             }
 
             byte[] bytes = File.ReadAllBytes(path);

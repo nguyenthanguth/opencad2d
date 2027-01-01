@@ -157,7 +157,7 @@ namespace OpenCAD2D
 
             if (!Measures(dimension, gripIndex, to, least))
             {
-                return CadEditResult.Refuse("The dimension would measure nothing with its grip there.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-dimension-would-measure-nothing-with"));
             }
 
             // A grip clicked and let go changes nothing, so that words put by hand stay where they are: AutoCAD 2021's
@@ -170,7 +170,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.Reshaped,
                 handle,
-                "Grip " + gripIndex,
+                "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                 CadCommands.Values(from.X, from.Y),
                 CadCommands.Values(to.X, to.Y)
             );
@@ -191,7 +191,7 @@ namespace OpenCAD2D
 
                 if (!CadCommands.Redraw(changed))
                 {
-                    throw new InvalidOperationException("The dimension cannot be drawn with its grip there.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.grips.the-dimension-cannot-be-drawn-with"));
                 }
 
                 // The words of a radius or a diameter are drawn from the point they were dragged to, their landing ending

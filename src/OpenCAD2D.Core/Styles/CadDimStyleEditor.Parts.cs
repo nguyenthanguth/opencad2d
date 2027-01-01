@@ -275,7 +275,15 @@ namespace OpenCAD2D
                     // Of no centre mark the ghost of the half mark it would be, DIMCEN's 2.5 where the style has none.
                     return radial == null || Number(values, "Dimcen") != 0.0
                         ? none
-                        : new[] { Ghost(name, radial.Centre, radial.Centre + new GeoVector2(2.5 * k, 0.0), "None") };
+                        : new[]
+                        {
+                            Ghost(
+                                name,
+                                radial.Centre,
+                                radial.Centre + new GeoVector2(2.5 * k, 0.0),
+                                CadTexts.Get("cmd.dim-style-editor.none")
+                            ),
+                        };
                 case "DIMJOGANG":
                     return jogged == null ? none : JogAngle(jogged, values);
                 case "DIMSE1":
@@ -352,7 +360,15 @@ namespace OpenCAD2D
             double start = Flag(values, "DimfxlenOn")
                 ? Math.Max(length - Number(values, "Dimfxlen") * k, Math.Min(offset, length))
                 : offset;
-            return new[] { Ghost(key, origin + way * start, on + way * (Number(values, "Dimexe") * k), "on") };
+            return new[]
+            {
+                Ghost(
+                    key,
+                    origin + way * start,
+                    on + way * (Number(values, "Dimexe") * k),
+                    CadTexts.Get("cmd.dim-style-editor.on")
+                ),
+            };
         }
 
         /// <summary>The ghost of the half of the dimension line a dimension's DIMSD1 or DIMSD2 leaves out, from the back of its arrowhead to the middle.</summary>
@@ -370,8 +386,8 @@ namespace OpenCAD2D
             return new[]
             {
                 side == 0
-                    ? Ghost(key, linear.Q1 + way * arrow, middle, "on")
-                    : Ghost(key, middle, linear.Q2 - way * arrow, "on"),
+                    ? Ghost(key, linear.Q1 + way * arrow, middle, CadTexts.Get("cmd.dim-style-editor.on"))
+                    : Ghost(key, middle, linear.Q2 - way * arrow, CadTexts.Get("cmd.dim-style-editor.on")),
             };
         }
 

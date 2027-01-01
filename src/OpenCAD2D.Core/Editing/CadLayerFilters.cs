@@ -164,9 +164,15 @@ namespace OpenCAD2D
         /// <summary>The filters AutoCAD makes, listed after those the drawing keeps; each tests one property.</summary>
         public static readonly IReadOnlyList<KeyValuePair<string, string>> Dynamic = new[]
         {
-            new KeyValuePair<string, string>("All Used Layers", "USED==\"True\""),
-            new KeyValuePair<string, string>("Unreconciled New Layers", "UNRECONCILED==\"True\""),
-            new KeyValuePair<string, string>("Viewport Overrides", "VPOVERRIDES==\"True\""),
+            new KeyValuePair<string, string>(CadTexts.Get("cmd.layer-filters.all-used-layers"), "USED==\"True\""),
+            new KeyValuePair<string, string>(
+                CadTexts.Get("cmd.layer-filters.unreconciled-new-layers"),
+                "UNRECONCILED==\"True\""
+            ),
+            new KeyValuePair<string, string>(
+                CadTexts.Get("cmd.layer-filters.viewport-overrides"),
+                "VPOVERRIDES==\"True\""
+            ),
         };
 
         /// <summary>
@@ -638,7 +644,9 @@ namespace OpenCAD2D
         {
             if (!CadLayerExpression.TryParse(expression, out _))
             {
-                return CadEditResult.Refuse("The filter definition is not valid: " + expression);
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.layer-filters.the-filter-definition-is-not-valid", expression)
+                );
             }
 
             return Add(document, parentPath, name, wanted => PropertyData(wanted, expression));
@@ -676,17 +684,19 @@ namespace OpenCAD2D
         {
             if (!CadLayerExpression.TryParse(expression, out _))
             {
-                return CadEditResult.Refuse("The filter definition is not valid: " + expression);
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.layer-filters.the-filter-definition-is-not-valid", expression)
+                );
             }
 
             return Edit(
                 document,
                 path,
-                "Definition of the layer filter",
+                "Definition of the layer filter", // not translated: the name of an edit, read by programs
                 filter =>
                     filter.Kind == CadLayerFilterKind.Property
                         ? null
-                        : "\"" + filter.Name + "\" is a group filter: it has layers, not a definition.",
+                        : CadTexts.Format("cmd.layer-filters.is-a-group-filter-it-has", filter.Name),
                 (database, filter, record) => record.Data = Replace(record.Data, 301, expression)
             );
         }
@@ -734,13 +744,15 @@ namespace OpenCAD2D
                 )
             )
             {
-                return CadEditResult.Refuse("A layer filter named \"" + wanted + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.layer-filters.a-layer-filter-named-already-exists", wanted)
+                );
             }
 
             return Edit(
                 document,
                 path,
-                "Rename of the layer filter",
+                "Rename of the layer filter", // not translated: the name of an edit, read by programs
                 filter => null,
                 (database, filter, record) => record.Data = Replace(record.Data, 300, wanted)
             );
@@ -770,7 +782,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // A filter is a dictionary the Layer manager reads: nothing drawn does.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer filter", old, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer filter", old, null) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -817,11 +829,11 @@ namespace OpenCAD2D
             return Edit(
                 document,
                 path,
-                "Layers of the layer filter",
+                "Layers of the layer filter", // not translated: the name of an edit, read by programs
                 filter =>
                     filter.Kind == CadLayerFilterKind.Group
                         ? null
-                        : "\"" + filter.Name + "\" is a property filter: layers are added to a group filter.",
+                        : CadTexts.Format("cmd.layer-filters.is-a-property-filter-layers-are", filter.Name),
                 (database, filter, record) =>
                 {
                     var handles = replace ? new List<string>() : new List<string>(filter.Handles);
@@ -856,11 +868,11 @@ namespace OpenCAD2D
             return Edit(
                 document,
                 path,
-                "Convert to group layer filter",
+                "Convert to group layer filter", // not translated: the name of an edit, read by programs
                 filter =>
                     filter.Kind == CadLayerFilterKind.Property
                         ? null
-                        : "\"" + filter.Name + "\" is a group filter already.",
+                        : CadTexts.Format("cmd.layer-filters.is-a-group-filter-already", filter.Name),
                 (database, filter, record) =>
                 {
                     var context = new CadLayerFilterContext(database, null);
@@ -931,7 +943,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Current layer filter",
+                        "Current layer filter", // not translated: the name of an edit, read by programs
                         now?.ToString(),
                         wanted?.ToString()
                     )
@@ -981,12 +993,12 @@ namespace OpenCAD2D
         {
             if (name.Length == 0)
             {
-                return "A layer filter needs a name.";
+                return CadTexts.Get("cmd.layer-filters.a-layer-filter-needs-a-name");
             }
 
             if (!CadLayerEditor.IsLayerName(name))
             {
-                return "\"" + name + "\" is an invalid layer filter name.";
+                return CadTexts.Format("cmd.layer-filters.is-an-invalid-layer-filter-name", name);
             }
 
             return null;
@@ -994,7 +1006,10 @@ namespace OpenCAD2D
 
         private static CadEditResult Missing(IReadOnlyList<string> path) =>
             CadEditResult.Refuse(
-                "The drawing has no layer filter \"" + string.Join("/", path ?? new string[0]) + "\"."
+                CadTexts.Format(
+                    "error.layer-filters.the-drawing-has-no-layer-filter",
+                    string.Join("/", path ?? new string[0])
+                )
             );
 
         private static bool PassesOne(CadLayerFilter filter, DxfLayerTableRecord layer, CadLayerFilterContext context)
@@ -1029,7 +1044,7 @@ namespace OpenCAD2D
 
             if (string.CompareOrdinal(document.Database.Version, "AC1015") < 0)
             {
-                return CadEditResult.Refuse("A drawing older than AutoCAD 2000 keeps no layer filters.");
+                return CadEditResult.Refuse(CadTexts.Get("error.layer-filters.a-drawing-older-than-autocad-2000"));
             }
 
             IReadOnlyList<CadLayerFilter> filters = Read(document.Database);
@@ -1044,7 +1059,9 @@ namespace OpenCAD2D
 
             if (siblings.Any(f => Same(f.Name, wanted)) || (parent == null && Dynamic.Any(d => Same(d.Key, wanted))))
             {
-                return CadEditResult.Refuse("A layer filter named \"" + wanted + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.layer-filters.a-layer-filter-named-already-exists", wanted)
+                );
             }
 
             // The name written is the one trimmed.
@@ -1056,7 +1073,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "New layer filter",
+                        "New layer filter", // not translated: the name of an edit, read by programs
                         null,
                         parent == null ? wanted : parent + "/" + wanted
                     )

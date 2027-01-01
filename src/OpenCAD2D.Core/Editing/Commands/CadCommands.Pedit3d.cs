@@ -13,8 +13,8 @@ namespace OpenCAD2D
         {
             "Close",
             "Join",
-            "Edit vertex",
-            "Spline curve",
+            "Edit vertex", // not translated: a keyword
+            "Spline curve", // not translated: a keyword
             "Decurve",
             "Reverse",
             "Undo",
@@ -23,8 +23,8 @@ namespace OpenCAD2D
         {
             "Open",
             "Join",
-            "Edit vertex",
-            "Spline curve",
+            "Edit vertex", // not translated: a keyword
+            "Spline curve", // not translated: a keyword
             "Decurve",
             "Reverse",
             "Undo",
@@ -55,7 +55,7 @@ namespace OpenCAD2D
             while (c.Document.FindEntity(handle) is DxfPolyline3d polyline)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter an option",
+                    CadTexts.Get("cmd.common.enter-an-option"),
                     polyline.Closed ? Pedit3dClosedOptions : Pedit3dOpenOptions,
                     null
                 );
@@ -67,7 +67,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     continue;
                 }
 
@@ -78,7 +78,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Join"))
                 {
                     yield return CadPrompt.ForSelection();
-                    c.Write("0 segments added to polyline");
+                    c.Write(CadTexts.Plural("cmd.pedit.segments-added-to-polyline", 0));
                 }
                 else if (c.Input.Is("Edit vertex"))
                 {
@@ -98,6 +98,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Spline curve"))
                 {
+                    // not translated: the name of an edit, read by programs
                     PeditEach(c, new[] { handle }, "Spline curve", marks, (s, p) =>
                     {
                         var three = (DxfPolyline3d)p;
@@ -149,7 +150,7 @@ namespace OpenCAD2D
 
                 if (at < 0)
                 {
-                    c.Write("No visible vertices");
+                    c.Write(CadTexts.Get("cmd.pedit3d.no-visible-vertices"));
                     yield break;
                 }
             }
@@ -169,7 +170,7 @@ namespace OpenCAD2D
 
                 at = Math.Max(0, Math.Min(at, frame.Count - 1));
                 yield return CadPrompt
-                    .ForKeyword("Enter a vertex editing option", Pedit3dVertexOptions, way)
+                    .ForKeyword(CadTexts.Get("cmd.pedit3d.enter-a-vertex-editing-option"), Pedit3dVertexOptions, way)
                     .BreakingBeforeKeywords()
                     .Marking(Flat(frame[at]));
 
@@ -188,7 +189,9 @@ namespace OpenCAD2D
                 {
                     bool insert = c.Input.Is("Insert");
                     yield return CadPrompt.ForPoint(
-                        insert ? "Specify location for new vertex" : "Specify new location for marked vertex",
+                        insert
+                            ? CadTexts.Get("cmd.pedit3d.specify-location-for-new-vertex")
+                            : CadTexts.Get("cmd.pedit3d.specify-new-location-for-marked-vertex"),
                         Flat(frame[at])
                     );
 
@@ -238,7 +241,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForKeyword("Enter an option", PeditGoOptions, go)
+                            .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), PeditGoOptions, go)
                             .Marking(Flat(frame[other]));
 
                         if (c.Input.Is("Next") || c.Input.Is("Previous"))
@@ -263,7 +266,7 @@ namespace OpenCAD2D
 
                     if (breaking && (a == b || (!polyline.Closed && a == 0 && b == frame.Count - 1)))
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 

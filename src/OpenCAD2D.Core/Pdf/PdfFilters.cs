@@ -62,7 +62,7 @@ namespace OpenCAD2D
                 case "Crypt":
                     return data;
                 default:
-                    throw new PdfException("The filter " + name + " is not one the reader decodes.");
+                    throw new PdfException(CadTexts.Format("cmd.pdf-filters.the-filter-is-not-one-the", name));
             }
         }
 
@@ -86,7 +86,7 @@ namespace OpenCAD2D
 
                         if (output.Length > MostBytes)
                         {
-                            throw new PdfException("A stream inflates to more than 400 million bytes.");
+                            throw new PdfException(CadTexts.Get("cmd.pdf-filters.a-stream-inflates-to-more-than"));
                         }
                     }
                 }
@@ -407,7 +407,7 @@ namespace OpenCAD2D
 
                     if (output.Length > most)
                     {
-                        throw new PdfException("A stream decodes to more than " + most + " bytes.");
+                        throw new PdfException(CadTexts.Plural("cmd.pdf-filters.a-stream-decodes-to-more-than", most));
                     }
 
                     continue;
@@ -437,7 +437,7 @@ namespace OpenCAD2D
 
                     if (output.Length > most)
                     {
-                        throw new PdfException("A stream decodes to more than " + most + " bytes.");
+                        throw new PdfException(CadTexts.Plural("cmd.pdf-filters.a-stream-decodes-to-more-than", most));
                     }
                 }
             }

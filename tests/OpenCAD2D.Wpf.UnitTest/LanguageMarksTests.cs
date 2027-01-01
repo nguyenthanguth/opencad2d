@@ -58,12 +58,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             element.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         }
 
-        // The palette of Properties shows the engine's rows (C93 and after), and the Layer manager is a later bundle's.
-        private static bool LaterBundle(DependencyObject element) =>
-            element is LayerManagerPanel
-            || element is CadPaletteFrame
-            || element is FrameworkElement { Name: "PropertiesHolder" };
-
         [Fact]
         public void TheMainWindowAndEveryRibbonTabSayTheirTextsByKey() =>
             InTheMarks(model =>
@@ -92,7 +86,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         model.SelectedTab = tab;
                         Lay(workspace);
-                        found.UnionWith(LanguageMarks.Unmarked(workspace, LaterBundle));
+                        found.UnionWith(LanguageMarks.Unmarked(workspace));
                     }
 
                     FrameworkElement[] contextual =

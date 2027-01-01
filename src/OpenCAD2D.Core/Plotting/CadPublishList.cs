@@ -1623,7 +1623,7 @@ namespace OpenCAD2D
                         when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
                     {
                         _options.FileName = string.Empty;
-                        notes.Add(CadTexts.Line("cmd.publish-list.target-output-file-path-is-not", file));
+                        notes.Add(CadTexts.Format("cmd.publish-list.target-output-file-path-is-not", file));
                     }
                 }
                 else
@@ -1648,7 +1648,7 @@ namespace OpenCAD2D
                     else
                     {
                         _options.OutputFolder = string.Empty;
-                        notes.Add(CadTexts.Line("cmd.publish-list.target-output-folder-path-is-not", outDir));
+                        notes.Add(CadTexts.Format("cmd.publish-list.target-output-folder-path-is-not", outDir));
                     }
                 }
             }

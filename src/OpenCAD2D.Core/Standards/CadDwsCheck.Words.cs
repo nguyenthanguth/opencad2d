@@ -10,23 +10,56 @@ namespace OpenCAD2D
     {
         private static readonly string[] AngleZeroes =
         {
-            "Zeroes not suppressed.",
-            "Suppress leading zeroes.",
-            "Suppress trailing zeroes.",
-            "Suppress leading zeroes. Suppress trailing zeroes.",
+            CadTexts.Get("cmd.dws-check.zeroes-not-suppressed"),
+            CadTexts.Get("cmd.dws-check.suppress-leading-zeroes"),
+            CadTexts.Get("cmd.dws-check.suppress-trailing-zeroes"),
+            CadTexts.Get("cmd.dws-check.suppress-leading-zeroes-suppress-trailing-zeroes"),
         };
 
         private static readonly Dictionary<string, string[]> Enumerations = new Dictionary<string, string[]>
         {
-            { "Dimatfit", new[] { "Both text and arrows", "Arrows", "Text", "Either text or arrows" } },
-            { "Dimaunit", new[] { "Decimal degrees", "Degrees/Minutes/Seconds", "Gradians", "Radians" } },
+            {
+                "Dimatfit",
+                new[]
+                {
+                    CadTexts.Get("cmd.dws-check.both-text-and-arrows"),
+                    "Arrows",
+                    "Text",
+                    CadTexts.Get("cmd.dws-check.either-text-or-arrows"),
+                }
+            },
+            {
+                "Dimaunit",
+                new[]
+                {
+                    CadTexts.Get("cmd.dws-check.decimal-degrees"),
+                    "Degrees/Minutes/Seconds",
+                    "Gradians",
+                    "Radians",
+                }
+            },
             { "Dimazin", AngleZeroes },
-            { "Dimfrac", new[] { "Horizontal", "Diagonal", "Not stacked" } },
-            { "Dimjust", new[] { "Centered", "At Ext Line 1", "At Ext Line 2", "Over Ext Line 1", "Over Ext Line 2" } },
+            { "Dimfrac", new[] { "Horizontal", "Diagonal", CadTexts.Get("cmd.dws-check.not-stacked") } },
+            {
+                "Dimjust",
+                new[]
+                {
+                    "Centered",
+                    CadTexts.Get("cmd.dws-check.at-ext-line-1"),
+                    CadTexts.Get("cmd.dws-check.at-ext-line-2"),
+                    CadTexts.Get("cmd.dws-check.over-ext-line-1"),
+                    CadTexts.Get("cmd.dws-check.over-ext-line-2"),
+                }
+            },
             { "Dimtad", new[] { "Centered", "Above", "Outside", "JIS", string.Empty } },
             {
                 "Dimtmove",
-                new[] { "Beside dimension", "Over dimension, with a leader", "Over dimension, without a leader" }
+                new[]
+                {
+                    CadTexts.Get("cmd.dws-check.beside-dimension"),
+                    CadTexts.Get("cmd.dws-check.over-dimension-with-a-leader"),
+                    CadTexts.Get("cmd.dws-check.over-dimension-without-a-leader"),
+                }
             },
             { "Dimtolj", new[] { "Bottom", "Middle", "Top" } },
             // DIMLUNIT from 1.
@@ -42,8 +75,8 @@ namespace OpenCAD2D
                     "Scientific",
                     "Decimal",
                     "Engineering",
-                    "Architectural (stacked)",
-                    "Fractional (stacked)",
+                    CadTexts.Get("cmd.dws-check.architectural-stacked"),
+                    CadTexts.Get("cmd.dws-check.fractional-stacked"),
                     "Architectural",
                     "Fractional",
                     "Desktop",
@@ -94,21 +127,26 @@ namespace OpenCAD2D
                     );
                 case "Dimcen":
                     double size = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                    return "Type: ["
-                        + (
-                            size > Values.EqualPoint ? "Mark"
-                            : size < -Values.EqualPoint ? "Line"
-                            : "None"
-                        )
-                        + "] Size:["
-                        + size.ToString("0.0000", CultureInfo.InvariantCulture)
-                        + "]";
+                    return CadTexts.Format(
+                        "cmd.dws-check.type-size",
+                        Bracketed(
+                            size > Values.EqualPoint ? CadTexts.Get("cmd.dws-check.mark")
+                            : size < -Values.EqualPoint ? CadTexts.Get("cmd.dws-check.line")
+                            : CadTexts.Get("cmd.dws-check.none")
+                        ),
+                        Bracketed(size.ToString("0.0000", CultureInfo.InvariantCulture))
+                    );
                 case "Dimpost":
                     string post = value as string ?? string.Empty;
-                    return Affixes(post, "<>")
-                        + " Alternate unit placement:["
-                        + (post.Contains("\\X") ? "below" : "after")
-                        + "]";
+                    return CadTexts.Format(
+                        "cmd.dws-check.alternate-unit-placement",
+                        Affixes(post, "<>"),
+                        Bracketed(
+                            post.Contains("\\X")
+                                ? CadTexts.Get("cmd.dws-check.below")
+                                : CadTexts.Get("cmd.dws-check.after")
+                        )
+                    );
                 case "Dimapost":
                     return Affixes(value as string ?? string.Empty, "[]");
             }
@@ -124,17 +162,20 @@ namespace OpenCAD2D
         private static int Whole(object value) =>
             value is IConvertible ? Convert.ToInt32(value, CultureInfo.InvariantCulture) : -1;
 
+        // A value in AutoCAD's square brackets, which are no keywords and so stand outside the language files.
+        private static string Bracketed(string value) => CadTexts.Join("[", value, "]");
+
         // DIMZIN and its like: AutoCAD words only these values; 1, 5 and the rest read as nothing suppressed.
         private static string Zeroes(int value)
         {
             switch (value)
             {
                 case 0:
-                    return "Suppress zero feet. Suppress zero inches.";
+                    return CadTexts.Get("cmd.dws-check.suppress-zero-feet-suppress-zero-inches");
                 case 2:
-                    return "Suppress zero inches.";
+                    return CadTexts.Get("cmd.dws-check.suppress-zero-inches");
                 case 3:
-                    return "Suppress zero feet.";
+                    return CadTexts.Get("cmd.dws-check.suppress-zero-feet");
                 case 4:
                     return AngleZeroes[1];
                 case 8:
@@ -205,7 +246,10 @@ namespace OpenCAD2D
             // A placeholder that begins the text is not taken for one, as AutoCAD has it: <> mm is a suffix whole.
             string prefix = at <= 0 ? string.Empty : text.Substring(0, at);
             string suffix = at <= 0 ? text : text.Substring(at + placeholder.Length);
-            return "Prefix: [" + prefix + "] Suffix: [" + suffix + "] ";
+            return CadTexts.Join(
+                CadTexts.Format("cmd.dws-check.prefix-suffix", Bracketed(prefix), Bracketed(suffix)),
+                " "
+            );
         }
     }
 }

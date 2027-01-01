@@ -48,7 +48,9 @@ namespace OpenCAD2D
         private Func<CadCommandContext, object, bool> _setFromLisp;
         private bool _planar;
         private bool _switch;
-        private string _rule;
+
+        // Made when it is asked for: a registry makes hundreds of variables, and few of their rules are ever shown.
+        private Func<string> _rule;
         private CadVariableStorage? _storage;
         private Func<CadCommandSession, int, CadEditRecord> _alsoRecord;
         private bool _alsoAlone;
@@ -180,7 +182,7 @@ namespace OpenCAD2D
             IsInDrawing && (!_dictionaryBacked || CadCommands.CanWriteDictionaryVariable(database));
 
         /// <summary>The words the System Variables window gives a variable that can only be read.</summary>
-        internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set.";
+        internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set."; // not translated: Rule says it by its key
 
         /// <summary>
         /// Gets where the value is kept: in the drawing for a variable of <see cref="IsInDrawing"/> and for the read-only ones
@@ -221,7 +223,10 @@ namespace OpenCAD2D
         /// Gets what the variable takes, drawn from the limits it was made with: "A whole number from 0 to 32767.", "A real
         /// number above 0.", "0 or 1."; for one read only, <see cref="ReadOnlyRule"/>.
         /// </summary>
-        internal string Rule => IsReadOnly ? ReadOnlyRule : _rule ?? string.Empty;
+        internal string Rule =>
+            IsReadOnly
+                ? CadTexts.Get("cmd.system-variable.read-only-opencad2d-works-this-value")
+                : _rule?.Invoke() ?? string.Empty;
 
         /// <summary>Gets one short line on what the variable is for, in the words of <see cref="CadVariableDescriptions"/>; empty for a variable it has none for.</summary>
         internal string Description => CadVariableDescriptions.Of(Name);
@@ -238,7 +243,7 @@ namespace OpenCAD2D
         /// <returns>The variable.</returns>
         internal CadSystemVariable WithRule(string rule)
         {
-            _rule = rule;
+            _rule = () => rule;
             return this;
         }
 
@@ -339,7 +344,7 @@ namespace OpenCAD2D
             variable._ask = c => AskOptionalText(c, variable, read, write);
             variable._setFromLisp = (c, v) =>
                 v is string text && variable.TakeBoolWithUndo(c, text == "." ? string.Empty : text, read, write);
-            variable._rule = "A text; a period (.) for none.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.a-text-a-period-for-none");
             return variable;
         }
 
@@ -404,7 +409,7 @@ namespace OpenCAD2D
             variable._ask = c => AskPointTaken(c, variable, read, write);
             variable._numbers = s => new[] { read().X, read().Y, 0.0 };
             variable._planar = true;
-            variable._rule = "A point: x,y.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.a-point-x-y");
             variable._setFromLisp = (c, v) =>
                 v is double[] p
                 && (p.Length == 2 || p.Length == 3)
@@ -472,7 +477,7 @@ namespace OpenCAD2D
             variable._numbers = s => new double[] { get(s) };
             variable._setFromLisp = (c, v) =>
                 SetWhole(c, variable, -2, 90, get, (ctx, _, n) => set(ctx, n), record, null, v);
-            variable._rule = "ByLayer (-1), ByBlock (-2), or a whole number from 0 to 90.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.bylayer-1-byblock-2-or-a");
             return variable;
         }
 
@@ -492,7 +497,7 @@ namespace OpenCAD2D
             variable._numbers = s => new[] { get(s) ? 1.0 : 0.0 };
             variable._setFromLisp = (c, v) => SetSwitch(c, variable, get, set, record, shouldStore, onApplied, v);
             variable._switch = true;
-            variable._rule = "0 or 1, or ON / OFF.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.0-or-1-or-on-off");
             return variable;
         }
 
@@ -555,17 +560,18 @@ namespace OpenCAD2D
                     v,
                     normalizeShortFromLisp
                 );
-            variable._rule =
+            variable._rule = () =>
                 most == least + 1
-                    ? least.ToString(CultureInfo.InvariantCulture)
-                        + " or "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + "."
-                    : "A whole number from "
-                        + least.ToString(CultureInfo.InvariantCulture)
-                        + " to "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + ".";
+                    ? CadTexts.Format(
+                        "cmd.system-variable.or",
+                        least.ToString(CultureInfo.InvariantCulture),
+                        most.ToString(CultureInfo.InvariantCulture)
+                    )
+                    : CadTexts.Format(
+                        "cmd.system-variable.a-whole-number-from-to",
+                        least.ToString(CultureInfo.InvariantCulture),
+                        most.ToString(CultureInfo.InvariantCulture)
+                    );
             return variable;
         }
 
@@ -595,7 +601,7 @@ namespace OpenCAD2D
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) =>
                 SetReal(c, variable, bound, most, get, set, record, Checking(check, sessionCheck, c), v);
-            variable._rule = RealRule(bound, most);
+            variable._rule = () => RealRule(bound, most);
             return variable;
         }
 
@@ -621,7 +627,7 @@ namespace OpenCAD2D
             variable._ask = c => AskText(c, variable, take, reprompt);
             variable._setFromLisp = (c, v) =>
                 v is string text && string.IsNullOrEmpty(variable.TakeWithUndo(c, text, null, take));
-            variable._rule = "A text.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.a-text");
             return variable;
         }
 
@@ -646,7 +652,7 @@ namespace OpenCAD2D
             variable._ask = c => AskAngle(c, variable, get, set, record, plain, check);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetAngle(c, variable, get, set, record, check, v);
-            variable._rule = "An angle, in the drawing's angle units.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.an-angle-in-the-drawings-angle");
             return variable;
         }
 
@@ -669,7 +675,7 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
             variable._ask = c => AskOptional(c, variable, none, take, reprompt);
-            variable._rule = "A text; a period (.) for " + none + ".";
+            variable._rule = () => CadTexts.Format("cmd.system-variable.a-text-a-period-for", none);
 
             if (lispNone != null)
             {
@@ -696,7 +702,7 @@ namespace OpenCAD2D
 
                 if (blocks && why != null && why.StartsWith("Block \"", StringComparison.Ordinal))
                 {
-                    c.Write("Block \"" + text + "\" not defined");
+                    c.Write(CadTexts.Format("cmd.system-variable.block-not-defined", text));
                 }
 
                 return string.IsNullOrEmpty(why);
@@ -741,7 +747,10 @@ namespace OpenCAD2D
                 return new[] { point.X, point.Y, withZ ? point.Z : 0.0 };
             };
             variable._planar = !withZ;
-            variable._rule = withZ ? "A point: x,y,z." : "A point: x,y.";
+            variable._rule = () =>
+                withZ
+                    ? CadTexts.Get("cmd.system-variable.a-point-x-y-z")
+                    : CadTexts.Get("cmd.system-variable.a-point-x-y");
             variable._setFromLisp = (c, v) => SetPoint(c, variable, get, set, record, readOnly, v);
             return variable;
         }
@@ -767,7 +776,7 @@ namespace OpenCAD2D
                 return new[] { point.X, point.Y, point.Z };
             };
             variable._planar = false;
-            variable._rule = "A point: x,y,z.";
+            variable._rule = () => CadTexts.Get("cmd.system-variable.a-point-x-y-z");
             variable._setFromLisp = (c, v) => SetPoint3(c, variable, get, set, record, readOnly, v);
             return variable;
         }
@@ -968,10 +977,12 @@ namespace OpenCAD2D
         private static string RealRule(RealBound bound, double most)
         {
             string rule =
-                bound == RealBound.Positive ? "A real number above 0"
-                : bound == RealBound.NonNegative ? "A real number, 0 or more"
-                : "A real number";
-            return double.IsInfinity(most) ? rule + "." : rule + ", up to " + Show(most, true) + ".";
+                bound == RealBound.Positive ? CadTexts.Get("cmd.system-variable.a-real-number-above-0")
+                : bound == RealBound.NonNegative ? CadTexts.Get("cmd.system-variable.a-real-number-0-or-more")
+                : CadTexts.Get("cmd.system-variable.a-real-number");
+            return double.IsInfinity(most)
+                ? CadTexts.Format("cmd.system-variable.any-size", rule)
+                : CadTexts.Format("cmd.system-variable.up-to", rule, Show(most, true));
         }
 
         /// <summary>
@@ -1069,7 +1080,7 @@ namespace OpenCAD2D
 
                 if (stored && variable._regenerates && !c.Session.IsCapturingVariable)
                 {
-                    c.Write("Regenerating model.");
+                    c.Write(CadTexts.Get("cmd.common.regenerating"));
                 }
 
                 return stored;
@@ -1353,7 +1364,7 @@ namespace OpenCAD2D
                     return ask(c);
                 }
 
-                c.Write(Name + " = " + Written(c) + " (read only)");
+                c.Write(CadTexts.Format("cmd.system-variable.read-only", Name, Written(c)));
                 c.Write(why);
                 return Array.Empty<CadPrompt>();
             };
@@ -1373,7 +1384,7 @@ namespace OpenCAD2D
         {
             if (_ask == null)
             {
-                c.Write(Name + " = " + Written(c) + " (read only)");
+                c.Write(CadTexts.Format("cmd.system-variable.read-only", Name, Written(c)));
                 return Array.Empty<CadPrompt>();
             }
 
@@ -1701,32 +1712,13 @@ namespace OpenCAD2D
         /// <summary>Writes a refusal line, splitting on newlines when AutoCAD prints multiple lines (such as <c>*Invalid*</c>).</summary>
         private static void WriteRefusal(CadCommandContext c, string refused)
         {
-            int nl = refused.IndexOf('\n');
-
-            if (nl < 0)
+            foreach (string line in CadTexts.SplitLines(refused))
             {
-                c.Write(refused);
-                return;
-            }
-
-            int start = 0;
-
-            while (start <= refused.Length)
-            {
-                int next = refused.IndexOf('\n', start);
-
-                if (next < 0)
-                {
-                    c.Write(refused.Substring(start));
-                    return;
-                }
-
-                c.Write(refused.Substring(start, next - start));
-                start = next + 1;
+                c.Write(line);
             }
         }
 
-        private string Message => "Enter new value for " + Name;
+        private string Message => CadTexts.Format("cmd.system-variable.enter-new-value-for", Name);
 
         private static IEnumerable<CadPrompt> AskWhole(
             CadCommandContext c,
@@ -1744,16 +1736,16 @@ namespace OpenCAD2D
             string range = variable._rangeRefusal
                 ?? (
                     most == least + 1
-                        ? "Requires "
-                            + least.ToString(CultureInfo.InvariantCulture)
-                            + " or "
-                            + most.ToString(CultureInfo.InvariantCulture)
-                            + " only."
-                        : "Requires an integer between "
-                            + least.ToString(CultureInfo.InvariantCulture)
-                            + " and "
-                            + most.ToString(CultureInfo.InvariantCulture)
-                            + "."
+                        ? CadTexts.Format(
+                            "cmd.system-variable.requires-or-only",
+                            least.ToString(CultureInfo.InvariantCulture),
+                            most.ToString(CultureInfo.InvariantCulture)
+                        )
+                        : CadTexts.Format(
+                            "cmd.common.requires-integer-between",
+                            least.ToString(CultureInfo.InvariantCulture),
+                            most.ToString(CultureInfo.InvariantCulture)
+                        )
                 );
 
             while (true)
@@ -1800,7 +1792,7 @@ namespace OpenCAD2D
                         && !c.Session.IsCapturingVariable
                     )
                     {
-                        c.Write("Regenerating model.");
+                        c.Write(CadTexts.Get("cmd.common.regenerating"));
                     }
                 }
 
@@ -1852,21 +1844,21 @@ namespace OpenCAD2D
 
                 if (bound == RealBound.Positive && !(value > 0.0))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
                 if (bound == RealBound.NonNegative && value < 0.0)
                 {
                     // AutoCAD 2021 refuses FILLETRAD -5 so, and asks no more.
-                    c.Write("Cannot set " + variable.Name + " to that value.");
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Format("cmd.common.cannot-set", variable.Name));
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
                 if (value > most)
                 {
-                    c.Write("Value must be at most " + Show(most, true) + ".");
+                    c.Write(CadTexts.Format("cmd.system-variable.value-must-be-at-most", Show(most, true)));
                     continue;
                 }
 
@@ -1983,10 +1975,7 @@ namespace OpenCAD2D
                 // An edit refused has said why already; the reason given is written where there is one.
                 if (!string.IsNullOrEmpty(refused))
                 {
-                    foreach (string line in refused.Split('\n'))
-                    {
-                        c.Write(line);
-                    }
+                    WriteRefusal(c, refused);
 
                     if (reprompt)
                     {
@@ -2008,7 +1997,11 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return Asking(variable, variable.Message + ", or . for " + none, variable.GetValue(c.Session));
+                yield return Asking(
+                    variable,
+                    CadTexts.Format("cmd.system-variable.or-for", variable.Message, none),
+                    variable.GetValue(c.Session)
+                );
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -2042,7 +2035,11 @@ namespace OpenCAD2D
             Func<string, bool> take
         )
         {
-            yield return Asking(variable, variable.Message + ", or . for none", variable.GetValue(c.Session));
+            yield return Asking(
+                variable,
+                CadTexts.Format("cmd.system-variable.or-for-none", variable.Message),
+                variable.GetValue(c.Session)
+            );
 
             if (c.Input.Kind != CadInputKind.Text)
             {
@@ -2057,7 +2054,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Cannot set " + variable.Name + " to that value.");
+                c.Write(CadTexts.Format("cmd.common.cannot-set", variable.Name));
             }
         }
 
@@ -2069,7 +2066,7 @@ namespace OpenCAD2D
             string record
         )
         {
-            const string refused = "Requires an integer between 0 and 90 or ByLayer/ByBlock.";
+            string refused = CadTexts.Get("cmd.system-variable.requires-an-integer-between-0-and");
 
             while (true)
             {
@@ -2131,7 +2128,7 @@ namespace OpenCAD2D
             Action<CadCommandContext, bool> onApplied
         )
         {
-            const string refused = "Requires 0 or 1 only, or option keyword.";
+            string refused = CadTexts.Get("cmd.system-variable.requires-0-or-1-only-or");
 
             while (true)
             {
@@ -2197,7 +2194,7 @@ namespace OpenCAD2D
                 .ForPoint(variable.Message, null, null, Offered(c, P3(get()), false))
                 .MeasuringFromLastPoint()
                 .Planar()
-                .Refusing("Invalid 2D point.");
+                .Refusing(CadTexts.Get("cmd.common.invalid-2d-point"));
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
             c.Session.SetLastPoint(last);
@@ -2213,7 +2210,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Cannot set " + variable.Name + " to that value.");
+                c.Write(CadTexts.Format("cmd.common.cannot-set", variable.Name));
             }
         }
 
@@ -2231,7 +2228,7 @@ namespace OpenCAD2D
 
             if (refused != null)
             {
-                c.Write(variable.Name + " = " + variable.Written(c) + " (read only)");
+                c.Write(CadTexts.Format("cmd.system-variable.read-only", variable.Name, variable.Written(c)));
                 c.Write(refused);
                 yield break;
             }
@@ -2283,7 +2280,7 @@ namespace OpenCAD2D
 
             if (refused != null)
             {
-                c.Write(variable.Name + " = " + variable.Written(c) + " (read only)");
+                c.Write(CadTexts.Format("cmd.system-variable.read-only", variable.Name, variable.Written(c)));
                 c.Write(refused);
                 yield break;
             }
@@ -2295,7 +2292,7 @@ namespace OpenCAD2D
                 .MeasuringFromLastPoint();
 
             // A point of two coordinates is refused as AutoCAD refuses SNAPBASE abc or SNAPBASE 1,2,3.
-            yield return withZ ? prompt : prompt.Planar().Refusing("Invalid 2D point.");
+            yield return withZ ? prompt : prompt.Planar().Refusing(CadTexts.Get("cmd.common.invalid-2d-point"));
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
             c.Session.SetLastPoint(last);

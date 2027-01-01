@@ -467,7 +467,7 @@ namespace OpenCAD2D
 
             using (var writer = new BinaryWriter(output, new UTF8Encoding(false), leaveOpen: true))
             {
-                writer.Write(Encoding.ASCII.GetBytes("AutoCAD Binary DXF\r\n\x1A\0"));
+                writer.Write(Encoding.ASCII.GetBytes("AutoCAD Binary DXF\r\n\x1A\0")); // not translated: the bytes of the file
 
                 foreach (DxfPair pair in pairs)
                 {

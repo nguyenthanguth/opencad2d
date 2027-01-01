@@ -349,25 +349,25 @@ namespace OpenCAD2D
 
                     if (glyphs.ContainsKey(glyph.Code))
                     {
-                        throw Wrong("glyph " + Hex(glyph.Code), n + 1, "the code is there twice");
+                        throw Wrong("glyph " + Hex(glyph.Code), n + 1, "the code is there twice"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     glyphs.Add(glyph.Code, glyph);
                 }
                 else if (tokens[0] == "mark" && tokens.Length >= 3 && tokens[2] == ":")
                 {
-                    string who = "mark " + tokens[1];
+                    string who = "mark " + tokens[1]; // not translated: a fault of the built-in font data, for programmers (D9)
 
                     if (marks.ContainsKey(tokens[1]))
                     {
-                        throw Wrong(who, n + 1, "the name is there twice");
+                        throw Wrong(who, n + 1, "the name is there twice"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     marks.Add(tokens[1], Path(tokens, 3, who, n + 1));
                 }
                 else
                 {
-                    throw Wrong("data", n + 1, "a line is neither a glyph nor a mark: " + line);
+                    throw Wrong("data", n + 1, "a line is neither a glyph nor a mark: " + line); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
             }
 
@@ -438,7 +438,7 @@ namespace OpenCAD2D
             {
                 if (i > 0 && sorted[i].Code == sorted[i - 1].Code)
                 {
-                    throw new InvalidDataException("glyph " + Hex(sorted[i].Code) + ": the code is there twice");
+                    throw new InvalidDataException("glyph " + Hex(sorted[i].Code) + ": the code is there twice"); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
 
                 byte[] record = Record(sorted[i]);
@@ -456,7 +456,7 @@ namespace OpenCAD2D
             {
                 if (stream == null)
                 {
-                    throw new InvalidDataException("data: the resource " + ResourceName + " is not in the assembly");
+                    throw new InvalidDataException("data: the resource " + ResourceName + " is not in the assembly"); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
 
                 using (var reader = new StreamReader(stream, new UTF8Encoding(false)))
@@ -469,7 +469,7 @@ namespace OpenCAD2D
         private static string Hex(int code) => code.ToString("X4", CultureInfo.InvariantCulture);
 
         private static InvalidDataException Wrong(string who, int line, string what) =>
-            new InvalidDataException(who + ", line " + line.ToString(CultureInfo.InvariantCulture) + ": " + what);
+            new InvalidDataException(who + ", line " + line.ToString(CultureInfo.InvariantCulture) + ": " + what); // not translated: a fault of the built-in font data, for programmers (D9)
 
         private static Glyph ParseGlyph(string[] tokens, int line)
         {
@@ -478,9 +478,9 @@ namespace OpenCAD2D
             if (tokens.Length < 4 || colon < 0)
             {
                 throw Wrong(
-                    "glyph " + (tokens.Length > 1 ? tokens[1] : "?"),
+                    "glyph " + (tokens.Length > 1 ? tokens[1] : "?"), // not translated: a fault of the built-in font data, for programmers (D9)
                     line,
-                    "the line is no glyph <hex> <char> w=.. : path"
+                    "the line is no glyph <hex> <char> w=.. : path" // not translated: a fault of the built-in font data, for programmers (D9)
                 );
             }
 
@@ -491,10 +491,10 @@ namespace OpenCAD2D
                 || code > 0xFFFF
             )
             {
-                throw Wrong("glyph " + tokens[1], line, "the code is not 4 to 6 hex digits of a 16 bit number");
+                throw Wrong("glyph " + tokens[1], line, "the code is not 4 to 6 hex digits of a 16 bit number"); // not translated: a fault of the built-in font data, for programmers (D9)
             }
 
-            string who = "glyph " + Hex(code);
+            string who = "glyph " + Hex(code); // not translated: a fault of the built-in font data, for programmers (D9)
             double? width = null;
             double? advance = null;
             double? top = null;
@@ -515,7 +515,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    throw Wrong(who, line, "the attribute '" + tokens[i] + "' is not name=number");
+                    throw Wrong(who, line, "the attribute '" + tokens[i] + "' is not name=number"); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
 
                 switch (key)
@@ -533,13 +533,13 @@ namespace OpenCAD2D
                         bottom = value;
                         break;
                     default:
-                        throw Wrong(who, line, "the attribute '" + key + "' is not w, adv, top or bot");
+                        throw Wrong(who, line, "the attribute '" + key + "' is not w, adv, top or bot"); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
             }
 
             if (width == null)
             {
-                throw Wrong(who, line, "w= is missing");
+                throw Wrong(who, line, "w= is missing"); // not translated: a fault of the built-in font data, for programmers (D9)
             }
 
             int w = OnGrid(width.Value, who, line, "w");
@@ -569,7 +569,7 @@ namespace OpenCAD2D
                 throw Wrong(
                     who,
                     line,
-                    what + " " + value.ToString(CultureInfo.InvariantCulture) + " is not on the 0.1 grid"
+                    what + " " + value.ToString(CultureInfo.InvariantCulture) + " is not on the 0.1 grid" // not translated: a fault of the built-in font data, for programmers (D9)
                 );
             }
 
@@ -591,11 +591,11 @@ namespace OpenCAD2D
                     throw Wrong(
                         who,
                         line,
-                        "op '" + op + "' wants " + count.ToString(CultureInfo.InvariantCulture) + " numbers, x,y first"
+                        "op '" + op + "' wants " + count.ToString(CultureInfo.InvariantCulture) + " numbers, x,y first" // not translated: a fault of the built-in font data, for programmers (D9)
                     );
                 }
 
-                numbers[i] = OnGrid(value, who, line, "op '" + op + "'");
+                numbers[i] = OnGrid(value, who, line, "op '" + op + "'"); // not translated: a fault of the built-in font data, for programmers (D9)
             }
 
             return numbers;
@@ -620,7 +620,7 @@ namespace OpenCAD2D
                         throw Wrong(
                             who,
                             line,
-                            "a stroke at "
+                            "a stroke at " // not translated: a fault of the built-in font data, for programmers (D9)
                                 + startX.ToString(CultureInfo.InvariantCulture)
                                 + ","
                                 + startY.ToString(CultureInfo.InvariantCulture)
@@ -659,7 +659,7 @@ namespace OpenCAD2D
 
                     if (!open)
                     {
-                        throw Wrong(who, line, "op '" + token + "' has no pen: a stroke starts with M");
+                        throw Wrong(who, line, "op '" + token + "' has no pen: a stroke starts with M"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     steps.Add(new Step(p[0], p[1]));
@@ -670,7 +670,7 @@ namespace OpenCAD2D
                 {
                     if (!open || i + 2 >= tokens.Length)
                     {
-                        throw Wrong(who, line, "op '" + token + "' has no pen or lacks its centre and end");
+                        throw Wrong(who, line, "op '" + token + "' has no pen or lacks its centre and end"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     int[] c = Numbers(tokens[++i], 2, who, line, token);
@@ -683,7 +683,7 @@ namespace OpenCAD2D
                         throw Wrong(
                             who,
                             line,
-                            "op '"
+                            "op '" // not translated: a fault of the built-in font data, for programmers (D9)
                                 + token
                                 + " "
                                 + tokens[i - 1]
@@ -695,7 +695,7 @@ namespace OpenCAD2D
 
                     if (r1 < Exact.EqualPoint || (x == e[0] && y == e[1]))
                     {
-                        throw Wrong(who, line, "op '" + token + "' starts and ends at one point: a whole circle is O");
+                        throw Wrong(who, line, "op '" + token + "' starts and ends at one point: a whole circle is O"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     steps.Add(new Step(c[0], c[1], token[1] == '+', false, e[0], e[1]));
@@ -710,7 +710,7 @@ namespace OpenCAD2D
 
                     if (r <= 0)
                     {
-                        throw Wrong(who, line, "op '" + token + "' has no radius");
+                        throw Wrong(who, line, "op '" + token + "' has no radius"); // not translated: a fault of the built-in font data, for programmers (D9)
                     }
 
                     strokes.Add(
@@ -724,7 +724,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    throw Wrong(who, line, "op '" + token + "' is not M, L, A+, A-, O or D");
+                    throw Wrong(who, line, "op '" + token + "' is not M, L, A+, A-, O or D"); // not translated: a fault of the built-in font data, for programmers (D9)
                 }
             }
 
@@ -774,7 +774,7 @@ namespace OpenCAD2D
                 throw Wrong(
                     who,
                     line,
-                    "the ink runs from "
+                    "the ink runs from " // not translated: a fault of the built-in font data, for programmers (D9)
                         + left.ToString("0.##", CultureInfo.InvariantCulture)
                         + " to "
                         + right.ToString("0.##", CultureInfo.InvariantCulture)
@@ -886,7 +886,7 @@ namespace OpenCAD2D
             if (glyphs.ContainsKey(glyph.Code))
             {
                 throw new InvalidDataException(
-                    "glyph " + Hex(glyph.Code) + ": the code is in the data and is also made of a base and marks"
+                    "glyph " + Hex(glyph.Code) + ": the code is in the data and is also made of a base and marks" // not translated: a fault of the built-in font data, for programmers (D9)
                 );
             }
 
@@ -897,11 +897,11 @@ namespace OpenCAD2D
         private static Glyph Compose(Skeleton skeleton, Letter letter)
         {
             Glyph glyph = skeleton.Glyphs.FirstOrDefault(g => g.Code == letter.BaseCode);
-            string who = "glyph " + Hex(letter.Code);
+            string who = "glyph " + Hex(letter.Code); // not translated: a fault of the built-in font data, for programmers (D9)
 
             if (glyph == null)
             {
-                throw new InvalidDataException(who + ": its base " + Hex(letter.BaseCode) + " is not in the data");
+                throw new InvalidDataException(who + ": its base " + Hex(letter.BaseCode) + " is not in the data"); // not translated: a fault of the built-in font data, for programmers (D9)
             }
 
             int y0 = letter.Capital ? CapitalMarks : SmallMarks;
@@ -940,7 +940,7 @@ namespace OpenCAD2D
         {
             if (!skeleton.Marks.TryGetValue(name, out IReadOnlyList<Stroke> mark))
             {
-                throw new InvalidDataException("glyph " + Hex(code) + ": the mark " + name + " is not in the data");
+                throw new InvalidDataException("glyph " + Hex(code) + ": the mark " + name + " is not in the data"); // not translated: a fault of the built-in font data, for programmers (D9)
             }
 
             int at = (int)Math.Round(x, MidpointRounding.AwayFromZero);
@@ -959,7 +959,7 @@ namespace OpenCAD2D
         /// </summary>
         private static byte[] Record(Glyph glyph)
         {
-            string who = "glyph " + Hex(glyph.Code);
+            string who = "glyph " + Hex(glyph.Code); // not translated: a fault of the built-in font data, for programmers (D9)
             var codes = new List<byte> { 0 };
             int x = 0;
             int y = 0;
@@ -994,7 +994,7 @@ namespace OpenCAD2D
             if (codes.Count >= MostRecord)
             {
                 throw new InvalidDataException(
-                    who + ": the record is " + codes.Count + " bytes, over the margin of " + MostRecord
+                    who + ": the record is " + codes.Count + " bytes, over the margin of " + MostRecord // not translated: a fault of the built-in font data, for programmers (D9)
                 );
             }
 
@@ -1026,7 +1026,7 @@ namespace OpenCAD2D
             if (parts > most)
             {
                 throw new InvalidDataException(
-                    who
+                    who // not translated: a fault of the built-in font data, for programmers (D9)
                         + ": the line by "
                         + dx.ToString(CultureInfo.InvariantCulture)
                         + ","
@@ -1061,7 +1061,7 @@ namespace OpenCAD2D
             if (radius < 1 || radius > MostByte)
             {
                 throw new InvalidDataException(
-                    who
+                    who // not translated: a fault of the built-in font data, for programmers (D9)
                         + ": a circle of radius "
                         + radius.ToString(CultureInfo.InvariantCulture)
                         + " is out of 1 to 127"
@@ -1088,7 +1088,7 @@ namespace OpenCAD2D
                 if (radius < 1 || radius > MostByte || radius != Math.Abs(bx) + Math.Abs(by))
                 {
                     throw new InvalidDataException(
-                        who
+                        who // not translated: a fault of the built-in font data, for programmers (D9)
                             + ": an arc of quarter turns of radius "
                             + radius.ToString(CultureInfo.InvariantCulture)
                             + " is not of one radius of 1 to 127"
@@ -1102,7 +1102,7 @@ namespace OpenCAD2D
                 if (quarters == 0)
                 {
                     throw new InvalidDataException(
-                        who + ": an arc starts and ends at one point; a whole circle is its own step"
+                        who + ": an arc starts and ends at one point; a whole circle is its own step" // not translated: a fault of the built-in font data, for programmers (D9)
                     );
                 }
 
@@ -1163,7 +1163,7 @@ namespace OpenCAD2D
             }
 
             throw new InvalidDataException(
-                who
+                who // not translated: a fault of the built-in font data, for programmers (D9)
                     + ": an arc about "
                     + step.CentreX.ToString(CultureInfo.InvariantCulture)
                     + ","

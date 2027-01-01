@@ -118,27 +118,34 @@ namespace OpenCAD2D
         public static IReadOnlyList<string> AllColumns { get; } =
             new[]
             {
-                "Tag",
-                "Prompt",
-                "Default",
-                "Modes",
-                "Annotative",
-                "Style",
-                "Justification",
-                "Height",
-                "Rotation",
-                "Width Factor",
-                "Oblique Angle",
-                "Boundary Width",
-                "Layer",
-                "Linetype",
-                "Color",
-                "Lineweight",
-                "Plot style",
+                CadTexts.Get("cmd.attribute-manager-requests.tag"),
+                CadTexts.Get("cmd.attribute-manager-requests.prompt"),
+                CadTexts.Get("cmd.attribute-manager-requests.default"),
+                CadTexts.Get("cmd.attribute-manager-requests.modes"),
+                CadTexts.Get("cmd.attribute-manager-requests.annotative"),
+                CadTexts.Get("cmd.attribute-manager-requests.style"),
+                CadTexts.Get("cmd.attribute-manager-requests.justification"),
+                CadTexts.Get("cmd.attribute-manager-requests.height"),
+                CadTexts.Get("cmd.attribute-manager-requests.rotation"),
+                CadTexts.Get("cmd.attribute-manager-requests.width-factor"),
+                CadTexts.Get("cmd.attribute-manager-requests.oblique-angle"),
+                CadTexts.Get("cmd.attribute-manager-requests.boundary-width"),
+                CadTexts.Get("cmd.attribute-manager-requests.layer"),
+                CadTexts.Get("cmd.attribute-manager-requests.linetype"),
+                CadTexts.Get("cmd.attribute-manager-requests.color"),
+                CadTexts.Get("cmd.attribute-manager-requests.lineweight"),
+                CadTexts.Get("cmd.attribute-manager-requests.plot-style"),
             };
 
         /// <summary>Gets the columns shown, in the order of <see cref="AllColumns"/>; Tag, Prompt, Default and Modes until set.</summary>
-        public IList<string> Columns { get; } = new List<string> { "Tag", "Prompt", "Default", "Modes" };
+        public IList<string> Columns { get; } =
+            new List<string>
+            {
+                CadTexts.Get("cmd.attribute-manager-requests.tag"),
+                CadTexts.Get("cmd.attribute-manager-requests.prompt"),
+                CadTexts.Get("cmd.attribute-manager-requests.default"),
+                CadTexts.Get("cmd.attribute-manager-requests.modes"),
+            };
 
         /// <summary>Gets or sets whether a tag the block defines twice is drawn in red in the grid; true until set.</summary>
         public bool EmphasizeDuplicateTags { get; set; } = true;

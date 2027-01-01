@@ -343,7 +343,7 @@ namespace OpenCAD2D
 
                 if (!IsGroupName(typed))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -403,7 +403,7 @@ namespace OpenCAD2D
 
                 if (!IsGroupName(typed))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -861,7 +861,7 @@ namespace OpenCAD2D
 
                 if (!IsGroupName(typed))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 

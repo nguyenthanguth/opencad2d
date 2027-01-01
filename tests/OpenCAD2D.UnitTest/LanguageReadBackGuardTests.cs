@@ -110,5 +110,73 @@ namespace OpenCAD2D.UnitTest
                 ReadBack("private void OnTab(object sender, RoutedEventArgs e) { " + body + " }", Xaml).Count()
             );
         }
+
+        // A call whose argument a command takes as typed, or a view model as the name of what it does.
+        private static readonly Regex Sent = new Regex(
+            @"(?<!\bCadWarmUp\.)\b(?:Execute|Feed|FeedPromptAnswer|Run|RunHatchEdit|StartCommand|RequestSettings)\(",
+            RegexOptions.CultureInvariant
+        );
+
+        private static readonly Regex Text = new Regex(
+            @"\G(?:CadTexts\.(?:Get|Format|Plural|Join)|CadUiLanguage\.Show)\(",
+            RegexOptions.CultureInvariant
+        );
+
+        // The calls given a text of the language files as an argument of their own: a keyword is a literal, which a better
+        // wording of the English cannot change.
+        private static IEnumerable<string> Keywords(string code)
+        {
+            foreach (Match call in Sent.Matches(code))
+            {
+                int depth = 1;
+
+                for (int i = call.Index + call.Length; i < code.Length && depth > 0; i++)
+                {
+                    char c = code[i];
+
+                    if (c == '"')
+                    {
+                        for (i++; i < code.Length && code[i] != '"' && code[i] != '\n'; i++)
+                        {
+                            i += code[i] == '\\' ? 1 : 0;
+                        }
+                    }
+                    else if (c == '(' || c == '{' || c == '[')
+                    {
+                        depth++;
+                    }
+                    else if (c == ')' || c == '}' || c == ']')
+                    {
+                        depth--;
+                    }
+                    else if (depth == 1 && c == 'C' && Text.Match(code, i).Success)
+                    {
+                        int end = code.IndexOf('\n', i);
+                        yield return code.Substring(call.Index, (end < 0 ? code.Length : end) - call.Index).Trim();
+                        break;
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void NoKeywordOfACommandComesFromTheLanguageFiles()
+        {
+            List<string> all = CadSource
+                .Files(".cs")
+                .SelectMany(f => Keywords(f.Value).Select(found => f.Key + " " + found))
+                .ToList();
+
+            Assert.True(all.Count == 0, all.Count + "\n" + string.Join("\n", all));
+        }
+
+        [Theory]
+        [InlineData("Execute(CadTexts.Get(\"a.restore\"));", 1)]
+        [InlineData("session.Feed(CadTexts.Get(\"a.save\"));", 1)]
+        [InlineData("Run(\"O\", how == \"U\" ? \"U\" : CadTexts.Get(\"a.set\"));", 1)]
+        [InlineData("_model.ToggleCommand.Execute(\n    CadTexts.Get(\"a.bold\")\n);", 1)]
+        [InlineData("Execute(\"Restore\"); // not translated: a keyword of the command", 0)]
+        [InlineData("Task.Run(() => Say(CadTexts.Get(\"a.busy\")));", 0)]
+        public void AKeywordFromTheFilesIsFound(string code, int found) => Assert.Equal(found, Keywords(code).Count());
     }
 }

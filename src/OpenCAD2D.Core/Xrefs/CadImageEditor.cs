@@ -43,7 +43,7 @@ namespace OpenCAD2D
 
             if (open.Count == 0)
             {
-                return CadEditResult.Refuse("The image is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.image-on-locked-layer"));
             }
 
             var planned = open.Select(h => new CadEditRecord(CadEditRecordKind.PropertyChanged, h, what, null, value))
@@ -97,7 +97,7 @@ namespace OpenCAD2D
         /// <param name="shown">Whether the pictures are shown.</param>
         /// <returns>What came of it.</returns>
         internal static CadEditResult SetShown(CadDocument document, IReadOnlyList<string> handles, bool shown) =>
-            Edit(document, handles, "Show image", "Show image", shown ? "On" : "Off", image => image.ShowImage = shown);
+            Edit(document, handles, "Show image", "Show image", shown ? "On" : "Off", image => image.ShowImage = shown); // not translated: the name of an edit, read by programs
 
         /// <summary>Makes the background of bitonal images transparent or opaque, as TRANSPARENCY does.</summary>
         /// <param name="document">The drawing.</param>
@@ -114,7 +114,7 @@ namespace OpenCAD2D
         /// <param name="handles">The handles of the images.</param>
         /// <returns>What came of it.</returns>
         internal static CadEditResult RemoveClipping(CadDocument document, IReadOnlyList<string> handles) =>
-            Edit(document, handles, "IMAGECLIP", "Clip boundary", "Whole image", image =>
+            Edit(document, handles, "IMAGECLIP", "Clip boundary", "Whole image", image => // not translated: the name of an edit, read by programs
                 image.SetClipBoundaryToWholeImage()
             );
 

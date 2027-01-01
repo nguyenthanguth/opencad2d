@@ -105,3 +105,43 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `ui.system-variables.type-*` | what a system variable holds: a column of the list, short | |
 | `ui.drafting-settings.quadrant-*` | where a palette opens beside the cursor | 140 px |
 | `ui.tool-palettes.heading` | the heading of the Tool Palettes window, in capitals as the other palettes | |
+| `cmd.time.*`, `cmd.status.*` labels | a label before a value in a column: the code pads it to AutoCAD's column by the length of the text | 24 places for TIME, 21 or 22 for STATUS |
+| `cmd.xlist.*` | a label of XLIST; tabs and the value follow it | short |
+| `cmd.utilities.format-*`, `cmd.utilities.report-formats-examples`, `.systems-of-angle-measure-examples` | a row of UNITS' table of formats and an example of each | keep the examples in one column |
+| `cmd.scale-list.scale-name-paper-units-drawing-units` | the headings of `-SCALELISTEDIT ?`, over columns of dashes | keep each heading over its column |
+| `cmd.system-variables.read-only` | a row of `SETVAR ?`, `{0}` the name and the value | |
+| `cmd.status.over` | after a corner of the drawing that lies outside the limits | short |
+| `cmd.sketch.sketch-prompt` | SKETCH's prompt; `{0}` is its keywords, which have no brackets | |
+| `cmd.recover.pass-1-objects-audited`, `.pass-2-objects-audited`, `.blocks-audited` | `{1}` is the number already padded with spaces; keep it against the next word | |
+| `cmd.super-hatch.this-would-create-approximately-copies`, `.exceeding-the-limit-of-objects-imposed`, `.by-the-maxarray-setting` | lines that carry one sentence on from one to the next; `{1}` of the first is the number | translate them together |
+| `cmd.ref-edit.added-to-working-set`, `.removed-from-working-set` | how many objects the command moved into or out of the set being edited | |
+| `ui.purge.*-named` | a kind and a name, which stands as `{0}` in the reasons that follow (`{0} holds objects.`) | |
+| `ui.purge.*`, `ui.rename.*` | the kinds listed in the Purge and Rename dialogs | short, one or two words |
+| `ui.variable.*` | one line on what a system variable is for, in the System Variables window | 240 characters at most |
+
+## The rest of the engine (C96)
+
+A `cmd.` key of a file that is no command may be shown in a window, a tooltip or a list as well as in the command line.
+
+| Key | What it is | Room |
+|---|---|---|
+| `ui.variable.*` | one line on a system variable, in the System Variables window; numbers and their meanings, names in capitals stay | two lines of a window |
+| `ui.dcl.*` | the buttons OK, Cancel, Help and Info of an AutoLISP dialog; `&` marks the access key | 8 characters: a button does not widen |
+| `cmd.grip-menu.*` | the choices of the menu at a grip, at the cursor | short |
+| `cmd.grip-dimensions.*`, `cmd.table-drag.*`, `cmd.quick-measure.*`, `cmd.hyperlinks.ctrl-click-to-follow-link` | words beside the cursor while dragging, measuring or hovering | very short |
+| `cmd.filter-line.*`, `cmd.quick-select.*`, `cmd.attribute-manager-requests.*`, `cmd.dws-check.*`, `cmd.mline-requests.*`, `cmd.field-request.*`, `cmd.gdt-glyphs.*` | names in the lists and columns of a window, as AutoCAD's window says them | a list or a column: short |
+| `cmd.common.kind-*` | the kind of an object, put into "This {0} belongs to the model ...", "The {0} is on a locked layer." and their like; `kind-dbtext` is a single-line text | phrase the sentence so that gender and case do not matter |
+| `cmd.dws-types.kind-*` | the kind of a named style or layer, as AutoCAD calls it, put before its name in CHECKSTANDARDS | one word; phrase the sentence so that gender does not matter |
+| `cmd.block-authoring.word-*` | the first word of a row of a block parameter in Properties ("Distance name", "Dist minimum"); Dist, Horz and Vert are short for Distance, Horizontal and Vertical | short |
+| `cmd.customizations.*` counted keys, `cmd.customizations.and` | what a CUI file loaded holds, listed: "2 menus, 3 commands and 1 toolbar are not shown." | |
+| `cmd.constraint-store.a-*`, `cmd.constraint-store.an*` | what is put into "The constraints of this space hold {0}, which ..." | a noun phrase that reads after "hold" |
+| `cmd.plugin.an-earlier-*`, `cmd.plugin.the-plugin` | who has the ribbon tab or snap already, put into "... {2} has a tab of that id." | a noun phrase |
+| `cmd.text-style-editor.a-*`, `.another-style`, `.the-dimtxsty-header-variable` | what uses a text style, put into "... is in use by {1}" | a noun phrase |
+| `cmd.pdf-images.*`, `cmd.pdf-interpreter.*` short ones | kinds of content, listed after "Not imported:" | |
+| `cmd.pdf.underlay-list-heading`, `cmd.xrefs.image-list-heading`, `cmd.xrefs.xref-list-heading` | headings over columns that are not translated | each word starts where the English one starts |
+| `cmd.mass-properties.*`, `cmd.inquiry.*`-like lines with runs of spaces | MASSPROP's table: keep the values in one column | 24 places for the label |
+| `cmd.dws-check.mark`, `.line`, `.none`, `.below`, `.after` | the value in square brackets of a dimension style's row | one word |
+| `cmd.properties.fit`, `cmd.properties-justify.fit`, `cmd.properties-method.fit` | the title of a group of a dimension's rows; a justification of a text; a method of drawing a spline | short |
+| `cmd.properties.line`, `cmd.properties-choice.line` | the kind of an object; a choice of the centre mark of a dimension | one word |
+| `cmd.properties.space` | the decimal separator that is a space, not paper or model space | short |
+| `cmd.filter-line.*` names | padded to a column of 21 letters in the filter list | 20 letters or less |

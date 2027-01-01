@@ -38,9 +38,9 @@ namespace OpenCAD2D
         private static readonly string[] TextAlignModes =
         {
             "Distribute",
-            "Set spacing",
-            "current Vertical",
-            "current Horizontal",
+            "Set spacing", // not translated: a keyword
+            "current Vertical", // not translated: a keyword
+            "current Horizontal", // not translated: a keyword
         };
 
         private static IEnumerable<CadPrompt> TextAlign(CadCommandContext c)
@@ -55,7 +55,10 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt asked in c.SelectFirst(
                         CadPrompt
-                            .ForSelection("Select text objects to align", new[] { "alIgnment", "Options" })
+                            .ForSelection(
+                                CadTexts.Get("cmd.text-align.select-text-objects-to-align"),
+                                new[] { "alIgnment", "Options" }
+                            )
                             .WithoutOr()
                     )
                 )
@@ -110,11 +113,13 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select text object to align to", new[] { "Point" }).WithoutOr();
+                yield return CadPrompt
+                    .ForEntity(CadTexts.Get("cmd.text-align.select-text-object-to-align-to"), new[] { "Point" })
+                    .WithoutOr();
 
                 if (c.Input.Is("Point"))
                 {
-                    yield return CadPrompt.ForPoint("Pick first point").WithoutColon();
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.text-align.pick-first-point")).WithoutColon();
 
                     if (!c.Input.IsPoint)
                     {
@@ -122,11 +127,15 @@ namespace OpenCAD2D
                     }
 
                     first = c.Input.Point;
-                    c.Write("Spacing mode: " + TextAlignMode(c));
+                    c.Write(CadTexts.Format("cmd.text-align.spacing-mode", TextAlignMode(c)));
 
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Pick second point", first, new[] { "Options" });
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.text-align.pick-second-point"),
+                            first,
+                            new[] { "Options" }
+                        );
 
                         if (c.Input.Is("Options"))
                         {
@@ -164,7 +173,7 @@ namespace OpenCAD2D
 
                 if (!IsText(c.Document.FindEntity(handle)))
                 {
-                    c.Write("Selected object is not a text object.");
+                    c.Write(CadTexts.Get("cmd.text-align.selected-object-is-not-a-text"));
                     continue;
                 }
 
@@ -172,7 +181,7 @@ namespace OpenCAD2D
 
                 if (box.IsEmpty)
                 {
-                    c.Write("Selected object is not a text object.");
+                    c.Write(CadTexts.Get("cmd.text-align.selected-object-is-not-a-text"));
                     continue;
                 }
 
@@ -197,9 +206,7 @@ namespace OpenCAD2D
 
             if (discarded)
             {
-                c.Write(
-                    "The base line is near horizontal or vertical, aligned texts may be out of available area, alignment is discarded."
-                );
+                c.Write(CadTexts.Get("cmd.text-align.the-base-line-is-near-horizontal"));
                 yield break;
             }
 
@@ -249,18 +256,12 @@ namespace OpenCAD2D
 
             if (others > 0)
             {
-                c.Write(
-                    others.ToString(CultureInfo.InvariantCulture) + (others == 1 ? " was" : " were") + " filtered out."
-                );
+                c.Write(CadTexts.Plural("cmd.text-align.were-filtered-out", others));
             }
 
             if (locked > 0)
             {
-                c.Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
+                c.Write(CadCommandContext.LockedLine(locked));
             }
 
             return texts;
@@ -304,7 +305,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> TextAlignChooseAlignment(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Select alignment direction",
+                CadTexts.Get("cmd.text-align.select-alignment-direction"),
                 TextAlignNames,
                 TextAlignNames[(int)c.Remembered("textalign.align", 0.0)]
             );
@@ -320,7 +321,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> TextAlignChooseMode(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter an option",
+                CadTexts.Get("cmd.common.enter-an-option"),
                 TextAlignModes,
                 TextAlignModes[(int)c.Remembered("textalign.mode", 2.0)]
             );
@@ -337,7 +338,7 @@ namespace OpenCAD2D
             if (chosen == 1)
             {
                 yield return CadPrompt.ForDistance(
-                    "Set spacing",
+                    CadTexts.Get("cmd.text-align.set-spacing"),
                     null,
                     null,
                     c.Remembered("textalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
@@ -355,23 +356,25 @@ namespace OpenCAD2D
             switch ((int)c.Remembered("textalign.mode", 2.0))
             {
                 case 0:
-                    return "Distribute evenly";
+                    return CadTexts.Get("cmd.text-align.distribute-evenly");
                 case 1:
-                    return "Set spacing ("
-                        + c.Remembered("textalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
-                        + ")";
+                    return CadTexts.Format(
+                        "cmd.text-align.set-spacing-2",
+                        c.Remembered("textalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
+                    );
                 case 3:
-                    return "Current Horizontal";
+                    return CadTexts.Get("cmd.text-align.current-horizontal");
                 default:
-                    return "Current Vertical";
+                    return CadTexts.Get("cmd.text-align.current-vertical");
             }
         }
 
         private static string TextAlignSettings(CadCommandContext c) =>
-            "Current settings: Align = "
-            + TextAlignNames[(int)c.Remembered("textalign.align", 0.0)]
-            + ", Spacing Mode = "
-            + TextAlignMode(c);
+            CadTexts.Format(
+                "cmd.text-align.current-settings-align-spacing-mode",
+                TextAlignNames[(int)c.Remembered("textalign.align", 0.0)],
+                TextAlignMode(c)
+            );
 
         /// <summary>What the alignment names of a box: across (0 left, 1 centre, 2 right) and up (0 top, 1 middle, 2 bottom); Left, Center and Right stand at the middle.</summary>
         private static void TextAlignParts(int align, out int across, out int up)

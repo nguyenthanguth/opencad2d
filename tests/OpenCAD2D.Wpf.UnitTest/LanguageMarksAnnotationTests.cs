@@ -77,29 +77,16 @@ namespace OpenCAD2D.Wpf.UnitTest
         // What other bundles word, and what a file or the screenshot's own sample holds, by the dialog that shows it.
         private static readonly (string Dialog, string Pattern)[] Elsewhere =
         {
-            // The mode Find Non-Purgeable Items, which opens in every language: the engine's reasons and the object it names,
-            // of the Purge command, still in the to-do list.
-            ("purge-nonpurgeable", @"^(Layer WALLS|Layer WALLS is the current layer\.|Used by \d+ objects in .*\.)$"),
             // The fields' names and date formats: the engine's fields.
-            ("field", @"."),
-            // The filter's lines and names: the engine's selection filters.
-            ("filter", @"^(Layer|Object|\*unnamed|(Layer|Object) +=.*)$"),
-            // RENAME's kinds and SPELL's status: the engine's commands.
-            ("rename", @"."),
-            ("spell", @"^(Entire drawing|Spelling check complete\.)$"),
-            // PURGE's kinds of objects and the name of the state no drawing is as: the engine's commands.
-            ("purge", @"^[A-Z][a-z]+( [A-Z]?[a-z]+)?$"),
-            ("purge-nonpurgeable", @"^[A-Z][a-z]+( [A-Z]?[a-z]+)?$"),
+            ("field", @"^([A-Za-z]+|.*\d{4}.*)$"),
+            // A kind of object, by the name the filter tests it by, and the list no one has named.
+            ("filter", @"^(\*unnamed|.*= Arc)$"),
             ("layerstate", @"\*UNSAVED\*"),
             // The descriptions of linetypes and of hatch patterns, as their files hold them.
             ("linetype", @"."),
             ("linetype-load", @"."),
             ("select-linetype", @"^Solid line$"),
             ("hatch", @"^ANSI Iron, Brick, Stone masonry$"),
-            // The symbols' names: the engine's glyphs.
-            ("gdtsymbol", @"."),
-            ("tolerance", @"^Blank$"),
-            ("tolerance-full", @"^(Flatness|Position)$"),
             // The names of the samples the screenshot's maker gives its own windows.
             ("style-new", @"^New Text Style$"),
             ("dimstyle-new", @"^Create New Dimension Style$"),

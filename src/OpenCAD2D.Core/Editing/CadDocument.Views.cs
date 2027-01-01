@@ -72,7 +72,7 @@ namespace OpenCAD2D
 
             if (_groupFailed)
             {
-                return CadEditResult.Refuse("The command was taken back after an edit of it failed.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-command-was-taken-back-after"));
             }
 
             DisplayBox after = view.VisibleBox;

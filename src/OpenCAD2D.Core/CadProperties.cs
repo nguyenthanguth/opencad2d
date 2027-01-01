@@ -626,7 +626,7 @@ namespace OpenCAD2D
             Word.Right,
             Word.Aligned,
             Word.Middle,
-            Word.Fit,
+            Word.FitJustify,
             Word.TopLeft,
             Word.TopCenter,
             Word.TopRight,
@@ -2855,7 +2855,7 @@ namespace OpenCAD2D
                 case DxfAttachmentPoint.BottomFit:
                 case DxfAttachmentPoint.MiddleFit:
                 case DxfAttachmentPoint.TopFit:
-                    return Word.Fit;
+                    return Word.FitJustify;
                 default:
                     return JustifyText(justify);
             }

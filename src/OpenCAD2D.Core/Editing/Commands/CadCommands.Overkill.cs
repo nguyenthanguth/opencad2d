@@ -98,8 +98,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("Current settings: " + settings.Describe());
-                yield return CadPrompt.ForKeyword("Enter an option to change", OverkillKeywords, "done");
+                c.Write(CadTexts.Format("cmd.overkill.current-settings", settings.Describe()));
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.overkill.enter-an-option-to-change"),
+                    OverkillKeywords,
+                    "done"
+                );
 
                 if (c.Input.Is("Done") || c.Input.IsNone)
                 {
@@ -108,7 +112,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Ignore"))
                 {
-                    c.Write("Specify properties to ignore when comparing objects...");
+                    c.Write(CadTexts.Get("cmd.overkill.specify-properties-to-ignore-when-comparing"));
                     yield return CadPrompt.ForKeyword(
                         string.Empty,
                         OverkillIgnoreKeywords,
@@ -133,7 +137,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance(
-                                "Specify tolerance for object comparison precision",
+                                CadTexts.Get("cmd.overkill.specify-tolerance-for-object-comparison-precision"),
                                 null,
                                 null,
                                 settings.Tolerance.ToString("0.000000", CultureInfo.InvariantCulture)
@@ -142,8 +146,8 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind == CadInputKind.Text)
                         {
-                            c.Write("Requires numeric value.");
-                            c.Write("The tolerance value must be numeric and non-negative.");
+                            c.Write(CadTexts.Get("cmd.common.requires-numeric-value"));
+                            c.Write(CadTexts.Get("cmd.overkill.the-tolerance-value-must-be-numeric"));
                             continue;
                         }
 
@@ -151,7 +155,7 @@ namespace OpenCAD2D
                         {
                             if (c.Input.Number < 0.0)
                             {
-                                c.Write("The tolerance value must be numeric and non-negative.");
+                                c.Write(CadTexts.Get("cmd.overkill.the-tolerance-value-must-be-numeric"));
                                 continue;
                             }
 
@@ -166,7 +170,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForKeyword(
-                            "Optimize segments within plines",
+                            CadTexts.Get("cmd.overkill.optimize-segments-within-plines"),
                             new[] { "segment wiDth", "Break polyline", "Yes", "No" },
                             settings.OptimizePolylines ? "Yes" : "No"
                         );
@@ -174,7 +178,7 @@ namespace OpenCAD2D
                         if (c.Input.Is("segment wiDth"))
                         {
                             yield return CadPrompt.ForKeyword(
-                                "Ignore segment widths",
+                                CadTexts.Get("cmd.overkill.ignore-segment-widths"),
                                 new[] { "Yes", "No" },
                                 settings.IgnorePolylineWidths ? "Yes" : "No"
                             );
@@ -185,7 +189,7 @@ namespace OpenCAD2D
                         if (c.Input.Is("Break polyline"))
                         {
                             yield return CadPrompt.ForKeyword(
-                                "Break polylines",
+                                CadTexts.Get("cmd.overkill.break-polylines"),
                                 new[] { "Yes", "No" },
                                 settings.DoNotBreakPolylines ? "No" : "Yes"
                             );
@@ -200,7 +204,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("combine parTial overlap"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Combine co-linear objects that partially overlap",
+                        CadTexts.Get("cmd.overkill.combine-co-linear-objects-that-partially"),
                         new[] { "Yes", "No" },
                         settings.CombinePartialOverlaps ? "Yes" : "No"
                     );
@@ -209,7 +213,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("combine Endtoend"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Combine co-linear objects when aligned end to end",
+                        CadTexts.Get("cmd.overkill.combine-co-linear-objects-when-aligned"),
                         new[] { "Yes", "No" },
                         settings.CombineEndToEnd ? "Yes" : "No"
                     );
@@ -218,7 +222,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Associativity"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Maintain associative objects",
+                        CadTexts.Get("cmd.overkill.maintain-associative-objects"),
                         new[] { "Yes", "No" },
                         settings.MaintainAssociativity ? "Yes" : "No"
                     );
@@ -241,14 +245,11 @@ namespace OpenCAD2D
         {
             CadOverkillResult result = CadOverkill.Run(c, c.Selected, settings);
 
-            c.Write(result.Duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted");
+            c.Write(CadTexts.Plural("cmd.overkill.duplicate-s-deleted", result.Duplicates));
 
             if (settings.CombinePartialOverlaps || settings.CombineEndToEnd)
             {
-                c.Write(
-                    result.Overlaps.ToString(CultureInfo.InvariantCulture)
-                        + " overlapping object(s) or segment(s) deleted"
-                );
+                c.Write(CadTexts.Plural("cmd.overkill.overlapping-object-s-or-segment-s", result.Overlaps));
             }
 
             foreach (string notice in result.Notices)

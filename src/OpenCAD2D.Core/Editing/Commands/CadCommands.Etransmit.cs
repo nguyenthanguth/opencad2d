@@ -345,7 +345,7 @@ namespace OpenCAD2D
 
                     foreach (CadTransmittalFile file in files.Where(f => !f.IsFound))
                     {
-                        c.Write(CadTexts.Line("cmd.etransmit.not-found", file.Reference));
+                        c.Write(CadTexts.Format("cmd.etransmit.not-found", file.Reference));
                     }
 
                     foreach (string change in result.Changes)

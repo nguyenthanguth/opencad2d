@@ -121,11 +121,9 @@ namespace OpenCAD2D
             DxfCellState state = table.GetCellState(row, column);
             bool what = (state & (DxfCellState.ContentLocked | DxfCellState.ContentReadOnly)) != 0 && content;
             return CadEditResult.Refuse(
-                "The cell "
-                    + CellName(row, column)
-                    + " is locked: its "
-                    + (what ? "content" : "format")
-                    + " is not changed."
+                what
+                    ? CadTexts.Format("error.table-editor.the-cell-is-locked-content", CellName(row, column))
+                    : CadTexts.Format("error.table-editor.the-cell-is-locked-format", CellName(row, column))
             );
         }
 
@@ -154,13 +152,11 @@ namespace OpenCAD2D
 
             if (!document.Database.File.Supports(1021))
             {
-                return CadEditResult.Refuse(
-                    "A drawing before R2007 holds no state to lock a cell by: save it as R2007 or later."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-drawing-before-r2007-holds-no"));
             }
 
             state &= DxfCellState.ContentLocked | DxfCellState.FormatLocked;
-            return Edit(document, handle, "Cell locking", Name(range), state.ToString(), t =>
+            return Edit(document, handle, "Cell locking", Name(range), state.ToString(), t => // not translated: the name of an edit, read by programs
                 Each(range, (r, c) => t.SetCellState(r, c, state))
             );
         }
@@ -209,7 +205,7 @@ namespace OpenCAD2D
 
             if (visible && (color == null || !CellTakes(color)))
             {
-                return CadEditResult.Refuse("A border is drawn in a colour of AutoCAD's index or a true colour.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-border-is-drawn-in-a"));
             }
 
             color = ColorFor(document.Database, color);
@@ -244,7 +240,7 @@ namespace OpenCAD2D
                 property.Color = color;
             }
 
-            return Edit(document, handle, "Cell borders", Name(range), (visible ? "Show " : "Hide ") + inRange, t =>
+            return Edit(document, handle, "Cell borders", Name(range), (visible ? "Show " : "Hide ") + inRange, t => // not translated: the name of an edit, read by programs
                 t.SetGridProperty(
                     new DxfCellRange(range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn),
                     inRange,
@@ -413,7 +409,9 @@ namespace OpenCAD2D
 
             if (!InTable(source, sourceRow, sourceColumn))
             {
-                return CadEditResult.Refuse("The table has no cell " + CellName(sourceRow, sourceColumn) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-has-no-cell", CellName(sourceRow, sourceColumn))
+                );
             }
 
             DxfTable table = Find(document, handle, out refused);
@@ -431,7 +429,7 @@ namespace OpenCAD2D
             }
 
             CadTableClipCell look = SnapshotCell(source, sourceRow, sourceColumn);
-            return Edit(document, handle, "Match Cell", CellName(sourceRow, sourceColumn), Name(range), t =>
+            return Edit(document, handle, "Match Cell", CellName(sourceRow, sourceColumn), Name(range), t => // not translated: the name of an edit, read by programs
                 Each(range, (r, c) => MatchLook(t, r, c, look))
             );
         }

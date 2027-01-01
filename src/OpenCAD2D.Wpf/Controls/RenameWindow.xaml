@@ -178,7 +178,13 @@
                             AutomationProperties.Name="{local:T ui.rename.reader.named-objects}"
                             ItemsSource="{Binding Kinds}"
                             SelectedItem="{Binding Kind, Mode=TwoWay}"
-                        />
+                        >
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </DockPanel>
                     <DockPanel Grid.Column="2">
                         <TextBlock

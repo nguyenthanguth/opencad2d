@@ -224,7 +224,7 @@ namespace OpenCAD2D
                         else
                         {
                             c.Write(
-                                CadTexts.Line(
+                                CadTexts.Format(
                                     "cmd.block-constraint-parameters.invalid-selection-for-select-a-line",
                                     kind
                                 )

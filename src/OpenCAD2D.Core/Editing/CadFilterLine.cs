@@ -218,49 +218,100 @@ namespace OpenCAD2D
 
         private static readonly Dictionary<CadFilterProperty, Info> Infos = new Dictionary<CadFilterProperty, Info>
         {
-            { CadFilterProperty.Object, new Info("Object", Kind.Object, 0) },
-            { CadFilterProperty.Layer, new Info("Layer", Kind.Name, 8) },
-            { CadFilterProperty.Color, new Info("Color", Kind.Color, 62) },
-            { CadFilterProperty.Linetype, new Info("Linetype", Kind.Name, 6) },
-            { CadFilterProperty.ArcCenter, new Info("Arc Center", Kind.Vector, 10) },
-            { CadFilterProperty.ArcRadius, new Info("Arc Radius", Kind.Real, 40) },
-            { CadFilterProperty.AttributePosition, new Info("Attribute Position", Kind.Vector, 10) },
-            { CadFilterProperty.AttributeTag, new Info("Attribute Tag", Kind.Name, 2) },
-            { CadFilterProperty.BlockName, new Info("Block Name", Kind.Name, 2) },
-            { CadFilterProperty.BlockPosition, new Info("Block Position", Kind.Vector, 10) },
-            { CadFilterProperty.BlockRotation, new Info("Block Rotation", Kind.Angle, 50) },
-            { CadFilterProperty.CircleCenter, new Info("Circle Center", Kind.Vector, 10) },
-            { CadFilterProperty.CircleRadius, new Info("Circle Radius", Kind.Real, 40) },
-            { CadFilterProperty.DimensionStyle, new Info("Dimension Style", Kind.Name, 3) },
-            { CadFilterProperty.Elevation, new Info("Elevation", Kind.Real, 38) },
-            { CadFilterProperty.EllipseCenter, new Info("Ellipse Center", Kind.Vector, 10) },
-            { CadFilterProperty.HatchPatternName, new Info("Hatch Pattern Name", Kind.Name, 2) },
-            { CadFilterProperty.ImagePosition, new Info("Image Position", Kind.Vector, 10) },
-            { CadFilterProperty.LinetypeScale, new Info("Linetype Scale", Kind.Real, 48) },
-            { CadFilterProperty.LineStart, new Info("Line Start", Kind.Vector, 10) },
-            { CadFilterProperty.LineEnd, new Info("Line End", Kind.Vector, 11) },
-            { CadFilterProperty.NormalVector, new Info("Normal Vector", Kind.Vector, 210) },
-            { CadFilterProperty.PointPosition, new Info("Point Position", Kind.Vector, 10) },
-            { CadFilterProperty.TextPosition, new Info("Text Position", Kind.Vector, 10) },
-            { CadFilterProperty.TextValue, new Info("Text Value", Kind.Name, 1) },
-            { CadFilterProperty.TextStyleName, new Info("Text Style Name", Kind.Name, 7) },
-            { CadFilterProperty.TextHeight, new Info("Text Height", Kind.Real, 40) },
-            { CadFilterProperty.TextRotation, new Info("Text Rotation", Kind.Angle, 50) },
-            { CadFilterProperty.Thickness, new Info("Thickness", Kind.Real, 39) },
-            { CadFilterProperty.ViewportCenter, new Info("Viewport Center", Kind.Vector, 10) },
-            { CadFilterProperty.XdataId, new Info("Xdata ID", Kind.Name, -3) },
-            { CadFilterProperty.BeginAnd, new Info("** Begin   AND", Kind.Group, -4, "<AND") },
-            { CadFilterProperty.EndAnd, new Info("** End      AND", Kind.Group, -4, "AND>") },
-            { CadFilterProperty.BeginOr, new Info("** Begin   OR", Kind.Group, -4, "<OR") },
-            { CadFilterProperty.EndOr, new Info("** End      OR", Kind.Group, -4, "OR>") },
-            { CadFilterProperty.BeginXor, new Info("** Begin   XOR", Kind.Group, -4, "<XOR") },
-            { CadFilterProperty.EndXor, new Info("** End      XOR", Kind.Group, -4, "XOR>") },
-            { CadFilterProperty.BeginNot, new Info("** Begin   NOT", Kind.Group, -4, "<NOT") },
-            { CadFilterProperty.EndNot, new Info("** End      NOT", Kind.Group, -4, "NOT>") },
-            { CadFilterProperty.MultilineStyle, new Info("MultiLine Style", Kind.Name, 2) },
-            { CadFilterProperty.ShapePosition, new Info("Shape Position", Kind.Vector, 10) },
-            { CadFilterProperty.ShapeName, new Info("Shape Name", Kind.Name, 2) },
-            { CadFilterProperty.Transparency, new Info("Transparency", Kind.Transparency, 440) },
+            { CadFilterProperty.Object, new Info(CadTexts.Get("cmd.filter-line.object"), Kind.Object, 0) },
+            { CadFilterProperty.Layer, new Info(CadTexts.Get("cmd.filter-line.layer"), Kind.Name, 8) },
+            { CadFilterProperty.Color, new Info(CadTexts.Get("cmd.filter-line.color"), Kind.Color, 62) },
+            { CadFilterProperty.Linetype, new Info(CadTexts.Get("cmd.filter-line.linetype"), Kind.Name, 6) },
+            { CadFilterProperty.ArcCenter, new Info(CadTexts.Get("cmd.filter-line.arc-center"), Kind.Vector, 10) },
+            { CadFilterProperty.ArcRadius, new Info(CadTexts.Get("cmd.filter-line.arc-radius"), Kind.Real, 40) },
+            {
+                CadFilterProperty.AttributePosition,
+                new Info(CadTexts.Get("cmd.filter-line.attribute-position"), Kind.Vector, 10)
+            },
+            { CadFilterProperty.AttributeTag, new Info(CadTexts.Get("cmd.filter-line.attribute-tag"), Kind.Name, 2) },
+            { CadFilterProperty.BlockName, new Info(CadTexts.Get("cmd.filter-line.block-name"), Kind.Name, 2) },
+            {
+                CadFilterProperty.BlockPosition,
+                new Info(CadTexts.Get("cmd.filter-line.block-position"), Kind.Vector, 10)
+            },
+            {
+                CadFilterProperty.BlockRotation,
+                new Info(CadTexts.Get("cmd.filter-line.block-rotation"), Kind.Angle, 50)
+            },
+            {
+                CadFilterProperty.CircleCenter,
+                new Info(CadTexts.Get("cmd.filter-line.circle-center"), Kind.Vector, 10)
+            },
+            { CadFilterProperty.CircleRadius, new Info(CadTexts.Get("cmd.filter-line.circle-radius"), Kind.Real, 40) },
+            {
+                CadFilterProperty.DimensionStyle,
+                new Info(CadTexts.Get("cmd.filter-line.dimension-style"), Kind.Name, 3)
+            },
+            { CadFilterProperty.Elevation, new Info(CadTexts.Get("cmd.filter-line.elevation"), Kind.Real, 38) },
+            {
+                CadFilterProperty.EllipseCenter,
+                new Info(CadTexts.Get("cmd.filter-line.ellipse-center"), Kind.Vector, 10)
+            },
+            {
+                CadFilterProperty.HatchPatternName,
+                new Info(CadTexts.Get("cmd.filter-line.hatch-pattern-name"), Kind.Name, 2)
+            },
+            {
+                CadFilterProperty.ImagePosition,
+                new Info(CadTexts.Get("cmd.filter-line.image-position"), Kind.Vector, 10)
+            },
+            {
+                CadFilterProperty.LinetypeScale,
+                new Info(CadTexts.Get("cmd.filter-line.linetype-scale"), Kind.Real, 48)
+            },
+            { CadFilterProperty.LineStart, new Info(CadTexts.Get("cmd.filter-line.line-start"), Kind.Vector, 10) },
+            { CadFilterProperty.LineEnd, new Info(CadTexts.Get("cmd.filter-line.line-end"), Kind.Vector, 11) },
+            {
+                CadFilterProperty.NormalVector,
+                new Info(CadTexts.Get("cmd.filter-line.normal-vector"), Kind.Vector, 210)
+            },
+            {
+                CadFilterProperty.PointPosition,
+                new Info(CadTexts.Get("cmd.filter-line.point-position"), Kind.Vector, 10)
+            },
+            {
+                CadFilterProperty.TextPosition,
+                new Info(CadTexts.Get("cmd.filter-line.text-position"), Kind.Vector, 10)
+            },
+            { CadFilterProperty.TextValue, new Info(CadTexts.Get("cmd.filter-line.text-value"), Kind.Name, 1) },
+            {
+                CadFilterProperty.TextStyleName,
+                new Info(CadTexts.Get("cmd.filter-line.text-style-name"), Kind.Name, 7)
+            },
+            { CadFilterProperty.TextHeight, new Info(CadTexts.Get("cmd.filter-line.text-height"), Kind.Real, 40) },
+            { CadFilterProperty.TextRotation, new Info(CadTexts.Get("cmd.filter-line.text-rotation"), Kind.Angle, 50) },
+            { CadFilterProperty.Thickness, new Info(CadTexts.Get("cmd.filter-line.thickness"), Kind.Real, 39) },
+            {
+                CadFilterProperty.ViewportCenter,
+                new Info(CadTexts.Get("cmd.filter-line.viewport-center"), Kind.Vector, 10)
+            },
+            { CadFilterProperty.XdataId, new Info(CadTexts.Get("cmd.filter-line.xdata-id"), Kind.Name, -3) },
+            { CadFilterProperty.BeginAnd, new Info("** Begin   AND", Kind.Group, -4, "<AND") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.EndAnd, new Info("** End      AND", Kind.Group, -4, "AND>") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.BeginOr, new Info("** Begin   OR", Kind.Group, -4, "<OR") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.EndOr, new Info("** End      OR", Kind.Group, -4, "OR>") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.BeginXor, new Info("** Begin   XOR", Kind.Group, -4, "<XOR") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.EndXor, new Info("** End      XOR", Kind.Group, -4, "XOR>") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.BeginNot, new Info("** Begin   NOT", Kind.Group, -4, "<NOT") }, // not translated: FILTER's own group words, kept in filter.nfl
+            { CadFilterProperty.EndNot, new Info("** End      NOT", Kind.Group, -4, "NOT>") }, // not translated: FILTER's own group words, kept in filter.nfl
+            {
+                CadFilterProperty.MultilineStyle,
+                new Info(CadTexts.Get("cmd.filter-line.multiline-style"), Kind.Name, 2)
+            },
+            {
+                CadFilterProperty.ShapePosition,
+                new Info(CadTexts.Get("cmd.filter-line.shape-position"), Kind.Vector, 10)
+            },
+            { CadFilterProperty.ShapeName, new Info(CadTexts.Get("cmd.filter-line.shape-name"), Kind.Name, 2) },
+            {
+                CadFilterProperty.Transparency,
+                new Info(CadTexts.Get("cmd.filter-line.transparency"), Kind.Transparency, 440)
+            },
         };
 
         private readonly string[] _operators;
@@ -314,7 +365,10 @@ namespace OpenCAD2D
                     break;
                 case Kind.Real:
                 case Kind.Angle:
-                    _numbers = new[] { ReadNumber(Value, "Invalid Number.", nameof(value)) };
+                    _numbers = new[]
+                    {
+                        ReadNumber(Value, CadTexts.Get("cmd.filter-line.invalid-number"), nameof(value)),
+                    };
                     Value = Number(_numbers[0]);
                     break;
                 case Kind.Vector:
@@ -325,7 +379,11 @@ namespace OpenCAD2D
                     for (int i = 0; i < 3; i++)
                     {
                         string part = i < parts.Length ? parts[i] : string.Empty;
-                        _numbers[i] = ReadNumber(part, "Invalid " + axes[i] + " coordinate.", nameof(value));
+                        _numbers[i] = ReadNumber(
+                            part,
+                            CadTexts.Format("cmd.filter-line.invalid-coordinate", axes[i]),
+                            nameof(value)
+                        );
                     }
 
                     Value = Number(_numbers[0]) + "," + Number(_numbers[1]) + "," + Number(_numbers[2]);
@@ -376,24 +434,30 @@ namespace OpenCAD2D
                     case Kind.Group:
                         return info.Name;
                     case Kind.Vector:
-                        return info.Name.PadRight(21)
-                            + "X "
-                            + _operators[0]
-                            + " "
-                            + Number(_numbers[0])
-                            + "  Y "
-                            + _operators[1]
-                            + " "
-                            + Number(_numbers[1])
-                            + "  Z "
-                            + _operators[2]
-                            + " "
-                            + Number(_numbers[2]);
+                        return Said(
+                            info.Name,
+                            "X "
+                                + _operators[0]
+                                + " "
+                                + Number(_numbers[0])
+                                + "  Y "
+                                + _operators[1]
+                                + " "
+                                + Number(_numbers[1])
+                                + "  Z "
+                                + _operators[2]
+                                + " "
+                                + Number(_numbers[2])
+                        );
                     default:
-                        return info.Name.PadRight(21) + _operators[0] + " " + Value;
+                        return Said(info.Name, _operators[0] + " " + Value);
                 }
             }
         }
+
+        // The name padded to the column of the operator and the rest joined on, so that the name keeps its key.
+        private static string Said(string name, string rest) =>
+            CadTexts.Join(name, new string(' ', Math.Max(0, 21 - name.Length)) + rest);
 
         /// <summary>Gets whether an entity passes the line; the begin or end of a group is no test.</summary>
         /// <param name="entity">The entity.</param>
@@ -412,7 +476,7 @@ namespace OpenCAD2D
             switch (info.Kind)
             {
                 case Kind.Group:
-                    throw new InvalidOperationException("The begin or end of a group is no test.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.filter-line.the-begin-or-end-of-a"));
                 case Kind.Object:
                     return CadFilterEntities.IsKind(entity, Value);
                 case Kind.Transparency:
@@ -491,8 +555,8 @@ namespace OpenCAD2D
         /// <param name="index">The index, 0 to 256.</param>
         /// <returns>The words.</returns>
         public static string ColorWords(int index) =>
-            index == 256 ? "256 - By Layer"
-            : index == 0 ? "0 - By Block"
+            index == 256 ? CadTexts.Get("cmd.filter-line.256-by-layer")
+            : index == 0 ? CadTexts.Get("cmd.filter-line.0-by-block")
             : index >= 1 && index <= 7 ? index.ToString(CultureInfo.InvariantCulture) + " - " + ColorNames[index - 1]
             : index.ToString(CultureInfo.InvariantCulture);
 

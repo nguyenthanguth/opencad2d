@@ -111,7 +111,7 @@ namespace OpenCAD2D
 
             if (_blockEditor != null)
             {
-                return CadEditResult.Refuse(CadBlockEditor.NotAllowed);
+                return CadEditResult.Refuse(CadBlockEditor.NotAllowedSaid);
             }
 
             if (_refEdit != null)
@@ -121,14 +121,14 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                return CadEditResult.Refuse("A command is running: end it first.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.a-command-is-running-end-it"));
             }
 
             bool whole = string.Equals(name, CadBlockEditor.CurrentDrawing, StringComparison.OrdinalIgnoreCase);
 
             if (!whole && !CadCommands.IsBlockName(name))
             {
-                return CadEditResult.Refuse("Invalid block name.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.invalid-block-name"));
             }
 
             bool exists = !whole && Database.BlockTable.Has(name);
@@ -144,7 +144,9 @@ namespace OpenCAD2D
                     || found.Name.StartsWith("*", StringComparison.Ordinal)
                 )
                 {
-                    return CadEditResult.Refuse("The block " + found.Name + " cannot be edited in the Block Editor.");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.document.the-block-cannot-be-edited-in", found.Name)
+                    );
                 }
 
                 name = found.Name;
@@ -163,7 +165,7 @@ namespace OpenCAD2D
                 string made = name;
                 CadEditResult result = ApplyEdit(
                     "BEDIT",
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, made) },
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, made) }, // not translated: the name of an edit, read by programs
                     s =>
                     {
                         var record = new DxfBlockTableRecord { Name = made, Origin = new GeoPoint3(0.0, 0.0, 0.0) };
@@ -223,7 +225,7 @@ namespace OpenCAD2D
 
             if (editor == null)
             {
-                return CadEditResult.Refuse("The Block Editor is not open.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open-2"));
             }
 
             string found = null;
@@ -238,7 +240,9 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return CadEditResult.Refuse("The block " + editor.Name + " has no visibility state " + state + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.document.the-block-has-no-visibility-state", editor.Name, state)
+                );
             }
 
             editor.ShowState(found);
@@ -338,14 +342,14 @@ namespace OpenCAD2D
             if (!editor.IsCurrentDrawing)
             {
                 // The dimensions of the space tied into the INSERTs of the block follow what was saved, a step the save merges.
-                var saved = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name)
+                var saved = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name) // not translated: the name of an edit, read by programs
                 {
                     RedrawsUsersOfBlock = !editor.Space.Block.IsDynamicBlock,
                 };
                 ApplyEdit("BSAVE", new[] { saved }, s => { });
             }
 
-            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name)
+            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name) // not translated: the name of an edit, read by programs
             {
                 // Only the references to the block, and the blocks that place it, are drawn again; where the editor holds the
                 // drawing itself no block is saved, and the INSERTs of a dynamic block name a *U block of their own.
@@ -382,7 +386,7 @@ namespace OpenCAD2D
                 "BSAVE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Update anonymous blocks", null, name),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Update anonymous blocks", null, name), // not translated: the name of an edit, read by programs
                 },
                 s =>
                 {
@@ -461,12 +465,12 @@ namespace OpenCAD2D
 
             if (!CadCommands.IsBlockName(name))
             {
-                return CadEditResult.Refuse("Invalid block name.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.invalid-block-name"));
             }
 
             if (Database.BlockTable.Has(name))
             {
-                return CadEditResult.Refuse("Block \"" + name + "\" already exists.");
+                return CadEditResult.Refuse(CadTexts.Format("error.document.block-already-exists", name));
             }
 
             CadBlockEditor editor = _blockEditor;
@@ -495,7 +499,7 @@ namespace OpenCAD2D
             editor.Space.IsBlockEditor = false;
             CadEditResult result = ApplyEdit(
                 "BSAVEAS",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) }, // not translated: the name of an edit, read by programs
                 s => AddBlockCopy(s.Database, edited, from, editor.Name, name, content, origin, units)
             );
 
@@ -563,7 +567,7 @@ namespace OpenCAD2D
 
             var space = new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
             var saved = new CadBlockEditor(this, name, space, false, editor.Start, _position, editor.Previous);
-            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name);
+            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name); // not translated: the name of an edit, read by programs
             RestoreSessionStart(editor);
             Merge(editor.Start, "BEDIT", redrawn);
             saved.Saved();
@@ -660,10 +664,10 @@ namespace OpenCAD2D
         {
             if (_blockEditor == null)
             {
-                return "The Block Editor is not open.";
+                return CadTexts.Get("error.document.the-block-editor-is-not-open-2");
             }
 
-            return _groupDepth > 0 ? "A command is running: end it first." : null;
+            return _groupDepth > 0 ? CadTexts.Get("error.document.a-command-is-running-end-it") : null;
         }
 
         /// <summary>Makes an editor the one shown: its space current, the selection let go, the index of handles made again.</summary>
@@ -714,7 +718,7 @@ namespace OpenCAD2D
             DxfBlockTableRecord from = read.BlockTable[source];
             return ApplyEdit(
                 "BSAVEAS",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) }, // not translated: the name of an edit, read by programs
                 s =>
                     AddBlockCopy(
                         s.Database,
@@ -986,7 +990,7 @@ namespace OpenCAD2D
             }
 
             EnsureStart();
-            records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Keep changes", null, editor.Name));
+            records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Keep changes", null, editor.Name)); // not translated: the name of an edit, read by programs
             object unread = Database.UnreadState;
             Rebind(DxfDatabase.OpenState(kept, kept.Length), records);
             Database.UnreadState = unread;
@@ -1117,10 +1121,13 @@ namespace OpenCAD2D
         public const string CurrentDrawing = "<Current Drawing>";
 
         /// <summary>What a command that leaves the block says while the editor is open.</summary>
-        public const string NotAllowed = "Not allowed in the Block Editor.";
+        public const string NotAllowed = "Not allowed in the Block Editor."; // not translated: a public constant, compared with and handed to programs
+
+        // NotAllowed as the window and the command line say it, with its key.
+        internal static string NotAllowedSaid => CadTexts.Get("cmd.document.not-allowed-in-the-block-editor");
 
         /// <summary>The start of the name of the Block Editor's space, which no layout can have, as a colon is not allowed in one.</summary>
-        internal const string SpacePrefix = "Block Editor: ";
+        internal static readonly string SpacePrefix = CadTexts.Get("cmd.document.block-editor");
 
         private readonly CadDocument _document;
 

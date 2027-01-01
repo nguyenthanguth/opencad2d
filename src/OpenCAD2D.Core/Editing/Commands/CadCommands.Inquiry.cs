@@ -153,8 +153,8 @@ namespace OpenCAD2D
             while (true)
             {
                 string other = adding
-                    ? CadTexts.Get("cmd.inquiry.subtract-area")
-                    : CadTexts.Get("cmd.inquiry.add-area");
+                    ? "Subtract area" // not translated: a keyword of the command
+                    : "Add area"; // not translated: a keyword of the command
                 string[] modeKeywords = allowExit ? new[] { "Object", other, "eXit" } : new[] { "Object", other };
                 yield return CadPrompt.ForPoint(
                     CadTexts.Get("cmd.inquiry.specify-first-corner-point"),
@@ -493,7 +493,7 @@ namespace OpenCAD2D
 
                 if (!Guard.IsFinite(next.X) || !Guard.IsFinite(next.Y))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -508,7 +508,7 @@ namespace OpenCAD2D
                 {
                     if (arcs && Math.Abs(sweep) <= AngleEpsilon)
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 
@@ -516,7 +516,7 @@ namespace OpenCAD2D
 
                     if (!Guard.IsFinite(closeBulge))
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 
@@ -529,7 +529,7 @@ namespace OpenCAD2D
 
                 if (arcs && (span.Length <= c.Session.Tolerance.EqualPoint || Math.Abs(sweep) <= AngleEpsilon))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -537,7 +537,7 @@ namespace OpenCAD2D
 
                 if (!Guard.IsFinite(bulge))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -1830,25 +1830,37 @@ namespace OpenCAD2D
 
             if (invisible)
             {
-                flags.Add("invisible");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-invisible"));
             }
 
             if (constant)
             {
-                flags.Add("constant");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-constant"));
             }
 
             if (verifiable)
             {
-                flags.Add("verify");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-verify"));
             }
 
             if (preset)
             {
-                flags.Add("preset");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-preset"));
             }
 
-            return flags.Count == 0 ? "normal" : string.Join("  ", flags);
+            if (flags.Count == 0)
+            {
+                return CadTexts.Get("cmd.inquiry.flag-normal");
+            }
+
+            string all = flags[0];
+
+            for (int i = 1; i < flags.Count; i++)
+            {
+                all = CadTexts.Join(all, "  ", flags[i]);
+            }
+
+            return all;
         }
 
         private static string TextGenerationText(DxfDBText text)
@@ -1860,15 +1872,15 @@ namespace OpenCAD2D
 
             if (text.IsMirroredInX)
             {
-                return "backwards";
+                return CadTexts.Get("cmd.inquiry.generation-backwards");
             }
 
             if (text.IsMirroredInY)
             {
-                return "upside-down";
+                return CadTexts.Get("cmd.inquiry.generation-upside-down");
             }
 
-            return "normal";
+            return CadTexts.Get("cmd.list-generation.normal");
         }
 
         private static IEnumerable<string> ListedMText(CadCommandContext c, DxfMText mtext)

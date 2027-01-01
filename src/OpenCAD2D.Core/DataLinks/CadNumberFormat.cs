@@ -25,8 +25,8 @@ namespace OpenCAD2D
             [15] = "d-mmm-yy",
             [16] = "d-mmm",
             [17] = "mmm-yy",
-            [18] = "h:mm AM/PM",
-            [19] = "h:mm:ss AM/PM",
+            [18] = "h:mm AM/PM", // not translated: a format or a field code
+            [19] = "h:mm:ss AM/PM", // not translated: a format or a field code
             [20] = "h:mm",
             [21] = "h:mm:ss",
             [22] = "m/d/yyyy h:mm",

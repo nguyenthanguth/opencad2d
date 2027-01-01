@@ -124,7 +124,7 @@ namespace OpenCAD2D
 
             if (viewport == null || !CadViewports.HasPlanView(viewport))
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 c.Write(CadTexts.Get("cmd.align-space.cannot-use-viewports-that-are-turned"));
                 yield break;
             }

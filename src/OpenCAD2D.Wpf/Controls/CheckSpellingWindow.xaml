@@ -144,7 +144,36 @@
                             AutomationProperties.Name="{local:T ui.check-spelling.reader.where-to-check}"
                             ItemsSource="{Binding Places}"
                             SelectedItem="{Binding Where, Mode=TwoWay}"
-                        />
+                        >
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Place" Text="{Binding}" />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding}" Value="Entire drawing">
+                                            <Setter
+                                                TargetName="Place"
+                                                Property="Text"
+                                                Value="{local:T ui.check-spelling.entire-drawing}"
+                                            />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="Current space/layout">
+                                            <Setter
+                                                TargetName="Place"
+                                                Property="Text"
+                                                Value="{local:T ui.check-spelling.current-space-layout}"
+                                            />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="Selected objects">
+                                            <Setter
+                                                TargetName="Place"
+                                                Property="Text"
+                                                Value="{local:T ui.check-spelling.selected-objects}"
+                                            />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </DockPanel>
                 </StackPanel>
                 <Button

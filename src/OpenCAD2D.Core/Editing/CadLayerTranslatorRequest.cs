@@ -61,8 +61,14 @@ namespace OpenCAD2D
         /// <summary>Gets the translator's settings; each is on until set.</summary>
         public CadLayerTranslatorSettings Settings { get; } = new CadLayerTranslatorSettings();
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused or could not be made; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets or sets what the dialog closed with: OK for Translate, Cancel for Cancel; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
@@ -105,7 +111,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("CadLayerTranslatorRequest: the file " + path + " was not read.", exception);
-                Message = "Cannot read " + path + ": " + exception.Message;
+                Message = CadTexts.Format("cmd.common.cannot-read", path, exception.Message);
                 return false;
             }
 
@@ -113,7 +119,7 @@ namespace OpenCAD2D
 
             if (layers.Count == 0)
             {
-                Message = path + " has no layers.";
+                Message = CadTexts.Format("cmd.layer-translator-request.has-no-layers", path);
                 return false;
             }
 
@@ -162,13 +168,13 @@ namespace OpenCAD2D
 
             if (!CadLayerEditor.IsLayerName(name))
             {
-                Message = "\"" + name + "\" is an invalid layer name.";
+                Message = CadTexts.Format("cmd.common.invalid-layer-name-named", name);
                 return false;
             }
 
             if (_to.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
-                Message = "Layer \"" + name + "\" is in the Translate To list already.";
+                Message = CadTexts.Format("cmd.layer-translator-request.layer-is-in-the-translate-to", name);
                 return false;
             }
 
@@ -217,7 +223,7 @@ namespace OpenCAD2D
 
             if (target == null)
             {
-                Message = "Layer \"" + to + "\" is not in the Translate To list.";
+                Message = CadTexts.Format("cmd.layer-translator-request.layer-is-not-in-the-translate", to);
                 return 0;
             }
 
@@ -240,8 +246,7 @@ namespace OpenCAD2D
                     && (layer.Name == "0" || string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
                 )
                 {
-                    Message =
-                        "Layer " + layer.Name + " is kept: layer 0 and Defpoints are not translated to another layer.";
+                    Message = CadTexts.Format("cmd.layer-translator-request.layer-is-kept-layer-0-and", layer.Name);
                     continue;
                 }
 
@@ -408,7 +413,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("CadLayerTranslatorRequest: the file " + path + " was not written.", exception);
-                Message = "Cannot write " + path + ": " + exception.Message;
+                Message = CadTexts.Format("cmd.layer-translator-request.cannot-write", path, exception.Message);
                 return false;
             }
 
@@ -469,9 +474,9 @@ namespace OpenCAD2D
                             file,
                             new[]
                             {
-                                "Layer Translator transaction log",
-                                "Drawing: " + Path.GetFileName(Document.FileName),
-                                "Mappings: " + _mappings.Count.ToString(CultureInfo.InvariantCulture),
+                                "Layer Translator transaction log", // not translated: written into the log file
+                                "Drawing: " + Path.GetFileName(Document.FileName), // not translated: written into the log file
+                                "Mappings: " + _mappings.Count.ToString(CultureInfo.InvariantCulture), // not translated: written into the log file
                             }.Concat(log)
                         );
                         LogFile = file;

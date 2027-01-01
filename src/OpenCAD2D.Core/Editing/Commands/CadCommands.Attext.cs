@@ -129,13 +129,13 @@ namespace OpenCAD2D
 
                     if (!TryExtractPath(c.Document, typed, ".txt", out string path))
                     {
-                        c.Write(CadTexts.Line("cmd.attext.invalid-file-name", typed));
+                        c.Write(CadTexts.Format("cmd.attext.invalid-file-name", typed));
                         continue;
                     }
 
                     if (!FileThere(c, path))
                     {
-                        c.Write(CadTexts.Line("cmd.common.file-not-found", Path.GetFileName(path)));
+                        c.Write(CadTexts.Format("cmd.common.file-not-found", Path.GetFileName(path)));
                         continue;
                     }
 
@@ -180,7 +180,7 @@ namespace OpenCAD2D
 
                 if (!TryExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt", out string path))
                 {
-                    c.Write(CadTexts.Line("cmd.attext.invalid-file-name-2", typed));
+                    c.Write(CadTexts.Format("cmd.attext.invalid-file-name-2", typed));
 
                     if (templatePath != null)
                     {
@@ -265,7 +265,7 @@ namespace OpenCAD2D
 
                         c.Write(CadTexts.Get("cmd.attext.error-writing-extract-file"));
                         c.Write(CadTexts.Get("cmd.attext.extract-file-deleted"));
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         return;
                     }
 
@@ -547,7 +547,7 @@ namespace OpenCAD2D
                         )
                         {
                             c.Write(
-                                CadTexts.Line(
+                                CadTexts.Format(
                                     "cmd.attext.bad-numeric-value-for-field-record",
                                     field.Name,
                                     record.ToString(CultureInfo.InvariantCulture)

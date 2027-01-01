@@ -149,7 +149,9 @@ namespace OpenCAD2D.Wpf
 
             if (page.IsEmpty)
             {
-                throw new InvalidOperationException("Nothing to plot: the plot area of " + space.Name + " is empty.");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.raster-writer.nothing-to-plot-the-plot-area", space.Name)
+                );
             }
 
             ValidateSize(page.SheetWidth, page.SheetHeight, out int width, out int height);
@@ -168,7 +170,7 @@ namespace OpenCAD2D.Wpf
                     if (surface == null)
                     {
                         throw new InvalidOperationException(
-                            "SkiaSharp could not create a raster surface of this size."
+                            CadTexts.Get("cmd.raster-writer.skiasharp-could-not-create-a-raster")
                         );
                     }
 
@@ -289,7 +291,7 @@ namespace OpenCAD2D.Wpf
                     if (surface == null)
                     {
                         throw new InvalidOperationException(
-                            "SkiaSharp could not create a raster surface of this size."
+                            CadTexts.Get("cmd.raster-writer.skiasharp-could-not-create-a-raster")
                         );
                     }
 

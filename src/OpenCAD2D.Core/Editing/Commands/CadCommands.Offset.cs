@@ -29,19 +29,19 @@ namespace OpenCAD2D
             double distance = c.Remembered("offset.distance", -1.0);
             int gapType = (int)Kept(c.Session, OffsetGapTypeKey, 0.0);
             c.Write(
-                "Current settings: Erase source="
-                    + (erase ? "Yes" : "No")
-                    + "  Layer="
-                    + (current ? "Current" : "Source")
-                    + "  OFFSETGAPTYPE="
-                    + gapType.ToString(CultureInfo.InvariantCulture)
+                CadTexts.Format(
+                    "cmd.offset.current-settings",
+                    erase ? "Yes" : "No",
+                    current ? "Current" : "Source",
+                    gapType.ToString(CultureInfo.InvariantCulture)
+                )
             );
 
             while (true)
             {
                 yield return CadPrompt
                     .ForPoint(
-                        "Specify offset distance",
+                        CadTexts.Get("cmd.common.specify-offset-distance"),
                         null,
                         new[] { "Through", "Erase", "Layer" },
                         distance < 0.0 ? "Through" : Length(c, distance),
@@ -58,7 +58,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Erase"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Erase source object after offsetting?",
+                        CadTexts.Get("cmd.offset.erase-source-object-after-offsetting"),
                         new[] { "Yes", "No" },
                         erase ? "Yes" : "No"
                     );
@@ -70,7 +70,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Layer"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter layer option for offset objects",
+                        CadTexts.Get("cmd.offset.enter-layer-option-for-offset-objects"),
                         new[] { "Current", "Source" },
                         current ? "Current" : "Source"
                     );
@@ -89,7 +89,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify second point", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                     // Enter takes the distance the first prompt offered, as AutoCAD 2021 does, a Through distance or the one shown.
                     if (c.Input.IsNone)
@@ -107,7 +107,7 @@ namespace OpenCAD2D
                     // Two points so far apart that the distance is no number (-1e308,0 and 1e308,0) are no distance, as typed text is not.
                     if (double.IsNaN(typed) || double.IsInfinity(typed))
                     {
-                        c.Write("Requires numeric distance, two points, or option keyword.");
+                        c.Write(CadTexts.Get("cmd.common.requires-distance-points-or-option"));
                         continue;
                     }
                 }
@@ -118,13 +118,13 @@ namespace OpenCAD2D
                     || double.IsInfinity(typed)
                 )
                 {
-                    c.Write("Requires numeric distance, two points, or option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.requires-distance-points-or-option"));
                     continue;
                 }
 
                 if (!(typed > c.Session.Tolerance.EqualPoint))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -139,7 +139,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select object to offset", new[] { "Exit", "Undo" }, "Exit")
+                    .ForEntity(CadTexts.Get("cmd.offset.select-object-to-offset"), new[] { "Exit", "Undo" }, "Exit")
                     .Expecting("Exit");
 
                 if (c.Input.Is("Undo"))
@@ -170,7 +170,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    string ask = through ? "Specify through point" : "Specify point on side to offset";
+                    string ask = through
+                        ? CadTexts.Get("cmd.common.specify-through-point")
+                        : CadTexts.Get("cmd.offset.specify-point-on-side-to-offset");
                     string from = source;
 
                     // The offset the point at the cursor would make, as AutoCAD 2021 drags it to the side the cursor is on.
@@ -290,7 +292,7 @@ namespace OpenCAD2D
         {
             if (marks.Count == 0)
             {
-                c.Write("Everything has been undone");
+                c.Write(CadTexts.Get("cmd.offset.everything-has-been-undone"));
                 return;
             }
 
@@ -305,7 +307,7 @@ namespace OpenCAD2D
 
             if (!CadEdits.CanOffset(entity))
             {
-                c.Write("Cannot offset that object.");
+                c.Write(CadTexts.Get("cmd.offset.cannot-offset-that-object"));
                 return false;
             }
 
@@ -315,13 +317,13 @@ namespace OpenCAD2D
                 && Math.Abs(normal.Z) <= Tolerance.Default.EqualVector
             )
             {
-                c.Write("Cannot offset that object at current view direction.");
+                c.Write(CadTexts.Get("cmd.offset.cannot-offset-that-object-at-current"));
                 return false;
             }
 
             if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
-                c.Write("Object is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.offset.object-is-on-a-locked-layer"));
                 return false;
             }
 
@@ -355,7 +357,7 @@ namespace OpenCAD2D
 
             if (plan == null)
             {
-                c.Write("Cannot offset that object.");
+                c.Write(CadTexts.Get("cmd.offset.cannot-offset-that-object"));
                 return null;
             }
 
@@ -712,7 +714,7 @@ namespace OpenCAD2D
 
             if (n < 2)
             {
-                throw new InvalidOperationException("A polyline needs two vertices at least.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.offset.a-polyline-needs-two-vertices-at"));
             }
 
             double constant = polyline.ConstantWidth;

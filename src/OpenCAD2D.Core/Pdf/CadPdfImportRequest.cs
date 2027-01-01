@@ -66,7 +66,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("CadPdfImportRequest: " + fileName + " could not be read.", exception);
-                Error = "This file cannot be opened.";
+                Error = CadTexts.Get("error.pdf-import-request.this-file-cannot-be-opened");
             }
         }
     }

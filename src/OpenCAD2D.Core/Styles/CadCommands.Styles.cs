@@ -30,10 +30,11 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("DIMSTYLE"))
             {
+                string current = CadDimStyleEditor.Current(c.Database);
                 c.Write(
-                    "Current dimension style:  "
-                        + (CadDimStyleEditor.Current(c.Database) ?? "none")
-                        + ". The Dimension Style Manager is shown by the window."
+                    current == null
+                        ? CadTexts.Get("cmd.styles.current-dimension-style-none")
+                        : CadTexts.Format("cmd.styles.current-dimension-style", current)
                 );
             }
 
@@ -56,7 +57,10 @@ namespace OpenCAD2D
             // A name with a | is typed at no prompt: neither a reference's nor one of the drawing's own (AutoCAD 2021).
             while (true)
             {
-                yield return CadPrompt.ForString("Enter name of text style or [?]", current);
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.styles.enter-name-of-text-style-or", "[?]", null),
+                    current
+                );
                 name =
                     c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : current;
 
@@ -65,12 +69,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid text style name.");
+                c.Write(CadTexts.Get("cmd.styles.invalid-text-style-name"));
             }
 
             if (name == "?")
             {
-                yield return CadPrompt.ForString("Enter text style(s) to list", "*");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.styles.enter-text-style-s-to-list"), "*");
                 string pattern =
                     c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
                 ListStyles(c, pattern, current);
@@ -81,8 +85,12 @@ namespace OpenCAD2D
             string fullFontName = exists ? FullFontName(c.Database.TextStyleTable[name].Font) : string.Empty;
             c.Write(
                 exists
-                    ? (fullFontName.Length > 0 ? "Existing style. Full font name = " + fullFontName : "Existing style.")
-                    : "New style."
+                    ? (
+                        fullFontName.Length > 0
+                            ? CadTexts.Format("cmd.styles.existing-style-full-font-name", fullFontName)
+                            : CadTexts.Get("cmd.styles.existing-style")
+                    )
+                    : CadTexts.Get("cmd.styles.new-style")
             );
             // A new style starts from the defaults, txt 0 high and 1 wide, and not from the current style, as AutoCAD's does.
             CadTextStyleSettings settings = exists
@@ -94,7 +102,7 @@ namespace OpenCAD2D
                     ? settings.Font.TypeFace
                     : settings.FileName
                         + (settings.BigFontFileName.Length > 0 ? "," + settings.BigFontFileName : string.Empty);
-            yield return CadPrompt.ForString("Specify font name or font filename (for SHX)", font);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.styles.specify-font-name-or-font-filename"), font);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
             {
@@ -110,25 +118,30 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(c, settings.Height))
+                    .ForDistance(
+                        CadTexts.Get("cmd.styles.specify-height-of-text"),
+                        null,
+                        new[] { "Annotative" },
+                        Length(c, settings.Height)
+                    )
                     .RefusingNumbers(4);
 
                 if (c.Input.Is("Annotative"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Create annotative text style", yesNo, "Yes")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(CadTexts.Get("cmd.styles.create-annotative-text-style"), yesNo, "Yes")
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                     settings.Annotative = !c.Input.Is("No");
 
                     if (settings.Annotative)
                     {
                         yield return CadPrompt
                             .ForKeyword(
-                                "Match text orientation to layout?",
+                                CadTexts.Get("cmd.styles.match-text-orientation-to-layout"),
                                 yesNo,
                                 settings.MatchOrientation ? "Yes" : "No"
                             )
-                            .Refusing("Yes or No, please.");
+                            .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                         settings.MatchOrientation =
                             c.Input.Is("Yes") || (settings.MatchOrientation && !c.Input.Is("No"));
                     }
@@ -150,12 +163,12 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForDistance(
-                    "Specify width factor",
+                    CadTexts.Get("cmd.styles.specify-width-factor"),
                     null,
                     null,
                     settings.WidthFactor.ToString("0.0000", CultureInfo.InvariantCulture)
                 )
-                .Refusing("Requires numeric value.")
+                .Refusing(CadTexts.Get("cmd.common.requires-numeric-value"))
                 .PositiveOnly();
 
             if (c.Input.Kind == CadInputKind.Number)
@@ -166,7 +179,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForAngle("Specify obliquing angle", null, null, Number(settings.ObliqueAngle * 180.0 / Math.PI))
+                    .ForAngle(
+                        CadTexts.Get("cmd.styles.specify-obliquing-angle"),
+                        null,
+                        null,
+                        Number(settings.ObliqueAngle * 180.0 / Math.PI)
+                    )
                     .Plain();
 
                 if (c.Input.Kind == CadInputKind.Number)
@@ -175,7 +193,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(degrees) > 85.0 + 1E-9)
                     {
-                        c.Write("Obliquing angle too large.");
+                        c.Write(CadTexts.Get("cmd.styles.obliquing-angle-too-large"));
                         continue;
                     }
 
@@ -186,19 +204,23 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForKeyword("Display text backwards?", yesNo, settings.Backwards ? "Yes" : "No")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(CadTexts.Get("cmd.styles.display-text-backwards"), yesNo, settings.Backwards ? "Yes" : "No")
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
             settings.Backwards = c.Input.Is("Yes") || (settings.Backwards && !c.Input.Is("No"));
             yield return CadPrompt
-                .ForKeyword("Display text upside-down?", yesNo, settings.UpsideDown ? "Yes" : "No")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(
+                    CadTexts.Get("cmd.styles.display-text-upside-down"),
+                    yesNo,
+                    settings.UpsideDown ? "Yes" : "No"
+                )
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
             settings.UpsideDown = c.Input.Is("Yes") || (settings.UpsideDown && !c.Input.Is("No"));
 
             if (settings.Font.TypeFace.Length == 0)
             {
                 yield return CadPrompt
-                    .ForKeyword("Vertical?", yesNo, settings.Vertical ? "Yes" : "No")
-                    .Refusing("Yes or No, please.");
+                    .ForKeyword(CadTexts.Get("cmd.styles.vertical"), yesNo, settings.Vertical ? "Yes" : "No")
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                 settings.Vertical = c.Input.Is("Yes") || (settings.Vertical && !c.Input.Is("No"));
             }
 
@@ -206,7 +228,7 @@ namespace OpenCAD2D
 
             if (existing != null && existing.IsShapeFile)
             {
-                c.Write("The style " + existing.Name + " is of shapes, and cannot be current.");
+                c.Write(CadTexts.Format("cmd.styles.the-style-is-of-shapes-and", existing.Name));
                 yield break;
             }
 
@@ -226,7 +248,7 @@ namespace OpenCAD2D
             result = result.Succeeded ? CadTextStyleEditor.SetCurrent(c.Document, name) : result;
             c.Write(
                 result.Succeeded
-                    ? "\"" + c.Database.TextStyleTable[name].Name + "\" is now the current text style."
+                    ? CadTexts.Format("cmd.styles.is-now-the-current-text-style", c.Database.TextStyleTable[name].Name)
                     : result.Message
             );
         }
@@ -288,7 +310,7 @@ namespace OpenCAD2D
         {
             if (CadTrueTypeFonts.HasInvalidPathChars(typed))
             {
-                error = "Font not available.";
+                error = CadTexts.Get("error.styles.font-not-available");
                 return false;
             }
 
@@ -298,7 +320,7 @@ namespace OpenCAD2D
             {
                 if (typed.IndexOf(',', comma + 1) >= 0)
                 {
-                    error = "Font not available.";
+                    error = CadTexts.Get("error.styles.font-not-available");
                     return false;
                 }
 
@@ -399,7 +421,7 @@ namespace OpenCAD2D
             if (settings.Font.TypeFace.Length > 0 || string.IsNullOrWhiteSpace(settings.FileName))
             {
                 primaryFileName = null;
-                error = "Font not available.";
+                error = CadTexts.Get("error.styles.font-not-available");
                 return false;
             }
 
@@ -428,7 +450,7 @@ namespace OpenCAD2D
 
             if (CadTrueTypeFonts.HasInvalidPathChars(typed))
             {
-                error = "Font not available.";
+                error = CadTexts.Get("error.styles.font-not-available");
                 return false;
             }
 
@@ -436,7 +458,7 @@ namespace OpenCAD2D
 
             if (ext.Length > 0 && ext != ".shx")
             {
-                error = typed + " is a normal font, not a bigfont.";
+                error = CadTexts.Format("error.styles.is-a-normal-font-not-a", typed);
                 return false;
             }
 
@@ -456,7 +478,7 @@ namespace OpenCAD2D
 
             if (!isBig)
             {
-                error = typed + " is a normal font, not a bigfont.";
+                error = CadTexts.Format("error.styles.is-a-normal-font-not-a", typed);
                 return false;
             }
 
@@ -490,7 +512,7 @@ namespace OpenCAD2D
 
                 if (!knownShx)
                 {
-                    error = "Font not available.";
+                    error = CadTexts.Get("error.styles.font-not-available");
                     return false;
                 }
 
@@ -505,7 +527,7 @@ namespace OpenCAD2D
 
                 if (string.IsNullOrWhiteSpace(stem))
                 {
-                    error = "Font not available.";
+                    error = CadTexts.Get("error.styles.font-not-available");
                     return false;
                 }
 
@@ -516,7 +538,7 @@ namespace OpenCAD2D
                 {
                     if (c.Document.Fonts.Locate(typed, c.Document.FontFolder) == null)
                     {
-                        error = "Font file doesn't exist.";
+                        error = CadTexts.Get("error.styles.font-file-doesnt-exist");
                         return false;
                     }
 
@@ -557,7 +579,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            error = "Font not available.";
+            error = CadTexts.Get("error.styles.font-not-available");
             return false;
         }
 
@@ -571,17 +593,17 @@ namespace OpenCAD2D
 
             if (font.Bold && font.Italic)
             {
-                return font.TypeFace + " Bold Italic";
+                return font.TypeFace + " Bold Italic"; // not translated: the names of font faces and of a warm-up
             }
 
             if (font.Bold)
             {
-                return font.TypeFace + " Bold";
+                return font.TypeFace + " Bold"; // not translated: the names of font faces and of a warm-up
             }
 
             if (font.Italic)
             {
-                return font.TypeFace + " Italic";
+                return font.TypeFace + " Italic"; // not translated: the names of font faces and of a warm-up
             }
 
             return font.TypeFace;
@@ -602,17 +624,19 @@ namespace OpenCAD2D
 
             matched.Sort((a, b) => CompareRegAppNames(a.Name, b.Name));
 
-            c.Write("Text styles:");
+            c.Write(CadTexts.Get("cmd.styles.text-styles"));
 
             foreach (DxfTextStyleTableRecord style in matched)
             {
                 string fullFont = FullFontName(style.Font);
                 string fontPart =
                     fullFont.Length > 0
-                        ? "Font typeface: " + fullFont
-                        : "Font files: "
-                            + style.FileName
-                            + (style.BigFontFileName.Length > 0 ? "," + style.BigFontFileName : string.Empty);
+                        ? CadTexts.Format("cmd.styles.font-typeface", fullFont)
+                        : CadTexts.Format(
+                            "cmd.styles.font-files",
+                            style.FileName,
+                            (style.BigFontFileName.Length > 0 ? "," + style.BigFontFileName : string.Empty)
+                        );
                 var generation = new List<string>();
 
                 if ((style.FlagBits & 2) != 0)
@@ -631,24 +655,30 @@ namespace OpenCAD2D
                 }
 
                 string quotedName = ("\"" + style.Name + "\"").PadRight(12);
-                c.Write("Style name: " + quotedName + "  " + fontPart);
+                c.Write(CadTexts.Line("cmd.styles.style-name", quotedName, fontPart));
                 c.Write(
-                    "   Height: "
-                        + style.TextSize.ToString("0.0000", CultureInfo.InvariantCulture)
-                        + "  Width factor: "
-                        + style.XScale.ToString("0.0000", CultureInfo.InvariantCulture)
-                        + "  Obliquing angle: "
-                        + Number(style.ObliquingAngle * 180.0 / Math.PI)
+                    CadTexts.Line(
+                        "cmd.styles.height-width-factor-obliquing-angle",
+                        style.TextSize.ToString("0.0000", CultureInfo.InvariantCulture),
+                        style.XScale.ToString("0.0000", CultureInfo.InvariantCulture),
+                        Number(style.ObliquingAngle * 180.0 / Math.PI)
+                    )
                 );
-                c.Write("   Generation: " + (generation.Count == 0 ? "Normal" : string.Join(" ", generation)));
+                c.Write(
+                    generation.Count == 0
+                        ? CadTexts.Get("cmd.styles.generation-normal")
+                        : CadTexts.Format("cmd.styles.generation", string.Join(" ", generation))
+                );
             }
 
             if (matched.Count == 0)
             {
-                c.Write("  No matching text styles found.");
+                c.Write(CadTexts.Get("cmd.styles.no-matching-text-styles-found"));
             }
 
-            c.Write("Current text style: \"" + (current ?? CadTextStyleEditor.Current(c.Database)) + "\"");
+            c.Write(
+                CadTexts.Format("cmd.styles.current-text-style", (current ?? CadTextStyleEditor.Current(c.Database)))
+            );
         }
     }
 }

@@ -12,7 +12,7 @@ namespace OpenCAD2D
         /// <summary>QLATTACH: an MTEXT, tolerance or block reference made the annotation of one leader picked.</summary>
         private static IEnumerable<CadPrompt> QlAttach(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select Leader");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.ql-attach.select-leader"));
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -21,11 +21,11 @@ namespace OpenCAD2D
 
             if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfLeader leader))
             {
-                c.Write("Wrong object type!");
+                c.Write(CadTexts.Get("cmd.ql-attach.wrong-object-type"));
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select Annotation");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.ql-attach.select-annotation"));
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -36,13 +36,13 @@ namespace OpenCAD2D
 
             if (note == null || !CadLeaderNotes.Annotates(note))
             {
-                c.Write("Wrong object type!");
+                c.Write(CadTexts.Get("cmd.ql-attach.wrong-object-type"));
                 yield break;
             }
 
             if (CadLayerEditor.IsLocked(c.Database, leader.Layer))
             {
-                c.Write("1 was on a locked layer.");
+                c.Write(CadCommandContext.LockedLine(1));
                 yield break;
             }
 
@@ -85,22 +85,24 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write("Number of unlocked leaders = " + leaders.Count + ".");
+            c.Write(CadTexts.Format("cmd.ql-attach.number-of-unlocked-leaders", leaders.Count));
             Annotate(c, pairs);
-            c.Write("Number with annotation attached = " + pairs.Count + ".");
+            c.Write(CadTexts.Format("cmd.ql-attach.number-with-annotation-attached", pairs.Count));
         }
 
         /// <summary>QLDETACHSET: the leaders selected made to point to nothing; their annotations stay.</summary>
         private static IEnumerable<CadPrompt> QlDetachSet(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfLeader))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e => e is DxfLeader)
+            )
             {
                 yield return prompt;
             }
 
             List<DxfLeader> leaders = c.Selected.Select(h => c.Document.FindEntity(h)).OfType<DxfLeader>().ToList();
             List<DxfLeader> attached = leaders.Where(l => l.Annotation != null).ToList();
-            c.Write("Number of unlocked leaders = " + leaders.Count + ".");
+            c.Write(CadTexts.Format("cmd.ql-attach.number-of-unlocked-leaders", leaders.Count));
 
             if (attached.Count > 0)
             {
@@ -112,7 +114,7 @@ namespace OpenCAD2D
                 );
             }
 
-            c.Write("Number with annotation detached = " + attached.Count + ".");
+            c.Write(CadTexts.Format("cmd.ql-attach.number-with-annotation-detached", attached.Count));
         }
 
         private static void Annotate(CadCommandContext c, IReadOnlyList<(DxfLeader Leader, DxfEntity Note)> pairs)

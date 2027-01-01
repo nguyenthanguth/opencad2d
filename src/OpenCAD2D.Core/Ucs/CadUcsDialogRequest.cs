@@ -59,10 +59,20 @@ namespace OpenCAD2D
 
             _manager = document.Ucs;
             CadUcs current = _manager.Current;
-            _world = new CadUcsDialogRow(CadUcsRowKind.World, "World", CadUcs.World, null);
+            _world = new CadUcsDialogRow(
+                CadUcsRowKind.World,
+                CadTexts.Get("cmd.ucs-dialog-request.world"),
+                CadUcs.World,
+                null
+            );
             CadUcs back = _manager.PeekPrevious();
             _hasPrevious = back != null;
-            _previous = new CadUcsDialogRow(CadUcsRowKind.Previous, "Previous", back ?? CadUcs.World, null);
+            _previous = new CadUcsDialogRow(
+                CadUcsRowKind.Previous,
+                CadTexts.Get("cmd.ucs-dialog-request.previous"),
+                back ?? CadUcs.World,
+                null
+            );
 
             foreach (CadUcs ucs in _manager.Named)
             {
@@ -91,19 +101,24 @@ namespace OpenCAD2D
             }
             else if (_current == null)
             {
-                _unnamed = new CadUcsDialogRow(CadUcsRowKind.Unnamed, "Unnamed", current.WithName(null), null);
+                _unnamed = new CadUcsDialogRow(
+                    CadUcsRowKind.Unnamed,
+                    CadTexts.Get("cmd.ucs-dialog-request.unnamed"),
+                    current.WithName(null),
+                    null
+                );
                 _current = _unnamed;
             }
 
             _orthoBase = _world;
             _ortho = new List<CadUcsOrthoRow>
             {
-                Face("Top", 1, 0, 0, 0, 1, 0),
-                Face("Bottom", 1, 0, 0, 0, -1, 0),
-                Face("Front", 1, 0, 0, 0, 0, 1),
-                Face("Back", -1, 0, 0, 0, 0, 1),
-                Face("Left", 0, -1, 0, 0, 0, 1),
-                Face("Right", 0, 1, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.top"), 1, 0, 0, 0, 1, 0),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.bottom"), 1, 0, 0, 0, -1, 0),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.front"), 1, 0, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.back"), -1, 0, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.left"), 0, -1, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.right"), 0, 1, 0, 0, 0, 1),
             };
             IconOn = _manager.IconOn;
             IconAtOrigin = _manager.IconAtOrigin;
@@ -226,7 +241,7 @@ namespace OpenCAD2D
             {
                 if (!_hasPrevious)
                 {
-                    return "No previous coordinate system saved.";
+                    return CadTexts.Get("cmd.ucs-dialog-request.no-previous-coordinate-system-saved");
                 }
 
                 if (!row.System.IsPlanar)
@@ -277,7 +292,7 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
-                    "The name must be at least one character long.",
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-must-be-at-least"),
                     string.Empty
                 );
             }
@@ -286,8 +301,8 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Unsupported Characters",
-                    "The name contains unsupported characters.",
-                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-contains-unsupported-characters"),
+                    CadTexts.Get("cmd.ucs-dialog-request.the-following-characters-are-not-supported")
                 );
             }
 
@@ -295,7 +310,7 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
-                    "The name must be at most 255 characters long.",
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-must-be-at-most"),
                     string.Empty
                 );
             }
@@ -309,8 +324,8 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Name Already Exists",
-                    "The name, " + trimmed + ", is already in use.",
-                    "You will need to enter a different name."
+                    CadTexts.Format("cmd.ucs-dialog-request.the-name-is-already-in-use", trimmed),
+                    CadTexts.Get("cmd.ucs-dialog-request.you-will-need-to-enter-a")
                 );
             }
 
@@ -475,7 +490,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when the point does not have finite coordinates.</exception>
         public void TakeDepthPoint(GeoPoint3 world)
         {
-            CadUcsOrthoRow row = PickRow ?? throw new InvalidOperationException("No orthographic row is being picked.");
+            CadUcsOrthoRow row = PickRow ?? throw new InvalidOperationException("No orthographic row is being picked."); // not translated: for programmers (D9)
 
             if (!world.IsValid)
             {
@@ -628,7 +643,12 @@ namespace OpenCAD2D
 
                 if (_unnamed == null)
                 {
-                    _unnamed = new CadUcsDialogRow(CadUcsRowKind.Unnamed, "Unnamed", unnamed, null);
+                    _unnamed = new CadUcsDialogRow(
+                        CadUcsRowKind.Unnamed,
+                        CadTexts.Get("cmd.ucs-dialog-request.unnamed"),
+                        unnamed,
+                        null
+                    );
                 }
                 else
                 {

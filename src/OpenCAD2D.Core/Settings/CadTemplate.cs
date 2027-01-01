@@ -193,7 +193,7 @@ namespace OpenCAD2D
 
         /// <summary>The description the sample template carries in its template section, the text Select Template shows under its name.</summary>
         public const string SampleDescription =
-            "OpenCAD2D metric sample: millimetres, layers for a Tekla Structures detail, text styles in opencad2d and Arial, "
+            "OpenCAD2D metric sample: millimetres, layers for a Tekla Structures detail, text styles in opencad2d and Arial, " // not translated: written into the settings or the drawing
             + "the dimension style OpenCAD2D (text 2.5) and an A3 layout.";
 
         /// <summary>
@@ -293,7 +293,7 @@ namespace OpenCAD2D
             AddSampleLayer(database, "Text", 2, null, 0.25, true);
             AddSampleLayer(database, "Hatch", 9, null, 0.13, true);
             AddSampleLayer(database, "Rebar", 4, null, 0.35, true);
-            AddSampleLayer(database, "Title block", 7, null, 0.35, true);
+            AddSampleLayer(database, "Title block", 7, null, 0.35, true); // not translated: written into the settings or the drawing
             AddSampleLayer(database, "Viewport", 8, null, 0.25, false);
             AddSampleLayer(database, "Defpoints", 7, null, 0.25, false);
         }

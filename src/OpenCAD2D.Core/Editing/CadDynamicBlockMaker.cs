@@ -170,7 +170,7 @@ namespace OpenCAD2D
             if (!Rehearse(database, block, spec) && document.IsInGroup)
             {
                 throw new InvalidOperationException(
-                    "The block "
+                    "The block " // not translated: what the MCP server and Remote read
                         + name
                         + " cannot be tried out beforehand, and a refusal part way inside the open group of a command or a plan would take the whole group back: make it dynamic outside the group."
                 );
@@ -178,7 +178,7 @@ namespace OpenCAD2D
 
             CadEditResult result = document.ApplyEdit(
                 Step,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[name];
@@ -207,7 +207,7 @@ namespace OpenCAD2D
                     }
 
                     Write(target, spec, EntitiesOf(target));
-                    WriteTable(target, spec.Table, "The table");
+                    WriteTable(target, spec.Table, "The table"); // not translated: what the MCP server and Remote read
                     CadConstraints.RedrawDimensions(document, target);
                     UpdateAnonymous(target);
                 }
@@ -254,13 +254,9 @@ namespace OpenCAD2D
 
         /// <summary>Why a drawing is too old to hold a dynamic block; null where it is not.</summary>
         internal static string TooOld(DxfDatabase database) =>
-            string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") >= 0
-                ? null
-                : (
-                    string.IsNullOrEmpty(database.Version)
-                        ? "The drawing has no file version, so it is not known to be AutoCAD 2010 or later"
-                        : "The drawing is of the version " + database.Version + ", older than AutoCAD 2010"
-                ) + ": dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first.";
+            string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") >= 0 ? null
+            : string.IsNullOrEmpty(database.Version) ? CadTexts.Get("cmd.dynamic-block-maker.no-file-version-too-old")
+            : CadTexts.Format("cmd.dynamic-block-maker.version-too-old", database.Version);
 
         /// <summary>The block of the name where it can be made dynamic; refused, in words, where it cannot.</summary>
         private static DxfBlockTableRecord Eligible(CadDocument document, string blockName, bool replace)
@@ -287,18 +283,14 @@ namespace OpenCAD2D
             )
             {
                 throw new InvalidOperationException(
-                    "The block "
-                        + block.Name
-                        + " cannot be made dynamic: it is a layout, an anonymous block or an external reference."
+                    CadTexts.Format("cmd.dynamic-block-maker.the-block-cannot-be-made-dynamic", block.Name)
                 );
             }
 
             if (document.BlockEditor != null)
             {
                 throw new InvalidOperationException(
-                    "The Block Editor is open on "
-                        + document.BlockEditor.Name
-                        + ": close it (BCLOSE) before making a block dynamic."
+                    CadTexts.Format("cmd.dynamic-block-maker.the-block-editor-is-open-on", document.BlockEditor.Name)
                 );
             }
 
@@ -315,7 +307,7 @@ namespace OpenCAD2D
             if (block.IsDynamicBlock && !replace)
             {
                 throw new InvalidOperationException(
-                    "The block "
+                    "The block " // not translated: what the MCP server and Remote read
                         + block.Name
                         + " is dynamic already: give replace to put the parameters and actions of this spec in the place of its own."
                 );
@@ -356,7 +348,7 @@ namespace OpenCAD2D
             var spec = new Spec();
             CheckKeys(
                 top,
-                "The spec",
+                "The spec", // not translated: what the MCP server and Remote read
                 "parameters",
                 "actions",
                 "construction",
@@ -366,12 +358,12 @@ namespace OpenCAD2D
                 "constraintParameters",
                 "userParameters"
             );
-            JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
-            JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
+            JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}"); // not translated: what the MCP server and Remote read
+            JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}"); // not translated: what the MCP server and Remote read
 
             void Objects<T>(string key, string what, Func<JsonObject, string, T> read, List<T> into)
             {
-                JsonArray list = ListOf(top, key, "The spec", "objects");
+                JsonArray list = ListOf(top, key, "The spec", "objects"); // not translated: what the MCP server and Remote read
 
                 for (int i = 0; i < list.Count; i++)
                 {
@@ -386,8 +378,8 @@ namespace OpenCAD2D
             }
 
             Objects("constraints", "Constraint", ReadGeometric, spec.Constraints);
-            Objects("constraintParameters", "Constraint parameter", ReadHeld, spec.Held);
-            Objects("userParameters", "User parameter", ReadUser, spec.Users);
+            Objects("constraintParameters", "Constraint parameter", ReadHeld, spec.Held); // not translated: what the MCP server and Remote read
+            Objects("userParameters", "User parameter", ReadUser, spec.Users); // not translated: what the MCP server and Remote read
 
             if (parameters.Count + spec.Constraints.Count + spec.Held.Count + spec.Users.Count == 0)
             {
@@ -419,17 +411,17 @@ namespace OpenCAD2D
             if (top.ContainsKey("construction") && !(top.Get("construction") is JsonArray none && none.Count == 0))
             {
                 spec.Converts = true;
-                spec.Construction = Entities(top, "construction", "The spec", false);
+                spec.Construction = Entities(top, "construction", "The spec", false); // not translated: what the MCP server and Remote read
             }
 
             if (top.ContainsKey("cycling"))
             {
-                spec.Cycling = GripNames(top, "cycling", "The spec");
+                spec.Cycling = GripNames(top, "cycling", "The spec"); // not translated: what the MCP server and Remote read
             }
 
             if (top.Get("table") != null)
             {
-                spec.Table = ReadTable(top.Get("table"), "The table");
+                spec.Table = ReadTable(top.Get("table"), "The table"); // not translated: what the MCP server and Remote read
             }
 
             return spec;
@@ -437,7 +429,7 @@ namespace OpenCAD2D
 
         /// <summary>A list of grip names, as BCYCLEORDER takes them; it may be empty, which leaves no grip to cycle through.</summary>
         private static List<string> GripNames(JsonObject o, string key, string where) =>
-            ListOf(o, key, where, "grip names")
+            ListOf(o, key, where, "grip names") // not translated: what the MCP server and Remote read
                 .Select(item =>
                     item is string name && !string.IsNullOrWhiteSpace(name)
                         ? name.Trim()
@@ -490,7 +482,7 @@ namespace OpenCAD2D
         private static ParameterSpec ReadParameter(JsonObject o, int number)
         {
             string kindWord = o.GetString("kind");
-            var p = new ParameterSpec { Where = "Parameter " + number };
+            var p = new ParameterSpec { Where = "Parameter " + number }; // not translated: what the MCP server and Remote read
 
             switch (Normal(kindWord))
             {
@@ -536,7 +528,7 @@ namespace OpenCAD2D
 
             if (labelled)
             {
-                p.Label = Line(o, "label", p.Where, p.Kind.ToString().ToLowerInvariant() + " parameter");
+                p.Label = Line(o, "label", p.Where, p.Kind.ToString().ToLowerInvariant() + " parameter"); // not translated: what the MCP server and Remote read
                 p.Where += " (" + p.Label + ")";
             }
             else
@@ -554,52 +546,52 @@ namespace OpenCAD2D
             switch (p.Kind)
             {
                 case ParameterKind.Linear:
-                    p.From = Point(o, "from", p.Where, "the base point the distance is measured from");
-                    p.To = Point(o, "to", p.Where, "the end point it is measured to");
+                    p.From = Point(o, "from", p.Where, "the base point the distance is measured from"); // not translated: what the MCP server and Remote read
+                    p.To = Point(o, "to", p.Where, "the end point it is measured to"); // not translated: what the MCP server and Remote read
                     p.Set = Set(o, "valueSet", p.Where);
                     break;
                 case ParameterKind.Polar:
-                    p.SecondLabel = Line(o, "angleLabel", p.Where, "polar parameter, the label of its angle");
-                    p.From = Point(o, "from", p.Where, "the base point");
-                    p.To = Point(o, "to", p.Where, "the end point");
+                    p.SecondLabel = Line(o, "angleLabel", p.Where, "polar parameter, the label of its angle"); // not translated: what the MCP server and Remote read
+                    p.From = Point(o, "from", p.Where, "the base point"); // not translated: what the MCP server and Remote read
+                    p.To = Point(o, "to", p.Where, "the end point"); // not translated: what the MCP server and Remote read
                     p.Set = Set(o, "valueSet", p.Where);
                     p.SecondSet = Set(o, "angleValueSet", p.Where);
                     break;
                 case ParameterKind.Xy:
-                    p.SecondLabel = Line(o, "yLabel", p.Where, "xy parameter, the label of its distance along y");
-                    p.From = Point(o, "from", p.Where, "the base point");
-                    p.To = Point(o, "to", p.Where, "the end point");
+                    p.SecondLabel = Line(o, "yLabel", p.Where, "xy parameter, the label of its distance along y"); // not translated: what the MCP server and Remote read
+                    p.From = Point(o, "from", p.Where, "the base point"); // not translated: what the MCP server and Remote read
+                    p.To = Point(o, "to", p.Where, "the end point"); // not translated: what the MCP server and Remote read
                     p.Set = Set(o, "valueSet", p.Where);
                     p.SecondSet = Set(o, "yValueSet", p.Where);
                     break;
                 case ParameterKind.Point:
-                    p.From = Point(o, "at", p.Where, "the position of the parameter");
+                    p.From = Point(o, "at", p.Where, "the position of the parameter"); // not translated: what the MCP server and Remote read
                     break;
                 case ParameterKind.Rotation:
-                    p.From = Point(o, "at", p.Where, "the point the angle turns about");
-                    p.Radius = Number(o, "radius", p.Where, "how far its grip stands from that point");
+                    p.From = Point(o, "at", p.Where, "the point the angle turns about"); // not translated: what the MCP server and Remote read
+                    p.Radius = Number(o, "radius", p.Where, "how far its grip stands from that point"); // not translated: what the MCP server and Remote read
                     p.Angle = o.ContainsKey("angle")
-                        ? Number(o, "angle", p.Where, "the block's own angle in degrees")
+                        ? Number(o, "angle", p.Where, "the block's own angle in degrees") // not translated: what the MCP server and Remote read
                         : 0.0;
                     p.Set = Set(o, "valueSet", p.Where);
                     break;
                 case ParameterKind.Flip:
-                    p.From = Point(o, "from", p.Where, "the start of the reflection line");
-                    p.To = Point(o, "to", p.Where, "the end of the reflection line");
+                    p.From = Point(o, "from", p.Where, "the start of the reflection line"); // not translated: what the MCP server and Remote read
+                    p.To = Point(o, "to", p.Where, "the end of the reflection line"); // not translated: what the MCP server and Remote read
                     break;
                 case ParameterKind.Alignment:
-                    p.From = Point(o, "at", p.Where, "the point the block is aligned about");
-                    p.To = Point(o, "to", p.Where, "the point the alignment line runs to");
+                    p.From = Point(o, "at", p.Where, "the point the block is aligned about"); // not translated: what the MCP server and Remote read
+                    p.To = Point(o, "to", p.Where, "the point the alignment line runs to"); // not translated: what the MCP server and Remote read
                     break;
                 case ParameterKind.BasePoint:
-                    p.From = Point(o, "at", p.Where, "the base point");
+                    p.From = Point(o, "at", p.Where, "the base point"); // not translated: what the MCP server and Remote read
                     break;
                 case ParameterKind.Visibility:
-                    p.From = Point(o, "at", p.Where, "where its grip stands");
+                    p.From = Point(o, "at", p.Where, "where its grip stands"); // not translated: what the MCP server and Remote read
                     p.States = ReadStates(o, p.Where);
                     break;
                 default:
-                    p.From = Point(o, "at", p.Where, "where its grip stands");
+                    p.From = Point(o, "at", p.Where, "where its grip stands"); // not translated: what the MCP server and Remote read
                     ReadLookup(o, p);
                     break;
             }
@@ -622,7 +614,7 @@ namespace OpenCAD2D
 
             if (o.ContainsKey("labelAt"))
             {
-                p.LabelAt = Point(o, "labelAt", p.Where, "where the label stands");
+                p.LabelAt = Point(o, "labelAt", p.Where, "where the label stands"); // not translated: what the MCP server and Remote read
             }
         }
 
@@ -634,7 +626,7 @@ namespace OpenCAD2D
         private static int ReadGrips(JsonObject o, string where, DxfBlockElementKind kind)
         {
             int[] counts = DxfDynamicBlockWriter.GripCounts(kind);
-            double count = Number(o, "grips", where, "the number of grips");
+            double count = Number(o, "grips", where, "the number of grips"); // not translated: what the MCP server and Remote read
 
             return counts.Any(c => c == count)
                 ? (int)count
@@ -791,16 +783,16 @@ namespace OpenCAD2D
         {
             var made = new List<RowSpec>();
 
-            foreach (object item in ListOf(o, "rows", where, "objects {label, values}"))
+            foreach (object item in ListOf(o, "rows", where, "objects {label, values}")) // not translated: what the MCP server and Remote read
             {
                 JsonObject row =
                     item as JsonObject
                     ?? throw new ArgumentException(where + ": a row is {\"label\": \"Small\", \"values\": [100, 50]}.");
-                CheckKeys(row, where + ", a row,", "label", "values");
+                CheckKeys(row, where + ", a row,", "label", "values"); // not translated: what the MCP server and Remote read
                 made.Add(
                     new RowSpec
                     {
-                        Label = Line(row, "label", where, "lookup row"),
+                        Label = Line(row, "label", where, "lookup row"), // not translated: what the MCP server and Remote read
                         Values = ListOf(row, "values", where, "numbers").Cast<object>().ToList(),
                     }
                 );
@@ -835,7 +827,7 @@ namespace OpenCAD2D
         private static List<StateSpec> ReadStates(JsonObject o, string where)
         {
             var states = new List<StateSpec>();
-            JsonArray list = ListOf(o, "states", where, "objects {name, entities}");
+            JsonArray list = ListOf(o, "states", where, "objects {name, entities}"); // not translated: what the MCP server and Remote read
 
             if (list.Count == 0)
             {
@@ -849,12 +841,12 @@ namespace OpenCAD2D
                 JsonObject state =
                     item as JsonObject
                     ?? throw new ArgumentException(where + ": a state is {\"name\": \"Open\", \"entities\": [0, 1]}.");
-                CheckKeys(state, where + ", a state,", "name", "entities");
+                CheckKeys(state, where + ", a state,", "name", "entities"); // not translated: what the MCP server and Remote read
                 states.Add(
                     new StateSpec
                     {
-                        Name = Line(state, "name", where, "visibility state"),
-                        Entities = Entities(state, "entities", where + ", state " + state.GetString("name")),
+                        Name = Line(state, "name", where, "visibility state"), // not translated: what the MCP server and Remote read
+                        Entities = Entities(state, "entities", where + ", state " + state.GetString("name")), // not translated: what the MCP server and Remote read
                     }
                 );
             }
@@ -865,7 +857,7 @@ namespace OpenCAD2D
         private static ActionSpec ReadAction(JsonObject o, int number)
         {
             string kindWord = o.GetString("kind");
-            var a = new ActionSpec { Where = "Action " + number };
+            var a = new ActionSpec { Where = "Action " + number }; // not translated: what the MCP server and Remote read
 
             switch (Normal(kindWord))
             {
@@ -907,9 +899,9 @@ namespace OpenCAD2D
                 o,
                 "parameter",
                 a.Where,
-                a.Kind.ToString().ToLowerInvariant() + " action, the label of the parameter it follows"
+                a.Kind.ToString().ToLowerInvariant() + " action, the label of the parameter it follows" // not translated: what the MCP server and Remote read
             );
-            a.Where += " (" + a.Kind.ToString().ToLowerInvariant() + " of " + a.Parameter + ")";
+            a.Where += " (" + a.Kind.ToString().ToLowerInvariant() + " of " + a.Parameter + ")"; // not translated: what the MCP server and Remote read
             a.Entities = Entities(o, "entities", a.Where);
             CheckKeys(o, a.Where, ActionKeys(a.Kind));
 
@@ -925,11 +917,11 @@ namespace OpenCAD2D
 
             if (a.Kind == ActionKind.Array)
             {
-                a.Spacing = Number(o, "spacing", a.Where, "the distance from one copy to the next along the parameter");
+                a.Spacing = Number(o, "spacing", a.Where, "the distance from one copy to the next along the parameter"); // not translated: what the MCP server and Remote read
 
                 if (o.ContainsKey("rowSpacing"))
                 {
-                    a.RowSpacing = Number(o, "rowSpacing", a.Where, "the distance from one row to the next");
+                    a.RowSpacing = Number(o, "rowSpacing", a.Where, "the distance from one row to the next"); // not translated: what the MCP server and Remote read
                 }
             }
 
@@ -940,7 +932,7 @@ namespace OpenCAD2D
         private static void ReadFrame(JsonObject o, ActionSpec a)
         {
             string bad =
-                a.Where
+                a.Where // not translated: what the MCP server and Remote read
                 + " needs frame, the stretch frame as a rectangle [x1, y1, x2, y2] or a crossing polygon [[x, y], [x, y], [x, y], ...] in the block's own coordinates.";
 
             if (!(o.Get("frame") is JsonArray frame) || frame.Count < 3)
@@ -975,7 +967,7 @@ namespace OpenCAD2D
         {
             if (o.ContainsKey("multiplier"))
             {
-                a.Multiplier = Number(o, "multiplier", a.Where, "what the distance moved is multiplied by");
+                a.Multiplier = Number(o, "multiplier", a.Where, "what the distance moved is multiplied by"); // not translated: what the MCP server and Remote read
 
                 if (a.Multiplier == 0.0)
                 {
@@ -985,7 +977,7 @@ namespace OpenCAD2D
 
             if (o.ContainsKey("angleOffset"))
             {
-                a.AngleOffset = Number(o, "angleOffset", a.Where, "the angle in degrees the move is turned by");
+                a.AngleOffset = Number(o, "angleOffset", a.Where, "the angle in degrees the move is turned by"); // not translated: what the MCP server and Remote read
             }
 
             a.Point = Text(o, "parameterPoint", a.Where);
@@ -1070,7 +1062,7 @@ namespace OpenCAD2D
                 throw new ArgumentException(where + " needs " + key + " (" + what + ").");
             }
 
-            return AsNumber(o.Get(key), where + ": " + key + " is a number.");
+            return AsNumber(o.Get(key), where + ": " + key + " is a number."); // not translated: what the MCP server and Remote read
         }
 
         private static GeoPoint2 Point(JsonObject o, string key, string where, string what)
@@ -1080,7 +1072,7 @@ namespace OpenCAD2D
                 throw new ArgumentException(where + " needs " + key + " (" + what + ") as [x, y].");
             }
 
-            string bad = where + ": " + key + " is a point [x, y] of two numbers.";
+            string bad = where + ": " + key + " is a point [x, y] of two numbers."; // not translated: what the MCP server and Remote read
 
             if (point.Count != 2)
             {
@@ -1101,7 +1093,7 @@ namespace OpenCAD2D
             }
 
             string bad =
-                where
+                where // not translated: what the MCP server and Remote read
                 + " needs "
                 + key
                 + ", the entities it works on as a list of indexes into the entities of the block, in the order get_block lists them from 0, as [0, 2]"
@@ -1137,7 +1129,7 @@ namespace OpenCAD2D
             }
 
             string bad =
-                where
+                where // not translated: what the MCP server and Remote read
                 + ": "
                 + key
                 + " is {\"values\": [600, 700, 800]} or {\"minimum\": 600, \"maximum\": 1200, \"increment\": 100}.";
@@ -1218,10 +1210,10 @@ namespace OpenCAD2D
                 if (p.Kind == ParameterKind.Point)
                 {
                     names.Add(
-                        new KeyValuePair<string, string>(p.Label + " X", p.Where + " as its property " + p.Label + " X")
+                        new KeyValuePair<string, string>(p.Label + " X", p.Where + " as its property " + p.Label + " X") // not translated: what the MCP server and Remote read
                     );
                     names.Add(
-                        new KeyValuePair<string, string>(p.Label + " Y", p.Where + " as its property " + p.Label + " Y")
+                        new KeyValuePair<string, string>(p.Label + " Y", p.Where + " as its property " + p.Label + " Y") // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -1395,28 +1387,34 @@ namespace OpenCAD2D
                         || parameter == ParameterKind.Polar
                         || parameter == ParameterKind.Point
                         ? null
-                        : "a move follows a linear, xy, polar or point parameter.";
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-move-follows-a-linear-xy");
                 case ActionKind.Scale:
                     return parameter == ParameterKind.Linear || parameter == ParameterKind.Polar
                         ? null
-                        : "a scale follows a linear or polar parameter.";
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-scale-follows-a-linear-or");
                 case ActionKind.Stretch:
                     return
                         parameter == ParameterKind.Linear
                         || parameter == ParameterKind.Xy
                         || parameter == ParameterKind.Polar
                         ? null
-                        : "a stretch follows a linear, xy or polar parameter.";
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-stretch-follows-a-linear-xy");
                 case ActionKind.PolarStretch:
-                    return parameter == ParameterKind.Polar ? null : "a polar stretch follows a polar parameter.";
+                    return parameter == ParameterKind.Polar
+                        ? null
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-polar-stretch-follows-a-polar");
                 case ActionKind.Array:
                     return parameter == ParameterKind.Linear || parameter == ParameterKind.Xy
                         ? null
-                        : "an array follows a linear or an xy parameter.";
+                        : CadTexts.Get("cmd.dynamic-block-maker.an-array-follows-a-linear-or");
                 case ActionKind.Rotate:
-                    return parameter == ParameterKind.Rotation ? null : "a rotate follows a rotation parameter.";
+                    return parameter == ParameterKind.Rotation
+                        ? null
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-rotate-follows-a-rotation-parameter");
                 default:
-                    return parameter == ParameterKind.Flip ? null : "a flip follows a flip parameter.";
+                    return parameter == ParameterKind.Flip
+                        ? null
+                        : CadTexts.Get("cmd.dynamic-block-maker.a-flip-follows-a-flip-parameter");
             }
         }
 
@@ -1486,7 +1484,7 @@ namespace OpenCAD2D
             }
 
             Write(copy, spec, copied);
-            WriteTable(copy, spec.Table, "The table");
+            WriteTable(copy, spec.Table, "The table"); // not translated: what the MCP server and Remote read
             return true;
         }
 
@@ -1510,7 +1508,7 @@ namespace OpenCAD2D
             }
 
             throw new InvalidOperationException(
-                "The parameters and actions of the block " + block.Name + " could not all be taken out."
+                "The parameters and actions of the block " + block.Name + " could not all be taken out." // not translated: what the MCP server and Remote read
             );
         }
 
@@ -1793,7 +1791,7 @@ namespace OpenCAD2D
                                 r.Values.Select(
                                         (v, i) =>
                                         {
-                                            double n = AsNumber(v, "The values of a row are numbers.");
+                                            double n = AsNumber(v, "The values of a row are numbers."); // not translated: what the MCP server and Remote read
                                             return columns[i].IsAngle ? n * RadiansPerDegree : n;
                                         }
                                     )
@@ -1843,7 +1841,7 @@ namespace OpenCAD2D
             if (unknown != null)
             {
                 throw new InvalidOperationException(
-                    "The block has no grip "
+                    "The block has no grip " // not translated: what the MCP server and Remote read
                         + unknown
                         + " to name once. Grips: "
                         + string.Join(", ", request.Rows.Select(r => r.Name))
@@ -1946,7 +1944,7 @@ namespace OpenCAD2D
 
                 // A refusal of the spec's own names the parameter already.
                 throw new InvalidOperationException(
-                    said.StartsWith(where, StringComparison.Ordinal) ? said : where + " is refused: " + said,
+                    said.StartsWith(where, StringComparison.Ordinal) ? said : where + " is refused: " + said, // not translated: what the MCP server and Remote read
                     exception
                 );
             }
@@ -1972,7 +1970,7 @@ namespace OpenCAD2D
 
             text = Regex.Replace(text, @"\bentity ([0-9A-Fa-f]+)\b", m =>
                 indexes.TryGetValue(m.Groups[1].Value, out int index)
-                    ? "entity " + index.ToString(CultureInfo.InvariantCulture)
+                    ? "entity " + index.ToString(CultureInfo.InvariantCulture) // not translated: what the MCP server and Remote read
                     : m.Value
             );
 

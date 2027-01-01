@@ -160,7 +160,7 @@ namespace OpenCAD2D
                         || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint
                     )
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 
@@ -448,7 +448,7 @@ namespace OpenCAD2D
 
                     if (corners == null)
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         yield break;
                     }
 
@@ -586,7 +586,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(radius) || !Guard.IsFinite(width))
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -637,7 +637,7 @@ namespace OpenCAD2D
 
                 if (made == null)
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 

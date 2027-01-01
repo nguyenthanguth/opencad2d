@@ -554,9 +554,11 @@ namespace OpenCAD2D
 
             /// <summary>Why a reference is refused once the walk holds the entities it places.</summary>
             private string TooMany() =>
-                "the walk already holds the "
-                + _most.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ')
-                + " entities it places";
+                CadTexts.Plural(
+                    "cmd.flatten.the-walk-already-holds-the-entities",
+                    _most,
+                    _most.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ')
+                );
 
             /// <summary>One reference as a single entity, where it cannot be walked.</summary>
             private void Leaf(DxfBlockReference insert, string handle, List<string> path, List<int> index, Look look)
@@ -591,7 +593,7 @@ namespace OpenCAD2D
 
                 if (block == null)
                 {
-                    _report.Refuse(insert.Name, "the drawing has no block of that name");
+                    _report.Refuse(insert.Name, CadTexts.Get("cmd.flatten.the-drawing-has-no-block-of"));
                     Leaf(insert, handle, path, index, look);
                     return;
                 }
@@ -609,7 +611,10 @@ namespace OpenCAD2D
                 {
                     _report.Refuse(
                         name,
-                        "nested more than " + MostDepth.ToString(CultureInfo.InvariantCulture) + " deep"
+                        CadTexts.Format(
+                            "cmd.flatten.nested-more-than-deep",
+                            MostDepth.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                     Leaf(insert, handle, path, index, look);
                     return;
@@ -617,7 +622,7 @@ namespace OpenCAD2D
 
                 if (_active.Contains(block.Name))
                 {
-                    _report.Refuse(name, "references itself");
+                    _report.Refuse(name, CadTexts.Get("cmd.flatten.references-itself"));
                     Leaf(insert, handle, path, index, look);
                     return;
                 }
@@ -653,14 +658,13 @@ namespace OpenCAD2D
                 )
                 {
                     _report.BlockUnit(
-                        name
-                            + " is drawn in "
-                            + block.Units
-                            + " in a drawing of "
-                            + _insunits
-                            + " (INSERT scales by "
-                            + insert.UnitFactor.ToString("0.######", CultureInfo.InvariantCulture)
-                            + " when it places it)"
+                        CadTexts.Format(
+                            "cmd.flatten.is-drawn-in-in-a-drawing",
+                            name,
+                            block.Units,
+                            _insunits,
+                            insert.UnitFactor.ToString("0.######", CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 
@@ -939,11 +943,11 @@ namespace OpenCAD2D
                 if (cell.Count * columns * rows > MostEntities)
                 {
                     throw new InvalidOperationException(
-                        "its "
-                            + (columns * rows).ToString(CultureInfo.InvariantCulture)
-                            + " cells would hold more than the "
-                            + MostEntities.ToString(CultureInfo.InvariantCulture)
-                            + " entities the reader places"
+                        CadTexts.Plural(
+                            "cmd.flatten.its-cells-would-hold-more-than",
+                            columns * rows,
+                            MostEntities.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 

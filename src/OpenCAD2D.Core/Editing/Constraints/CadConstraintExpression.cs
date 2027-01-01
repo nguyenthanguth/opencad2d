@@ -31,7 +31,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrWhiteSpace(expression))
             {
-                error = "The expression is empty.";
+                error = CadTexts.Get("error.constraint-expression.the-expression-is-empty");
                 return false;
             }
 
@@ -43,7 +43,7 @@ namespace OpenCAD2D
 
                 if (double.IsNaN(value) || double.IsInfinity(value))
                 {
-                    error = "The expression does not come to a number.";
+                    error = CadTexts.Get("error.constraint-expression.the-expression-does-not-come-to");
                     return false;
                 }
 
@@ -171,7 +171,9 @@ namespace OpenCAD2D
             {
                 if (++_depth > MaxDepth)
                 {
-                    throw new FormatException("The expression is nested too deeply.");
+                    throw new FormatException(
+                        CadTexts.Get("cmd.constraint-expression.the-expression-is-nested-too-deeply")
+                    );
                 }
             }
 
@@ -182,7 +184,9 @@ namespace OpenCAD2D
 
                 if (_at < _text.Length)
                 {
-                    throw new FormatException("Unexpected \"" + _text[_at] + "\" in the expression.");
+                    throw new FormatException(
+                        CadTexts.Format("cmd.constraint-expression.unexpected-in-the-expression", _text[_at])
+                    );
                 }
 
                 return value;
@@ -260,7 +264,9 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            throw new FormatException("The expression divides by zero.");
+                            throw new FormatException(
+                                CadTexts.Get("cmd.constraint-expression.the-expression-divides-by-zero")
+                            );
                         }
 
                         value /= by;
@@ -276,7 +282,9 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            throw new FormatException("The expression divides by zero.");
+                            throw new FormatException(
+                                CadTexts.Get("cmd.constraint-expression.the-expression-divides-by-zero")
+                            );
                         }
 
                         value %= by;
@@ -303,7 +311,9 @@ namespace OpenCAD2D
                     {
                         if (++steps > MaxDepth)
                         {
-                            throw new FormatException("The expression is too deeply nested.");
+                            throw new FormatException(
+                                CadTexts.Get("cmd.constraint-expression.the-expression-is-too-deeply-nested")
+                            );
                         }
 
                         value = Math.Pow(value, Unary());
@@ -347,7 +357,7 @@ namespace OpenCAD2D
 
                 if (_at >= _text.Length)
                 {
-                    throw new FormatException("The expression ends too soon.");
+                    throw new FormatException(CadTexts.Get("cmd.constraint-expression.the-expression-ends-too-soon"));
                 }
 
                 char c = _text[_at];
@@ -359,7 +369,9 @@ namespace OpenCAD2D
 
                     if (!Take(')'))
                     {
-                        throw new FormatException("A bracket of the expression is not closed.");
+                        throw new FormatException(
+                            CadTexts.Get("cmd.constraint-expression.a-bracket-of-the-expression-is")
+                        );
                     }
 
                     return inside;
@@ -400,7 +412,12 @@ namespace OpenCAD2D
                         || double.IsInfinity(number)
                     )
                     {
-                        throw new FormatException("\"" + _text.Substring(start, _at - start) + "\" is not a number.");
+                        throw new FormatException(
+                            CadTexts.Format(
+                                "cmd.constraint-expression.is-not-a-number",
+                                _text.Substring(start, _at - start)
+                            )
+                        );
                     }
 
                     return number;
@@ -430,7 +447,9 @@ namespace OpenCAD2D
 
                         if (!Take(')'))
                         {
-                            throw new FormatException("A bracket of the expression is not closed.");
+                            throw new FormatException(
+                                CadTexts.Get("cmd.constraint-expression.a-bracket-of-the-expression-is")
+                            );
                         }
 
                         return Call(name.ToLowerInvariant(), arguments);
@@ -450,13 +469,15 @@ namespace OpenCAD2D
                             return Math.E;
                         }
 
-                        throw new FormatException("\"" + name + "\" is not a parameter.");
+                        throw new FormatException(
+                            CadTexts.Format("cmd.constraint-expression.is-not-a-parameter", name)
+                        );
                     }
 
                     return found.Value;
                 }
 
-                throw new FormatException("Unexpected \"" + c + "\" in the expression.");
+                throw new FormatException(CadTexts.Format("cmd.constraint-expression.unexpected-in-the-expression", c));
             }
 
             private static double Call(string name, List<double> a)
@@ -529,7 +550,9 @@ namespace OpenCAD2D
                     case "pow" when two:
                         return Math.Pow(a[0], a[1]);
                     default:
-                        throw new FormatException("The function " + name + " is not given the arguments it takes.");
+                        throw new FormatException(
+                            CadTexts.Format("cmd.constraint-expression.the-function-is-not-given-the", name)
+                        );
                 }
             }
         }

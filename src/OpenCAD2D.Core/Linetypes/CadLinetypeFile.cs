@@ -309,7 +309,7 @@ namespace OpenCAD2D
         /// pen draws a dot of half its width.
         /// </summary>
         private const string Own =
-            "*DASHED,Dashed __ __ __ __ __ __ __ __\n"
+            "*DASHED,Dashed __ __ __ __ __ __ __ __\n" // not translated: the linetype file
             + "A,12.7,-6.35\n"
             + "*DASHED2,Dashed, half size\n"
             + "A,6.35,-3.175\n"
@@ -609,8 +609,8 @@ namespace OpenCAD2D
                                 name,
                                 description,
                                 name.Length == 0
-                                    ? "The linetype has no name."
-                                    : "The linetype " + name + " has no pattern."
+                                    ? CadTexts.Get("cmd.linetype-file.the-linetype-has-no-name")
+                                    : CadTexts.Format("cmd.linetype-file.the-linetype-has-no-pattern", name)
                             )
                         );
                     }
@@ -636,7 +636,9 @@ namespace OpenCAD2D
                     CadLinetypeDefinition.Faulty(
                         name,
                         description,
-                        name.Length == 0 ? "The linetype has no name." : "The linetype " + name + " has no pattern."
+                        name.Length == 0
+                            ? CadTexts.Get("cmd.linetype-file.the-linetype-has-no-name")
+                            : CadTexts.Format("cmd.linetype-file.the-linetype-has-no-pattern", name)
                     )
                 );
             }
@@ -737,7 +739,11 @@ namespace OpenCAD2D
         {
             if (name.Length == 0)
             {
-                return CadLinetypeDefinition.Faulty(name, description, "The linetype has no name.");
+                return CadLinetypeDefinition.Faulty(
+                    name,
+                    description,
+                    CadTexts.Get("cmd.linetype-file.the-linetype-has-no-name")
+                );
             }
 
             List<string> fields = Fields(line, true, out string fault);
@@ -747,7 +753,7 @@ namespace OpenCAD2D
                 && (fields.Count < 2 || !string.Equals(fields[0].Trim(), "A", StringComparison.OrdinalIgnoreCase))
             )
             {
-                fault = "The pattern of " + name + " does not start with the alignment A.";
+                fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-does-not-start", name);
             }
 
             var elements = new List<CadLinetypeElement>();
@@ -760,13 +766,13 @@ namespace OpenCAD2D
                 {
                     if (!field.EndsWith("]", StringComparison.Ordinal))
                     {
-                        fault = "The pattern of " + name + " has a bracket not closed.";
+                        fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-has-a-bracket", name);
                         break;
                     }
 
                     if (elements.Count == 0 || elements[elements.Count - 1].Kind != CadLinetypeElementKind.Dash)
                     {
-                        fault = "The pattern of " + name + " gives a text or shape that follows no length.";
+                        fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-gives-a-text", name);
                         break;
                     }
 
@@ -782,7 +788,7 @@ namespace OpenCAD2D
 
                 if (!TryNumber(field, out double length))
                 {
-                    fault = "The pattern of " + name + " has \"" + field + "\", which is not a length.";
+                    fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-has-which-is", name, field);
                     break;
                 }
 
@@ -791,12 +797,12 @@ namespace OpenCAD2D
 
             if (fault == null && elements.Count == 0)
             {
-                fault = "The pattern of " + name + " has no element.";
+                fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-has-no-element", name);
             }
 
             if (fault == null && elements[0].Length < 0.0)
             {
-                fault = "The pattern of " + name + " cannot start with a gap.";
+                fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-cannot-start-with", name);
             }
 
             if (fault == null)
@@ -810,18 +816,13 @@ namespace OpenCAD2D
 
                 if (!(total > 0.0) || double.IsInfinity(total))
                 {
-                    fault = "The pattern of " + name + " must have a positive finite length.";
+                    fault = CadTexts.Format("cmd.linetype-file.the-pattern-of-must-have-a", name);
                 }
             }
 
             if (fault == null && elements.Count > 12)
             {
-                fault =
-                    "The pattern of "
-                    + name
-                    + " has "
-                    + elements.Count.ToString(CultureInfo.InvariantCulture)
-                    + " elements, and AutoCAD takes 12 at most.";
+                fault = CadTexts.Plural("cmd.linetype-file.the-pattern-of-has-elements-and", elements.Count, name);
             }
 
             return fault != null
@@ -848,7 +849,7 @@ namespace OpenCAD2D
                 {
                     if (!allowBrackets)
                     {
-                        fault = "The pattern line has a quote or a bracket not closed.";
+                        fault = CadTexts.Get("cmd.linetype-file.the-pattern-line-has-a-quote");
                         return fields;
                     }
 
@@ -858,7 +859,7 @@ namespace OpenCAD2D
                 {
                     if (!allowBrackets || depth == 0)
                     {
-                        fault = "The pattern line has a quote or a bracket not closed.";
+                        fault = CadTexts.Get("cmd.linetype-file.the-pattern-line-has-a-quote");
                         return fields;
                     }
 
@@ -879,7 +880,7 @@ namespace OpenCAD2D
 
             if (quoted || depth != 0)
             {
-                fault = "The pattern line has a quote or a bracket not closed.";
+                fault = CadTexts.Get("cmd.linetype-file.the-pattern-line-has-a-quote");
             }
 
             return fields;
@@ -894,8 +895,7 @@ namespace OpenCAD2D
 
             if (fault != null || parts.Count < 2)
             {
-                fault = fault
-                    ?? "A text or shape in brackets names what it draws and its style or file: " + field + ".";
+                fault = fault ?? CadTexts.Format("cmd.linetype-file.a-text-or-shape-in-brackets", field);
                 return null;
             }
 
@@ -912,7 +912,7 @@ namespace OpenCAD2D
                     || first.IndexOf('"', 1, first.Length - 2) >= 0
                 )
                 {
-                    fault = "The text string in " + field + " has a misplaced quote.";
+                    fault = CadTexts.Format("cmd.linetype-file.the-text-string-in-has-a", field);
                     return null;
                 }
 
@@ -965,17 +965,14 @@ namespace OpenCAD2D
 
                 if (!read)
                 {
-                    fault =
-                        "A text or shape in brackets has \""
-                        + part
-                        + "\", which is not S=, R=, A=, U=, X= or Y= and a number.";
+                    fault = CadTexts.Format("cmd.linetype-file.a-text-or-shape-in-brackets-2", part);
                     return null;
                 }
             }
 
             if (value.Length == 0 || style.Length == 0)
             {
-                fault = "A text or shape in brackets names what it draws and its style or file: " + field + ".";
+                fault = CadTexts.Format("cmd.linetype-file.a-text-or-shape-in-brackets", field);
                 return null;
             }
 

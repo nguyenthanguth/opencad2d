@@ -246,7 +246,7 @@ namespace OpenCAD2D.Wpf
                     job.Failed = true;
                 }
 
-                ((CadCommandSession)sender).Write("*Cancel*");
+                ((CadCommandSession)sender).Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -370,7 +370,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                session.Write("*Cancel*");
+                session.Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException

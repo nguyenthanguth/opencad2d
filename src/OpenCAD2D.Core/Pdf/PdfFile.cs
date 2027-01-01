@@ -43,7 +43,7 @@ namespace OpenCAD2D
         {
             if (data == null || data.Length < 16 || IndexOf(data, "%PDF-", 0, Math.Min(data.Length, 1024)) < 0)
             {
-                throw new PdfException("The file is not a PDF.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-file-is-not-a-pdf"));
             }
 
             var file = new PdfFile(data);
@@ -71,12 +71,12 @@ namespace OpenCAD2D
 
             if (file.Trailer.ContainsKey("Encrypt"))
             {
-                throw new PdfException("The PDF is protected by a password.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-pdf-is-protected-by-a"));
             }
 
             if (!(file.Resolve(file.Trailer.TryGetValue("Root", out object found) ? found : null) is PdfDict))
             {
-                throw new PdfException("The PDF has no pages to find.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-pdf-has-no-pages-to"));
             }
 
             return file;
@@ -434,14 +434,14 @@ namespace OpenCAD2D
 
             if (at < 0)
             {
-                throw new PdfException("The file has no cross-reference table.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-file-has-no-cross-reference"));
             }
 
             var parser = new PdfParser(_data, at + 9, _data.Length, false);
 
             if (!(parser.Read() is double start))
             {
-                throw new PdfException("The file's cross-reference table is not where it says.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-files-cross-reference-table-is"));
             }
 
             var seen = new HashSet<long>();
@@ -476,7 +476,7 @@ namespace OpenCAD2D
         {
             if (offset < 0 || offset >= _data.Length)
             {
-                throw new PdfException("The cross-reference table is outside the file.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-table-is-outside"));
             }
 
             var parser = new PdfParser(_data, (int)offset, _data.Length, true);
@@ -494,12 +494,12 @@ namespace OpenCAD2D
 
             if (!(n is double) || !(g is double) || !(keyword is PdfKeyword k) || k.Value != "obj")
             {
-                throw new PdfException("The cross-reference table is not where it says.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-table-is-not"));
             }
 
             if (!(ReadBody(parser) is PdfStream stream))
             {
-                throw new PdfException("The cross-reference stream is missing.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-stream-is-missing"));
             }
 
             ReadXrefStream(stream);
@@ -557,7 +557,7 @@ namespace OpenCAD2D
                 if (!(first is double startNumber) || !(parser.Read() is double count))
                 {
                     parser.Position = mark;
-                    throw new PdfException("The cross-reference table is damaged.");
+                    throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-table-is-damaged"));
                 }
 
                 for (int i = 0; i < (int)count; i++)
@@ -568,7 +568,7 @@ namespace OpenCAD2D
 
                     if (!(offset is double o) || !(generation is double gen) || !(kind is PdfKeyword k))
                     {
-                        throw new PdfException("The cross-reference table is damaged.");
+                        throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-table-is-damaged"));
                     }
 
                     int number = (int)startNumber + i;
@@ -594,7 +594,7 @@ namespace OpenCAD2D
 
             if (!(parser.Read() is PdfDict trailer))
             {
-                throw new PdfException("The cross-reference table has no trailer.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-table-has-no"));
             }
 
             // In a hybrid-reference section (ISO 32000-1 7.5.8.4), objects stored in an object stream are listed as 'f' in the
@@ -634,7 +634,7 @@ namespace OpenCAD2D
 
             if (widths == null || widths.Length < 3)
             {
-                throw new PdfException("The cross-reference stream has no field widths.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-stream-has-no"));
             }
 
             if (
@@ -649,7 +649,7 @@ namespace OpenCAD2D
                 || widths[2] > 8.0
             )
             {
-                throw new PdfException("The cross-reference stream has invalid field widths.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-stream-has-invalid"));
             }
 
             int w0 = (int)widths[0];
@@ -659,7 +659,7 @@ namespace OpenCAD2D
 
             if (row <= 0)
             {
-                throw new PdfException("The cross-reference stream has empty entries.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-file.the-cross-reference-stream-has-empty"));
             }
 
             double[] index = Numbers(dictionary.TryGetValue("Index", out object ix) ? ix : null);

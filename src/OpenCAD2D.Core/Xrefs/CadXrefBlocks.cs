@@ -123,13 +123,13 @@ namespace OpenCAD2D
                     return "resolved";
                 case CadReferenceStatus.Unreferenced:
                     return xrefs.IsUnloaded(row.Name) ? "unloaded"
-                        : row.FoundAt == null ? "not found"
+                        : row.FoundAt == null ? CadTexts.Get("cmd.xref-blocks.not-found")
                         : xrefs.Read(row.FoundAt).Database != null ? "resolved"
                         : "unresolved";
                 case CadReferenceStatus.Unloaded:
                     return "unloaded";
                 case CadReferenceStatus.NotFound:
-                    return "not found";
+                    return CadTexts.Get("cmd.xref-blocks.not-found");
                 case CadReferenceStatus.Unresolved:
                     return "unresolved";
                 default:

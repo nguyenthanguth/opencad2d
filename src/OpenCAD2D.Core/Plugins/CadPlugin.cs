@@ -129,7 +129,7 @@ namespace OpenCAD2D.Plugins
 
             if (string.IsNullOrEmpty(name))
             {
-                name = sorted.Count > 0 ? sorted[0].GetName().Name : "(no assembly)";
+                name = sorted.Count > 0 ? sorted[0].GetName().Name : CadTexts.Get("cmd.plugin.no-assembly");
             }
 
             Version required = new Version(1, 0);
@@ -147,11 +147,7 @@ namespace OpenCAD2D.Plugins
                 {
                     throw new CadPluginException(
                         name,
-                        "The plugin "
-                            + name
-                            + " states the API version \""
-                            + api.Version
-                            + "\", which is not a version."
+                        CadTexts.Format("cmd.plugin.the-plugin-states-the-api-version", name, api.Version)
                     );
                 }
 
@@ -165,13 +161,7 @@ namespace OpenCAD2D.Plugins
             {
                 throw new CadPluginException(
                     name,
-                    "The plugin "
-                        + name
-                        + " needs version "
-                        + required
-                        + " of the plugin API, and this presenter has "
-                        + ApiVersion
-                        + ": it needs a newer presenter."
+                    CadTexts.Format("cmd.plugin.the-plugin-needs-version-of-the", name, required, ApiVersion)
                 );
             }
 
@@ -183,7 +173,10 @@ namespace OpenCAD2D.Plugins
 
                     if (refused != null)
                     {
-                        throw new CadPluginException(name, "The plugin " + name + " cannot be loaded: " + refused);
+                        throw new CadPluginException(
+                            name,
+                            CadTexts.Format("cmd.plugin.the-plugin-cannot-be-loaded", name, refused)
+                        );
                     }
                 }
             }
@@ -202,10 +195,7 @@ namespace OpenCAD2D.Plugins
                 string why = plugin.Problems.Count > 0 ? " " + string.Join(" ", plugin.Problems) : string.Empty;
                 throw new CadPluginException(
                     name,
-                    "The plugin "
-                        + name
-                        + " has no command: no public method marked [CadCommand] that takes a CadCommandContext and returns IEnumerable<CadPrompt>."
-                        + why
+                    CadTexts.Prompt("cmd.plugin.the-plugin-has-no-command-no", "[CadCommand]", "<CadPrompt>", name, why)
                 );
             }
 
@@ -250,12 +240,11 @@ namespace OpenCAD2D.Plugins
                 catch (Exception exception)
                 {
                     Host.Clear();
-                    string line =
-                        "The plugin "
-                        + Name
-                        + "'s Initialize failed: "
-                        + exception.Message
-                        + "; its ribbon, Properties, DRAWINGS and snap additions are left out.";
+                    string line = CadTexts.Format(
+                        "cmd.plugin.the-plugin-s-initialize-failed-its",
+                        Name,
+                        exception.Message
+                    );
                     _problems.Add(line);
                     GeometryHelperLog.Warn("CadPlugin: " + line, exception);
                     break;
@@ -279,15 +268,8 @@ namespace OpenCAD2D.Plugins
                 t => t.Id,
                 StringComparer.OrdinalIgnoreCase,
                 t => Host.RemoveTab(t),
-                (id, owner) =>
-                    "The ribbon tab "
-                    + id
-                    + " of the plugin "
-                    + Name
-                    + " is left out: "
-                    + owner
-                    + " has a tab of that id.",
-                "an earlier tab of the plugin"
+                (id, owner) => CadTexts.Format("cmd.plugin.the-ribbon-tab-of-the-plugin", id, Name, owner),
+                CadTexts.Get("cmd.plugin.an-earlier-tab-of-the-plugin")
             );
             LeaveOutClashes(
                 others,
@@ -295,15 +277,8 @@ namespace OpenCAD2D.Plugins
                 s => s.Keyword,
                 StringComparer.Ordinal,
                 s => Host.RemoveSnap(s),
-                (keyword, owner) =>
-                    "The snap "
-                    + keyword
-                    + " of the plugin "
-                    + Name
-                    + " is left out: "
-                    + owner
-                    + " has a snap of that keyword.",
-                "an earlier snap of the plugin"
+                (keyword, owner) => CadTexts.Format("cmd.plugin.the-snap-of-the-plugin-is", keyword, Name, owner),
+                CadTexts.Get("cmd.plugin.an-earlier-snap-of-the-plugin")
             );
         }
 
@@ -327,7 +302,7 @@ namespace OpenCAD2D.Plugins
 
                     if (!taken.ContainsKey(key))
                     {
-                        taken[key] = "the plugin " + other.Name;
+                        taken[key] = CadTexts.Format("cmd.plugin.the-plugin", other.Name);
                     }
                 }
             }
@@ -400,12 +375,12 @@ namespace OpenCAD2D.Plugins
 
             if (!IsEnabled)
             {
-                throw new InvalidOperationException("The plugin " + Name + " is unloaded.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.plugin.the-plugin-is-unloaded", Name));
             }
 
             if (Find(registry) != null)
             {
-                throw new InvalidOperationException("The plugin " + Name + " is already added to the registry.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.plugin.the-plugin-is-already-added-to", Name));
             }
 
             var refused = new List<string>();
@@ -425,15 +400,15 @@ namespace OpenCAD2D.Plugins
                     if (app != null && !app.IsTool)
                     {
                         refused.Add(
-                            "The command "
-                                + command.Name
-                                + " of the plugin "
-                                + Name
-                                + " is not added: "
-                                + command.Name
-                                + " already runs "
-                                + app.Name
-                                + "."
+                            CadTexts.Lasting(
+                                CadTexts.Format(
+                                    "cmd.plugin.the-command-of-the-plugin-is",
+                                    command.Name,
+                                    Name,
+                                    command.Name,
+                                    app.Name
+                                )
+                            )
                         );
                     }
 
@@ -446,15 +421,15 @@ namespace OpenCAD2D.Plugins
                 if (taken != null)
                 {
                     refused.Add(
-                        "The command "
-                            + command.Name
-                            + " of the plugin "
-                            + Name
-                            + " is not added: "
-                            + command.Name
-                            + " already runs "
-                            + taken.Name
-                            + "."
+                        CadTexts.Lasting(
+                            CadTexts.Format(
+                                "cmd.plugin.the-command-of-the-plugin-is",
+                                command.Name,
+                                Name,
+                                command.Name,
+                                taken.Name
+                            )
+                        )
                     );
                     continue;
                 }
@@ -479,13 +454,14 @@ namespace OpenCAD2D.Plugins
                 {
                     string takenBy = owner ?? registry.Find(command.Alias)?.Name ?? registration.Aliases[command.Alias];
                     refused.Add(
-                        "The alias "
-                            + command.Alias
-                            + " of the command "
-                            + command.Name
-                            + " is not added: it is already the alias of "
-                            + takenBy
-                            + "."
+                        CadTexts.Lasting(
+                            CadTexts.Format(
+                                "cmd.plugin.the-alias-of-the-command-is",
+                                command.Alias,
+                                command.Name,
+                                takenBy
+                            )
+                        )
                     );
                     continue;
                 }
@@ -630,13 +606,7 @@ namespace OpenCAD2D.Plugins
 
                 if (alias != null && (names.Contains(alias) || !usedAliases.Add(alias)))
                 {
-                    problems.Add(
-                        "The alias "
-                            + alias
-                            + " of the command "
-                            + pending.Name
-                            + " is left out: the plugin uses it already."
-                    );
+                    problems.Add(CadTexts.Line("cmd.plugin.the-alias-of-the-command-is-2", alias, pending.Name));
                     alias = null;
                 }
 
@@ -723,15 +693,9 @@ namespace OpenCAD2D.Plugins
             if (!type.IsVisible || type.IsGenericTypeDefinition || type.IsInterface)
             {
                 problems.Add(
-                    "The class "
-                        + where
-                        + " is left out: a plugin's "
-                        + (
-                            implementsApplication
-                                ? "commands, settings and application are"
-                                : "commands and settings are"
-                        )
-                        + " in a public class that is not generic."
+                    implementsApplication
+                        ? CadTexts.Format("cmd.plugin.the-class-is-left-out-application", where)
+                        : CadTexts.Format("cmd.plugin.the-class-is-left-out-commands", where)
                 );
                 return;
             }
@@ -766,11 +730,9 @@ namespace OpenCAD2D.Plugins
                 catch (Exception exception)
                 {
                     problems.Add(
-                        "The class "
-                            + where
-                            + " is left out: it could not be made with a public constructor that takes nothing ("
-                            + Unwrap(exception).Message
-                            + ")."
+                        CadTexts.Lasting(
+                            CadTexts.Format("cmd.plugin.the-class-is-left-out-it", where, Unwrap(exception).Message)
+                        )
                     );
                     return;
                 }
@@ -790,7 +752,7 @@ namespace OpenCAD2D.Plugins
 
                 if (problem != null)
                 {
-                    problems.Add("The command " + attribute.Name + " (" + at + ") is left out: " + problem);
+                    problems.Add(CadTexts.Line("cmd.plugin.the-command-is-left-out", attribute.Name, at, problem));
                     continue;
                 }
 
@@ -798,13 +760,7 @@ namespace OpenCAD2D.Plugins
 
                 if (!names.Add(name))
                 {
-                    problems.Add(
-                        "The command "
-                            + name
-                            + " ("
-                            + at
-                            + ") is left out: the plugin has a command of that name already."
-                    );
+                    problems.Add(CadTexts.Line("cmd.plugin.the-command-is-left-out-the", name, at));
                     continue;
                 }
 
@@ -814,13 +770,7 @@ namespace OpenCAD2D.Plugins
 
                 if (alias != null && (HasWhiteSpace(alias) || string.Equals(alias, name, StringComparison.Ordinal)))
                 {
-                    problems.Add(
-                        "The alias "
-                            + alias
-                            + " of the command "
-                            + name
-                            + " is left out: an alias is one word other than the name."
-                    );
+                    problems.Add(CadTexts.Line("cmd.plugin.the-alias-of-the-command-is-3", alias, name));
                     alias = null;
                 }
 
@@ -848,13 +798,7 @@ namespace OpenCAD2D.Plugins
                 if (kind == null || get == null || set == null || property.GetIndexParameters().Length > 0)
                 {
                     problems.Add(
-                        "The setting "
-                            + attribute.Label
-                            + " ("
-                            + where
-                            + "."
-                            + property.Name
-                            + ") is left out: a setting is a property with a public get and set, of type double, int, bool, string or an enumeration."
+                        CadTexts.Line("cmd.plugin.the-setting-is-left-out-a", attribute.Label, where, property.Name)
                     );
                     continue;
                 }
@@ -862,15 +806,13 @@ namespace OpenCAD2D.Plugins
                 if (!settingNames.Add(property.Name))
                 {
                     problems.Add(
-                        "The setting "
-                            + attribute.Label
-                            + " ("
-                            + where
-                            + "."
-                            + property.Name
-                            + ") is left out: the plugin has a setting named "
-                            + property.Name
-                            + " already."
+                        CadTexts.Line(
+                            "cmd.plugin.the-setting-is-left-out-the",
+                            attribute.Label,
+                            where,
+                            property.Name,
+                            property.Name
+                        )
                     );
                     continue;
                 }
@@ -883,15 +825,13 @@ namespace OpenCAD2D.Plugins
                 {
                     settingNames.Remove(property.Name);
                     problems.Add(
-                        "The setting "
-                            + attribute.Label
-                            + " ("
-                            + where
-                            + "."
-                            + property.Name
-                            + ") is left out: its value could not be read ("
-                            + Unwrap(exception).Message
-                            + ")."
+                        CadTexts.Line(
+                            "cmd.plugin.the-setting-is-left-out-its",
+                            attribute.Label,
+                            where,
+                            property.Name,
+                            Unwrap(exception).Message
+                        )
                     );
                 }
             }
@@ -921,20 +861,12 @@ namespace OpenCAD2D.Plugins
                     }
                     else if (name.Length == 0 || HasWhiteSpace(name))
                     {
-                        problems.Add(
-                            "The command " + name + " (" + at + ") is left out: a command's name is one word."
-                        );
+                        problems.Add(CadTexts.Line("cmd.plugin.the-command-is-left-out-a", name, at));
                     }
                     // Of two of one name in two groups both are reached, each as GROUP.NAME; typed bare the later runs.
                     else if (!names.Add(name) && !found.TrueForAll(p => p.StandsBeside(name, command.Group)))
                     {
-                        problems.Add(
-                            "The command "
-                                + name
-                                + " ("
-                                + at
-                                + ") is left out: the plugin has a command of that name already."
-                        );
+                        problems.Add(CadTexts.Line("cmd.plugin.the-command-is-left-out-the", name, at));
                     }
                     else
                     {
@@ -957,12 +889,12 @@ namespace OpenCAD2D.Plugins
 
             if (name.Length == 0 || HasWhiteSpace(name))
             {
-                return "a command's name is one word.";
+                return CadTexts.Get("cmd.plugin.a-commands-name-is-one-word");
             }
 
             if (!method.IsPublic)
             {
-                return "it is not public.";
+                return CadTexts.Get("cmd.plugin.it-is-not-public");
             }
 
             ParameterInfo[] parameters = method.GetParameters();
@@ -970,17 +902,17 @@ namespace OpenCAD2D.Plugins
 
             if (method.ContainsGenericParameters)
             {
-                return "it is generic.";
+                return CadTexts.Get("cmd.plugin.it-is-generic");
             }
 
             if (takesContext && method.ReturnType == typeof(void))
             {
-                return "it returns void; write it as an iterator, returning IEnumerable<CadPrompt>, that yields each prompt and reads the answer from the context's Input, as the presenter's own commands do.";
+                return CadTexts.Get("cmd.plugin.it-returns-void-write-it-as");
             }
 
             if (!takesContext || method.ReturnType != typeof(IEnumerable<CadPrompt>))
             {
-                return "a command takes one CadCommandContext and returns IEnumerable<CadPrompt>.";
+                return CadTexts.Get("cmd.plugin.a-command-takes-one-cadcommandcontext-and");
             }
 
             return null;
@@ -1032,7 +964,15 @@ namespace OpenCAD2D.Plugins
                     exception.LoaderExceptions != null && exception.LoaderExceptions.Length > 0
                         ? exception.LoaderExceptions[0]
                         : exception;
-                problems.Add("Some classes of " + assembly.GetName().Name + " could not be read: " + first?.Message);
+                problems.Add(
+                    CadTexts.Lasting(
+                        CadTexts.Format(
+                            "cmd.plugin.some-classes-of-could-not-be",
+                            assembly.GetName().Name,
+                            first?.Message
+                        )
+                    )
+                );
             }
 
             var found = new List<Type>();
@@ -1074,7 +1014,7 @@ namespace OpenCAD2D.Plugins
             {
                 throw new CadPluginException(
                     Name,
-                    "The plugin " + Name + " was unloaded while " + command.Name + " ran."
+                    CadTexts.Format("cmd.plugin.the-plugin-was-unloaded-while-ran", Name, command.Name)
                 );
             }
 
@@ -1120,7 +1060,7 @@ namespace OpenCAD2D.Plugins
                     {
                         throw new CadPluginException(
                             Name,
-                            "The plugin " + Name + " was unloaded while " + command.Name + " ran."
+                            CadTexts.Format("cmd.plugin.the-plugin-was-unloaded-while-ran", Name, command.Name)
                         );
                     }
 
@@ -1163,7 +1103,7 @@ namespace OpenCAD2D.Plugins
                 Name,
                 string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0} of the plugin {1} failed: {2}",
+                    CadTexts.Get("cmd.plugin.of-the-plugin-failed"),
                     command.Name,
                     Name,
                     exception.Message

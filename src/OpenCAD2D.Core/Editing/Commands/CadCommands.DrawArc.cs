@@ -32,7 +32,7 @@ namespace OpenCAD2D
                 if (going == null)
                 {
                     c.Write(CadTexts.Get("cmd.draw-arc.no-line-or-arc-to-continue"));
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -138,7 +138,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -199,7 +199,7 @@ namespace OpenCAD2D
 
             if (radius <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -365,7 +365,7 @@ namespace OpenCAD2D
 
             if (length <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -387,7 +387,7 @@ namespace OpenCAD2D
 
                 if (about == null)
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -645,7 +645,7 @@ namespace OpenCAD2D
         {
             if (!Leaving(c, start, way, end, out GeoPoint2 center, out double radius, out double sweep))
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 return;
             }
 
@@ -766,7 +766,7 @@ namespace OpenCAD2D
 
             if (made == null)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 return;
             }
 

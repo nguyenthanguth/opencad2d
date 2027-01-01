@@ -3049,9 +3049,9 @@ namespace OpenCAD2D
         /// </summary>
         internal static string DisassociatedNotice(int dropped, int remaining) =>
             dropped <= 0 ? null
-            : remaining == 0 ? "Dimension disassociated."
-            : dropped == 1 ? "Dimension extension disassociated."
-            : dropped.ToString(CultureInfo.InvariantCulture) + " dimension extensions disassociated.";
+            : remaining == 0 ? CadTexts.Get("cmd.dim-association.dimension-disassociated")
+            : dropped == 1 ? CadTexts.Get("cmd.dim-association.dimension-extension-disassociated")
+            : CadTexts.Plural("cmd.dim-association.dimension-extensions-disassociated", dropped);
 
         /// <summary>
         /// Follows one dimension: "Moved" where its points moved, "Untied" where it was untied, null where nothing changed. A

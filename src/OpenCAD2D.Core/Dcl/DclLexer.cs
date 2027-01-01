@@ -93,7 +93,7 @@ namespace OpenCAD2D.Dcl
             {
                 // A final line break does not start a line: the end of "a : b {\n" is on line 1.
                 int last = _text.Length > 0 && _text[_text.Length - 1] == '\n' && _line > 1 ? _line - 1 : _line;
-                return new DclToken(DclTokenKind.End, string.Empty, "end of file", last);
+                return new DclToken(DclTokenKind.End, string.Empty, CadTexts.Get("cmd.dcl-lexer.end-of-file"), last);
             }
 
             char c = _text[_position];
@@ -334,7 +334,7 @@ namespace OpenCAD2D.Dcl
 
             // Left open: the end of the text is the bad symbol, on the line the text ends on.
             int last = _text.Length > 0 && _text[_text.Length - 1] == '\n' && _line > 1 ? _line - 1 : _line;
-            throw DclException.SyntaxError(_path, Math.Max(last, line), "end of file");
+            throw DclException.SyntaxError(_path, Math.Max(last, line), CadTexts.Get("cmd.dcl-lexer.end-of-file"));
         }
 
         private DclException Error(string symbol, int line) => DclException.SyntaxError(_path, line, symbol);

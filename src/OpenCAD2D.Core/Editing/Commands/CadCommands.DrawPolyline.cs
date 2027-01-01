@@ -304,7 +304,7 @@ namespace OpenCAD2D
 
                 if (!Guard.IsFinite(next.X) || !Guard.IsFinite(next.Y))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
 
@@ -326,7 +326,7 @@ namespace OpenCAD2D
 
                 if (!Guard.IsFinite(bulge))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     continue;
                 }
                 GeoVector2 leaving = zeroLine ? along : LeavingTangent(span, arcs, sweep);
@@ -726,7 +726,7 @@ namespace OpenCAD2D
 
                     if (arcs && Math.Abs(sweep) <= AngleEpsilon)
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 
@@ -741,7 +741,7 @@ namespace OpenCAD2D
                 {
                     if (arcs)
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     }
                     else
                     {
@@ -791,7 +791,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("*Invalid*");
+            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
             return true;
         }
 
@@ -990,7 +990,7 @@ namespace OpenCAD2D
 
                         if (!Guard.IsFinite(chord) || chord <= tolerance.EqualPoint)
                         {
-                            c.Write("*Invalid*");
+                            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                             yield break;
                         }
 
@@ -1020,7 +1020,7 @@ namespace OpenCAD2D
 
                     if (radius <= tolerance.EqualPoint)
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         yield break;
                     }
 
@@ -1208,7 +1208,7 @@ namespace OpenCAD2D
 
                         if (!Guard.IsFinite(chord) || chord <= tolerance.EqualPoint)
                         {
-                            c.Write("*Invalid*");
+                            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                             yield break;
                         }
 
@@ -1269,7 +1269,7 @@ namespace OpenCAD2D
 
                     if (double.IsNaN(sweep))
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         yield break;
                     }
 

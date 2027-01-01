@@ -16,32 +16,38 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private static readonly string[] LengthFormats =
-        {
-            "Report formats:          (Examples)",
-            "  1. Scientific         1.55E+01",
-            "  2. Decimal              15.50",
-            "  3. Engineering        1'-3.50\"",
-            "  4. Architectural    1'-3 1/2\"",
-            "  5. Fractional          15 1/2",
-        };
+        // Made when UNITS writes them: a text made long before it is written stays English.
+        private static string[] LengthFormats =>
+            new[]
+            {
+                CadTexts.Get("cmd.utilities.report-formats-examples"),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-scientific")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-decimal")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-engineering")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-architectural")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-fractional")),
+            };
 
-        private static readonly string[] AngleFormats =
-        {
-            "Systems of angle measure:        (Examples)",
-            "  1. Decimal degrees         45.0000",
-            "  2. Degrees/minutes/seconds 45d0'0\"",
-            "  3. Grads                   50.0000g",
-            "  4. Radians                 0.7854r",
-            "  5. Surveyor's units        N 45d0'0\" E",
-        };
+        private static string[] AngleFormats =>
+            new[]
+            {
+                CadTexts.Get("cmd.utilities.systems-of-angle-measure-examples"),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-decimal-degrees")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-degrees-minutes-seconds")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-grads")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-radians")),
+                Indented("  ", CadTexts.Get("cmd.utilities.format-surveyors-units")),
+            };
+
+        // A line of a table with the spaces it begins with, which no language file holds.
+        private static string Indented(string spaces, string text) => CadTexts.Join(spaces, text);
 
         /// <summary>SELECTALL (Ctrl+A): every object of the space shown selected, those on frozen or active-viewport-frozen layers left out.</summary>
         private static IEnumerable<CadPrompt> SelectAll(CadCommandContext c)
         {
             List<string> all = c.Session.SelectableWorkingSpaceHandles();
             c.Document.Selection.Set(all);
-            c.Write(all.Count.ToString(CultureInfo.InvariantCulture) + " found");
+            c.Write(CadCommandContext.Found(all.Count));
             yield break;
         }
 
@@ -71,7 +77,11 @@ namespace OpenCAD2D
             {
                 if (choice == null)
                 {
-                    yield return CadPrompt.ForKeyword("Enter an option", MeasureOptions, offered);
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.common.enter-an-option"),
+                        MeasureOptions,
+                        offered
+                    );
                     choice = c.Input.Kind == CadInputKind.Keyword ? c.Input.Text : "eXit";
                 }
 
@@ -101,7 +111,7 @@ namespace OpenCAD2D
                 if (string.Equals(chosen, "Mode", StringComparison.OrdinalIgnoreCase))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Always default to quick measure behavior?",
+                        CadTexts.Get("cmd.utilities.always-default-to-quick-measure-behavior"),
                         new[] { "Yes", "No" },
                         c.Remembered(QuickFirstKey, 0.0) != 0.0 ? "Yes" : "No"
                     );
@@ -174,7 +184,7 @@ namespace OpenCAD2D
             {
                 double pixel = Math.Max(1E-9, c.Session.SnapAperture / 10.0);
                 CadPrompt prompt = CadPrompt
-                    .ForPoint("Move cursor", null, MeasureOptions, "eXit")
+                    .ForPoint(CadTexts.Get("cmd.utilities.move-cursor"), null, MeasureOptions, "eXit")
                     .Previewing(CadPreview.Making(c, input =>
                         {
                             CadQuickMeasure.Reading reading = CadQuickMeasure.Read(
@@ -226,7 +236,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MeasureVolume(CadCommandContext c)
         {
             yield return CadPrompt.ForPoint(
-                "Specify first corner point",
+                CadTexts.Get("cmd.utilities.specify-first-corner-point"),
                 null,
                 new[] { "Object", "Add volume", "Subtract volume", "eXit" },
                 "Object"
@@ -253,7 +263,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify first corner point",
+                    CadTexts.Get("cmd.utilities.specify-first-corner-point"),
                     null,
                     new[] { "Object", adding ? "Subtract volume" : "Add volume", "eXit" }
                 );
@@ -267,20 +277,20 @@ namespace OpenCAD2D
                 if (c.Input.Is("eXit"))
                 {
                     // AutoCAD 2021 writes the running total again when eXit leaves Add or Subtract volume.
-                    c.Write("Total Volume = " + c.FormatVolume(sum));
+                    c.Write(CadTexts.Format("cmd.utilities.total-volume", c.FormatVolume(sum)));
                     yield break;
                 }
 
                 if (!c.Input.IsPoint && !c.Input.Is("Object"))
                 {
-                    c.Write("Total Volume = " + c.FormatVolume(sum));
+                    c.Write(CadTexts.Format("cmd.utilities.total-volume", c.FormatVolume(sum)));
                     yield break;
                 }
 
                 foreach (CadPrompt prompt in VolumeOf(c, adding ? "ADD" : "SUBTRACT", volume =>
                     {
                         sum += adding ? volume : -volume;
-                        c.Write("Total Volume = " + c.FormatVolume(sum));
+                        c.Write(CadTexts.Format("cmd.utilities.total-volume", c.FormatVolume(sum)));
                     }))
                 {
                     yield return prompt;
@@ -290,13 +300,13 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> VolumeOf(CadCommandContext c, string mode, Action<double> measured)
         {
-            string before = mode == null ? string.Empty : "(" + mode + " mode) ";
+            string before = mode == null ? string.Empty : CadTexts.Join(CadTexts.Format("cmd.inquiry.mode", mode), " ");
 
             if (c.Input.Is("Object"))
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity(before + "Select objects");
+                    yield return CadPrompt.ForEntity(CadTexts.Join(before, CadTexts.Get("cmd.common.select-objects")));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -307,11 +317,11 @@ namespace OpenCAD2D
 
                     if (!TryMeasureObjectArea(picked, out double objectArea))
                     {
-                        c.Write("Selected object does not have an area");
+                        c.Write(CadTexts.Get("cmd.utilities.selected-object-does-not-have-an"));
                         continue;
                     }
 
-                    yield return CadPrompt.ForDistance("Specify height");
+                    yield return CadPrompt.ForDistance(CadTexts.Get("cmd.utilities.specify-height"));
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
@@ -319,7 +329,7 @@ namespace OpenCAD2D
                     }
 
                     double objectVolume = objectArea * c.Input.Number;
-                    c.Write("Volume = " + c.FormatVolume(objectVolume));
+                    c.Write(CadTexts.Format("cmd.utilities.volume", c.FormatVolume(objectVolume)));
                     measured?.Invoke(objectVolume);
 
                     if (mode == null)
@@ -352,7 +362,7 @@ namespace OpenCAD2D
             }
 
             MeasureClosedPath(points, bulges, out double area, out _);
-            yield return CadPrompt.ForDistance("Specify height");
+            yield return CadPrompt.ForDistance(CadTexts.Get("cmd.utilities.specify-height"));
 
             if (c.Input.Kind != CadInputKind.Number)
             {
@@ -360,7 +370,7 @@ namespace OpenCAD2D
             }
 
             double volume = area * c.Input.Number;
-            c.Write("Volume = " + c.FormatVolume(volume));
+            c.Write(CadTexts.Format("cmd.utilities.volume", c.FormatVolume(volume)));
             measured?.Invoke(volume);
         }
 
@@ -368,7 +378,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-arc-or-circle"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -383,12 +393,12 @@ namespace OpenCAD2D
 
                 if (double.IsNaN(radius))
                 {
-                    c.Write("Object selected is not a circle or arc.");
+                    c.Write(CadTexts.Get("cmd.utilities.object-selected-is-not-a-circle"));
                     continue;
                 }
 
-                c.Write("Radius = " + c.FormatLength(radius));
-                c.Write("Diameter = " + c.FormatLength(2.0 * radius));
+                c.Write(CadTexts.Format("cmd.utilities.radius", c.FormatLength(radius)));
+                c.Write(CadTexts.Format("cmd.utilities.diameter", c.FormatLength(2.0 * radius)));
                 yield break;
             }
         }
@@ -396,7 +406,11 @@ namespace OpenCAD2D
         /// <summary>The angle an arc spans, two lines make where they meet (towards their far ends), or three points make at the first.</summary>
         private static IEnumerable<CadPrompt> MeasureAngle(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "Specify vertex");
+            yield return CadPrompt.ForEntity(
+                CadTexts.Get("cmd.utilities.select-arc-circle-line-or"),
+                null,
+                "Specify vertex"
+            );
             double angle;
 
             if (c.Input.Kind == CadInputKind.Selection)
@@ -414,7 +428,10 @@ namespace OpenCAD2D
                         c.Input.IsPickedAt && (c.Input.Point - center).Length > c.Session.Tolerance.EqualPoint
                             ? c.Input.Point
                             : new GeoPoint2(center.X + circle.Radius, center.Y);
-                    yield return CadPrompt.ForPoint("Specify second angle endpoint", center);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.utilities.specify-second-angle-endpoint"),
+                        center
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -425,7 +442,7 @@ namespace OpenCAD2D
                 }
                 else if (picked is DxfLine line)
                 {
-                    yield return CadPrompt.ForEntity("Select second line");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-second-line"));
 
                     if (
                         c.Input.Kind != CadInputKind.Selection
@@ -433,13 +450,13 @@ namespace OpenCAD2D
                         || ReferenceEquals(other, line)
                     )
                     {
-                        c.Write("Object selected is not a second line.");
+                        c.Write(CadTexts.Get("cmd.utilities.object-selected-is-not-a-second"));
                         yield break;
                     }
 
                     if (!Meet(line, other, c.Session.Tolerance, out GeoPoint2 vertex))
                     {
-                        c.Write("Lines are parallel.");
+                        c.Write(CadTexts.Get("cmd.utilities.lines-are-parallel"));
                         yield break;
                     }
 
@@ -447,13 +464,13 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Object selected is not an arc or a line.");
+                    c.Write(CadTexts.Get("cmd.utilities.object-selected-is-not-an-arc"));
                     yield break;
                 }
             }
             else if (c.Input.IsNone)
             {
-                yield return CadPrompt.ForPoint("Specify angle vertex");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-angle-vertex"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -461,7 +478,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 vertex = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify first angle endpoint", vertex);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.utilities.specify-first-angle-endpoint"), vertex);
 
                 if (!c.Input.IsPoint)
                 {
@@ -469,7 +486,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second angle endpoint", vertex);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.utilities.specify-second-angle-endpoint"), vertex);
 
                 if (!c.Input.IsPoint)
                 {
@@ -485,7 +502,7 @@ namespace OpenCAD2D
 
             // Written as a direction of that many degrees is, counted by ANGBASE and ANGDIR, as AutoCAD 2021 writes it: 30
             // degrees as 60 where angles are counted from north, clockwise; degree sign only in decimal degrees (AUNITS 0).
-            c.Write("Angle = " + c.FormatMeasureAngle(c.Session.CountAngle(angle)));
+            c.Write(CadTexts.Format("cmd.utilities.angle", c.FormatMeasureAngle(c.Session.CountAngle(angle))));
         }
 
         private static GeoPoint2 FarEnd(DxfLine line, GeoPoint2 from)
@@ -529,7 +546,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForPoint("Pick angle");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.utilities.pick-angle"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -537,7 +554,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 from = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second point", from);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), from);
 
                 if (c.Input.IsPoint && (c.Input.Point - from).Length > 0.0)
                 {
@@ -596,7 +613,16 @@ namespace OpenCAD2D
                 c.Write(line);
             }
 
-            foreach (CadPrompt prompt in WholeIn(c, "Enter choice, 1 to 5", 1, 5, database.Lunits, answer))
+            foreach (
+                CadPrompt prompt in WholeIn(
+                    c,
+                    CadTexts.Get("cmd.utilities.enter-choice-1-to-5"),
+                    1,
+                    5,
+                    database.Lunits,
+                    answer
+                )
+            )
             {
                 yield return prompt;
             }
@@ -606,14 +632,14 @@ namespace OpenCAD2D
 
             if (lunits == 4 || lunits == 5)
             {
-                c.Write("Enter denominator of smallest fraction to display");
+                c.Write(CadTexts.Get("cmd.utilities.enter-denominator-of-smallest-fraction-to"));
 
                 while (true)
                 {
                     foreach (
                         CadPrompt prompt in WholeIn(
                             c,
-                            "(1, 2, 4, 8, 16, 32, 64, 128, or 256)",
+                            CadTexts.Get("cmd.utilities.1-2-4-8-16-32"),
                             1,
                             256,
                             1 << Math.Max(0, Math.Min(8, database.Luprec)),
@@ -629,7 +655,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid choice.");
+                    c.Write(CadTexts.Get("cmd.utilities.invalid-choice"));
                 }
 
                 luprec = (int)Math.Round(Math.Log(answer.Value, 2.0));
@@ -639,7 +665,7 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt prompt in WholeIn(
                         c,
-                        "Enter number of digits to right of decimal point (0 to 8)",
+                        CadTexts.Get("cmd.utilities.enter-number-of-digits-to-right"),
                         0,
                         8,
                         database.Luprec,
@@ -658,7 +684,16 @@ namespace OpenCAD2D
                 c.Write(line);
             }
 
-            foreach (CadPrompt prompt in WholeIn(c, "Enter choice, 1 to 5", 1, 5, database.Aunits + 1, answer))
+            foreach (
+                CadPrompt prompt in WholeIn(
+                    c,
+                    CadTexts.Get("cmd.utilities.enter-choice-1-to-5"),
+                    1,
+                    5,
+                    database.Aunits + 1,
+                    answer
+                )
+            )
             {
                 yield return prompt;
             }
@@ -670,7 +705,7 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in WholeIn(
                     c,
-                    "Enter number of fractional places for display of angles (0 to 8)",
+                    CadTexts.Get("cmd.utilities.enter-number-of-fractional-places-for"),
                     0,
                     8,
                     clampedAuprec,
@@ -688,11 +723,11 @@ namespace OpenCAD2D
                 CadUnits.Angle(CadUnits.FromDirection(ccwRadians, 0.0, clockwise), aunits, auprec, dimzin);
 
             string zero = DirectionText(0.0);
-            c.Write("Direction for angle " + zero + ":");
-            c.Write("   East    3 o'clock  =  " + zero);
-            c.Write("   North  12 o'clock  =  " + DirectionText(Math.PI / 2.0));
-            c.Write("   West    9 o'clock  =  " + DirectionText(Math.PI));
-            c.Write("   South   6 o'clock  =  " + DirectionText(1.5 * Math.PI));
+            c.Write(CadTexts.Format("cmd.utilities.direction-for-angle", zero));
+            c.Write(Indented("   ", CadTexts.Format("cmd.utilities.east-3-oclock", zero)));
+            c.Write(Indented("   ", CadTexts.Format("cmd.utilities.north-12-oclock", DirectionText(Math.PI / 2.0))));
+            c.Write(Indented("   ", CadTexts.Format("cmd.utilities.west-9-oclock", DirectionText(Math.PI))));
+            c.Write(Indented("   ", CadTexts.Format("cmd.utilities.south-6-oclock", DirectionText(1.5 * Math.PI))));
 
             double angbase = database.Angbase;
             string promptZero = DirectionText(0.0, database.Dimzin);
@@ -700,7 +735,13 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Enter direction for angle " + promptZero, null, null, shown, true);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Format("cmd.utilities.enter-direction-for-angle", promptZero),
+                    null,
+                    null,
+                    shown,
+                    true
+                );
 
                 if (c.Input.IsNone)
                 {
@@ -710,7 +751,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify second point", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -739,11 +780,11 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires valid numeric angle or two points.");
+                c.Write(CadTexts.Get("cmd.utilities.requires-valid-numeric-angle-or-two"));
             }
 
             yield return CadPrompt.ForKeyword(
-                "Measure angles clockwise?",
+                CadTexts.Get("cmd.utilities.measure-angles-clockwise"),
                 new[] { "Yes", "No" },
                 database.Angdir ? "Yes" : "No"
             );
@@ -804,11 +845,11 @@ namespace OpenCAD2D
                 }
 
                 c.Write(
-                    "Requires an integer between "
-                        + low.ToString(CultureInfo.InvariantCulture)
-                        + " and "
-                        + high.ToString(CultureInfo.InvariantCulture)
-                        + "."
+                    CadTexts.Format(
+                        "cmd.common.requires-integer-between",
+                        low.ToString(CultureInfo.InvariantCulture),
+                        high.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
         }
@@ -819,7 +860,7 @@ namespace OpenCAD2D
         /// books are not here, said on the command line.
         /// </summary>
         private static IEnumerable<CadPrompt> CurrentColor(CadCommandContext c) =>
-            CurrentColorAsked(c, "Enter new object color", ColorShown, true);
+            CurrentColorAsked(c, CadTexts.Get("cmd.utilities.enter-new-object-color"), ColorShown, true);
 
         /// <summary>
         /// The prompt of CECOLOR and -COLOR, each in its own words and with its own way of offering the colour; -COLOR takes a
@@ -837,7 +878,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("COlorbook"))
             {
-                c.Write("Color books are not available here.");
+                c.Write(CadTexts.Get("cmd.utilities.color-books-are-not-available-here"));
                 yield break;
             }
 
@@ -870,7 +911,7 @@ namespace OpenCAD2D
 
                 if (error == null && color.IsByColor && !trueColorTyped)
                 {
-                    error = "A color number or standard color name is required.";
+                    error = CadTexts.Get("cmd.common.color-number-required");
                 }
 
                 if (error != null)
@@ -901,7 +942,7 @@ namespace OpenCAD2D
 
             if (color.IsByColor && !c.Database.File.Supports(1018))
             {
-                return "True colours need a drawing of R2004 or later.";
+                return CadTexts.Get("cmd.utilities.true-colours-need-a-drawing-of");
             }
 
             c.Apply(
@@ -965,7 +1006,12 @@ namespace OpenCAD2D
                 CadUiRequestEventArgs reply = c.Session.Ask(
                     "GETFILED",
                     c.Document,
-                    new CadGetFileRequest("Select Script File", offered ?? string.Empty, "scr", 4)
+                    new CadGetFileRequest(
+                        CadTexts.Get("cmd.utilities.select-script-file"),
+                        offered ?? string.Empty,
+                        "scr",
+                        4
+                    )
                 );
 
                 if (reply.Handled)
@@ -977,7 +1023,7 @@ namespace OpenCAD2D
 
             if (!asked)
             {
-                yield return CadPrompt.ForString("Enter script file name", offered);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.utilities.enter-script-file-name"), offered);
                 name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : offered;
             }
 
@@ -996,7 +1042,7 @@ namespace OpenCAD2D
             {
                 // A server that does not answer is why, where it is one.
                 Unanswered(c, resolved);
-                c.Write("\"" + SafeLeafName(withExt) + "\": Can't find file.");
+                c.Write(CadTexts.Format("cmd.common.file-not-found", SafeLeafName(withExt)));
                 yield break;
             }
 
@@ -1035,7 +1081,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.QueueRepeatScript())
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
             }
 
             yield break;
@@ -1044,11 +1090,13 @@ namespace OpenCAD2D
         /// <summary>DELAY: pauses for 0 to 32767 milliseconds, matching AutoCAD 2021's prompt, range refusal and empty-Enter exit.</summary>
         private static IEnumerable<CadPrompt> Delay(CadCommandContext c)
         {
-            const string refusal = "Requires an integer between 0 and 32767.";
+            string refusal = CadTexts.Get("cmd.utilities.requires-an-integer-between-0-and");
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter delay time (in milliseconds)").Refusing(refusal);
+                yield return CadPrompt
+                    .ForInteger(CadTexts.Get("cmd.utilities.enter-delay-time-in-milliseconds"))
+                    .Refusing(refusal);
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -1086,12 +1134,12 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> ToggleDefined(CadCommandContext c, bool undefine)
         {
-            yield return CadPrompt.ForString("Enter command name");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.utilities.enter-command-name"));
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
             if (typed.Length == 0)
             {
-                c.Write("Unknown command name.");
+                c.Write(CadTexts.Get("cmd.utilities.unknown-command-name"));
                 yield break;
             }
 
@@ -1101,7 +1149,7 @@ namespace OpenCAD2D
 
             if (command == null && variable == null)
             {
-                c.Write("Unknown command name.");
+                c.Write(CadTexts.Get("cmd.utilities.unknown-command-name"));
                 yield break;
             }
 

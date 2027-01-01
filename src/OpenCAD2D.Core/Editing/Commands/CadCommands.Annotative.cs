@@ -674,7 +674,7 @@ namespace OpenCAD2D
                         c.Write(CadTexts.Get("cmd.annotative.scale-name-too-long"));
                     }
 
-                    c.Write(CadTexts.Line("cmd.annotative.scale-not-found", typed));
+                    c.Write(CadTexts.Format("cmd.annotative.scale-not-found", typed));
                     c.Write(string.Empty);
                     continue;
                 }

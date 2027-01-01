@@ -308,8 +308,8 @@ namespace OpenCAD2D
                     throw new ArgumentNullException(nameof(value));
                 }
 
-                RequireNotInHandler("show a drawing");
-                RequireWindow("show a drawing");
+                RequireNotInHandler("show a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+                RequireWindow("show a drawing"); // not translated: what plugins and Remote read, or the name of an edit
                 RequireOpen(value);
 
                 if (ReferenceEquals(value, _host.ActiveDocument))
@@ -319,10 +319,12 @@ namespace OpenCAD2D
 
                 if (IsActivationLocked)
                 {
-                    throw new InvalidOperationException("Cannot show another drawing: a tool holds the one shown.");
+                    throw new InvalidOperationException(
+                        CadTexts.Get("cmd.documents.cannot-show-another-drawing-a-tool")
+                    );
                 }
 
-                RequireNotBusy("show another drawing", "show the drawing again");
+                RequireNotBusy("show another drawing", "show the drawing again"); // not translated: read by plugins
                 _host.Activate(value);
             }
         }
@@ -345,10 +347,11 @@ namespace OpenCAD2D
             }
 
             Guard.Argument(path.Trim().Length > 0, nameof(path), "Open needs the path of a file.");
-            RequireNotInHandler("open a drawing");
-            RequireWindow("open a drawing");
-            RequireNotBusy("open a drawing", "open the drawing again");
-            return _host.Open(path) ?? throw new InvalidOperationException("OpenCAD2D could not open " + path + ".");
+            RequireNotInHandler("open a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireWindow("open a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireNotBusy("open a drawing", "open the drawing again"); // not translated: read by plugins
+            return _host.Open(path)
+                ?? throw new InvalidOperationException(CadTexts.Format("cmd.documents.opencad2d-could-not-open", path));
         }
 
         /// <summary>
@@ -375,11 +378,11 @@ namespace OpenCAD2D
             }
 
             Guard.Argument(path.Trim().Length > 0, nameof(path), "Open needs the path of a file.");
-            RequireNotInHandler("open a drawing");
-            RequireWindow("open a drawing");
-            RequireNotBusy("open a drawing", "open the drawing again");
+            RequireNotInHandler("open a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireWindow("open a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireNotBusy("open a drawing", "open the drawing again"); // not translated: read by plugins
             return ReadOnlyOpener?.Invoke(path)
-                ?? throw new InvalidOperationException("OpenCAD2D could not open " + path + ".");
+                ?? throw new InvalidOperationException(CadTexts.Format("cmd.documents.opencad2d-could-not-open", path));
         }
 
         /// <summary>Gets or sets what the window does to open a file read-only and show it; null where it could not.</summary>
@@ -394,11 +397,11 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when the template cannot be read (the message says why), with no window, or while a command runs in the drawing shown.</exception>
         public CadDocument Add(string template = null)
         {
-            RequireNotInHandler("add a drawing");
-            RequireWindow("add a drawing");
-            RequireNotBusy("add a drawing", "add the drawing again");
+            RequireNotInHandler("add a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireWindow("add a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireNotBusy("add a drawing", "add the drawing again"); // not translated: read by plugins
             return _host.New(template)
-                ?? throw new InvalidOperationException("OpenCAD2D could not start a new drawing.");
+                ?? throw new InvalidOperationException(CadTexts.Get("cmd.documents.opencad2d-could-not-start-a-new"));
         }
 
         /// <summary>
@@ -442,12 +445,12 @@ namespace OpenCAD2D
             if (document.NeedsSaveAs)
             {
                 throw new InvalidOperationException(
-                    "The drawing "
+                    "The drawing " // not translated: read by plugins, which alone call this
                         + document.Title
                         + (
                             document.HasFile
-                                ? " was opened from a DXF of R12: save it under a name first."
-                                : " has no file yet: save it to a file first."
+                                ? " was opened from a DXF of R12: save it under a name first." // not translated: as above
+                                : " has no file yet: save it to a file first." // not translated: as above
                         )
                 );
             }
@@ -471,10 +474,10 @@ namespace OpenCAD2D
         {
             if (document.IsModified && !discard)
             {
-                return document.Title + " has changes not saved: save it, or close it with discard.";
+                return CadTexts.Format("error.documents.has-changes-not-saved-save-it", document.Title);
             }
 
-            return BusyRefusal(document, session, "close the drawing again");
+            return BusyRefusal(document, session, "close the drawing again"); // not translated: put into the line above
         }
 
         /// <summary>Says that a command runs in the drawing, or null where none does.</summary>
@@ -482,11 +485,11 @@ namespace OpenCAD2D
         {
             if (document.IsInGroup || (session != null && (session.IsRunning || session.IsLispWaiting)))
             {
-                return "The drawing "
+                return "The drawing " // not translated: the words Remote's close uses, read by programs
                     + document.Title
-                    + " is busy with the command "
-                    + (session?.Current?.Name ?? "running in it")
-                    + ": end it, then "
+                    + " is busy with the command " // not translated: as above
+                    + (session?.Current?.Name ?? "running in it") // not translated: as above
+                    + ": end it, then " // not translated: as above
                     + again
                     + ".";
             }
@@ -529,8 +532,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
-            RequireNotInHandler("close a drawing");
-            RequireWindow("close a drawing");
+            RequireNotInHandler("close a drawing"); // not translated: what plugins and Remote read, or the name of an edit
+            RequireWindow("close a drawing"); // not translated: what plugins and Remote read, or the name of an edit
             RequireOpen(document);
         }
 
@@ -540,7 +543,7 @@ namespace OpenCAD2D
             if (_changing > 0)
             {
                 throw new InvalidOperationException(
-                    "Cannot " + what + " from an event handler of the drawings: keep the work for after the event."
+                    "Cannot " + what + " from an event handler of the drawings: keep the work for after the event." // not translated: what plugins and Remote read, or the name of an edit
                 );
             }
         }
@@ -550,7 +553,7 @@ namespace OpenCAD2D
             if (_host == null)
             {
                 throw new InvalidOperationException(
-                    "Cannot " + what + ": this session has no OpenCAD2D window, which holds the open drawings."
+                    "Cannot " + what + ": this session has no OpenCAD2D window, which holds the open drawings." // not translated: what plugins and Remote read, or the name of an edit
                 );
             }
         }
@@ -578,7 +581,7 @@ namespace OpenCAD2D
 
             if (refusal != null)
             {
-                throw new InvalidOperationException("Cannot " + what + ". " + refusal);
+                throw new InvalidOperationException("Cannot " + what + ". " + refusal); // not translated: what plugins and Remote read, or the name of an edit
             }
         }
     }

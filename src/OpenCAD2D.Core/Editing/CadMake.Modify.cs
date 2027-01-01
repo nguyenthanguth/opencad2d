@@ -197,7 +197,7 @@ namespace OpenCAD2D
                 if (!PicksHandle(document, p.X, p.Y, session.PickAperture, handle))
                 {
                     throw new InvalidOperationException(
-                        "The command changed nothing. The pick point did not hit " + handle + "."
+                        "The command changed nothing. The pick point did not hit " + handle + "." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -220,7 +220,7 @@ namespace OpenCAD2D
                     string waiting = session.PromptText;
                     session.Escape();
                     throw new InvalidOperationException(
-                        "The command was still asking \""
+                        "The command was still asking \"" // not translated: what the MCP server and Remote read
                             + waiting
                             + "\" and was cancelled. "
                             + OutputTail(session, mark)
@@ -231,7 +231,7 @@ namespace OpenCAD2D
 
                 if (!AnyChanged(document, space, given, beforeHandles, before))
                 {
-                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail);
+                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail); // not translated: what the MCP server and Remote read
                 }
 
                 return new[] { tail };
@@ -245,7 +245,7 @@ namespace OpenCAD2D
                 if (!PicksHandle(document, point.Value.X, point.Value.Y, session.PickAperture, handle))
                 {
                     throw new InvalidOperationException(
-                        "The command changed nothing. The pick point did not hit " + handle + "."
+                        "The command changed nothing. The pick point did not hit " + handle + "." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -318,7 +318,7 @@ namespace OpenCAD2D
                     )
                     {
                         throw new InvalidOperationException(
-                            "The command changed nothing. The pick point did not hit " + first + "."
+                            "The command changed nothing. The pick point did not hit " + first + "." // not translated: what the MCP server and Remote read
                         );
                     }
 
@@ -334,7 +334,7 @@ namespace OpenCAD2D
                     )
                     {
                         throw new InvalidOperationException(
-                            "The command changed nothing. The pick point did not hit " + second + "."
+                            "The command changed nothing. The pick point did not hit " + second + "." // not translated: what the MCP server and Remote read
                         );
                     }
                 }
@@ -361,7 +361,7 @@ namespace OpenCAD2D
                         string waiting = session.PromptText;
                         session.Escape();
                         throw new InvalidOperationException(
-                            "The command was still asking \""
+                            "The command was still asking \"" // not translated: what the MCP server and Remote read
                                 + waiting
                                 + "\" and was cancelled. "
                                 + OutputTail(session, mark)
@@ -395,7 +395,7 @@ namespace OpenCAD2D
 
                 if (!AnyChanged(document, space, given, beforeHandles, before))
                 {
-                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail);
+                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail); // not translated: what the MCP server and Remote read
                 }
 
                 return new[] { tail };
@@ -448,7 +448,7 @@ namespace OpenCAD2D
                 )
                 {
                     throw new InvalidOperationException(
-                        "The command changed nothing. The pick point did not hit " + first + "."
+                        "The command changed nothing. The pick point did not hit " + first + "." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -458,7 +458,7 @@ namespace OpenCAD2D
                 )
                 {
                     throw new InvalidOperationException(
-                        "The command changed nothing. The pick point did not hit " + second + "."
+                        "The command changed nothing. The pick point did not hit " + second + "." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -476,7 +476,7 @@ namespace OpenCAD2D
                         string waiting = session.PromptText;
                         session.Escape();
                         throw new InvalidOperationException(
-                            "The command was still asking \""
+                            "The command was still asking \"" // not translated: what the MCP server and Remote read
                                 + waiting
                                 + "\" and was cancelled. "
                                 + OutputTail(session, mark)
@@ -492,7 +492,7 @@ namespace OpenCAD2D
 
                 if (!AnyChanged(document, space, given, beforeHandles, before))
                 {
-                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail);
+                    throw new InvalidOperationException("The command changed nothing. The command line said: " + tail); // not translated: what the MCP server and Remote read
                 }
 
                 return new[] { tail };

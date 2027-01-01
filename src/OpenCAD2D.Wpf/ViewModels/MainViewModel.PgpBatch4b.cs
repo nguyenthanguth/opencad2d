@@ -128,7 +128,7 @@ namespace OpenCAD2D.Wpf
                     CopyMcpConfig();
                     return true;
                 case "ALIASEDIT":
-                    RequestSettings(CadTexts.Get("ui.main.shortcuts"));
+                    RequestSettings("Shortcuts"); // not translated: the name of a page of Options
                     return true;
                 case "CHECKUPDATES":
                     OpenCheckForUpdates();

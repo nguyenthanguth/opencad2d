@@ -442,7 +442,7 @@ namespace OpenCAD2D.SheetSets
                 }
                 else
                 {
-                    c.Write(CadTexts.Line("cmd.sheet-set-placement.is-not-a-scale-write-it", typed));
+                    c.Write(CadTexts.Format("cmd.sheet-set-placement.is-not-a-scale-write-it", typed));
                 }
             }
         }

@@ -2809,7 +2809,7 @@ namespace OpenCAD2D
                     double[] at =
                         value is GeoPoint2 flat ? new[] { flat.X, flat.Y }
                         : value is GeoPoint3 point ? new[] { point.X, point.Y, point.Z }
-                        : throw new InvalidOperationException("Not a point.");
+                        : throw new InvalidOperationException(CadTexts.Get("cmd.fields.not-a-point"));
                     FormatPoint(field, format, parsed, at, database);
                     break;
                 default:

@@ -110,7 +110,7 @@ namespace OpenCAD2D
 
             if (block == null)
             {
-                return CadEditResult.Refuse("Cannot find block \"" + typed + "\".");
+                return CadEditResult.Refuse(CadTexts.Format("error.block-requests.cannot-find-block", typed));
             }
 
             string was = block.Name;
@@ -120,14 +120,14 @@ namespace OpenCAD2D
                 && string.Equals(document.BlockEditor.Name, was, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return CadEditResult.Refuse("Block \"" + was + "\" is open in the Block Editor.");
+                return CadEditResult.Refuse(CadTexts.Format("error.block-requests.block-is-open-in-the-block", was));
             }
 
             string wanted = (newName ?? string.Empty).Trim();
 
             if (!IsName(wanted))
             {
-                return CadEditResult.Refuse("Invalid block name.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.invalid-block-name"));
             }
 
             if (string.Equals(wanted, was, StringComparison.Ordinal))
@@ -141,7 +141,10 @@ namespace OpenCAD2D
             )
             {
                 return CadEditResult.Refuse(
-                    "Block \"" + document.Database.BlockTable[wanted].Name + "\" already exists."
+                    CadTexts.Format(
+                        "error.block-requests.block-already-exists",
+                        document.Database.BlockTable[wanted].Name
+                    )
                 );
             }
 
@@ -149,7 +152,7 @@ namespace OpenCAD2D
             bool wasUnloaded = isXref && document.Xrefs.IsUnloaded(was);
             var records = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename block", was, wanted),
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename block", was, wanted), // not translated: the name of an edit, read by programs
             };
 
             if (wasUnloaded)

@@ -322,9 +322,14 @@
                             Width="153"
                             ItemsSource="{Binding OrthoBaseChoices}"
                             SelectedItem="{Binding OrthoBase, Mode=TwoWay}"
-                            DisplayMemberPath="Name"
                             AutomationProperties.Name="{local:T ui.ucs-manager.reader.relative-to}"
-                        />
+                        >
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
                         <Button Style="{StaticResource UcsSideButton}" Command="{Binding OrthoSetCurrentCommand}">

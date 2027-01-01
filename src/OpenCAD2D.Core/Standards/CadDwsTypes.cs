@@ -70,7 +70,8 @@ namespace OpenCAD2D
 
         /// <summary>Gives the row in words: <c>Color: current 30, standard white</c>.</summary>
         /// <returns>The words.</returns>
-        public override string ToString() => Property + ": current " + Current + ", standard " + Standard;
+        public override string ToString() =>
+            CadTexts.Format("cmd.dws-types.current-standard", Property, Current, Standard);
     }
 
     /// <summary>A named object of a standards file that a problem's object can be replaced with.</summary>
@@ -156,11 +157,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the problem in AutoCAD's words: <c>Layer 'WALLS1' Name is non-standard</c>.</summary>
         public string Message =>
-            CadDwsCheck.KindName(Kind)
-            + " '"
-            + Name
-            + "' "
-            + (IsNameProblem ? "Name is non-standard" : "Properties are non-standard");
+            IsNameProblem
+                ? CadTexts.Format("cmd.dws-types.name-is-non-standard", CadDwsCheck.KindName(Kind), Name)
+                : CadTexts.Format("cmd.dws-types.properties-are-non-standard", CadDwsCheck.KindName(Kind), Name);
 
         // What the object holds of the compared properties, worked out only where asked: the watch asks, a check does not.
         internal Func<string> Signature { get; set; }

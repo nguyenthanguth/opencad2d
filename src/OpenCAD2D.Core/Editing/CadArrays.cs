@@ -888,9 +888,7 @@ namespace OpenCAD2D
                     SplineEdge(g, spline);
                     break;
                 default:
-                    throw new NotSupportedException(
-                        "The path is not a line, arc, circle, ellipse, polyline or spline."
-                    );
+                    throw new NotSupportedException(CadTexts.Get("cmd.arrays.the-path-is-not-a-line"));
             }
         }
 

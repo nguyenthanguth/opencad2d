@@ -266,7 +266,7 @@ namespace OpenCAD2D
                     "CadSpellDictionary: the custom dictionary " + CustomFile + " was not written.",
                     e
                 );
-                return "Cannot update custom dictionary.";
+                return CadTexts.Get("cmd.spell-dictionary.cannot-update-custom-dictionary");
             }
         }
 

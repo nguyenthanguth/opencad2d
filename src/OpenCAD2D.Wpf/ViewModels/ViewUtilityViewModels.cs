@@ -1017,8 +1017,10 @@ namespace OpenCAD2D.Wpf
             catch (ArgumentException ex)
             {
                 Message = ex.Message.Split('\r', '\n')[0].Replace(" (Parameter 'value')", string.Empty);
-                Message = Message.StartsWith("Invalid Color number.", StringComparison.Ordinal)
-                    ? CadTexts.Get("ui.view-utility.invalid-color-number")
+                Message =
+                    Message == "Invalid Color number." ? CadTexts.Get("ui.view-utility.invalid-color-number")
+                    : Message == "Invalid Name." ? CadTexts.Get("ui.view-utility.invalid-name")
+                    : Message == "Invalid Value." ? CadTexts.Get("ui.view-utility.invalid-value")
                     : Message;
                 return null;
             }

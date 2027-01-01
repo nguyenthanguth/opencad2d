@@ -44,8 +44,12 @@ namespace OpenCAD2D
         internal string TypeName =>
             Constraint == null
                 ? CadBlockAuthoring.TypeName(Element.Kind)
-                : (Constraint.Type == DxfConstraintParameterType.Diametric ? "Diameter" : Constraint.Type.ToString())
-                    + " constraint parameter";
+                : CadTexts.Format(
+                    "cmd.block-authoring.constraint-parameter",
+                    Constraint.Type == DxfConstraintParameterType.Diametric
+                        ? "Diameter" // not translated: a keyword of DCPARAMETER
+                        : Constraint.Type.ToString()
+                );
 
         /// <summary>The labels of the properties a parameter gives; none for an action.</summary>
         internal IReadOnlyList<string> Labels => Element.Labels;
@@ -355,43 +359,43 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case DxfBlockElementKind.Point:
-                    return "Point parameter";
+                    return CadTexts.Get("cmd.block-authoring.point-parameter");
                 case DxfBlockElementKind.Linear:
-                    return "Linear parameter";
+                    return CadTexts.Get("cmd.block-authoring.linear-parameter");
                 case DxfBlockElementKind.Polar:
-                    return "Polar parameter";
+                    return CadTexts.Get("cmd.block-authoring.polar-parameter");
                 case DxfBlockElementKind.XY:
-                    return "XY parameter";
+                    return CadTexts.Get("cmd.block-authoring.xy-parameter");
                 case DxfBlockElementKind.Rotation:
-                    return "Rotation parameter";
+                    return CadTexts.Get("cmd.block-authoring.rotation-parameter");
                 case DxfBlockElementKind.Flip:
-                    return "Flip parameter";
+                    return CadTexts.Get("cmd.block-authoring.flip-parameter");
                 case DxfBlockElementKind.Alignment:
-                    return "Alignment parameter";
+                    return CadTexts.Get("cmd.block-authoring.alignment-parameter");
                 case DxfBlockElementKind.Visibility:
-                    return "Visibility parameter";
+                    return CadTexts.Get("cmd.block-authoring.visibility-parameter");
                 case DxfBlockElementKind.Lookup:
-                    return "Lookup parameter";
+                    return CadTexts.Get("cmd.block-authoring.lookup-parameter");
                 case DxfBlockElementKind.BasePoint:
-                    return "Base point parameter";
+                    return CadTexts.Get("cmd.block-authoring.base-point-parameter");
                 case DxfBlockElementKind.BlockTable:
-                    return "Block table";
+                    return CadTexts.Get("cmd.block-authoring.block-table");
                 case DxfBlockElementKind.Move:
-                    return "Move action";
+                    return CadTexts.Get("cmd.block-authoring.move-action");
                 case DxfBlockElementKind.Scale:
-                    return "Scale action";
+                    return CadTexts.Get("cmd.block-authoring.scale-action");
                 case DxfBlockElementKind.Stretch:
-                    return "Stretch action";
+                    return CadTexts.Get("cmd.block-authoring.stretch-action");
                 case DxfBlockElementKind.PolarStretch:
-                    return "Polar stretch action";
+                    return CadTexts.Get("cmd.block-authoring.polar-stretch-action");
                 case DxfBlockElementKind.Array:
-                    return "Array action";
+                    return CadTexts.Get("cmd.block-authoring.array-action");
                 case DxfBlockElementKind.Rotate:
-                    return "Rotate action";
+                    return CadTexts.Get("cmd.block-authoring.rotate-action");
                 case DxfBlockElementKind.FlipAction:
-                    return "Flip action";
+                    return CadTexts.Get("cmd.block-authoring.flip-action");
                 case DxfBlockElementKind.LookupAction:
-                    return "Lookup action";
+                    return CadTexts.Get("cmd.block-authoring.lookup-action");
                 case DxfBlockElementKind.OtherAction:
                     return "Action";
                 default:

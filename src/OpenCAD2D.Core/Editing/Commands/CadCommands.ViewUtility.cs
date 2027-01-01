@@ -75,7 +75,7 @@ namespace OpenCAD2D
 
             if (tiles.State() != before)
             {
-                c.Write("Regenerating model.");
+                c.Write(CadTexts.Get("cmd.common.regenerating"));
             }
         }
 
@@ -123,7 +123,7 @@ namespace OpenCAD2D
                     && Math.Min(spec.Frame.Width, spec.Frame.Height) <= c.Session.Tolerance.EqualPoint
                 )
                 {
-                    c.Write("*Invalid* The spacing leaves no room for the viewports.");
+                    c.Write(CadTexts.Get("cmd.view-utility.invalid-the-spacing-leaves-no-room"));
                     yield break;
                 }
 
@@ -198,7 +198,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", VportsOptions, "3").Hiding("4Right", "4Left");
+                yield return CadPrompt
+                    .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), VportsOptions, "3")
+                    .Hiding("4Right", "4Left");
                 option =
                     c.Input.IsNone ? "3"
                     : c.Input.Kind == CadInputKind.Keyword ? c.Input.Text
@@ -211,7 +213,7 @@ namespace OpenCAD2D
 
                 // MOde asks where the configurations of the dialog apply, then the options again, as AutoCAD does.
                 yield return CadPrompt.ForKeyword(
-                    "Apply viewport configuration to",
+                    CadTexts.Get("cmd.view-utility.apply-viewport-configuration-to"),
                     new[] { "Display", "Current viewport" },
                     "Display"
                 );
@@ -231,7 +233,11 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForKeywordOrText("Enter name of viewport configuration to restore or", new[] { "?" }, null)
+                            .ForKeywordOrText(
+                                CadTexts.Get("cmd.view-utility.enter-name-of-viewport-configuration-to"),
+                                new[] { "?" },
+                                null
+                            )
                             .KeepingSpacesWhenTyped();
 
                         if (c.Input.Is("?"))
@@ -262,16 +268,19 @@ namespace OpenCAD2D
 
                         if (tiles.Restore(name))
                         {
-                            c.Write("Regenerating model.");
+                            c.Write(CadTexts.Get("cmd.common.regenerating"));
                             break;
                         }
 
-                        c.Write("Cannot find viewport configuration \"" + name + "\".");
+                        c.Write(CadTexts.Format("cmd.view-utility.cannot-find-viewport-configuration", name));
                     }
 
                     break;
                 case "Delete":
-                    yield return CadPrompt.ForString("Enter name(s) of viewport configurations to delete", "none");
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.view-utility.enter-name-s-of-viewport-configurations"),
+                        "none"
+                    );
                     string names = Typed(c);
 
                     if (names == null)
@@ -281,9 +290,9 @@ namespace OpenCAD2D
 
                     int deleted = tiles.Delete(names);
                     c.Write(
-                        deleted == 0 ? "No matching viewport configurations found."
-                        : deleted == 1 ? "Deleted one viewport configuration."
-                        : "Deleted " + deleted.ToString(CultureInfo.InvariantCulture) + " viewport configurations."
+                        deleted == 0 ? CadTexts.Get("cmd.view-utility.no-matching-viewport-configurations-found")
+                        : deleted == 1 ? CadTexts.Get("cmd.view-utility.deleted-one-viewport-configuration")
+                        : CadTexts.Plural("cmd.view-utility.deleted-viewport-configurations", deleted)
                     );
                     break;
                 case "Join":
@@ -296,7 +305,7 @@ namespace OpenCAD2D
                 case "SIngle":
                     if (tiles.Single())
                     {
-                        c.Write("Regenerating model.");
+                        c.Write(CadTexts.Get("cmd.common.regenerating"));
                     }
 
                     break;
@@ -315,7 +324,7 @@ namespace OpenCAD2D
                     if (option == "2")
                     {
                         yield return CadPrompt.ForKeyword(
-                            "Enter a configuration option",
+                            CadTexts.Get("cmd.view-utility.enter-a-configuration-option"),
                             new[] { "Horizontal", "Vertical" },
                             "Vertical"
                         );
@@ -324,7 +333,7 @@ namespace OpenCAD2D
                     else if (option == "3")
                     {
                         yield return CadPrompt.ForKeyword(
-                            "Enter a configuration option",
+                            CadTexts.Get("cmd.view-utility.enter-a-configuration-option"),
                             new[] { "Horizontal", "Vertical", "Above", "Below", "Left", "Right" },
                             "Right"
                         );
@@ -338,14 +347,14 @@ namespace OpenCAD2D
                             arrangement,
                             false
                         );
-                        c.Write(refused ?? "Regenerating model.");
+                        c.Write(refused ?? CadTexts.Get("cmd.common.regenerating"));
                     }
 
                     break;
                 case "4Right":
                 case "4Left":
                     string four = tiles.FourWithLargeTile(option == "4Right");
-                    c.Write(four ?? "Regenerating model.");
+                    c.Write(four ?? CadTexts.Get("cmd.common.regenerating"));
                     break;
                 case "Toggle":
                     int regenerations = tiles.ToggleMakesFour ? 4 : 1;
@@ -354,7 +363,7 @@ namespace OpenCAD2D
                     {
                         for (int i = 0; i < regenerations; i++)
                         {
-                            c.Write("Regenerating model.");
+                            c.Write(CadTexts.Get("cmd.common.regenerating"));
                         }
                     }
 
@@ -368,7 +377,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter name for new viewport configuration or", new[] { "?" }, null)
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.view-utility.enter-name-for-new-viewport-configuration"),
+                        new[] { "?" },
+                        null
+                    )
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -391,7 +404,7 @@ namespace OpenCAD2D
                 // Invalid symbol names (such as *Active or A|B) are refused and asked for again, matching AutoCAD 2021.
                 if (!CadLayerEditor.IsLayerName(name))
                 {
-                    c.Write("Invalid viewport configuration name.");
+                    c.Write(CadTexts.Get("cmd.view-utility.invalid-viewport-configuration-name"));
                     continue;
                 }
 
@@ -399,7 +412,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForKeyword(
-                            "Viewport configuration \"" + name + "\" already exists.  Replace it?",
+                            CadTexts.Format("cmd.view-utility.viewport-configuration-already-exists-replace-it", name),
                             Array.Empty<string>(),
                             "N"
                         )
@@ -420,7 +433,10 @@ namespace OpenCAD2D
         /// <summary>? of -VPORTS: "Enter name(s) of viewport configuration(s) to list &lt;*&gt;:", then the current configuration and those named.</summary>
         private static IEnumerable<CadPrompt> VportsList(CadCommandContext c, CadTiledViewports tiles)
         {
-            yield return CadPrompt.ForString("Enter name(s) of viewport configuration(s) to list", "*");
+            yield return CadPrompt.ForString(
+                CadTexts.Get("cmd.view-utility.enter-name-s-of-viewport-configuration"),
+                "*"
+            );
             string pattern = Typed(c) ?? "*";
 
             foreach (string line in tiles.List(pattern))
@@ -438,11 +454,16 @@ namespace OpenCAD2D
         {
             if (!tiles.IsTiled)
             {
-                c.Write("Only one viewport is active.");
+                c.Write(CadTexts.Get("cmd.view-utility.only-one-viewport-is-active"));
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Select dominant viewport", null, null, "current viewport");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.view-utility.select-dominant-viewport"),
+                null,
+                null,
+                "current viewport"
+            );
 
             if (!c.Input.IsPoint && !c.Input.IsNone)
             {
@@ -450,7 +471,7 @@ namespace OpenCAD2D
             }
 
             int dominant = tiles.Current.Id;
-            yield return CadPrompt.ForPoint("Select viewport to join");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.view-utility.select-viewport-to-join"));
 
             if (!c.Input.IsPoint)
             {
@@ -458,7 +479,7 @@ namespace OpenCAD2D
             }
 
             string refused = tiles.Join(dominant, tiles.Current.Id);
-            c.Write(refused ?? "Regenerating model.");
+            c.Write(refused ?? CadTexts.Get("cmd.common.regenerating"));
         }
 
         /// <summary>The text typed at a prompt that takes one, trimmed; null for Enter or nothing.</summary>
@@ -492,13 +513,13 @@ namespace OpenCAD2D
 
                 if (!asked.Handled)
                 {
-                    c.Write("Object Selection Filters is shown by the window.");
+                    c.Write(CadTexts.Get("cmd.view-utility.object-selection-filters-is-shown-by"));
                     yield break;
                 }
 
                 if (asked.Answer == "Add Selected Object")
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                     DxfEntity picked =
                         c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0
@@ -529,7 +550,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Applying filter to selection.");
+                c.Write(CadTexts.Get("cmd.view-utility.applying-filter-to-selection"));
 
                 // Each pick is filtered as it is made, what fails left out of the selection, and said right after "N found".
                 int refused = 0;
@@ -561,7 +582,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                c.Write("Exiting filtered selection.");
+                c.Write(CadTexts.Get("cmd.view-utility.exiting-filtered-selection"));
                 yield break;
             }
         }
@@ -571,11 +592,7 @@ namespace OpenCAD2D
         {
             if (count > 0)
             {
-                c.Write(
-                    count == 1
-                        ? "1 was filtered out"
-                        : count.ToString(CultureInfo.InvariantCulture) + " were filtered out"
-                );
+                c.Write(CadTexts.Plural("cmd.common.filtered-out", count));
             }
         }
 
@@ -584,7 +601,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("QUICKCALC", c.Document))
             {
-                c.Write("QuickCalc is shown by the window.");
+                c.Write(CadTexts.Get("cmd.view-utility.quickcalc-is-shown-by-the-window"));
             }
 
             yield break;
@@ -610,7 +627,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString(">> Expression").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.view-utility.expression")).AllowingSpaces();
 
                 string expression = Typed(c);
 
@@ -646,7 +663,9 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        yield return CadPrompt.ForEntity(input.Prompt).MissingWith("No object picked.");
+                        yield return CadPrompt
+                            .ForEntity(input.Prompt)
+                            .MissingWith(CadTexts.Get("cmd.view-utility.no-object-picked"));
 
                         if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                         {
@@ -697,7 +716,7 @@ namespace OpenCAD2D
 
                         if (snapped == null)
                         {
-                            c.Write("Improper type of object picked.");
+                            c.Write(CadTexts.Get("cmd.view-utility.improper-type-of-object-picked"));
                             continue;
                         }
 
@@ -711,7 +730,7 @@ namespace OpenCAD2D
                             && answers[answers.Count - 1].Point.DistanceTo(picked.Point) < 1E-12
                         )
                         {
-                            c.Write("The two picked endpoints must be different.");
+                            c.Write(CadTexts.Get("cmd.view-utility.the-two-picked-endpoints-must-be"));
                             answers.RemoveAt(answers.Count - 1);
                             i -= 2;
                             break;
@@ -731,7 +750,7 @@ namespace OpenCAD2D
                 }
                 catch (CadCalcException e)
                 {
-                    c.Write("Error:");
+                    c.Write(CadTexts.Get("cmd.view-utility.error"));
                     c.Write(e.Message);
                     continue;
                 }
@@ -775,7 +794,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("QUICKPROPERTIES", c.Document, handles))
             {
-                c.Write("Quick Properties is shown by the window.");
+                c.Write(CadTexts.Get("cmd.view-utility.quick-properties-is-shown-by-the"));
             }
         }
     }

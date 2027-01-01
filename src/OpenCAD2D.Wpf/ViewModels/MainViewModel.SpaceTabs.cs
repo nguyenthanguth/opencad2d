@@ -422,7 +422,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsCommandRunning)
             {
-                Execute(CadTexts.Get("ui.main.rename"));
+                Execute("Rename"); // not translated: a keyword of the command
             }
 
             if (IsCommandRunning)
@@ -682,7 +682,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsCommandRunning)
             {
-                Execute(CadTexts.Get("ui.main.template"));
+                Execute("Template"); // not translated: a keyword of the command
             }
         }
 

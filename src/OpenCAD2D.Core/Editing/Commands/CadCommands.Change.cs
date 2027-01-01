@@ -920,7 +920,7 @@ namespace OpenCAD2D
 
                         if (!db.LayerTable.Has(typed))
                         {
-                            c.Write(CadTexts.Line("cmd.common.layer-not-found", typed));
+                            c.Write(CadTexts.Format("cmd.common.layer-not-found", typed));
                             continue;
                         }
 
@@ -979,7 +979,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write(CadTexts.Line("cmd.change.linetype-not-found-use-linetype-command", typed));
+                        c.Write(CadTexts.Format("cmd.change.linetype-not-found-use-linetype-command", typed));
                         continue;
                     }
 
@@ -1175,7 +1175,7 @@ namespace OpenCAD2D
 
                             if (found == null)
                             {
-                                c.Write(CadTexts.Line("cmd.change.cannot-find-material", typed));
+                                c.Write(CadTexts.Format("cmd.change.cannot-find-material", typed));
                                 continue;
                             }
 
@@ -1987,7 +1987,7 @@ namespace OpenCAD2D
 
             foreach (string kind in unsupportedKinds)
             {
-                c.Write(CadTexts.Line("cmd.change.cannot-change-elevation-of", kind));
+                c.Write(CadTexts.Format("cmd.change.cannot-change-elevation-of", kind));
             }
 
             if (disassociatedHatch)
@@ -2037,7 +2037,7 @@ namespace OpenCAD2D
 
             foreach (string kind in unsupportedKinds)
             {
-                c.Write(CadTexts.Line("cmd.change.cannot-change-thickness-for", kind));
+                c.Write(CadTexts.Format("cmd.change.cannot-change-thickness-for", kind));
             }
         }
 

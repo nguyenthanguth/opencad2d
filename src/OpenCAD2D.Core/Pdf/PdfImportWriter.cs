@@ -50,8 +50,14 @@ namespace OpenCAD2D
         /// <summary>Gets what there is to say of what was made, each line once.</summary>
         public IReadOnlyList<string> Notes => _notes;
 
+        private string _summaryText;
+
         /// <summary>Gets what was made, such as "412 polylines, 38 hatches, 86 texts on 5 layers".</summary>
-        public string Summary { get; private set; }
+        public string Summary
+        {
+            get => _summaryText;
+            private set => _summaryText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Measures the words and writes the pictures' files: what is done before the drawing is changed.</summary>
         public void Prepare(List<PdfImportThing> things)
@@ -93,7 +99,7 @@ namespace OpenCAD2D
             {
                 if (!string.IsNullOrEmpty(words.Family))
                 {
-                    Note("Font " + words.Family + " was not found: Arial is used.");
+                    Note(CadTexts.Format("cmd.pdf-import-writer.font-was-not-found-arial-is", words.Family));
                 }
 
                 family = "Arial";
@@ -101,7 +107,7 @@ namespace OpenCAD2D
 
             bool bold = Says(words.Font, "Bold");
             bool italic = Says(words.Font, "Italic") || Says(words.Font, "Oblique");
-            string style = "PDF " + family + (bold ? " Bold" : string.Empty) + (italic ? " Italic" : string.Empty);
+            string style = "PDF " + family + (bold ? " Bold" : string.Empty) + (italic ? " Italic" : string.Empty); // not translated: a name written into the drawing, or of an edit
             string file = CadTrueTypeFonts.PathOf(family, bold, italic) ?? CadTrueTypeFonts.FileOf(family);
             return new Written
             {
@@ -301,11 +307,12 @@ namespace OpenCAD2D
                 if (_c.Document.IsDryRun)
                 {
                     Note(
-                        pictures.Count.ToString(CultureInfo.InvariantCulture)
-                            + (pictures.Count == 1 ? " picture" : " pictures")
-                            + " would be written to "
-                            + Path.GetFullPath(folder)
-                            + "."
+                        CadTexts.Plural(
+                            "cmd.pdf-import-writer.pictures-would-be-written-to",
+                            pictures.Count,
+                            pictures.Count.ToString(CultureInfo.InvariantCulture),
+                            Path.GetFullPath(folder)
+                        )
                     );
                     return;
                 }
@@ -315,7 +322,9 @@ namespace OpenCAD2D
                 // Where the drawing was never saved, the folder is one nobody would look in.
                 if (_c.Document.DrawingFolder == null && !CadXrefManager.IsFullPath(_c.Session.PdfImageFolder))
                 {
-                    Note("The drawing is not saved: its pictures are in " + Path.GetFullPath(folder) + ".");
+                    Note(
+                        CadTexts.Format("cmd.pdf-import-writer.the-drawing-is-not-saved-its", Path.GetFullPath(folder))
+                    );
                 }
 
                 foreach (PdfImportPicture picture in pictures)
@@ -352,7 +361,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("PdfImportWriter: a picture was not written to " + folder + ".", exception);
-                Note("Pictures could not be written to " + folder + ".");
+                Note(CadTexts.Format("cmd.pdf-import-writer.pictures-could-not-be-written-to", folder));
             }
         }
 
@@ -402,7 +411,7 @@ namespace OpenCAD2D
 
             string kind =
                 thing is PdfImportWords ? "Text"
-                : thing is PdfImportArea ? "Solid Fills"
+                : thing is PdfImportArea ? "Solid Fills" // not translated: a name written into the drawing, or of an edit
                 : thing is PdfImportPicture ? "Images"
                 : "Geometry";
 
@@ -516,7 +525,7 @@ namespace OpenCAD2D
             if (failed > 0)
             {
                 string lost =
-                    failed.ToString(CultureInfo.InvariantCulture)
+                    failed.ToString(CultureInfo.InvariantCulture) // not translated: a name written into the drawing, or of an edit
                     + (failed == 1 ? " object" : " objects")
                     + " of the page could not be made.";
 
@@ -707,10 +716,12 @@ namespace OpenCAD2D
             Summary =
                 parts.Count == 0
                     ? "nothing"
-                    : string.Join(", ", parts)
-                        + " on "
-                        + layers.ToString(CultureInfo.InvariantCulture)
-                        + (layers == 1 ? " layer" : " layers");
+                    : CadTexts.Plural(
+                        "cmd.pdf-import-writer.on-layers",
+                        layers,
+                        string.Join(", ", parts),
+                        layers.ToString(CultureInfo.InvariantCulture)
+                    );
         }
 
         private string BlockName(DxfDatabase database)

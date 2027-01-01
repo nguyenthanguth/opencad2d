@@ -51,7 +51,9 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("REGENALL", RegenAll));
             registry.Add(new CadCommand("COLOR", Color));
             registry.Add(
-                new CadCommand("-COLOR", c => CurrentColorAsked(c, "Enter default object color", ColorOffered))
+                new CadCommand("-COLOR", c =>
+                    CurrentColorAsked(c, CadTexts.Get("cmd.pgp-basics.enter-default-object-color"), ColorOffered)
+                )
             );
             registry.Add(new CadCommand("LWEIGHT", Lineweight));
             registry.Add(new CadCommand("-LWEIGHT", LineweightTyped));
@@ -74,7 +76,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Color(CadCommandContext c) =>
             c.Session.Request("COLOR")
                 ? Array.Empty<CadPrompt>()
-                : CurrentColorAsked(c, "Enter default object color", ColorOffered);
+                : CurrentColorAsked(c, CadTexts.Get("cmd.pgp-basics.enter-default-object-color"), ColorOffered);
 
         /// <summary>The colour of new objects as -COLOR offers it: BYLAYER, BYBLOCK, "1 (red)" for the seven named, else the index.</summary>
         private static string ColorOffered(DxfColor color)
@@ -109,12 +111,12 @@ namespace OpenCAD2D
         {
             DxfLineWeight old = c.Database.Celweight;
             bool inches = LineweightsInInches(c.Session);
-            c.Write("Current lineweight: " + LineweightShown(old, inches));
+            c.Write(CadTexts.Format("cmd.pgp-basics.current-lineweight", LineweightShown(old, inches)));
 
             while (true)
             {
                 yield return CadPrompt.ForKeywordOrText(
-                    "Enter default lineweight for new objects or",
+                    CadTexts.Get("cmd.pgp-basics.enter-default-lineweight-for-new-objects"),
                     new[] { "?" },
                     null
                 );
@@ -123,7 +125,7 @@ namespace OpenCAD2D
                 {
                     if (inches)
                     {
-                        c.Write("ByLayer ByBlock  Default");
+                        c.Write("ByLayer ByBlock  Default"); // not translated: the keywords the prompt takes
                         c.Write(" 0.000\"  0.002\"   0.004\"     0.005\"  0.006\"   0.007\"");
                         c.Write(" 0.008\"  0.010\"   0.012\"     0.014\"  0.016\"   0.020\"");
                         c.Write(" 0.021\"  0.024\"   0.028\"     0.031\"  0.035\"   0.039\"");
@@ -131,11 +133,11 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("ByLayer   ByBlock      Default");
-                        c.Write("0.00 mm 0.05 mm  0.09 mm    0.13 mm 0.15 mm  0.18 mm");
-                        c.Write("0.20 mm 0.25 mm  0.30 mm    0.35 mm 0.40 mm  0.50 mm");
-                        c.Write("0.53 mm 0.60 mm  0.70 mm    0.80 mm 0.90 mm  1.00 mm");
-                        c.Write("1.06 mm 1.20 mm  1.40 mm    1.58 mm 2.00 mm  2.11 mm");
+                        c.Write("ByLayer   ByBlock      Default"); // not translated: the keywords the prompt takes
+                        c.Write("0.00 mm 0.05 mm  0.09 mm    0.13 mm 0.15 mm  0.18 mm"); // not translated: weights
+                        c.Write("0.20 mm 0.25 mm  0.30 mm    0.35 mm 0.40 mm  0.50 mm"); // not translated: weights
+                        c.Write("0.53 mm 0.60 mm  0.70 mm    0.80 mm 0.90 mm  1.00 mm"); // not translated: weights
+                        c.Write("1.06 mm 1.20 mm  1.40 mm    1.58 mm 2.00 mm  2.11 mm"); // not translated: weights
                     }
 
                     continue;
@@ -211,11 +213,13 @@ namespace OpenCAD2D
 
         /// <summary>Prompt message for -LAYER / VPLAYER LWeight in the active LWUNITS.</summary>
         private static string LineweightPromptRange(bool inches) =>
-            inches ? "Enter lineweight (0.0\" - 0.08\")" : "Enter lineweight (0.0mm - 2.11mm)";
+            inches
+                ? CadTexts.Get("cmd.pgp-basics.enter-lineweight-0-0-0-08")
+                : CadTexts.Get("cmd.pgp-basics.enter-lineweight-0-0mm-2-11mm");
 
         /// <summary>Lineweight label in -LAYER LWeight's layer-list prompt ("Default", "0.30mm", or "0.01\"").</summary>
         private static string LineweightLayerPromptLabel(DxfLineWeight weight, bool inches) =>
-            weight == DxfLineWeight.ByLineWeightDefault ? "Default"
+            weight == DxfLineWeight.ByLineWeightDefault ? "Default" // not translated: a keyword of the prompt
             : inches ? ((int)weight / 2540.0).ToString("0.00", CultureInfo.InvariantCulture) + "\""
             : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "mm";
 
@@ -251,14 +255,18 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> DivideOrMeasure(CadCommandContext c, bool measure)
         {
             yield return CadPrompt
-                .ForEntity(measure ? "Select object to measure" : "Select object to divide")
+                .ForEntity(
+                    measure
+                        ? CadTexts.Get("cmd.pgp-basics.select-object-to-measure")
+                        : CadTexts.Get("cmd.pgp-basics.select-object-to-divide")
+                )
                 .EndingOnNumber();
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
                 if (c.Input.Kind == CadInputKind.Text)
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 }
 
                 yield break;
@@ -269,8 +277,8 @@ namespace OpenCAD2D
 
             if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
-                c.Write("The object is on a locked layer.");
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -279,7 +287,11 @@ namespace OpenCAD2D
 
             if (!(total > 0.0))
             {
-                c.Write(measure ? "Cannot measure that object.*Invalid*" : "Cannot divide that object.*Invalid*");
+                c.Write(
+                    measure
+                        ? CadTexts.Get("cmd.pgp-basics.cannot-measure-that-object-invalid")
+                        : CadTexts.Get("cmd.pgp-basics.cannot-divide-that-object-invalid")
+                );
                 yield break;
             }
 
@@ -293,37 +305,39 @@ namespace OpenCAD2D
                 string refusal = measure
                     ? (
                         block == null
-                            ? "Requires numeric distance, two points, or option keyword."
-                            : "Requires numeric distance or two points."
+                            ? CadTexts.Get("cmd.common.requires-distance-points-or-option")
+                            : CadTexts.Get("cmd.common.requires-distance-or-two-points")
                     )
                     : (
                         block == null
-                            ? "Requires an integer between 2 and 32767, or option keyword."
-                            : "Requires an integer between 2 and 32767."
+                            ? CadTexts.Get("error.pgp-basics.requires-an-integer-between-2-and")
+                            : CadTexts.Get("error.pgp-basics.requires-an-integer-between-2-and-2")
                     );
 
                 if (measure)
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify length of segment", pickedAt, options)
+                        .ForDistance(CadTexts.Get("cmd.pgp-basics.specify-length-of-segment"), pickedAt, options)
                         .Refusing(refusal);
                 }
                 else
                 {
-                    yield return CadPrompt.ForInteger("Enter the number of segments", options).Refusing(refusal);
+                    yield return CadPrompt
+                        .ForInteger(CadTexts.Get("cmd.pgp-basics.enter-the-number-of-segments"), options)
+                        .Refusing(refusal);
                 }
 
                 if (block == null && c.Input.Is("Block"))
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter name of block to insert");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.pgp-basics.enter-name-of-block-to-insert"));
 
                         string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (!IsBlockName(name))
                         {
-                            c.Write("Invalid block name.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                             continue;
                         }
 
@@ -337,14 +351,18 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("Invalid block name.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                             continue;
                         }
 
-                        c.Write("Cannot find block \"" + name + "\".");
+                        c.Write(CadTexts.Format("cmd.pgp-basics.cannot-find-block", name));
                     }
 
-                    yield return CadPrompt.ForKeyword("Align block with object?", new[] { "Yes", "No" }, "Y");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.pgp-basics.align-block-with-object"),
+                        new[] { "Yes", "No" },
+                        "Y"
+                    );
                     align = !c.Input.Is("No");
                     continue;
                 }
@@ -367,7 +385,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(measure ? "Value must be positive and nonzero." : refusal);
+                c.Write(measure ? CadTexts.Get("cmd.common.value-positive-nonzero") : refusal);
             }
 
             bool closed =
@@ -386,12 +404,12 @@ namespace OpenCAD2D
             }
             else if (answer > total + 1E-10 * total)
             {
-                c.Write("Object isn't that long.");
+                c.Write(CadTexts.Get("cmd.pgp-basics.object-isnt-that-long"));
                 yield break;
             }
             else if (!(total / answer <= 32767.0))
             {
-                c.Write("Object is too long.");
+                c.Write(CadTexts.Get("cmd.pgp-basics.object-is-too-long"));
                 yield break;
             }
             else
@@ -509,7 +527,7 @@ namespace OpenCAD2D
 
             if (dimcen == 0.0)
             {
-                c.Write("DIMCEN = 0.0, not drawing center cross. *Invalid*");
+                c.Write(CadTexts.Get("cmd.pgp-basics.dimcen-0-0-not-drawing-center"));
                 yield break;
             }
 
@@ -518,13 +536,19 @@ namespace OpenCAD2D
             double z = 0.0;
             double radius = 0.0;
 
-            foreach (CadPrompt prompt in PickArcOrCircle(c, "No Object Found.", (entity, origin, r, _) =>
-                {
-                    picked = entity;
-                    center = Flat(origin);
-                    z = origin.Z;
-                    radius = r;
-                }))
+            foreach (
+                CadPrompt prompt in PickArcOrCircle(
+                    c,
+                    CadTexts.Get("cmd.pgp-basics.no-object-found"),
+                    (entity, origin, r, _) =>
+                    {
+                        picked = entity;
+                        center = Flat(origin);
+                        z = origin.Z;
+                        radius = r;
+                    }
+                )
+            )
             {
                 yield return prompt;
             }
@@ -576,11 +600,13 @@ namespace OpenCAD2D
             // R12 writes no visibility of an entity (group 60 came with R13).
             if (string.Equals(c.Database.Version, "AC1009", StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("A drawing of R12 cannot hide objects: save it in a later version first.");
+                c.Write(CadTexts.Get("cmd.pgp-basics.a-drawing-of-r12-cannot-hide"));
                 yield break;
             }
 
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects")))
+            )
             {
                 yield return prompt;
             }
@@ -819,7 +845,7 @@ namespace OpenCAD2D
             if (shown.Count == 0)
             {
                 c.Document.IsolationHidden.Clear();
-                c.Write("No objects to unisolate.");
+                c.Write(CadTexts.Get("cmd.pgp-basics.no-objects-to-unisolate"));
                 yield break;
             }
 
@@ -847,7 +873,7 @@ namespace OpenCAD2D
             }
 
             c.Document.IsolationHidden.Clear();
-            c.Write(shown.Count.ToString(CultureInfo.InvariantCulture) + " object(s) unisolated.");
+            c.Write(CadTexts.Plural("cmd.pgp-basics.object-s-unisolated", shown.Count));
         }
 
         /// <summary>

@@ -15,6 +15,8 @@ namespace OpenCAD2D.UnitTest
     /// text style comes as <c>grid$0$MYSTYLE</c>; a dimension in Standard comes in <c>grid$0$Standard</c>, with
     /// <c>grid$0$Standard</c> for its text style, the drawing's own Standard left as it is.
     /// </summary>
+    // Alone: it asks where the words of a history line came from, which a thousand lines of another test push out.
+    [Collection(ViewerSpeedCollection.Name)]
     public class XbindDimensionStyleTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

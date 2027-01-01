@@ -193,7 +193,7 @@ namespace OpenCAD2D.Share
 
             if (tool.Files.Count == 0)
             {
-                throw new ShareException("Share lists no file for " + tool.Name + ".");
+                throw new ShareException(CadTexts.Format("cmd.share-installer.share-lists-no-file-for", tool.Name));
             }
 
             var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -205,13 +205,15 @@ namespace OpenCAD2D.Share
                 if (unsafeName != null || file.Name.IndexOfAny(new[] { '/', '\\' }) >= 0)
                 {
                     throw new ShareException(
-                        unsafeName ?? "Share names a file \"" + file.Name + "\" that has a folder in its name."
+                        unsafeName ?? CadTexts.Format("cmd.share-installer.share-names-a-file-that-has", file.Name)
                     );
                 }
 
                 if (!seenNames.Add(file.Name))
                 {
-                    throw new ShareException("The tool holds " + file.Name + " twice, so it was not installed.");
+                    throw new ShareException(
+                        CadTexts.Format("cmd.share-installer.the-tool-holds-twice-so-it", file.Name)
+                    );
                 }
             }
 
@@ -225,9 +227,7 @@ namespace OpenCAD2D.Share
                 if (string.IsNullOrEmpty(CadSettingsFile.DirectoryOf(folder)))
                 {
                     throw new ShareException(
-                        "The tool cannot be installed directly into the root folder \""
-                            + folder
-                            + "\", so it was not installed."
+                        CadTexts.Format("cmd.share-installer.the-tool-cannot-be-installed-directly", folder)
                     );
                 }
 
@@ -240,7 +240,7 @@ namespace OpenCAD2D.Share
                 )
             {
                 throw new ShareException(
-                    "The install folder \"" + toolFolder + "\" is not a valid path, so the tool was not installed.",
+                    CadTexts.Format("cmd.share-installer.the-install-folder-is-not-a", toolFolder),
                     exception
                 );
             }
@@ -282,12 +282,12 @@ namespace OpenCAD2D.Share
                     if (!string.Equals(sha, file.Sha256, StringComparison.Ordinal))
                     {
                         throw new ShareException(
-                            file.Name
-                                + " from Share does not match its SHA-256 (Share recorded "
-                                + Short(file.Sha256)
-                                + ", the download is "
-                                + Short(sha)
-                                + "), so it was not installed."
+                            CadTexts.Format(
+                                "cmd.share-installer.from-share-does-not-match-its",
+                                file.Name,
+                                Short(file.Sha256),
+                                Short(sha)
+                            )
                         );
                     }
 
@@ -302,9 +302,7 @@ namespace OpenCAD2D.Share
                         if (totalEntries > MostEntries)
                         {
                             throw new ShareException(
-                                "The tool holds more than "
-                                    + MostEntries
-                                    + " files, which is no tool of source, so it was not installed."
+                                CadTexts.Plural("cmd.share-installer.the-tool-holds-more-than-files", MostEntries)
                             );
                         }
 
@@ -312,9 +310,7 @@ namespace OpenCAD2D.Share
 
                         if (totalUnpacked > MostUnpacked)
                         {
-                            throw new ShareException(
-                                "The tool unpacks to more than 64 MB, which is no tool of source, so it was not installed."
-                            );
+                            throw new ShareException(CadTexts.Get("cmd.share-installer.the-tool-unpacks-to-more-than"));
                         }
 
                         Add(paths, file.Name);
@@ -324,7 +320,7 @@ namespace OpenCAD2D.Share
 
                 if (paths.Count == 0)
                 {
-                    throw new ShareException("The tool has no files, so it was not installed.");
+                    throw new ShareException(CadTexts.Get("cmd.share-installer.the-tool-has-no-files-so"));
                 }
 
                 paths.Sort(StringComparer.Ordinal);
@@ -372,14 +368,14 @@ namespace OpenCAD2D.Share
             catch (IOException e)
             {
                 throw new ShareException(
-                    "The tool could not be written to " + folder + " (" + e.Message + "); it was not installed.",
+                    CadTexts.Format("cmd.share-installer.the-tool-could-not-be-written", folder, e.Message),
                     e
                 );
             }
             catch (UnauthorizedAccessException e)
             {
                 throw new ShareException(
-                    "The tool could not be written to " + folder + " (" + e.Message + "); it was not installed.",
+                    CadTexts.Format("cmd.share-installer.the-tool-could-not-be-written", folder, e.Message),
                     e
                 );
             }
@@ -499,11 +495,7 @@ namespace OpenCAD2D.Share
                     if (!contention)
                     {
                         throw new ShareException(
-                            "Could not create the install lock for \""
-                                + folder
-                                + "\" ("
-                                + e.Message
-                                + "), so the tool was not installed.",
+                            CadTexts.Format("cmd.share-installer.could-not-create-the-install-lock", folder, e.Message),
                             e
                         );
                     }
@@ -511,9 +503,7 @@ namespace OpenCAD2D.Share
                     if (watch.ElapsedMilliseconds >= timeoutMilliseconds)
                     {
                         throw new ShareException(
-                            "Another install into \""
-                                + folder
-                                + "\" did not finish in time, so the tool was not installed.",
+                            CadTexts.Format("cmd.share-installer.another-install-into-did-not-finish", folder),
                             e
                         );
                     }
@@ -803,7 +793,7 @@ namespace OpenCAD2D.Share
         {
             if (paths.Contains(path, StringComparer.OrdinalIgnoreCase))
             {
-                throw new ShareException("The tool holds " + path + " twice, so it was not installed.");
+                throw new ShareException(CadTexts.Format("cmd.share-installer.the-tool-holds-twice-so-it", path));
             }
 
             paths.Add(path);
@@ -823,7 +813,7 @@ namespace OpenCAD2D.Share
 
             if (string.IsNullOrWhiteSpace(name))
             {
-                return "Share names a file with no name, so the tool was not installed.";
+                return CadTexts.Get("error.share-installer.share-names-a-file-with-no");
             }
 
             string[] parts = name.Replace('\\', '/').Split('/');
@@ -843,17 +833,17 @@ namespace OpenCAD2D.Share
                 )
             )
             {
-                return shown + " is a path out of the tool's folder, so the tool was not installed.";
+                return CadTexts.Format("error.share-installer.is-a-path-out-of-the", shown);
             }
 
             if (parts.Any(IsReserved))
             {
-                return shown + " is a name Windows keeps for a device, so the tool was not installed.";
+                return CadTexts.Format("error.share-installer.is-a-name-windows-keeps-for", shown);
             }
 
             if (string.Equals(name, ShareManifest.FileName, StringComparison.OrdinalIgnoreCase))
             {
-                return shown + " is the name of the file that records the install, so the tool was not installed.";
+                return CadTexts.Format("error.share-installer.is-the-name-of-the-file", shown);
             }
 
             string extension = Path.GetExtension(parts[parts.Length - 1]);
@@ -863,8 +853,7 @@ namespace OpenCAD2D.Share
                 && !(allowZip && string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
             )
             {
-                return shown
-                    + " is not source (a tool of Share holds .lsp, .dcl, .py, .cs, .csproj, .json, .txt and .md files), so the tool was not installed.";
+                return CadTexts.Format("error.share-installer.is-not-source-a-tool-of", shown);
             }
 
             return null;
@@ -899,9 +888,7 @@ namespace OpenCAD2D.Share
                         if (totalEntries > MostEntries)
                         {
                             throw new ShareException(
-                                "The zip holds more than "
-                                    + MostEntries
-                                    + " entries, which is no tool of source, so it was not installed."
+                                CadTexts.Plural("cmd.share-installer.the-zip-holds-more-than-entries", MostEntries)
                             );
                         }
 
@@ -933,9 +920,7 @@ namespace OpenCAD2D.Share
                         )
                         {
                             throw new ShareException(
-                                "\""
-                                    + entry.FullName
-                                    + "\" is a path out of the tool's folder, so the tool was not installed."
+                                CadTexts.Format("cmd.share-installer.is-a-path-out-of-the", entry.FullName)
                             );
                         }
 
@@ -961,7 +946,7 @@ namespace OpenCAD2D.Share
                                 if (totalUnpacked > MostUnpacked)
                                 {
                                     throw new ShareException(
-                                        "The zip unpacks to more than 64 MB, which is no tool of source, so it was not installed."
+                                        CadTexts.Get("cmd.share-installer.the-zip-unpacks-to-more-than")
                                     );
                                 }
 
@@ -974,7 +959,7 @@ namespace OpenCAD2D.Share
             catch (InvalidDataException e)
             {
                 throw new ShareException(
-                    "The zip from Share cannot be read (" + e.Message + "), so the tool was not installed.",
+                    CadTexts.Format("cmd.share-installer.the-zip-from-share-cannot-be", e.Message),
                     e
                 );
             }

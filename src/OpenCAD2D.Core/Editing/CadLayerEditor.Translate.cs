@@ -69,19 +69,17 @@ namespace OpenCAD2D
 
                 if (!IsLayerName(to))
                 {
-                    return Refuse("\"" + to + "\" is an invalid layer name.");
+                    return Refuse(CadTexts.Format("cmd.common.invalid-layer-name-named", to));
                 }
 
                 if (from.IsDependent)
                 {
-                    return Refuse(
-                        "Layer \"" + from.Name + "\" is part of an external reference and is not translated."
-                    );
+                    return Refuse(CadTexts.Format("error.layer-editor.layer-is-part-of-an-external", from.Name));
                 }
 
                 if (database.LayerTable.Has(to) && database.LayerTable[to].IsDependent)
                 {
-                    return Refuse("Layer \"" + to + "\" is part of an external reference and takes no objects.");
+                    return Refuse(CadTexts.Format("error.layer-editor.layer-is-part-of-an-external-2", to));
                 }
 
                 string target = database.LayerTable.Has(to) ? database.LayerTable[to].Name : to;
@@ -108,7 +106,7 @@ namespace OpenCAD2D
 
             if (goes.Count == 0)
             {
-                return Refuse("No layer is mapped.");
+                return Refuse(CadTexts.Get("error.layer-editor.no-layer-is-mapped"));
             }
 
             List<DxfEntity> moved = EntitiesOn(
@@ -164,7 +162,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        database.LayerTable.Has(name) ? "Translate to layer" : "New layer",
+                        database.LayerTable.Has(name) ? "Translate to layer" : "New layer", // not translated: the name of an edit, read by programs
                         null,
                         name
                     )
@@ -173,7 +171,7 @@ namespace OpenCAD2D
 
             foreach (string name in deleted)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", name, null));
+                planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", name, null)); // not translated: the name of an edit, read by programs
             }
 
             List<string> pending = log != null ? new List<string>() : null;
@@ -188,26 +186,20 @@ namespace OpenCAD2D
                 {
                     int count = moved.Count(e => string.Equals(e.Layer, from, StringComparison.OrdinalIgnoreCase));
                     pending.Add(
-                        "Layer "
-                            + from
-                            + (
-                                string.Equals(from, goes[from], StringComparison.OrdinalIgnoreCase)
-                                    ? " keeps its name: "
-                                    : " translated to layer " + goes[from] + ": "
-                            )
-                            + count.ToString(CultureInfo.InvariantCulture)
-                            + (count == 1 ? " object." : " objects.")
+                        string.Equals(from, goes[from], StringComparison.OrdinalIgnoreCase)
+                            ? CadTexts.Plural("cmd.layer-editor.layer-keeps-its-name", count, from)
+                            : CadTexts.Plural("cmd.layer-editor.layer-translated-to-layer", count, from, goes[from])
                     );
                 }
 
                 foreach (string name in targets.Where(t => !database.LayerTable.Has(t)))
                 {
-                    pending.Add("Layer " + name + " created.");
+                    pending.Add(CadTexts.Format("cmd.layer-editor.layer-created", name));
                 }
 
                 foreach (string name in deleted)
                 {
-                    pending.Add("Layer " + name + " deleted.");
+                    pending.Add(CadTexts.Format("cmd.layer-editor.layer-deleted", name));
                 }
 
                 foreach (
@@ -217,14 +209,12 @@ namespace OpenCAD2D
                         .ThenBy(n => n, StringComparer.Ordinal)
                 )
                 {
-                    pending.Add("Layer " + name + " is kept: objects in blocks are still on it.");
+                    pending.Add(CadTexts.Format("cmd.layer-editor.layer-is-kept-objects-in-blocks", name));
                 }
 
                 foreach (string name in kept)
                 {
-                    pending.Add(
-                        "Layer " + name + " is kept: layer 0 and Defpoints are not translated to another layer."
-                    );
+                    pending.Add(CadTexts.Format("cmd.layer-editor.layer-is-kept-layer-0-and", name));
                 }
             }
 
@@ -341,13 +331,7 @@ namespace OpenCAD2D
                     && !linetype.Equals("Continuous", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    log?.Add(
-                        "Linetype "
-                            + linetype
-                            + " is not in the drawing or the standards file: Continuous is used for layer "
-                            + name
-                            + "."
-                    );
+                    log?.Add(CadTexts.Format("cmd.layer-editor.linetype-is-not-in-the-drawing", linetype, name));
                 }
 
                 linetype = "Continuous";

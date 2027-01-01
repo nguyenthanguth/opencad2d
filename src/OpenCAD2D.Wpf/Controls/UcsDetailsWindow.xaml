@@ -105,9 +105,14 @@
                             Width="153"
                             ItemsSource="{Binding RelativeToChoices}"
                             SelectedItem="{Binding RelativeTo, Mode=TwoWay}"
-                            DisplayMemberPath="Name"
                             AutomationProperties.Name="{local:T ui.ucs-details.reader.relative-to}"
-                        />
+                        >
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </StackPanel>
                 </DockPanel>
             </StackPanel>

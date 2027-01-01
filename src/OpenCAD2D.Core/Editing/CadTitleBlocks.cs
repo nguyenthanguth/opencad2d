@@ -18,7 +18,7 @@ namespace OpenCAD2D
     public static class CadTitleBlocks
     {
         /// <summary>The layer everything of a title block is on.</summary>
-        public const string Layer = "Title block";
+        public const string Layer = "Title block"; // not translated: written into the drawing
 
         /// <summary>Gets the folder the title blocks ship in, TitleBlocks beside the program; null where the program has no place on disk.</summary>
         public static string Folder =>
@@ -49,10 +49,10 @@ namespace OpenCAD2D
             Line(database, left + 140.0, 0.0, left + 140.0, 20.0);
 
             Words(database, "Title", left + 2.0, 35.0);
-            Words(database, "Drawing no.", left + 2.0, 15.0);
+            Words(database, "Drawing no.", left + 2.0, 15.0); // not translated: written into the drawing
             Words(database, "Scale", left + 62.0, 15.0);
             Words(database, "Date", left + 102.0, 15.0);
-            Words(database, "Drawn by", left + 142.0, 15.0);
+            Words(database, "Drawn by", left + 142.0, 15.0); // not translated: written into the drawing
             return database;
         }
 

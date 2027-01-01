@@ -170,7 +170,10 @@ namespace OpenCAD2D
                 FontMissing?.Invoke(
                     this,
                     new CadFontMissingEventArgs(
-                        "Missing SHX files: " + string.Join("; ", listed.Select(f => f.ToString())) + "."
+                        CadTexts.Format(
+                            "cmd.document.missing-shx-files",
+                            string.Join("; ", listed.Select(f => f.ToString()))
+                        )
                     )
                 );
 
@@ -197,7 +200,7 @@ namespace OpenCAD2D
                 return message;
             }
 
-            string prefix = font.IsBigFont ? "Big font " : "Font ";
+            string prefix = font.IsBigFont ? "Big font " : "Font "; // not translated: what plugins and Remote read, or the name of an edit
 
             if (
                 !font.Line.StartsWith(prefix, StringComparison.Ordinal)

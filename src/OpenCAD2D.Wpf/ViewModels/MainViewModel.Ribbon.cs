@@ -941,7 +941,7 @@ namespace OpenCAD2D.Wpf
             c.Write(CadTexts.Format("ui.main.current-isoplane", plane));
             yield return CadPrompt.ForKeyword(
                 CadTexts.Get("ui.main.enter-isometric-plane-setting"),
-                new[] { CadTexts.Get("ui.main.left"), CadTexts.Get("ui.main.top"), CadTexts.Get("ui.main.right") },
+                new[] { "Left", "Top", "Right" }, // not translated: keywords of the command
                 next.ToString()
             );
 

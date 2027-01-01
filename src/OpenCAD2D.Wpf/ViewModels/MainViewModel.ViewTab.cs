@@ -249,7 +249,7 @@ namespace OpenCAD2D.Wpf
             _appearanceSettingsCommand
             ?? (
                 _appearanceSettingsCommand = new DelegateCommand(_ =>
-                    RequestSettings(CadTexts.Get("ui.main.appearance"))
+                    RequestSettings("Appearance") // not translated: the name of a page of Options
                 )
             );
 

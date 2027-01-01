@@ -3289,7 +3289,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                ((CadCommandSession)sender).Write("*Cancel*");
+                ((CadCommandSession)sender).Write(CadTexts.Get("cmd.common.cancel"));
             }
             catch (Exception exception)
                 when (exception is IOException

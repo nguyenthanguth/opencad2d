@@ -51,10 +51,10 @@ namespace OpenCAD2D
             new KeyValuePair<string, int>("Color", Color),
             new KeyValuePair<string, int>("Layer", Layer),
             new KeyValuePair<string, int>("Linetype", Linetype),
-            new KeyValuePair<string, int>("Linetype scale", LinetypeScale),
+            new KeyValuePair<string, int>("Linetype scale", LinetypeScale), // not translated: a list of property names, compared with
             new KeyValuePair<string, int>("Lineweight", Lineweight),
-            new KeyValuePair<string, int>("Plot style", PlotStyle),
-            new KeyValuePair<string, int>("Object style", ObjectStyle),
+            new KeyValuePair<string, int>("Plot style", PlotStyle), // not translated: a list of property names, compared with
+            new KeyValuePair<string, int>("Object style", ObjectStyle), // not translated: a list of property names, compared with
             new KeyValuePair<string, int>("Name", Name),
         };
 

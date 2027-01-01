@@ -491,7 +491,7 @@ namespace OpenCAD2D.Wpf
                     {
                         StartCommand("-LAYER");
                         Execute("stAte");
-                        Execute(CadTexts.Get("ui.main.restore"));
+                        Execute("Restore"); // not translated: a keyword of the command
 
                         if (_current != null && _current.Session.IsRunning)
                         {

@@ -134,7 +134,7 @@ namespace OpenCAD2D
 
                 if (kept.TryGetValue(name, out string first))
                 {
-                    passed.Add(path + " (" + first + " came first)");
+                    passed.Add(CadTexts.Format("cmd.support-walk.came-first", path, first));
                 }
                 else
                 {

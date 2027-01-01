@@ -92,7 +92,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual PDF Underlay tab, in green as a contextual tab, shown while PDF underlays are selected.</summary>
     internal sealed class CadPdfTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "PDF Underlay";
+        public override string TabHeader => CadTexts.Get("ui.main.pdf-underlay");
 
         public void Show(PdfTabViewModel pdfs)
         {

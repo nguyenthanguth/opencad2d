@@ -21,7 +21,7 @@ namespace OpenCAD2D
 
                 if (!asked.Handled)
                 {
-                    c.Write("Quick Select is shown by the window.");
+                    c.Write(CadTexts.Get("cmd.select.quick-select-is-shown-by-the"));
                     yield break;
                 }
 
@@ -44,7 +44,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("FIND", c.Document, c.PreSelected))
             {
-                c.Write("Find and Replace is shown by the window.");
+                c.Write(CadTexts.Get("cmd.select.find-and-replace-is-shown-by"));
             }
 
             yield break;

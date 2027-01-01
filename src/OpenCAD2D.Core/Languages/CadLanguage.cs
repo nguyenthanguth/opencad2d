@@ -33,13 +33,13 @@ namespace OpenCAD2D
                 new CadLanguage("en", "English", OneOrOther),
                 new CadLanguage("zh-CN", "简体中文", Other),
                 new CadLanguage("es", "Español", n => n == 1 ? "one" : Millions(n)),
-                new CadLanguage("pt-BR", "Português (Brasil)", n => n == 0 || n == 1 ? "one" : Millions(n)),
+                new CadLanguage("pt-BR", "Português (Brasil)", n => n == 0 || n == 1 ? "one" : Millions(n)), // not translated: a language's name in its own words
                 new CadLanguage("fr", "Français", n => n == 0 || n == 1 ? "one" : Millions(n)),
                 new CadLanguage("de", "Deutsch", OneOrOther),
                 new CadLanguage("ja", "日本語", Other),
                 new CadLanguage("ko", "한국어", Other),
                 new CadLanguage("ru", "Русский", Russian),
-                new CadLanguage("vi", "Tiếng Việt", Other),
+                new CadLanguage("vi", "Tiếng Việt", Other), // not translated: a language's name in its own words
             };
 
         /// <summary>English, the source.</summary>

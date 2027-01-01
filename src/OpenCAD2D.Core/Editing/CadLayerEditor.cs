@@ -61,19 +61,19 @@ namespace OpenCAD2D
 
             if (layer.IsDependent)
             {
-                return Refuse("Cannot set CLAYER to that value.");
+                return Refuse(CadTexts.Get("error.layer-editor.cannot-set-clayer-to-that-value"));
             }
 
             if (layer.IsFrozen)
             {
-                return Refuse("Layer \"" + layer.Name + "\" is frozen.  Cannot be current layer until thawed.");
+                return Refuse(CadTexts.Format("error.layer-editor.layer-is-frozen-cannot-be-current", layer.Name));
             }
 
             string old = document.Database.Clayer;
             string set = layer.Name;
             return document.ApplyEdit(
                 "LAYER",
-                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Current layer", old, set) },
+                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Current layer", old, set) }, // not translated: the name of an edit, read by programs
                 s => s.Database.Clayer = set
             );
         }
@@ -95,26 +95,26 @@ namespace OpenCAD2D
 
             if (string.IsNullOrWhiteSpace(name))
             {
-                return Refuse("A layer needs a name.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-layer-needs-a-name"));
             }
 
             string trimmed = name.Trim();
 
             if (!IsLayerName(trimmed))
             {
-                return Refuse("\"" + trimmed + "\" is an invalid layer name.");
+                return Refuse(CadTexts.Format("cmd.common.invalid-layer-name-named", trimmed));
             }
 
             if (document.Database.LayerTable.Has(trimmed))
             {
-                return Refuse("Layer \"" + trimmed + "\" already exists.");
+                return Refuse(CadTexts.Format("error.layer-editor.layer-already-exists", trimmed));
             }
 
             return document.ApplyEdit(
                 "LAYER",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmed) // not translated: the name of an edit, read by programs
                     {
                         AddsLayer = true,
                     },
@@ -156,7 +156,7 @@ namespace OpenCAD2D
 
             if (frozen && string.Equals(layer.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase))
             {
-                return Refuse("Cannot freeze layer \"" + layer.Name + "\".  It is the CURRENT layer.");
+                return Refuse(CadTexts.Format("error.layer-editor.cannot-freeze-layer-it-is-the", layer.Name));
             }
 
             return Set(document, layer, "Freeze", layer.IsFrozen, frozen, CadXrefLayers.Frozen, l =>
@@ -200,7 +200,7 @@ namespace OpenCAD2D
                 l => l.IsFrozen = frozen,
                 l =>
                     frozen && string.Equals(l.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
-                        ? "Cannot freeze layer \"" + l.Name + "\".  It is the CURRENT layer."
+                        ? CadTexts.Format("cmd.layer-editor.cannot-freeze-layer-it-is-the", l.Name)
                         : null
             );
 
@@ -219,7 +219,7 @@ namespace OpenCAD2D
             {
                 return Find(document, name, out CadEditResult refused) == null
                     ? refused
-                    : Refuse("A layer's colour is 1 to 255.");
+                    : Refuse(CadTexts.Get("error.layer-editor.a-layers-colour-is-1-to"));
             }
 
             return SetColor(document, name, DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colorIndex));
@@ -246,21 +246,19 @@ namespace OpenCAD2D
 
             if (color == null || (!color.IsByAci && !color.IsByColor))
             {
-                return Refuse(
-                    "A layer's colour is one of the index, 1 to 255, or a true colour; not ByLayer or ByBlock."
-                );
+                return Refuse(CadTexts.Get("error.layer-editor.a-layers-colour-is-one-of"));
             }
 
             if (color.IsByColor && !document.Database.File.TakesTrueColours)
             {
-                return Refuse("A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-drawing-older-than-autocad-2004"));
             }
 
             string layerName = layer.Name;
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Color of " + layerName,
+                "Color of " + layerName, // not translated: the name of an edit, read by programs
                 layer.Color.ToString(),
                 color.ToString()
             )
@@ -297,14 +295,14 @@ namespace OpenCAD2D
 
             if (layerName == "0")
             {
-                return Refuse("Cannot rename layer \"0\".");
+                return Refuse(CadTexts.Get("error.layer-editor.cannot-rename-layer-0"));
             }
 
             string wanted = (newName ?? string.Empty).Trim();
 
             if (layer.IsDependent || !IsLayerName(wanted))
             {
-                return Refuse("Invalid layer name.");
+                return Refuse(CadTexts.Get("cmd.common.invalid-layer-name"));
             }
 
             if (string.Equals(wanted, layerName, StringComparison.Ordinal))
@@ -317,7 +315,12 @@ namespace OpenCAD2D
                 && document.Database.LayerTable.Has(wanted)
             )
             {
-                return Refuse("A layer named \"" + document.Database.LayerTable[wanted].Name + "\" already exists.");
+                return Refuse(
+                    CadTexts.Format(
+                        "error.layer-editor.a-layer-named-already-exists",
+                        document.Database.LayerTable[wanted].Name
+                    )
+                );
             }
 
             return document.ApplyEdit(
@@ -326,7 +329,7 @@ namespace OpenCAD2D
                 {
                     // The entities on the layer follow the new name (the library renames the layer they name), and only they are drawn
                     // again, as the layers whose look changed are: the old name and the new one both differ from what was drawn.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layer", layerName, wanted)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layer", layerName, wanted) // not translated: the name of an edit, read by programs
                     {
                         IsLayerLook = true,
                     },
@@ -381,7 +384,7 @@ namespace OpenCAD2D
 
             // A layer nothing is on is taken out: no entity drawn reads it.
             planned.Add(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null) // not translated: the name of an edit, read by programs
                 {
                     ForgetsNames = true,
                 }
@@ -447,7 +450,7 @@ namespace OpenCAD2D
             foreach (string layerName in picked)
             {
                 planned.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", layerName, null) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = true,
                     }
@@ -483,30 +486,28 @@ namespace OpenCAD2D
 
             if (layerName == "0" || string.Equals(layerName, "Defpoints", StringComparison.OrdinalIgnoreCase))
             {
-                return "Layer \"" + layerName + "\" cannot be deleted: layer 0 and Defpoints are kept.";
+                return CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-layer-0", layerName);
             }
 
             if (string.Equals(layerName, database.Clayer, StringComparison.OrdinalIgnoreCase))
             {
-                return "Layer \"" + layerName + "\" cannot be deleted: it is the current layer.";
+                return CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-it-is", layerName);
             }
 
             if (layer.IsDependent)
             {
-                return "Layer \"" + layerName + "\" cannot be deleted: it is part of an external reference.";
+                return CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-it-is-2", layerName);
             }
 
             if (layer.IsUsed)
             {
-                return "Layer \"" + layerName + "\" cannot be deleted: objects are on it.";
+                return CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-objects-are", layerName);
             }
 
             // What the DWG holds unread may name a layer nothing is on, as an entity's data do.
             if (database.UnreadState != null && database.File.UnreadUses().Contains(Convert.ToUInt64(layer.Handle, 16)))
             {
-                return "Layer \""
-                    + layerName
-                    + "\" cannot be deleted: objects of the DWG that are not read refer to it.";
+                return CadTexts.Format("error.layer-editor.layer-cannot-be-deleted-objects-of", layerName);
             }
 
             return null;
@@ -537,12 +538,12 @@ namespace OpenCAD2D
                 || string.Equals(wanted, "ByBlock", StringComparison.OrdinalIgnoreCase)
             )
             {
-                return Refuse("A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-layers-linetype-is-one-of"));
             }
 
             if (!CadLinetypes.CanBeGiven(document.Database, wanted))
             {
-                return Refuse("The drawing has no linetype \"" + wanted + "\": load it into the drawing first.");
+                return Refuse(CadTexts.Format("error.layer-editor.the-drawing-has-no-linetype-load", wanted));
             }
 
             string set = document.Database.LinetypeTable[wanted].Name;
@@ -550,7 +551,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Linetype of " + layerName,
+                "Linetype of " + layerName, // not translated: the name of an edit, read by programs
                 layer.LinetypeName,
                 set
             )
@@ -583,14 +584,14 @@ namespace OpenCAD2D
                 || !Enum.IsDefined(typeof(DxfLineWeight), lineWeight)
             )
             {
-                return Refuse("A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-layers-lineweight-is-default-or"));
             }
 
             string layerName = layer.Name;
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Lineweight of " + layerName,
+                "Lineweight of " + layerName, // not translated: the name of an edit, read by programs
                 layer.LineWeight.ToString(),
                 lineWeight.ToString()
             )
@@ -621,7 +622,7 @@ namespace OpenCAD2D
 
             if (percent < 0 || percent > 90)
             {
-                return Refuse("Transparency is from 0 to 90.");
+                return Refuse(CadTexts.Get("error.layer-editor.transparency-is-from-0-to-90"));
             }
 
             DxfTransparency transparency = TransparencyFromPercent(percent);
@@ -629,7 +630,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Transparency of " + layerName,
+                "Transparency of " + layerName, // not translated: the name of an edit, read by programs
                 layer.Transparency.ToString(),
                 transparency.ToString()
             );
@@ -670,12 +671,12 @@ namespace OpenCAD2D
 
             if (document.Database.PlotStyleMode)
             {
-                return Refuse("The drawing plots by colour: a layer has no plot style of its own to set.");
+                return Refuse(CadTexts.Get("error.layer-editor.the-drawing-plots-by-colour-a"));
             }
 
             if (layer.IsDependent)
             {
-                return Refuse("A layer of an external reference takes its plot style from the drawing it comes from.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-layer-of-an-external-reference"));
             }
 
             string wanted = (plotStyle ?? string.Empty).Trim();
@@ -683,14 +684,14 @@ namespace OpenCAD2D
 
             if (set == null)
             {
-                return Refuse("The drawing has no plot style named \"" + wanted + "\".");
+                return Refuse(CadTexts.Format("error.layer-editor.the-drawing-has-no-plot-style", wanted));
             }
 
             string layerName = layer.Name;
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Plot style of " + layerName,
+                "Plot style of " + layerName, // not translated: the name of an edit, read by programs
                 layer.PlotStyleName,
                 set
             )
@@ -733,7 +734,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Plot " + layerName,
+                "Plot " + layerName, // not translated: the name of an edit, read by programs
                 layer.IsPlottable ? "Yes" : "No",
                 plotted ? "Yes" : "No"
             )
@@ -763,14 +764,14 @@ namespace OpenCAD2D
 
             if (text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0)
             {
-                return Refuse("A description is one line.");
+                return Refuse(CadTexts.Get("error.layer-editor.a-description-is-one-line"));
             }
 
             string layerName = layer.Name;
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Description of " + layerName,
+                "Description of " + layerName, // not translated: the name of an edit, read by programs
                 layer.Description,
                 text
             )
@@ -883,7 +884,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    return Refuse("Cannot find layer \"" + name + "\".");
+                    return Refuse(CadTexts.Format("cmd.common.layer-not-found", name));
                 }
 
                 string refused = refusal?.Invoke(layer);
@@ -1000,7 +1001,7 @@ namespace OpenCAD2D
                 string.IsNullOrWhiteSpace(name) || !document.Database.LayerTable.Has(name.Trim())
                     ? null
                     : document.Database.LayerTable[name.Trim()];
-            refused = layer == null ? Refuse("Cannot find layer \"" + name + "\".") : null;
+            refused = layer == null ? Refuse(CadTexts.Format("cmd.common.layer-not-found", name)) : null;
             return layer;
         }
 
@@ -1048,7 +1049,7 @@ namespace OpenCAD2D
             }
 
             string layerName = layer.Name;
-            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reconcile " + layerName, "No", "Yes");
+            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reconcile " + layerName, "No", "Yes"); // not translated: the name of an edit, read by programs
             return document.ApplyEdit("LAYER", new[] { record }, s =>
             {
                 DxfLayerTableRecord target = s.Database.LayerTable[layerName];
@@ -1099,7 +1100,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
-                "Material of " + layerName,
+                "Material of " + layerName, // not translated: the name of an edit, read by programs
                 old ?? string.Empty,
                 materialName
             );

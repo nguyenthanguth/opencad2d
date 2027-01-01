@@ -503,7 +503,7 @@ namespace OpenCAD2D
         /// any other makes every space draw again.
         /// </summary>
         private static CadEditRecord OpenedRecord(string block, bool inThisDrawing) =>
-            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block)
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block) // not translated: the name of an edit, read by programs
             {
                 RedrawsUsersOfBlock = inThisDrawing,
             };
@@ -521,7 +521,7 @@ namespace OpenCAD2D
 
             if (_blockEditor != null)
             {
-                return CadEditResult.Refuse(CadBlockEditor.NotAllowed);
+                return CadEditResult.Refuse(CadBlockEditor.NotAllowedSaid);
             }
 
             if (_refEdit != null)
@@ -531,7 +531,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                return CadEditResult.Refuse("A command is running: end it first.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.a-command-is-running-end-it"));
             }
 
             if (!ResolveChain(chain, out List<RefLevel> levels, out string refusal))
@@ -550,7 +550,7 @@ namespace OpenCAD2D
 
             if (levels.Exists(l => l.Insert is DxfMInsertBlock))
             {
-                return CadEditResult.Refuse("A block array cannot be edited in place.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.a-block-array-cannot-be-edited"));
             }
 
             if (levels.Exists(l => l.Insert.BlockTableRecord == null))
@@ -582,14 +582,14 @@ namespace OpenCAD2D
 
             if (Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse("This drawing cannot hold an in-place edit.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.this-drawing-cannot-hold-an-in"));
             }
 
             GeoTransform3 placing = ChainTransform(levels);
 
             if (!placing.TryGetInverse(out _))
             {
-                return CadEditResult.Refuse("The reference's scale cannot be undone.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-references-scale-cannot-be-undone"));
             }
 
             List<DxfEntity> taken = Candidates(last.Content, RefEditAttributeDefinitions).ToList();
@@ -818,7 +818,7 @@ namespace OpenCAD2D
                 "REFSET",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -889,7 +889,7 @@ namespace OpenCAD2D
                 "REFSET",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -1079,7 +1079,7 @@ namespace OpenCAD2D
                 return CadRefEdit.NotEditing;
             }
 
-            return _groupDepth > 0 ? "A command is running: end it first." : null;
+            return _groupDepth > 0 ? CadTexts.Get("error.document.a-command-is-running-end-it") : null;
         }
 
         /// <summary>
@@ -1118,7 +1118,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                return CadEditResult.Refuse("A command is running: end it first.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.a-command-is-running-end-it"));
             }
 
             CadRefEdit edit = _refEdit;
@@ -1147,7 +1147,7 @@ namespace OpenCAD2D
                 hostSpace != null
                 && ResolveChain(header.Chain, out List<RefLevel> levels, out _)
                 && !levels.Exists(l => l.IsExternal);
-            var closing = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", name, null)
+            var closing = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", name, null) // not translated: the name of an edit, read by programs
             {
                 RedrawsUsersOfBlock = inThisDrawing,
                 Space = inThisDrawing ? hostSpace : null,
@@ -1180,7 +1180,7 @@ namespace OpenCAD2D
                 return result;
             }
 
-            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name)
+            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) // not translated: the name of an edit, read by programs
             {
                 RedrawsUsersOfBlock = inThisDrawing,
             };
@@ -1651,7 +1651,7 @@ namespace OpenCAD2D
             }
 
             database.NamedObjectsDictionary.Remove(RefEditKey);
-            return stay.Count == 0 ? null : new List<string> { CadBodies.Sentence(stay, "saved back") };
+            return stay.Count == 0 ? null : new List<string> { CadBodies.Sentence(stay, "saved back") }; // not translated: the name of an edit, or a word a sentence is chosen by
         }
 
         // The blocks the objects of an edit draw with, and those nested in them: of the copies of the working set, one erased
@@ -2158,7 +2158,7 @@ namespace OpenCAD2D
                 if (stay.Count > 0)
                 {
                     hostEntities = hostEntities.Except(stay).ToList();
-                    notes.Add(CadBodies.Sentence(stay, "saved back"));
+                    notes.Add(CadBodies.Sentence(stay, "saved back")); // not translated: the name of an edit, or a word a sentence is chosen by
                 }
 
                 if (CadR12.IsConverted(view))
@@ -2900,8 +2900,7 @@ namespace OpenCAD2D
 
         private static InvalidOperationException Unlinkable() =>
             new InvalidOperationException(
-                CadRefEdit.XrefSaveFailed
-                    + " An object of this drawing of R12 links to another by its handle, and the file keeps no handles."
+                CadTexts.Format("cmd.document.an-object-of-this-drawing-of", CadRefEdit.XrefSaveFailed)
             );
 
         // AutoCAD 2021 discards a file of R12 whose extended data names an application R12 does not take: what is added
@@ -3014,8 +3013,7 @@ namespace OpenCAD2D
 
         private static InvalidOperationException Unmatched() =>
             new InvalidOperationException(
-                CadRefEdit.XrefSaveFailed
-                    + " The objects of this drawing of R12 cannot be matched to those the edit was made on."
+                CadTexts.Format("cmd.document.the-objects-of-this-drawing-of", CadRefEdit.XrefSaveFailed)
             );
 
         // Whether an object of a file of R12 is the one that stands for another once the file is brought to a later version.
@@ -3232,8 +3230,8 @@ namespace OpenCAD2D
             {
                 { "Layers", NamesOf(database.LayerTable) },
                 { "Linetypes", NamesOf(database.LinetypeTable) },
-                { "Text Styles", NamesOf(database.TextStyleTable) },
-                { "Dim Styles", NamesOf(database.DimStyleTable) },
+                { CadTexts.Get("cmd.document.text-styles"), NamesOf(database.TextStyleTable) },
+                { CadTexts.Get("cmd.document.dim-styles"), NamesOf(database.DimStyleTable) },
                 {
                     "Blocks",
                     NamesOf(
@@ -3408,7 +3406,16 @@ namespace OpenCAD2D
             var lines = new List<string>();
             Dictionary<string, HashSet<string>> now = SymbolNames(file);
 
-            foreach (string table in new[] { "Layers", "Linetypes", "Text Styles", "Dim Styles", "Blocks" })
+            foreach (
+                string table in new[]
+                {
+                    "Layers",
+                    "Linetypes",
+                    CadTexts.Get("cmd.document.text-styles"),
+                    CadTexts.Get("cmd.document.dim-styles"),
+                    "Blocks",
+                }
+            )
             {
                 List<string> added = now[table]
                     .Where(n => !before[table].Contains(n))
@@ -3451,7 +3458,9 @@ namespace OpenCAD2D
 
                     if (left.Length > 0)
                     {
-                        throw new NotSupportedException("The DWG writer leaves out " + left + ".");
+                        throw new NotSupportedException(
+                            CadTexts.Format("cmd.document.the-dwg-writer-leaves-out", left)
+                        );
                     }
 
                     CadDrawingFile.WriteAtomically(
@@ -4044,49 +4053,55 @@ namespace OpenCAD2D
     {
         /// <summary>What REFSET and REFCLOSE say where no reference is being edited, in AutoCAD 2021's words.</summary>
         public const string NotEditing =
-            "** Command not allowed unless a reference is checked out with REFEDIT command **";
+            "** Command not allowed unless a reference is checked out with REFEDIT command **"; // not translated: a public constant, compared with and handed to programs
 
-        internal const string NotEditingArraySource =
-            "** Command not allowed unless an associative array is checked out in source editing state **";
+        internal static readonly string NotEditingArraySource = CadTexts.Get(
+            "cmd.document.command-not-allowed-unless-an-associative"
+        );
 
-        internal const string NotAValidReference = "Object is not a valid reference";
-        internal const string NoObjects = "** At least one object must be selected to edit a reference **";
-        internal const string Anonymous = "** Cannot REFEDIT anonymous block **";
-        internal const string DimensionOrTable = "** Cannot REFEDIT dimension or table blocks **";
-        internal const string NonUniform = "** Cannot REFEDIT a non-uniformly scaled block **";
-        internal const string XrefSaveFailed = "** Failed to Saveback Xref file **";
-        internal const string XrefBlockNotEditable = "Selected Xref Block is NOT editable.";
-        internal const string DrawOrderNotInR12 = "The draw order is not saved: a drawing of R12 keeps none.";
-        internal const string SymbolsAdded = "The following symbols will be added to Xref file:";
-        internal const string XrefOlderFormat =
-            "The Xref selected references a previous drawing file format.\nEdits saved back to the Xref file will be in the release format\nof the referenced drawing file.";
+        internal static readonly string NotAValidReference = CadTexts.Get(
+            "cmd.document.object-is-not-a-valid-reference"
+        );
+        internal static readonly string NoObjects = CadTexts.Get("cmd.document.at-least-one-object-must-be");
+        internal static readonly string Anonymous = CadTexts.Get("cmd.document.cannot-refedit-anonymous-block");
+        internal static readonly string DimensionOrTable = CadTexts.Get(
+            "cmd.document.cannot-refedit-dimension-or-table-blocks"
+        );
+        internal static readonly string NonUniform = CadTexts.Get("cmd.document.cannot-refedit-a-non-uniformly-scaled");
+        internal static readonly string XrefSaveFailed = CadTexts.Get("cmd.document.failed-to-saveback-xref-file");
+        internal static readonly string XrefBlockNotEditable = CadTexts.Get(
+            "cmd.document.selected-xref-block-is-not-editable"
+        );
+        internal static readonly string DrawOrderNotInR12 = CadTexts.Get("cmd.document.the-draw-order-is-not-saved");
+        internal static readonly string SymbolsAdded = CadTexts.Get("cmd.document.the-following-symbols-will-be-added");
+        internal static readonly string XrefOlderFormat = CadTexts.Get(
+            "cmd.document.the-xref-selected-references-a-previous"
+        );
 
         /// <summary>What REFEDIT says of an external reference whose drawing it cannot read, in AutoCAD 2021's words.</summary>
-        internal static string XrefNotEditable(string path) => "Selected Xref Block is NOT editable: " + path;
+        internal static string XrefNotEditable(string path) =>
+            CadTexts.Format("cmd.document.selected-xref-block-is-not-editable-2", path);
 
         /// <summary>What REFEDIT says of an external reference whose file changed on disk since it was read.</summary>
-        internal static string XrefChanged(string path) => "Xref may have changed and must be reloaded: " + path;
+        internal static string XrefChanged(string path) =>
+            CadTexts.Format("cmd.document.xref-may-have-changed-and-must", path);
 
         /// <summary>
         /// What REFCLOSE says of an external reference of R12 whose file changed since an edit of a saved drawing began, so
         /// that its objects can no longer be told: discarding the edit and editing the reference again takes them anew.
         /// </summary>
         internal static string XrefChangedSinceEdit(string path) =>
-            "Xref has changed since the edit of it began: "
-            + path
-            + "\nDiscard the changes with REFCLOSE Discard, then edit the reference again.";
+            CadTexts.Format("cmd.document.xref-has-changed-since-the-edit", path);
 
         /// <summary>What REFEDIT says of an external reference whose file another AutoCAD holds open (a .dwl file beside it).</summary>
         internal static string XrefLocked(string path) =>
-            "Xref cannot be checked out for editing:\n" + path + "\nA file lock already exists on the drawing.";
+            CadTexts.Format("cmd.document.xref-cannot-be-checked-out-for", path);
 
         internal static string XrefInstancesUpdated(int count) =>
-            count.ToString(CultureInfo.InvariantCulture)
-            + " xref instance"
-            + (count == 1 ? string.Empty : "s")
-            + " updated";
+            CadTexts.Plural("cmd.document.xref-instances-updated", count);
 
-        internal static string XrefRedefined(string name) => name + " redefined and reloaded.";
+        internal static string XrefRedefined(string name) =>
+            CadTexts.Format("cmd.document.redefined-and-reloaded", name);
 
         private readonly CadDocument _document;
         private string _xrefFile;
@@ -4162,12 +4177,12 @@ namespace OpenCAD2D
 
             if (name == "REFEDIT")
             {
-                return "** Command not allowed, " + Name + " already checked out for editing **";
+                return CadTexts.Format("cmd.document.command-not-allowed-already-checked-out", Name);
             }
 
             return name == "QSAVE" || name == "SAVEAS"
-                ? "** Drawing save not allowed during reference editing **"
-                : "** " + name + " command not allowed during reference editing **";
+                ? CadTexts.Get("cmd.document.drawing-save-not-allowed-during-reference")
+                : CadTexts.Format("cmd.document.command-not-allowed-during-reference-editing", name);
         }
 
         /// <summary>Gets the handles of the references that lead to the block, the one in a space first; one for a reference of a space, two for a reference nested in it.</summary>

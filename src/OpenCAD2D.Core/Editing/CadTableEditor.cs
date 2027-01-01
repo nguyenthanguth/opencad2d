@@ -218,7 +218,9 @@ namespace OpenCAD2D
 
             if (!InTable(table, row, column))
             {
-                return CadEditResult.Refuse("The table has no cell " + CellName(row, column) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-has-no-cell", CellName(row, column))
+                );
             }
 
             refused = LockedIn(table, new DxfCellRange(row, column, row, column), true, false);
@@ -244,20 +246,12 @@ namespace OpenCAD2D
             if (text.Length != 0 && table.RefusesText(row, column, text))
             {
                 DxfDataType held = table.DataType(row, column);
-                string kind =
-                    held == DxfDataType.Point3d ? "point"
-                    : held == DxfDataType.Date ? "date"
-                    : "number";
                 return CadEditResult.Refuse(
-                    "Cell "
-                        + CellName(row, column)
-                        + " holds a "
-                        + kind
-                        + ", and \""
-                        + text
-                        + "\" is not a "
-                        + kind
-                        + "."
+                    held == DxfDataType.Point3d
+                        ? CadTexts.Format("error.table-editor.cell-holds-a-point", CellName(row, column), text)
+                    : held == DxfDataType.Date
+                        ? CadTexts.Format("error.table-editor.cell-holds-a-date", CellName(row, column), text)
+                    : CadTexts.Format("error.table-editor.cell-holds-a-number", CellName(row, column), text)
                 );
             }
 
@@ -274,7 +268,7 @@ namespace OpenCAD2D
                     out number
                 );
 
-            return Edit(document, handle, "Cell " + CellName(row, column), old, text, t =>
+            return Edit(document, handle, "Cell " + CellName(row, column), old, text, t => // not translated: the name of an edit, read by programs
             {
                 if (text.Length == 0)
                 {
@@ -333,7 +327,7 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            return Edit(document, handle, "Delete All Contents", Name(range), null, t =>
+            return Edit(document, handle, "Delete All Contents", Name(range), null, t => // not translated: the name of an edit, read by programs
             {
                 foreach (int[] cell in cells)
                 {
@@ -361,19 +355,18 @@ namespace OpenCAD2D
 
             if (row < 0 || row >= table.NumRows || !table.CanInsertRow(at))
             {
+                string number = (row + 1).ToString(CultureInfo.InvariantCulture);
                 return CadEditResult.Refuse(
-                    "A row cannot be put in "
-                        + (below ? "below" : "above")
-                        + " row "
-                        + (row + 1).ToString(CultureInfo.InvariantCulture)
-                        + "."
+                    below
+                        ? CadTexts.Format("error.table-editor.a-row-cannot-be-put-in-below", number)
+                        : CadTexts.Format("error.table-editor.a-row-cannot-be-put-in-above", number)
                 );
             }
 
             return Edit(
                 document,
                 handle,
-                below ? "Insert Below" : "Insert Above",
+                below ? "Insert Below" : "Insert Above", // not translated: the name of an edit, read by programs
                 null,
                 (row + 1).ToString(CultureInfo.InvariantCulture),
                 t =>
@@ -401,10 +394,10 @@ namespace OpenCAD2D
 
             if (count < 1 || row < 0 || row + count > table.NumRows || !table.CanDeleteRows(row, count))
             {
-                return CadEditResult.Refuse("Those rows cannot be deleted: a table keeps a row at least.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.those-rows-cannot-be-deleted-a"));
             }
 
-            return Edit(document, handle, "Delete Rows", (row + 1).ToString(CultureInfo.InvariantCulture), null, t =>
+            return Edit(document, handle, "Delete Rows", (row + 1).ToString(CultureInfo.InvariantCulture), null, t => // not translated: the name of an edit, read by programs
             {
                 t.DeleteRows(row, count);
                 MoveFormulas(t, true, row, -count);
@@ -431,11 +424,13 @@ namespace OpenCAD2D
             if (column < 0 || column >= table.NumColumns || !table.CanInsertColumn(at))
             {
                 return CadEditResult.Refuse(
-                    "A column cannot be put in " + (right ? "right" : "left") + " of column " + ColumnName(column) + "."
+                    right
+                        ? CadTexts.Format("error.table-editor.a-column-cannot-be-put-right", ColumnName(column))
+                        : CadTexts.Format("error.table-editor.a-column-cannot-be-put-left", ColumnName(column))
                 );
             }
 
-            return Edit(document, handle, right ? "Insert Right" : "Insert Left", null, ColumnName(column), t =>
+            return Edit(document, handle, right ? "Insert Right" : "Insert Left", null, ColumnName(column), t => // not translated: the name of an edit, read by programs
             {
                 t.InsertColumnsAndInherit(at, column, 1);
                 MoveFormulas(t, false, at, 1);
@@ -459,10 +454,10 @@ namespace OpenCAD2D
 
             if (count < 1 || column < 0 || column + count > table.NumColumns || !table.CanDeleteColumns(column, count))
             {
-                return CadEditResult.Refuse("Those columns cannot be deleted: a table keeps a column at least.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.those-columns-cannot-be-deleted-a"));
             }
 
-            return Edit(document, handle, "Delete Columns", ColumnName(column), null, t =>
+            return Edit(document, handle, "Delete Columns", ColumnName(column), null, t => // not translated: the name of an edit, read by programs
             {
                 t.DeleteColumns(column, count);
                 MoveFormulas(t, false, column, -count);
@@ -485,10 +480,10 @@ namespace OpenCAD2D
 
             if (range.TopRow == range.BottomRow && range.LeftColumn == range.RightColumn)
             {
-                return CadEditResult.Refuse("Select two cells or more to merge.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.select-two-cells-or-more-to"));
             }
 
-            return Edit(document, handle, "Merge Cells", null, Name(range), t =>
+            return Edit(document, handle, "Merge Cells", null, Name(range), t => // not translated: the name of an edit, read by programs
                 t.MergeCells(new DxfCellRange(range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn))
             );
         }
@@ -522,7 +517,7 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            return Edit(document, handle, "Unmerge Cells", Name(range), null, t =>
+            return Edit(document, handle, "Unmerge Cells", Name(range), null, t => // not translated: the name of an edit, read by programs
                 t.UnmergeCells(new DxfCellRange(range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn))
             );
         }
@@ -589,7 +584,7 @@ namespace OpenCAD2D
 
             if (color != null && !CellTakes(color))
             {
-                return CadEditResult.Refuse("A cell is filled with a colour of AutoCAD's index or a true colour.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-cell-is-filled-with-a"));
             }
 
             color = color == null ? null : ColorFor(document.Database, color);
@@ -597,7 +592,7 @@ namespace OpenCAD2D
             return Edit(
                 document,
                 handle,
-                "Background fill",
+                "Background fill", // not translated: the name of an edit, read by programs
                 Name(range),
                 color == null ? "None" : color.ColorIndex.ToString(CultureInfo.InvariantCulture),
                 t => Each(range, (r, c) =>
@@ -680,7 +675,7 @@ namespace OpenCAD2D
                 PropertyMask = DxfGridProperties.Visibility,
                 Visible = visible,
             };
-            return Edit(document, handle, "Cell borders", Name(range), (visible ? "Show " : "Hide ") + inRange, t =>
+            return Edit(document, handle, "Cell borders", Name(range), (visible ? "Show " : "Hide ") + inRange, t => // not translated: the name of an edit, read by programs
                 t.SetGridProperty(
                     new DxfCellRange(range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn),
                     inRange,
@@ -731,7 +726,9 @@ namespace OpenCAD2D
 
             if (from <= end && to >= start)
             {
-                return CadEditResult.Refuse("The cells " + Name(fillRange) + " meet the cells filled from.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-cells-meet-the-cells-filled", Name(fillRange))
+                );
             }
 
             return Edit(document, handle, "Autofill", "Autofill", Name(sourceRange), Name(fillRange), t =>
@@ -771,7 +768,7 @@ namespace OpenCAD2D
 
             if (column < 0 || widths.Count == 0 || column + widths.Count > table.NumColumns)
             {
-                return CadEditResult.Refuse("The table has no such columns.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.the-table-has-no-such-columns"));
             }
 
             double[] all = Sizes(table.NumColumns, table.ColumnWidth);
@@ -780,13 +777,13 @@ namespace OpenCAD2D
             {
                 if (!(widths[k] > 0.0) || double.IsInfinity(widths[k]))
                 {
-                    return CadEditResult.Refuse("A column's width is above nought.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-columns-width-is-above-nought"));
                 }
 
                 all[column + k] = Math.Max(widths[k], LeastWidthIn(document, table, column + k));
             }
 
-            return Resize(document, handle, "Column Width", all, null, default);
+            return Resize(document, handle, "Column Width", all, null, default); // not translated: the name of an edit, read by programs
         }
 
         /// <summary>
@@ -819,7 +816,7 @@ namespace OpenCAD2D
 
             if (row < 0 || heights.Count == 0 || row + heights.Count > table.NumRows)
             {
-                return CadEditResult.Refuse("The table has no such rows.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.the-table-has-no-such-rows"));
             }
 
             double[] all = Sizes(table.NumRows, table.RowHeight);
@@ -828,13 +825,13 @@ namespace OpenCAD2D
             {
                 if (!(heights[k] > 0.0) || double.IsInfinity(heights[k]))
                 {
-                    return CadEditResult.Refuse("A row's height is above nought.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-rows-height-is-above-nought"));
                 }
 
                 all[row + k] = heights[k];
             }
 
-            return Resize(document, handle, "Row Height", null, all, default);
+            return Resize(document, handle, "Row Height", null, all, default); // not translated: the name of an edit, read by programs
         }
 
         /// <summary>
@@ -861,7 +858,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            return Edit(document, handle, "TABLEDIT", "Remove All Property Overrides", Name(range), null, t =>
+            return Edit(document, handle, "TABLEDIT", "Remove All Property Overrides", Name(range), null, t => // not translated: the name of an edit, read by programs
                 Each(range, (r, c) => t.RemoveAllOverrides(r, c))
             );
         }
@@ -1355,7 +1352,7 @@ namespace OpenCAD2D
                 && CadLayerEditor.IsLocked(document.Database, locked.Layer)
             )
             {
-                return CadEditResult.Refuse("The table " + handle + " is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Format("error.table-editor.the-table-is-on-a-locked", handle));
             }
 
             return document.ApplyEdit(
@@ -2224,13 +2221,15 @@ namespace OpenCAD2D
 
             if (table == null)
             {
-                refused = CadEditResult.Refuse("The object " + (handle ?? "(none)") + " is not a table.");
+                refused = CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-object-is-not-a-table", handle ?? "(none)") // not translated: no handle
+                );
                 return null;
             }
 
             if (!allowLocked && CadLayerEditor.IsLocked(document.Database, table.Layer))
             {
-                refused = CadEditResult.Refuse("The table " + handle + " is on a locked layer.");
+                refused = CadEditResult.Refuse(CadTexts.Format("error.table-editor.the-table-is-on-a-locked", handle));
                 return null;
             }
 
@@ -2253,7 +2252,9 @@ namespace OpenCAD2D
                 && InTable(table, range.BottomRow, range.RightColumn)
                 && range.TopRow <= range.BottomRow
                 && range.LeftColumn <= range.RightColumn;
-            refused = inside ? null : CadEditResult.Refuse("The cells " + Name(range) + " are not all of the table.");
+            refused = inside
+                ? null
+                : CadEditResult.Refuse(CadTexts.Format("error.table-editor.the-cells-are-not-all-of", Name(range)));
             return inside;
         }
 
