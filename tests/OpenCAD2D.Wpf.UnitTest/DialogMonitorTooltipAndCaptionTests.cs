@@ -382,9 +382,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             List<XElement> captionButtons = doc.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
 
             Assert.Equal(3, captionButtons.Count);
-            Assert.Equal("Minimize", (string)captionButtons[0].Attribute("AutomationProperties.Name"));
-            Assert.Equal("Maximize", (string)captionButtons[1].Attribute("AutomationProperties.Name"));
-            Assert.Equal("Close", (string)captionButtons[2].Attribute("AutomationProperties.Name"));
+            Assert.Equal(
+                "Minimize",
+                DialogXaml.English((string)captionButtons[0].Attribute("AutomationProperties.Name"))
+            );
+            Assert.Equal(
+                "Maximize",
+                DialogXaml.English((string)captionButtons[1].Attribute("AutomationProperties.Name"))
+            );
+            Assert.Equal("Close", DialogXaml.English((string)captionButtons[2].Attribute("AutomationProperties.Name")));
         }
 
         [Fact]

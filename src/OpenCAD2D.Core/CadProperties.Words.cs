@@ -246,6 +246,7 @@ namespace OpenCAD2D
             internal static readonly string FillColor = CadTexts.Get("cmd.properties.fill-color");
             internal static readonly string Fit = CadTexts.Get("cmd.properties.fit");
             internal static readonly string Fit2 = CadTexts.Get("prop.properties.fit");
+            internal static readonly string FitSmooth = CadTexts.Get("prop.properties.fit-smooth");
             internal static readonly string FitPoints = CadTexts.Get("prop.properties.fit-points");
             internal static readonly string FitTolerance = CadTexts.Get("prop.properties.fit-tolerance");
             internal static readonly string Fractional = CadTexts.Get("cmd.properties.fractional");

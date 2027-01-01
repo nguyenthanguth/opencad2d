@@ -99,7 +99,7 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <TextBlock
                         Text="{local:T ui.mline-style-edit.description}"
-                        Width="80"
+                        MinWidth="80"
                         Style="{StaticResource Muted}"
                     />
                     <TextBox
@@ -242,7 +242,7 @@
                             <DockPanel>
                                 <TextBlock
                                     Text="{local:T ui.mline-style-edit.fill-color}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Style="{StaticResource Muted}"
                                 />
                                 <ComboBox
@@ -331,7 +331,7 @@
                             <DockPanel Margin="0,8,0,0">
                                 <TextBlock
                                     Text="{local:T ui.mline-style-edit.offset-2}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Style="{StaticResource Muted}"
                                 />
                                 <TextBox
@@ -345,7 +345,7 @@
                             <DockPanel Margin="0,6,0,0">
                                 <TextBlock
                                     Text="{local:T ui.mline-style-edit.color-2}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Style="{StaticResource Muted}"
                                 />
                                 <ComboBox
@@ -360,7 +360,7 @@
                             <DockPanel Margin="0,6,0,0">
                                 <TextBlock
                                     Text="{local:T ui.mline-style-edit.linetype}"
-                                    Width="70"
+                                    MinWidth="70"
                                     Style="{StaticResource Muted}"
                                 />
                                 <Button

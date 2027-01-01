@@ -588,7 +588,7 @@ src/OpenCAD2D.Wpf/ViewModels/DataLinkViewModels.cs 10
 src/OpenCAD2D.Wpf/ViewModels/DesignCenterViewModels.cs 27
 src/OpenCAD2D.Wpf/ViewModels/DialogsFiveViewModels.cs 12
 src/OpenCAD2D.Wpf/ViewModels/DialogsNineViewModels.cs 6
-src/OpenCAD2D.Wpf/ViewModels/DialogsRoundTwoViewModels.cs 17
+src/OpenCAD2D.Wpf/ViewModels/DialogsRoundTwoViewModels.cs 2
 src/OpenCAD2D.Wpf/ViewModels/DialogsSevenViewModels.cs 3
 src/OpenCAD2D.Wpf/ViewModels/DialogsSixViewModels.cs 7
 src/OpenCAD2D.Wpf/ViewModels/DraftingSettingsViewModel.Cycling.cs 1
@@ -606,7 +606,6 @@ src/OpenCAD2D.Wpf/ViewModels/LoadSecurityViewModel.cs 8
 src/OpenCAD2D.Wpf/ViewModels/MTextToolsViewModels.cs 23
 src/OpenCAD2D.Wpf/ViewModels/MainViewModel.Pdf.cs 1
 src/OpenCAD2D.Wpf/ViewModels/MissingShxViewModel.cs 11
-src/OpenCAD2D.Wpf/ViewModels/MlineDialogsViewModels.cs 11
 src/OpenCAD2D.Wpf/ViewModels/MoveCopyLayoutViewModel.cs 3
 src/OpenCAD2D.Wpf/ViewModels/NewSheetSetLayoutNode.cs 3
 src/OpenCAD2D.Wpf/ViewModels/NewSheetSetViewModel.Layouts.cs 23

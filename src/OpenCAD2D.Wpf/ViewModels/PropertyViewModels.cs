@@ -93,10 +93,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // "Yes", "No" and "None" are taken as they are shown too, in a row that holds or offers such a word of the language
-        // files. A text of the drawing that reads No has no source, and what is typed over it is kept as typed.
+        // "Yes", "No" and "None" are taken as they are shown too, in a row that offers the word or holds one of the three. A
+        // name picked from the list is that name, and a row that only differs (*VARIES*) is no row of Yes and No: a text of
+        // two notes, or a layer, that reads as one of them is kept as it is.
         private string InEnglish(string typed)
         {
+            if (Options != null && System.Linq.Enumerable.Contains(Options, typed))
+            {
+                return typed;
+            }
+
             foreach (string word in Words)
             {
                 string shown = CadUiLanguage.Show(word);
@@ -105,7 +111,7 @@ namespace OpenCAD2D.Wpf
                     shown != word
                     && string.Equals(typed, shown, StringComparison.CurrentCultureIgnoreCase)
                     && (
-                        CadUiLanguage.Show(_value) != _value
+                        Array.IndexOf(Words, _value) >= 0 && CadUiLanguage.Show(_value) != _value
                         || Options != null && System.Linq.Enumerable.Contains(Options, word)
                     )
                 )

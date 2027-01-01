@@ -51,6 +51,8 @@
                 <Setter Property="Padding" Value="4,6" />
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                <!-- A narrow column cuts a long word: the whole of it is read in the tooltip. -->
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>

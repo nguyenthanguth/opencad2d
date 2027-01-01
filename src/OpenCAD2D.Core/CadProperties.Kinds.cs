@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -62,12 +63,19 @@ namespace OpenCAD2D
 
         internal static readonly string[] BreakDirections = { Word.Right, Word.Down, Word.Left };
 
+        // The labels of a point's three rows, put together once a name: joined, the label keeps where the name came from.
+        private static readonly ConditionalWeakTable<string, string[]> AxisLabels =
+            new ConditionalWeakTable<string, string[]>();
+
         /// <summary>Three rows of a point's coordinates: "Position X", "Position Y" and "Position Z".</summary>
         private static IEnumerable<CadPropertyRow> Coordinates(string name, Func<GeoPoint3> point, bool isReadOnly)
         {
-            yield return Shown(name + " X", () => Length(point().X), isReadOnly);
-            yield return Shown(name + " Y", () => Length(point().Y), isReadOnly);
-            yield return Shown(name + " Z", () => Length(point().Z), isReadOnly);
+            string[] labels = AxisLabels.GetValue(name, n =>
+                new[] { CadTexts.Join(n, " X"), CadTexts.Join(n, " Y"), CadTexts.Join(n, " Z") }
+            );
+            yield return Shown(labels[0], () => Length(point().X), isReadOnly);
+            yield return Shown(labels[1], () => Length(point().Y), isReadOnly);
+            yield return Shown(labels[2], () => Length(point().Z), isReadOnly);
         }
 
         /// <summary>
@@ -388,7 +396,7 @@ namespace OpenCAD2D
                         new List<CadPropertyRow>
                         {
                             Chosen(Word.Closed, () => YesNo(poly2d.Closed), YesNoChoices),
-                            Chosen("Fit/Smooth", () => Poly2dFitText(poly2d.PolyType), Poly2dFitChoices),
+                            Chosen(Word.FitSmooth, () => Poly2dFitText(poly2d.PolyType), Poly2dFitChoices),
                             Chosen(
                                 Word.LinetypeGeneration,
                                 () => poly2d.LinetypeGenerationOn ? Word.Enabled2 : Word.Disabled,
@@ -415,7 +423,7 @@ namespace OpenCAD2D
                         new List<CadPropertyRow>
                         {
                             Chosen(Word.Closed, () => YesNo(poly3d.Closed), YesNoChoices),
-                            Chosen("Fit/Smooth", () => Poly3dFitText(poly3d.PolyType), Poly3dFitChoices),
+                            Chosen(Word.FitSmooth, () => Poly3dFitText(poly3d.PolyType), Poly3dFitChoices),
                         }
                     );
                     break;

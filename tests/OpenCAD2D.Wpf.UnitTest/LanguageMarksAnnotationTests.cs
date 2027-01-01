@@ -81,10 +81,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             ("field", @"."),
             // The filter's lines and names: the engine's selection filters.
             ("filter", @"^(Layer|Object|\*unnamed|(Layer|Object) +=.*)$"),
-            // RENAME's kinds, SPELL's status and LWEIGHT's window: the engine's commands and another bundle's view models.
+            // RENAME's kinds and SPELL's status: the engine's commands.
             ("rename", @"."),
-            ("spell", @"^(English \(built in\)|Entire drawing|Spelling check complete\.)$"),
-            ("lweight", @"^(Current Lineweight: ByLayer|Default|Lineweight Settings)$"),
+            ("spell", @"^(Entire drawing|Spelling check complete\.)$"),
             // PURGE's kinds of objects and the name of the state no drawing is as: the engine's commands.
             ("purge", @"^[A-Z][a-z]+( [A-Z]?[a-z]+)?$"),
             ("purge-nonpurgeable", @"^[A-Z][a-z]+( [A-Z]?[a-z]+)?$"),

@@ -6,6 +6,8 @@
     Title="{local:T ui.check-spelling-settings.title.check-spelling-settings}"
     Width="400"
     Height="430"
+    MinHeight="430"
+    SizeToContent="Height"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"

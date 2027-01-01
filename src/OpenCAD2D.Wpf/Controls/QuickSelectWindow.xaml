@@ -178,7 +178,13 @@
                         AutomationProperties.Name="{local:T ui.quick-select.reader.properties}"
                         ItemsSource="{Binding Properties}"
                         SelectedItem="{Binding Property, Mode=TwoWay}"
-                    />
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{local:Shown}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
                     <TextBlock
                         Grid.Row="3"

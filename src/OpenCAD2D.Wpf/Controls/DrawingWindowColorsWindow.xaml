@@ -124,7 +124,13 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 AutomationProperties.Name="{local:T ui.drawing-window-colors.reader.context}"
-                            />
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{local:Shown Name}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
@@ -143,7 +149,13 @@
                                 Background="Transparent"
                                 BorderThickness="0"
                                 AutomationProperties.Name="{local:T ui.drawing-window-colors.reader.interface-element}"
-                            />
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{local:Shown Name}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="4">

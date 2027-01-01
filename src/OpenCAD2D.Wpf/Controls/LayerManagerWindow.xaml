@@ -90,7 +90,7 @@
                         AutomationProperties.Name="{local:T ui.layer-manager.reader.layer-properties-manager-menu}"
                     />
                     <TextBlock
-                        Text="LAYER PROPERTIES MANAGER"
+                        Text="{local:T ui.workspace.title.layer-properties-manager}"
                         FontSize="10.5"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource GhTextMuted}"

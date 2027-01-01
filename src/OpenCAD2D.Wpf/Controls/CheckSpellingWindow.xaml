@@ -98,6 +98,7 @@
                     />
                     <TextBlock
                         Text="{local:T ui.check-spelling.undo-takes-back-the-last-answer}"
+                        ToolTip="{local:T ui.check-spelling.undo-takes-back-the-last-answer}"
                         TextTrimming="CharacterEllipsis"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"

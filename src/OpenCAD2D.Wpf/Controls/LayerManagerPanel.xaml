@@ -33,6 +33,8 @@
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="Cursor" Value="Hand" />
+                <!-- A narrow column cuts a long word: the whole of it is read in the tooltip. -->
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
             <!-- The head of a VP column: on the blue of an override, as the design marks the columns of the viewport. -->
             <Style x:Key="VpHeadCell" TargetType="TextBlock" BasedOn="{StaticResource HeadCell}">
@@ -472,11 +474,11 @@
                             >
                                 <Grid>
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         Margin="2,0"
                                         VerticalAlignment="Center"
                                         Visibility="{Binding IsRenaming, Converter={StaticResource Hidden}}"
-                                        ToolTip="{Binding Name}"
+                                        ToolTip="{local:Shown Name}"
                                         MouseLeftButtonDown="OnFilterNameDown"
                                     >
                                         <TextBlock.Style>

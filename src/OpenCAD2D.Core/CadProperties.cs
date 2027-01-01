@@ -210,19 +210,19 @@ namespace OpenCAD2D
             var rows = new[]
             {
                 Length(
-                    label + " X",
+                    CadTexts.Join(label, " X"),
                     value.X,
                     document,
                     setter == null ? (Func<double, string>)null : x => setter(new GeoPoint3(x, value.Y, value.Z))
                 ),
                 Length(
-                    label + " Y",
+                    CadTexts.Join(label, " Y"),
                     value.Y,
                     document,
                     setter == null ? (Func<double, string>)null : y => setter(new GeoPoint3(value.X, y, value.Z))
                 ),
                 Length(
-                    label + " Z",
+                    CadTexts.Join(label, " Z"),
                     value.Z,
                     document,
                     setter == null ? (Func<double, string>)null : z => setter(new GeoPoint3(value.X, value.Y, z))

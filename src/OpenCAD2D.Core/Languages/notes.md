@@ -38,3 +38,6 @@ a space at the start or end of a text is kept.
 | `ui.layer-filter-edit.*`, `ui.layer-states.on-off`, `.frozen-thawed`, `.locked-unlocked` | states of a layer: On, Off, Freeze, Thaw, Lock, Unlock as the verbs and the states AutoCAD's Layer manager names | a column of a table, short |
 | `ui.gdt-material.material-condition` | title of a window 226 px wide | 18 characters |
 | `ui.layer-filter-properties.*`, `ui.edit-layer-state.*`, `ui.layer-translator.*`, `ui.layer-manager.*` column headings | headings of narrow columns, which do not widen | as short as AutoCAD's: Frz, Lock |
+| `ui.rename.*`, `ui.mline-style.*`, `ui.mline-style-edit.*` | refusals and titles of Rename and Multiline Style; STANDARD and the names stay | |
+| `ui.mline-style-edit.red` to `.white`, `.none`, `.select-color` | colours of a list, as AutoCAD names them | 140 px |
+| `ui.lineweight-settings.title.lineweight`, `.current-lineweight` | the title where the window only picks a width; the line under the settings | |
