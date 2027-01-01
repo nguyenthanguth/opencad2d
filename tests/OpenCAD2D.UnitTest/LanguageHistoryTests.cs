@@ -47,6 +47,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ThePromptsOfARoutinesCommandKeepTheirSourceInTheLinesTheyAreJoinedInto()
+        {
+            CadCommandSession session = Session();
+            CadLanguage vi = CadLanguage.Find("vi");
+
+            // The routine writes between the arguments, so each prompt's line is joined with what follows it.
+            session.Feed(
+                "(progn (command \"LANGASK\") (princ \"ab\") (command \"5,5\") (princ \"cd\") (command \"6,6\"))"
+            );
+            string[] asked = session.History.Where(l => l.Contains("Specify first point")).ToArray();
+
+            Assert.Equal(2, asked.Length);
+            Assert.All(asked, line => Assert.DoesNotContain("Specify first point", CadTexts.In(line, vi)));
+        }
+
+        [Fact]
         public void APromptOfTheEngineOfTodayHasNoSource()
         {
             CadCommandSession session = Session();

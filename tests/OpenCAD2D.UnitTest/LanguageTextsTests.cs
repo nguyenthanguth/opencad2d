@@ -358,6 +358,39 @@ namespace OpenCAD2D.UnitTest
             Assert.InRange(after - before, long.MinValue, 40_000_000);
         }
 
+        [Theory]
+        [InlineData("test.code", "Type {0} or { to start", "Gõ {0} hoặc { để bắt đầu")]
+        [InlineData("test.brace", "Type {{ to start", "Gõ {{ để bắt đầu")]
+        public void ATextGotAsItIsKeepsItsBracesInEveryLanguage(string key, string english, string vietnamese)
+        {
+            string text = CadTexts.Get(key);
+
+            Assert.Equal(english, text);
+            Assert.Equal(vietnamese, CadTexts.In(text, Language("vi")));
+        }
+
+        [Fact]
+        public void ALineJoinedOnToManyTimesHoldsNoEarlierCopyOfItself()
+        {
+            const int Times = 15_000;
+            long before = Settled();
+            string line = CadTexts.Get("test.first");
+
+            for (int i = 0; i < Times; i++)
+            {
+                line = CadTexts.Join(line, ".");
+            }
+
+            // The line is 30 KB; its earlier copies together are 225 MB.
+            Assert.InRange(Settled() - before, long.MinValue, 60_000_000);
+
+            string shown = null;
+            var small = new System.Threading.Thread(() => shown = CadTexts.In(line, Language("vi")), 256 * 1024);
+            small.Start();
+            small.Join();
+            Assert.Equal("Chỉ điểm đầu" + new string('.', Times), shown);
+        }
+
         private static long Settled()
         {
             for (int i = 0; i < 3; i++)
