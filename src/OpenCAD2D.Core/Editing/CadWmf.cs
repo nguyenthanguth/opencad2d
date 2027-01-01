@@ -157,14 +157,14 @@ namespace OpenCAD2D
 
             if (bytes.Length < at + 18)
             {
-                throw new InvalidDataException("it is shorter than a metafile header.");
+                throw new InvalidDataException(CadTexts.Get("cmd.wmf.it-is-shorter-than-a-metafile"));
             }
 
             int type = U16(bytes, at);
 
             if ((type != 1 && type != 2) || U16(bytes, at + 2) != 9)
             {
-                throw new InvalidDataException("its header is not a metafile's.");
+                throw new InvalidDataException(CadTexts.Get("cmd.wmf.its-header-is-not-a-metafiles"));
             }
 
             at += 18;

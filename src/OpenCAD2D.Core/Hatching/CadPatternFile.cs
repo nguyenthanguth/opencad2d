@@ -191,7 +191,7 @@ namespace OpenCAD2D
         // The presenter's own patterns, in millimetres: 3.175 apart for the ANSI ones, 3.175 times the square root of two
         // (4.490128) along the x axis between lines at 45 degrees that far apart.
         private const string Own =
-            "*ANSI31,ANSI Iron, Brick, Stone masonry\n45, 0,0, 0,3.175\n"
+            "*ANSI31,ANSI Iron, Brick, Stone masonry\n45, 0,0, 0,3.175\n" // not translated: the pattern file
             + "*ANSI32,ANSI Steel\n45, 0,0, 0,9.525\n45, 4.490128,0, 0,9.525\n"
             + "*ANSI33,ANSI Bronze, Brass, Copper\n45, 0,0, 0,6.35\n45, 4.490128,0, 0,6.35, 3.175,-1.5875\n"
             + "*ANSI34,ANSI Plastic, Rubber\n45, 0,0, 0,19.05\n45, 4.490128,0, 0,19.05\n45, 8.980256,0, 0,19.05\n45, 13.470384,0, 0,19.05\n"

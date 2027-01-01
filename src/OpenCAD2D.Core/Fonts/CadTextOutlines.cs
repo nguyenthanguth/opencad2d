@@ -21,13 +21,13 @@ namespace OpenCAD2D
         private static readonly CadFontFace[] Fallbacks = new[]
         {
             "Arial",
-            "Segoe UI",
+            "Segoe UI", // not translated: a font name
             "Tahoma",
-            "Times New Roman",
-            "Microsoft YaHei",
-            "Malgun Gothic",
-            "MS Gothic",
-            "Microsoft JhengHei",
+            "Times New Roman", // not translated: a font name
+            "Microsoft YaHei", // not translated: a font name
+            "Malgun Gothic", // not translated: a font name
+            "MS Gothic", // not translated: a font name
+            "Microsoft JhengHei", // not translated: a font name
             "SimSun",
         }
             .Select(name => new CadFontFace(name, null, null, null))

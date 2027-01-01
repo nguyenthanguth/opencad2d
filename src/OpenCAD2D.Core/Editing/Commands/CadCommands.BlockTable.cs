@@ -165,7 +165,7 @@ namespace OpenCAD2D
                 throw new ArgumentException(
                     (e as ArgumentException)?.ParamName == "name"
                         ? CadBlockAuthoring.Readable(e)
-                        : CadBlockTableRequest.BadValue
+                        : CadBlockTableRequest.BadValueSaid
                 );
             }
 

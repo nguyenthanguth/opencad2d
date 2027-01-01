@@ -328,7 +328,7 @@ namespace OpenCAD2D
                 byte[] raw = drawn.GetBuffer();
                 int length = (int)drawn.Length;
                 int insertAt = SvgViewBoxInsertOffset(raw, length);
-                byte[] boxBytes = Encoding.UTF8.GetBytes(" viewBox=\"0 0 " + width + " " + height + "\"");
+                byte[] boxBytes = Encoding.UTF8.GetBytes(" viewBox=\"0 0 " + width + " " + height + "\""); // not translated: the PDF's own syntax or names, a fault of the writer, or what Remote reads
 
                 CadProgressMeter.Current?.ThrowIfCancelled();
                 CadSettingsFile.Replacing(LongPath(path), temp =>

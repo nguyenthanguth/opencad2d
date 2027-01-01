@@ -101,13 +101,13 @@ namespace OpenCAD2D
 
             if (o.Get("basePoint") != null)
             {
-                GeoPoint2 at = Point(o, "basePoint", Where, "the point that lands on an INSERT's insertion point");
+                GeoPoint2 at = Point(o, "basePoint", Where, "the point that lands on an INSERT's insertion point"); // not translated: what the MCP server and Remote read
 
                 // AutoCAD 2021 works a dynamic block's *U blocks out without regard to a changed base point (measured).
                 if (block.IsDynamicBlock)
                 {
                     throw new InvalidOperationException(
-                        "The base point of a dynamic block is not moved: its parameters and actions would not follow."
+                        "The base point of a dynamic block is not moved: its parameters and actions would not follow." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -194,7 +194,7 @@ namespace OpenCAD2D
             if (block.IsDynamicBlock || target.IsDynamicBlock)
             {
                 throw new NotSupportedException(
-                    "A block is not defined again from or over a dynamic block yet: give a name the drawing does not have."
+                    "A block is not defined again from or over a dynamic block yet: give a name the drawing does not have." // not translated: what the MCP server and Remote read
                 );
             }
 
@@ -215,7 +215,7 @@ namespace OpenCAD2D
         private static CadEditRecord[] Redefined(string name) =>
             new[]
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) // not translated: the name of an edit, read by programs
                 {
                     RedefinesBlock = true,
                 },
@@ -281,7 +281,7 @@ namespace OpenCAD2D
             if (block.IsLayout || block.IsAnonymous || block.IsFromExternalReference || block.IsDependent)
             {
                 throw new InvalidOperationException(
-                    "The block " + block.Name + " is a layout, an anonymous block or an external reference."
+                    CadTexts.Format("cmd.dynamic-block-maker.the-block-is-a-layout-an", block.Name)
                 );
             }
 
@@ -347,10 +347,10 @@ namespace OpenCAD2D
             DxfBlockTableRecord block
         )
         {
-            const string Where = "The attribute";
+            const string Where = "The attribute"; // not translated: what the MCP server and Remote read
             var changes = new List<AttributeChange>();
 
-            foreach (object item in ListOf(o, "attributes", "edit_block", "objects {tag, ...}"))
+            foreach (object item in ListOf(o, "attributes", "edit_block", "objects {tag, ...}")) // not translated: what the MCP server and Remote read
             {
                 JsonObject a =
                     item as JsonObject
@@ -450,7 +450,7 @@ namespace OpenCAD2D
 
                 if (a.ContainsKey("color"))
                 {
-                    double index = Number(a, "color", Where, "an index colour, 0 ByBlock to 256 ByLayer");
+                    double index = Number(a, "color", Where, "an index colour, 0 ByBlock to 256 ByLayer"); // not translated: what the MCP server and Remote read
 
                     if (index < 0 || index > 256 || index != Math.Floor(index))
                     {
@@ -469,7 +469,7 @@ namespace OpenCAD2D
         {
             if (a.ContainsKey("widthFactor"))
             {
-                double width = Number(a, "widthFactor", "The attribute", "a number");
+                double width = Number(a, "widthFactor", "The attribute", "a number"); // not translated: what the MCP server and Remote read
 
                 if (CadTextStyleEditor.Check(new CadTextStyleSettings { WidthFactor = width }, null) != null)
                 {
@@ -479,7 +479,7 @@ namespace OpenCAD2D
 
             if (a.ContainsKey("oblique"))
             {
-                double angle = Number(a, "oblique", "The attribute", "a number") * Math.PI / 180.0;
+                double angle = Number(a, "oblique", "The attribute", "a number") * Math.PI / 180.0; // not translated: what the MCP server and Remote read
                 string refused = CadTextStyleEditor.Check(new CadTextStyleSettings { ObliqueAngle = angle }, null);
 
                 if (refused != null)
@@ -496,7 +496,7 @@ namespace OpenCAD2D
             Action<CadAttributeDefinitionRow, string> write
         )
         {
-            string value = Text(a, key, "The attribute");
+            string value = Text(a, key, "The attribute"); // not translated: what the MCP server and Remote read
 
             if (value != null)
             {
@@ -511,7 +511,7 @@ namespace OpenCAD2D
             Action<CadAttributeDefinitionRow, bool> write
         )
         {
-            bool? value = YesNo(a, key, "The attribute");
+            bool? value = YesNo(a, key, "The attribute"); // not translated: what the MCP server and Remote read
 
             if (value.HasValue)
             {
@@ -532,7 +532,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            double value = Number(a, key, "The attribute", "a number");
+            double value = Number(a, key, "The attribute", "a number"); // not translated: what the MCP server and Remote read
 
             if (positive && !(value > 0.0))
             {
@@ -604,7 +604,7 @@ namespace OpenCAD2D
             if (answered == null)
             {
                 throw new InvalidOperationException(
-                    "The attributes of " + name + " were not changed: " + string.Join(" | ", session.History)
+                    "The attributes of " + name + " were not changed: " + string.Join(" | ", session.History) // not translated: what the MCP server and Remote read
                 );
             }
         }

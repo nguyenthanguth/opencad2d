@@ -38,7 +38,7 @@ namespace OpenCAD2D
             {
                 Name = Text(o, "name", where),
                 MustMatch = YesNo(o, "mustMatch", where) ?? false,
-                Columns = ListOf(o, "columns", where, "property names")
+                Columns = ListOf(o, "columns", where, "property names") // not translated: what the MCP server and Remote read
                     .Select(item =>
                         item as string ?? throw new ArgumentException(where + ": columns is a list of property names.")
                     )
@@ -47,10 +47,10 @@ namespace OpenCAD2D
 
             if (o.Get("location") != null)
             {
-                table.Location = Point(o, "location", where, "where its grip stands");
+                table.Location = Point(o, "location", where, "where its grip stands"); // not translated: what the MCP server and Remote read
             }
 
-            foreach (object item in ListOf(o, "rows", where, "rows, a list of cells each"))
+            foreach (object item in ListOf(o, "rows", where, "rows, a list of cells each")) // not translated: what the MCP server and Remote read
             {
                 int number = table.Rows.Count + 1;
 
@@ -68,7 +68,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                table.Rows.Add(row.Select(cell => Cell(cell, where + ": Row " + number)).ToList());
+                table.Rows.Add(row.Select(cell => Cell(cell, where + ": Row " + number)).ToList()); // not translated: what the MCP server and Remote read
             }
 
             if (o.Get("unmatched") != null)
@@ -80,7 +80,7 @@ namespace OpenCAD2D
 
                 foreach (KeyValuePair<string, object> member in defaults.Members)
                 {
-                    table.Unmatched[member.Key] = Cell(member.Value, where + ": unmatched " + member.Key);
+                    table.Unmatched[member.Key] = Cell(member.Value, where + ": unmatched " + member.Key); // not translated: what the MCP server and Remote read
                 }
             }
 
@@ -95,7 +95,7 @@ namespace OpenCAD2D
                     ?? (
                         value is bool
                             ? throw new ArgumentException(where + ": a cell is a number, a text or null.")
-                            : Cell(AsNumber(value, where + ": a cell is a number, a text or null."))
+                            : Cell(AsNumber(value, where + ": a cell is a number, a text or null.")) // not translated: what the MCP server and Remote read
                     );
 
         // As the table shows the number (0.00001235, not 1.235E-05), so that one handed back is known; else to the last digit.
@@ -122,7 +122,9 @@ namespace OpenCAD2D
 
             // Decimal degrees, as every angle of a spec is.
             CadBlockTableRequest request = CadBlockTableRequest.Of(block, block.Name, location, 0)
-                ?? throw new InvalidOperationException(where + ": the block's table cannot be read whole.");
+                ?? throw new InvalidOperationException(
+                    CadTexts.Format("cmd.dynamic-block-maker.the-blocks-table-cannot-be-read", where)
+                );
             DxfBlockPropertiesTable now = block.BlockPropertiesTable;
 
             if (

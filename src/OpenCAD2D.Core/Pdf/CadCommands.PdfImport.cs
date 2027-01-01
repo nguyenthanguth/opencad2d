@@ -64,7 +64,11 @@ namespace OpenCAD2D
 
             while (underlay == null)
             {
-                yield return CadPrompt.ForEntity("Select PDF underlay", new[] { "File" }, "File");
+                yield return CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.pdf-import.select-pdf-underlay"),
+                    new[] { "File" },
+                    "File"
+                );
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -72,7 +76,7 @@ namespace OpenCAD2D
 
                     if (underlay == null)
                     {
-                        c.Write("Only PDF underlays can be selected.");
+                        c.Write(CadTexts.Get("cmd.pdf-import.only-pdf-underlays-can-be-selected"));
                     }
                 }
                 else if (c.Input.IsNone || c.Input.Is("File"))
@@ -123,7 +127,7 @@ namespace OpenCAD2D
 
             if (request.SpecifyPointOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify insertion point", null, null, "0,0");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"), null, null, "0,0");
 
                 if (c.Input.IsPoint)
                 {
@@ -154,7 +158,7 @@ namespace OpenCAD2D
 
             while (request == null)
             {
-                yield return CadPrompt.ForString("Enter filename for PDF import");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf-import.enter-filename-for-pdf-import"));
 
                 if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
                 {
@@ -165,7 +169,7 @@ namespace OpenCAD2D
 
                 if (name.Length == 0)
                 {
-                    c.Write("Filename cannot be blank");
+                    c.Write(CadTexts.Get("cmd.pdf-import.filename-cannot-be-blank"));
                     continue;
                 }
 
@@ -173,7 +177,7 @@ namespace OpenCAD2D
 
                 if (path == null || !FileThere(c, path))
                 {
-                    c.Write("File " + (path ?? name) + " does not exist.");
+                    c.Write(CadTexts.Line("cmd.pdf-import.file-does-not-exist", (path ?? name)));
                     continue;
                 }
 
@@ -185,12 +189,12 @@ namespace OpenCAD2D
                         string line in new[]
                         {
                             read.Error,
-                            "The problem can be caused by several things:",
-                            "- The data in the file is corrupted",
-                            "- The file is an earlier format that is no longer used",
-                            "- The file format is not supported",
+                            CadTexts.Get("cmd.pdf-import.the-problem-can-be-caused-by"),
+                            CadTexts.Get("cmd.pdf-import.the-data-in-the-file-is"),
+                            CadTexts.Get("cmd.pdf-import.the-file-is-an-earlier-format"),
+                            CadTexts.Get("cmd.pdf-import.the-file-format-is-not-supported"),
                             string.Empty,
-                            "Try to obtain a better copy of the file, recreate the file using different settings, or convert the file to a supported file format.",
+                            CadTexts.Get("cmd.pdf-import.try-to-obtain-a-better-copy"),
                         }
                     )
                     {
@@ -209,12 +213,12 @@ namespace OpenCAD2D
             while (page == 0)
             {
                 yield return CadPrompt
-                    .ForInteger("Enter page number", new[] { "?" }, "1")
-                    .Refusing("Please enter page number or '?'.");
+                    .ForInteger(CadTexts.Get("cmd.pdf-import.enter-page-number"), new[] { "?" }, "1")
+                    .Refusing(CadTexts.Get("error.pdf-import.please-enter-page-number-or"));
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {
-                    yield return CadPrompt.ForString("Enter page to list", "*");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf-import.enter-page-to-list"), "*");
                     string wanted = c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*";
                     bool any = false;
 
@@ -231,7 +235,7 @@ namespace OpenCAD2D
 
                     if (!any)
                     {
-                        c.Write("No matching page found.");
+                        c.Write(CadTexts.Get("cmd.pdf-import.no-matching-page-found"));
                     }
 
                     continue;
@@ -252,17 +256,17 @@ namespace OpenCAD2D
                 else if (c.Input.Number != 0.0)
                 {
                     c.Write(
-                        "There is no "
-                            + c.Input.Number.ToString(CultureInfo.InvariantCulture)
-                            + " in "
-                            + request.FileName
-                            + "."
+                        CadTexts.Line(
+                            "cmd.pdf-import.there-is-no-in",
+                            c.Input.Number.ToString(CultureInfo.InvariantCulture),
+                            request.FileName
+                        )
                     );
                 }
             }
 
             GeoPoint3 point = default;
-            yield return CadPrompt.ForPoint("Specify insertion point", null, null, "0,0");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"), null, null, "0,0");
 
             if (c.Input.IsPoint)
             {
@@ -274,7 +278,9 @@ namespace OpenCAD2D
             }
 
             var at = new GeoPoint2(point.X, point.Y);
-            yield return CadPrompt.ForDistance("Specify scale factor", at, null, "1.0").PositiveOnly();
+            yield return CadPrompt
+                .ForDistance(CadTexts.Get("cmd.common.specify-scale-factor"), at, null, "1.0")
+                .PositiveOnly();
             double scale = c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : 1.0;
 
             if (c.Input.Kind != CadInputKind.Number && !c.Input.IsNone)
@@ -282,7 +288,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForAngle("Specify rotation", at, null, "0").Turning();
+            yield return CadPrompt.ForAngle(CadTexts.Get("cmd.pdf-import.specify-rotation"), at, null, "0").Turning();
 
             if (c.Input.Kind != CadInputKind.Number && !c.Input.IsNone)
             {
@@ -338,7 +344,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify first corner of area to import",
+                    CadTexts.Get("cmd.pdf-import.specify-first-corner-of-area-to"),
                     null,
                     new[] { "Polygonal", "All", "Settings" },
                     "All"
@@ -365,7 +371,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -389,7 +395,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForPoint("Specify first point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
                 while (c.Input.IsPoint || c.Input.Is("Undo"))
                 {
@@ -402,7 +408,11 @@ namespace OpenCAD2D
                         corners.RemoveAt(corners.Count - 1);
                     }
 
-                    yield return CadPrompt.ForPoint("Specify next point", corners[corners.Count - 1], new[] { "Undo" });
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.common.specify-next-point"),
+                        corners[corners.Count - 1],
+                        new[] { "Undo" }
+                    );
                 }
 
                 if (!c.Input.IsNone || corners.Count < 3)
@@ -424,7 +434,7 @@ namespace OpenCAD2D
 
             if (page == null)
             {
-                c.Write("The PDF file of the underlay cannot be read.");
+                c.Write(CadTexts.Get("cmd.pdf-import.the-pdf-file-of-the-underlay"));
                 yield break;
             }
 
@@ -473,7 +483,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Keep, Detach or Unload PDF underlay?",
+                CadTexts.Get("cmd.pdf-import.keep-detach-or-unload-pdf-underlay"),
                 new[] { "Keep", "Detach", "Unload" },
                 "Unload"
             );
@@ -546,12 +556,16 @@ namespace OpenCAD2D
         )
         {
             c.Write(
-                "Importing page " + number.ToString(CultureInfo.InvariantCulture) + " of PDF file: " + path + "..."
+                CadTexts.Format(
+                    "cmd.pdf-import.importing-page-of-pdf-file",
+                    number.ToString(CultureInfo.InvariantCulture),
+                    path
+                )
             );
             var writer = new PdfImportWriter(c, import.Settings, pdf.Pages[number - 1].UserUnit, path);
             List<PdfImportThing> things = null;
 
-            using (CadProgressMeter meter = c.Progress.Start("Importing PDF"))
+            using (CadProgressMeter meter = c.Progress.Start(CadTexts.Get("cmd.pdf-import.importing-pdf")))
             {
                 void Read(IProgress<double> share, CancellationToken stop) =>
                     things = import.Read(pdf, number, share, stop);
@@ -584,7 +598,7 @@ namespace OpenCAD2D
             if (things.Count > 0 && !c.Apply(null, s => writer.Write(s, space, things, position)).Succeeded)
             {
                 // Why is already said; the underlay is not asked about.
-                c.Write("Nothing was imported.");
+                c.Write(CadTexts.Get("cmd.pdf-import.nothing-was-imported"));
                 return false;
             }
 
@@ -594,13 +608,9 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                "Imported page "
-                    + number.ToString(CultureInfo.InvariantCulture)
-                    + " of "
-                    + Path.GetFileName(path)
-                    + ": "
-                    + (writer.Summary ?? "nothing")
-                    + "."
+                writer.Summary == null
+                    ? CadTexts.Format("cmd.pdf-import.imported-nothing", number, Path.GetFileName(path))
+                    : CadTexts.Format("cmd.pdf-import.imported-page", number, Path.GetFileName(path), writer.Summary)
             );
             return true;
         }

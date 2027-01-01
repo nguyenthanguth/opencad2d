@@ -203,7 +203,7 @@ namespace OpenCAD2D
         /// <summary>Gives the system as a line: its name, origin and angle.</summary>
         /// <returns>The line, such as <c>Slab (100, 50, 0) at 30°</c>.</returns>
         public override string ToString() =>
-            (Name ?? (IsWorld ? "*WORLD*" : "*NO NAME*"))
+            (Name ?? (IsWorld ? "*WORLD*" : "*NO NAME*")) // not translated: for a debugger and programs
             + " ("
             + Number(Origin.X)
             + ", "

@@ -73,7 +73,7 @@ namespace OpenCAD2D
             if (styleName != null && style == null)
             {
                 return CadEditResult.Refuse(
-                    "The table is written in no table style, which holds the cell style " + styleName + "."
+                    CadTexts.Format("error.table-editor.the-table-is-written-in-no", styleName)
                 );
             }
 
@@ -81,7 +81,9 @@ namespace OpenCAD2D
 
             if (styleName != null && look == null)
             {
-                return CadEditResult.Refuse("The table style has no cell style " + styleName + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-style-has-no-cell", styleName)
+                );
             }
 
             refused = LockedIn(table, range, false, true);
@@ -93,7 +95,7 @@ namespace OpenCAD2D
 
             int id = styleName == null ? 0 : style.GetCellStyleId(styleName);
             bool holds = document.Database.File.Supports(1021);
-            return Edit(document, handle, "Cell style", Name(range), styleName ?? "By Row/Column", t =>
+            return Edit(document, handle, "Cell style", Name(range), styleName ?? "By Row/Column", t => // not translated: the name of an edit, read by programs
                 Each(range, (r, c) =>
                 {
                     if (look != null)
@@ -191,17 +193,21 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0)
             {
-                return CadEditResult.Refuse("A cell style needs a name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.a-cell-style-needs-a-name"));
             }
 
             if (style.HasCellStyle(trimmed))
             {
-                return CadEditResult.Refuse("The cell style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-cell-style-already-exists", trimmed)
+                );
             }
 
             if (!style.HasCellStyle(startWith ?? string.Empty))
             {
-                return CadEditResult.Refuse("The table style has no cell style " + startWith + " to start from.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-table-style-has-no-cell-2", startWith)
+                );
             }
 
             return document.ApplyEdit(
@@ -209,7 +215,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // No cell names a cell style that was not there: nothing drawn reads it.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New cell style", null, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New cell style", null, trimmed) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -239,9 +245,7 @@ namespace OpenCAD2D
 
             if (style.GetCellStyleId(name ?? string.Empty) < 101)
             {
-                return CadEditResult.Refuse(
-                    "Title, Header and Data are cell styles of every table style, and are not deleted."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.title-header-and-data-are-cell"));
             }
 
             int users = TablesUsing(document.Database, style, style.GetCellStyleId(name));
@@ -249,12 +253,12 @@ namespace OpenCAD2D
             if (users > 0)
             {
                 return CadEditResult.Refuse(
-                    "The cell style \""
-                        + name
-                        + "\" is used by "
-                        + users.ToString(CultureInfo.InvariantCulture)
-                        + (users == 1 ? " table" : " tables")
-                        + " and cannot be deleted."
+                    CadTexts.Plural(
+                        "error.table-editor.the-cell-style-is-used-by",
+                        users,
+                        name,
+                        users.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
@@ -263,7 +267,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // Only a cell style no table has a cell in is deleted.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete cell style", name, null) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -342,9 +346,7 @@ namespace OpenCAD2D
 
             if (style.GetCellStyleId(name ?? string.Empty) < 101)
             {
-                return CadEditResult.Refuse(
-                    "Title, Header and Data are cell styles of every table style, and are not renamed."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.table-editor.title-header-and-data-are-cell-2"));
             }
 
             if (
@@ -352,7 +354,9 @@ namespace OpenCAD2D
                 || (style.HasCellStyle(trimmed) && !string.Equals(trimmed, name, StringComparison.OrdinalIgnoreCase))
             )
             {
-                return CadEditResult.Refuse("The cell style name \"" + newName + "\" is empty or taken.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.table-editor.the-cell-style-name-is-empty", newName)
+                );
             }
 
             return document.ApplyEdit(
@@ -360,7 +364,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // The cells name their cell style by its number: nothing drawn reads the name.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename cell style", name, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename cell style", name, trimmed) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -377,7 +381,10 @@ namespace OpenCAD2D
             }
 
             DxfTableStyle style = CadTableStyleEditor.Find(document.Database, name ?? string.Empty);
-            refused = style == null ? CadEditResult.Refuse("The drawing has no table style " + name + ".") : null;
+            refused =
+                style == null
+                    ? CadEditResult.Refuse(CadTexts.Format("error.table-editor.the-drawing-has-no-table-style", name))
+                    : null;
             return style;
         }
 

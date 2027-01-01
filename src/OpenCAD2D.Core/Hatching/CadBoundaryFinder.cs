@@ -5314,7 +5314,9 @@ namespace OpenCAD2D
                 case DxfEllipse ellipse:
                     if (!TryFlatEllipse(ellipse, out GeoEllipse3 flat3, out double pStart, out double pEnd, out _))
                     {
-                        throw new InvalidOperationException("Ellipse does not lie in the XY plane.");
+                        throw new InvalidOperationException(
+                            CadTexts.Get("cmd.boundary-finder.ellipse-does-not-lie-in-the")
+                        );
                     }
 
                     var flat2 = new GeoEllipse2(

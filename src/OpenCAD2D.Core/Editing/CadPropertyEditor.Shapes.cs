@@ -31,8 +31,8 @@ namespace OpenCAD2D
         {
             write = null;
             error = null;
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             switch (entity)
             {
@@ -154,7 +154,7 @@ namespace OpenCAD2D
                 error =
                     !number ? notNumber
                     : second.DistanceTo(BaseOf(entity)) <= Tolerance.Default.EqualPoint
-                        ? "The second point cannot be the base point."
+                        ? CadTexts.Get("error.property-editor.the-second-point-cannot-be-the")
                     : null;
                 return true;
             }
@@ -180,7 +180,7 @@ namespace OpenCAD2D
                 error =
                     !number ? notNumber
                     : new GeoVector3(turned.X, turned.Y, turned.Z).Length <= Tolerance.Default.EqualVector
-                        ? "The direction vector needs some length."
+                        ? CadTexts.Get("error.property-editor.the-direction-vector-needs-some-length")
                     : null;
                 return true;
             }
@@ -215,7 +215,7 @@ namespace OpenCAD2D
                             db.DimStyleTable[name].Annotative == DxfAnnotativeStates.True,
                             () => ((DxfLeader)e).DimensionStyleName = name
                         );
-                    error = name != null ? null : "Dimension style \"" + text + "\" not found.";
+                    error = name != null ? null : CadTexts.Format("cmd.common.dimension-style-not-found", text);
                     return true;
                 }
 
@@ -226,7 +226,7 @@ namespace OpenCAD2D
                     error =
                         spline || string.Equals(text, "Straight", StringComparison.OrdinalIgnoreCase)
                             ? null
-                            : "Type is Straight or Spline.";
+                            : CadTexts.Get("error.property-editor.type-is-straight-or-spline");
                     return true;
                 }
 
@@ -234,7 +234,7 @@ namespace OpenCAD2D
                 {
                     string name = ArrowNamed(db, text);
                     write = e => ((DxfLeader)e).Dimldrblk = CadArrowheads.Ensure(db, name);
-                    error = name != null ? null : "The drawing has no arrowhead \"" + text + "\".";
+                    error = name != null ? null : CadTexts.Format("cmd.common.no-arrowhead", text);
                     return true;
                 }
 
@@ -260,12 +260,15 @@ namespace OpenCAD2D
                 case "Dim scale overall":
                     // AutoCAD 2021 takes 0, the scale of the space, and keeps 1.
                     write = e => ((DxfLeader)e).Dimscale = v == 0.0 ? 1.0 : v;
-                    error = number && v >= 0.0 ? null : label + " is a number of nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-of-nought-or", label);
                     return true;
 
                 case "Text offset":
                     write = e => ((DxfLeader)e).Dimgap = v;
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
 
                 case "Text pos vert":
@@ -275,7 +278,13 @@ namespace OpenCAD2D
                     );
                     write = e => ((DxfLeader)e).Dimtad = (short)at;
                     error =
-                        at >= 0 ? null : label + " is one of " + string.Join(", ", CadProperties.VerticalChoices) + ".";
+                        at >= 0
+                            ? null
+                            : CadTexts.Format(
+                                "error.property-editor.is-one-of",
+                                label,
+                                string.Join(", ", CadProperties.VerticalChoices)
+                            );
                     return true;
                 }
             }
@@ -451,7 +460,7 @@ namespace OpenCAD2D
                         table.TableStyle = style;
                         CadTableEditor.Redraw(table, CadDocument.Showing(db));
                     };
-                    error = style != null ? null : "Table style \"" + text + "\" not found.";
+                    error = style != null ? null : CadTexts.Format("error.property-editor.table-style-not-found", text);
                     return true;
                 }
 
@@ -504,7 +513,8 @@ namespace OpenCAD2D
 
                     error =
                         !(number && v > 0.0) ? notPositive
-                        : !(total > 0.0) ? "The table has no " + label.Substring(6) + " to scale."
+                        : !(total > 0.0)
+                            ? CadTexts.Format("error.property-editor.the-table-has-no-to-scale", label.Substring(6))
                         : !sizesFinite ? notPositive
                         : null;
                     return true;
@@ -535,7 +545,10 @@ namespace OpenCAD2D
             void Flag(Action<DxfTable, bool> set, out string refused)
             {
                 bool yes = Given(CadPropertyRow.YesText);
-                refused = yes || Given(CadPropertyRow.NoText) ? null : label + " is Yes or No.";
+                refused =
+                    yes || Given(CadPropertyRow.NoText)
+                        ? null
+                        : CadTexts.Format("error.property-editor.is-yes-or-no", label);
                 change = t => set(t, yes);
             }
 
@@ -564,7 +577,7 @@ namespace OpenCAD2D
                         : at == 1 ? DxfTableBreakFlowDirection.Down
                         : DxfTableBreakFlowDirection.Left;
                     change = t => t.BreakFlowDirection = way;
-                    error = at >= 0 ? null : "Break direction is Right, Down or Left.";
+                    error = at >= 0 ? null : CadTexts.Get("error.property-editor.break-direction-is-right-down-or");
                     break;
                 }
 
@@ -620,7 +633,7 @@ namespace OpenCAD2D
                         StringComparison.OrdinalIgnoreCase
                     );
                     write = e => ApplyStyle(db, (DxfDBText)e, name ?? text);
-                    error = has || same ? null : "The drawing has no text style \"" + text + "\".";
+                    error = has || same ? null : CadTexts.Format("cmd.common.no-text-style", text);
                     return true;
                 }
 
@@ -629,9 +642,13 @@ namespace OpenCAD2D
                     bool ok = CadCommands.TryParseTextJustify(text, out DxfAttachmentPoint target);
                     write = e => CadCommands.MoveDbTextJustify(CadDocument.Showing(db), (DxfDBText)e, target);
                     error =
-                        !ok ? "Justify is one of " + string.Join(", ", CadProperties.TextJustifyChoices) + "."
+                        !ok
+                            ? CadTexts.Format(
+                                "error.property-editor.justify-is-one-of",
+                                string.Join(", ", CadProperties.TextJustifyChoices)
+                            )
                         : CadCommands.CannotSpan((DxfDBText)entity, target)
-                            ? "An annotative text cannot be Aligned or Fit."
+                            ? CadTexts.Get("error.property-editor.an-annotative-text-cannot-be-aligned")
                         : null;
                     return true;
                 }
@@ -642,7 +659,10 @@ namespace OpenCAD2D
                     return true;
                 case "Obliquing":
                     write = e => ((DxfDBText)e).Oblique = v * Math.PI / 180.0;
-                    error = number && Math.Abs(v) <= 85.0 ? null : "Obliquing is a number between -85 and 85.";
+                    error =
+                        number && Math.Abs(v) <= 85.0
+                            ? null
+                            : CadTexts.Get("error.property-editor.obliquing-is-a-number-between-85");
                     return true;
                 case "Backward":
                 case "Upside down":
@@ -661,7 +681,7 @@ namespace OpenCAD2D
                     write = e => MoveAlignment(db, (DxfDBText)e, label, v);
                     error =
                         CadCommands.ShownText(CadDocument.Showing(db), (DxfDBText)entity).IsDefaultAlignment
-                            ? "A text justified Left has no alignment point."
+                            ? CadTexts.Get("error.property-editor.a-text-justified-left-has-no")
                         : number ? null
                         : notNumber;
                     return true;
@@ -679,11 +699,14 @@ namespace OpenCAD2D
                     error =
                         text.Length > 0 && text.IndexOfAny(new[] { ' ', '\t', '\r', '\n' }) < 0
                             ? null
-                            : "A Tag is one word, with no space in it.";
+                            : CadTexts.Get("error.property-editor.a-tag-is-one-word-with");
                     return true;
                 case "Prompt":
                     write = e => ((DxfAttributeDefinition)e).Prompt = text;
-                    error = text.IndexOfAny(LineBreaks) < 0 ? null : "A prompt is on one line.";
+                    error =
+                        text.IndexOfAny(LineBreaks) < 0
+                            ? null
+                            : CadTexts.Get("error.property-editor.a-prompt-is-on-one-line");
                     return true;
                 case "Invisible":
                     return Flag(
@@ -748,7 +771,9 @@ namespace OpenCAD2D
 
                 if (scale == null)
                 {
-                    return CadEditResult.Refuse("The drawing has no annotation scale \"" + text + "\".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.property-editor.the-drawing-has-no-annotation-scale", text)
+                    );
                 }
 
                 string name = scale.Name;
@@ -768,7 +793,7 @@ namespace OpenCAD2D
 
             if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse(label + " is Yes or No.");
+                return CadEditResult.Refuse(CadTexts.Format("error.property-editor.is-yes-or-no", label));
             }
 
             return label == "UCS icon On"

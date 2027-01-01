@@ -34,7 +34,7 @@ namespace OpenCAD2D
         );
 
         /// <summary>The shapes a time alone is read in: 13:05, 13:05:30, 1:05 PM, 1:05:30 PM, and minutes and seconds (02:30).</summary>
-        private static readonly string[] TimePatterns = { "H:mm", "H:mm:ss", "h:mm tt", "h:mm:ss tt", "mm:ss" };
+        private static readonly string[] TimePatterns = { "H:mm", "H:mm:ss", "h:mm tt", "h:mm:ss tt", "mm:ss" }; // not translated: a format or a field code
         private static readonly string[] DatePatterns = DatesOf(
             new[]
             {
@@ -56,8 +56,8 @@ namespace OpenCAD2D
                 "d-M-yy",
                 "d-MMM-yyyy",
                 "d-MMM-yy",
-                "d MMM yyyy",
-                "d MMMM yyyy",
+                "d MMM yyyy", // not translated: a format or a field code
+                "d MMMM yyyy", // not translated: a format or a field code
                 "d-MMM",
                 "d MMM",
                 "d/M",
@@ -639,12 +639,12 @@ namespace OpenCAD2D
                     || exception is NullReferenceException
                 )
             {
-                throw new InvalidDataException("The file is not an Excel workbook of the .xlsx kind.", exception);
+                throw new InvalidDataException(CadTexts.Get("cmd.workbook.the-file-is-not-an-excel"), exception);
             }
 
             if (_names.Count == 0)
             {
-                throw new InvalidDataException("The file is not an Excel workbook of the .xlsx kind: it has no sheet.");
+                throw new InvalidDataException(CadTexts.Get("cmd.workbook.the-file-is-not-an-excel-2"));
             }
         }
 
@@ -728,7 +728,7 @@ namespace OpenCAD2D
             }
             catch (XmlException exception)
             {
-                throw new InvalidDataException("The XML content is not valid.", exception);
+                throw new InvalidDataException(CadTexts.Get("cmd.workbook.the-xml-content-is-not-valid"), exception);
             }
         }
 
@@ -779,7 +779,7 @@ namespace OpenCAD2D
 
             if (entry == null)
             {
-                throw new InvalidDataException("The workbook has no part " + name + ".");
+                throw new InvalidDataException(CadTexts.Format("cmd.workbook.the-workbook-has-no-part", name));
             }
 
             return LoadEntry(entry);
@@ -789,7 +789,9 @@ namespace OpenCAD2D
         {
             if (entry.Length > MaxPartBytes)
             {
-                throw new InvalidDataException("The workbook part " + entry.FullName + " exceeds the size limit.");
+                throw new InvalidDataException(
+                    CadTexts.Format("cmd.workbook.the-workbook-part-exceeds-the-size", entry.FullName)
+                );
             }
 
             try
@@ -803,7 +805,10 @@ namespace OpenCAD2D
             }
             catch (XmlException exception)
             {
-                throw new InvalidDataException("The workbook part " + entry.FullName + " is not valid XML.", exception);
+                throw new InvalidDataException(
+                    CadTexts.Format("cmd.workbook.the-workbook-part-is-not-valid", entry.FullName),
+                    exception
+                );
             }
         }
 
@@ -1155,7 +1160,7 @@ namespace OpenCAD2D
         /// <summary>The date shapes with a time after each: none, 13:05, 13:05:30, 1:05 PM and 1:05:30 PM.</summary>
         private static string[] DatesOf(string[] dates) =>
             dates
-                .SelectMany(d => new[] { d, d + " H:mm", d + " H:mm:ss", d + " h:mm tt", d + " h:mm:ss tt" })
+                .SelectMany(d => new[] { d, d + " H:mm", d + " H:mm:ss", d + " h:mm tt", d + " h:mm:ss tt" }) // not translated: a format or a field code
                 .ToArray();
 
         private static bool IsTextFormat(string code) => code != null && code.Trim() == "@";
@@ -1457,7 +1462,7 @@ namespace OpenCAD2D
 
                 if (_read > _limit)
                 {
-                    throw new InvalidDataException("The workbook part exceeds the maximum allowed uncompressed size.");
+                    throw new InvalidDataException(CadTexts.Get("cmd.workbook.the-workbook-part-exceeds-the-maximum"));
                 }
 
                 return n;

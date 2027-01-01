@@ -191,7 +191,7 @@ namespace OpenCAD2D
             {
                 if (RemoveParameter(block, name))
                 {
-                    notices?.Add("Constraint parameter " + name + " was erased with the geometry it measured.");
+                    notices?.Add(CadTexts.Format("cmd.constraints.constraint-parameter-was-erased-with-the", name));
                     any = true;
                 }
             }

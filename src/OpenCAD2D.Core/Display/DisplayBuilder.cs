@@ -7356,9 +7356,9 @@ namespace OpenCAD2D
         {
             "Ebrima",
             "Gadugi",
-            "Leelawadee UI",
-            "Segoe UI Light",
-            "Segoe UI Semibold",
+            "Leelawadee UI", // not translated: a font name
+            "Segoe UI Light", // not translated: a font name
+            "Segoe UI Semibold", // not translated: a font name
         };
 
         private void FitTextAsRead(DxfDBText text)

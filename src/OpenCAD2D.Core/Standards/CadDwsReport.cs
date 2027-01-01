@@ -49,11 +49,11 @@ namespace OpenCAD2D
 
             foreach (CadDwsFile file in Files)
             {
-                text.Append("Standards file: ")
+                text.Append("Standards file: ") // not translated: written into the report file
                     .Append(file.Path)
                     .Append(
-                        !file.Found ? " (File not found)"
-                        : UnreadFiles.Contains(file.FullPath) ? " (not read)"
+                        !file.Found ? " (File not found)" // not translated: written into the report file
+                        : UnreadFiles.Contains(file.FullPath) ? " (not read)" // not translated: written into the report file
                         : string.Empty
                     )
                     .Append('\n');
@@ -61,7 +61,7 @@ namespace OpenCAD2D
 
             if (Files.Count == 0)
             {
-                text.Append("There are no standards files associated with the current drawing.\n");
+                text.Append("There are no standards files associated with the current drawing.\n"); // not translated: written into the report file
             }
 
             foreach (CadDwsProblem problem in Problems)
@@ -71,7 +71,7 @@ namespace OpenCAD2D
 
                 if (problem.IsIgnored)
                 {
-                    text.Append(" (Ignored by: ").Append(problem.IgnoredBy).Append(')');
+                    text.Append(" (Ignored by: ").Append(problem.IgnoredBy).Append(')'); // not translated: written into the report file
                 }
 
                 text.Append('\n');
@@ -95,7 +95,7 @@ namespace OpenCAD2D
             }
 
             text.Append(Problems.Count.ToString(CultureInfo.InvariantCulture))
-                .Append(Problems.Count == 1 ? " problem found, " : " problems found, ")
+                .Append(Problems.Count == 1 ? " problem found, " : " problems found, ") // not translated: written into the report file
                 .Append(Ignored.ToString(CultureInfo.InvariantCulture))
                 .Append(" ignored.\n");
             return text.ToString();

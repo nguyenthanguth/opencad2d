@@ -574,7 +574,7 @@ namespace OpenCAD2D
 
             if (name.Length == 0 || name.IndexOf('\n') >= 0 || name.IndexOf('\r') >= 0)
             {
-                return "A pattern must have a name on one line.";
+                return CadTexts.Get("cmd.hatch-settings.a-pattern-must-have-a-name");
             }
 
             if (
@@ -656,7 +656,7 @@ namespace OpenCAD2D
 
         /// <summary>What <see cref="ApplyTo"/> says of a pattern that is in no pattern file: it is drawn by its name alone.</summary>
         internal static string PatternNotFound(string name) =>
-            "The pattern " + name + " is in no pattern file found: AutoCAD draws it from its own.";
+            CadTexts.Format("cmd.hatch-settings.the-pattern-is-in-no-pattern", name);
 
         /// <summary>
         /// Sets a hatch's pattern, handling AutoCAD's <c>_SOLID</c> alias (which GeometryHelper's

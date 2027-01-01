@@ -107,7 +107,7 @@ namespace OpenCAD2D
 
             if (!(newDist > Tolerance.Default.EqualPoint) || !Guard.IsFinite(newDist))
             {
-                refusal = "Aligned or fitted text needs two distinct points.";
+                refusal = CadTexts.Get("error.grips.aligned-or-fitted-text-needs-two");
                 return false;
             }
 
@@ -235,19 +235,19 @@ namespace OpenCAD2D
 
             if (grip.SubIndex < 0 || grip.SubIndex >= attributes.Count)
             {
-                return CadEditResult.Refuse("The block reference has no attribute at that grip.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-block-reference-has-no-attribute"));
             }
 
             DxfAttributeReference attribute = attributes[grip.SubIndex];
 
             if (attribute.IsErased || attribute.LockPositionInBlock)
             {
-                return CadEditResult.Refuse("The attribute position is locked.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-attribute-position-is-locked"));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, attribute.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             bool isSecond = grip.Role == CadGripRole.BlockAttributeSecondPoint;
@@ -258,7 +258,7 @@ namespace OpenCAD2D
 
                 if (!((to - new GeoPoint2(other.X, other.Y)).Length > Tolerance.Default.EqualPoint))
                 {
-                    return CadEditResult.Refuse("Aligned or fitted text needs two distinct points.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.aligned-or-fitted-text-needs-two"));
                 }
             }
 
@@ -802,19 +802,19 @@ namespace OpenCAD2D
 
             if (record == null)
             {
-                return CadEditResult.Refuse("The entity is no associative array.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-entity-is-no-associative-array"));
             }
 
             CadAssocArray array = CadArrays.ReadArray(document, record, out List<CadArrayItem> items);
 
             if (array == null)
             {
-                return CadEditResult.Refuse("The associative array cannot be edited.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-associative-array-cannot-be-edited"));
             }
 
             if (!insert.BlockTransform.TryGetInverse(out GeoTransform3 toLocal, Tolerance.Default))
             {
-                return CadEditResult.Refuse("The array transform is not invertible.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-array-transform-is-not-invertible"));
             }
 
             GeoPoint3 local = toLocal.Transform(new GeoPoint3(to.X, to.Y, 0.0));
@@ -836,7 +836,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(det) <= 1E-12)
                     {
-                        return CadEditResult.Refuse("The array axes are collinear.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-array-axes-are-collinear"));
                     }
 
                     double uCoord = (local.X * rowAxis.Y - local.Y * rowAxis.X) / det;
@@ -846,7 +846,7 @@ namespace OpenCAD2D
                     {
                         if (Math.Abs(array.ColumnSpacing) <= least)
                         {
-                            return CadEditResult.Refuse("Column spacing cannot be zero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.column-spacing-cannot-be-zero"));
                         }
 
                         array.Columns = Math.Max(1, (int)Math.Round(uCoord / array.ColumnSpacing) + 1);
@@ -856,7 +856,7 @@ namespace OpenCAD2D
                     {
                         if (!(Math.Abs(uCoord) > least) || !Guard.IsFinite(uCoord))
                         {
-                            return CadEditResult.Refuse("Column spacing must be nonzero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.column-spacing-must-be-nonzero"));
                         }
 
                         array.ColumnSpacing = uCoord;
@@ -866,7 +866,7 @@ namespace OpenCAD2D
                     {
                         if (Math.Abs(array.RowSpacing) <= least)
                         {
-                            return CadEditResult.Refuse("Row spacing cannot be zero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-cannot-be-zero"));
                         }
 
                         array.Rows = Math.Max(1, (int)Math.Round(vCoord / array.RowSpacing) + 1);
@@ -876,7 +876,7 @@ namespace OpenCAD2D
                     {
                         if (!(Math.Abs(vCoord) > least) || !Guard.IsFinite(vCoord))
                         {
-                            return CadEditResult.Refuse("Row spacing must be nonzero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-must-be-nonzero"));
                         }
 
                         array.RowSpacing = vCoord;
@@ -891,7 +891,7 @@ namespace OpenCAD2D
 
                     if (!(d.Length > least) || !Guard.IsFinite(d.Length))
                     {
-                        return CadEditResult.Refuse("A polar array needs a radius above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.a-polar-array-needs-a-radius"));
                     }
 
                     array.BasePoint = new GeoPoint3(local.X, local.Y, array.BasePoint.Z);
@@ -905,7 +905,7 @@ namespace OpenCAD2D
 
                     if (!(d.Length > least))
                     {
-                        return CadEditResult.Refuse("An angle needs a point apart from the centre.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.an-angle-needs-a-point-apart"));
                     }
 
                     double angle = Math.Atan2(d.Y, d.X);
@@ -913,7 +913,7 @@ namespace OpenCAD2D
 
                     if (!(sweep > 1E-6))
                     {
-                        return CadEditResult.Refuse("Angle between items must be above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.angle-between-items-must-be-above"));
                     }
 
                     if (grip.Role == CadGripRole.ArrayPolarItemAngle)
@@ -939,7 +939,7 @@ namespace OpenCAD2D
                     {
                         if (Math.Abs(array.RowSpacing) <= least)
                         {
-                            return CadEditResult.Refuse("Row spacing cannot be zero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-cannot-be-zero"));
                         }
 
                         array.Rows = Math.Max(1, (int)Math.Round(along / array.RowSpacing) + 1);
@@ -948,7 +948,7 @@ namespace OpenCAD2D
                     {
                         if (!(Math.Abs(along) > least) || !Guard.IsFinite(along))
                         {
-                            return CadEditResult.Refuse("Row spacing must be nonzero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-must-be-nonzero"));
                         }
 
                         array.RowSpacing = along;
@@ -963,7 +963,7 @@ namespace OpenCAD2D
 
                     if (item00 == null)
                     {
-                        return CadEditResult.Refuse("The path array has no first item.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-path-array-has-no-first"));
                     }
 
                     GeoPoint3 p0 = item00.Matrix.Transform(GeoPoint3.Origin);
@@ -971,7 +971,7 @@ namespace OpenCAD2D
 
                     if (!(dist > least) || !Guard.IsFinite(dist))
                     {
-                        return CadEditResult.Refuse("Item spacing must be above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.item-spacing-must-be-above-nought"));
                     }
 
                     array.Spacing = dist;
@@ -992,7 +992,7 @@ namespace OpenCAD2D
 
                     if (item00 == null || item01 == null)
                     {
-                        return CadEditResult.Refuse("The path array has no row direction.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-path-array-has-no-row"));
                     }
 
                     GeoPoint3 p0 = item00.Matrix.Transform(GeoPoint3.Origin);
@@ -1002,7 +1002,7 @@ namespace OpenCAD2D
 
                     if (!(rowLen > least))
                     {
-                        return CadEditResult.Refuse("Row spacing cannot be zero.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-cannot-be-zero"));
                     }
 
                     GeoVector2 rowUnit = new GeoVector2(rowVec.X / rowLen, rowVec.Y / rowLen);
@@ -1018,7 +1018,7 @@ namespace OpenCAD2D
                     {
                         if (Math.Abs(array.RowSpacing) <= least)
                         {
-                            return CadEditResult.Refuse("Row spacing cannot be zero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-cannot-be-zero"));
                         }
 
                         array.Rows = Math.Max(1, (int)Math.Round(along / array.RowSpacing) + 1);
@@ -1027,7 +1027,7 @@ namespace OpenCAD2D
                     {
                         if (!(Math.Abs(along) > least) || !Guard.IsFinite(along))
                         {
-                            return CadEditResult.Refuse("Row spacing must be nonzero.");
+                            return CadEditResult.Refuse(CadTexts.Get("error.grips.row-spacing-must-be-nonzero"));
                         }
 
                         array.RowSpacing = along;
@@ -1037,12 +1037,12 @@ namespace OpenCAD2D
                 }
 
                 default:
-                    return CadEditResult.Refuse("The array grip cannot be dragged.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-array-grip-cannot-be-dragged"));
             }
 
             if (array.TotalItems > CadAssocArray.MostItems)
             {
-                return CadEditResult.Refuse("The array would exceed the maximum item count.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-array-would-exceed-the-maximum"));
             }
 
             return Reshape(document, handle, "ARRAYEDIT", was, went, () =>

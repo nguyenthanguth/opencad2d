@@ -56,7 +56,7 @@ namespace OpenCAD2D
 
             if (!(width > least) || !(height > least))
             {
-                return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ole-object-needs-a-width"));
             }
 
             double across = Math.Abs(to.X - kept.X) / width;
@@ -75,7 +75,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(up * height)
             )
             {
-                return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ole-object-needs-a-width"));
             }
 
             double x = kept.X + (grip.X >= kept.X ? 1.0 : -1.0) * across * width;
@@ -83,7 +83,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
             {
-                return CadEditResult.Refuse("An OLE object needs a finite width and height.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ole-object-needs-a-finite"));
             }
 
             double left = Math.Min(kept.X, x);

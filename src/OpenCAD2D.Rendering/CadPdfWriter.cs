@@ -466,7 +466,9 @@ namespace OpenCAD2D.Wpf
 
                     if (document == null || space == null)
                     {
-                        throw new IOException(step.Sheet.DrawingFile + " could not be read again.");
+                        throw new IOException(
+                            CadTexts.Format("cmd.pdf-writer.could-not-be-read-again", step.Sheet.DrawingFile)
+                        );
                     }
 
                     Job = new CadPlotJob(space, step.Settings, step.Display, _path) { Step = step };
@@ -660,7 +662,7 @@ namespace OpenCAD2D.Wpf
                 if (page.IsEmpty)
                 {
                     throw new InvalidOperationException(
-                        "Nothing to plot: the plot area of " + job.Space.Name + " is empty."
+                        CadTexts.Format("cmd.pdf-writer.nothing-to-plot-the-plot-area", job.Space.Name)
                     );
                 }
 
@@ -694,7 +696,9 @@ namespace OpenCAD2D.Wpf
             internal void Name(bool oneDrawing, string title, string space, int count) =>
                 _metadata = new SKDocumentPdfMetadata(SKDocumentPdfMetadata.DefaultRasterDpi)
                 {
-                    Title = oneDrawing ? title + " - " + (count == 1 ? space : "Layouts") : "Published sheets",
+                    Title = oneDrawing
+                        ? title + " - " + (count == 1 ? space : "Layouts") // not translated: the title written into the PDF
+                        : "Published sheets", // not translated: the title written into the PDF
                     Creator = CadPlotSettings.PdfDevice,
                     Producer = CadPlotSettings.PdfDevice,
                 };
@@ -725,7 +729,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!CadRender.IsFinite(width) || !CadRender.IsFinite(height) || !(width > 0.0) || !(height > 0.0))
                 {
-                    throw new InvalidOperationException("The PDF page size must be positive and finite.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.pdf-writer.the-pdf-page-size-must-be"));
                 }
 
                 // SkiaSharp rounds a page to whole points and turns its Y over about the rounded height: the plot
@@ -742,7 +746,7 @@ namespace OpenCAD2D.Wpf
                     || roundedHeight <= 0f
                 )
                 {
-                    throw new InvalidOperationException("The PDF page size is out of range.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.pdf-writer.the-pdf-page-size-is-out"));
                 }
 
                 lock (Writing)
@@ -757,7 +761,9 @@ namespace OpenCAD2D.Wpf
 
                     if (canvas == null)
                     {
-                        throw new InvalidOperationException("SkiaSharp could not start a PDF page of this size.");
+                        throw new InvalidOperationException(
+                            CadTexts.Get("cmd.pdf-writer.skiasharp-could-not-start-a-pdf")
+                        );
                     }
 
                     canvas.Translate(0f, (float)(roundedHeight - height));
@@ -880,12 +886,12 @@ namespace OpenCAD2D.Wpf
             {
                 if (_letGo)
                 {
-                    throw new InvalidOperationException("The plot was let go of: no file is written.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.pdf-writer.the-plot-was-let-go-of"));
                 }
 
                 if (_spoiled)
                 {
-                    throw new InvalidOperationException("A page was not drawn whole: no file is written.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.pdf-writer.a-page-was-not-drawn-whole"));
                 }
 
                 byte[] pdf = Close(null);
@@ -1394,9 +1400,9 @@ namespace OpenCAD2D.Wpf
                 bool turned = rotate == 90 || rotate == 270;
                 double mediaWidth = turned ? pages[p].SheetHeightPoints : pages[p].SheetWidthPoints;
                 double mediaHeight = turned ? pages[p].SheetWidthPoints : pages[p].SheetHeightPoints;
-                string was = "/MediaBox [0 0 " + Whole(Rounded(mediaWidth)) + " " + Whole(Rounded(mediaHeight)) + "]";
+                string was = "/MediaBox [0 0 " + Whole(Rounded(mediaWidth)) + " " + Whole(Rounded(mediaHeight)) + "]"; // not translated: a name written into the drawing, or of an edit
                 string now =
-                    "/MediaBox [0 0 "
+                    "/MediaBox [0 0 " // not translated: a name written into the drawing, or of an edit
                     + Points(mediaWidth)
                     + " "
                     + Points(mediaHeight)

@@ -161,14 +161,14 @@ namespace OpenCAD2D
 
                 if (!c.Session.Request("FIELD", c.Document, request))
                 {
-                    c.Write("The Field dialog is shown by the window: no field is made without it.");
+                    c.Write(CadTexts.Get("cmd.fields.the-field-dialog-is-shown-by"));
                     done(null);
                     yield break;
                 }
 
                 if (request.Action == CadFieldAction.SelectObject)
                 {
-                    yield return CadPrompt.ForEntity("Select an object");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.fields.select-an-object"));
 
                     if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
                     {
@@ -207,7 +207,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify start point of multiline text",
+                    CadTexts.Get("cmd.fields.specify-start-point-of-multiline-text"),
                     null,
                     new[] { "Height", "Justify" }
                 );
@@ -217,8 +217,8 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify height", null, null, Length(c, height))
-                            .Refusing("Requires numeric distance or second point.");
+                            .ForDistance(CadTexts.Get("cmd.fields.specify-height"), null, null, Length(c, height))
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"));
                     } while (NotPositive(c));
 
                     if (c.Input.Kind == CadInputKind.Number)
@@ -231,7 +231,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Justify"))
                 {
-                    yield return CadPrompt.ForKeyword("Enter justification", MTextJustifications, attach);
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.fields.enter-justification"),
+                        MTextJustifications,
+                        attach
+                    );
 
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
@@ -300,7 +304,7 @@ namespace OpenCAD2D
 
             if (!held)
             {
-                c.Write("A drawing older than AutoCAD 2004 holds no field: the words the field comes to are written.");
+                c.Write(CadTexts.Get("cmd.fields.a-drawing-older-than-autocad-2004"));
             }
         }
 
@@ -319,7 +323,9 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> UpdateField(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects")))
+            )
             {
                 yield return prompt;
             }
@@ -469,10 +475,11 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                found.ToString(CultureInfo.InvariantCulture)
-                    + " field(s) found. "
-                    + updated.ToString(CultureInfo.InvariantCulture)
-                    + " field(s) updated."
+                CadTexts.Join(
+                    CadTexts.Plural("cmd.fields.fields-found", found),
+                    " ",
+                    CadTexts.Plural("cmd.fields.fields-updated", updated)
+                )
             );
         }
     }

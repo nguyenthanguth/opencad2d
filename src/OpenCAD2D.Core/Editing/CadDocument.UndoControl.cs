@@ -719,13 +719,13 @@ namespace OpenCAD2D
             : step.WordedAsGroup ? "GROUP"
             : step.StandsAlone ? step.Routine
             : redo || (step.IsEmpty && !step.CountsAsChange) ? "GROUP " + step.Routine
-            : step.Routine + " GROUP";
+            : CadTexts.Format("cmd.document.group", step.Routine);
 
         // A command that closed the group a form left open is one step with it: "CIRCLE GROUP TE" for U, "GROUP TE CIRCLE" for REDO.
         private static string ClosingLabel(CadUndoStep opener, CadUndoStep closer, bool redo) =>
             redo
                 ? "GROUP " + opener.Routine + " " + (closer.Routine ?? closer.Name)
-                : (closer.Routine ?? closer.Name) + " GROUP " + opener.Routine;
+                : CadTexts.Format("cmd.document.group-2", (closer.Routine ?? closer.Name), opener.Routine);
 
         /// <summary>Adds a step of a group to the words U and REDO write for it; the step of a group with nothing in it has none.</summary>
         private static void AddName(List<string> names, CadUndoStep step)

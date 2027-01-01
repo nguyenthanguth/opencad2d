@@ -30,13 +30,13 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                return CadEditResult.Refuse("A vertex of a multiline cannot fall on the one beside it.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-vertex-of-a-multiline-cannot"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Grip " + gripIndex,
+                "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                 CadCommands.Values(from.X, from.Y),
                 CadCommands.Values(to.X, to.Y),
                 () =>

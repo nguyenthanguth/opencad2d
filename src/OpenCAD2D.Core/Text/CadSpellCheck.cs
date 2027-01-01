@@ -17,13 +17,13 @@ namespace OpenCAD2D
     public sealed class CadSpellCheck
     {
         /// <summary>The place that checks every space of the drawing: model space and each layout.</summary>
-        public const string EntireDrawing = "Entire drawing";
+        public const string EntireDrawing = "Entire drawing"; // not translated: a public constant, compared with and handed to programs
 
         /// <summary>The place that checks the space on screen.</summary>
-        public const string CurrentSpace = "Current space/layout";
+        public const string CurrentSpace = "Current space/layout"; // not translated: a public constant, compared with and handed to programs
 
         /// <summary>The place that checks the objects picked with the dialog's Select objects button.</summary>
-        public const string SelectedObjects = "Selected objects";
+        public const string SelectedObjects = "Selected objects"; // not translated: a public constant, compared with and handed to programs
 
         internal delegate List<CadCommands.SpellItem> Collector(
             string where,
@@ -130,7 +130,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("SPELL: the custom dictionary " + path + " was not read.", e);
-                return "Cannot read custom dictionary.";
+                return CadTexts.Get("cmd.spell-check.cannot-read-custom-dictionary");
             }
         }
 
@@ -165,9 +165,11 @@ namespace OpenCAD2D
                 _items.Count > 0 ? CadSpelling.WordsOf(_items[0].Raw, _items[0].IsMText) : new List<CadSpelling.Word>();
             _lockedNote =
                 locked > 0
-                    ? locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer. "
+                    ? CadTexts.Plural(
+                        "cmd.spell-check.were-on-a-locked-layer",
+                        locked,
+                        locked.ToString(CultureInfo.InvariantCulture)
+                    )
                     : string.Empty;
             return Advance();
         }
@@ -263,7 +265,7 @@ namespace OpenCAD2D
             {
                 if (Suggestions.Count == 0)
                 {
-                    Status = "No suggestions.";
+                    Status = CadTexts.Get("cmd.spell-check.no-suggestions");
                     return false;
                 }
 
@@ -355,19 +357,18 @@ namespace OpenCAD2D
 
                 IsChecking = true;
                 Suggestions = CadSpelling.Suggest(word.Text, _custom);
-                Status =
-                    _lockedNote
-                    + "Checking text "
-                    + (_item + 1).ToString(CultureInfo.InvariantCulture)
-                    + " of "
-                    + _items.Count.ToString(CultureInfo.InvariantCulture)
-                    + ".";
+                Status = CadTexts.Format(
+                    "cmd.spell-check.checking-text-of",
+                    _lockedNote,
+                    (_item + 1).ToString(CultureInfo.InvariantCulture),
+                    _items.Count.ToString(CultureInfo.InvariantCulture)
+                );
                 return true;
             }
 
             IsChecking = false;
             Suggestions = Array.Empty<string>();
-            Status = _lockedNote + "Spelling check complete.";
+            Status = CadTexts.Format("cmd.spell-check.spelling-check-complete", _lockedNote);
             return false;
         }
 

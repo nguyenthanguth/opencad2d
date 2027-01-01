@@ -172,9 +172,9 @@ namespace OpenCAD2D
                 switch (Status)
                 {
                     case CadReferenceStatus.NotFound:
-                        return "Not Found";
+                        return CadTexts.Get("cmd.external-reference.not-found");
                     case CadReferenceStatus.NeedsReloading:
-                        return "Needs Reloading";
+                        return CadTexts.Get("cmd.external-reference.needs-reloading");
                     default:
                         return Status.ToString();
                 }

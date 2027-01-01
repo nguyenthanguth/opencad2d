@@ -109,7 +109,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            string why = FileName + " was changed by another program after the hold on it was lost.";
+            string why = CadTexts.Format("cmd.document.was-changed-by-another-program-after", FileName);
             _fileLock.Dispose();
             _fileLock = null;
             HoldWasLost = true;

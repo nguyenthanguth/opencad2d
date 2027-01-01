@@ -696,7 +696,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The words OFFSET uses for an object it cannot offset.</summary>
-        public const string CannotOffset = "Cannot offset that object.";
+        public const string CannotOffset = "Cannot offset that object."; // not translated: a public constant, compared with and handed to programs
 
         /// <summary>Plans one pick of OFFSET of a curve of the drawing by a typed distance, the copies on the layer of the curve and the curve kept.</summary>
         /// <param name="session">The session whose tolerance and drawing it is.</param>
@@ -795,25 +795,21 @@ namespace OpenCAD2D
 
             if (entity.IsErased)
             {
-                return "The object " + handle + " is erased.";
+                return CadTexts.Format("cmd.edits.the-object-is-erased", handle);
             }
 
             if (string.IsNullOrEmpty(handle) || !ReferenceEquals(document.FindEntity(handle), entity))
             {
-                return "The object " + handle + " is not in the drawing " + document.Title + ".";
+                return CadTexts.Format("cmd.edits.the-object-is-not-in-the", handle, document.Title);
             }
 
             if (document.FindSpace(handle) == null)
             {
-                return "The object "
-                    + handle
-                    + " is inside a block, not in a space of the drawing "
-                    + document.Title
-                    + ".";
+                return CadTexts.Format("cmd.edits.the-object-is-inside-a-block", handle, document.Title);
             }
 
             return checkLockedLayer && CadLayerEditor.IsLocked(document.Database, entity.Layer)
-                ? "The object " + handle + " is on the locked layer " + entity.Layer + "."
+                ? CadTexts.Format("cmd.edits.the-object-is-on-the-locked", handle, entity.Layer)
                 : null;
         }
 

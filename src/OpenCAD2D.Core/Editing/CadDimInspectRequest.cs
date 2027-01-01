@@ -72,8 +72,6 @@ namespace OpenCAD2D
 
         /// <inheritdoc/>
         public override string ToString() =>
-            "Inspection Dimension ("
-            + DimensionCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + " dimensions)";
+            CadTexts.Plural("cmd.dim-inspect-request.inspection-dimension-dimensions", DimensionCount);
     }
 }

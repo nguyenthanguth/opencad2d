@@ -112,7 +112,7 @@ namespace OpenCAD2D
                 values[varName] = BoxDimVariable(varName, varValue);
             }
 
-            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style", null, label);
+            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style", null, label); // not translated: the name of an edit, read by programs
             Check(document.ApplyEdit(Step, new[] { added }, s =>
                 {
                     var style = new DxfDimStyleTableRecord { Name = label };
@@ -235,7 +235,7 @@ namespace OpenCAD2D
         {
             string name = Required(args, "name");
             DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(document.Database, name)
-                ?? throw new InvalidOperationException("The drawing has no multileader style \"" + name + "\".");
+                ?? throw new InvalidOperationException("The drawing has no multileader style \"" + name + "\"."); // not translated: what the MCP server and Remote read
 
             if (
                 !HasAnySetting(
@@ -355,7 +355,7 @@ namespace OpenCAD2D
         {
             string name = Required(args, "name");
             DxfTableStyle found = CadTableStyleEditor.Find(document.Database, name)
-                ?? throw new InvalidOperationException("The drawing has no table style \"" + name + "\".");
+                ?? throw new InvalidOperationException("The drawing has no table style \"" + name + "\"."); // not translated: what the MCP server and Remote read
 
             if (
                 !HasAnySetting(
@@ -448,7 +448,7 @@ namespace OpenCAD2D
             if (!found && !string.Equals(from.Trim(), "Standard", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    "The drawing has no " + kind + " style \"" + from.Trim() + "\" to start from."
+                    "The drawing has no " + kind + " style \"" + from.Trim() + "\" to start from." // not translated: what the MCP server and Remote read
                 );
             }
         }

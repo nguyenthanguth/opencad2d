@@ -15,18 +15,18 @@ namespace OpenCAD2D
         )
         {
             { "Body", new[] { "BODY" } },
-            { "Solid Body", new[] { "3DSOLID" } },
+            { "Solid Body", new[] { "3DSOLID" } }, // not translated: the object names of FILTER, compared with and kept in filter.nfl
             { "Camera", new[] { "CAMERA" } },
-            { "DGN Underlay", new[] { "DGNUNDERLAY" } },
-            { "DWF Underlay", new[] { "DWFUNDERLAY" } },
+            { "DGN Underlay", new[] { "DGNUNDERLAY" } }, // not translated: the object names of FILTER, compared with and kept in filter.nfl
+            { "DWF Underlay", new[] { "DWFUNDERLAY" } }, // not translated: the object names of FILTER, compared with and kept in filter.nfl
             { "Helix", new[] { "HELIX" } },
             { "Light", new[] { "LIGHT" } },
             { "Material", new[] { "MATERIAL" } },
             { "Mesh", new[] { "MESH" } },
             { "MultiLine", new[] { "MLINE" } },
-            { "Section Plane", new[] { "SECTION" } },
+            { "Section Plane", new[] { "SECTION" } }, // not translated: the object names of FILTER, compared with and kept in filter.nfl
             { "Shape", new[] { "SHAPE" } },
-            { "Position Marker", new[] { "POSITIONMARKER" } },
+            { "Position Marker", new[] { "POSITIONMARKER" } }, // not translated: the object names of FILTER, compared with and kept in filter.nfl
             { "Tolerance", new[] { "TOLERANCE" } },
             { "Trace", new[] { "TRACE" } },
             { "Surface(Planar)", new[] { "PLANESURFACE" } },

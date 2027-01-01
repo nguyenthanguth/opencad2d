@@ -161,7 +161,7 @@ namespace OpenCAD2D.Wpf
         {
             if (document.BlockEditor != null && CadCommands.LeavesBlockEditor(command))
             {
-                Say(CadBlockEditor.NotAllowed);
+                Say(CadBlockEditor.NotAllowedSaid);
                 return true;
             }
 

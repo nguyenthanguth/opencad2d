@@ -116,18 +116,18 @@ namespace OpenCAD2D
     {
         private static readonly string[][] AllTools =
         {
-            new[] { "CC", "Closed Cross" },
-            new[] { "CT", "Closed Tee" },
-            new[] { "CJ", "Corner Joint" },
-            new[] { "CS", "Cut Single" },
-            new[] { "OC", "Open Cross" },
-            new[] { "OT", "Open Tee" },
-            new[] { "AV", "Add Vertex" },
-            new[] { "CA", "Cut All" },
-            new[] { "MC", "Merged Cross" },
-            new[] { "MT", "Merged Tee" },
-            new[] { "DV", "Delete Vertex" },
-            new[] { "WA", "Weld All" },
+            new[] { "CC", CadTexts.Get("cmd.mline-requests.closed-cross") },
+            new[] { "CT", CadTexts.Get("cmd.mline-requests.closed-tee") },
+            new[] { "CJ", CadTexts.Get("cmd.mline-requests.corner-joint") },
+            new[] { "CS", CadTexts.Get("cmd.mline-requests.cut-single") },
+            new[] { "OC", CadTexts.Get("cmd.mline-requests.open-cross") },
+            new[] { "OT", CadTexts.Get("cmd.mline-requests.open-tee") },
+            new[] { "AV", CadTexts.Get("cmd.mline-requests.add-vertex") },
+            new[] { "CA", CadTexts.Get("cmd.mline-requests.cut-all") },
+            new[] { "MC", CadTexts.Get("cmd.mline-requests.merged-cross") },
+            new[] { "MT", CadTexts.Get("cmd.mline-requests.merged-tee") },
+            new[] { "DV", CadTexts.Get("cmd.mline-requests.delete-vertex") },
+            new[] { "WA", CadTexts.Get("cmd.mline-requests.weld-all") },
         };
 
         /// <summary>

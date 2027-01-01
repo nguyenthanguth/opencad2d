@@ -145,16 +145,14 @@ namespace OpenCAD2D.Share
 
             if (string.IsNullOrWhiteSpace(slug) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(number))
             {
-                throw new ShareException("Share's answer is not a tool this app can read.");
+                throw new ShareException(CadTexts.Get("cmd.share-tool.shares-answer-is-not-a-tool"));
             }
             if (
                 !ShareLink.IsSlug(slug)
                 || (expectedSlug != null && !string.Equals(slug, expectedSlug, StringComparison.Ordinal))
             )
             {
-                throw new ShareException(
-                    "Share's answer is not the tool that was asked for, so nothing was read from it."
-                );
+                throw new ShareException(CadTexts.Get("cmd.share-tool.shares-answer-is-not-the-tool"));
             }
 
             ShareKind kind;
@@ -171,7 +169,7 @@ namespace OpenCAD2D.Share
                     kind = ShareKind.CSharp;
                     break;
                 default:
-                    throw new ShareException("Share's answer gives a kind of tool this app does not know.");
+                    throw new ShareException(CadTexts.Get("cmd.share-tool.shares-answer-gives-a-kind-of"));
             }
 
             var files = new List<ShareFile>();
@@ -189,7 +187,7 @@ namespace OpenCAD2D.Share
                     || file.GetLong("size", -1) < 0
                 )
                 {
-                    throw new ShareException("Share's answer lists a file this app cannot read.");
+                    throw new ShareException(CadTexts.Get("cmd.share-tool.shares-answer-lists-a-file-this"));
                 }
 
                 files.Add(new ShareFile(fileName, file.GetLong("size"), sha.ToLowerInvariant(), url));

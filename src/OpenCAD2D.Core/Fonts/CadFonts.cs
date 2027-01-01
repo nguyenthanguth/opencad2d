@@ -344,7 +344,7 @@ namespace OpenCAD2D
             }
 
             ShxFont font = null;
-            string why = "is no SHX font of shapes 1.0 or 1.1, unifont 1.0 or bigfont 1.0, or is cut short";
+            string why = CadTexts.Get("cmd.fonts.is-no-shx-font-of-shapes");
 
             try
             {
@@ -358,7 +358,7 @@ namespace OpenCAD2D
                     || e is OutOfMemoryException
                 )
             {
-                why = "could not be read (" + e.Message + ")";
+                why = CadTexts.Format("cmd.fonts.could-not-be-read", e.Message);
             }
 
             lock (Loaded)
@@ -708,9 +708,11 @@ namespace OpenCAD2D
                     replaced == null ? string.Empty
                     : IsBuiltIn(alternate) ? BuiltInTitle
                     : alternate;
-                string what = named + (substituted ? " (as " + wanted + ")" : string.Empty);
+                string what = substituted ? CadTexts.Format("cmd.fonts.substituted-as", named, wanted) : named;
                 string line =
-                    "Font " + what + " not found: using " + (drawnIn.Length == 0 ? "the drawing font" : drawnIn) + ".";
+                    drawnIn.Length == 0
+                        ? CadTexts.Format("cmd.fonts.font-not-found-using-the-drawing-font", what)
+                        : CadTexts.Format("cmd.fonts.font-not-found-using", what, drawnIn);
                 missing = new CadMissingFont(named, false, drawnIn, line, !isFamily && !IsTrueTypeFile(extension));
                 face = replaced ?? new CadFontFace(named, null, null, null, styleBold, styleItalic);
             }
@@ -729,10 +731,9 @@ namespace OpenCAD2D
                 used = Half(1);
                 bigFont = used.Length == 0 ? null : LoadBig(used, drawingFolder);
                 string line =
-                    "Big font "
-                    + big
-                    + " not found: "
-                    + (bigFont == null ? "its letters are drawn as question marks." : "using " + used + ".");
+                    bigFont == null
+                        ? CadTexts.Format("cmd.fonts.big-font-not-found-question-marks", big)
+                        : CadTexts.Format("cmd.fonts.big-font-not-found-using", big, used);
                 missingBig = new CadMissingFont(big, true, bigFont == null ? string.Empty : used, line, true);
 
                 if (bigFont == null)

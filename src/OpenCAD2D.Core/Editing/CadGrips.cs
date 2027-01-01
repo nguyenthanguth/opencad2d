@@ -738,19 +738,19 @@ namespace OpenCAD2D
 
             if (!to.IsValid)
             {
-                return CadEditResult.Refuse("The point is not valid.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-point-is-not-valid"));
             }
 
             DxfEntity entity = document.FindEntity(handle);
 
             if (entity == null)
             {
-                return CadEditResult.Refuse("The drawing has no entity " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-entity", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<CadGrip> grips = ShownAt(document, entity, unitsPerPixel);
@@ -758,7 +758,9 @@ namespace OpenCAD2D
 
             if (grip == null)
             {
-                return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-has-no-grip", CadDocument.KindName(entity), gripIndex)
+                );
             }
 
             if (grip.Tool != null)
@@ -783,12 +785,12 @@ namespace OpenCAD2D
 
             if (grip.Kind == CadGripKind.ClipFlip)
             {
-                return CadEditResult.Refuse("The arrow of a clip boundary is clicked, not dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-arrow-of-a-clip-boundary"));
             }
 
             if (grip.Kind == CadGripKind.SplineMethod)
             {
-                return CadEditResult.Refuse("The spline method grip switches between fit points and control vertices.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-spline-method-grip-switches-between"));
             }
 
             if (grip.Kind == CadGripKind.ClipVertex && entity is DxfBlockReference clippedInsert)
@@ -797,7 +799,7 @@ namespace OpenCAD2D
                     document,
                     clippedInsert,
                     handle,
-                    "Grip " + gripIndex,
+                    "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                     CadCommands.Values(grip.Point.X, grip.Point.Y),
                     CadCommands.Values(to.X, to.Y),
                     gripIndex - grips.First(g => g.Kind == CadGripKind.ClipVertex).Index,
@@ -815,7 +817,7 @@ namespace OpenCAD2D
                         handle,
                         grip,
                         to,
-                        "Grip " + gripIndex,
+                        "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                         CadCommands.Values(grip.Point.X, grip.Point.Y),
                         CadCommands.Values(to.X, to.Y)
                     );
@@ -827,7 +829,7 @@ namespace OpenCAD2D
                     return Move(
                         document,
                         handle,
-                        "Grip " + gripIndex,
+                        "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                         new GeoVector3(subMoved.X, subMoved.Y, 0.0),
                         CadCommands.Values(subMoved.X, subMoved.Y)
                     );
@@ -841,7 +843,7 @@ namespace OpenCAD2D
                         handle,
                         grip,
                         to,
-                        "Grip " + gripIndex,
+                        "Grip " + gripIndex, // not translated: the name of an edit, read by programs
                         CadCommands.Values(grip.Point.X, grip.Point.Y),
                         CadCommands.Values(to.X, to.Y)
                     );
@@ -865,7 +867,7 @@ namespace OpenCAD2D
 
                 if (drag == null)
                 {
-                    return CadEditResult.Refuse("The table has no such grip.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-table-has-no-such-grip"));
                 }
 
                 drag.Update(to, false);
@@ -874,7 +876,7 @@ namespace OpenCAD2D
 
             GeoVector2 moved = to - grip.Point;
             var shift = new GeoVector3(moved.X, moved.Y, 0.0);
-            string property = "Grip " + gripIndex;
+            string property = "Grip " + gripIndex; // not translated: the name of an edit, read by programs
             string was = CadCommands.Values(grip.Point.X, grip.Point.Y);
             string went = CadCommands.Values(to.X, to.Y);
 
@@ -890,7 +892,7 @@ namespace OpenCAD2D
 
                 if (!((to - new GeoPoint2(other.X, other.Y)).Length > Tolerance.Default.EqualPoint))
                 {
-                    return CadEditResult.Refuse("Aligned or fitted text needs two distinct points.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.aligned-or-fitted-text-needs-two"));
                 }
 
                 GeoPoint2 from = grip.Point;
@@ -939,7 +941,9 @@ namespace OpenCAD2D
                     {
                         if (CadLayerEditor.IsLocked(document.Database, clip.Layer))
                         {
-                            return CadEditResult.Refuse("The clip boundary " + clip.Handle + " is on a locked layer.");
+                            return CadEditResult.Refuse(
+                                CadTexts.Format("error.grips.the-clip-boundary-is-on-a", clip.Handle)
+                            );
                         }
 
                         var planned = new[]
@@ -1030,7 +1034,7 @@ namespace OpenCAD2D
 
                     if (!CanStretch((DxfHelix)helix.Clone(), one, by))
                     {
-                        return CadEditResult.Refuse("The helix cannot be stretched there.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-helix-cannot-be-stretched-there"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -1040,7 +1044,7 @@ namespace OpenCAD2D
                 case DxfSpline spline:
                     if (!SplineStretchAt(spline.Clone(), gripIndex, to))
                     {
-                        return CadEditResult.Refuse("The spline cannot be stretched there.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-spline-cannot-be-stretched-there"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -1056,7 +1060,7 @@ namespace OpenCAD2D
 
                     if (!(radius > Tolerance.Default.EqualPoint) || !Guard.IsFinite(radius))
                     {
-                        return CadEditResult.Refuse("A circle needs a radius above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.a-circle-needs-a-radius-above"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -1086,7 +1090,7 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -1138,7 +1142,7 @@ namespace OpenCAD2D
 
                     if (!BulgeThrough(a, own, b, out double bent))
                     {
-                        return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -1149,7 +1153,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return CadEditResult.Refuse("The grip cannot be dragged.");
+            return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
         }
 
         /// <summary>
@@ -1179,7 +1183,7 @@ namespace OpenCAD2D
                 || viewport.Height <= 0.0
             )
             {
-                return CadEditResult.Refuse("A viewport needs a frame of some width and height.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-viewport-needs-a-frame-of"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -1206,7 +1210,7 @@ namespace OpenCAD2D
             var record = new CadEditRecord(
                 CadEditRecordKind.Reshaped,
                 handle,
-                "Grip " + hot[0].Index,
+                "Grip " + hot[0].Index, // not translated: the name of an edit, read by programs
                 CadCommands.Values(from.X, from.Y),
                 CadCommands.Values(from.X + offset.X, from.Y + offset.Y)
             );

@@ -54,7 +54,7 @@ namespace OpenCAD2D
         internal static Func<string, bool, bool, int, string> FallbackFamily { get; set; }
 
         private static readonly Lazy<Task> Warming = new Lazy<Task>(() =>
-            CadWarmUp.Run("the TrueType fonts", () => _ = Catalog.Value)
+            CadWarmUp.Run("the TrueType fonts", () => _ = Catalog.Value) // not translated: the names of font faces and of a warm-up
         );
 
         /// <summary>
@@ -200,7 +200,7 @@ namespace OpenCAD2D
 
                 (string suffix, bool b, bool i)[] suffixes =
                 {
-                    (" Bold Italic", true, true),
+                    (" Bold Italic", true, true), // not translated: the names of font faces and of a warm-up
                     (" Bold", true, false),
                     (" Italic", false, true),
                 };
@@ -495,7 +495,7 @@ namespace OpenCAD2D
                     string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
                     bool plain =
                         styleName.Length == 0
-                        || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
+                        || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains( // not translated: the names of font faces and of a warm-up
                             styleName,
                             StringComparer.OrdinalIgnoreCase
                         );

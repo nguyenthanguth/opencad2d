@@ -971,7 +971,7 @@ namespace OpenCAD2D
 
                 if ((type & DxfHatchLoopTypes.NotClosed) != 0)
                 {
-                    throw new InvalidOperationException("The hatch has a loop that is not closed, so it has no area.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.hatch-boundaries.the-hatch-has-a-loop-that"));
                 }
             }
 

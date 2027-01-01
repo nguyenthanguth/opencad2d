@@ -262,14 +262,15 @@ namespace OpenCAD2D
             }
             catch (Exception exception) when (exception is XmlException || exception is InvalidDataException)
             {
-                throw new InvalidDataException("The file is not a data extraction file.", exception);
+                throw new InvalidDataException(
+                    CadTexts.Get("cmd.extraction-settings.the-file-is-not-a-data"),
+                    exception
+                );
             }
 
             if (root == null || root.Name.LocalName != "OpenCAD2DDataExtraction")
             {
-                throw new InvalidDataException(
-                    "The file is not a data extraction file of this program: a .dxe that AutoCAD wrote is not read here."
-                );
+                throw new InvalidDataException(CadTexts.Get("cmd.extraction-settings.the-file-is-not-a-data-2"));
             }
 
             var settings = new CadExtractionSettings();

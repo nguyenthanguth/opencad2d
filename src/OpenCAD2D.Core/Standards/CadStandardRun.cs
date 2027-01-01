@@ -295,7 +295,7 @@ namespace OpenCAD2D
 
                 if (layer == "0")
                 {
-                    Add(LayerZero, Violation(LayerZero, handle, space, index, "0", "any layer but 0"), 1.0);
+                    Add(LayerZero, Violation(LayerZero, handle, space, index, "0", "any layer but 0"), 1.0); // not translated: what the MCP server and Remote read of a company standard
                 }
             }
 
@@ -517,14 +517,14 @@ namespace OpenCAD2D
 
             if (entry.Color != null && !CadMLeaderStyleSettings.SameColor(record.Color, entry.Color))
             {
-                Mismatch(handle, "color " + ColorText(record.Color), "color " + ColorText(entry.Color));
+                Mismatch(handle, "color " + ColorText(record.Color), "color " + ColorText(entry.Color)); // not translated: what the MCP server and Remote read of a company standard
             }
 
             string linetype = string.IsNullOrEmpty(record.LinetypeName) ? "Continuous" : record.LinetypeName;
 
             if (entry.Linetype != null && !string.Equals(linetype, entry.Linetype, StringComparison.OrdinalIgnoreCase))
             {
-                Mismatch(handle, "linetype " + linetype, "linetype " + entry.Linetype);
+                Mismatch(handle, "linetype " + linetype, "linetype " + entry.Linetype); // not translated: what the MCP server and Remote read of a company standard
             }
 
             if (entry.Lineweight != null)
@@ -536,8 +536,8 @@ namespace OpenCAD2D
                 {
                     Mismatch(
                         handle,
-                        "lineweight " + Text(weight) + " mm",
-                        "lineweight " + Text(entry.Lineweight.Value) + " mm"
+                        "lineweight " + Text(weight) + " mm", // not translated: what the MCP server and Remote read of a company standard
+                        "lineweight " + Text(entry.Lineweight.Value) + " mm" // not translated: what the MCP server and Remote read of a company standard
                     );
                 }
             }
@@ -589,7 +589,7 @@ namespace OpenCAD2D
                     string.Empty,
                     null,
                     null,
-                    found.Length > 0 ? found : "no font",
+                    found.Length > 0 ? found : "no font", // not translated: what the MCP server and Remote read of a company standard
                     entry.Font,
                     double.NaN,
                     double.NaN
@@ -1083,7 +1083,7 @@ namespace OpenCAD2D
                     view.ViewportHandle,
                     place,
                     Text(paper) + " mm",
-                    "at least " + Text(least) + " mm",
+                    "at least " + Text(least) + " mm", // not translated: what the MCP server and Remote read of a company standard
                     paper,
                     least
                 ),
@@ -1453,8 +1453,8 @@ namespace OpenCAD2D
                                 view.Space.Name,
                                 view.ViewportHandle,
                                 BoxOf(index, handle),
-                                Text(off) + " mm off the line of the chain",
-                                "within " + Text(_standard.ChainTolerance) + " mm",
+                                Text(off) + " mm off the line of the chain", // not translated: what the MCP server and Remote read of a company standard
+                                "within " + Text(_standard.ChainTolerance) + " mm", // not translated: what the MCP server and Remote read of a company standard
                                 off,
                                 _standard.ChainTolerance
                             ),

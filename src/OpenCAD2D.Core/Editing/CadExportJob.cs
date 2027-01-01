@@ -27,7 +27,7 @@ namespace OpenCAD2D
         public const string Dwg = "AutoCAD 2018 Drawing (*.dwg)";
 
         /// <summary>The type of Save As that writes a drawing template, a DWG with the extension .dwt, as AutoCAD 2021 lists it after the DWG types.</summary>
-        public const string Template = "AutoCAD Drawing Template (*.dwt)";
+        public const string Template = "AutoCAD Drawing Template (*.dwt)"; // not translated: a public constant, compared with and handed to programs
 
         // The DWG types of Save As the DWG writer writes, as AutoCAD 2021 lists them, the newest first, each with its version.
         private static readonly KeyValuePair<string, string>[] DwgTypes =
@@ -139,10 +139,10 @@ namespace OpenCAD2D
         internal const string Block = "Block (*.dwg)";
 
         /// <summary>The type DXX Extract (*.dxx) of <see cref="ExportFileTypes"/>: the attributes of the blocks selected, as ATTEXT's DXF extract.</summary>
-        internal const string DxxExtract = "DXX Extract (*.dxx)";
+        internal const string DxxExtract = "DXX Extract (*.dxx)"; // not translated: a file type compared with, in a case label
 
         /// <summary>The type Encapsulated PS (*.eps) of <see cref="ExportFileTypes"/>: EXPORT goes on as PSOUT does after its file.</summary>
-        internal const string PostScript = "Encapsulated PS (*.eps)";
+        internal const string PostScript = "Encapsulated PS (*.eps)"; // not translated: as above
 
         /// <summary>The type Lithography (*.stl) of <see cref="ExportFileTypes"/>: EXPORT goes on as STLOUT does, which no 2D object satisfies.</summary>
         internal const string Lithography = "Lithography (*.stl)";

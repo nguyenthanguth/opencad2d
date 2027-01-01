@@ -172,7 +172,7 @@ namespace OpenCAD2D
                     new[]
                     {
                         // The layout draws its own sheet: no list drawn is drawn again, and model space is not touched.
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, label)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, label) // not translated: the name of an edit, read by programs
                         {
                             ChangesLayouts = true,
                         },
@@ -253,15 +253,11 @@ namespace OpenCAD2D
                 || label.Any(char.IsControl)
             )
             {
-                return "A layout needs a name of 1 to 255 characters, without any of "
-                    + CadCommands.LayoutBadCharacters
-                    + " in it: "
-                    + name
-                    + " is not one.";
+                return CadTexts.Format("error.layouts.a-layout-needs-a-name-of", CadCommands.LayoutBadCharacters, name);
             }
 
             return document.Spaces.Any(s => string.Equals(s.Name, label, StringComparison.OrdinalIgnoreCase))
-                ? "The drawing has a layout named " + label + " already."
+                ? CadTexts.Format("error.layouts.the-drawing-has-a-layout-named", label)
                 : null;
         }
 
@@ -344,7 +340,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // Only the order of the tabs changes: nothing is drawn again.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reorder layouts", null, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reorder layouts", null, null) // not translated: the name of an edit, read by programs
                     {
                         ChangesLayouts = true,
                     },
@@ -405,7 +401,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Copy layout",
+                        "Copy layout", // not translated: the name of an edit, read by programs
                         string.Join(", ", sources.Select(l => l.LayoutName)),
                         null
                     )
@@ -460,7 +456,7 @@ namespace OpenCAD2D
                 .ThenBy(l => l.LayoutName, StringComparer.Ordinal)
                 .ToList();
             CadEditRecord[] records = targetNames
-                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null)
+                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null) // not translated: the name of an edit, read by programs
                 {
                     ChangesLayouts = true,
                 })

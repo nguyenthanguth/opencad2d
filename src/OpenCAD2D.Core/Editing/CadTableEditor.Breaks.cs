@@ -10,7 +10,9 @@ namespace OpenCAD2D
     public static partial class CadTableEditor
     {
         /// <summary>Said where the breaks of a table are asked of a drawing that cannot hold them.</summary>
-        internal const string NoBreaksBefore2007 = "A table of a drawing before R2007 cannot be broken.";
+        internal static readonly string NoBreaksBefore2007 = CadTexts.Get(
+            "cmd.table-editor.a-table-of-a-drawing-before"
+        );
 
         /// <summary>AutoCAD's number of a direction of breaks: 1 right, 2 down, 4 left.</summary>
         internal static int FlowNumber(DxfTableBreakFlowDirection way) =>
@@ -43,7 +45,7 @@ namespace OpenCAD2D
                 ? Edit(
                     document,
                     handle,
-                    "Table Breaks",
+                    "Table Breaks", // not translated: the name of an edit, read by programs
                     property,
                     null,
                     Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
@@ -287,7 +289,7 @@ namespace OpenCAD2D
                 List<GeoVector3> offsets = alone
                     ? Enumerable.Range(0, pieces.Count).Select(table.GetBreakOffset).ToList()
                     : null;
-                return Edit(document, handle, "Table Piece", "Position", Point(pieces[piece].TopLeft), Point(to), t =>
+                return Edit(document, handle, "Table Piece", "Position", Point(pieces[piece].TopLeft), Point(to), t => // not translated: the name of an edit, read by programs
                 {
                     if (!alone)
                     {
@@ -318,7 +320,7 @@ namespace OpenCAD2D
 
             if (above && piece > 0)
             {
-                return CadEditResult.Refuse("Value must be positive and nonzero.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             if (above && table.BreakEnabled)
@@ -335,8 +337,8 @@ namespace OpenCAD2D
             return Edit(
                 document,
                 handle,
-                "Table Break Height",
-                "Table break height",
+                "Table Break Height", // not translated: the name of an edit, read by programs
+                "Table break height", // not translated: the name of an edit, read by programs
                 Number(table.GetBreakHeight(piece)),
                 Number(above ? table.GetBreakHeight(piece) : height),
                 t =>

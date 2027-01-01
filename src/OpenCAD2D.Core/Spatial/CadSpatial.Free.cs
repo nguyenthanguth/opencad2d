@@ -202,7 +202,7 @@ namespace OpenCAD2D
                 if (work > MostWork)
                 {
                     throw new InvalidOperationException(
-                        "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
+                        "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame." // not translated: what the MCP server and Remote read
                     );
                 }
 
@@ -248,7 +248,7 @@ namespace OpenCAD2D
                     if (kept.Count > MostFreeRectangles)
                     {
                         throw new InvalidOperationException(
-                            "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
+                            "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame." // not translated: what the MCP server and Remote read
                         );
                     }
                 }

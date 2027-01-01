@@ -92,7 +92,7 @@ namespace OpenCAD2D
 
             if (document.Pages.Count == 0)
             {
-                throw new PdfException("The PDF has no pages.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-document.the-pdf-has-no-pages"));
             }
 
             return document;
@@ -164,7 +164,7 @@ namespace OpenCAD2D
                         // A page the interpreter cannot run (a damaged file takes many forms) is an empty page, not a fault of the drawing.
                         GeometryHelperLog.Warn("PdfDocument: page " + number + " could not be read.", exception);
                         scene = new PdfScene { Width = Pages[number - 1].Width, Height = Pages[number - 1].Height };
-                        scene.Dropped.Add("content that could not be read");
+                        scene.Dropped.Add(CadTexts.Get("cmd.pdf-document.content-that-could-not-be-read"));
                     }
 
                     lock (_scenes)
@@ -407,7 +407,7 @@ namespace OpenCAD2D
                 }
 
                 PdfDict group = File.Dict(item);
-                string name = File.Text(File.Get(group, "Name")) ?? "Layer " + (Layers.Count + 1);
+                string name = File.Text(File.Get(group, "Name")) ?? "Layer " + (Layers.Count + 1); // not translated: a name written into the drawing, or of an edit
                 bool isOn = off.Contains(reference.Number) ? false : on.Contains(reference.Number) || baseOn;
                 Layers.Add(
                     new PdfLayer

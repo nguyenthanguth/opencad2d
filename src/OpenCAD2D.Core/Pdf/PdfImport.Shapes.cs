@@ -577,9 +577,7 @@ namespace OpenCAD2D
 
             if (n > 4000)
             {
-                Notes.Add(
-                    "A fill of more than 4000 rings came in without its holes: they are not looked for among so many."
-                );
+                Notes.Add(CadTexts.Get("cmd.pdf-import.a-fill-of-more-than-4000"));
             }
 
             // The largest first: a ring's parent is the smallest ring before it that holds it.

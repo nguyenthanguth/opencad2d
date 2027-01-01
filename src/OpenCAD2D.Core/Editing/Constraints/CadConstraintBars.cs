@@ -328,7 +328,7 @@ namespace OpenCAD2D
 
             if (index < 0 || index >= work.Set.Geometric.Count)
             {
-                return CadEditResult.Refuse("The constraint is no longer there.");
+                return CadEditResult.Refuse(CadTexts.Get("error.constraint-bars.the-constraint-is-no-longer-there"));
             }
 
             CadGeoConstraint constraint = work.Set.Geometric[index];

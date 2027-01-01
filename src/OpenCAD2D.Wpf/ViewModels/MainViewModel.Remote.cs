@@ -161,7 +161,7 @@ namespace OpenCAD2D.Wpf
 
             if (document.BlockEditor != null)
             {
-                Say(CadBlockEditor.NotAllowed);
+                Say(CadBlockEditor.NotAllowedSaid);
                 return false;
             }
 
@@ -223,7 +223,7 @@ namespace OpenCAD2D.Wpf
 
             if (notShown != null && document.BlockEditor != null)
             {
-                Say(CadBlockEditor.NotAllowed);
+                Say(CadBlockEditor.NotAllowedSaid);
                 throw new InvalidOperationException(
                     SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"))
                 );

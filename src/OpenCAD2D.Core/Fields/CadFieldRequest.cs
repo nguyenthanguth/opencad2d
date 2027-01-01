@@ -145,159 +145,274 @@ namespace OpenCAD2D
 
         private static readonly CadFieldName[] Names =
         {
-            new CadFieldName("CreateDate", "Date & Time", CadFieldType.Date, "Date the drawing was created"),
-            new CadFieldName("Date", "Date & Time", CadFieldType.Date, "Current date and time"),
-            new CadFieldName("PlotDate", "Date & Time", CadFieldType.Date, "Date the drawing was last plotted"),
-            new CadFieldName("SaveDate", "Date & Time", CadFieldType.Date, "Date the drawing was last saved"),
-            new CadFieldName("Author", "Document", CadFieldType.Words, "Author of the drawing"),
-            new CadFieldName("Comments", "Document", CadFieldType.Words, "Comments of the drawing"),
-            new CadFieldName("Filename", "Document", CadFieldType.FileName, "Name and path of the drawing"),
-            new CadFieldName("Filesize", "Document", CadFieldType.Number, "Size of the drawing's file in bytes"),
-            new CadFieldName("HyperlinkBase", "Document", CadFieldType.Words, "Base of the drawing's hyperlinks"),
-            new CadFieldName("Keywords", "Document", CadFieldType.Words, "Keywords of the drawing"),
-            new CadFieldName("LastSavedBy", "Document", CadFieldType.Words, "Who saved the drawing last"),
-            new CadFieldName("Subject", "Document", CadFieldType.Words, "Subject of the drawing"),
-            new CadFieldName("Title", "Document", CadFieldType.Words, "Title of the drawing"),
-            new CadFieldName("Formula", "Objects", CadFieldType.Formula, "Result of a formula"),
-            new CadFieldName("Object", "Objects", CadFieldType.Object, "A property of an object"),
-            new CadFieldName("DieselExpression", "Other", CadFieldType.Diesel, "Result of a DIESEL expression"),
-            new CadFieldName("SystemVariable", "Other", CadFieldType.SystemVariable, "Value of a system variable"),
-            new CadFieldName("DeviceName", "Plot", CadFieldType.Words, "Plotter of the page setup"),
-            new CadFieldName("Login", "Plot", CadFieldType.Words, "Name of the user"),
-            new CadFieldName("PageSetupName", "Plot", CadFieldType.Words, "Name of the page setup"),
-            new CadFieldName("PaperSize", "Plot", CadFieldType.Words, "Paper size of the page setup"),
-            new CadFieldName("PlotOrientation", "Plot", CadFieldType.Words, "Portrait or landscape"),
-            new CadFieldName("PlotScale", "Plot", CadFieldType.Number, "Scale of the plot"),
-            new CadFieldName("PlotStyleTable", "Plot", CadFieldType.Words, "Plot style table of the page setup"),
+            new CadFieldName(
+                "CreateDate",
+                "Date & Time",
+                CadFieldType.Date,
+                CadTexts.Get("cmd.field-request.date-the-drawing-was-created")
+            ),
+            new CadFieldName(
+                "Date",
+                "Date & Time",
+                CadFieldType.Date,
+                CadTexts.Get("cmd.field-request.current-date-and-time")
+            ),
+            new CadFieldName(
+                "PlotDate",
+                "Date & Time",
+                CadFieldType.Date,
+                CadTexts.Get("cmd.field-request.date-the-drawing-was-last-plotted")
+            ),
+            new CadFieldName(
+                "SaveDate",
+                "Date & Time",
+                CadFieldType.Date,
+                CadTexts.Get("cmd.field-request.date-the-drawing-was-last-saved")
+            ),
+            new CadFieldName(
+                "Author",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.author-of-the-drawing")
+            ),
+            new CadFieldName(
+                "Comments",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.comments-of-the-drawing")
+            ),
+            new CadFieldName(
+                "Filename",
+                "Document",
+                CadFieldType.FileName,
+                CadTexts.Get("cmd.field-request.name-and-path-of-the-drawing")
+            ),
+            new CadFieldName(
+                "Filesize",
+                "Document",
+                CadFieldType.Number,
+                CadTexts.Get("cmd.field-request.size-of-the-drawings-file-in")
+            ),
+            new CadFieldName(
+                "HyperlinkBase",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.base-of-the-drawings-hyperlinks")
+            ),
+            new CadFieldName(
+                "Keywords",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.keywords-of-the-drawing")
+            ),
+            new CadFieldName(
+                "LastSavedBy",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.who-saved-the-drawing-last")
+            ),
+            new CadFieldName(
+                "Subject",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.subject-of-the-drawing")
+            ),
+            new CadFieldName(
+                "Title",
+                "Document",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.title-of-the-drawing")
+            ),
+            new CadFieldName(
+                "Formula",
+                "Objects",
+                CadFieldType.Formula,
+                CadTexts.Get("cmd.field-request.result-of-a-formula")
+            ),
+            new CadFieldName(
+                "Object",
+                "Objects",
+                CadFieldType.Object,
+                CadTexts.Get("cmd.field-request.a-property-of-an-object")
+            ),
+            new CadFieldName(
+                "DieselExpression",
+                "Other",
+                CadFieldType.Diesel,
+                CadTexts.Get("cmd.field-request.result-of-a-diesel-expression")
+            ),
+            new CadFieldName(
+                "SystemVariable",
+                "Other",
+                CadFieldType.SystemVariable,
+                CadTexts.Get("cmd.field-request.value-of-a-system-variable")
+            ),
+            new CadFieldName(
+                "DeviceName",
+                "Plot",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.plotter-of-the-page-setup")
+            ),
+            new CadFieldName("Login", "Plot", CadFieldType.Words, CadTexts.Get("cmd.field-request.name-of-the-user")),
+            new CadFieldName(
+                "PageSetupName",
+                "Plot",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.name-of-the-page-setup")
+            ),
+            new CadFieldName(
+                "PaperSize",
+                "Plot",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.paper-size-of-the-page-setup")
+            ),
+            new CadFieldName(
+                "PlotOrientation",
+                "Plot",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.portrait-or-landscape")
+            ),
+            new CadFieldName(
+                "PlotScale",
+                "Plot",
+                CadFieldType.Number,
+                CadTexts.Get("cmd.field-request.scale-of-the-plot")
+            ),
+            new CadFieldName(
+                "PlotStyleTable",
+                "Plot",
+                CadFieldType.Words,
+                CadTexts.Get("cmd.field-request.plot-style-table-of-the-page")
+            ),
             new CadFieldName(
                 "SheetSet",
                 "SheetSet",
                 CadFieldType.SheetSet,
-                "A property of a sheet set, a subset, a sheet or a view"
+                CadTexts.Get("cmd.field-request.a-property-of-a-sheet-set")
             ),
             new CadFieldName(
                 "SheetSetPlaceholder",
                 "SheetSet",
                 CadFieldType.SheetSetPlaceholder,
-                "A placeholder for a label or callout block"
+                CadTexts.Get("cmd.field-request.a-placeholder-for-a-label-or")
             ),
             new CadFieldName(
                 "CurrentSheetCategory",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Category of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.category-of-the-sheet-of-the"),
                 "Sheet.Category"
             ),
             new CadFieldName(
                 "CurrentSheetCustom",
                 "SheetSet",
                 CadFieldType.CurrentSheetCustom,
-                "A custom property of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.a-custom-property-of-the-sheet"),
                 "Sheet."
             ),
             new CadFieldName(
                 "CurrentSheetDescription",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Description of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.description-of-the-sheet-of-the"),
                 "Sheet.Description"
             ),
             new CadFieldName(
                 "CurrentSheetIssuePurpose",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Issue purpose of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.issue-purpose-of-the-sheet-of"),
                 "Sheet.IssuePurpose"
             ),
             new CadFieldName(
                 "CurrentSheetNumber",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Number of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.number-of-the-sheet-of-the"),
                 "Sheet.Number"
             ),
             new CadFieldName(
                 "CurrentSheetNumberAndTitle",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Number and title of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.number-and-title-of-the-sheet"),
                 "Sheet.NumberAndTitle"
             ),
             new CadFieldName(
                 "CurrentSheetRevisionDate",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Revision date of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.revision-date-of-the-sheet-of"),
                 "Sheet.RevisionDate"
             ),
             new CadFieldName(
                 "CurrentSheetRevisionNumber",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Revision number of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.revision-number-of-the-sheet-of"),
                 "Sheet.RevisionNumber"
             ),
             new CadFieldName(
                 "CurrentSheetSet",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Name of the sheet set",
+                CadTexts.Get("cmd.field-request.name-of-the-sheet-set"),
                 "SheetSet.Name"
             ),
             new CadFieldName(
                 "CurrentSheetSetCustom",
                 "SheetSet",
                 CadFieldType.CurrentSheetCustom,
-                "A custom property of the sheet set",
+                CadTexts.Get("cmd.field-request.a-custom-property-of-the-sheet-2"),
                 "SheetSet."
             ),
             new CadFieldName(
                 "CurrentSheetSetDescription",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Description of the sheet set",
+                CadTexts.Get("cmd.field-request.description-of-the-sheet-set"),
                 "SheetSet.Description"
             ),
             new CadFieldName(
                 "CurrentSheetSetProjectMilestone",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Project milestone of the sheet set",
+                CadTexts.Get("cmd.field-request.project-milestone-of-the-sheet-set"),
                 "SheetSet.ProjectMilestone"
             ),
             new CadFieldName(
                 "CurrentSheetSetProjectName",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Project name of the sheet set",
+                CadTexts.Get("cmd.field-request.project-name-of-the-sheet-set"),
                 "SheetSet.ProjectName"
             ),
             new CadFieldName(
                 "CurrentSheetSetProjectNumber",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Project number of the sheet set",
+                CadTexts.Get("cmd.field-request.project-number-of-the-sheet-set"),
                 "SheetSet.ProjectNumber"
             ),
             new CadFieldName(
                 "CurrentSheetSetProjectPhase",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Project phase of the sheet set",
+                CadTexts.Get("cmd.field-request.project-phase-of-the-sheet-set"),
                 "SheetSet.ProjectPhase"
             ),
             new CadFieldName(
                 "CurrentSheetSubSet",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Name of the subset the sheet is in",
+                CadTexts.Get("cmd.field-request.name-of-the-subset-the-sheet"),
                 "Subset.Name"
             ),
             new CadFieldName(
                 "CurrentSheetTitle",
                 "SheetSet",
                 CadFieldType.CurrentSheet,
-                "Title of the sheet of the layout",
+                CadTexts.Get("cmd.field-request.title-of-the-sheet-of-the"),
                 "Sheet.Title"
             ),
         };
@@ -317,55 +432,55 @@ namespace OpenCAD2D
 
         private static readonly CadFieldChoice[] CaseChoices =
         {
-            new CadFieldChoice("(none)", string.Empty),
-            new CadFieldChoice("Uppercase", "%tc1"),
-            new CadFieldChoice("Lowercase", "%tc2"),
-            new CadFieldChoice("First capital", "%tc3"),
-            new CadFieldChoice("Title case", "%tc4"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.none"), string.Empty),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.uppercase"), "%tc1"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.lowercase"), "%tc2"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.first-capital"), "%tc3"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.title-case"), "%tc4"),
         };
 
         private static readonly CadFieldChoice[] NameChoices =
         {
-            new CadFieldChoice("Path and file name", string.Empty),
-            new CadFieldChoice("File name with extension", "%fn6"),
-            new CadFieldChoice("File name only", "%fn2"),
-            new CadFieldChoice("Path only", "%fn1"),
-            new CadFieldChoice("Extension only", "%fn4"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.path-and-file-name"), string.Empty),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.file-name-with-extension"), "%fn6"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.file-name-only"), "%fn2"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.path-only"), "%fn1"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.extension-only"), "%fn4"),
         };
 
         private static readonly string[] DateFormats =
         {
             "M/d/yyyy",
-            "dddd, MMMM dd, yyyy",
+            "dddd, MMMM dd, yyyy", // not translated: a format or a field code
             "MMMM d, yyyy",
             "MMM d, yyyy",
-            "d MMMM yyyy",
+            "d MMMM yyyy", // not translated: a format or a field code
             "dd/MM/yyyy",
             "yyyy-MM-dd",
-            "M/d/yyyy h:mm tt",
-            "M/d/yyyy h:mm:ss tt",
-            "h:mm tt",
-            "h:mm:ss tt",
+            "M/d/yyyy h:mm tt", // not translated: a format or a field code
+            "M/d/yyyy h:mm:ss tt", // not translated: a format or a field code
+            "h:mm tt", // not translated: a format or a field code
+            "h:mm:ss tt", // not translated: a format or a field code
             "HH:mm",
         };
 
         private static readonly CadFieldChoice[] LengthUnits =
         {
-            new CadFieldChoice("Current units", string.Empty),
-            new CadFieldChoice("Scientific", "%lu1"),
-            new CadFieldChoice("Decimal", "%lu2"),
-            new CadFieldChoice("Engineering", "%lu3"),
-            new CadFieldChoice("Architectural", "%lu4"),
-            new CadFieldChoice("Fractional", "%lu5"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.current-units"), string.Empty),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.scientific"), "%lu1"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.decimal"), "%lu2"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.engineering"), "%lu3"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.architectural"), "%lu4"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.fractional"), "%lu5"),
         };
 
         private static readonly CadFieldChoice[] AngleUnits =
         {
-            new CadFieldChoice("Decimal degrees", "%au0"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.decimal-degrees"), "%au0"),
             new CadFieldChoice("Degrees/minutes/seconds", "%au1"),
-            new CadFieldChoice("Grads", "%au2"),
-            new CadFieldChoice("Radians", "%au3"),
-            new CadFieldChoice("Surveyor's units", "%au4"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.grads"), "%au2"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.radians"), "%au3"),
+            new CadFieldChoice(CadTexts.Get("cmd.field-request.surveyors-units"), "%au4"),
         };
 
         private readonly CadFieldContext _context;
@@ -669,21 +784,21 @@ namespace OpenCAD2D
                 case CadFieldType.Formula:
                     return Expression.Trim().Length == 0
                         ? string.Empty
-                        : "\\AcExpr " + Expression.Trim() + Switch(NumberFormat());
+                        : "\\AcExpr " + Expression.Trim() + Switch(NumberFormat()); // not translated: a format or a field code
                 case CadFieldType.Diesel:
-                    return Expression.Trim().Length == 0 ? string.Empty : "\\AcDiesel " + Expression.Trim();
+                    return Expression.Trim().Length == 0 ? string.Empty : "\\AcDiesel " + Expression.Trim(); // not translated: a format or a field code
                 case CadFieldType.SystemVariable:
-                    return Expression.Trim().Length == 0 ? string.Empty : "\\AcVar " + Expression.Trim();
+                    return Expression.Trim().Length == 0 ? string.Empty : "\\AcVar " + Expression.Trim(); // not translated: a format or a field code
                 case CadFieldType.SheetSet:
                     return SheetSetBody();
                 case CadFieldType.SheetSetPlaceholder:
                     return PlaceholderBody();
                 case CadFieldType.CurrentSheet:
-                    return "\\AcSm " + _name.SheetSetCode + Switch(CaseFormat());
+                    return "\\AcSm " + _name.SheetSetCode + Switch(CaseFormat()); // not translated: a format or a field code
                 case CadFieldType.CurrentSheetCustom:
                     return _customName.Length == 0
                         ? string.Empty
-                        : "\\AcSm " + _name.SheetSetCode + _customName + Switch(CaseFormat());
+                        : "\\AcSm " + _name.SheetSetCode + _customName + Switch(CaseFormat()); // not translated: a format or a field code
                 default:
                     if (ObjectHandle == null || _property == null)
                     {
@@ -691,7 +806,7 @@ namespace OpenCAD2D
                     }
 
                     string format = _property.Kind == CadFieldKind.Text ? CaseFormat() : NumberFormat();
-                    return "\\AcObjProp Object(%<\\_ObjId "
+                    return "\\AcObjProp Object(%<\\_ObjId " // not translated: a format or a field code
                         + CadFields.Decimal(ObjectHandle)
                         + ">%)."
                         + _property.Name
@@ -710,7 +825,7 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            return "\\AcSm Database(\""
+            return "\\AcSm Database(\"" // not translated: a format or a field code
                 + _setFile.Path
                 + "\").SheetSet(\""
                 + _setFile.SheetSet.Id
@@ -740,7 +855,7 @@ namespace OpenCAD2D
             return "\\AcSm ?" + type.Substring(0, split) + "." + type.Substring(split) + Switch(CaseFormat());
         }
 
-        private static string Variable(string name, string format) => "\\AcVar " + name + Switch(format);
+        private static string Variable(string name, string format) => "\\AcVar " + name + Switch(format); // not translated: a format or a field code
 
         private static string Switch(string format) => format.Length == 0 ? string.Empty : " \\f \"" + format + "\"";
 

@@ -80,16 +80,14 @@ namespace OpenCAD2D
 
         /// <summary>The settings as -OVERKILL writes them: "Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine end-to-end=Yes".</summary>
         internal string Describe() =>
-            "Tolerance="
-            + Tolerance.ToString("0.000000", CultureInfo.InvariantCulture)
-            + ", Ignore="
-            + IgnoreWords(Ignore)
-            + ", Optimize polylines="
-            + (OptimizePolylines ? "Yes" : "No")
-            + ", Combine partial overlap="
-            + (CombinePartialOverlaps ? "Yes" : "No")
-            + ", Combine end-to-end="
-            + (CombineEndToEnd ? "Yes" : "No");
+            CadTexts.Format(
+                "cmd.overkill.settings",
+                Tolerance.ToString("0.000000", CultureInfo.InvariantCulture),
+                IgnoreWords(Ignore),
+                OptimizePolylines ? "Yes" : "No",
+                CombinePartialOverlaps ? "Yes" : "No",
+                CombineEndToEnd ? "Yes" : "No"
+            );
 
         /// <summary>The names of the properties ignored as the Ignore list of -OVERKILL spells them: None, All, or the names with commas.</summary>
         internal static string IgnoreWords(CadOverkillIgnore ignore)

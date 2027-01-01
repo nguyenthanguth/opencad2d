@@ -190,13 +190,15 @@ namespace OpenCAD2D
                 // An end offers Stretch and Lengthen, the middle of an arc Stretch and Radius; a line's middle, which moves it, and an arc's centre have none.
                 if (own[gripIndex].Kind == CadGripKind.End)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.Lengthen, "Lengthen", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.Lengthen, CadTexts.Get("cmd.grip-menu.lengthen-2"), true)
+                    );
                 }
                 else if (own[gripIndex].Kind == CadGripKind.Middle && entity is DxfArc)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.Radius, "Radius", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Radius, CadTexts.Get("cmd.grip-menu.radius-2"), true));
                 }
 
                 return items;
@@ -223,36 +225,102 @@ namespace OpenCAD2D
 
                 if ((linear || ordinate || angularOrigin) && kind == CadGripKind.DefinitionPoint)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.ContinueDimension, "Continue Dimension", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.BaselineDimension, "Baseline Dimension", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.ContinueDimension,
+                            CadTexts.Get("cmd.grip-menu.continue-dimension"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.BaselineDimension,
+                            CadTexts.Get("cmd.grip-menu.baseline-dimension"),
+                            true
+                        )
+                    );
                 }
                 else if ((radialOrDiam || joggedChord) && kind == CadGripKind.DefinitionPoint)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.FlipArrow, CadTexts.Get("cmd.grip-menu.flip-arrow"), true)
+                    );
                 }
                 else if ((linear || angular) && kind == CadGripKind.DimensionLine)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.ContinueDimension, "Continue Dimension", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.BaselineDimension, "Baseline Dimension", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.ContinueDimension,
+                            CadTexts.Get("cmd.grip-menu.continue-dimension"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.BaselineDimension,
+                            CadTexts.Get("cmd.grip-menu.baseline-dimension"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.FlipArrow, CadTexts.Get("cmd.grip-menu.flip-arrow"), true)
+                    );
                 }
                 else if (dimension is DxfArcDimension && kind == CadGripKind.DimensionLine)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.FlipArrow, CadTexts.Get("cmd.grip-menu.flip-arrow"), true)
+                    );
                 }
                 else if (kind == CadGripKind.Text)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.MoveTextOnly, "Move Text Only", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.MoveWithLeader, "Move with Leader", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.MoveWithDimLine, "Move with Dim Line", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.AboveDimLine, "Above Dim Line", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.CenterVertically, "Center Vertically", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.ResetTextPosition, "Reset Text Position", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.MoveTextOnly,
+                            CadTexts.Get("cmd.grip-menu.move-text-only"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.MoveWithLeader,
+                            CadTexts.Get("cmd.grip-menu.move-with-leader"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.MoveWithDimLine,
+                            CadTexts.Get("cmd.grip-menu.move-with-dim-line"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.AboveDimLine,
+                            CadTexts.Get("cmd.grip-menu.above-dim-line"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.CenterVertically,
+                            CadTexts.Get("cmd.grip-menu.center-vertically"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.ResetTextPosition,
+                            CadTexts.Get("cmd.grip-menu.reset-text-position"),
+                            true
+                        )
+                    );
                 }
 
                 return items;
@@ -269,34 +337,74 @@ namespace OpenCAD2D
 
                 if (own[gripIndex].Kind == CadGripKind.SplineMethod)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.ShowFitPoints, "Show Fit Points", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.ShowControlVertices, "Show Control Vertices", true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.ShowFitPoints,
+                            CadTexts.Get("cmd.grip-menu.show-fit-points"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.ShowControlVertices,
+                            CadTexts.Get("cmd.grip-menu.show-control-vertices"),
+                            true
+                        )
+                    );
                     return items;
                 }
 
                 // A point of a spline: stretch it, add one after it, take it out (not below the least a spline can keep).
                 bool fit = spline.HasFitData;
                 items.Add(
-                    new CadGripMenuItem(CadGripAction.StretchVertex, fit ? "Stretch Fit Point" : "Stretch Vertex", true)
+                    new CadGripMenuItem(
+                        CadGripAction.StretchVertex,
+                        fit
+                            ? CadTexts.Get("cmd.grip-menu.stretch-fit-point")
+                            : CadTexts.Get("cmd.grip-menu.stretch-vertex"),
+                        true
+                    )
                 );
-                items.Add(new CadGripMenuItem(CadGripAction.AddVertex, fit ? "Add Fit Point" : "Add Vertex", true));
+                items.Add(
+                    new CadGripMenuItem(
+                        CadGripAction.AddVertex,
+                        fit
+                            ? CadTexts.Get("cmd.grip-menu.add-fit-point-2")
+                            : CadTexts.Get("cmd.grip-menu.add-vertex-2"),
+                        true
+                    )
+                );
 
                 if (!fit)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.RefineVertices, "Refine Vertices", true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.RefineVertices,
+                            CadTexts.Get("cmd.grip-menu.refine-vertices"),
+                            true
+                        )
+                    );
                 }
 
                 items.Add(
                     new CadGripMenuItem(
                         CadGripAction.RemoveVertex,
-                        fit ? "Remove Fit Point" : "Remove Vertex",
+                        fit
+                            ? CadTexts.Get("cmd.grip-menu.remove-fit-point-2")
+                            : CadTexts.Get("cmd.grip-menu.remove-vertex-2"),
                         CadGrips.SplineCanLoseAPoint(spline)
                     )
                 );
 
                 if (fit && !spline.Closed && (gripIndex == 0 || gripIndex == spline.NumFitPoints - 1))
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.TangentDirection, "Tangent Direction", true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.TangentDirection,
+                            CadTexts.Get("cmd.grip-menu.tangent-direction-2"),
+                            true
+                        )
+                    );
                 }
 
                 return items;
@@ -319,22 +427,56 @@ namespace OpenCAD2D
 
                 if (grip.Role == CadGrips.MLeaderRole.Landing || grip.Role == CadGrips.MLeaderRole.LandingEnd)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.LengthenLanding, "Lengthen Landing", canLengthen));
-                    items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.LengthenLanding,
+                            CadTexts.Get("cmd.grip-menu.lengthen-landing"),
+                            canLengthen
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.AddLeader, CadTexts.Get("cmd.grip-menu.add-leader-2"), true)
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.RemoveLeader,
+                            CadTexts.Get("cmd.grip-menu.remove-leader-2"),
+                            canRemove
+                        )
+                    );
                 }
                 else if (grip.Role == CadGrips.MLeaderRole.Vertex)
                 {
                     bool canRemoveVertex = grip.Line >= 0 && mleader.VerticesCount(grip.Line) > 2;
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.RemoveVertex, "Remove Vertex", canRemoveVertex));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.AddVertex, CadTexts.Get("cmd.grip-menu.add-vertex-2"), true)
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.RemoveVertex,
+                            CadTexts.Get("cmd.grip-menu.remove-vertex-2"),
+                            canRemoveVertex
+                        )
+                    );
 
                     if (grip.Vertex == 0)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.AddLeader,
+                                CadTexts.Get("cmd.grip-menu.add-leader-2"),
+                                true
+                            )
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.RemoveLeader,
+                                CadTexts.Get("cmd.grip-menu.remove-leader-2"),
+                                canRemove
+                            )
+                        );
                     }
                 }
 
@@ -357,27 +499,53 @@ namespace OpenCAD2D
 
                     if (scale || spacing || angle || origin)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                        items.Add(
+                            new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true)
+                        );
                     }
 
                     if (scale)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.HatchScale, "Hatch Scale", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.HatchScale,
+                                CadTexts.Get("cmd.grip-menu.hatch-scale-2"),
+                                true
+                            )
+                        );
                     }
 
                     if (spacing)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.HatchSpacing, "Hatch Spacing", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.HatchSpacing,
+                                CadTexts.Get("cmd.grip-menu.hatch-spacing-2"),
+                                true
+                            )
+                        );
                     }
 
                     if (angle)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.HatchAngle, "Hatch Angle", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.HatchAngle,
+                                CadTexts.Get("cmd.grip-menu.hatch-angle-2"),
+                                true
+                            )
+                        );
                     }
 
                     if (origin)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.HatchOrigin, "Origin Point", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.HatchOrigin,
+                                CadTexts.Get("cmd.grip-menu.origin-point"),
+                                true
+                            )
+                        );
                     }
 
                     return items;
@@ -393,12 +561,24 @@ namespace OpenCAD2D
                 {
                     if (local % 2 == 0)
                     {
-                        items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.StretchVertex,
+                                CadTexts.Get("cmd.grip-menu.stretch-vertex"),
+                                true
+                            )
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.AddVertex,
+                                CadTexts.Get("cmd.grip-menu.add-vertex-2"),
+                                true
+                            )
+                        );
                         items.Add(
                             new CadGripMenuItem(
                                 CadGripAction.RemoveVertex,
-                                "Remove Vertex",
+                                CadTexts.Get("cmd.grip-menu.remove-vertex-2"),
                                 CadGrips.HatchBoundaryCanRemoveVertex(boundary)
                             )
                         );
@@ -406,12 +586,28 @@ namespace OpenCAD2D
                     else
                     {
                         bool arc = Math.Abs(boundary.Bulges[local / 2]) >= 1E-12;
-                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(
+                            new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true)
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.AddVertex,
+                                CadTexts.Get("cmd.grip-menu.add-vertex-2"),
+                                true
+                            )
+                        );
                         items.Add(
                             arc
-                                ? new CadGripMenuItem(CadGripAction.ConvertToLine, "Convert to Line", true)
-                                : new CadGripMenuItem(CadGripAction.ConvertToArc, "Convert to Arc", true)
+                                ? new CadGripMenuItem(
+                                    CadGripAction.ConvertToLine,
+                                    CadTexts.Get("cmd.grip-menu.convert-to-line-2"),
+                                    true
+                                )
+                                : new CadGripMenuItem(
+                                    CadGripAction.ConvertToArc,
+                                    CadTexts.Get("cmd.grip-menu.convert-to-arc-2"),
+                                    true
+                                )
                         );
                     }
                 }
@@ -439,16 +635,46 @@ namespace OpenCAD2D
                 switch (cloudGrip.Kind)
                 {
                     case CadGripKind.Vertex:
-                        items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
                         items.Add(
-                            new CadGripMenuItem(CadGripAction.RemoveVertex, "Remove Vertex", shape.Corners.Count > 3)
+                            new CadGripMenuItem(
+                                CadGripAction.StretchVertex,
+                                CadTexts.Get("cmd.grip-menu.stretch-vertex"),
+                                true
+                            )
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.AddVertex,
+                                CadTexts.Get("cmd.grip-menu.add-vertex-2"),
+                                true
+                            )
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.RemoveVertex,
+                                CadTexts.Get("cmd.grip-menu.remove-vertex-2"),
+                                shape.Corners.Count > 3
+                            )
                         );
                         break;
                     case CadGripKind.SegmentMiddle:
-                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
-                        items.Add(new CadGripMenuItem(CadGripAction.ConvertToArc, "Convert to Arc", true));
+                        items.Add(
+                            new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true)
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.AddVertex,
+                                CadTexts.Get("cmd.grip-menu.add-vertex-2"),
+                                true
+                            )
+                        );
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.ConvertToArc,
+                                CadTexts.Get("cmd.grip-menu.convert-to-arc-2"),
+                                true
+                            )
+                        );
                         break;
                 }
 
@@ -478,18 +704,42 @@ namespace OpenCAD2D
             switch (grips[gripIndex].Kind)
             {
                 case CadGripKind.Vertex:
-                    items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.RemoveVertex, "Remove Vertex", vertices > 2));
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.StretchVertex,
+                            CadTexts.Get("cmd.grip-menu.stretch-vertex"),
+                            true
+                        )
+                    );
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.AddVertex, CadTexts.Get("cmd.grip-menu.add-vertex-2"), true)
+                    );
+                    items.Add(
+                        new CadGripMenuItem(
+                            CadGripAction.RemoveVertex,
+                            CadTexts.Get("cmd.grip-menu.remove-vertex-2"),
+                            vertices > 2
+                        )
+                    );
                     break;
                 case CadGripKind.SegmentMiddle:
                     bool arc = Math.Abs(Bulge(gripIndex - vertices)) >= 1E-12;
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, CadTexts.Get("cmd.grip-menu.stretch"), true));
+                    items.Add(
+                        new CadGripMenuItem(CadGripAction.AddVertex, CadTexts.Get("cmd.grip-menu.add-vertex-2"), true)
+                    );
                     items.Add(
                         arc
-                            ? new CadGripMenuItem(CadGripAction.ConvertToLine, "Convert to Line", true)
-                            : new CadGripMenuItem(CadGripAction.ConvertToArc, "Convert to Arc", true)
+                            ? new CadGripMenuItem(
+                                CadGripAction.ConvertToLine,
+                                CadTexts.Get("cmd.grip-menu.convert-to-line-2"),
+                                true
+                            )
+                            : new CadGripMenuItem(
+                                CadGripAction.ConvertToArc,
+                                CadTexts.Get("cmd.grip-menu.convert-to-arc-2"),
+                                true
+                            )
                     );
                     break;
             }

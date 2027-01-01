@@ -226,7 +226,7 @@ namespace OpenCAD2D
             {
                 if (!_hasPrevious)
                 {
-                    return "No previous coordinate system saved.";
+                    return CadTexts.Get("cmd.ucs-dialog-request.no-previous-coordinate-system-saved");
                 }
 
                 if (!row.System.IsPlanar)
@@ -277,7 +277,7 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
-                    "The name must be at least one character long.",
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-must-be-at-least"),
                     string.Empty
                 );
             }
@@ -286,8 +286,8 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Unsupported Characters",
-                    "The name contains unsupported characters.",
-                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-contains-unsupported-characters"),
+                    CadTexts.Get("cmd.ucs-dialog-request.the-following-characters-are-not-supported")
                 );
             }
 
@@ -295,7 +295,7 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
-                    "The name must be at most 255 characters long.",
+                    CadTexts.Get("cmd.ucs-dialog-request.the-name-must-be-at-most"),
                     string.Empty
                 );
             }
@@ -309,8 +309,8 @@ namespace OpenCAD2D
             {
                 return new CadUcsDialogError(
                     "UCS - Name Already Exists",
-                    "The name, " + trimmed + ", is already in use.",
-                    "You will need to enter a different name."
+                    CadTexts.Format("cmd.ucs-dialog-request.the-name-is-already-in-use", trimmed),
+                    CadTexts.Get("cmd.ucs-dialog-request.you-will-need-to-enter-a")
                 );
             }
 
@@ -475,7 +475,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when the point does not have finite coordinates.</exception>
         public void TakeDepthPoint(GeoPoint3 world)
         {
-            CadUcsOrthoRow row = PickRow ?? throw new InvalidOperationException("No orthographic row is being picked.");
+            CadUcsOrthoRow row = PickRow ?? throw new InvalidOperationException("No orthographic row is being picked."); // not translated: for programmers (D9)
 
             if (!world.IsValid)
             {

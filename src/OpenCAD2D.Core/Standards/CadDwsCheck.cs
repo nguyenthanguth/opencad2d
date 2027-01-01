@@ -194,14 +194,12 @@ namespace OpenCAD2D
             {
                 if (string.IsNullOrWhiteSpace(path) || !CadDrawingFile.IsStandardsName(path))
                 {
-                    return CadEditResult.Refuse(path + " was not added because it is not a standards file.");
+                    return CadEditResult.Refuse(CadTexts.Format("error.dws-check.was-not-added-because-it-is", path));
                 }
 
                 if (!names.Add(Path.GetFileName(path)))
                 {
-                    return CadEditResult.Refuse(
-                        "Duplicate file name:  a standards file with the same name is already associated with the current drawing."
-                    );
+                    return CadEditResult.Refuse(CadTexts.Get("error.dws-check.duplicate-file-name-a-standards-file"));
                 }
             }
 
@@ -212,12 +210,10 @@ namespace OpenCAD2D
 
             if (document.Database.NamedObjectsDictionary == null)
             {
-                return CadEditResult.Refuse(
-                    "A drawing of AutoCAD R12 keeps no standards files; save it as R2000 or later."
-                );
+                return CadEditResult.Refuse(CadTexts.Get("error.dws-check.a-drawing-of-autocad-r12-keeps"));
             }
 
-            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Standards files", null, null);
+            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Standards files", null, null); // not translated: the name of an edit, read by programs
             return document.ApplyEdit("STANDARDS", new[] { record }, s =>
             {
                 DxfDBDictionary root = s.Database.NamedObjectsDictionary;
@@ -250,7 +246,7 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case CadDwsKind.MultileaderStyle:
-                    return "Multileader Style";
+                    return "Multileader Style"; // not translated: the name AutoCAD's messages call the kind, as the four below
                 case CadDwsKind.Layer:
                     return "Layer";
                 case CadDwsKind.Linetype:
@@ -658,7 +654,12 @@ namespace OpenCAD2D
             if (!drawing.PlotStyleMode && !replacement.Source.PlotStyleMode)
             {
                 rows.Add(
-                    Words("Plot style", own.PlotStyleName ?? string.Empty, standard.PlotStyleName ?? string.Empty, true)
+                    Words(
+                        CadTexts.Get("cmd.dws-check.plot-style"),
+                        own.PlotStyleName ?? string.Empty,
+                        standard.PlotStyleName ?? string.Empty,
+                        true
+                    )
                 );
             }
         }
@@ -739,15 +740,22 @@ namespace OpenCAD2D
                         YesNo(standard.Annotative == DxfAnnotativeStates.True)
                     )
                 );
-                rows.Add(Words("Paper Orientation", Orientation(own), Orientation(standard)));
+                rows.Add(
+                    Words(CadTexts.Get("cmd.dws-check.paper-orientation"), Orientation(own), Orientation(standard))
+                );
             }
 
             rows.Add(TypefaceRow(own, standard));
-            rows.Add(FontRow("Big Font", own.BigFontFileName, standard.BigFontFileName));
-            rows.Add(Words("Font Style", Style(own), Style(standard)));
-            rows.Add(Number("Fixed Height", own.TextSize, standard.TextSize, "0.0000"));
-            rows.Add(Number("Width Factor", own.XScale, standard.XScale, "0.0000"));
-            Row oblique = Number("Oblique Angle", own.ObliquingAngle, standard.ObliquingAngle, "R");
+            rows.Add(FontRow(CadTexts.Get("cmd.dws-check.big-font"), own.BigFontFileName, standard.BigFontFileName));
+            rows.Add(Words(CadTexts.Get("cmd.dws-check.font-style"), Style(own), Style(standard)));
+            rows.Add(Number(CadTexts.Get("cmd.dws-check.fixed-height"), own.TextSize, standard.TextSize, "0.0000"));
+            rows.Add(Number(CadTexts.Get("cmd.dws-check.width-factor"), own.XScale, standard.XScale, "0.0000"));
+            Row oblique = Number(
+                CadTexts.Get("cmd.dws-check.oblique-angle"),
+                own.ObliquingAngle,
+                standard.ObliquingAngle,
+                "R"
+            );
             oblique.Current = Degrees(own.ObliquingAngle);
             oblique.Standard = Degrees(standard.ObliquingAngle);
             oblique.Changed =
@@ -755,7 +763,13 @@ namespace OpenCAD2D
                 > Values.EqualPoint;
             rows.Add(oblique);
             rows.Add(Words("Backwards", YesNo((own.FlagBits & 2) != 0), YesNo((standard.FlagBits & 2) != 0)));
-            rows.Add(Words("Upside Down", YesNo((own.FlagBits & 4) != 0), YesNo((standard.FlagBits & 4) != 0)));
+            rows.Add(
+                Words(
+                    CadTexts.Get("cmd.dws-check.upside-down"),
+                    YesNo((own.FlagBits & 4) != 0),
+                    YesNo((standard.FlagBits & 4) != 0)
+                )
+            );
             rows.Add(Words("Vertical", YesNo(own.IsVertical), YesNo(standard.IsVertical)));
         }
 
@@ -784,12 +798,12 @@ namespace OpenCAD2D
 
             if (mine.Length > 0 && theirs.Length > 0)
             {
-                Row typeface = Words("Font Name", mine, theirs, true);
+                Row typeface = Words(CadTexts.Get("cmd.dws-check.font-name"), mine, theirs, true);
                 typeface.AnyCase = true;
                 return typeface;
             }
 
-            Row row = FontRow("Font Name", own.FileName, standard.FileName);
+            Row row = FontRow(CadTexts.Get("cmd.dws-check.font-name"), own.FileName, standard.FileName);
             row.Current = mine.Length > 0 ? mine : row.Current;
             row.Standard = theirs.Length > 0 ? theirs : row.Standard;
             return row;
@@ -813,7 +827,7 @@ namespace OpenCAD2D
 
             return font.Bold
                 ? font.Italic
-                    ? "Bold Italic"
+                    ? CadTexts.Get("cmd.dws-check.bold-italic")
                     : "Bold"
                 : font.Italic
                     ? "Italic"
@@ -876,70 +890,70 @@ namespace OpenCAD2D
         /// </summary>
         internal static readonly IReadOnlyList<KeyValuePair<string, string>> ComparedVariables = new[]
         {
-            Variable("Dimadec", "Angle Precision (DIMADEC)"),
-            Variable("Dimalt", "Alternate units (DIMALT)"),
-            Variable("Dimaltd", "Alt. precision (DIMALTD)"),
-            Variable("Dimaltf", "Alt. scale factor (DIMALTF)"),
-            Variable("Dimaltrnd", "Alt. roundoff (DIMALTRND)"),
-            Variable("Dimalttd", "Alt. tol. precision (DIMALTTD)"),
-            Variable("Dimalttz", "Alt. tol. zeroes (DIMALTTZ)"),
-            Variable("Dimaltu", "Alt. units (DIMALTU)"),
-            Variable("Dimaltz", "Alt. zeroes (DIMALTZ)"),
-            Variable("Dimapost", "Alt. prefix and suffix (DIMAPOST)"),
-            Variable("Dimasz", "Arrow size (DIMASZ)"),
-            Variable("Dimatfit", "Fit: arrow and text (DIMATFIT)"),
-            Variable("Dimaunit", "Angle format (DIMAUNIT)"),
-            Variable("Dimazin", "Angle zero suppression (DIMAZIN)"),
-            Variable("Dimblk", "Arrow (DIMBLK)"),
+            Variable("Dimadec", CadTexts.Get("cmd.dws-check.angle-precision-dimadec")),
+            Variable("Dimalt", CadTexts.Get("cmd.dws-check.alternate-units-dimalt")),
+            Variable("Dimaltd", CadTexts.Get("cmd.dws-check.alt-precision-dimaltd")),
+            Variable("Dimaltf", CadTexts.Get("cmd.dws-check.alt-scale-factor-dimaltf")),
+            Variable("Dimaltrnd", CadTexts.Get("cmd.dws-check.alt-roundoff-dimaltrnd")),
+            Variable("Dimalttd", CadTexts.Get("cmd.dws-check.alt-tol-precision-dimalttd")),
+            Variable("Dimalttz", CadTexts.Get("cmd.dws-check.alt-tol-zeroes-dimalttz")),
+            Variable("Dimaltu", CadTexts.Get("cmd.dws-check.alt-units-dimaltu")),
+            Variable("Dimaltz", CadTexts.Get("cmd.dws-check.alt-zeroes-dimaltz")),
+            Variable("Dimapost", CadTexts.Get("cmd.dws-check.alt-prefix-and-suffix-dimapost")),
+            Variable("Dimasz", CadTexts.Get("cmd.dws-check.arrow-size-dimasz")),
+            Variable("Dimatfit", CadTexts.Get("cmd.dws-check.fit-arrow-and-text-dimatfit")),
+            Variable("Dimaunit", CadTexts.Get("cmd.dws-check.angle-format-dimaunit")),
+            Variable("Dimazin", CadTexts.Get("cmd.dws-check.angle-zero-suppression-dimazin")),
+            Variable("Dimblk", CadTexts.Get("cmd.dws-check.arrow-dimblk")),
             Variable("Dimblk1", "Arrow 1 (DIMBLK1)"),
             Variable("Dimblk2", "Arrow 2 (DIMBLK2)"),
-            Variable("Dimcen", "Center mark size (DIMCEN)"),
-            Variable("Dimclrd", "Dim. line color (DIMCLRD)"),
-            Variable("Dimclre", "Ext. line color (DIMCLRE)"),
-            Variable("Dimclrt", "Text color (DIMCLRT)"),
-            Variable("Dimdec", "Precision (DIMDEC)"),
-            Variable("Dimdle", "Dim. line ext. (DIMDLE)"),
-            Variable("Dimdli", "Dim. line spacing (DIMDLI)"),
-            Variable("Dimdsep", "Decimal separator (DIMDSEP)"),
-            Variable("Dimexe", "Ext. line extension (DIMEXE)"),
-            Variable("Dimexo", "Ext. line offset (DIMEXO)"),
-            Variable("Dimfrac", "Fraction format (DIMFRAC)"),
-            Variable("Dimgap", "Text offset (DIMGAP)"),
-            Variable("Dimjust", "Text pos. hor. (DIMJUST)"),
-            Variable("Dimldrblk", "Leader arrow (DIMLDRBLK)"),
-            Variable("Dimlfac", "Length scale (DIMLFAC)"),
-            Variable("Dimlim", "Tol. limits (DIMLIM)"),
-            Variable("Dimlunit", "Length units (DIMLUNIT)"),
-            Variable("Dimlwd", "Dim. line LW (DIMLWD)"),
-            Variable("Dimlwe", "Ext. line LW (DIMLWE)"),
-            Variable("Dimpost", "Text prefix and suffix (DIMPOST)"),
-            Variable("Dimrnd", "Roundoff (DIMRND)"),
-            Variable("Dimsah", "Separate arrows (DIMSAH)"),
-            Variable("Dimscale", "Overall scale (DIMSCALE)"),
-            Variable("Dimsd1", "No dim. line 1 (DIMSD1)"),
-            Variable("Dimsd2", "No dim. line 2 (DIMSD2)"),
-            Variable("Dimse1", "No ext. line 1 (DIMSE1)"),
-            Variable("Dimse2", "No ext. line 2 (DIMSE2)"),
-            Variable("Dimsoxd", "No dim. lines outside (DIMSOXD)"),
-            Variable("Dimtad", "Text pos. vert. (DIMTAD)"),
-            Variable("Dimtdec", "Tol. precision (DIMTDEC)"),
-            Variable("Dimtfac", "Tol. text scale factor (DIMTFAC)"),
-            Variable("Dimtih", "Text inside align (DIMTIH)"),
-            Variable("Dimtix", "Text inside (DIMTIX)"),
-            Variable("Dimtm", "Tol. dev. lower (DIMTM)"),
-            Variable("Dimtmove", "Fit: text movement (DIMTMOVE)"),
-            Variable("Dimtofl", "Dim. line forced (DIMTOFL)"),
-            Variable("Dimtoh", "Text outside align (DIMTOH)"),
-            Variable("Dimtol", "Tol. deviation (DIMTOL)"),
-            Variable("Dimtolj", "Tol. pos. vert. (DIMTOLJ)"),
-            Variable("Dimtp", "Tol. dev. upper (DIMTP)"),
-            Variable("Dimtsz", "Tick size (DIMTSZ)"),
-            Variable("Dimtvp", "Text vertical position (DIMTVP)"),
-            Variable("Dimtxsty", "Text Style (DIMTXSTY)"),
-            Variable("Dimtxt", "Text height (DIMTXT)"),
-            Variable("Dimtzin", "Tol. zero suppression (DIMTZIN)"),
-            Variable("Dimupt", "User-positioned text (DIMUPT)"),
-            Variable("Dimzin", "Zero suppression (DIMZIN)"),
+            Variable("Dimcen", CadTexts.Get("cmd.dws-check.center-mark-size-dimcen")),
+            Variable("Dimclrd", CadTexts.Get("cmd.dws-check.dim-line-color-dimclrd")),
+            Variable("Dimclre", CadTexts.Get("cmd.dws-check.ext-line-color-dimclre")),
+            Variable("Dimclrt", CadTexts.Get("cmd.dws-check.text-color-dimclrt")),
+            Variable("Dimdec", CadTexts.Get("cmd.dws-check.precision-dimdec")),
+            Variable("Dimdle", CadTexts.Get("cmd.dws-check.dim-line-ext-dimdle")),
+            Variable("Dimdli", CadTexts.Get("cmd.dws-check.dim-line-spacing-dimdli")),
+            Variable("Dimdsep", CadTexts.Get("cmd.dws-check.decimal-separator-dimdsep")),
+            Variable("Dimexe", CadTexts.Get("cmd.dws-check.ext-line-extension-dimexe")),
+            Variable("Dimexo", CadTexts.Get("cmd.dws-check.ext-line-offset-dimexo")),
+            Variable("Dimfrac", CadTexts.Get("cmd.dws-check.fraction-format-dimfrac")),
+            Variable("Dimgap", CadTexts.Get("cmd.dws-check.text-offset-dimgap")),
+            Variable("Dimjust", CadTexts.Get("cmd.dws-check.text-pos-hor-dimjust")),
+            Variable("Dimldrblk", CadTexts.Get("cmd.dws-check.leader-arrow-dimldrblk")),
+            Variable("Dimlfac", CadTexts.Get("cmd.dws-check.length-scale-dimlfac")),
+            Variable("Dimlim", CadTexts.Get("cmd.dws-check.tol-limits-dimlim")),
+            Variable("Dimlunit", CadTexts.Get("cmd.dws-check.length-units-dimlunit")),
+            Variable("Dimlwd", CadTexts.Get("cmd.dws-check.dim-line-lw-dimlwd")),
+            Variable("Dimlwe", CadTexts.Get("cmd.dws-check.ext-line-lw-dimlwe")),
+            Variable("Dimpost", CadTexts.Get("cmd.dws-check.text-prefix-and-suffix-dimpost")),
+            Variable("Dimrnd", CadTexts.Get("cmd.dws-check.roundoff-dimrnd")),
+            Variable("Dimsah", CadTexts.Get("cmd.dws-check.separate-arrows-dimsah")),
+            Variable("Dimscale", CadTexts.Get("cmd.dws-check.overall-scale-dimscale")),
+            Variable("Dimsd1", CadTexts.Get("cmd.dws-check.no-dim-line-1-dimsd1")),
+            Variable("Dimsd2", CadTexts.Get("cmd.dws-check.no-dim-line-2-dimsd2")),
+            Variable("Dimse1", CadTexts.Get("cmd.dws-check.no-ext-line-1-dimse1")),
+            Variable("Dimse2", CadTexts.Get("cmd.dws-check.no-ext-line-2-dimse2")),
+            Variable("Dimsoxd", CadTexts.Get("cmd.dws-check.no-dim-lines-outside-dimsoxd")),
+            Variable("Dimtad", CadTexts.Get("cmd.dws-check.text-pos-vert-dimtad")),
+            Variable("Dimtdec", CadTexts.Get("cmd.dws-check.tol-precision-dimtdec")),
+            Variable("Dimtfac", CadTexts.Get("cmd.dws-check.tol-text-scale-factor-dimtfac")),
+            Variable("Dimtih", CadTexts.Get("cmd.dws-check.text-inside-align-dimtih")),
+            Variable("Dimtix", CadTexts.Get("cmd.dws-check.text-inside-dimtix")),
+            Variable("Dimtm", CadTexts.Get("cmd.dws-check.tol-dev-lower-dimtm")),
+            Variable("Dimtmove", CadTexts.Get("cmd.dws-check.fit-text-movement-dimtmove")),
+            Variable("Dimtofl", CadTexts.Get("cmd.dws-check.dim-line-forced-dimtofl")),
+            Variable("Dimtoh", CadTexts.Get("cmd.dws-check.text-outside-align-dimtoh")),
+            Variable("Dimtol", CadTexts.Get("cmd.dws-check.tol-deviation-dimtol")),
+            Variable("Dimtolj", CadTexts.Get("cmd.dws-check.tol-pos-vert-dimtolj")),
+            Variable("Dimtp", CadTexts.Get("cmd.dws-check.tol-dev-upper-dimtp")),
+            Variable("Dimtsz", CadTexts.Get("cmd.dws-check.tick-size-dimtsz")),
+            Variable("Dimtvp", CadTexts.Get("cmd.dws-check.text-vertical-position-dimtvp")),
+            Variable("Dimtxsty", CadTexts.Get("cmd.dws-check.text-style-dimtxsty")),
+            Variable("Dimtxt", CadTexts.Get("cmd.dws-check.text-height-dimtxt")),
+            Variable("Dimtzin", CadTexts.Get("cmd.dws-check.tol-zero-suppression-dimtzin")),
+            Variable("Dimupt", CadTexts.Get("cmd.dws-check.user-positioned-text-dimupt")),
+            Variable("Dimzin", CadTexts.Get("cmd.dws-check.zero-suppression-dimzin")),
         };
 
         private static KeyValuePair<string, string> Variable(string name, string words) =>

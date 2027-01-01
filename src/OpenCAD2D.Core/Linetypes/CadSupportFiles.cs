@@ -137,7 +137,7 @@ namespace OpenCAD2D
                 );
             }
 
-            return CadSupportWalk.FirstOfEachName(extension + " files", found).ToList().AsReadOnly();
+            return CadSupportWalk.FirstOfEachName(extension + " files", found).ToList().AsReadOnly(); // not translated: a name, compared with or stored
         }
 
         /// <summary>

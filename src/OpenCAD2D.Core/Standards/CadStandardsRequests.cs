@@ -52,12 +52,11 @@ namespace OpenCAD2D
             {
                 if (string.IsNullOrWhiteSpace(path) || !CadDrawingFile.IsStandardsName(path))
                 {
-                    Message = path + " was not added because it is not a standards file.";
+                    Message = CadTexts.Format("cmd.standards-requests.was-not-added-because-it-is", path);
                 }
                 else if (_paths.Any(p => SameName(p, path)))
                 {
-                    Message =
-                        "Duplicate file name:  a standards file with the same name is already associated with the current drawing.";
+                    Message = CadTexts.Get("cmd.standards-requests.duplicate-file-name-a-standards-file");
                 }
                 else
                 {

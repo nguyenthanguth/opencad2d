@@ -61,7 +61,7 @@ namespace OpenCAD2D
 
             if (path == null)
             {
-                error = "No file.";
+                error = CadTexts.Get("error.pdf-cache.no-file");
                 return null;
             }
 
@@ -106,7 +106,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                entry.Error = "The file cannot be read.";
+                entry.Error = CadTexts.Get("error.pdf-cache.the-file-cannot-be-read");
                 transient = true;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
@@ -116,7 +116,7 @@ namespace OpenCAD2D
                     "CadPdfCache: the PDF " + path + " could not be read.",
                     exception
                 );
-                entry.Error = "The file cannot be read.";
+                entry.Error = CadTexts.Get("error.pdf-cache.the-file-cannot-be-read");
             }
 
             if (!transient)

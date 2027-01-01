@@ -44,7 +44,7 @@ namespace OpenCAD2D
 
                     if (words.Count == 0)
                     {
-                        Write("The tool " + tool.Name + " has no command.");
+                        Write(CadTexts.Format("cmd.tools.the-tool-has-no-command", tool.Name));
                         Changed();
                         return false;
                     }

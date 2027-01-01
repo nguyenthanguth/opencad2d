@@ -239,7 +239,7 @@ namespace OpenCAD2D
                 {
                     result = _document.ApplyEdit(
                         "OLEOPEN",
-                        new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Embedded document") },
+                        new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Embedded document") }, // not translated: the name of an edit, read by programs
                         s => ((DxfOle2Frame)s.Document.FindEntity(handle)).SetEmbeddedDocument(bytes)
                     );
                 }
@@ -251,13 +251,17 @@ namespace OpenCAD2D
                 Settle(followed, bytes);
                 told.Add(
                     result.Succeeded
-                        ? "The OLE object " + handle + " was updated from " + Path.GetFileName(followed.File) + "."
-                        : "The OLE object "
-                            + handle
-                            + " was not updated from "
-                            + Path.GetFileName(followed.File)
-                            + ": "
-                            + result.Message
+                        ? CadTexts.Format(
+                            "cmd.ole-watch.the-ole-object-was-updated-from",
+                            handle,
+                            Path.GetFileName(followed.File)
+                        )
+                        : CadTexts.Format(
+                            "cmd.ole-watch.the-ole-object-was-not-updated",
+                            handle,
+                            Path.GetFileName(followed.File),
+                            result.Message
+                        )
                 );
             }
 

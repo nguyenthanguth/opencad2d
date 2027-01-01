@@ -272,7 +272,7 @@ namespace OpenCAD2D
             for (int i = 0; i < sheets.Count; i++)
             {
                 CadRemotePlotRequest sheet = sheets[i];
-                string prefix = "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": ";
+                string prefix = "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": "; // not translated: the PDF's own syntax or names, a fault of the writer, or what Remote reads
 
                 if (sheet == null)
                 {
@@ -295,7 +295,7 @@ namespace OpenCAD2D
                     throw new ArgumentException(prefix + exception.Message, exception);
                 }
 
-                list.AddSheet(document, space, "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture), settings =>
+                list.AddSheet(document, space, "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture), settings => // not translated: the PDF's own syntax or names, a fault of the writer, or what Remote reads
                 {
                     // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
                     settings.UseDevice(CadPlotSettings.PdfDevice);

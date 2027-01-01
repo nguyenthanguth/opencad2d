@@ -72,14 +72,14 @@ namespace OpenCAD2D
         {
             if (c.Database.NamedObjectsDictionary == null)
             {
-                c.Write("IMAGEQUALITY is kept in the drawing's objects, which a drawing of R12 has none of.");
+                c.Write(CadTexts.Get("cmd.xrefs.imagequality-is-kept-in-the-drawings"));
                 yield break;
             }
 
             DxfRasterVariables variables = ImageVariables(c.Database);
             bool draft = variables != null && variables.ImageQuality == DxfImageQuality.Draft;
             yield return CadPrompt.ForKeyword(
-                "Enter image quality setting",
+                CadTexts.Get("cmd.xrefs.enter-image-quality-setting"),
                 new[] { "High", "Draft" },
                 draft ? "Draft" : "High"
             );
@@ -118,7 +118,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("XREF", c.Document))
             {
-                c.Write("The External References palette is shown by the window.");
+                c.Write(CadTexts.Get("cmd.xrefs.the-external-references-palette-is-shown"));
             }
 
             yield break;
@@ -135,7 +135,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select Xref");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.xrefs.select-xref"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -150,7 +150,7 @@ namespace OpenCAD2D
 
                 if (block == null || !block.IsFromExternalReference)
                 {
-                    c.Write("Object is not an Xref");
+                    c.Write(CadTexts.Get("cmd.xrefs.object-is-not-an-xref"));
                     continue;
                 }
 
@@ -158,11 +158,11 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("\"" + block.PathName + "\" cannot be found.");
+                    c.Write(CadTexts.Line("cmd.xrefs.cannot-be-found", block.PathName));
                 }
                 else if (!c.Session.Request("XOPEN", c.Document, found))
                 {
-                    c.Write("The drawing " + found + " is opened in a tab of its own by the window.");
+                    c.Write(CadTexts.Line("cmd.xrefs.the-drawing-is-opened-in-a", found));
                 }
 
                 yield break;
@@ -189,7 +189,9 @@ namespace OpenCAD2D
             {
                 bool xref = kind == CadAttachKind.Xref;
                 yield return CadPrompt.ForString(
-                    xref ? "Enter name of file to attach" : "Enter image file name to attach"
+                    xref
+                        ? CadTexts.Get("cmd.xrefs.enter-name-of-file-to-attach")
+                        : CadTexts.Get("cmd.xrefs.enter-image-file-name-to-attach")
                 );
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
@@ -265,7 +267,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XrefTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter an option", XrefOptions, "Attach");
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), XrefOptions, "Attach");
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -285,10 +287,13 @@ namespace OpenCAD2D
             }
 
             string ask =
-                option == "?" ? "Enter xref name(s) to list"
-                : option == "Path" ? "Edit xref name(s) to edit path"
-                : option == "pathType" ? "Enter xref name(s) to edit path type"
-                : "Enter xref name(s) to " + option.ToLowerInvariant();
+                option == "?" ? CadTexts.Get("cmd.xrefs.names-to-list")
+                : option == "Path" ? CadTexts.Get("cmd.xrefs.names-to-edit-path")
+                : option == "pathType" ? CadTexts.Get("cmd.xrefs.names-to-edit-path-type")
+                : option == "Bind" ? CadTexts.Get("cmd.xrefs.names-to-bind")
+                : option == "Detach" ? CadTexts.Get("cmd.xrefs.names-to-detach")
+                : option == "Unload" ? CadTexts.Get("cmd.xrefs.names-to-unload")
+                : CadTexts.Get("cmd.xrefs.names-to-reload");
             yield return CadPrompt.ForString(ask, option == "?" ? "*" : null);
             string names =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim()
@@ -305,7 +310,7 @@ namespace OpenCAD2D
             // Path and pathType say so before they ask anything more, as AutoCAD 2021 does.
             if (blocks.Count == 0 && (option == "Path" || option == "pathType"))
             {
-                c.Write("No matching xref names found.");
+                c.Write(CadTexts.Get("cmd.xrefs.no-matching-xref-names-found"));
                 yield break;
             }
 
@@ -337,7 +342,10 @@ namespace OpenCAD2D
 
                     break;
                 case "pathType":
-                    yield return CadPrompt.ForKeyword("Enter new path type", new[] { "Full", "Relative", "None" });
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.xrefs.enter-new-path-type"),
+                        new[] { "Full", "Relative", "None" }
+                    );
 
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
@@ -378,7 +386,7 @@ namespace OpenCAD2D
         /// <summary>-XREF ?: the table AutoCAD 2021 prints, the name quoted, its type and its path as saved, and the count.</summary>
         private static void ListXrefs(CadCommandContext c, List<DxfBlockTableRecord> blocks)
         {
-            c.Write("Xref name".PadRight(34) + "Xref Type".PadRight(13) + "Path");
+            c.Write(CadTexts.Get("cmd.xrefs.xref-list-heading"));
             c.Write(new string('-', 22).PadRight(34) + new string('-', 9).PadRight(13) + new string('-', 10));
 
             foreach (DxfBlockTableRecord block in blocks)
@@ -390,7 +398,7 @@ namespace OpenCAD2D
                 );
             }
 
-            c.Write("Total Xref(s): " + blocks.Count.ToString(CultureInfo.InvariantCulture));
+            c.Write(CadTexts.Format("cmd.xrefs.total-xref-s", blocks.Count.ToString(CultureInfo.InvariantCulture)));
         }
 
         /// <summary>
@@ -516,7 +524,7 @@ namespace OpenCAD2D
 
             foreach (string name in nested)
             {
-                c.Write("Xref " + name + " has multiple references. Not detached.");
+                c.Write(CadTexts.Line("cmd.xrefs.xref-has-multiple-references-not-detached", name));
 
                 foreach (
                     string parent in references
@@ -539,7 +547,7 @@ namespace OpenCAD2D
             {
                 if (nested.Count == 0)
                 {
-                    c.Write("No matching xref names found.");
+                    c.Write(CadTexts.Get("cmd.xrefs.no-matching-xref-names-found"));
                 }
 
                 return;
@@ -575,7 +583,7 @@ namespace OpenCAD2D
             }
 
             planned.Add(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Detach xref", string.Join(",", names), null)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Detach xref", string.Join(",", names), null) // not translated: the name of an edit, read by programs
             );
 
             foreach (string unloadedName in wereUnloaded)
@@ -680,12 +688,12 @@ namespace OpenCAD2D
 
                 if (nested.Count == 0)
                 {
-                    c.Write("No matching xref names found.");
+                    c.Write(CadTexts.Get("cmd.xrefs.no-matching-xref-names-found"));
                 }
 
                 foreach (string name in nested)
                 {
-                    c.Write("Xref \"" + name + "\" is nested and cannot be bound.");
+                    c.Write(CadTexts.Line("cmd.xrefs.xref-is-nested-and-cannot-be", name));
                 }
 
                 return;
@@ -707,7 +715,7 @@ namespace OpenCAD2D
 
             foreach (DxfBlockTableRecord block in refused)
             {
-                c.Write("Xref \"" + block.Name + "\" is nested and cannot be bound.");
+                c.Write(CadTexts.Line("cmd.xrefs.xref-is-nested-and-cannot-be", block.Name));
             }
 
             blocks = blocks.FindAll(b => !refused.Contains(b));
@@ -721,11 +729,11 @@ namespace OpenCAD2D
 
             if (unloaded.Count > 0)
             {
-                c.Write("Cannot bind unloaded xref(s).  Reload them first:");
+                c.Write(CadTexts.Get("cmd.xrefs.cannot-bind-unloaded-xref-s-reload"));
 
                 foreach (DxfBlockTableRecord block in unloaded)
                 {
-                    c.Write("Xref \"" + block.Name + "\" is unloaded.");
+                    c.Write(CadTexts.Line("cmd.xrefs.xref-is-unloaded", block.Name));
                 }
 
                 return;
@@ -771,7 +779,7 @@ namespace OpenCAD2D
                             && said.Add(block.Name)
                         )
                         {
-                            c.Write("Duplicate Block \"" + block.Name + "\" ignored.");
+                            c.Write(CadTexts.Line("cmd.xrefs.duplicate-block-ignored", block.Name));
                         }
                     }
                 }
@@ -792,11 +800,11 @@ namespace OpenCAD2D
 
             var leftOut = new List<string>();
             // Esc stops it between two references, within one before it writes, and after the last; the edit is taken back.
-            using CadProgressMeter meter = c.LongWork("Binding xrefs", "xrefs");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.xrefs.binding-xrefs"), "xrefs");
             CadEditResult result = c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Bind xref", string.Join(",", bound), null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Bind xref", string.Join(",", bound), null) // not translated: the name of an edit, read by programs
                     {
                         RedefinesBlock = true,
                     },
@@ -867,8 +875,8 @@ namespace OpenCAD2D
 
             if (xrefs.IsUnloaded(name))
             {
-                c.Write("Cannot bind unloaded xref(s).  Reload them first:");
-                c.Write("Xref \"" + name + "\" is unloaded.");
+                c.Write(CadTexts.Get("cmd.xrefs.cannot-bind-unloaded-xref-s-reload"));
+                c.Write(CadTexts.Format("cmd.xrefs.xref-is-unloaded", name));
                 return false;
             }
 
@@ -876,7 +884,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                c.Write("xref \"" + name + "\" is currently not found. Reload or detach before binding.");
+                c.Write(CadTexts.Format("cmd.xrefs.xref-is-currently-not-found-reload", name));
                 return false;
             }
 
@@ -884,13 +892,13 @@ namespace OpenCAD2D
 
             if (database == null)
             {
-                c.Write("Error: At least one of the specified xrefs failed to bind for an unknown reason.");
+                c.Write(CadTexts.Get("cmd.xrefs.error-at-least-one-of-the"));
                 return false;
             }
 
             if (chain.Contains(found, StringComparer.OrdinalIgnoreCase))
             {
-                c.Write("Error: Circular reference to \"" + name + "\" cannot be bound.");
+                c.Write(CadTexts.Format("cmd.xrefs.error-circular-reference-to-cannot-be", name));
                 return false;
             }
 
@@ -996,7 +1004,9 @@ namespace OpenCAD2D
             if (loaded.Count == 0)
             {
                 c.Write(
-                    targets.Count == 0 ? "No matching xref names found." : "No matching and loaded xref names found."
+                    targets.Count == 0
+                        ? CadTexts.Get("cmd.xrefs.no-matching-xref-names-found")
+                        : CadTexts.Get("cmd.xrefs.no-matching-and-loaded-xref-names")
                 );
                 return;
             }
@@ -1008,7 +1018,7 @@ namespace OpenCAD2D
 
             foreach ((string Name, string SavedPath, string Located) target in loaded)
             {
-                c.Write("Xref \"" + target.Name + "\": " + target.SavedPath);
+                c.Write(CadTexts.Line("cmd.xrefs.xref", target.Name, target.SavedPath));
                 string unloaded = target.Name;
                 told.ItemBegin(unloaded);
 
@@ -1018,7 +1028,7 @@ namespace OpenCAD2D
                 CadEditResult edit = c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded), // not translated: the name of an edit, read by programs
                         new CadEditRecord(
                             CadEditRecordKind.SettingChanged,
                             null,
@@ -1047,13 +1057,13 @@ namespace OpenCAD2D
 
                 xrefs.SetUnloaded(target.Name, true);
                 succeeded++;
-                c.Write("\"" + target.Name + "\" is unloaded.");
+                c.Write(CadTexts.Line("cmd.xrefs.is-unloaded", target.Name));
 
                 foreach (CadExternalReference nested in NestedUnder(tree, target.Name))
                 {
                     if (!targetNames.Contains(nested.Name))
                     {
-                        SayNested(c, nested, xrefs.IsUnloaded(nested.Name) ? "unloaded" : "orphaned");
+                        SayNested(c, nested, xrefs.IsUnloaded(nested.Name) ? "unloaded" : "orphaned"); // not translated: which sentence SayNested says
                     }
                 }
             }
@@ -1077,7 +1087,7 @@ namespace OpenCAD2D
 
             if (targets.Count == 0)
             {
-                c.Write("No matching xref names found.");
+                c.Write(CadTexts.Get("cmd.xrefs.no-matching-xref-names-found"));
                 return;
             }
 
@@ -1106,7 +1116,7 @@ namespace OpenCAD2D
 
                     if (at >= 0 && IsOrphanedInTree(c, tree, target.Name))
                     {
-                        SayNested(c, tree[at], "orphaned");
+                        SayNested(c, tree[at], "orphaned"); // not translated: as above
                         continue;
                     }
 
@@ -1119,7 +1129,7 @@ namespace OpenCAD2D
                             xrefs.SetUnloaded(target.Name, false);
                         }
 
-                        SayNested(c, tree[at], "unreferenced");
+                        SayNested(c, tree[at], "unreferenced"); // not translated: as above
                         continue;
                     }
 
@@ -1183,7 +1193,7 @@ namespace OpenCAD2D
                     {
                         if (xrefs.IsUnloaded(nested.Name) && !targetNames.Contains(nested.Name))
                         {
-                            SayNested(c, nested, "unloaded");
+                            SayNested(c, nested, "unloaded"); // not translated: as above
                         }
                     }
                 }
@@ -1204,8 +1214,12 @@ namespace OpenCAD2D
             string path = HasXrefBlock(c.Database, nested.Name)
                 ? c.Database.BlockTable[nested.Name].PathName
                 : nested.SavedPath;
-            c.Write("Xref \"" + nested.Name + "\": " + path);
-            c.Write("\"" + nested.Name + "\" is " + state + ".");
+            c.Write(CadTexts.Format("cmd.xrefs.xref", nested.Name, path));
+            c.Write(
+                state == "unloaded" ? CadTexts.Format("cmd.xrefs.is-unloaded", nested.Name)
+                : state == "orphaned" ? CadTexts.Format("cmd.xrefs.is-orphaned", nested.Name)
+                : CadTexts.Format("cmd.xrefs.is-unreferenced", nested.Name)
+            );
         }
 
         /// <summary>The index of the row of a reference of a name in the tree, preferring a direct top-level attachment over a nested one; -1 for none.</summary>
@@ -1304,13 +1318,13 @@ namespace OpenCAD2D
             HashSet<string> previouslyLoaded
         )
         {
-            c.Write("Reload Xref \"" + name + "\": " + savedPath);
+            c.Write(CadTexts.Format("cmd.xrefs.reload-xref", name, savedPath));
             CadXrefManager xrefs = c.Document.Xrefs;
             bool wasUnloaded = xrefs.IsUnloaded(name);
 
             if (found == null)
             {
-                c.Write("\"" + savedPath + "\" cannot be found.");
+                c.Write(CadTexts.Format("cmd.xrefs.cannot-be-found", savedPath));
 
                 if (ReloadStep(c, name, wasUnloaded, null, null))
                 {
@@ -1374,11 +1388,7 @@ namespace OpenCAD2D
 
             if (nestedConflict != null)
             {
-                c.Write(
-                    "** Error: Name conflict between nested Xref \""
-                        + nestedConflict
-                        + "\" and a normal block in the current drawing."
-                );
+                c.Write(CadTexts.Format("cmd.xrefs.error-name-conflict-between-nested-xref", nestedConflict));
                 return false;
             }
 
@@ -1388,9 +1398,9 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                referenced == null ? "Error: Unable to load " + found + "."
-                : changed ? "\"" + name + "\" loaded: " + found
-                : found + " has not changed."
+                referenced == null ? CadTexts.Format("cmd.xrefs.error-unable-to-load", found)
+                : changed ? CadTexts.Format("cmd.xrefs.loaded", name, found)
+                : CadTexts.Format("cmd.xrefs.has-not-changed", found)
             );
 
             // What the file lost as it was read, as Attach says it.
@@ -1401,15 +1411,15 @@ namespace OpenCAD2D
 
             if (referenced != null && restored)
             {
-                c.Write("\"" + name + "\" has been restored.");
+                c.Write(CadTexts.Format("cmd.xrefs.has-been-restored", name));
             }
 
             // Each nested reference that is loaded is said as a reload of its own, changed or not, AutoCAD 2021's console (measured):
             // Reload Xref "nb": nb.dwg, then "nb" loaded: and the file's full path.
             foreach ((string nestedName, string nestedPath, string file, bool _) in rereadNested)
             {
-                c.Write("Reload Xref \"" + nestedName + "\": " + nestedPath);
-                c.Write("\"" + nestedName + "\" loaded: " + file);
+                c.Write(CadTexts.Format("cmd.xrefs.reload-xref", nestedName, nestedPath));
+                c.Write(CadTexts.Format("cmd.xrefs.loaded", nestedName, file));
 
                 if (xrefs.TryGetLoaded(file, out CadXrefContent nested) && nested.Database != null)
                 {
@@ -1448,7 +1458,7 @@ namespace OpenCAD2D
 
             var records = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name),
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name), // not translated: the name of an edit, read by programs
             };
             List<string> frozenIn = new List<string>();
 
@@ -1503,20 +1513,20 @@ namespace OpenCAD2D
             while (true)
             {
                 DxfBlockTableRecord block = c.Database.BlockTable[name];
-                c.Write("xref name: \"" + name + "\"");
-                c.Write("Old path: " + block.PathName);
-                yield return CadPrompt.ForString("Enter new path");
+                c.Write(CadTexts.Line("cmd.xrefs.xref-name", name));
+                c.Write(CadTexts.Line("cmd.xrefs.old-path", block.PathName));
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.xrefs.enter-new-path"));
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
                 {
-                    c.Write("Path unchanged.");
+                    c.Write(CadTexts.Get("cmd.xrefs.path-unchanged"));
                     yield break;
                 }
 
                 if (c.Document.Xrefs.Locate(typed) == null)
                 {
-                    c.Write("\"" + typed + "\": Can't find file in search path.");
+                    c.Write(CadTexts.Line("cmd.xrefs.cant-find-file-in-search-path", typed));
                     continue;
                 }
 
@@ -1524,7 +1534,7 @@ namespace OpenCAD2D
                 var told = new XrefTold(c, CadXrefOperation.Path, new[] { name }, typed);
                 told.BeginAll();
                 CadEditResult edit = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Xref path", old, typed) },
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Xref path", old, typed) }, // not translated: the name of an edit, read by programs
                     s => s.Database.BlockTable[name].PathName = typed
                 );
                 told.FinishAll(edit.Succeeded);
@@ -1560,7 +1570,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Xref path type",
+                            "Xref path type", // not translated: the name of an edit, read by programs
                             null,
                             type.ToString()
                         ),
@@ -1576,13 +1586,13 @@ namespace OpenCAD2D
 
                 if (result.Succeeded)
                 {
-                    c.Write(paths.Count.ToString(CultureInfo.InvariantCulture) + " path(s) changed.");
+                    c.Write(CadTexts.Plural("cmd.xrefs.path-s-changed", paths.Count));
                 }
             }
 
             if (unchanged > 0)
             {
-                c.Write(unchanged.ToString(CultureInfo.InvariantCulture) + " path(s) not changed.");
+                c.Write(CadTexts.Plural("cmd.xrefs.path-s-not-changed", unchanged));
             }
         }
 
@@ -1590,7 +1600,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AttachTyped(CadCommandContext c, bool overlay)
         {
             yield return CadPrompt.ForString(
-                overlay ? "Enter name of file to overlay" : "Enter name of file to attach"
+                overlay
+                    ? CadTexts.Get("cmd.xrefs.enter-name-of-file-to-overlay")
+                    : CadTexts.Get("cmd.xrefs.enter-name-of-file-to-attach")
             );
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
@@ -1729,7 +1741,7 @@ namespace OpenCAD2D
             // reference to current drawing.").
             if (IsThisDrawing(c.Document, request.FileName))
             {
-                c.Write("Possible circular reference to current drawing.");
+                c.Write(CadTexts.Get("cmd.xrefs.possible-circular-reference-to-current-drawing"));
                 yield break;
             }
 
@@ -1737,7 +1749,7 @@ namespace OpenCAD2D
 
             if (!IsBlockName(name) || name.IndexOf('|') >= 0)
             {
-                c.Write("Invalid xref name \"" + name + "\".");
+                c.Write(CadTexts.Format("cmd.xrefs.invalid-xref-name", name));
                 yield break;
             }
 
@@ -1759,12 +1771,15 @@ namespace OpenCAD2D
 
             if (nestedConflict != null)
             {
-                c.Write((request.IsOverlay ? "Overlay" : "Attach") + " Xref \"" + name + "\": " + request.SavedPath);
                 c.Write(
-                    "** Error: Name conflict between nested Xref \""
-                        + nestedConflict
-                        + "\" and a normal block in the current drawing."
+                    CadTexts.Format(
+                        "cmd.xrefs.placing-xref",
+                        request.IsOverlay ? "Overlay" : "Attach",
+                        name,
+                        request.SavedPath
+                    )
                 );
+                c.Write(CadTexts.Format("cmd.xrefs.error-name-conflict-between-nested-xref", nestedConflict));
                 yield break;
             }
 
@@ -1776,11 +1791,7 @@ namespace OpenCAD2D
 
                 if (!existing.IsFromExternalReference)
                 {
-                    c.Write(
-                        "\""
-                            + name
-                            + "\" is the name of a block of the drawing: the external reference is not attached."
-                    );
+                    c.Write(CadTexts.Format("cmd.xrefs.is-the-name-of-a-block", name));
                     yield break;
                 }
 
@@ -1792,7 +1803,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("Xref \"" + name + "\" names another file: give this one a name of its own, as name=path.");
+                    c.Write(CadTexts.Format("cmd.xrefs.xref-names-another-file-give-this", name));
                     yield break;
                 }
 
@@ -1803,19 +1814,31 @@ namespace OpenCAD2D
                 {
                     // Attaching an unloaded xref reloads it, matching AutoCAD 2021.
                     c.Write(
-                        (request.IsOverlay ? "Overlay" : "Attach") + " Xref \"" + name + "\": " + existing.PathName
+                        CadTexts.Format(
+                            "cmd.xrefs.placing-xref",
+                            request.IsOverlay ? "Overlay" : "Attach",
+                            name,
+                            existing.PathName
+                        )
                     );
-                    c.Write("\"" + name + "\" loaded: " + request.FileName);
+                    c.Write(CadTexts.Format("cmd.xrefs.loaded", name, request.FileName));
                 }
                 else
                 {
-                    c.Write("Xref \"" + name + "\" has already been defined.");
+                    c.Write(CadTexts.Format("cmd.xrefs.xref-has-already-been-defined", name));
                 }
             }
             else
             {
-                c.Write((request.IsOverlay ? "Overlay" : "Attach") + " Xref \"" + name + "\": " + request.SavedPath);
-                c.Write("\"" + name + "\" loaded: " + request.FileName);
+                c.Write(
+                    CadTexts.Format(
+                        "cmd.xrefs.placing-xref",
+                        request.IsOverlay ? "Overlay" : "Attach",
+                        name,
+                        request.SavedPath
+                    )
+                );
+                c.Write(CadTexts.Format("cmd.xrefs.loaded", name, request.FileName));
             }
 
             // As AutoCAD 2021 raises them (probe ev5), before the insertion point and the scales are asked: the second phase, beginAttach, the
@@ -1874,7 +1897,7 @@ namespace OpenCAD2D
                 || double.IsInfinity(angle)
             )
             {
-                c.Write("Value must be nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                 yield break;
             }
             string saved = request.SavedPath;
@@ -1886,7 +1909,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.TableChanged,
                     null,
-                    overlay ? "Overlay xref" : "Attach xref",
+                    overlay ? "Overlay xref" : "Attach xref", // not translated: the name of an edit, read by programs
                     null,
                     name
                 ),
@@ -2002,7 +2025,11 @@ namespace OpenCAD2D
 
             while (askPoint)
             {
-                yield return CadPrompt.ForPoint("Specify insertion point", null, XrefPointKeywords);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-insertion-point"),
+                    null,
+                    XrefPointKeywords
+                );
 
                 if (c.Input.IsPoint)
                 {
@@ -2022,7 +2049,9 @@ namespace OpenCAD2D
 
                 if (option == "Rotate")
                 {
-                    yield return CadPrompt.ForAngle("Specify rotation angle", null, null, Number(0.0)).Turning();
+                    yield return CadPrompt
+                        .ForAngle(CadTexts.Get("cmd.common.specify-rotation-angle"), null, null, Number(0.0))
+                        .Turning();
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
@@ -2036,7 +2065,9 @@ namespace OpenCAD2D
                 string axis = option == "Scale" ? null : option;
                 yield return CadPrompt
                     .ForDistance(
-                        axis == null ? "Specify scale factor for XYZ axes" : "Specify " + axis + " scale factor",
+                        axis == null
+                            ? CadTexts.Get("cmd.xrefs.specify-scale-factor-for-xyz-axes")
+                            : CadTexts.Format("cmd.xrefs.specify-scale-factor", axis),
                         null,
                         null,
                         Length(1.0)
@@ -2061,7 +2092,12 @@ namespace OpenCAD2D
                 if (uniform)
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify scale factor for XYZ axes", null, null, Length(1.0))
+                        .ForDistance(
+                            CadTexts.Get("cmd.xrefs.specify-scale-factor-for-xyz-axes"),
+                            null,
+                            null,
+                            Length(1.0)
+                        )
                         .RefusingNumbers(2);
                     double f = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
                     placing.Scale = new GeoVector3(f, f, f);
@@ -2077,7 +2113,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForPoint(
-                            "Enter X scale factor, specify opposite corner,",
+                            CadTexts.Get("cmd.xrefs.enter-x-scale-factor-specify-opposite"),
                             null,
                             new[] { "Corner", "XYZ" },
                             "1",
@@ -2086,7 +2122,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Corner"))
                         {
-                            yield return CadPrompt.ForPoint("Specify opposite corner", at);
+                            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), at);
 
                             if (!c.Input.IsPoint)
                             {
@@ -2097,15 +2133,25 @@ namespace OpenCAD2D
                         else if (c.Input.Is("XYZ"))
                         {
                             yield return CadPrompt
-                                .ForDistance("Specify X scale factor", null, null, Length(1.0))
+                                .ForDistance(CadTexts.Get("cmd.xrefs.specify-x-scale-factor"), null, null, Length(1.0))
                                 .RefusingNumbers(2);
                             x = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
                             yield return CadPrompt
-                                .ForDistance("Specify Y scale factor", null, null, "use X scale factor")
+                                .ForDistance(
+                                    CadTexts.Get("cmd.xrefs.specify-y-scale-factor"),
+                                    null,
+                                    null,
+                                    "use X scale factor"
+                                )
                                 .RefusingNumbers(2);
                             y = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
                             yield return CadPrompt
-                                .ForDistance("Specify Z scale factor", null, null, "use X scale factor")
+                                .ForDistance(
+                                    CadTexts.Get("cmd.xrefs.specify-z-scale-factor"),
+                                    null,
+                                    null,
+                                    "use X scale factor"
+                                )
                                 .RefusingNumbers(2);
                             z = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
                             break;
@@ -2123,7 +2169,7 @@ namespace OpenCAD2D
                                 || !IsNonZeroScale(corner.Y)
                             )
                             {
-                                c.Write("Value must be nonzero.");
+                                c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                                 continue;
                             }
 
@@ -2143,13 +2189,13 @@ namespace OpenCAD2D
                                 )
                             )
                             {
-                                c.Write("X2D corner point, or option keyword.");
+                                c.Write(CadTexts.Get("cmd.xrefs.x2d-corner-point-or-option-keyword"));
                                 continue;
                             }
 
                             if (!IsNonZeroScale(typed))
                             {
-                                c.Write("Value must be nonzero.");
+                                c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                                 continue;
                             }
 
@@ -2166,7 +2212,12 @@ namespace OpenCAD2D
                     if (y == null)
                     {
                         yield return CadPrompt
-                            .ForDistance("Enter Y scale factor", null, null, "use X scale factor")
+                            .ForDistance(
+                                CadTexts.Get("cmd.xrefs.enter-y-scale-factor"),
+                                null,
+                                null,
+                                "use X scale factor"
+                            )
                             .RefusingNumbers(2);
                         y = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
                     }
@@ -2175,7 +2226,7 @@ namespace OpenCAD2D
 
                     if (!IsNonZeroScale(x.Value) || !IsNonZeroScale(y.Value) || !IsNonZeroScale(zVal))
                     {
-                        c.Write("Value must be nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                         yield break;
                     }
 
@@ -2187,7 +2238,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForAngle(
-                        "Specify rotation angle",
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
                         new GeoPoint2(placing.Point.X, placing.Point.Y),
                         null,
                         Number(0.0)
@@ -2209,7 +2260,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ImageTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter image option", ImageOptions, "Attach");
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.xrefs.enter-image-option"), ImageOptions, "Attach");
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -2231,14 +2282,16 @@ namespace OpenCAD2D
             // A drawing with no image definition says so at the option and asks no names, as AutoCAD 2021 does.
             if (ImagesNamed(c.Database, "*").Count == 0)
             {
-                c.Write("No images in current drawing.");
+                c.Write(CadTexts.Get("cmd.xrefs.no-images-in-current-drawing"));
                 yield break;
             }
 
             string ask =
-                option == "?" ? "Images to list"
-                : option == "Path" ? "Enter list of images for path modification"
-                : "Enter list of images to " + option.ToLowerInvariant();
+                option == "?" ? CadTexts.Get("cmd.xrefs.images-to-list")
+                : option == "Path" ? CadTexts.Get("cmd.xrefs.enter-list-of-images-for-path")
+                : option == "Detach" ? CadTexts.Get("cmd.xrefs.images-to-detach")
+                : option == "Reload" ? CadTexts.Get("cmd.xrefs.images-to-reload")
+                : CadTexts.Get("cmd.xrefs.images-to-unload");
             yield return CadPrompt.ForString(ask, option == "?" ? "*" : null);
             string names =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim()
@@ -2254,7 +2307,7 @@ namespace OpenCAD2D
 
             if (images.Count == 0 && option != "?")
             {
-                c.Write("No matching image names found.");
+                c.Write(CadTexts.Get("cmd.xrefs.no-matching-image-names-found"));
                 yield break;
             }
 
@@ -2272,11 +2325,15 @@ namespace OpenCAD2D
                 case "Reload":
                     foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
                     {
-                        c.Write("  Reloading...");
+                        c.Write(CadTexts.Get("cmd.xrefs.reloading"));
                         string found = c.Document.Xrefs.Locate(image.Value.SourceFileName);
-                        c.Write("Reload image " + image.Key + ": " + (found ?? image.Value.SourceFileName));
                         c.Write(
-                            found == null ? image.Key + ": Image file not found." : image.Key + " loaded and relinked."
+                            CadTexts.Line("cmd.xrefs.reload-image", image.Key, (found ?? image.Value.SourceFileName))
+                        );
+                        c.Write(
+                            found == null
+                                ? CadTexts.Line("cmd.xrefs.image-file-not-found", image.Key)
+                                : CadTexts.Line("cmd.xrefs.loaded-and-relinked", image.Key)
                         );
                     }
 
@@ -2285,9 +2342,9 @@ namespace OpenCAD2D
                 case "Path":
                     foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
                     {
-                        c.Write("Image name: " + image.Key);
-                        c.Write("Old path:   " + image.Value.SourceFileName);
-                        yield return CadPrompt.ForString("Enter New path");
+                        c.Write(CadTexts.Line("cmd.xrefs.image-name", image.Key));
+                        c.Write(CadTexts.Line("cmd.xrefs.old-path-2", image.Value.SourceFileName));
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.xrefs.enter-new-path-2"));
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                         if (
@@ -2302,7 +2359,7 @@ namespace OpenCAD2D
                                     new CadEditRecord(
                                         CadEditRecordKind.TableChanged,
                                         null,
-                                        "Image path",
+                                        "Image path", // not translated: the name of an edit, read by programs
                                         image.Value.SourceFileName,
                                         typed
                                     ),
@@ -2346,7 +2403,7 @@ namespace OpenCAD2D
         /// <summary>-IMAGE ?: the table AutoCAD 2021 prints, each definition with its images and path, and the counts.</summary>
         private static void ListImages(CadCommandContext c, List<KeyValuePair<string, DxfRasterImageDef>> images)
         {
-            c.Write("Image Name".PadRight(33) + "Instances  Path");
+            c.Write(CadTexts.Get("cmd.xrefs.image-list-heading"));
             c.Write(new string('-', 16).PadRight(33) + new string('-', 9) + "  " + new string('-', 10));
             int instances = 0;
 
@@ -2362,8 +2419,15 @@ namespace OpenCAD2D
                 );
             }
 
-            c.Write("Total image definitions: " + images.Count.ToString(CultureInfo.InvariantCulture));
-            c.Write("Total image instances: " + instances.ToString(CultureInfo.InvariantCulture));
+            c.Write(
+                CadTexts.Format(
+                    "cmd.xrefs.total-image-definitions",
+                    images.Count.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+            c.Write(
+                CadTexts.Format("cmd.xrefs.total-image-instances", instances.ToString(CultureInfo.InvariantCulture))
+            );
         }
 
         /// <summary>
@@ -2377,7 +2441,7 @@ namespace OpenCAD2D
         )
         {
             var names = images.Select(i => i.Key).ToList();
-            string property = loaded ? "Reload image" : "Unload image";
+            string property = loaded ? "Reload image" : "Unload image"; // not translated: the name of an edit
             c.Apply(
                 new[]
                 {
@@ -2432,7 +2496,7 @@ namespace OpenCAD2D
 
             var names = images.Select(i => i.Key).ToList();
             planned.Add(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Detach image", string.Join(",", names), null)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Detach image", string.Join(",", names), null) // not translated: the name of an edit, read by programs
             );
             c.Apply(planned, s =>
             {
@@ -2461,7 +2525,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter image file name to attach", lastDefault);
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.xrefs.enter-image-file-name-to-attach"),
+                    lastDefault
+                );
 
                 string typed =
                     c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"')
@@ -2476,7 +2543,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Invalid or unsupported image file.");
+                        c.Write(CadTexts.Get("cmd.xrefs.invalid-or-unsupported-image-file"));
                         continue;
                     }
                 }
@@ -2500,7 +2567,7 @@ namespace OpenCAD2D
 
                 if (name != null && !IsBlockName(name))
                 {
-                    c.Write("Invalid image name \"" + name + "\".");
+                    c.Write(CadTexts.Line("cmd.xrefs.invalid-image-name", name));
                     yield break;
                 }
 
@@ -2508,7 +2575,7 @@ namespace OpenCAD2D
 
                 if (!FileThere(c, path))
                 {
-                    c.Write("Image not found.");
+                    c.Write(CadTexts.Get("cmd.xrefs.image-not-found"));
                     continue;
                 }
 
@@ -2517,7 +2584,9 @@ namespace OpenCAD2D
                 if (request.Error != null)
                 {
                     c.Write(
-                        request.Error == "Image not found." ? "Image not found." : "Invalid or unsupported image file."
+                        request.Error == "Image not found."
+                            ? CadTexts.Get("cmd.xrefs.image-not-found")
+                            : CadTexts.Get("cmd.xrefs.invalid-or-unsupported-image-file")
                     );
                     continue;
                 }
@@ -2543,11 +2612,7 @@ namespace OpenCAD2D
 
                     if (!sameExisting)
                     {
-                        c.Write(
-                            "Warning: The image name "
-                                + targetName
-                                + " is already in use. Use the syntax <imagename>=<filename>."
-                        );
+                        c.Write(CadTexts.Line("cmd.xrefs.warning-the-image-name-is-already", targetName));
                         c.Write("*Invalid*");
                         continue;
                     }
@@ -2695,7 +2760,7 @@ namespace OpenCAD2D
 
             if (c.Database.NamedObjectsDictionary == null)
             {
-                c.Write("Images are kept in the drawing's objects, which a drawing of R12 has none of.");
+                c.Write(CadTexts.Get("cmd.xrefs.images-are-kept-in-the-drawings"));
                 yield break;
             }
 
@@ -2703,7 +2768,7 @@ namespace OpenCAD2D
 
             if (!IsBlockName(name))
             {
-                c.Write("Invalid image name \"" + name + "\".");
+                c.Write(CadTexts.Format("cmd.xrefs.invalid-image-name", name));
                 yield break;
             }
 
@@ -2725,9 +2790,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write(
-                        "Warning: The image name " + name + " is already in use. Use the syntax <imagename>=<filename>."
-                    );
+                    c.Write(CadTexts.Format("cmd.xrefs.warning-the-image-name-is-already", name));
                     yield break;
                 }
             }
@@ -2754,7 +2817,12 @@ namespace OpenCAD2D
 
             if (request.SpecifyPointOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify insertion point", null, null, typed ? "0,0" : null);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-insertion-point"),
+                    null,
+                    null,
+                    typed ? "0,0" : null
+                );
 
                 if (c.Input.IsPoint)
                 {
@@ -2771,16 +2839,16 @@ namespace OpenCAD2D
                 while (true)
                 {
                     c.Write(
-                        "Base image size: Width: "
-                            + Plain(baseWidth)
-                            + ", Height: "
-                            + Plain(baseHeight)
-                            + ", "
-                            + UnitName(imageUnits)
+                        CadTexts.Line(
+                            "cmd.xrefs.base-image-size-width-height",
+                            Plain(baseWidth),
+                            Plain(baseHeight),
+                            UnitName(imageUnits)
+                        )
                     );
                     yield return CadPrompt
                         .ForDistance(
-                            "Specify scale factor",
+                            CadTexts.Get("cmd.common.specify-scale-factor"),
                             new GeoPoint2(point.X, point.Y),
                             hasResolution ? new[] { "Unit" } : null,
                             "1"
@@ -2789,7 +2857,11 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Keyword && c.Input.Is("Unit"))
                     {
-                        yield return CadPrompt.ForKeyword("Enter unit", PdfUnits, UnitName(imageUnits));
+                        yield return CadPrompt.ForKeyword(
+                            CadTexts.Get("cmd.xrefs.enter-unit"),
+                            PdfUnits,
+                            UnitName(imageUnits)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Keyword)
                         {
@@ -2842,7 +2914,12 @@ namespace OpenCAD2D
             if (request.SpecifyRotationOnScreen)
             {
                 yield return CadPrompt
-                    .ForAngle("Specify rotation angle", new GeoPoint2(point.X, point.Y), null, Number(0.0))
+                    .ForAngle(
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
+                        new GeoPoint2(point.X, point.Y),
+                        null,
+                        Number(0.0)
+                    )
                     .Turning();
 
                 if (c.Input.Kind == CadInputKind.Number)
@@ -2859,7 +2936,7 @@ namespace OpenCAD2D
                 || double.IsInfinity(rotation)
             )
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 yield break;
             }
 
@@ -2931,7 +3008,7 @@ namespace OpenCAD2D
 
             while (picked == null)
             {
-                yield return CadPrompt.ForEntity("Select image to clip");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.xrefs.select-image-to-clip"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2949,12 +3026,12 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(c.Database, picked.Layer))
             {
-                c.Write("The image is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.common.image-on-locked-layer"));
                 yield break;
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter image clipping option",
+                CadTexts.Get("cmd.xrefs.enter-image-clipping-option"),
                 new[] { "ON", "OFF", "Delete", "New boundary" },
                 "New"
             );
@@ -2993,9 +3070,9 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             handle,
-                            "Clip boundary",
+                            "Clip boundary", // not translated: the name of an edit, read by programs
                             null,
-                            "Whole image"
+                            "Whole image" // not translated: the name of an edit, read by programs
                         ),
                     },
                     s => ((DxfRasterImage)s.Document.FindEntity(handle)).SetClipBoundaryToWholeImage()
@@ -3005,7 +3082,11 @@ namespace OpenCAD2D
 
             if (Clipped(picked))
             {
-                yield return CadPrompt.ForKeyword("Delete old boundary?", new[] { "No", "Yes" }, "Yes");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.xrefs.delete-old-boundary"),
+                    new[] { "No", "Yes" },
+                    "Yes"
+                );
 
                 if (c.Input.Is("No"))
                 {
@@ -3022,8 +3103,8 @@ namespace OpenCAD2D
             {
                 c.Write(
                     inverted
-                        ? "Inside mode - Objects inside boundary will be hidden."
-                        : "Outside mode - Objects outside boundary will be hidden."
+                        ? CadTexts.Get("cmd.xrefs.inside-mode-objects-inside-boundary-will")
+                        : CadTexts.Get("cmd.xrefs.outside-mode-objects-outside-boundary-will")
                 );
                 yield return ClipBoundaryPrompt();
 
@@ -3046,7 +3127,7 @@ namespace OpenCAD2D
                 }
                 catch (InvalidOperationException)
                 {
-                    c.Write("Invalid clipping boundary.");
+                    c.Write(CadTexts.Get("cmd.xrefs.invalid-clipping-boundary"));
                     yield break;
                 }
 
@@ -3063,7 +3144,7 @@ namespace OpenCAD2D
                         .PixelToModelTransform.Transform(new GeoPoint3(0.0, 1.0, 0.0))
                         .DistanceTo(pixelOrigin);
 
-                    yield return CadPrompt.ForPoint("Specify first corner point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.xrefs.specify-first-corner-point"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -3076,7 +3157,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify opposite corner point", first);
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.xrefs.specify-opposite-corner-point"), first);
 
                         if (!c.Input.IsPoint)
                         {
@@ -3092,7 +3173,7 @@ namespace OpenCAD2D
                             || Math.Abs(p1.Y - p0.Y) * pxV <= tolerance.EqualPoint
                         )
                         {
-                            c.Write("Zero size rectangular clipping boundary is not allowed.");
+                            c.Write(CadTexts.Get("cmd.xrefs.zero-size-rectangular-clipping-boundary-is"));
                             continue;
                         }
 
@@ -3114,7 +3195,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Polygonal"))
                 {
                     var points = new List<GeoPoint2>();
-                    yield return CadPrompt.ForPoint("Specify first point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -3126,7 +3207,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForPoint(
-                            "Specify next point",
+                            CadTexts.Get("cmd.common.specify-next-point"),
                             points[points.Count - 1],
                             points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
                         );
@@ -3171,7 +3252,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select polyline");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.xrefs.select-polyline"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -3207,7 +3288,7 @@ namespace OpenCAD2D
 
                     if (worldOpen.Count < 3 || PdfSelfIntersects(worldOpen, tolerance.EqualPoint))
                     {
-                        c.Write("Invalid clipping boundary.");
+                        c.Write(CadTexts.Get("cmd.xrefs.invalid-clipping-boundary"));
                         continue;
                     }
 
@@ -3224,8 +3305,8 @@ namespace OpenCAD2D
 
                     if (IsBoundaryEntirelyOutsideRect(pixelOpen, -0.5, -0.5, maxPixelX, maxPixelY, 1E-9))
                     {
-                        c.Write("New clip boundary entirely outside image extents.");
-                        c.Write("Old boundary restored.");
+                        c.Write(CadTexts.Get("cmd.xrefs.new-clip-boundary-entirely-outside-image"));
+                        c.Write(CadTexts.Get("cmd.xrefs.old-boundary-restored"));
                         continue;
                     }
 
@@ -3255,7 +3336,7 @@ namespace OpenCAD2D
 
                     if (clipped.Count < 3)
                     {
-                        c.Write("Invalid clipping boundary.");
+                        c.Write(CadTexts.Get("cmd.xrefs.invalid-clipping-boundary"));
                         continue;
                     }
 
@@ -3268,7 +3349,7 @@ namespace OpenCAD2D
 
             if (inverted && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1024") < 0)
             {
-                c.Write("An inverted clip needs a drawing of R2010 or later.");
+                c.Write(CadTexts.Get("cmd.xrefs.an-inverted-clip-needs-a-drawing"));
                 yield break;
             }
 
@@ -3281,7 +3362,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         handle,
-                        "Clip boundary",
+                        "Clip boundary", // not translated: the name of an edit, read by programs
                         null,
                         kind == DxfClipBoundaryType.Rectangle ? "Rectangular" : "Polygonal"
                     ),
@@ -3677,7 +3758,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Transparency(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select image(s)"), e =>
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection(CadTexts.Get("cmd.xrefs.select-image-s")), e =>
                     e is DxfRasterImage && !(e is DxfWipeout)
                 )
             )
@@ -3702,7 +3783,11 @@ namespace OpenCAD2D
 
             // AutoCAD 2021 defaults to <ON> whenever two or more images are selected, even if all are OFF.
             bool now = images.Count > 1 || ((DxfRasterImage)c.Document.FindEntity(images[0])).ImageTransparency;
-            yield return CadPrompt.ForKeyword("Enter transparency mode", new[] { "ON", "OFF" }, now ? "ON" : "OFF");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.xrefs.enter-transparency-mode"),
+                new[] { "ON", "OFF" },
+                now ? "ON" : "OFF"
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -3728,7 +3813,7 @@ namespace OpenCAD2D
 
             if (anyLocked)
             {
-                c.Write("The image is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.common.image-on-locked-layer"));
             }
 
             if (unlocked.Count == 0)

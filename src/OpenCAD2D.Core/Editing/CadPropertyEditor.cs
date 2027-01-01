@@ -94,7 +94,7 @@ namespace OpenCAD2D
                 // Handles of objects gone from the drawing (erased since the palette read them) are a selection, not none: the
                 // drawing's current settings are not theirs to change.
                 return sorted.Count > 0
-                    ? CadEditResult.Refuse("None of the selected objects is in the drawing any more.")
+                    ? CadEditResult.Refuse(CadTexts.Get("error.property-editor.none-of-the-selected-objects-is"))
                     : SetCurrent(document, label, value.Trim());
             }
 
@@ -147,7 +147,7 @@ namespace OpenCAD2D
                             .Describe(document, null, new[] { entities[i].Handle })
                             .Groups.Any(g => g.Rows.Any(r => r.Label == label));
                     return CadEditResult.Refuse(
-                        has ? later : "The selected objects do not all have the property " + label + "."
+                        has ? later : CadTexts.Format("error.property-editor.the-selected-objects-do-not-all", label)
                     );
                 }
 
@@ -276,7 +276,7 @@ namespace OpenCAD2D
 
                 if (entity == null)
                 {
-                    return CadEditResult.Refuse("None of the selected objects is in the drawing any more.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.property-editor.none-of-the-selected-objects-is"));
                 }
 
                 string refused = LockedWords(document, entity);
@@ -340,7 +340,11 @@ namespace OpenCAD2D
         /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
         private static string LockedWords(CadDocument document, DxfEntity entity) =>
             CadLayerEditor.IsLocked(document.Database, entity.Layer)
-                ? "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
+                ? CadTexts.Format(
+                    "cmd.property-editor.the-is-on-a-locked-layer",
+                    CadDocument.KindName(entity),
+                    entity.Handle
+                )
                 : null;
 
         /// <summary>The planned change of a row of an entity: what the row reads now, and the value it is given, as the Writer normalised it.</summary>
@@ -487,7 +491,9 @@ namespace OpenCAD2D
 
             if (name == null || handles == null || handles.Count == 0)
             {
-                return CadEditResult.Refuse((label ?? string.Empty) + " is no coordinate of a point.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.property-editor.is-no-coordinate-of-a-point", (label ?? string.Empty))
+                );
             }
 
             // The text carries every figure, so that the point picked is not rounded to the row's precision.
@@ -531,7 +537,7 @@ namespace OpenCAD2D
             // An attribute's Value row writes its words, as a text's Contents does.
             if (label == "Value" && entity is DxfAttributeReference)
             {
-                label = "Contents";
+                label = CadTexts.Get("cmd.property-editor.contents");
             }
 
             _lunits = document.Database.Lunits;
@@ -589,7 +595,7 @@ namespace OpenCAD2D
 
                     if (layer == null)
                     {
-                        return "The drawing has no layer \"" + text + "\".";
+                        return CadTexts.Format("cmd.property-editor.the-drawing-has-no-layer", text);
                     }
 
                     string name = layer.Name;
@@ -617,7 +623,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        return "The drawing has no linetype \"" + text + "\".";
+                        return CadTexts.Format("cmd.property-editor.the-drawing-has-no-linetype", text);
                     }
 
                     write = e => e.Linetype = name;
@@ -628,7 +634,7 @@ namespace OpenCAD2D
                 {
                     if (!Number(text, out double scale) || scale <= 0.0)
                     {
-                        return "Linetype scale is a number above nought.";
+                        return CadTexts.Get("cmd.property-editor.linetype-scale-is-a-number-above");
                     }
 
                     write = e => e.LinetypeScale = scale;
@@ -639,7 +645,7 @@ namespace OpenCAD2D
                 {
                     if (db.PlotStyleMode)
                     {
-                        return "Plot style is ByColor in a color-dependent drawing.";
+                        return CadTexts.Get("cmd.property-editor.plot-style-is-bycolor-in-a");
                     }
 
                     string error = ResolvePlotStyle(
@@ -710,12 +716,12 @@ namespace OpenCAD2D
                 {
                     if (!TryGetThickness(entity, out _))
                     {
-                        return "A " + CadDocument.KindName(entity) + " has no thickness.";
+                        return CadTexts.Format("cmd.property-editor.a-has-no-thickness", CadDocument.KindName(entity));
                     }
 
                     if (!Number(text, out double depth))
                     {
-                        return "Thickness is a number.";
+                        return CadTexts.Get("cmd.property-editor.thickness-is-a-number");
                     }
 
                     write = e => TrySetThickness(e, depth);
@@ -732,7 +738,7 @@ namespace OpenCAD2D
 
                     if (name == null)
                     {
-                        return "The drawing has no arrowhead \"" + text + "\".";
+                        return CadTexts.Format("cmd.common.no-arrowhead", text);
                     }
 
                     normal = name;
@@ -757,26 +763,29 @@ namespace OpenCAD2D
         {
             DxfDatabase db = document.Database;
             bool number = Number(label, text, out double v);
-            string notNumber = label + " is a number.";
-            string notPositive = label + " is a number above nought.";
+            string notNumber = CadTexts.Format("cmd.property-editor.is-a-number", label);
+            string notPositive = CadTexts.Format("cmd.property-editor.is-a-number-above-nought", label);
 
             if (label == "Annotative" || label == "Annotative scale")
             {
                 if (label == "Annotative scale")
                 {
-                    return "Annotative scale is read only here: -OBJECTSCALE adds and deletes the scales of an object.";
+                    return CadTexts.Get("cmd.property-editor.annotative-scale-is-read-only-here");
                 }
 
                 if (!CadCommands.CanMakeAnnotative(entity))
                 {
-                    return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+                    return CadTexts.Format(
+                        "cmd.property-editor.a-is-not-made-annotative-here",
+                        CadDocument.KindName(entity)
+                    );
                 }
 
                 bool yes = string.Equals(text, "Yes", StringComparison.OrdinalIgnoreCase);
 
                 if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
                 {
-                    return "Annotative is Yes or No.";
+                    return CadTexts.Get("cmd.property-editor.annotative-is-yes-or-no");
                 }
 
                 write = e =>
@@ -918,7 +927,7 @@ namespace OpenCAD2D
                     {
                         case "Contents":
                             write = e => CadFields.ReplaceWords(e, text);
-                            return text.Length > 0 ? null : "A text has contents.";
+                            return text.Length > 0 ? null : CadTexts.Get("cmd.property-editor.a-text-has-contents");
                         case "Height":
                             write = e => ((DxfDBText)e).Height = v;
                             return number && v > 0.0 ? null : notPositive;
@@ -926,7 +935,7 @@ namespace OpenCAD2D
                             write = e => ((DxfDBText)e).Rotation = Direction(db, v);
                             return !number ? notNumber
                                 : CadCommands.IsSpanned((DxfDBText)entity)
-                                    ? "An aligned or fitted text is turned by its two points."
+                                    ? CadTexts.Get("cmd.property-editor.an-aligned-or-fitted-text-is")
                                 : null;
                         case "Position X":
                         case "Position Y":
@@ -937,7 +946,7 @@ namespace OpenCAD2D
                                 ? number
                                     ? null
                                     : notNumber
-                                : "Position is read-only for a justified text: set Text alignment.";
+                                : CadTexts.Get("cmd.property-editor.position-is-read-only-for-a");
                     }
 
                     break;
@@ -946,7 +955,7 @@ namespace OpenCAD2D
                     {
                         case "Contents":
                             write = e => CadFields.ReplaceWords(e, text);
-                            return text.Length > 0 ? null : "An MTEXT has contents.";
+                            return text.Length > 0 ? null : CadTexts.Get("cmd.property-editor.an-mtext-has-contents");
                         case "Text height":
                             write = e => ((DxfMText)e).TextHeight = v;
                             return number && v > 0.0 ? null : notPositive;
@@ -993,7 +1002,11 @@ namespace OpenCAD2D
             }
 
             write = null;
-            return "The property " + label + " of a " + CadDocument.KindName(entity) + " cannot be set here.";
+            return CadTexts.Format(
+                "cmd.property-editor.the-property-of-a-cannot-be",
+                label,
+                CadDocument.KindName(entity)
+            );
         }
 
         /// <summary>
@@ -1017,7 +1030,7 @@ namespace OpenCAD2D
 
                     if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
                     {
-                        return "Display locked is Yes or No.";
+                        return CadTexts.Get("cmd.property-editor.display-locked-is-yes-or-no");
                     }
 
                     write = e => ((DxfViewport)e).Locked = yes;
@@ -1028,7 +1041,7 @@ namespace OpenCAD2D
                 {
                     if (viewport.Number == 1 || !(viewport.Height > 0.0))
                     {
-                        return "The viewport of the sheet has no scale to set.";
+                        return CadTexts.Get("cmd.property-editor.the-viewport-of-the-sheet-has");
                     }
 
                     DxfAnnotationScale named = CadCommands.ScaleNamed(db, text);
@@ -1055,14 +1068,14 @@ namespace OpenCAD2D
                         // A pre-R2007 drawing without ACAD_SCALELIST takes a ratio such as 1:50 on CustomScale.
                         if (viewport.Locked)
                         {
-                            return "The viewport's display is locked.";
+                            return CadTexts.Get("cmd.property-editor.the-viewports-display-is-locked");
                         }
 
                         write = e => ((DxfViewport)e).CustomScale = legacyScale;
                         return null;
                     }
 
-                    return "The drawing has no annotation scale \"" + text + "\".";
+                    return CadTexts.Format("cmd.property-editor.the-drawing-has-no-annotation-scale", text);
                 }
 
                 case "Standard scale":
@@ -1074,22 +1087,25 @@ namespace OpenCAD2D
                     {
                         if (!CadViewports.StandardScales.Contains(text) || !CadViewports.TryReadScale(text, out scale))
                         {
-                            return "Standard scale is one of " + string.Join(", ", CadViewports.StandardScales) + ".";
+                            return CadTexts.Format(
+                                "cmd.property-editor.standard-scale-is-one-of",
+                                string.Join(", ", CadViewports.StandardScales)
+                            );
                         }
                     }
                     else if (!Number(text, out scale) || !(scale > 0.0))
                     {
-                        return "Custom scale is a number above nought.";
+                        return CadTexts.Get("cmd.property-editor.custom-scale-is-a-number-above");
                     }
 
                     if (viewport.Locked)
                     {
-                        return "The viewport's display is locked.";
+                        return CadTexts.Get("cmd.property-editor.the-viewports-display-is-locked");
                     }
 
                     if (viewport.Number == 1 || !(viewport.Height > 0.0))
                     {
-                        return "The viewport of the sheet has no scale to set.";
+                        return CadTexts.Get("cmd.property-editor.the-viewport-of-the-sheet-has");
                     }
 
                     write = e => ((DxfViewport)e).CustomScale = scale;
@@ -1098,7 +1114,7 @@ namespace OpenCAD2D
             }
 
             write = null;
-            return "The property " + label + " of a viewport cannot be set here.";
+            return CadTexts.Format("cmd.property-editor.the-property-of-a-viewport-cannot", label);
         }
 
         /// <summary>The current settings of the drawing, set with no entity selected.</summary>
@@ -1139,7 +1155,7 @@ namespace OpenCAD2D
                     error =
                         name == "ByLayer" || name == "ByBlock" || (name.Length > 0 && CadLinetypes.CanBeGiven(db, name))
                             ? null
-                            : "The drawing has no linetype \"" + text + "\".";
+                            : CadTexts.Format("error.property-editor.the-drawing-has-no-linetype", text);
                     write = d => d.Celtype = name;
                     break;
                 }
@@ -1148,7 +1164,7 @@ namespace OpenCAD2D
                     error =
                         Number(text, out double scale) && scale > 0.0
                             ? null
-                            : "Linetype scale is a number above nought.";
+                            : CadTexts.Get("error.property-editor.linetype-scale-is-a-number-above");
                     write = d => d.Celtscale = scale;
                     break;
                 case "Lineweight":
@@ -1166,7 +1182,9 @@ namespace OpenCAD2D
                 case "UCS icon at origin":
                     return SetDrawing(document, label, text);
                 default:
-                    return CadEditResult.Refuse("The property " + label + " of the drawing cannot be set here.");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.property-editor.the-property-of-the-drawing-cannot", label)
+                    );
             }
 
             if (error != null)
@@ -1201,7 +1219,7 @@ namespace OpenCAD2D
 
                     if (at < 0)
                     {
-                        return CadEditResult.Refuse("No unit is named " + text + ".");
+                        return CadEditResult.Refuse(CadTexts.Format("error.property-editor.no-unit-is-named", text));
                     }
 
                     DxfUnits units = CadBlockUnits.Values[at];
@@ -1212,7 +1230,7 @@ namespace OpenCAD2D
 
                     if (!yes && !string.Equals(text, "No", StringComparison.OrdinalIgnoreCase))
                     {
-                        return CadEditResult.Refuse(label + " is Yes or No.");
+                        return CadEditResult.Refuse(CadTexts.Format("error.property-editor.is-yes-or-no", label));
                     }
 
                     write =
@@ -1225,7 +1243,7 @@ namespace OpenCAD2D
             // A value the drawing's version cannot hold throws, and the edit fails with its message, nothing written.
             return document.ApplyEdit(
                 "Properties",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block " + label, null, text) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block " + label, null, text) }, // not translated: the name of an edit, read by programs
                 s => write(s.Database.BlockTable[name])
             );
         }
@@ -1483,7 +1501,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return "Unknown plot style.";
+            return CadTexts.Get("cmd.common.unknown-plot-style");
         }
 
         /// <summary>
@@ -1627,7 +1645,7 @@ namespace OpenCAD2D
             {
                 if (index < 1 || index > 255)
                 {
-                    return "A colour's index is 1 to 255.";
+                    return CadTexts.Get("cmd.property-editor.a-colours-index-is-1-to");
                 }
 
                 color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)index);
@@ -1647,7 +1665,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return "A colour is ByLayer, ByBlock, a name from Red to White, an index 1 to 255, or red, green and blue as 255,128,0.";
+            return CadTexts.Get("cmd.property-editor.a-colour-is-bylayer-byblock-a");
         }
 
         /// <summary>A colour as the palette writes it, so that it can be typed back: ByLayer, ByBlock, Red to White, 30, or 10,20,30.</summary>
@@ -1712,7 +1730,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return "Requires ByLayer, ByBlock or an integer between 0 and 90.";
+            return CadTexts.Get("cmd.property-editor.requires-bylayer-byblock-or-an-integer");
         }
 
         /// <summary>A lineweight as the palette writes it: ByLayer, ByBlock, Default, or one of AutoCAD's widths as 0.25 mm.</summary>
@@ -1756,7 +1774,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return "A lineweight is ByLayer, ByBlock, Default, or one of AutoCAD's widths in millimetres, as 0.25 mm.";
+            return CadTexts.Get("cmd.property-editor.a-lineweight-is-bylayer-byblock-default");
         }
     }
 }

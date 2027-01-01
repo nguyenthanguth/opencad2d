@@ -90,7 +90,7 @@ namespace OpenCAD2D
         {
             if (_length + count > int.MaxValue)
             {
-                throw new IOException("A drawing of more than 2 GB as text is not kept for undo.");
+                throw new IOException(CadTexts.Get("cmd.saved-slices.a-drawing-of-more-than-2"));
             }
 
             if (count >= Share)

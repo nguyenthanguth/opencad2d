@@ -147,8 +147,7 @@ namespace OpenCAD2D
         internal CadDrawPlaced Placed { get; set; }
 
         /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
-        internal const string DryRunRefusal =
-            "Saving, exporting, or plotting to a file is not allowed during a dry run.";
+        internal static readonly string DryRunRefusal = CadTexts.Get("cmd.document.saving-exporting-or-plotting-to-a");
 
         /// <summary>
         /// When true, <see cref="ApplyEdit"/> runs the edit directly on this scratch preview document, skipping failed-group
@@ -657,7 +656,7 @@ namespace OpenCAD2D
             }
         }
 
-        private const string GroupFailedWords = "The command was taken back after an edit of it failed.";
+        private static readonly string GroupFailedWords = CadTexts.Get("cmd.document.the-command-was-taken-back-after");
 
         /// <summary>
         /// Asks what <see cref="ApplyEdit"/> asks before it writes, and writes nothing: why an edit that plans these changes would
@@ -691,19 +690,20 @@ namespace OpenCAD2D
 
                 if (entity == null)
                 {
-                    return "The drawing has no entity " + record.Handle + ".";
+                    return CadTexts.Format("cmd.document.the-drawing-has-no-entity", record.Handle);
                 }
 
                 record.Space = FindSpace(record.Handle)?.Name;
 
                 if (locked != null && locked(record.Handle))
                 {
-                    return "The " + KindName(entity) + " " + record.Handle + " is not in the working set.";
+                    return CadTexts.Format("cmd.document.the-is-not-in-the-working", KindName(entity), record.Handle);
                 }
 
                 if (!EditGate.Allows(this, entity, record, out string reason))
                 {
-                    return reason ?? "The " + KindName(entity) + " " + record.Handle + " may not be changed.";
+                    return reason
+                        ?? CadTexts.Format("cmd.document.the-may-not-be-changed", KindName(entity), record.Handle);
                 }
             }
 
@@ -960,7 +960,7 @@ namespace OpenCAD2D
 
             if (removed > 0)
             {
-                notices.Add(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");
+                notices.Add(CadTexts.Plural("cmd.document.constraints-removed", removed));
             }
 
             IReadOnlyList<CadEditRecord> seen = scope.Records;
@@ -1153,11 +1153,11 @@ namespace OpenCAD2D
                         if (!TryCorner(FindEntity(record.Handle), out GeoPoint3 corner))
                         {
                             return CadEditResult.Refuse(
-                                "The move of the "
-                                    + KindName(FindEntity(record.Handle))
-                                    + " "
-                                    + record.Handle
-                                    + " cannot be measured for its owner."
+                                CadTexts.Format(
+                                    "error.document.the-move-of-the-cannot-be",
+                                    KindName(FindEntity(record.Handle)),
+                                    record.Handle
+                                )
                             );
                         }
 
@@ -1211,7 +1211,7 @@ namespace OpenCAD2D
                         Restore(savepoint, kept);
                     }
 
-                    return CadEditResult.Refuse("The model owner did not take this edit.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.document.the-model-owner-did-not-take"));
                 }
 
                 handled.Add(record.Handle);
@@ -1411,7 +1411,7 @@ namespace OpenCAD2D
 
             if (_groupDepth == 0)
             {
-                throw new InvalidOperationException("No group of edits is open.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.no-group-of-edits-is-open"));
             }
 
             if (--_groupDepth < _routineDepth)
@@ -1508,7 +1508,7 @@ namespace OpenCAD2D
 
             if (_groupDepth == 0)
             {
-                throw new InvalidOperationException("No group of edits is open.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.no-group-of-edits-is-open"));
             }
 
             // What a transaction open in the group wrote goes back with it.
@@ -1561,7 +1561,7 @@ namespace OpenCAD2D
         {
             if (_groupDepth == 0)
             {
-                throw new InvalidOperationException("No group of edits is open.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.no-group-of-edits-is-open"));
             }
 
             EnsureStart();
@@ -2035,14 +2035,12 @@ namespace OpenCAD2D
 
             if (!_hasPath)
             {
-                throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.the-drawing-has-no-file-yet"));
             }
 
             if (_fromR12)
             {
-                throw new InvalidOperationException(
-                    "The drawing was opened from a DXF of R12 as a drawing of AutoCAD 2018: save it with SaveAs."
-                );
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.the-drawing-was-opened-from-a"));
             }
 
             SaveAs(
@@ -2216,7 +2214,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                throw new InvalidOperationException("A command is running: end it before saving.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.a-command-is-running-end-it"));
             }
 
             string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
@@ -2459,7 +2457,7 @@ namespace OpenCAD2D
             if (_saveHandlerDepth > 0)
             {
                 throw new InvalidOperationException(
-                    member + " cannot be called from a save event handler: use SaveCopy to write a copy."
+                    CadTexts.Format("cmd.document.cannot-be-called-from-a-save", member)
                 );
             }
         }
@@ -2499,7 +2497,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                throw new InvalidOperationException("A command is running: end it before saving.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.a-command-is-running-end-it"));
             }
 
             string file = CadDrawingFile.IsTemplateName(path) ? path : Path.ChangeExtension(path, ".dwt");
@@ -2558,7 +2556,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                throw new InvalidOperationException("A command is running: end it before saving.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.a-command-is-running-end-it"));
             }
 
             // A copy over the drawing's own file is refused as a save of it is.
@@ -2603,7 +2601,7 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
-                throw new InvalidOperationException("A command is running: end it before saving.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.a-command-is-running-end-it"));
             }
 
             _ucs?.WriteTo(Database);
@@ -5741,7 +5739,7 @@ namespace OpenCAD2D
 
                         if (read <= 0)
                         {
-                            throw new InvalidDataException("A piece of a drawing kept for undo is cut short.");
+                            throw new InvalidDataException(CadTexts.Get("cmd.document.a-piece-of-a-drawing-kept"));
                         }
 
                         at += read;

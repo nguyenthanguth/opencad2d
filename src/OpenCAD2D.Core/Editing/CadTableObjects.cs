@@ -137,53 +137,53 @@ namespace OpenCAD2D
         private static readonly string[] NoBlockLabels =
         {
             "Layer",
-            "New layer",
-            "Delete layer",
-            "Rename layer",
-            "Merge layer",
-            "Translate to layer",
+            "New layer", // not translated: the name of an edit, read by programs
+            "Delete layer", // not translated: the name of an edit, read by programs
+            "Rename layer", // not translated: the name of an edit, read by programs
+            "Merge layer", // not translated: the name of an edit, read by programs
+            "Translate to layer", // not translated: the name of an edit, read by programs
             "Reconcile",
-            "Transparency of",
+            "Transparency of", // not translated: the name of an edit, read by programs
             "Plot",
-            "Lineweight of",
+            "Lineweight of", // not translated: the name of an edit, read by programs
             "Linetype",
-            "Material of",
-            "VP Freeze",
-            "New VP Freeze",
-            "Remove VP",
-            "Remove viewport overrides",
-            "Import layer states",
-            "Restore layer state",
-            "Reload linetype",
-            "Load linetype",
-            "New linetype",
-            "Rename linetype",
-            "New text style",
-            "Rename text style",
-            "Text style",
-            "New dimension style",
-            "Rename dimension style",
-            "New table style",
-            "Rename table style",
-            "Table style",
-            "New multileader style",
-            "Rename multileader style",
-            "Multileader style",
-            "Multiline styles",
-            "New cell style",
-            "Rename cell style",
+            "Material of", // not translated: the name of an edit, read by programs
+            "VP Freeze", // not translated: the name of an edit, read by programs
+            "New VP Freeze", // not translated: the name of an edit, read by programs
+            "Remove VP", // not translated: the name of an edit, read by programs
+            "Remove viewport overrides", // not translated: the name of an edit, read by programs
+            "Import layer states", // not translated: the name of an edit, read by programs
+            "Restore layer state", // not translated: the name of an edit, read by programs
+            "Reload linetype", // not translated: the name of an edit, read by programs
+            "Load linetype", // not translated: the name of an edit, read by programs
+            "New linetype", // not translated: the name of an edit, read by programs
+            "Rename linetype", // not translated: the name of an edit, read by programs
+            "New text style", // not translated: the name of an edit, read by programs
+            "Rename text style", // not translated: the name of an edit, read by programs
+            "Text style", // not translated: the name of an edit, read by programs
+            "New dimension style", // not translated: the name of an edit, read by programs
+            "Rename dimension style", // not translated: the name of an edit, read by programs
+            "New table style", // not translated: the name of an edit, read by programs
+            "Rename table style", // not translated: the name of an edit, read by programs
+            "Table style", // not translated: the name of an edit, read by programs
+            "New multileader style", // not translated: the name of an edit, read by programs
+            "Rename multileader style", // not translated: the name of an edit, read by programs
+            "Multileader style", // not translated: the name of an edit, read by programs
+            "Multiline styles", // not translated: the name of an edit, read by programs
+            "New cell style", // not translated: the name of an edit, read by programs
+            "Rename cell style", // not translated: the name of an edit, read by programs
             "View",
-            "Rename view",
-            "New layout",
-            "Delete layout",
-            "Rename layout",
-            "Copy layout",
-            "Reorder layouts",
-            "Layout template",
+            "Rename view", // not translated: the name of an edit, read by programs
+            "New layout", // not translated: the name of an edit, read by programs
+            "Delete layout", // not translated: the name of an edit, read by programs
+            "Rename layout", // not translated: the name of an edit, read by programs
+            "Copy layout", // not translated: the name of an edit, read by programs
+            "Reorder layouts", // not translated: the name of an edit, read by programs
+            "Layout template", // not translated: the name of an edit, read by programs
             "Group",
             "Ungroup",
-            "Draw order",
-            "Data link",
+            "Draw order", // not translated: the name of an edit, read by programs
+            "Data link", // not translated: the name of an edit, read by programs
             "SetByLayer",
         };
 

@@ -37,17 +37,45 @@ namespace OpenCAD2D.Dcl
         };
 
         private static readonly Lazy<IReadOnlyList<DclTile>> Predefined = new Lazy<IReadOnlyList<DclTile>>(() =>
-            Load(
-                DclBase.Text,
-                DclBase.Path,
-                null,
-                new[] { DclBase.Path },
-                new Dictionary<string, DclTile>(),
-                Array.Empty<DclTile>(),
-                null,
-                new int[1]
+            Translated(
+                Load(
+                    DclBase.Text,
+                    DclBase.Path,
+                    null,
+                    new[] { DclBase.Path },
+                    new Dictionary<string, DclTile>(),
+                    Array.Empty<DclTile>(),
+                    null,
+                    new int[1]
+                )
             )
         );
+
+        // The labels of the app's own buttons (OK, Cancel, Help, Info) take their words from the language files, so that the
+        // window can show them in its language; get_attr of AutoLISP reads the English. A routine's own labels are its own.
+        private static IReadOnlyList<DclTile> Translated(IReadOnlyList<DclTile> tiles)
+        {
+            foreach (DclTile tile in tiles.SelectMany(t => new[] { t }.Concat(t.Descendants())))
+            {
+                switch (tile.Get("label"))
+                {
+                    case "  OK  ":
+                        tile.Relabel(CadTexts.Join("  ", CadTexts.Get("ui.dcl.ok"), "  "));
+                        break;
+                    case "Cancel":
+                        tile.Relabel(CadTexts.Get("ui.dcl.cancel"));
+                        break;
+                    case "&Help":
+                        tile.Relabel(CadTexts.Get("ui.dcl.help"));
+                        break;
+                    case "&Info...":
+                        tile.Relabel(CadTexts.Get("ui.dcl.info"));
+                        break;
+                }
+            }
+
+            return tiles;
+        }
 
         /// <summary>Reads a DCL file: its includes, its definitions and the predefined tiles, each resolved to primitives.</summary>
         /// <param name="text">The file's text.</param>
@@ -172,7 +200,7 @@ namespace OpenCAD2D.Dcl
                             token.Line,
                             string.Format(
                                 CultureInfo.InvariantCulture,
-                                "warning: redefining object.\nSymbol: \"{0}\".",
+                                CadTexts.Get("cmd.dcl-parser.warning-redefining-object-symbol"),
                                 token.Text
                             ),
                             token.Text
@@ -228,7 +256,7 @@ namespace OpenCAD2D.Dcl
 
             if (chain.Count > MaxIncludeDepth)
             {
-                throw new DclException(path, line, "Include nesting is too deep.");
+                throw new DclException(path, line, CadTexts.Get("cmd.dcl-parser.include-nesting-is-too-deep"));
             }
 
             KeyValuePair<string, string>? found = include?.Invoke(name, path);
@@ -238,7 +266,11 @@ namespace OpenCAD2D.Dcl
                 throw new DclException(
                     path,
                     line,
-                    string.Format(CultureInfo.InvariantCulture, "Include file \"{0}\" not found.", name)
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        CadTexts.Get("cmd.dcl-parser.include-file-not-found"),
+                        name
+                    )
                 );
             }
 
@@ -249,7 +281,7 @@ namespace OpenCAD2D.Dcl
                 throw new DclException(
                     path,
                     line,
-                    string.Format(CultureInfo.InvariantCulture, "Include of \"{0}\" loops.", name)
+                    string.Format(CultureInfo.InvariantCulture, CadTexts.Get("cmd.dcl-parser.include-of-loops"), name)
                 );
             }
 
@@ -360,7 +392,7 @@ namespace OpenCAD2D.Dcl
             {
                 if (depth > MaxNestingDepth)
                 {
-                    throw new DclException(_path, tile.Line, "Dialog nesting is too deep.");
+                    throw new DclException(_path, tile.Line, CadTexts.Get("cmd.dcl-parser.dialog-nesting-is-too-deep"));
                 }
 
                 Expect(DclTokenKind.OpenBrace);
@@ -514,7 +546,7 @@ namespace OpenCAD2D.Dcl
             {
                 if (++_tileCount[0] > MaxResolvedTiles)
                 {
-                    throw new DclException(file, line, "Dialog has too many tiles.");
+                    throw new DclException(file, line, CadTexts.Get("cmd.dcl-parser.dialog-has-too-many-tiles"));
                 }
             }
 
@@ -522,14 +554,22 @@ namespace OpenCAD2D.Dcl
             {
                 if (depth > MaxInheritanceDepth)
                 {
-                    throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                    throw new DclException(
+                        raw.File,
+                        raw.Line,
+                        CadTexts.Get("cmd.dcl-parser.tile-inheritance-is-too-deep")
+                    );
                 }
 
                 if (_done.TryGetValue(raw, out DclTile done))
                 {
                     if (depth + done.InheritanceDepth > MaxInheritanceDepth)
                     {
-                        throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                        throw new DclException(
+                            raw.File,
+                            raw.Line,
+                            CadTexts.Get("cmd.dcl-parser.tile-inheritance-is-too-deep")
+                        );
                     }
 
                     return done;
@@ -541,7 +581,7 @@ namespace OpenCAD2D.Dcl
                     throw new DclException(
                         raw.File,
                         raw.Line,
-                        string.Format(CultureInfo.InvariantCulture, "Tile \"{0}\" loops.", raw.Name)
+                        string.Format(CultureInfo.InvariantCulture, CadTexts.Get("cmd.dcl-parser.tile-loops"), raw.Name)
                     );
                 }
 
@@ -555,7 +595,11 @@ namespace OpenCAD2D.Dcl
             {
                 if (depth > MaxInheritanceDepth + MaxNestingDepth)
                 {
-                    throw new DclException(raw.File, raw.Line, "Dialog nesting is too deep.");
+                    throw new DclException(
+                        raw.File,
+                        raw.Line,
+                        CadTexts.Get("cmd.dcl-parser.dialog-nesting-is-too-deep")
+                    );
                 }
 
                 CountTile(raw.File, raw.Line);
@@ -618,7 +662,11 @@ namespace OpenCAD2D.Dcl
                     throw new DclException(
                         raw.File,
                         raw.Line,
-                        string.Format(CultureInfo.InvariantCulture, "Tile \"{0}\" is not defined.", raw.Parent),
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            CadTexts.Get("cmd.dcl-parser.tile-is-not-defined"),
+                            raw.Parent
+                        ),
                         semantic: true
                     );
                 }
@@ -627,7 +675,11 @@ namespace OpenCAD2D.Dcl
 
                 if (inheritanceDepth > MaxInheritanceDepth)
                 {
-                    throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                    throw new DclException(
+                        raw.File,
+                        raw.Line,
+                        CadTexts.Get("cmd.dcl-parser.tile-inheritance-is-too-deep")
+                    );
                 }
 
                 // The parent's attributes first and the tile's own over them; the parent's children first, then its own.

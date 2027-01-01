@@ -21,10 +21,12 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return "The Block Editor is not open on a block.";
+                return CadTexts.Get("error.document.the-block-editor-is-not-open");
             }
 
-            return !editor.Space.Block.GetVisibilityStates().Any() ? "** No Visibility Parameter Present. **" : null;
+            return !editor.Space.Block.GetVisibilityStates().Any()
+                ? CadTexts.Get("error.document.no-visibility-parameter-present")
+                : null;
         }
 
         /// <summary>
@@ -57,8 +59,8 @@ namespace OpenCAD2D
             {
                 return CadEditResult.Refuse(
                     string.IsNullOrWhiteSpace(name)
-                        ? "Please specify a name for the new visibility state."
-                        : "The visibility state " + name.Trim() + " already exists."
+                        ? CadTexts.Get("error.document.please-specify-a-name-for-the")
+                        : CadTexts.Format("error.document.the-visibility-state-already-exists", name.Trim())
                 );
             }
 
@@ -66,7 +68,7 @@ namespace OpenCAD2D
                 "BVSTATE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", null, name.Trim()),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", null, name.Trim()), // not translated: the name of an edit, read by programs
                 },
                 s => DxfBlockVisibility.Add(s.Database.BlockTable[blockName], name, mode, current)
             );
@@ -90,12 +92,12 @@ namespace OpenCAD2D
 
             if (!editor.VisibilityStates.Any(n => string.Equals(n, name?.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
-                return CadEditResult.Refuse("Invalid visibility state.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.invalid-visibility-state"));
             }
 
             if (string.IsNullOrWhiteSpace(to) || to.IndexOfAny(new[] { '\r', '\n' }) >= 0)
             {
-                return CadEditResult.Refuse("Invalid name for a visibility state. Please specify a different name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.invalid-name-for-a-visibility-state"));
             }
 
             if (
@@ -103,7 +105,9 @@ namespace OpenCAD2D
                 && !DxfBlockVisibility.IsFreeName(editor.Space.Block, to)
             )
             {
-                return CadEditResult.Refuse("The visibility state " + to.Trim() + " already exists. Not renaming.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.document.the-visibility-state-already-exists-not", to.Trim())
+                );
             }
 
             string oldState = editor.VisibilityState;
@@ -113,7 +117,7 @@ namespace OpenCAD2D
                 "BVSTATE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", name.Trim(), newState),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", name.Trim(), newState), // not translated: the name of an edit, read by programs
                 },
                 s =>
                 {
@@ -125,7 +129,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.SettingChanged,
                                 null,
-                                "Visibility state shown",
+                                "Visibility state shown", // not translated: the name of an edit, read by programs
                                 oldState,
                                 newState
                             )
@@ -172,12 +176,14 @@ namespace OpenCAD2D
 
                 if (state == null)
                 {
-                    return CadEditResult.Refuse("Invalid visibility state.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.document.invalid-visibility-state"));
                 }
 
                 if (string.Equals(state, editor.VisibilityState, StringComparison.Ordinal))
                 {
-                    return CadEditResult.Refuse("Cannot delete the current visibility state.");
+                    return CadEditResult.Refuse(
+                        CadTexts.Get("error.document.cannot-delete-the-current-visibility-state")
+                    );
                 }
 
                 if (!found.Contains(state))
@@ -188,7 +194,7 @@ namespace OpenCAD2D
 
             if (found.Count >= editor.VisibilityStates.Count)
             {
-                return CadEditResult.Refuse("Only one visibility state defined for block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.only-one-visibility-state-defined-for"));
             }
 
             return ApplyEdit(
@@ -198,7 +204,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Visibility state",
+                        "Visibility state", // not translated: the name of an edit, read by programs
                         string.Join(",", found),
                         null
                     ),
@@ -231,7 +237,7 @@ namespace OpenCAD2D
 
             if (!editor.VisibilityStates.Any(n => string.Equals(n, name?.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
-                return CadEditResult.Refuse("Invalid visibility state.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.invalid-visibility-state"));
             }
 
             return ApplyEdit(
@@ -241,7 +247,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Visibility state order",
+                        "Visibility state order", // not translated: the name of an edit, read by programs
                         null,
                         name.Trim()
                     ),
@@ -281,7 +287,7 @@ namespace OpenCAD2D
                     || !string.Equals(entity.OwnerHandle, editor.Space.Block.Handle, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return CadEditResult.Refuse("The entity " + handle + " is not in the block.");
+                    return CadEditResult.Refuse(CadTexts.Format("error.document.the-entity-is-not-in-the", handle));
                 }
 
                 entities.Add(entity);
@@ -292,7 +298,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.TableChanged,
                     null,
-                    "Object visibility",
+                    "Object visibility", // not translated: the name of an edit, read by programs
                     null,
                     visible ? "Visible" : "Invisible"
                 ),
@@ -330,7 +336,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open"));
             }
 
             string blockName = editor.Name;
@@ -340,7 +346,9 @@ namespace OpenCAD2D
             {
                 if (editor.ElementOf(handle) == null)
                 {
-                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.document.the-block-has-no-parameter-or", handle)
+                    );
                 }
 
                 wanted.Add(handle);
@@ -358,7 +366,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Erase parameters and actions",
+                        "Erase parameters and actions", // not translated: the name of an edit, read by programs
                         string.Join(",", wanted),
                         null
                     ),
@@ -394,7 +402,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open"));
             }
 
             string blockName = editor.Name;
@@ -403,13 +411,15 @@ namespace OpenCAD2D
             {
                 if (editor.ElementOf(handle) == null)
                 {
-                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.document.the-block-has-no-parameter-or", handle)
+                    );
                 }
 
                 // It measures the geometry its constraints hold, so it stays where that is.
                 if (editor.ElementOf(handle).Constraint != null)
                 {
-                    return CadEditResult.Refuse("A constraint parameter is not moved apart from its geometry.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.document.a-constraint-parameter-is-not-moved"));
                 }
             }
 
@@ -420,7 +430,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Move parameters and actions",
+                        "Move parameters and actions", // not translated: the name of an edit, read by programs
                         string.Join(",", handles),
                         null
                     ),
@@ -476,7 +486,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open"));
             }
 
             string blockName = editor.Name;
@@ -487,7 +497,9 @@ namespace OpenCAD2D
 
                 if (element == null)
                 {
-                    return CadEditResult.Refuse("The block has no parameter or action " + handle + ".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.document.the-block-has-no-parameter-or", handle)
+                    );
                 }
 
                 switch (element.Kind)
@@ -530,7 +542,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Copy parameters and actions",
+                        "Copy parameters and actions", // not translated: the name of an edit, read by programs
                         string.Join(",", copied),
                         null
                     ),
@@ -569,7 +581,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open"));
             }
 
             var wanted = new List<string>();
@@ -583,7 +595,7 @@ namespace OpenCAD2D
                     || !string.Equals(entity.OwnerHandle, editor.Space.Block.Handle, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return CadEditResult.Refuse("The entity " + handle + " is not in the block.");
+                    return CadEditResult.Refuse(CadTexts.Format("error.document.the-entity-is-not-in-the", handle));
                 }
 
                 if (CadConstructionGeometry.Is(entity) != convert && !wanted.Contains(handle))
@@ -605,7 +617,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Construction geometry",
+                        "Construction geometry", // not translated: the name of an edit, read by programs
                         null,
                         convert ? "Convert" : "Revert"
                     ),
@@ -654,7 +666,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                return CadEditResult.Refuse("The Block Editor is not open on a block.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.the-block-editor-is-not-open"));
             }
 
             List<string> held = editor
@@ -678,7 +690,7 @@ namespace OpenCAD2D
                 "BATTORDER",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute order", null, blockName)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Attribute order", null, blockName) // not translated: the name of an edit, read by programs
                     {
                         RedefinesBlock = true,
                     },

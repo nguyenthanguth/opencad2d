@@ -211,7 +211,7 @@ namespace OpenCAD2D
         {
             string message = exception.Message;
 
-            foreach (string tail in new[] { "\r\nParameter name:", "\nParameter name:", " (Parameter '" })
+            foreach (string tail in new[] { "\r\nParameter name:", "\nParameter name:", " (Parameter '" }) // not translated: a name, compared with or stored
             {
                 int at = message.IndexOf(tail, StringComparison.Ordinal);
 
@@ -448,10 +448,12 @@ namespace OpenCAD2D
                     grips ?? p.Grips
                 );
 
-            Add("Misc", "Name", parameter.Name, (e, text) => Change(e, p => Set(p, name: text.Trim())));
+            Add("Misc", CadTexts.Get("cmd.block-authoring.name"), parameter.Name, (e, text) =>
+                Change(e, p => Set(p, name: text.Trim()))
+            );
             Add(
                 "Misc",
-                "Show properties",
+                CadTexts.Get("cmd.block-authoring.show-properties"),
                 YesNo(element.ShowProperties),
                 (e, text) =>
                     DxfBlockAuthoring.SetShowProperties(
@@ -462,7 +464,7 @@ namespace OpenCAD2D
             );
             Add(
                 "Misc",
-                "Number of grips",
+                CadTexts.Get("cmd.block-authoring.number-of-grips"),
                 parameter.Grips.ToString(CultureInfo.InvariantCulture),
                 (e, text) =>
                     Change(e, p =>
@@ -475,22 +477,22 @@ namespace OpenCAD2D
                     ),
                 new[] { "0", "1", "2" }
             );
-            Add("Constraint", "Expression", ExpressionOf(parameter), (e, text) =>
+            Add("Constraint", CadTexts.Get("cmd.block-authoring.expression"), ExpressionOf(parameter), (e, text) =>
                 Change(e, p => Set(p, expression: text.Trim()))
             );
-            Add("Constraint", "Value", Number(Shown(parameter)));
-            Add("Constraint", "Description", parameter.Description, (e, text) =>
+            Add("Constraint", CadTexts.Get("cmd.block-authoring.value"), Number(Shown(parameter)));
+            Add("Constraint", CadTexts.Get("cmd.block-authoring.description"), parameter.Description, (e, text) =>
                 Change(e, p => Set(p, description: text))
             );
-            Add("Geometry", "Base X", Number(parameter.BasePoint.X));
-            Add("Geometry", "Base Y", Number(parameter.BasePoint.Y));
-            Add("Geometry", "End X", Number(parameter.EndPoint.X));
-            Add("Geometry", "End Y", Number(parameter.EndPoint.Y));
+            Add("Geometry", CadTexts.Get("cmd.block-authoring.base-x"), Number(parameter.BasePoint.X));
+            Add("Geometry", CadTexts.Get("cmd.block-authoring.base-y"), Number(parameter.BasePoint.Y));
+            Add("Geometry", CadTexts.Get("cmd.block-authoring.end-x"), Number(parameter.EndPoint.X));
+            Add("Geometry", CadTexts.Get("cmd.block-authoring.end-y"), Number(parameter.EndPoint.Y));
 
             ValueSetRows(
                 rows,
                 element.Block.Item.File.Database,
-                angle ? "Angle" : "Dist",
+                angle ? CadTexts.Get("cmd.block-authoring.angle") : CadTexts.Get("cmd.block-authoring.dist"),
                 angle,
                 parameter.ValueSet,
                 parameter.Distance,

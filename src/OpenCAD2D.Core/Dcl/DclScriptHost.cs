@@ -56,7 +56,7 @@ namespace OpenCAD2D.Dcl
         {
             dialog.PositionX = dialog.ScreenX ?? 0;
             dialog.PositionY = dialog.ScreenY ?? 0;
-            _log.Add("open " + dialog.Name);
+            _log.Add("open " + dialog.Name); // not translated: the trace of the DCL test host
             _log.Add(Dump(dialog));
         }
 
@@ -92,7 +92,7 @@ namespace OpenCAD2D.Dcl
 
             if (_ended.Add(dialog))
             {
-                _log.Add("script ended");
+                _log.Add("script ended"); // not translated: the trace of the DCL test host
             }
             else
             {
@@ -109,7 +109,7 @@ namespace OpenCAD2D.Dcl
             _held.Remove(dialog);
             _deferredSteps.Remove(dialog);
             _ended.Remove(dialog);
-            _log.Add("close " + dialog.Name + " " + dialog.Status.ToString(CultureInfo.InvariantCulture));
+            _log.Add("close " + dialog.Name + " " + dialog.Status.ToString(CultureInfo.InvariantCulture)); // not translated: the trace of the DCL test host
         }
 
         private DclEvent Do(DclDialog dialog, string step)
@@ -160,7 +160,7 @@ namespace OpenCAD2D.Dcl
 
         private DclEvent Refuse(string step)
         {
-            _log.Add("refused " + (step ?? string.Empty));
+            _log.Add("refused " + (step ?? string.Empty)); // not translated: the trace of the DCL test host
             return null;
         }
 

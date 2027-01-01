@@ -54,7 +54,7 @@ namespace OpenCAD2D
 
             if (width <= 0 || height <= 0 || (long)width * height > MostPixels)
             {
-                why = "very large pictures";
+                why = CadTexts.Get("cmd.pdf-images.very-large-pictures");
                 return null;
             }
 
@@ -73,8 +73,10 @@ namespace OpenCAD2D
                 }
 
                 why =
-                    imageFilter == "DCTDecode" || imageFilter == "DCT" ? "CMYK JPEG pictures"
-                    : imageFilter == "CCITTFaxDecode" || imageFilter == "CCF" ? "fax (CCITT) pictures"
+                    imageFilter == "DCTDecode" || imageFilter == "DCT"
+                        ? CadTexts.Get("cmd.pdf-images.cmyk-jpeg-pictures")
+                    : imageFilter == "CCITTFaxDecode" || imageFilter == "CCF"
+                        ? CadTexts.Get("cmd.pdf-images.fax-ccitt-pictures")
                     : imageFilter == "JPXDecode" ? "JPEG 2000 pictures"
                     : "JBIG2 pictures";
                 return null;
@@ -84,7 +86,7 @@ namespace OpenCAD2D
 
             if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16)
             {
-                why = "pictures of an odd depth";
+                why = CadTexts.Get("cmd.pdf-images.pictures-of-an-odd-depth");
                 return null;
             }
 
@@ -92,7 +94,7 @@ namespace OpenCAD2D
 
             if (n <= 0)
             {
-                why = "pictures in a pattern colour space";
+                why = CadTexts.Get("cmd.pdf-images.pictures-in-a-pattern-colour-space");
                 return null;
             }
 

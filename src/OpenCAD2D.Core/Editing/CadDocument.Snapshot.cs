@@ -44,7 +44,7 @@ namespace OpenCAD2D
         public CadSnapshot TakeSnapshot()
         {
             ThrowIfInObjectHandler(nameof(TakeSnapshot));
-            RefuseSnapshotNow("A snapshot");
+            RefuseSnapshotNow("A snapshot"); // not translated: what plugins and Remote read, or the name of an edit
             EnsureStart();
 
             // A real-time zoom or pan straight after another joins its step: a later one must not replace the step the snapshot stands at.
@@ -83,7 +83,7 @@ namespace OpenCAD2D
             }
 
             ThrowIfInObjectHandler(nameof(Reset));
-            RefuseSnapshotNow("A reset");
+            RefuseSnapshotNow("A reset"); // not translated: what plugins and Remote read, or the name of an edit
             _shownState = null;
             DropReads();
             _handlesGiven = 0;
@@ -155,14 +155,14 @@ namespace OpenCAD2D
             if (_groupDepth > 0)
             {
                 throw new InvalidOperationException(
-                    what + " is refused while a command is running: a group of edits is open."
+                    what + " is refused while a command is running: a group of edits is open." // not translated: what plugins and Remote read, or the name of an edit
                 );
             }
 
             if (_blockEditor != null || _refEdit != null)
             {
                 throw new InvalidOperationException(
-                    what + " is refused while the Block Editor or a reference edit is open."
+                    what + " is refused while the Block Editor or a reference edit is open." // not translated: what plugins and Remote read, or the name of an edit
                 );
             }
         }

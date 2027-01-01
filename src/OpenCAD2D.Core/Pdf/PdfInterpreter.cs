@@ -93,7 +93,7 @@ namespace OpenCAD2D
         private const int MostPoints = 8_000_000;
 
         /// <summary>Gets what PDFIMPORT says of a text it leaves out for want of a Unicode map.</summary>
-        internal const string NoUnicodeMap = "text with no Unicode map";
+        internal static readonly string NoUnicodeMap = CadTexts.Get("cmd.pdf-interpreter.text-with-no-unicode-map");
 
         /// <summary>
         /// Makes an interpreter of one page of a document. For <paramref name="import"/> (PDFIMPORT) a curve keeps its three
@@ -148,7 +148,9 @@ namespace OpenCAD2D
 
                             if (total > PdfFilters.MostBytes)
                             {
-                                throw new PdfException("The page's content streams exceed the size limit.");
+                                throw new PdfException(
+                                    CadTexts.Get("cmd.pdf-interpreter.the-pages-content-streams-exceed-the")
+                                );
                             }
 
                             chunks.Add(chunk);
@@ -174,7 +176,7 @@ namespace OpenCAD2D
             }
             catch (PdfException)
             {
-                _scene.Dropped.Add("content that could not be read");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.content-that-could-not-be-read"));
             }
 
             return _scene;
@@ -280,15 +282,21 @@ namespace OpenCAD2D
                             }
                             catch (PdfException)
                             {
-                                _scene.Dropped.Add("operators that could not be read");
+                                _scene.Dropped.Add(
+                                    CadTexts.Get("cmd.pdf-interpreter.operators-that-could-not-be-read")
+                                );
                             }
                             catch (IndexOutOfRangeException)
                             {
-                                _scene.Dropped.Add("operators that could not be read");
+                                _scene.Dropped.Add(
+                                    CadTexts.Get("cmd.pdf-interpreter.operators-that-could-not-be-read")
+                                );
                             }
                             catch (InvalidCastException)
                             {
-                                _scene.Dropped.Add("operators that could not be read");
+                                _scene.Dropped.Add(
+                                    CadTexts.Get("cmd.pdf-interpreter.operators-that-could-not-be-read")
+                                );
                             }
                         }
 
@@ -306,7 +314,7 @@ namespace OpenCAD2D
             {
                 if (_import && _scene.Items.Count >= MostItems)
                 {
-                    _scene.Dropped.Add("objects past the limit of 3 000 000");
+                    _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.objects-past-the-limit-of-3"));
                 }
 
                 // A form or a page that leaves its saves and its marked content open does not leak them to what follows.
@@ -751,7 +759,7 @@ namespace OpenCAD2D
 
             if (space.IsPattern)
             {
-                _scene.Dropped.Add("pattern fills");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.pattern-fills"));
                 return;
             }
 
@@ -910,7 +918,7 @@ namespace OpenCAD2D
                 // An import makes an object of every path; an underlay only draws them, and is not cut short.
                 if (_import && _points >= MostPoints)
                 {
-                    _scene.Dropped.Add("paths past the limit of 8 000 000 points");
+                    _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.paths-past-the-limit-of-8"));
                 }
                 else
                 {
@@ -970,7 +978,7 @@ namespace OpenCAD2D
 
             if (_state.FillPattern)
             {
-                _scene.Dropped.Add("pattern fills");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.pattern-fills"));
                 return;
             }
 
@@ -1013,7 +1021,7 @@ namespace OpenCAD2D
 
             if (_state.StrokePattern)
             {
-                _scene.Dropped.Add("pattern strokes");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.pattern-strokes"));
                 return;
             }
 
@@ -1383,7 +1391,7 @@ namespace OpenCAD2D
             // PDFIMPORT writes every text in a font by its name, so it has nothing to say of this.
             if (!_import)
             {
-                _scene.Dropped.Add("text of fonts with no TrueType program, drawn in the font of the same name");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.text-of-fonts-with-no-truetype"));
             }
 
             _scene.Items.Add(
@@ -1565,7 +1573,7 @@ namespace OpenCAD2D
 
             if (_import && _formCalls >= MostFormCalls)
             {
-                _scene.Dropped.Add("forms drawn past the limit of 200 000 times");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.forms-drawn-past-the-limit-of"));
             }
 
             if (depth >= DeepestForm || _formCalls >= MostFormCalls || !_activeForms.Add(stream))
@@ -1809,7 +1817,7 @@ namespace OpenCAD2D
             }
             catch (PdfException)
             {
-                _scene.Dropped.Add("pictures that could not be read");
+                _scene.Dropped.Add(CadTexts.Get("cmd.pdf-interpreter.pictures-that-could-not-be-read"));
             }
         }
 
