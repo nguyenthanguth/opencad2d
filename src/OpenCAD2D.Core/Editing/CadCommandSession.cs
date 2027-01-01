@@ -2656,7 +2656,7 @@ namespace OpenCAD2D
             // words, as AutoCAD writes it.
             if (IsWindowOpen && line != null && line.StartsWith(Prompt.Text, StringComparison.Ordinal))
             {
-                line = WindowAfter + " " + line;
+                line = CadTexts.Join(WindowAfter, " ", line);
             }
 
             // The prompt of a get function that waits, and what answers it, go on the line the routine left open (Aq: x).

@@ -802,21 +802,22 @@ namespace OpenCAD2D
         {
             get
             {
-                var text = new StringBuilder(_transparent ? ">>" : string.Empty).Append(Message);
+                // Put together by CadTexts.Join, so that a message of the language files keeps saying where it came from.
+                string lead = _transparent ? ">>" : string.Empty;
 
                 // The message of AutoLISP's get functions is shown as the routine wrote it, with no keywords, default or colon added.
                 if (_raw)
                 {
-                    return text.ToString();
+                    return CadTexts.Join(lead, Message);
                 }
 
                 if (Following)
                 {
-                    return new StringBuilder(_transparent ? ">>" : string.Empty)
-                        .Append(_laterMessage)
-                        .Append(':')
-                        .ToString();
+                    return CadTexts.Join(lead, _laterMessage, ":");
                 }
+
+                // What follows the message: the keywords, the default and the colon, which no language changes.
+                var text = new StringBuilder();
 
                 if (Keywords.Count > 0)
                 {
@@ -839,13 +840,18 @@ namespace OpenCAD2D
                 {
                     if (_defaultAfterColon)
                     {
-                        return text.Append(": <").Append(Default).Append('>').ToString();
+                        return CadTexts.Join(lead, Message, text.Append(": <").Append(Default).Append('>').ToString());
                     }
 
                     text.Append(_defaultTight ? "<" : " <").Append(Default).Append('>');
                 }
 
-                return _noColon ? text.ToString() : text.Append(_spaceBeforeColon ? " :" : ":").ToString();
+                if (!_noColon)
+                {
+                    text.Append(_spaceBeforeColon ? " :" : ":");
+                }
+
+                return CadTexts.Join(lead, Message, text.ToString());
             }
         }
 
@@ -940,8 +946,8 @@ namespace OpenCAD2D
         /// <summary>The line the history gets for an answer typed or a key pressed at this prompt: the text, a space, and the answer; a raw message has no space added.</summary>
         internal string Echo(string typed) =>
             Unwritten ? typed
-            : _raw ? Text + typed
-            : Text + " " + typed;
+            : _raw ? CadTexts.Join(Text, typed)
+            : CadTexts.Join(Text, " ", typed);
 
         /// <summary>
         /// Whether the prompt is not written: a prompt a routine's <c>command</c> waits at with CMDECHO 0 shows no words, so the

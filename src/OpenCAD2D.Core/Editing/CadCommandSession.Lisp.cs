@@ -315,7 +315,7 @@ namespace OpenCAD2D
 
             if (open != null)
             {
-                lines[0] = open + lines[0];
+                lines[0] = CadTexts.Join(open, lines[0]);
                 prompted = HasLispCommand && open == Prompt.Text + " ";
             }
 
@@ -401,7 +401,7 @@ namespace OpenCAD2D
 
             if (text.Length > 0)
             {
-                _history[_openLine] += text;
+                _history[_openLine] = CadTexts.Join(_history[_openLine], text);
                 _extendedFrom = Math.Min(_extendedFrom, _openLine);
             }
 
@@ -439,7 +439,7 @@ namespace OpenCAD2D
         {
             if (RunsForLisp && CommandEchoOn && !PromptsMuted && !Quiet && _history.Count > 0)
             {
-                _history[_history.Count - 1] += " " + line;
+                _history[_history.Count - 1] = CadTexts.Join(_history[_history.Count - 1], " ", line);
                 _extendedFrom = Math.Min(_extendedFrom, _history.Count - 1);
                 return;
             }

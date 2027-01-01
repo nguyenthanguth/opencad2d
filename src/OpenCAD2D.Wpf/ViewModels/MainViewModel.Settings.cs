@@ -722,8 +722,13 @@ namespace OpenCAD2D.Wpf
                 _settings.SaveSkipped -= OnSettingsSaveSkipped;
             }
 
+            string language = _settings?.Language;
             SwapSettings((settings ?? throw new ArgumentNullException(nameof(settings))).Clone());
             _settings.SaveSkipped += OnSettingsSaveSkipped;
+
+            // Settings that name no language, as the defaults of Reset do, leave the one in use.
+            _settings.Language = _settings.Language ?? language;
+            CadUiLanguage.Use(_settings.Language == null ? null : _settings.ShownLanguage);
 
             ApplySheetSetOptions();
             UseLoadSecuritySettings();
