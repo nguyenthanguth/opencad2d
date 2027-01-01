@@ -215,9 +215,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    c.Write(
-                        CadTexts.Line("cmd.data-links.object-s-found", objects.ToString(CultureInfo.InvariantCulture))
-                    );
+                    c.Write(CadTexts.Plural("cmd.data-links.object-s-found", objects));
                 }
 
                 break;
@@ -234,12 +232,7 @@ namespace OpenCAD2D
             {
                 if (notLinked > 0)
                 {
-                    c.Write(
-                        CadTexts.Format(
-                            "cmd.data-links.object-s-could-not-be-updated",
-                            notLinked.ToString(CultureInfo.InvariantCulture)
-                        )
-                    );
+                    c.Write(CadTexts.Plural("cmd.data-links.object-s-could-not-be-updated", notLinked));
                 }
 
                 yield break;
@@ -261,23 +254,21 @@ namespace OpenCAD2D
                 c.Write(run.Edit.Message ?? CadTexts.Get("cmd.data-links.the-data-links-could-not-be"));
             }
 
-            string n(int count) => count.ToString(CultureInfo.InvariantCulture);
-
             if (write)
             {
                 if (run.NotAllowed > 0)
                 {
-                    c.Write(CadTexts.Format("cmd.data-links.data-link-s-do-not-allow", n(run.NotAllowed)));
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-do-not-allow", run.NotAllowed));
                 }
 
                 if (run.Failed > 0)
                 {
-                    c.Write(CadTexts.Format("cmd.data-links.data-link-s-could-not-be", n(run.Failed)));
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-could-not-be", run.Failed));
                 }
 
                 if (run.Succeeded > 0)
                 {
-                    c.Write(CadTexts.Format("cmd.data-links.data-link-s-written-out-successfully", n(run.Succeeded)));
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-written-out-successfully", run.Succeeded));
                 }
             }
             else
@@ -285,22 +276,22 @@ namespace OpenCAD2D
                 if (run.Failed > 0 || !run.Edit.Succeeded)
                 {
                     c.Write(
-                        CadTexts.Format(
+                        CadTexts.Plural(
                             "cmd.data-links.data-link-s-could-not-be-2",
-                            n(run.Edit.Succeeded ? run.Failed : chosen.Count)
+                            run.Edit.Succeeded ? run.Failed : chosen.Count
                         )
                     );
                 }
 
                 if (run.Succeeded > 0)
                 {
-                    c.Write(CadTexts.Format("cmd.data-links.data-link-s-updated-successfully", n(run.Succeeded)));
+                    c.Write(CadTexts.Plural("cmd.data-links.data-link-s-updated-successfully", run.Succeeded));
                 }
             }
 
             if (notLinked > 0)
             {
-                c.Write(CadTexts.Format("cmd.data-links.object-s-could-not-be-updated", n(notLinked)));
+                c.Write(CadTexts.Plural("cmd.data-links.object-s-could-not-be-updated", notLinked));
             }
         }
 
@@ -890,12 +881,7 @@ namespace OpenCAD2D
                 c.Write(CadTexts.Line("cmd.data-links.the-drawing-could-not-be-opened", missing));
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.data-links.objects-extracted",
-                    result.Objects.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.data-links.objects-extracted", result.Objects));
 
             if (settings.OutputToFile && (settings.OutputFile ?? string.Empty).Trim().Length > 0)
             {

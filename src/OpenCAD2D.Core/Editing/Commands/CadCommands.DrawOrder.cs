@@ -170,12 +170,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.draw-order.object-s-brought-to-front",
-                    found.Count.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.draw-order.object-s-brought-to-front", found.Count));
         }
 
         /// <summary>The record of a change of the current space's draw order: a table changed that draws the same entities in another order, so that only the list of this space is put in order again.</summary>

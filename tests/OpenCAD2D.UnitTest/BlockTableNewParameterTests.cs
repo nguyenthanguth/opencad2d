@@ -114,6 +114,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(Block(document).UserParameters);
         }
 
+        [Fact]
+        public void TheRefusalOfATakenName_ComesFromTheLanguageFiles()
+        {
+            CadCommandSession session = Plate(out _);
+
+            Window(
+                session,
+                table =>
+                {
+                    var refused = Assert.Throws<ArgumentException>(() =>
+                        table.NewParameter("D1", "5", DxfUserParameterType.Distance, true)
+                    );
+                    Assert.True(CadTexts.HasSource(refused.Message));
+                },
+                false
+            );
+        }
+
         [Theory]
         [InlineData("pi", "5", DxfUserParameterType.Real)]
         [InlineData("d1", "5", DxfUserParameterType.Real)]

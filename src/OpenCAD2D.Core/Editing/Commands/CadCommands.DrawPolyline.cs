@@ -823,11 +823,12 @@ namespace OpenCAD2D
         )
         {
             double scale = half ? 0.5 : 1.0;
-            string word = half ? "half-width" : "width";
             double current = widths[1];
             yield return CadPrompt
                 .ForDistance(
-                    CadTexts.Format("cmd.draw-polyline.specify-starting", word),
+                    half
+                        ? CadTexts.Get("cmd.draw-polyline.specify-starting-half-width")
+                        : CadTexts.Get("cmd.draw-polyline.specify-starting-width"),
                     from,
                     null,
                     Length(c, current * scale)
@@ -846,7 +847,9 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForDistance(
-                    CadTexts.Format("cmd.draw-polyline.specify-ending", word),
+                    half
+                        ? CadTexts.Get("cmd.draw-polyline.specify-ending-half-width")
+                        : CadTexts.Get("cmd.draw-polyline.specify-ending-width"),
                     from,
                     null,
                     Length(c, current * scale)

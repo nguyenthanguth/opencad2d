@@ -3752,14 +3752,7 @@ namespace OpenCAD2D
 
             if (kept.Count > 0)
             {
-                c.Write(
-                    kept.Count == 1
-                        ? CadTexts.Get("cmd.blocks.1-object-is-kept-in-the")
-                        : CadTexts.Format(
-                            "cmd.blocks.objects-are-kept-in-the-drawing",
-                            kept.Count.ToString(CultureInfo.InvariantCulture)
-                        )
-                );
+                c.Write(CadTexts.Plural("cmd.blocks.objects-are-kept-in-the-drawing", kept.Count));
             }
 
             if (written.Count == 0)
@@ -4952,7 +4945,7 @@ namespace OpenCAD2D
             {
                 attribute.TextStyleName = database.TextStyleTable.Has(row.TextStyle)
                     ? database.TextStyleTable[row.TextStyle].Name
-                    : throw new ArgumentException("Cannot find text style \"" + row.TextStyle + "\".");
+                    : throw new ArgumentException(CadTexts.Format("cmd.common.text-style-not-found", row.TextStyle));
             }
 
             if (row.Justification != old.Justification)
@@ -5079,9 +5072,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                CadTexts.Format("cmd.blocks.attributes-selected", found.Count.ToString(CultureInfo.InvariantCulture))
-            );
+            c.Write(CadTexts.Plural("cmd.common.attributes-selected", found.Count));
             string[] options = { "Value", "Position", "Height", "Angle", "Style", "Layer", "Color", "Next" };
 
             foreach (KeyValuePair<string, string> pair in found)

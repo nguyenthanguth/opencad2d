@@ -77,7 +77,7 @@ namespace OpenCAD2D
                 }
                 else if (CadLayerEditor.IsLocked(c.Database, target.Layer))
                 {
-                    c.Write(CadTexts.Get("cmd.clip-it.1-was-on-a-locked-layer"));
+                    c.Write(CadCommandContext.LockedLine(1));
                     target = null;
                 }
             }

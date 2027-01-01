@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
             if (!Prompt.QuietMiss && CommandEchoOn && !PromptsMuted)
             {
-                Write(Prompt.MissText ?? CadTexts.Get("cmd.window.0-found"));
+                Write(Prompt.MissText ?? CadCommandContext.Found(0));
             }
         }
 

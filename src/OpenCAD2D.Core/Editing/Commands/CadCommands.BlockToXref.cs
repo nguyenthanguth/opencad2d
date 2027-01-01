@@ -213,13 +213,7 @@ namespace OpenCAD2D
                 PurgeUsedBy(c, used);
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.block-to-xref.block-inserts-replaced-with-xref",
-                    replaced.ToString(CultureInfo.InvariantCulture),
-                    file
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.block-to-xref.block-inserts-replaced-with-xref", replaced, file));
 
             if (kept)
             {

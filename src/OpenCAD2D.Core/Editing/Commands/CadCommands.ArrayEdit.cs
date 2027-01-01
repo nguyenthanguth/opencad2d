@@ -223,7 +223,7 @@ namespace OpenCAD2D
                 }
 
                 c.Write(CadTexts.Get("cmd.array-edit.object-selected-is-not-an-associative"));
-                c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
+                c.Write(CadTexts.Plural("cmd.common.filtered-out", 1));
             }
 
             string handle = insert.Handle;
@@ -309,7 +309,7 @@ namespace OpenCAD2D
 
                         if (pickedItem == null || string.IsNullOrEmpty(pickedItem.Handle))
                         {
-                            c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
+                            c.Write(CadTexts.Plural("cmd.common.filtered-out", 1));
                             continue;
                         }
 
@@ -1118,11 +1118,11 @@ namespace OpenCAD2D
 
                 if (hitItem == null)
                 {
-                    c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", 1));
                     continue;
                 }
 
-                c.Write(CadTexts.Get("cmd.array-edit.1-found"));
+                c.Write(CadCommandContext.Found(1));
                 string itemKey = CadArrays.ItemKey(hitItem.Index, hitItem.Row, hitItem.Level);
 
                 if (replacedKeySet.Add(itemKey))
