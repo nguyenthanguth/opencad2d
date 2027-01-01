@@ -693,12 +693,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.dimension-associate.disassociated",
-                    disassociated.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.dimension-associate.disassociated", disassociated));
         }
     }
 }

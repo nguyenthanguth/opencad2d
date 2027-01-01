@@ -152,7 +152,7 @@ namespace OpenCAD2D
                 || CadParameters.TakenByAttribute(c.Space.Block, name)
             )
             {
-                throw new ArgumentException("Parameter with the new name already exists.");
+                throw new ArgumentException(CadTexts.Get("cmd.block-table.the-new-name-is-taken"));
             }
 
             try
@@ -264,12 +264,7 @@ namespace OpenCAD2D
 
                 if (cells.Count != table.Columns.Count)
                 {
-                    c.Write(
-                        CadTexts.Line(
-                            "cmd.block-table.a-row-is-values-separated-by",
-                            table.Columns.Count.ToString(CultureInfo.InvariantCulture)
-                        )
-                    );
+                    c.Write(CadTexts.Plural("cmd.block-table.a-row-is-values-separated-by", table.Columns.Count));
                     continue;
                 }
 

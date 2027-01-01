@@ -334,12 +334,7 @@ namespace OpenCAD2D
 
             if (applied == 0)
             {
-                c.Write(
-                    CadTexts.Format(
-                        "cmd.constraint-tools.0-constraint-s-applied-to-object",
-                        handles.Count.ToString(CultureInfo.InvariantCulture)
-                    )
-                );
+                c.Write(CadTexts.Plural("cmd.constraint-tools.constraint-s-applied-to-object-s", 0, handles.Count));
                 return;
             }
 
@@ -406,13 +401,7 @@ namespace OpenCAD2D
                 c.Document.ConstraintBars.Added(item);
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.constraint-tools.constraint-s-applied-to-object-s",
-                    applied.ToString(CultureInfo.InvariantCulture),
-                    handles.Count.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.constraint-tools.constraint-s-applied-to-object-s", applied, handles.Count));
         }
 
         internal static bool ConstraintExists(CadConstraintSet set, CadGeoConstraint candidate) =>
@@ -976,10 +965,7 @@ namespace OpenCAD2D
             c.Write(
                 removed == 0
                     ? CadTexts.Get("cmd.constraint-tools.no-constraints-to-delete")
-                    : CadTexts.Format(
-                        "cmd.constraint-tools.constraint-s-removed",
-                        removed.ToString(CultureInfo.InvariantCulture)
-                    )
+                    : CadTexts.Plural("cmd.constraint-tools.constraint-s-removed", removed)
             );
         }
 

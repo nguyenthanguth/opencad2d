@@ -428,10 +428,9 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForString(
-                                CadTexts.Format(
-                                    "cmd.block-authoring.enter-property-description",
-                                    (properties.Length > 1 ? properties[i] + " " : string.Empty)
-                                )
+                                properties.Length > 1
+                                    ? CadTexts.Format("cmd.block-authoring.enter-property-description", properties[i])
+                                    : CadTexts.Get("cmd.block-authoring.enter-one-property-description")
                             )
                             .AllowingSpaces();
 
@@ -496,7 +495,6 @@ namespace OpenCAD2D
             int index
         )
         {
-            string word = angle ? "angle" : "distance";
             yield return CadPrompt.ForKeyword(
                 // AutoCAD names an XY parameter's by their direction alone: "Enter horizontal value set type".
                 ValueSetType(property == "rotation" ? "angle" : property.Replace(" distance", string.Empty)),
@@ -509,7 +507,9 @@ namespace OpenCAD2D
             if (type == "List")
             {
                 yield return CadPrompt.ForString(
-                    CadTexts.Format("cmd.block-authoring.enter-list-of-values-separated-by", word)
+                    angle
+                        ? CadTexts.Get("cmd.block-authoring.enter-list-of-angle-values")
+                        : CadTexts.Get("cmd.block-authoring.enter-list-of-distance-values")
                 );
                 var values = new List<double>();
 
@@ -545,11 +545,23 @@ namespace OpenCAD2D
             }
             else if (type == "Increment")
             {
-                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-increment", word));
+                yield return CadPrompt.ForDistance(
+                    angle
+                        ? CadTexts.Get("cmd.block-authoring.enter-angle-increment")
+                        : CadTexts.Get("cmd.block-authoring.enter-distance-increment")
+                );
                 double increment = c.Input.Number;
-                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-minimum", word));
+                yield return CadPrompt.ForDistance(
+                    angle
+                        ? CadTexts.Get("cmd.block-authoring.enter-minimum-angle")
+                        : CadTexts.Get("cmd.block-authoring.enter-minimum-distance")
+                );
                 double minimum = c.Input.Number;
-                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-maximum", word));
+                yield return CadPrompt.ForDistance(
+                    angle
+                        ? CadTexts.Get("cmd.block-authoring.enter-maximum-angle")
+                        : CadTexts.Get("cmd.block-authoring.enter-maximum-distance")
+                );
                 double maximum = c.Input.Number;
 
                 if (angle)
@@ -1841,12 +1853,7 @@ namespace OpenCAD2D
 
             if (left > 0)
             {
-                c.Write(
-                    CadTexts.Format(
-                        "cmd.block-authoring.objects-with-no-point-a-stretch",
-                        left.ToString(CultureInfo.InvariantCulture)
-                    )
-                );
+                c.Write(CadTexts.Plural("cmd.block-authoring.objects-with-no-point-a-stretch", left));
             }
 
             return reached;

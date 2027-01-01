@@ -1272,18 +1272,8 @@ namespace OpenCAD2D
             }
 
             c.Write(CadTexts.Get("cmd.array.request-rejected"));
-            c.Write(
-                CadTexts.Format(
-                    "cmd.array.this-would-create-approximately-objects",
-                    copies.ToString(CultureInfo.InvariantCulture)
-                )
-            );
-            c.Write(
-                CadTexts.Format(
-                    "cmd.array.exceeding-the-limit-of-objects-imposed",
-                    CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.array.this-would-create-approximately-objects", copies));
+            c.Write(CadTexts.Plural("cmd.array.exceeding-the-limit-of-objects-imposed", CadAssocArray.MostItems));
             c.Write(CadTexts.Get("cmd.array.by-the-maxarray-setting"));
             return true;
         }

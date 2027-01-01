@@ -913,12 +913,7 @@ namespace OpenCAD2D
             if (refused > 0)
             {
                 c.Write(CadTexts.Plural("cmd.annotative.does-not-support-scale", refused, name));
-                c.Write(
-                    CadTexts.Format(
-                        "cmd.annotative.objects-cannot-remove-scale",
-                        refused.ToString(CultureInfo.InvariantCulture)
-                    )
-                );
+                c.Write(CadTexts.Plural("cmd.annotative.objects-cannot-remove-scale", refused));
             }
         }
 
@@ -1020,7 +1015,7 @@ namespace OpenCAD2D
 
             if (skipped == 0)
             {
-                c.Write(CadTexts.Format("cmd.annotative.found", total.ToString(CultureInfo.InvariantCulture)));
+                c.Write(CadCommandContext.Found(total));
             }
             else
             {

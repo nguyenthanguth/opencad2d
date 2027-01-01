@@ -1481,14 +1481,7 @@ namespace OpenCAD2D
 
                     if (filtered > 0)
                     {
-                        c.Write(
-                            filtered == 1
-                                ? CadTexts.Get("cmd.dimensional-constraints.1-was-filtered-out")
-                                : CadTexts.Format(
-                                    "cmd.dimensional-constraints.were-filtered-out",
-                                    filtered.ToString(CultureInfo.InvariantCulture)
-                                )
-                        );
+                        c.Write(CadTexts.Plural("cmd.common.filtered-out", filtered));
                     }
                 });
 
@@ -1536,18 +1529,8 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.dimensional-constraints.associative-dimensions-converted",
-                    converted.ToString(CultureInfo.InvariantCulture)
-                )
-            );
-            c.Write(
-                CadTexts.Format(
-                    "cmd.dimensional-constraints.associative-dimension-s-could-not-be",
-                    failed.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.dimensional-constraints.associative-dimensions-converted", converted));
+            c.Write(CadTexts.Plural("cmd.dimensional-constraints.associative-dimension-s-could-not-be", failed));
         }
 
         /// <summary>The reference of the point a dimension's DIMASSOC ties: the object and the end, middle or centre of it the snap named; null for another snap.</summary>

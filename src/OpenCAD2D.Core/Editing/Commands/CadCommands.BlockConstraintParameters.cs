@@ -172,12 +172,7 @@ namespace OpenCAD2D
                 c.Write(why);
             }
 
-            c.Write(
-                CadTexts.Format(
-                    "cmd.block-constraint-parameters.dimensional-constraints-converted",
-                    converted.ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            c.Write(CadTexts.Plural("cmd.block-constraint-parameters.dimensional-constraints-converted", converted));
         }
 
         private static IEnumerable<CadPrompt> DistanceParameter(

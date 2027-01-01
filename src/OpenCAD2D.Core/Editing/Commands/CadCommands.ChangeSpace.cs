@@ -62,12 +62,7 @@ namespace OpenCAD2D
 
             if (viewports > 0 && !fromModel)
             {
-                c.Write(
-                    CadTexts.Format(
-                        "cmd.change-space.ignoring-selected-viewport-s",
-                        viewports.ToString(CultureInfo.InvariantCulture)
-                    )
-                );
+                c.Write(CadTexts.Plural("cmd.change-space.ignoring-selected-viewport-s", viewports));
             }
 
             if (chosen.Count == 0)
@@ -235,8 +230,8 @@ namespace OpenCAD2D
 
             c.Write(
                 fromModel
-                    ? CadTexts.Format("cmd.change-space.changed-to-paper", moved)
-                    : CadTexts.Format("cmd.change-space.changed-to-model", moved)
+                    ? CadTexts.Plural("cmd.change-space.changed-to-paper", moved)
+                    : CadTexts.Plural("cmd.change-space.changed-to-model", moved)
             );
             double scaled = fromModel ? factor : 1.0 / factor;
 

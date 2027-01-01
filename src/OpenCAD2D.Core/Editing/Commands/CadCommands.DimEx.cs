@@ -67,7 +67,7 @@ namespace OpenCAD2D
                 failed = e.Message;
             }
 
-            c.Write(failed ?? CadTexts.Format("cmd.dim-ex.dimension-style-s-exported-to", styles.Count, file));
+            c.Write(failed ?? CadTexts.Plural("cmd.dim-ex.dimension-style-s-exported-to", styles.Count, file));
         }
 
         /// <summary>
@@ -150,7 +150,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(CadTexts.Format("cmd.dim-ex.dimension-style-s-imported", imported));
+            c.Write(CadTexts.Plural("cmd.dim-ex.dimension-style-s-imported", imported));
         }
 
         // What a file that cannot be read or written throws: a*b is not a name, a file may be held or refused.

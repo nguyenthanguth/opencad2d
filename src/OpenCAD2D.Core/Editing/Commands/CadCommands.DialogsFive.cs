@@ -302,12 +302,35 @@ namespace OpenCAD2D
                 }
 
                 int bound = kind[1] == "BLOCK" ? BindBlocks(c, patterns) : BindSymbols(c, kind[1], patterns);
-                string noun = XbindKinds.First(k => k[1] == kind[1])[2];
-                c.Write(
-                    bound == 0
-                        ? CadTexts.Line("cmd.dialogs-five.no-matching-names-found", noun)
-                        : CadTexts.Line("cmd.dialogs-five.s-bound", bound.ToString(CultureInfo.InvariantCulture), noun)
-                );
+                c.Write(XbindBound(kind[1], bound));
+            }
+        }
+
+        // What -XBIND says of the names of one kind: a sentence of the language files for each kind.
+        private static string XbindBound(string kind, int bound)
+        {
+            switch (kind)
+            {
+                case "BLOCK":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-block-names")
+                        : CadTexts.Plural("cmd.dialogs-five.block-bound", bound);
+                case "DIMSTYLE":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-dimstyle-names")
+                        : CadTexts.Plural("cmd.dialogs-five.dimstyle-bound", bound);
+                case "LAYER":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-layer-names")
+                        : CadTexts.Plural("cmd.dialogs-five.layer-bound", bound);
+                case "LTYPE":
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-linetype-names")
+                        : CadTexts.Plural("cmd.dialogs-five.linetype-bound", bound);
+                default:
+                    return bound == 0
+                        ? CadTexts.Line("cmd.dialogs-five.no-matching-style-names")
+                        : CadTexts.Plural("cmd.dialogs-five.style-bound", bound);
             }
         }
 

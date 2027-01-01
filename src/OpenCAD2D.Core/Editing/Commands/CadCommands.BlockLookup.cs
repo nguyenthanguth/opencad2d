@@ -345,12 +345,7 @@ namespace OpenCAD2D
 
                 if (cells.Count != inputs)
                 {
-                    c.Write(
-                        CadTexts.Line(
-                            "cmd.block-lookup.a-row-is-values-separated-by",
-                            inputs.ToString(CultureInfo.InvariantCulture)
-                        )
-                    );
+                    c.Write(CadTexts.Plural("cmd.block-lookup.a-row-is-values-separated-by", inputs));
                     continue;
                 }
 

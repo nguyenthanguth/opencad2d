@@ -176,9 +176,7 @@ namespace OpenCAD2D
                     removed++;
                 }
             });
-            c.Write(
-                CadTexts.Format("cmd.dim-inspect.of-inspection-removed", removed.ToString(CultureInfo.InvariantCulture))
-            );
+            c.Write(CadTexts.Plural("cmd.dim-inspect.of-inspection-removed", removed));
         }
 
         /// <summary>

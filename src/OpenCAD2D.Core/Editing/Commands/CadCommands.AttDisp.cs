@@ -101,9 +101,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                CadTexts.Format("cmd.att-disp.attributes-selected", found.Count.ToString(CultureInfo.InvariantCulture))
-            );
+            c.Write(CadTexts.Plural("cmd.common.attributes-selected", found.Count));
 
             yield return CadPrompt.ForString(CadTexts.Get("cmd.att-disp.enter-string-to-change")).AllowingSpaces();
             string from = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
