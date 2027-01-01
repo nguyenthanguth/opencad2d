@@ -289,6 +289,9 @@ namespace OpenCAD2D.Wpf
                     return 0;
                 }
 
+                // The English words of the window, read while this thread makes it (app-languages.md).
+                ThreadPool.QueueUserWorkItem(_ => CadTexts.Preload(CadLanguage.English));
+
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 steps.Ribbon();
                 model = new MainViewModel
@@ -329,7 +332,9 @@ namespace OpenCAD2D.Wpf
 
                 // Global settings: read from the user's file, a value that does not read falling back to its default; applied at once.
                 steps.Settings();
-                model.ApplySettings(GlobalSettings.Load(model.SettingsPath));
+                GlobalSettings settings = GlobalSettings.Load(model.SettingsPath);
+                settings.ChooseFirstLanguage(CultureInfo.CurrentUICulture);
+                model.ApplySettings(settings);
 
                 // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
                 // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.

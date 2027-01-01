@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using GeometryHelper;
+using OpenCAD2D.Remote;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// The words of the app by key (app-languages.md, D1 and D3). The engine speaks English, always: <see cref="Get"/>,
+    /// <see cref="Format"/> and the others give an ordinary English string, which the engine decides by and LISP, Remote and
+    /// MCP read, and remember beside that very instance which key and arguments made it. The screen alone asks for it in its
+    /// language (<see cref="In"/>); a string with no source, a literal or a text the user typed, is shown as it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The files are <c>Languages/&lt;tag&gt;.json</c>, one flat object of key to text, inside this assembly. A file that does
+    /// not read, a key it lacks, a text whose placeholders do not fit the English one: the English text is shown.
+    /// </para>
+    /// <para>
+    /// A placeholder is <c>{0}</c>, <c>{1:0.00}</c>; in a prompt also <c>{options}</c> and <c>{default}</c>, where the
+    /// keywords (<c>[Close/Undo]</c>) and the default (<c>&lt;Extents&gt;</c>) stand, which no translator touches.
+    /// A counted text has the keys <c>key.one</c>, <c>key.few</c>, <c>key.many</c> and <c>key.other</c>, as its language needs.
+    /// </para>
+    /// <para>
+    /// The instance carries the source, not the value: a copy made by <c>+</c>, <c>Replace</c> or <c>Substring</c> has none,
+    /// so the screen's language is asked for before the string is cut or joined, and <see cref="Join"/> joins two.
+    /// </para>
+    /// </remarks>
+    internal static class CadTexts
+    {
+        private const string Options = "{options}";
+        private const string Default = "{default}";
+
+        private static readonly ConditionalWeakTable<string, Source> Sources =
+            new ConditionalWeakTable<string, Source>();
+
+        // One instance of its own for each key, so that two keys of one English text stay two.
+        private static readonly ConcurrentDictionary<string, string> Fixed = new ConcurrentDictionary<string, string>(
+            StringComparer.Ordinal
+        );
+
+        // Lazy, so that a file being read on another thread (Preload) is waited for and not read twice.
+        private static readonly ConcurrentDictionary<string, Lazy<ConcurrentDictionary<string, string>>> Tables =
+            new ConcurrentDictionary<string, Lazy<ConcurrentDictionary<string, string>>>(StringComparer.Ordinal);
+
+        // A brace, a doubled brace or a placeholder. Used for translations alone: the start in English makes no Regex.
+        private const string Token =
+            @"\{\{|\}\}|\{(?<name>[0-9]{1,2}|options|default)(?<rest>(,-?[0-9]{1,3})?(:[^{}]*)?)\}|[{}]";
+
+        private static readonly string[] Forms = { ".one", ".few", ".many", ".other" };
+
+        // What made a string, kept as long as the string is: one for every line written, so each kind holds its own alone.
+        private abstract class Source { }
+
+        private class Keyed : Source
+        {
+            public Keyed(string key, object[] args)
+            {
+                Key = key;
+                Args = args;
+            }
+
+            public readonly string Key;
+            public readonly object[] Args;
+        }
+
+        private sealed class Counted : Keyed
+        {
+            public Counted(string key, object[] args, long count)
+                : base(key, args) => Count = count;
+
+            public readonly long Count;
+        }
+
+        private sealed class Asked : Keyed
+        {
+            public Asked(string key, object[] args, string options, string defaultValue)
+                : base(key, args)
+            {
+                Options = options;
+                Default = defaultValue;
+            }
+
+            public readonly string Options;
+            public readonly string Default;
+        }
+
+        private sealed class Joined : Source
+        {
+            public Joined(string first, string second, string third)
+            {
+                First = first;
+                Second = second;
+                Third = third;
+            }
+
+            public readonly string First;
+            public readonly string Second;
+            public readonly string Third;
+        }
+
+        // The English words, which every Get and Format reads.
+        private static ConcurrentDictionary<string, string> _english;
+
+        private static ConcurrentDictionary<string, string> EnglishTable => _english ?? (_english = Table("en"));
+
+        /// <summary>Reads the words of a language, for a start to do on another thread while it makes its window.</summary>
+        public static void Preload(CadLanguage language) => Table(language.Tag);
+
+        /// <summary>Gets the English text of a key, the same instance every time.</summary>
+        public static string Get(string key) => Fixed.GetOrAdd(key, k =>
+            {
+                // A copy of its own: the parser of the file may give one instance to two keys, and a literal is shared.
+                string text = new string(English(k).ToCharArray());
+                Remember(text, new Keyed(k, null));
+                return text;
+            });
+
+        /// <summary>Gets the English text of a key with its arguments in place, numbers with a point.</summary>
+        public static string Format(string key, params object[] args) => Made(new Keyed(key, Kept(args)));
+
+        /// <summary>
+        /// Gets the text of a counted key, the form chosen by the count and each language's rule: the count is <c>{0}</c> and
+        /// <paramref name="args"/> follow from <c>{1}</c>.
+        /// </summary>
+        public static string Plural(string key, long count, params object[] args)
+        {
+            var all = new object[(args?.Length ?? 0) + 1];
+            all[0] = count;
+            args?.CopyTo(all, 1);
+            return Made(new Counted(key, Kept(all), count));
+        }
+
+        /// <summary>
+        /// Gets the text of a prompt: <c>{options}</c> takes the keywords as they are, brackets and all, <c>{default}</c> the
+        /// default with its angle brackets.
+        /// </summary>
+        public static string Prompt(string key, string options, string defaultValue, params object[] args) =>
+            Made(new Asked(key, Kept(args), options ?? string.Empty, defaultValue ?? string.Empty));
+
+        /// <summary>
+        /// Puts strings together, as a prompt and the answer typed at it, keeping where each came from; where none has a
+        /// source, a plain string, and where all but one are empty, that one itself.
+        /// </summary>
+        public static string Join(string first, string second, string third = "")
+        {
+            first = first ?? string.Empty;
+            second = second ?? string.Empty;
+            third = third ?? string.Empty;
+
+            if (second.Length + third.Length == 0)
+            {
+                return first;
+            }
+
+            if (first.Length + third.Length == 0)
+            {
+                return second;
+            }
+
+            string joined = string.Concat(first, second, third);
+
+            if (!ReferenceEquals(joined, third) && (HasSource(first) || HasSource(second) || HasSource(third)))
+            {
+                Remember(joined, new Joined(first, second, third));
+            }
+
+            return joined;
+        }
+
+        /// <summary>Tells whether the string is one these methods made from a key.</summary>
+        public static bool HasSource(string text) => text != null && Sources.TryGetValue(text, out _);
+
+        /// <summary>
+        /// Gets the text in a language: the sentence made again from its key, its arguments that have a source translated
+        /// too; the string itself for English, and where it has no source.
+        /// </summary>
+        public static string In(string text, CadLanguage language)
+        {
+            if (
+                text == null
+                || language == null
+                || language == CadLanguage.English
+                || !Sources.TryGetValue(text, out Source source)
+            )
+            {
+                return text;
+            }
+
+            if (source is Joined joined)
+            {
+                return string.Concat(
+                    In(joined.First, language),
+                    In(joined.Second, language),
+                    In(joined.Third, language)
+                );
+            }
+
+            var keyed = (Keyed)source;
+            string template = Template(keyed, language);
+
+            if (template == null)
+            {
+                return text;
+            }
+
+            try
+            {
+                return Fill(template, keyed, language);
+            }
+            catch (FormatException)
+            {
+                // A format of the translation the value does not take, as {0:Q} of a number.
+                return text;
+            }
+        }
+
+        /// <summary>
+        /// Adds the words of a file to a language, over what it has: for the tests, and for the reading of the app's own
+        /// files. English is added before the others, which are checked against it.
+        /// </summary>
+        public static void Add(string tag, byte[] file)
+        {
+            ConcurrentDictionary<string, string> table = Table(tag);
+            Dictionary<string, string> english =
+                tag == CadLanguage.English.Tag
+                    ? null
+                    : new Dictionary<string, string>(Table("en"), StringComparer.Ordinal);
+
+            foreach (KeyValuePair<string, string> pair in ReadTable(file, english))
+            {
+                table[pair.Key] = pair.Value;
+            }
+        }
+
+        /// <summary>
+        /// Reads a file of words: an object of key to text, in UTF-8. Nothing of a file that is not one. A value that is no
+        /// text or is empty is left out, and of a translation (<paramref name="english"/> given) every key English lacks,
+        /// the plural forms of its counted keys aside, and every text whose placeholders do not fit.
+        /// </summary>
+        public static Dictionary<string, string> ReadTable(byte[] file, IReadOnlyDictionary<string, string> english)
+        {
+            var table = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            if (file == null)
+            {
+                return table;
+            }
+
+            JsonObject root = null;
+
+            try
+            {
+                root = RemoteJson.Parse(CadSettingsFile.DecodeText(file)) as JsonObject;
+            }
+            catch (Exception exception) when (exception is FormatException || exception is ArgumentException)
+            {
+                GeometryHelperLog.Warn("CadTexts: a file of words does not read; English is shown.", exception);
+            }
+
+            foreach (KeyValuePair<string, object> member in root?.Members ?? new List<KeyValuePair<string, object>>())
+            {
+                if (
+                    member.Value is string text
+                    && text.Length > 0
+                    && (english == null || Fits(member.Key, text, english))
+                )
+                {
+                    table[member.Key] = text;
+                }
+            }
+
+            return table;
+        }
+
+        // The words of a language, read from its file the first time they are asked for.
+        private static ConcurrentDictionary<string, string> Table(string tag) =>
+            Tables.GetOrAdd(tag, t => new Lazy<ConcurrentDictionary<string, string>>(() => Embedded(t))).Value;
+
+        private static ConcurrentDictionary<string, string> Embedded(string tag)
+        {
+            byte[] file = null;
+            string name = "OpenCAD2D.Languages." + tag + ".json";
+
+            using (Stream stream = typeof(CadTexts).Assembly.GetManifestResourceStream(name))
+            {
+                if (stream != null)
+                {
+                    var bytes = new MemoryStream();
+                    stream.CopyTo(bytes);
+                    file = bytes.ToArray();
+                }
+            }
+
+            Dictionary<string, string> english =
+                tag == CadLanguage.English.Tag
+                    ? null
+                    : new Dictionary<string, string>(Table("en"), StringComparer.Ordinal);
+            return new ConcurrentDictionary<string, string>(ReadTable(file, english), StringComparer.Ordinal);
+        }
+
+        // The same placeholders as the English text. A form of a counted text may leave the count out ("One object found"),
+        // and may name the count where the English form does not: Russian says 21 as it says 1.
+        private static bool Fits(string key, string text, IReadOnlyDictionary<string, string> english)
+        {
+            string form = Forms.FirstOrDefault(f => key.EndsWith(f, StringComparison.Ordinal));
+
+            if (
+                form != null
+                && english.TryGetValue(key.Substring(0, key.Length - form.Length) + ".other", out string other)
+            )
+            {
+                english.TryGetValue(key.Substring(0, key.Length - form.Length) + ".one", out string one);
+                HashSet<string> said = Placeholders(text);
+                HashSet<string> most = Placeholders(other);
+
+                if (said == null || most == null)
+                {
+                    return false;
+                }
+
+                var all = new HashSet<string>(most);
+                all.UnionWith(Placeholders(one ?? string.Empty) ?? most);
+                all.Add("0");
+                most.Remove("0");
+                return said.IsSubsetOf(all) && most.IsSubsetOf(said);
+            }
+
+            if (!english.TryGetValue(key, out string source))
+            {
+                return false;
+            }
+
+            // An English text with a brace of its own is one Get gives as it is.
+            HashSet<string> wanted = Placeholders(source);
+            return wanted == null || Placeholders(text)?.SetEquals(wanted) == true;
+        }
+
+        // The names of the placeholders of a text, or null where it has a brace that belongs to none.
+        private static HashSet<string> Placeholders(string text)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match token in Regex.Matches(text, Token, RegexOptions.CultureInvariant))
+            {
+                if (token.Length == 1)
+                {
+                    return null;
+                }
+
+                if (token.Groups["name"].Success)
+                {
+                    names.Add(token.Groups["name"].Value);
+                }
+            }
+
+            return names;
+        }
+
+        // The English text of a key; for a key the file lacks, a fault of the code a test finds, words made of its last part.
+        private static string English(string key)
+        {
+            if (EnglishTable.TryGetValue(key, out string text))
+            {
+                return text;
+            }
+
+            GeometryHelperLog.Warn("CadTexts: en.json has no " + key + ".");
+            string last = key.Substring(key.LastIndexOf('.') + 1).Replace('-', ' ');
+            return last.Length == 0 ? "?" : char.ToUpperInvariant(last[0]) + last.Substring(1);
+        }
+
+        private static string English(Keyed source)
+        {
+            if (!(source is Counted counted))
+            {
+                return English(source.Key);
+            }
+
+            ConcurrentDictionary<string, string> table = EnglishTable;
+            return
+                table.TryGetValue(source.Key + "." + CadLanguage.English.PluralForm(counted.Count), out string text)
+                || table.TryGetValue(source.Key + ".other", out text)
+                ? text
+                : English(source.Key);
+        }
+
+        // The text of a source in a language, or null where English is what there is.
+        private static string Template(Keyed source, CadLanguage language)
+        {
+            ConcurrentDictionary<string, string> table = Table(language.Tag);
+            string text;
+
+            if (!(source is Counted counted))
+            {
+                return table.TryGetValue(source.Key, out text) ? text : null;
+            }
+
+            return
+                table.TryGetValue(source.Key + "." + language.PluralForm(counted.Count), out text)
+                || table.TryGetValue(source.Key + ".other", out text)
+                ? text
+                : null;
+        }
+
+        private static string Made(Keyed source)
+        {
+            string template = English(source);
+            string text;
+
+            try
+            {
+                text = Fill(template, source, null);
+            }
+            catch (FormatException exception)
+            {
+                GeometryHelperLog.Warn("CadTexts: the arguments of " + source.Key + " do not fit its text.", exception);
+                text = template;
+            }
+
+            if (text.Length == 0)
+            {
+                return text;
+            }
+
+            // A format with nothing to put in may give the text itself back, which the table holds for every call.
+            bool shared = ReferenceEquals(text, template);
+
+            for (int i = 0; !shared && source.Args != null && i < source.Args.Length; i++)
+            {
+                shared = ReferenceEquals(source.Args[i], text);
+            }
+
+            if (shared)
+            {
+                text = new string(text.ToCharArray());
+            }
+
+            Remember(text, source);
+            return text;
+        }
+
+        private static string Fill(string template, Keyed source, CadLanguage language)
+        {
+            object[] args = source.Args ?? Array.Empty<object>();
+
+            if (language != null && args.Any(a => a is string s && HasSource(s)))
+            {
+                args = args.Select(a => a is string s ? In(s, language) : a).ToArray();
+            }
+
+            // The keywords and the default of a prompt go in after the format, so that a brace in them is no placeholder.
+            if (source is Asked asked)
+            {
+                template = template
+                    .Replace(Options, "{" + args.Length + "}")
+                    .Replace(Default, "{" + (args.Length + 1) + "}");
+                object[] more = new object[args.Length + 2];
+                args.CopyTo(more, 0);
+                more[args.Length] = language == null ? asked.Options : In(asked.Options, language);
+                more[args.Length + 1] = language == null ? asked.Default : In(asked.Default, language);
+                args = more;
+            }
+
+            return string.Format(CultureInfo.InvariantCulture, template, args);
+        }
+
+        // The arguments as they are now: a string and a value stay as they are; anything that may change later, or hold a
+        // drawing, is written out at once.
+        private static object[] Kept(object[] args)
+        {
+            if (args == null || args.Length == 0)
+            {
+                return null;
+            }
+
+            var kept = new object[args.Length];
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                object arg = args[i];
+                kept[i] =
+                    arg == null || arg is string || arg is ValueType
+                        ? arg
+                        : Convert.ToString(arg, CultureInfo.InvariantCulture);
+            }
+
+            return kept;
+        }
+
+        private static void Remember(string text, Source source) => Sources.Add(text, source);
+    }
+}

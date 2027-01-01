@@ -1589,6 +1589,7 @@ namespace OpenCAD2D
 
             if (target == null || !File.Exists(target))
             {
+                settings.IsFirstStart = target != null;
                 settings._savedJson = settings.ToJson();
                 return settings;
             }
@@ -2294,6 +2295,12 @@ namespace OpenCAD2D
             var w = new JsonText();
             w.Open(null);
             w.Value("format", Format);
+
+            if (Language != null)
+            {
+                w.Value("language", Language);
+            }
+
             w.Open("appearance");
             w.Value("mode", Mode);
             w.Value("canvasBackground", Hex(_background));
@@ -2689,6 +2696,8 @@ namespace OpenCAD2D
 
             public void ReadAll()
             {
+                _s.Language = _root.GetString("language");
+
                 Colour("appearance", "canvasBackground", v => _s.CanvasBackground = v);
                 Colour("appearance", "paper", v => _s.Paper = v);
                 Colour("appearance", "blockEditorBackground", v => _s.BlockEditorBackground = v);

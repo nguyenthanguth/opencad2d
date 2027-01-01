@@ -207,7 +207,7 @@ namespace OpenCAD2D
                     // A refused argument ends the line of the call, and its words come under it.
                     if (muted && fed == LispFeed.Refused)
                     {
-                        _history.Add(tail + MutedEcho(argument, false));
+                        _history.Add(CadTexts.Join(tail, MutedEcho(argument, false)));
                     }
 
                     if (keepLast)
@@ -227,7 +227,8 @@ namespace OpenCAD2D
 
             if (muted)
             {
-                _lispPrefix = fed == LispFeed.Refused || keepLast ? null : tail + MutedEcho(argument, true);
+                _lispPrefix =
+                    fed == LispFeed.Refused || keepLast ? null : CadTexts.Join(tail, MutedEcho(argument, true));
             }
             else if (fed == LispFeed.Refused)
             {
@@ -237,7 +238,7 @@ namespace OpenCAD2D
             {
                 // AutoCAD writes the next prompt as soon as it is asked: what the routine writes while the next argument is
                 // evaluated, and the prompt of a get function there, follow it.
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
 
             // A snap word of the routine is the override of its next argument: the refresh the window makes here must not end it.
@@ -283,7 +284,7 @@ namespace OpenCAD2D
         /// </summary>
         private string TakeLispTail()
         {
-            string text = (_lispPrefix ?? string.Empty) + Lisp.TakeOutput();
+            string text = CadTexts.Join(_lispPrefix, Lisp.TakeOutput());
             _lispPrefix = null;
             int cut = text.LastIndexOf('\n');
 
@@ -463,7 +464,7 @@ namespace OpenCAD2D
             }
             else if (open)
             {
-                _history[mark - 1] += rest;
+                _history[mark - 1] = CadTexts.Join(_history[mark - 1], rest);
                 _extendedFrom = Math.Min(_extendedFrom, mark - 1);
             }
             else
@@ -566,12 +567,12 @@ namespace OpenCAD2D
 
                 if (repeated)
                 {
-                    WriteEcho(open + given);
+                    WriteEcho(CadTexts.Join(open, given));
                     Write(message);
                 }
                 else
                 {
-                    WriteEcho(open + given + " " + message);
+                    WriteEcho(CadTexts.Join(CadTexts.Join(open, given), " ", message));
                 }
 
                 unknown = true;
@@ -586,7 +587,7 @@ namespace OpenCAD2D
             {
                 command = Registry.FindTwin(command) ?? command;
             }
-            WriteEcho(open + given);
+            WriteEcho(CadTexts.Join(open, given));
 
             if (Document.BlockEditor != null && CadCommands.LeavesBlockEditor(command.Name))
             {
@@ -828,7 +829,7 @@ namespace OpenCAD2D
 
             string last = _history[_history.Count - 1];
             TakeBackHistory(_history.Count - 1, 1);
-            _lispPrefix = last + " ";
+            _lispPrefix = CadTexts.Join(last, " ");
             Changed();
         }
 
@@ -890,7 +891,7 @@ namespace OpenCAD2D
         {
             if (HasLispCommand && !Prompt.IsCodeAtWork && CommandEchoOn && !PromptsMuted)
             {
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
         }
 
@@ -977,7 +978,7 @@ namespace OpenCAD2D
             // The tool's command asks: as after any argument, its prompt is where the routine's next text goes on from.
             if (_pauseForCode && HasLispCommand && CommandEchoOn && !PromptsMuted)
             {
-                _lispPrefix = Prompt.Text + " ";
+                _lispPrefix = CadTexts.Join(Prompt.Text, " ");
             }
 
             _pauseForCode = false;
