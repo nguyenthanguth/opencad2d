@@ -130,7 +130,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.python-exe-python-exe-programs-exe")),
-                Title = CadTexts.Get("ui.global-settings.title.select-python"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.title.select-python")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
@@ -164,8 +164,8 @@ namespace OpenCAD2D.Wpf
             {
                 Filter = string.IsNullOrEmpty(filter)
                     ? CadUiLanguage.Show(CadTexts.Get("ui.global-settings.all-files"))
-                    : filter,
-                Title = CadTexts.Get("ui.global-settings.title.select-a-file"),
+                    : CadUiLanguage.Show(filter),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.title.select-a-file")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
@@ -177,7 +177,7 @@ namespace OpenCAD2D.Wpf
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.opencad2d-settings-json-json")),
                 FileName = "OpenCAD2D-settings.json",
-                Title = CadTexts.Get("ui.global-settings.title.export-the-settings"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.title.export-the-settings")),
                 DefaultExt = ".json",
                 OverwritePrompt = true,
             };
@@ -190,7 +190,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.opencad2d-settings-json-json-all-files")),
-                Title = CadTexts.Get("ui.global-settings.title.import-the-settings"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.title.import-the-settings")),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

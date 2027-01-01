@@ -243,6 +243,7 @@
                     Style="{StaticResource StyleTab}"
                     GroupName="EditorTabs"
                     Content="{local:T ui.plot-style-editor.general}"
+                    Tag="{local:En ui.plot-style-editor.general}"
                     IsChecked="{Binding IsGeneral, Mode=OneWay}"
                     Checked="OnTab"
                 />
@@ -250,6 +251,7 @@
                     Style="{StaticResource StyleTab}"
                     GroupName="EditorTabs"
                     Content="{local:T ui.plot-style-editor.table-view}"
+                    Tag="{local:En ui.plot-style-editor.table-view}"
                     IsChecked="{Binding IsTableView, Mode=OneWay}"
                     Checked="OnTab"
                 />
@@ -257,6 +259,7 @@
                     Style="{StaticResource StyleTab}"
                     GroupName="EditorTabs"
                     Content="{local:T ui.plot-style-editor.form-view}"
+                    Tag="{local:En ui.plot-style-editor.form-view}"
                     IsChecked="{Binding IsFormView, Mode=OneWay}"
                     Checked="OnTab"
                 />

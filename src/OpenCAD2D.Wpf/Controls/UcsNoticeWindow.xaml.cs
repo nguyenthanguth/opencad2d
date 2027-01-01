@@ -18,10 +18,10 @@ namespace OpenCAD2D.Wpf
             }
 
             InitializeComponent();
-            Title = error.Title;
-            TitleText.Text = error.Title;
-            MessageText.Text = error.Message;
-            DetailText.Text = error.Detail;
+            Title = CadUiLanguage.Show(error.Title);
+            TitleText.Text = CadUiLanguage.Show(error.Title);
+            MessageText.Text = CadUiLanguage.Show(error.Message);
+            DetailText.Text = CadUiLanguage.Show(error.Detail);
             DetailText.Visibility = string.IsNullOrEmpty(error.Detail) ? Visibility.Collapsed : Visibility.Visible;
         }
 

@@ -490,15 +490,17 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="28" />
-                                    <RowDefinition Height="28" />
-                                    <RowDefinition Height="28" />
-                                    <RowDefinition Height="28" />
-                                    <RowDefinition Height="28" />
+                                    <RowDefinition Height="Auto" MinHeight="28" />
+                                    <RowDefinition Height="Auto" MinHeight="28" />
+                                    <RowDefinition Height="Auto" MinHeight="28" />
+                                    <RowDefinition Height="Auto" MinHeight="28" />
+                                    <RowDefinition Height="Auto" MinHeight="28" />
                                 </Grid.RowDefinitions>
                                 <TextBlock
                                     Text="{local:T ui.layout-wizard.viewport-scale}"
                                     Style="{StaticResource BoxWords}"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="160"
                                     IsEnabled="{Binding HasScale}"
                                 />
                                 <ComboBox
@@ -515,6 +517,8 @@
                                     Grid.Row="1"
                                     Text="{local:T ui.layout-wizard.rows}"
                                     Style="{StaticResource BoxWords}"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="160"
                                     IsEnabled="{Binding IsArray}"
                                 />
                                 <TextBox
@@ -531,6 +535,8 @@
                                     Grid.Row="2"
                                     Text="{local:T ui.layout-wizard.columns}"
                                     Style="{StaticResource BoxWords}"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="160"
                                     IsEnabled="{Binding IsArray}"
                                 />
                                 <TextBox
@@ -547,6 +553,8 @@
                                     Grid.Row="3"
                                     Text="{local:T ui.layout-wizard.spacing-between-rows}"
                                     Style="{StaticResource BoxWords}"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="160"
                                     IsEnabled="{Binding HasSpacing}"
                                 />
                                 <TextBox
@@ -563,6 +571,8 @@
                                     Grid.Row="4"
                                     Text="{local:T ui.layout-wizard.spacing-between-columns}"
                                     Style="{StaticResource BoxWords}"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="160"
                                     IsEnabled="{Binding HasSpacing}"
                                 />
                                 <TextBox

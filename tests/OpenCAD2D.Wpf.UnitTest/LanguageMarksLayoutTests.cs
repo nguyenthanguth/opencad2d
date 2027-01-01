@@ -45,6 +45,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     + @"Project Address|Northbank Developments|12 River Road, Riverside|Old issue|Pile layout|"
                     + @"A1 sheet, no title block|Drawn|Sheet No\.|Sheet Title|Plan and section|Quad|Level 2|Revision C)$"
             ),
+            // The engine's refusal, shown as it is given, and the sheet of the sample view.
+            ("ucs-notice", @"^(UCS - Text Length|The name must be at least one character long\.)$"),
+            ("rename-view", @"^(Plan and section|S-101 - Plan)$"),
             ("sheet-set-", @"^([A-Z]-\d+( - .*| .*)?|Architectural|Structural|Details|Example Tower)$"),
             ("transmittal", @"^([A-Z]-\d+ - .*|Architectural|Structural|Details|Example Tower)$"),
             // The drawing's file and space under the plot dialog, the sheet's size and the unit before "=".
@@ -199,6 +202,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             yield return ("view-category", () =>
                 new ViewCategoryWindow(new ViewCategoryDialogViewModel("Plans", _ => null))
+            );
+            yield return ("ucs-notice", () =>
+                new UcsNoticeWindow(
+                    new CadUcsDialogError(
+                        "UCS - Text Length",
+                        "The name must be at least one character long.",
+                        string.Empty
+                    )
+                )
+            );
+            yield return ("rename-view", () =>
+                new RenameRenumberViewWindow(
+                    new RenameRenumberViewDialogViewModel(
+                        new[] { new SheetViewEntry("1", "1", "Plan and section", "S-101 - Plan") },
+                        0,
+                        (id, number, title) => true
+                    )
+                )
             );
 
             string sheets = Path.Combine(folder, "sheets");

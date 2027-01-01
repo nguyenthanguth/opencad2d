@@ -106,7 +106,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnKey(object sender, RoutedEventArgs e)
         {
-            Model.Press((string)((Button)sender).Content);
+            Model.Press((string)((Button)sender).DataContext);
             InputBox.CaretIndex = InputBox.Text.Length;
         }
 

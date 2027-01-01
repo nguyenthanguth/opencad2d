@@ -608,7 +608,7 @@
                                     Grid.Column="9"
                                     Style="{StaticResource HeadCell}"
                                     Text="{local:T ui.layer-manager-panel.plot-style}"
-                                    Tag="{local:T ui.layer-manager-panel.plot-style}"
+                                    Tag="{local:En ui.layer-manager-panel.plot-style}"
                                     MouseLeftButtonUp="OnSortHeaderClick"
                                 />
                                 <TextBlock

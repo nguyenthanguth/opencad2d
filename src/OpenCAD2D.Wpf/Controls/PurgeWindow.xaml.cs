@@ -50,7 +50,7 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Mode = (string)((RadioButton)sender).Content;
+                Model.Mode = (string)((RadioButton)sender).Tag;
             }
         }
 

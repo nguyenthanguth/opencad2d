@@ -151,12 +151,13 @@ namespace OpenCAD2D.Wpf
         /// Gets the picture of an entry: its tiles as rectangles of one geometry on the 24 grid, filled #4A5361 and edged #C9D1DB a
         /// pixel wide with mitred corners, frozen so that any thread may show it.
         /// </summary>
-        /// <param name="name">The name of an entry of <see cref="Items"/>.</param>
+        /// <param name="name">The name of an entry of <see cref="Items"/>, or its command line.</param>
         /// <returns>The picture; null for a name that is none of them.</returns>
         public static DrawingImage PictureOf(string name)
         {
             ViewportConfigurationItem item = Items.FirstOrDefault(i =>
                 string.Equals(i.Name, name, StringComparison.Ordinal)
+                || string.Equals(i.CommandLine, name, StringComparison.Ordinal)
             );
 
             if (item == null)
@@ -212,8 +213,8 @@ namespace OpenCAD2D.Wpf
     /// <summary>Turns the name of an entry of <see cref="ViewportConfigurationList"/> into its picture, for the image beside the name in the list.</summary>
     public sealed class ViewportPictureConverter : IValueConverter
     {
-        /// <summary>Turns a name into its picture.</summary>
-        /// <param name="value">The name, as a text; anything else counts as no name.</param>
+        /// <summary>Turns a name, or a command line, into its picture.</summary>
+        /// <param name="value">The name or command line, as a text; anything else counts as no name.</param>
         /// <param name="targetType">Not used.</param>
         /// <param name="parameter">Not used.</param>
         /// <param name="culture">Not used.</param>

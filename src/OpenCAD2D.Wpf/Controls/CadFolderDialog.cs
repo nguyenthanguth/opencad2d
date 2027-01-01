@@ -25,6 +25,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             string start = ExistingFolder(initialFolder);
+            title = CadUiLanguage.Show(title);
 #if NET8_0_OR_GREATER
             var dialog = new OpenFolderDialog { Title = title };
 
@@ -38,7 +39,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new SaveFileDialog
             {
                 Title = title,
-                FileName = fallbackFileName,
+                FileName = CadUiLanguage.Show(fallbackFileName),
                 Filter = "Folders|*.folder",
                 OverwritePrompt = false,
             };

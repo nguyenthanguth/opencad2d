@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = CadTexts.Get("ui.select-template.title.select-template"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.select-template.title.select-template")),
                 CheckFileExists = true,
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.select-template.drawing-template-dwt-dwt-drawing-dwg")),
             };
