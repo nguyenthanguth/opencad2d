@@ -47,7 +47,12 @@ namespace OpenCAD2D.Wpf
                 string[] keywords = isometric
                     ? new[] { "ON", "OFF", "Legacy", "Style", "Type" }
                     : new[] { "ON", "OFF", "Aspect", "Legacy", "Style", "Type" };
-                yield return CadPrompt.ForDistance("Specify snap spacing", null, keywords, offered);
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("ui.main.specify-snap-spacing"),
+                    null,
+                    keywords,
+                    offered
+                );
 
                 if (c.Input.Is("ON") || c.Input.Is("OFF"))
                 {
@@ -74,7 +79,7 @@ namespace OpenCAD2D.Wpf
                 else if (c.Input.Is("Legacy"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Maintain legacy behavior of always snapping to the grid?",
+                        CadTexts.Get("ui.main.maintain-legacy-behavior-of-always-snapping"),
                         new[] { "Yes", "No" },
                         SnapGridLegacy ? "Yes" : "No"
                     );
@@ -137,7 +142,9 @@ namespace OpenCAD2D.Wpf
                 {
                     double old = across ? x : y;
                     yield return CadPrompt.ForDistance(
-                        across ? "Specify horizontal spacing" : "Specify vertical spacing",
+                        across
+                            ? CadTexts.Get("ui.main.specify-horizontal-spacing")
+                            : CadTexts.Get("ui.main.specify-vertical-spacing"),
                         null,
                         null,
                         CadCommandContext.Length(old)
@@ -175,7 +182,7 @@ namespace OpenCAD2D.Wpf
         {
             bool isometric = Layout.Isometric;
             yield return CadPrompt.ForKeyword(
-                "Enter snap grid style",
+                CadTexts.Get("ui.main.enter-snap-grid-style"),
                 new[] { "Standard", "Isometric" },
                 isometric ? "I" : "S"
             );
@@ -194,7 +201,7 @@ namespace OpenCAD2D.Wpf
                 while (true)
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify vertical spacing",
+                        CadTexts.Get("ui.main.specify-vertical-spacing"),
                         null,
                         null,
                         CadCommandContext.Length(vertical)
@@ -233,7 +240,7 @@ namespace OpenCAD2D.Wpf
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify snap spacing",
+                    CadTexts.Get("ui.main.specify-snap-spacing"),
                     null,
                     new[] { "Aspect" },
                     CadCommandContext.Length(offered)
@@ -284,7 +291,7 @@ namespace OpenCAD2D.Wpf
         private IEnumerable<CadPrompt> SnapType(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter snap type",
+                CadTexts.Get("ui.main.enter-snap-type"),
                 new[] { "Polar", "Grid" },
                 _settings.PolarSnap ? "Polar" : "Grid"
             );
@@ -303,7 +310,7 @@ namespace OpenCAD2D.Wpf
 
             SetPolarSnap(true);
             yield return CadPrompt.ForDistance(
-                "Enter polar snap tracking distance",
+                CadTexts.Get("ui.main.enter-polar-snap-tracking-distance"),
                 null,
                 null,
                 CadCommandContext.Length(_settings.PolarDistance)
@@ -338,7 +345,13 @@ namespace OpenCAD2D.Wpf
                 }
 
                 // A point prompt that takes text, as ZOOM's, so that 2x reaches the command.
-                yield return CadPrompt.ForPoint("Specify grid spacing(X)", null, keywords, offered, true);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("ui.main.specify-grid-spacing-x"),
+                    null,
+                    keywords,
+                    offered,
+                    true
+                );
 
                 if (c.Input.Is("ON") || c.Input.Is("OFF"))
                 {
@@ -386,14 +399,14 @@ namespace OpenCAD2D.Wpf
                 }
                 else if (c.Input.Is("Limits"))
                 {
-                    foreach (CadPrompt prompt in GridBit(c, "Display grid beyond Limits", 1))
+                    foreach (CadPrompt prompt in GridBit(c, CadTexts.Get("ui.main.display-grid-beyond-limits"), 1))
                     {
                         yield return prompt;
                     }
                 }
                 else if (c.Input.Is("Follow"))
                 {
-                    foreach (CadPrompt prompt in GridBit(c, "Follow dynamic UCS", 8))
+                    foreach (CadPrompt prompt in GridBit(c, CadTexts.Get("ui.main.follow-dynamic-ucs"), 8))
                     {
                         yield return prompt;
                     }
@@ -443,13 +456,13 @@ namespace OpenCAD2D.Wpf
                 || double.IsInfinity(spacing)
             )
             {
-                c.Write("Requires a distance, numberX, or option keyword.");
+                c.Write(CadTexts.Get("ui.main.requires-a-distance-numberx-or-option"));
                 return false;
             }
 
             if (spacing < 0.0)
             {
-                c.Write("Value must be positive.");
+                c.Write(CadTexts.Get("ui.main.value-must-be-positive"));
                 return false;
             }
 
@@ -470,7 +483,9 @@ namespace OpenCAD2D.Wpf
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        across ? "Specify the horizontal spacing(X)" : "Specify the vertical spacing(Y)",
+                        across
+                            ? CadTexts.Get("ui.main.specify-the-horizontal-spacing-x")
+                            : CadTexts.Get("ui.main.specify-the-vertical-spacing-y"),
                         null,
                         null,
                         CadCommandContext.Length(across ? x : y),
@@ -509,7 +524,7 @@ namespace OpenCAD2D.Wpf
             while (true)
             {
                 yield return CadPrompt.ForInteger(
-                    "Enter the number of grid divisions per major grid line",
+                    CadTexts.Get("ui.main.enter-the-number-of-grid-divisions"),
                     null,
                     GridMajor.ToString(CultureInfo.InvariantCulture)
                 );
@@ -521,7 +536,7 @@ namespace OpenCAD2D.Wpf
 
                 if (c.Input.Number < 1.0 || c.Input.Number > 100.0)
                 {
-                    c.Write("Requires an integer between 1 and 100.");
+                    c.Write(CadTexts.Get("ui.main.requires-an-integer-between-1-and"));
                     continue;
                 }
 
@@ -536,14 +551,16 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private IEnumerable<CadPrompt> GridAdaptive(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in GridBit(c, "Turn adaptive behavior on", 2))
+            foreach (CadPrompt prompt in GridBit(c, CadTexts.Get("ui.main.turn-adaptive-behavior-on"), 2))
             {
                 yield return prompt;
             }
 
             if ((GridDisplay & 2) != 0 && (c.Input.Is("Yes") || c.Input.IsNone))
             {
-                foreach (CadPrompt prompt in GridBit(c, "Allow subdivision below grid spacing", 4))
+                foreach (
+                    CadPrompt prompt in GridBit(c, CadTexts.Get("ui.main.allow-subdivision-below-grid-spacing"), 4)
+                )
                 {
                     yield return prompt;
                 }
@@ -574,7 +591,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            c.Write("Value must be positive and nonzero.");
+            c.Write(CadTexts.Get("ui.main.value-must-be-positive-and-nonzero"));
             return false;
         }
     }

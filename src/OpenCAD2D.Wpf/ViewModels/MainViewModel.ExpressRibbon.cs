@@ -31,7 +31,10 @@ namespace OpenCAD2D.Wpf
             {
                 if (_expressToolsTab == null)
                 {
-                    _expressToolsTab = new CadBuiltInTab("Express Tools", new ExpressToolsRibbonViewModel(this));
+                    _expressToolsTab = new CadBuiltInTab(
+                        CadTexts.Get("ui.main.express-tools"),
+                        new ExpressToolsRibbonViewModel(this)
+                    );
                     _builtInTabs.Add(_expressToolsTab);
                 }
 

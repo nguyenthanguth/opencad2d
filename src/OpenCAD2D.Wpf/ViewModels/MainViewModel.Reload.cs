@@ -39,7 +39,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex)
                 when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
             {
-                Say("Cannot reload " + path + ": " + ex.Message);
+                Say(CadTexts.Format("ui.main.cannot-reload", path, ex.Message));
                 return false;
             }
 
@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
 
             if (old.IsModified && !discardChanges)
             {
-                Say(name + " has changes not saved: save them, or reload it and drop them.");
+                Say(CadTexts.Format("ui.main.has-changes-not-saved-save-them", name));
                 return false;
             }
 
@@ -73,7 +73,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
-                Say("Cannot reload " + name + ": " + ex.Message);
+                Say(CadTexts.Format("ui.main.cannot-reload", name, ex.Message));
                 return false;
             }
 
@@ -175,7 +175,7 @@ namespace OpenCAD2D.Wpf
             RaiseCreatedIfPending(document);
 
             RaiseOpenDocumentsChanged();
-            Say("Reloaded " + document.Title + " from its file.");
+            Say(CadTexts.Format("ui.main.reloaded-from-its-file", document.Title));
             SayReadLosses(document);
             SayOpenedReadOnly(meanwhile);
             return true;

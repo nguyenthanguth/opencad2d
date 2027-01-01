@@ -129,8 +129,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "python.exe|python.exe|Programs (*.exe)|*.exe|All files (*.*)|*.*",
-                Title = "Select Python",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.python-exe-python-exe-programs-exe")),
+                Title = CadTexts.Get("ui.global-settings.title.select-python"),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
@@ -141,18 +141,31 @@ namespace OpenCAD2D.Wpf
         /// dialog chooses it, as the Plugin manager's does; null where none was chosen.
         /// </summary>
         private string PickTrustedFolder() =>
-            CadFolderDialog.Pick(this, "Choose a folder to trust", null, "Trust this folder");
+            CadFolderDialog.Pick(
+                this,
+                CadTexts.Get("ui.global-settings.title.choose-a-folder-to-trust"),
+                null,
+                CadTexts.Get("ui.global-settings.trust-this-folder")
+            );
 
         /// <summary>Browse… and Add… of a folder entry of the Files tab; null where none was chosen.</summary>
-        private string PickFolder() => CadFolderDialog.Pick(this, "Choose a folder", null, "Use this folder");
+        private string PickFolder() =>
+            CadFolderDialog.Pick(
+                this,
+                CadTexts.Get("ui.global-settings.title.choose-a-folder"),
+                null,
+                CadTexts.Get("ui.global-settings.use-this-folder")
+            );
 
         /// <summary>Browse… of a file entry of the Files tab, given the filter of the dialog; null where none was chosen.</summary>
         private string PickFile(string filter)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = string.IsNullOrEmpty(filter) ? "All files (*.*)|*.*" : filter,
-                Title = "Select a file",
+                Filter = string.IsNullOrEmpty(filter)
+                    ? CadUiLanguage.Show(CadTexts.Get("ui.global-settings.all-files"))
+                    : filter,
+                Title = CadTexts.Get("ui.global-settings.title.select-a-file"),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
@@ -162,9 +175,9 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Filter = "OpenCAD2D settings (*.json)|*.json",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.opencad2d-settings-json-json")),
                 FileName = "OpenCAD2D-settings.json",
-                Title = "Export the settings",
+                Title = CadTexts.Get("ui.global-settings.title.export-the-settings"),
                 DefaultExt = ".json",
                 OverwritePrompt = true,
             };
@@ -176,8 +189,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "OpenCAD2D settings (*.json)|*.json|All files (*.*)|*.*",
-                Title = "Import the settings",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.global-settings.opencad2d-settings-json-json-all-files")),
+                Title = CadTexts.Get("ui.global-settings.title.import-the-settings"),
             };
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

@@ -57,9 +57,9 @@ namespace OpenCAD2D.Wpf
             get
             {
                 CadBlockEditor editor = _current?.Document.BlockEditor;
-                return editor == null
-                    ? null
-                    : (editor.HasUnsavedChanges ? "Unsaved changes to " : "Block Editor: ") + editor.Name;
+                return editor == null ? null
+                    : editor.HasUnsavedChanges ? CadTexts.Format("ui.main.unsaved-changes-to", editor.Name)
+                    : CadTexts.Format("ui.main.block-editor-of", editor.Name);
             }
         }
 
@@ -275,7 +275,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Block Editor tab, green as a contextual tab, shown while a block is open in the Block Editor.</summary>
     internal sealed class CadBlockEditorTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Block Editor";
+        public override string TabHeader => CadTexts.Get("ui.main.block-editor");
 
         public void Show(BlockEditorRibbonViewModel ribbon)
         {
@@ -325,8 +325,8 @@ namespace OpenCAD2D.Wpf
             ParameterManagerCommand = new DelegateCommand(_ => model.StartCommand("PARAMETERS"));
         }
 
-        private string _lastParameter = "Point";
-        private string _lastAction = "Move";
+        private string _lastParameter = CadTexts.Get("ui.main.point");
+        private string _lastAction = CadTexts.Get("ui.main.move");
 
         /// <summary>Gets the text of the Parameter button: the parameter last made, with its arrow.</summary>
         public string ParameterButton => _lastParameter + " ▾";
@@ -469,7 +469,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadEditResult result = _model.Document?.SetBlockEditorVisibilityState(value)
-                    ?? CadEditResult.Refuse("No drawing is shown.");
+                    ?? CadEditResult.Refuse(CadTexts.Get("ui.main.no-drawing-is-shown"));
 
                 if (!result.Succeeded)
                 {
@@ -481,7 +481,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The text of the visibility state box of a block of no states.</summary>
-        private const string NoState = "(none)";
+        private static string NoState => CadTexts.Get("ui.main.none-2");
 
         /// <summary>Gets the command of Edit Block: the block open closed, then the Edit Block Definition dialog.</summary>
         public ICommand EditBlockCommand { get; }
@@ -559,8 +559,8 @@ namespace OpenCAD2D.Wpf
             foreach (DxfBlockTableRecord block in CadBlocks.Named(database))
             {
                 string tag =
-                    block.IsDynamicBlock ? "dynamic"
-                    : block.OfType<DxfAttributeDefinition>().Any() ? "attributes"
+                    block.IsDynamicBlock ? CadTexts.Get("ui.main.dynamic")
+                    : block.OfType<DxfAttributeDefinition>().Any() ? CadTexts.Get("ui.main.attributes")
                     : string.Empty;
                 rows.Add(new BlockEditRowViewModel(block.Name, tag));
             }
@@ -577,7 +577,8 @@ namespace OpenCAD2D.Wpf
         public string Title => Request.Title;
 
         /// <summary>Gets the label over the name: "Block to create or edit", or "Block name" for Save Block As.</summary>
-        public string NameLabel => Request.IsSaveAs ? "Block name" : "Block to create or edit";
+        public string NameLabel =>
+            Request.IsSaveAs ? CadTexts.Get("ui.main.block-name") : CadTexts.Get("ui.main.block-to-create-or-edit");
 
         /// <summary>Gets the rows of the list.</summary>
         public IReadOnlyList<BlockEditRowViewModel> Rows { get; }

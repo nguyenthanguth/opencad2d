@@ -586,7 +586,7 @@
                                 Margin="24,0,0,0"
                                 FontSize="10"
                                 Foreground="{StaticResource GhTextMuted}"
-                                Text="{TemplateBinding InputGestureText}"
+                                Text="{local:Shown InputGestureText, RelativeSource={RelativeSource TemplatedParent}}"
                                 VerticalAlignment="Center"
                             />
                             <ContentPresenter
@@ -806,7 +806,7 @@
                     <Grid Background="{TemplateBinding Background}">
                         <TextBlock
                             x:Name="Placeholder"
-                            Text="{TemplateBinding Tag}"
+                            Text="{local:Shown Tag, RelativeSource={RelativeSource TemplatedParent}}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                             Margin="2,0,0,0"
@@ -883,7 +883,7 @@
                                 <Grid>
                                     <ContentPresenter
                                         x:Name="Shown"
-                                        Content="{TemplateBinding SelectionBoxItem}"
+                                        Content="{local:Shown SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}"
                                         ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                         VerticalAlignment="Center"
                                         IsHitTestVisible="False"
@@ -1051,7 +1051,7 @@
                 </Border>
                 <Ellipse x:Name="Wheel" Fill="{StaticResource ColorWheelBrush}" Visibility="Collapsed" />
             </Grid>
-            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <TextBlock Text="{local:Shown}" VerticalAlignment="Center" />
         </StackPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding}" Value="Select Color...">

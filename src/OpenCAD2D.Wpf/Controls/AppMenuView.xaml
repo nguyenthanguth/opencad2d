@@ -97,8 +97,8 @@
                         <TextBox
                             x:Name="SearchBox"
                             Style="{StaticResource GhTextBox}"
-                            Tag="Search commands"
-                            AutomationProperties.Name="Search commands"
+                            Tag="{local:T ui.app-menu.search-commands}"
+                            AutomationProperties.Name="{local:T ui.app-menu.reader.search-commands}"
                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                             KeyDown="OnSearchKey"
                         />
@@ -117,16 +117,16 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Options"
+                        Content="{local:T ui.app-menu.options}"
                         Command="{Binding OptionsCommand}"
                         Margin="0,0,8,0"
-                        ToolTip="Options (OPTIONS)"
+                        ToolTip="{local:T ui.app-menu.tip.options-options}"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="{Binding ExitText}"
+                        Content="{local:Shown ExitText}"
                         Command="{Binding ExitCommand}"
-                        ToolTip="Close the program (QUIT, Alt+F4)"
+                        ToolTip="{local:T ui.app-menu.tip.close-the-program-quit-alt-f4}"
                     />
                 </StackPanel>
             </Border>
@@ -162,7 +162,7 @@
                                         Click="OnItemClick"
                                         MouseEnter="OnItemEnter"
                                         IsEnabled="{Binding IsEnabled}"
-                                        AutomationProperties.Name="{Binding Name}"
+                                        AutomationProperties.Name="{local:Shown Name}"
                                     >
                                         <DockPanel>
                                             <TextBlock
@@ -181,7 +181,7 @@
                                                 Margin="0,0,10,0"
                                             />
                                             <TextBlock
-                                                Text="{Binding Name}"
+                                                Text="{local:Shown Name}"
                                                 FontSize="13"
                                                 FontWeight="Medium"
                                                 VerticalAlignment="Center"
@@ -213,18 +213,22 @@
                         <DockPanel DockPanel.Dock="Top" Margin="14,10,14,6">
                             <TextBlock
                                 DockPanel.Dock="Right"
-                                Text="By Ordered List"
+                                Text="{local:T ui.app-menu.by-ordered-list}"
                                 Foreground="{StaticResource GhIcon}"
                                 VerticalAlignment="Center"
-                                ToolTip="Pinned files first in the order pinned, then the others by the date opened, newest first"
+                                ToolTip="{local:T ui.app-menu.tip.pinned-files-first-in-the-order}"
                             />
-                            <TextBlock Text="Recent Documents" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock
+                                Text="{local:T ui.app-menu.recent-documents}"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                            />
                         </DockPanel>
                         <TextBlock
                             DockPanel.Dock="Top"
                             Margin="14,6"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="No drawing opened yet."
+                            Text="{local:T ui.app-menu.no-drawing-opened-yet}"
                             TextWrapping="Wrap"
                         >
                             <TextBlock.Style>
@@ -253,18 +257,18 @@
                                             <Button
                                                 DockPanel.Dock="Right"
                                                 Style="{StaticResource RecentPinButton}"
-                                                Content="{Binding}"
+                                                Content="{local:Shown}"
                                                 Command="{Binding PinCommand}"
                                                 Margin="0,0,10,0"
-                                                ToolTip="{Binding PinText}"
-                                                AutomationProperties.Name="{Binding PinText}"
+                                                ToolTip="{local:Shown PinText}"
+                                                AutomationProperties.Name="{local:Shown PinText}"
                                             />
                                             <Button
                                                 Style="{StaticResource MenuRow}"
                                                 Padding="14,4,6,4"
                                                 Click="OnRecentClick"
                                                 ToolTip="{StaticResource RecentDocumentToolTip}"
-                                                AutomationProperties.Name="{Binding Name}"
+                                                AutomationProperties.Name="{local:Shown Name}"
                                             >
                                                 <DockPanel>
                                                     <local:IconView
@@ -275,7 +279,7 @@
                                                         Margin="0,0,8,0"
                                                     />
                                                     <TextBlock
-                                                        Text="{Binding Name}"
+                                                        Text="{local:Shown Name}"
                                                         TextTrimming="CharacterEllipsis"
                                                         VerticalAlignment="Center"
                                                     />
@@ -311,7 +315,7 @@
                         <TextBlock
                             DockPanel.Dock="Top"
                             Margin="14,10,14,6"
-                            Text="{Binding ShownTitle}"
+                            Text="{local:Shown ShownTitle}"
                             FontSize="13"
                             FontWeight="SemiBold"
                         />
@@ -323,7 +327,7 @@
                                         Padding="14,6"
                                         Click="OnEntryClick"
                                         IsEnabled="{Binding IsEnabled}"
-                                        AutomationProperties.Name="{Binding Name}"
+                                        AutomationProperties.Name="{local:Shown Name}"
                                     >
                                         <DockPanel>
                                             <local:IconView
@@ -336,9 +340,9 @@
                                                 Margin="0,0,10,0"
                                             />
                                             <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{local:Shown Name}" FontWeight="SemiBold" />
                                                 <TextBlock
-                                                    Text="{Binding Description}"
+                                                    Text="{local:Shown Description}"
                                                     Foreground="{StaticResource GhTextMuted}"
                                                     TextWrapping="Wrap"
                                                 />
@@ -360,7 +364,7 @@
                         <TextBlock
                             DockPanel.Dock="Top"
                             Margin="14,10,14,6"
-                            Text="Commands"
+                            Text="{local:T ui.app-menu.commands}"
                             FontSize="13"
                             FontWeight="SemiBold"
                         />
@@ -368,7 +372,7 @@
                             DockPanel.Dock="Top"
                             Margin="14,6"
                             Foreground="{StaticResource GhTextMuted}"
-                            Text="No command has these words in its name or description, or no drawing is open."
+                            Text="{local:T ui.app-menu.no-command-has-these-words-in}"
                         >
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -389,23 +393,23 @@
                                             Style="{StaticResource MenuRow}"
                                             Padding="14,4"
                                             Click="OnResultClick"
-                                            AutomationProperties.Name="{Binding Name}"
+                                            AutomationProperties.Name="{local:Shown Name}"
                                         >
                                             <DockPanel>
                                                 <TextBlock
                                                     DockPanel.Dock="Right"
-                                                    Text="{Binding Note}"
+                                                    Text="{local:Shown Note}"
                                                     Foreground="{StaticResource GhTextMuted}"
                                                     FontSize="11"
                                                     FontWeight="Medium"
                                                 />
                                                 <TextBlock FontFamily="{StaticResource GhMonoFont}">
-                                                    <Run Text="{Binding Before, Mode=OneWay}" /><Run
-                                                        Text="{Binding Hit, Mode=OneWay}"
+                                                    <Run Text="{local:Shown Before}" /><Run
+                                                        Text="{local:Shown Hit}"
                                                         Foreground="#6CB6FF"
                                                         FontWeight="Bold"
-                                                    /><Run Text="{Binding After, Mode=OneWay}" /><Run
-                                                        Text="{Binding Synonym, Mode=OneWay}"
+                                                    /><Run Text="{local:Shown After}" /><Run
+                                                        Text="{local:Shown Synonym}"
                                                         Foreground="{StaticResource GhTextMuted}"
                                                     />
                                                 </TextBlock>

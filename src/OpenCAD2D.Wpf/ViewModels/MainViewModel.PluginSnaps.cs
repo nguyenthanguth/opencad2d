@@ -183,7 +183,7 @@ namespace OpenCAD2D.Wpf
 
             if (string.IsNullOrEmpty(message))
             {
-                message = exception?.GetType().Name ?? "unknown error";
+                message = exception?.GetType().Name ?? CadTexts.Get("ui.main.unknown-error");
             }
 
             string plugin = info?.PluginName ?? string.Empty;
@@ -191,7 +191,7 @@ namespace OpenCAD2D.Wpf
                 "ObjectSnap: the snap " + snap.Keyword + " of the plugin " + plugin + " threw and is off.",
                 exception
             );
-            Say("The snap " + snap.Keyword + " of " + plugin + " failed and is off: " + message);
+            Say(CadTexts.Format("ui.main.the-snap-of-failed-and-is", snap.Keyword, plugin, message));
         }
 
         /// <summary>
@@ -224,7 +224,7 @@ namespace OpenCAD2D.Wpf
             // Any change of the prompt ends it (OnPromptChanged), as it ends the override of a built-in snap.
             Snap.CustomOverride = snap;
             session.CustomSnapOverride = snap;
-            session.Write(session.Prompt.Text + " " + word + " of");
+            session.Write(CadTexts.Format("ui.main.of", session.Prompt.Text, word));
             SyncHistory();
             return true;
         }

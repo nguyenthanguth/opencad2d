@@ -113,15 +113,13 @@ namespace OpenCAD2D.Wpf
                         request.SetObject(handle);
                         AskField(request, insert, true);
                     };
-                    Session?.Write("Select object:");
+                    Session?.Write(CadTexts.Get("ui.main.select-object"));
                     SyncHistory();
                     return;
                 }
                 else
                 {
-                    Session?.Write(
-                        "Select an object of the drawing before the text editor is opened: the Object field reads it."
-                    );
+                    Session?.Write(CadTexts.Get("ui.main.select-an-object-of-the-drawing"));
                 }
             }
         }

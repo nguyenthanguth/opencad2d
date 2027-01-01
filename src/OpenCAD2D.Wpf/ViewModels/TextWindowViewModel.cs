@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
         public string TextToCopy(IEnumerable<string> chosen)
         {
             List<string> picked = chosen?.ToList();
-            return string.Join("\r\n", picked != null && picked.Count > 0 ? picked : Lines.ToList());
+            return string.Join("\r\n", picked != null && picked.Count > 0 ? picked : CadShownLines.Of(Lines).ToList());
         }
     }
 }

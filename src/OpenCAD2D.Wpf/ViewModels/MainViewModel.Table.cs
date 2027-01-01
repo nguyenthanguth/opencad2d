@@ -334,20 +334,26 @@ namespace OpenCAD2D.Wpf
 
             var choices = new[]
             {
-                new KeyValuePair<string, DxfTableFillOptions>("Fill Series", CadTableDrag.FillSeries),
                 new KeyValuePair<string, DxfTableFillOptions>(
-                    "Fill Series Without Formatting",
+                    CadTexts.Get("ui.main.fill-series"),
+                    CadTableDrag.FillSeries
+                ),
+                new KeyValuePair<string, DxfTableFillOptions>(
+                    CadTexts.Get("ui.main.fill-series-without-formatting"),
                     DxfTableFillOptions.GenerateSeries
                 ),
                 new KeyValuePair<string, DxfTableFillOptions>(
-                    "Copy Cells",
+                    CadTexts.Get("ui.main.copy-cells"),
                     DxfTableFillOptions.CopyContent | DxfTableFillOptions.CopyFormat
                 ),
                 new KeyValuePair<string, DxfTableFillOptions>(
-                    "Copy Cells Without Formatting",
+                    CadTexts.Get("ui.main.copy-cells-without-formatting"),
                     DxfTableFillOptions.CopyContent
                 ),
-                new KeyValuePair<string, DxfTableFillOptions>("Fill Formatting Only", DxfTableFillOptions.CopyFormat),
+                new KeyValuePair<string, DxfTableFillOptions>(
+                    CadTexts.Get("ui.main.fill-formatting-only"),
+                    DxfTableFillOptions.CopyFormat
+                ),
             };
             var items = new List<CadMenuItemViewModel>();
 
@@ -374,7 +380,7 @@ namespace OpenCAD2D.Wpf
         {
             if (PickColor == null)
             {
-                Say("The Select Color dialog is shown by the window.");
+                Say(CadTexts.Get("ui.main.the-select-color-dialog-is-shown"));
                 return;
             }
 
@@ -492,7 +498,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Table Cell tab, in green as a contextual tab, shown while cells of a table are selected.</summary>
     internal sealed class CadTableCellTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Table Cell";
+        public override string TabHeader => CadTexts.Get("ui.main.table-cell");
 
         public void Show(TableCellViewModel cell)
         {

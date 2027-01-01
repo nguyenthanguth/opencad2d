@@ -58,9 +58,9 @@ namespace OpenCAD2D.Wpf
 
             SayNotSaved(failed);
             Say(
-                changed.Count == 0 ? "No drawing has changes to save."
-                : saved == 1 ? "Saved 1 drawing."
-                : "Saved " + Count(saved) + " drawings."
+                changed.Count == 0 ? CadTexts.Get("ui.main.no-drawing-has-changes-to-save")
+                : saved == 1 ? CadTexts.Get("ui.main.saved-1-drawing")
+                : CadTexts.Format("ui.main.saved-drawings", Count(saved))
             );
             return failed.Count == 0;
         }

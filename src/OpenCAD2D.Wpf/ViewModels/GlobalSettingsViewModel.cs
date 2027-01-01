@@ -279,7 +279,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the value as text: "1" or "0" for a switch, #RRGGBB for a colour.</summary>
         public string Value
         {
-            get => _value;
+            // A choice gives the item of its list, which knows the words it is shown with.
+            get => Kind == GlobalSettingKind.Choice ? Options?.FirstOrDefault(o => o == _value) ?? _value : _value;
             set
             {
                 string typed = value ?? string.Empty;
@@ -300,7 +301,11 @@ namespace OpenCAD2D.Wpf
                 {
                     Error =
                         ex is FormatException || ex is OverflowException
-                            ? (Kind == GlobalSettingKind.Colour ? "A colour is written #RRGGBB." : "Not a number.")
+                            ? (
+                                Kind == GlobalSettingKind.Colour
+                                    ? CadTexts.Get("ui.global-settings.a-colour-is-written-rrggbb")
+                                    : CadTexts.Get("ui.global-settings.not-a-number")
+                            )
                             : FirstLine(ex.Message);
                 }
 
@@ -329,9 +334,9 @@ namespace OpenCAD2D.Wpf
         public int Rgb => GlobalSettings.TryParseHex(_value, out int rgb) ? rgb : 0;
 
         /// <summary>The words of the last choice of the list of a colour row: it opens Select Color, as the last choice of AutoCAD's colour lists does.</summary>
-        public const string SelectColour = "Select Color...";
+        public static string SelectColour => CadTexts.Get("ui.global-settings.select-color");
 
-        private const string CustomColour = "Custom";
+        private static string CustomColour => CadTexts.Get("ui.global-settings.custom");
 
         private List<string> _colourChoices;
 
@@ -739,7 +744,10 @@ namespace OpenCAD2D.Wpf
         public bool Exists { get; }
 
         /// <summary>Gets the mark after the path: "(default)", and "not found" after it where the folder is missing.</summary>
-        public string Mark => Exists ? "(default)" : "(default) not found";
+        public string Mark =>
+            Exists
+                ? CadTexts.Get("ui.global-settings.default-2")
+                : CadTexts.Get("ui.global-settings.default-not-found");
 
         /// <summary>Gets the command of Open folder, given this row; off where the folder is missing.</summary>
         public ICommand OpenCommand { get; }
@@ -799,589 +807,589 @@ namespace OpenCAD2D.Wpf
 
         private static readonly string[] NamedColours =
         {
-            "Black #000000",
-            "Dark grey #212830",
-            "Mid grey #3A414C",
-            "Grey #5B6573",
-            "Light grey #9AA4B1",
-            "White #FFFFFF",
-            "Blue #3D9BFF",
-            "Green #3FB950",
-            "Amber #D29922",
-            "Red #F85149",
-            "Cyan #39C5CF",
+            CadTexts.Get("ui.global-settings.black-000000"),
+            CadTexts.Get("ui.global-settings.dark-grey-212830"),
+            CadTexts.Get("ui.global-settings.mid-grey-3a414c"),
+            CadTexts.Get("ui.global-settings.grey-5b6573"),
+            CadTexts.Get("ui.global-settings.light-grey-9aa4b1"),
+            CadTexts.Get("ui.global-settings.white-ffffff"),
+            CadTexts.Get("ui.global-settings.blue-3d9bff"),
+            CadTexts.Get("ui.global-settings.green-3fb950"),
+            CadTexts.Get("ui.global-settings.amber-d29922"),
+            CadTexts.Get("ui.global-settings.red-f85149"),
+            CadTexts.Get("ui.global-settings.cyan-39c5cf"),
         };
 
         private static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         )
         {
-            ["ZOOM"] = "Zoom; E extents, W window, P previous",
-            ["PAN"] = "Pan the canvas",
-            ["REGEN"] = "Draw the canvas again",
-            ["VIEWRES"] = "Set how smooth circles and arcs are drawn",
-            ["LINE"] = "Draw lines",
-            ["PLINE"] = "Draw a polyline",
-            ["3DPOLY"] = "Draw a polyline in 3D",
-            ["CIRCLE"] = "Draw a circle",
-            ["ARC"] = "Draw an arc",
-            ["RECTANG"] = "Draw a rectangle",
-            ["TEXT"] = "Write a line of text",
-            ["DTEXT"] = "Write lines of text, one after another",
-            ["MTEXT"] = "Write a paragraph of text",
-            ["MOVE"] = "Move objects",
-            ["COPY"] = "Copy objects",
-            ["DATAEXTRACTION"] = "Extract data of the drawing to a table or a file",
-            ["-DATAEXTRACTION"] = "Extract data of the drawing, asked on the command line",
-            ["DATALINK"] = "Data Link Manager: links to Excel and CSV files",
-            ["DATALINKUPDATE"] = "Update data links from, or write them to, their sources",
-            ["ROTATE"] = "Turn objects about a point",
-            ["SCALE"] = "Scale objects about a point",
-            ["MIRROR"] = "Mirror objects across a line",
-            ["MIRROR3D"] = "Mirror objects across a plane",
-            ["ELEV"] = "Set the elevation and thickness of new objects",
-            ["EDITTABLECELL"] = "Insert a formula in a table cell",
-            ["ERASE"] = "Delete objects",
-            ["EXPLODE"] = "Break objects into their parts",
-            ["XPLODE"] = "Break objects into their parts, setting their properties",
-            ["U"] = "Undo the last step",
-            ["REDO"] = "Redo the step undone",
-            ["MREDO"] = "Redo several steps undone",
-            ["MREDO 1"] = "Redo the step undone",
-            ["PROPERTIES"] = "Show or hide Properties",
-            ["RIBBON"] = "Show or hide the ribbon",
-            ["DRAWINGS"] = "Show or hide the Drawings list",
-            ["MATCHCELL"] = "Copy the look of a table cell to others",
-            ["MATCHMODE"] = "Which properties MATCHPROP copies",
-            ["MATCHPROP"] = "Copy properties from one object to others",
-            ["LAYER"] = "Open the Layer manager",
-            ["LAYERCLOSE"] = "Close the Layer Properties Manager",
-            ["OPTIONS"] = "Open Options",
-            ["IMAGEADJUST"] = "Brightness, contrast and fade of images",
-            ["IMAGEQUALITY"] = "Draw images in high or draft quality",
-            ["-IMAGEADJUST"] = "Adjust images on the command line",
-            ["ATTEXT"] = "Write the attributes of blocks to a file",
-            ["-ATTEXT"] = "Extract attributes on the command line",
-            ["OPEN"] = "Open a drawing",
-            ["DRAWINGRECOVERY"] = "List and open the copies autosave keeps",
-            ["QVDRAWING"] = "Show the Drawings list",
-            ["QVDRAWINGCLOSE"] = "Hide the Drawings list",
-            ["QVLAYOUT"] = "Show the Model and layout tabs",
-            ["QVLAYOUTCLOSE"] = "Hide the Model and layout tabs",
-            ["CTAB"] = "The layout shown, by name",
-            ["CTABLESTYLE"] = "The table style new tables take",
-            ["DIMLINEAR"] = "Horizontal or vertical dimension",
-            ["DIMALIGNED"] = "Dimension along two points",
-            ["DIMROTATED"] = "Dimension along a line at an angle",
-            ["DIMRADIUS"] = "Radius of an arc or circle",
-            ["DIMDIAMETER"] = "Diameter of an arc or circle",
-            ["DIMANGULAR"] = "Angle between two lines",
-            ["MLEADER"] = "A mark with a leader",
-            ["MVIEW"] = "A new view (viewport) on a layout",
-            ["QSAVE"] = "Save the drawing",
-            ["LAYMCUR"] = "The layer of an object becomes current",
-            ["LAYMCH"] = "Objects go onto the layer of another",
-            ["-LAYMCH"] = "Objects go onto a layer, asked on the command line",
-            ["LAYERP"] = "Undo the last change to layer settings",
-            ["PLUGINLOAD"] = "Load a plugin .dll from any folder",
-            ["PLUGINUNLOAD"] = "Unload a plugin",
-            ["PLUGINRELOAD"] = "Reload a plugin after rebuilding it",
-            ["OSNAP"] = "Status toggle: object snaps",
-            ["DSETTINGS"] = "Drafting Settings: object snaps, snap and polar",
-            ["GRID"] = "Status toggle: the dot grid",
-            ["ORTHO"] = "Status toggle: ortho",
-            ["SNAP"] = "Status toggle: grid snap",
-            ["POLAR"] = "Status toggle: polar tracking",
-            ["OTRACK"] = "Status toggle: object snap tracking",
-            ["DYN"] = "Status toggle: input at the cursor",
-            ["-ARRAY"] = "Array objects, asked on the command line",
-            ["-ATTDEF"] = "Define an attribute on the command line",
-            ["-ATTEDIT"] = "Edit attributes one by one or globally",
-            ["-DIMINSPECT"] = "Add or remove inspection data on the command line",
-            ["-BEDIT"] = "Open a block in the Block Editor, typed",
-            ["-BLOCK"] = "Make a block, asked on the command line",
-            ["-BVSTATE"] = "Manage the visibility states, typed",
-            ["-BOUNDARY"] = "Make a boundary polyline, typed",
-            ["-COLOR"] = "Set the colour of new objects, typed",
-            ["-COPYTOLAYER"] = "Copy objects onto a layer, asked on the command line",
-            ["-DIMSTYLE"] = "Save, restore and apply dimension styles, typed",
-            ["-EXPORT"] = "Export to PDF, asked on the command line",
-            ["-GROUP"] = "Make and edit groups on the command line",
-            ["-HATCH"] = "Hatch an area, asked on the command line",
-            ["-HATCHEDIT"] = "Edit a hatch or its boundary, asked on the command line",
-            ["-IMAGE"] = "Attach and manage images, typed",
-            ["-PDFADJUST"] = "Fade, contrast and monochrome of a PDF underlay, typed",
-            ["-PDFATTACH"] = "Attach a page of a PDF, typed",
-            ["-PDFIMPORT"] = "A page of a PDF as objects, typed",
-            ["-PDFUNDERLAY"] = "List, detach, unload or reload PDF underlays, typed",
-            ["-INPUTSEARCHOPTIONS"] = "Command line search options, typed",
-            ["-INSERT"] = "Insert a block, asked on the command line",
-            ["-LAYER"] = "Manage layers on the command line",
-            ["-LAYDEL"] = "Delete layers with the objects on them, typed",
-            ["-LAYMRG"] = "Merge layers into another, typed",
-            ["-LAYOUT"] = "Make, copy, rename, delete layouts; templates in and out",
-            ["-LINETYPE"] = "Load and set linetypes, typed",
-            ["-LWEIGHT"] = "Set the lineweight of new objects, typed",
-            ["-MLEDIT"] = "Edit multiline crosses, tees, corners and cuts, typed",
-            ["-MTEXT"] = "Write paragraph text on the command line",
-            ["-OSNAP"] = "Set the running object snaps, typed",
-            ["-OVERKILL"] = "Delete duplicate and overlapping objects, typed",
-            ["-PAGESETUP"] = "Set the page setup of the current layout, typed",
-            ["-PAN"] = "Pan by two points or a displacement",
-            ["-PLOT"] = "Plot, asked on the command line",
-            ["-PLOTSTAMP"] = "Set the plot stamp, typed",
-            ["-PLOTSTYLE"] = "List the plot styles and set the one new objects take, typed",
-            ["-PUBLISH"] = "Publish the sheets of a sheet list file, typed",
-            ["-PSETUPIN"] = "Import named page setups from another drawing, typed",
-            ["-PURGE"] = "Remove unused named objects, typed",
-            ["-RENAME"] = "Rename named objects, typed",
-            ["-OBJECTSCALE"] = "Add or delete the scales of annotative objects",
-            ["OBJECTSCALE"] = "Annotation Object Scale: the scales of annotative objects",
-            ["-SCALELISTEDIT"] = "Edit the list of scales, typed",
-            ["AIOBJECTSCALEADD"] = "Add the current scale to annotative objects",
-            ["AIOBJECTSCALEREMOVE"] = "Remove the current scale from annotative objects",
-            ["ANNORESET"] = "Reset alternate scale positions to the current scale",
-            ["ANNOUPDATE"] = "Update annotative objects to match their current styles",
-            ["-STYLE"] = "Make or change a text style, typed",
-            ["-TABLE"] = "Insert a table, asked on the command line",
-            ["-TEXT"] = "Write a line of text on the command line",
-            ["-UNITS"] = "Set drawing units, typed",
-            ["-VIEW"] = "Save and restore named views, typed",
-            ["-VPORTS"] = "Split the model area into tiles, typed",
-            ["-WBLOCK"] = "Write objects or a block to a file, typed",
-            ["-XBIND"] = "Bind symbols of an xref, typed",
-            ["-XREF"] = "Attach and manage xrefs, typed",
-            ["ALIGN"] = "Move, turn and scale objects to others",
-            ["AREA"] = "Area and perimeter of points or objects",
-            ["ARRAY"] = "Copy objects in a grid, round or along a path",
-            ["-ARRAYCLOSE"] = "Save or discard in-place edits to an array source, typed",
-            ["ARRAYCLOSE"] = "Save or discard in-place edits to an array source",
-            ["ARRAYEDIT"] = "Edit an associative array and its items",
-            ["ARRAYPATH"] = "Copy objects along a path",
-            ["ARRAYPOLAR"] = "Copy objects round a centre",
-            ["ARRAYRECT"] = "Copy objects in rows and columns",
-            ["ATTDEF"] = "Define an attribute",
-            ["ATTDISP"] = "Show, hide or normalise the attributes",
-            ["ATTEDIT"] = "Edit the attribute values of a block",
-            ["ATTIPEDIT"] = "Edit an attribute value in place",
-            ["ATTSYNC"] = "Bring blocks in line with their attributes",
-            ["AUDIT"] = "Check the drawing and fix errors",
-            ["ALIASEDIT"] = "Edit the command aliases",
-            ["SYSVDLG"] = "Show the System Variables window",
-            ["ADCENTER"] = "Show DesignCenter",
-            ["ADCCLOSE"] = "Close DesignCenter",
-            ["SHEETSET"] = "Show the Sheet Set Manager",
-            ["SHEETSETHIDE"] = "Close the Sheet Set Manager",
-            ["NEWSHEETSET"] = "Make a new sheet set",
-            ["OPENSHEETSET"] = "Open a sheet set",
-            ["-OPENSHEETSET"] = "Open a sheet set, typing its name",
-            ["TOOLPALETTES"] = "Show the tool palettes",
-            ["TOOLPALETTESCLOSE"] = "Close the tool palettes",
-            ["APPLOAD"] = "Load an AutoLISP file or a plugin",
-            ["LISPLOAD"] = "Choose AutoLISP files to load",
-            ["SHAREDOWNLOAD"] = "Download a tool from Share",
-            ["MCPCONFIG"] = "Copy the settings an AI client needs to drive this OpenCAD2D",
-            ["BACTION"] = "Add an action to a parameter in the Block Editor",
-            ["CUI"] = "Customize the keys and aliases",
-            ["CUILOAD"] = "Load a tool's customization file (CUIX)",
-            ["CUIUNLOAD"] = "Unload a customization group",
-            ["MENULOAD"] = "Load a tool's menu file (CUIX)",
-            ["MENUUNLOAD"] = "Unload a menu group",
-            ["INPUTSEARCHDELAY"] = "Milliseconds before AutoComplete lists names",
-            ["BASE"] = "Set the insertion base point",
-            ["BATTMAN"] = "Block Attribute Manager",
-            ["BAUTHORPALETTE"] = "Block Authoring palettes",
-            ["BAUTHORPALETTECLOSE"] = "Close the Block Authoring palettes",
-            ["BATTORDER"] = "Order the attributes of the block",
-            ["BCYCLEORDER"] = "Order the grips Ctrl cycles through at INSERT",
-            ["BGRIPSET"] = "Set the grips of a block parameter",
-            ["BLOOKUPTABLE"] = "Edit the table of a lookup action",
-            ["BTABLE"] = "Make or edit the block properties table",
-            ["BCLOSE"] = "Close the Block Editor",
-            ["BCONSTRUCTION"] = "Make construction geometry of objects",
-            ["BEDIT"] = "Open a block in the Block Editor",
-            ["BLEND"] = "Join two curves with a spline",
-            ["BLOCK"] = "Make a block from objects",
-            ["BLOCKSPALETTE"] = "Show the Blocks palette",
-            ["BLOCKSPALETTECLOSE"] = "Close the Blocks palette",
-            ["BMPOUT"] = "Save the view as a BMP image",
-            ["BOUNDARY"] = "Make a polyline round an enclosed area",
-            ["-BCPARAMETER"] = "Add a constraint parameter at the command line",
-            ["BCPARAMETER"] = "Add a constraint parameter in the Block Editor",
-            ["BPARAMETER"] = "Add a parameter in the Block Editor",
-            ["BREAK"] = "Break an object between two points",
-            ["BREAKATPOINT"] = "Break an object at a point",
-            ["BSAVE"] = "Save the block in the Block Editor",
-            ["BSAVEAS"] = "Save the block under another name",
-            ["BTESTBLOCK"] = "Try the block in a drawing of its own",
-            ["BVHIDE"] = "Hide objects in a visibility state",
-            ["BVSHOW"] = "Show objects in a visibility state",
-            ["BVSTATE"] = "Manage the visibility states of a block",
-            ["CAL"] = "Evaluate an expression",
-            ["CENTERLINE"] = "Centre line between two lines",
-            ["CENTERMARK"] = "Centre mark on a circle or arc",
-            ["AUTOCONSTRAIN"] = "Apply the constraints objects nearly meet",
-            ["CONSTRAINTBAR"] = "Show or hide the constraint bars of objects",
-            ["CONSTRAINTSETTINGS"] = "Constraint Settings dialog",
-            ["DCALIGNED"] = "Constrain the distance between two points",
-            ["DCANGULAR"] = "Constrain the angle between two lines",
-            ["DCCONVERT"] = "Make associative dimensions constraints",
-            ["DCDIAMETER"] = "Constrain the diameter of a circle or arc",
-            ["DCDISPLAY"] = "Show or hide dynamic dimensional constraints",
-            ["DCFORM"] = "Dynamic or annotational constraint form",
-            ["DCHORIZONTAL"] = "Constrain a horizontal distance",
-            ["DCLINEAR"] = "Constrain a horizontal or vertical distance",
-            ["DCRADIUS"] = "Constrain the radius of a circle or arc",
-            ["DCVERTICAL"] = "Constrain a vertical distance",
-            ["DELCONSTRAINT"] = "Remove the constraints of objects",
-            ["DELAY"] = "Pause a script for a time in milliseconds",
-            ["DIMCONSTRAINT"] = "Make a dimensional constraint",
-            ["GCCOINCIDENT"] = "Constrain two points to one place",
-            ["GCCOLLINEAR"] = "Constrain lines to one line",
-            ["GCCONCENTRIC"] = "Constrain circles or arcs to one centre",
-            ["GCEQUAL"] = "Constrain lengths or radii to be equal",
-            ["GCFIX"] = "Hold points where they are",
-            ["GCHORIZONTAL"] = "Constrain a line or two points to be level",
-            ["GCPARALLEL"] = "Constrain lines to be parallel",
-            ["GCPERPENDICULAR"] = "Constrain lines to a right angle",
-            ["GCSMOOTH"] = "Join a spline smoothly to a line",
-            ["GCSYMMETRIC"] = "Constrain objects to mirror about a line",
-            ["GCTANGENT"] = "Constrain objects to touch without crossing",
-            ["GCVERTICAL"] = "Constrain a line or two points to be upright",
-            ["GEOMCONSTRAINT"] = "Make a geometric constraint",
-            ["-PARAMETERS"] = "Parameters at the command line",
-            ["PARAMETERS"] = "Parameters Manager palette",
-            ["PARAMETERSCLOSE"] = "Close the Parameters Manager palette",
-            ["CHAMFER"] = "Bevel the corner of two lines",
-            ["LAYOUTWIZARD"] = "Make a layout step by step: sheet, title block, viewports",
-            ["ABOUT"] = "Versions, licence and third-party notices",
-            ["CHECKUPDATES"] = "Check for a newer OpenCAD2D, download and install it",
-            ["CHANGE"] = "Change points or properties of objects",
-            ["CLASSICGROUP"] = "Object Grouping dialog",
-            ["CLASSICINSERT"] = "Insert a block (classic dialog)",
-            ["COLOR"] = "Set the colour of new objects",
-            ["COMMANDLINE"] = "Show the command line",
-            ["COMMANDLINEHIDE"] = "Hide the command line",
-            ["COPYBASE"] = "Copy objects with a base point",
-            ["COPYCLIP"] = "Copy objects to the clipboard",
-            ["COPYHIST"] = "Copy the command history to the clipboard",
-            ["SPACETRANS"] = "Convert a distance between model space and paper space",
-            ["COPYTOLAYER"] = "Copy objects onto another layer",
-            ["CUTCLIP"] = "Cut objects to the clipboard",
-            ["DIM"] = "Dimension by the object picked",
-            ["DIMARC"] = "Length of an arc",
-            ["DIMBASELINE"] = "Dimensions from one base line",
-            ["DIMBREAK"] = "Break dimension lines where objects cross",
-            ["DIMCENTER"] = "Centre mark of a circle or arc",
-            ["DIMCONTINUE"] = "Dimensions end to end",
-            ["DIMDISASSOCIATE"] = "Free dimensions from their objects",
-            ["DIMEDIT"] = "Edit dimension text and extension lines",
-            ["DIMREGEN"] = "Update dimensions tied through viewports",
-            ["DIMINSPECT"] = "Add inspection data to dimensions",
-            ["DIMJOGGED"] = "Jogged radius dimension",
-            ["DIMJOGLINE"] = "Jog a linear dimension line",
-            ["DIMORDINATE"] = "Ordinate (X or Y) dimension",
-            ["DIMOVERRIDE"] = "Override dimension variables",
-            ["DIMREASSOCIATE"] = "Tie dimensions to objects again",
-            ["DIMSPACE"] = "Space dimension lines evenly",
-            ["DIMSTYLE"] = "Dimension Style Manager",
-            ["DIMTEDIT"] = "Move or turn dimension text",
-            ["DIMUPDATE"] = "Give the current dimension style to dimensions",
-            ["DIST"] = "Distance and angle between two points",
-            ["DIVIDE"] = "Points or blocks at equal parts of an object",
-            ["DONUT"] = "Draw a filled ring",
-            ["DRAWORDER"] = "Bring objects above or below others",
-            ["DXFOUT"] = "Save a copy as DXF",
-            ["EATTEDIT"] = "Enhanced Attribute Editor",
-            ["ELLIPSE"] = "Draw an ellipse or elliptical arc",
-            ["EXPORT"] = "Export the drawing to another format",
-            ["EXPORTDWF"] = "Export to DWF",
-            ["EXPORTDWFX"] = "Export to DWFx",
-            ["EXPORTPDF"] = "Export to PDF",
-            ["EXTEND"] = "Extend objects to meet others",
-            ["FIELD"] = "Make a field: a date, a property of an object",
-            ["EXTERNALREFERENCES"] = "External References palette",
-            ["FILL"] = "Fill solids and wide polylines, or outline them",
-            ["FILETAB"] = "Show the file tabs",
-            ["FILETABCLOSE"] = "Hide the file tabs",
-            ["FILLET"] = "Round the corner of two objects",
-            ["FILTER"] = "Select objects by a list of properties",
-            ["FIND"] = "Find and replace text",
-            ["GRADIENT"] = "Fill an area with a gradient",
-            ["GRIP_MIRROR"] = "Mirror the selection about its hot grip",
-            ["GRIP_MOVE"] = "Move the selection from its hot grip",
-            ["GRIP_ROTATE"] = "Rotate the selection about its hot grip",
-            ["GRIP_SCALE"] = "Scale the selection about its hot grip",
-            ["GRIP_STRETCH"] = "Stretch the hot grips of the selection",
-            ["GROUP"] = "Make a group of objects",
-            ["HATCH"] = "Fill an area with a hatch pattern",
-            ["HATCHEDIT"] = "Edit a hatch",
-            ["HATCHGENERATEBOUNDARY"] = "Make a polyline round each loop of a hatch",
-            ["HATCHSETBOUNDARY"] = "Make a hatch of new boundary objects",
-            ["HATCHSETORIGIN"] = "Set the origin a hatch pattern starts from",
-            ["HATCHTOBACK"] = "Send all hatches to the back",
-            ["HELP"] = "Open the guide at the page of the command running",
-            ["HIDEOBJECTS"] = "Hide the objects selected",
-            ["HIDEPALETTES"] = "Hide the palettes",
-            ["ID"] = "Coordinates of a point",
-            ["IMAGE"] = "Images in the External References palette",
-            ["IMAGEATTACH"] = "Attach an image",
-            ["IMAGECLIP"] = "Clip an image to a boundary",
-            ["CLIP"] = "Clip a reference, image or PDF underlay to a boundary",
-            ["ADJUST"] = "Adjust an image or a PDF underlay",
-            ["IMPORT"] = "Bring a DWG or DXF in as a block",
-            ["INPUTSEARCHOPTIONS"] = "Command line search options",
-            ["INSERT"] = "Insert a block or a drawing",
-            ["INSERTOBJ"] = "Insert a bitmap or a PNG as an OLE object",
-            ["INTERSECT"] = "Keep what regions have in common",
-            ["ISOLATEOBJECTS"] = "Show only the objects selected",
-            ["ISOPLANE"] = "Status toggle: the isometric plane",
-            ["JOIN"] = "Join objects end to end into one",
-            ["JPGOUT"] = "Save the view as a JPG image",
-            ["JUSTIFYTEXT"] = "Change the justification of texts without moving them",
-            ["LAYERPMODE"] = "Turn the tracking of LAYERP on or off",
-            ["LAYCUR"] = "Change objects to the current layer",
-            ["LAYDEL"] = "Delete layers with the objects on them",
-            ["LAYERSTATE"] = "Layer States Manager",
-            ["LAYFRZ"] = "Freeze the layers of objects picked",
-            ["LAYISO"] = "Show only the layers of objects picked",
-            ["LAYMRG"] = "Merge layers into another",
-            ["LAYTRANS"] = "Translate layers to those of a standards file",
-            ["LAYWALK"] = "Show only the layers selected in a list",
-            ["LAYLCK"] = "Lock the layer of an object picked",
-            ["LAYOFF"] = "Turn off the layers of objects picked",
-            ["LAYON"] = "Turn all layers on",
-            ["LAYOUT"] = "Make, copy, rename, delete layouts; templates in and out",
-            ["LAYTHW"] = "Thaw all layers",
-            ["LAYULK"] = "Unlock the layer of an object picked",
-            ["LAYUNISO"] = "Restore the layers before LAYISO",
-            ["LAYVPI"] = "Freeze layers in all viewports but one",
-            ["LEADER"] = "Draw a leader with an annotation",
-            ["LENGTHEN"] = "Change the length of objects",
-            ["LINETYPE"] = "Linetype Manager",
-            ["LIMITS"] = "Set the drawing limits and limit checking",
-            ["LIST"] = "List the data of objects",
-            ["DBLIST"] = "List the data of every object in the drawing",
-            ["LTSCALE"] = "Set the global linetype scale",
-            ["LWEIGHT"] = "Set the lineweight of new objects",
-            ["MEASURE"] = "Points or blocks at a step along an object",
-            ["MEASUREGEOM"] = "Measure distance, radius, angle or area",
-            ["MASSPROP"] = "Area, moments of inertia and centroid of regions",
-            ["MINSERT"] = "Insert a block as rows and columns",
-            ["MULTIPLE"] = "Repeat a command until Esc",
-            ["MLEADERALIGN"] = "Line up multileaders",
-            ["MLEADERCOLLECT"] = "Gather block multileaders into a row, a column or rows",
-            ["MLEADEREDIT"] = "Add or remove leader lines",
-            ["MLEADERCONTENTEDIT"] = "Edit the text of a multileader",
-            ["AIMLEADEREDITADD"] = "Add leader lines to a multileader",
-            ["AIMLEADEREDITREMOVE"] = "Remove leader lines from a multileader",
-            ["MLEADERSTYLE"] = "Multileader Style Manager",
-            ["MLEDIT"] = "Edit multiline crosses, tees, corners and cuts",
-            ["MLINE"] = "Draw parallel lines (a multiline)",
-            ["MLSTYLE"] = "Make and set multiline styles",
-            ["MSPACE"] = "Work in model space through a viewport",
-            ["MTEDIT"] = "Edit paragraph text",
-            ["NEW"] = "Start a new drawing from a template",
-            ["QNEW"] = "Start a new drawing from the default template",
-            ["OFFSET"] = "Copy an object at a distance",
-            ["OLEOPEN"] = "Open an OLE object in its application",
-            ["OLERESET"] = "Put an OLE object back to its original size",
-            ["OOPS"] = "Bring back the last erased objects",
-            ["OVERKILL"] = "Delete duplicate and overlapping objects",
-            ["PAGESETUP"] = "Page Setup Manager",
-            ["PASTEBLOCK"] = "Paste the clipboard as a block",
-            ["PASTECLIP"] = "Paste from the clipboard",
-            ["PDFADJUST"] = "Fade, contrast and monochrome of a PDF underlay",
-            ["PDFATTACH"] = "Attach a PDF as an underlay",
-            ["PDFCLIP"] = "Clip a PDF underlay to a boundary",
-            ["PDFFRAME"] = "Show and plot the frames of PDF underlays",
-            ["PDFIMPORT"] = "A page of a PDF as objects of the drawing",
-            ["PDFLAYERS"] = "Switch the layers of a PDF underlay",
-            ["PDFOSNAP"] = "Object snaps on the geometry of PDF underlays",
-            ["FRAME"] = "Show and plot the frames of images and PDF underlays",
-            ["PASTEORIG"] = "Paste at the original coordinates",
-            ["PASTESPEC"] = "Paste in a chosen format",
-            ["PDFSHX"] = "Write SHX text as searchable words in PDF",
-            ["PEDIT"] = "Edit a polyline",
-            ["PICKSTYLE"] = "Status toggle: group selection",
-            ["PLAN"] = "View the plan of a UCS",
-            ["PLOT"] = "Plot to a printer or a file",
-            ["PLOTSTAMP"] = "Set the plot stamp",
-            ["PLOTSTYLE"] = "Set the plot style of new objects or of those selected",
-            ["PLOTTRANSPARENCYOVERRIDE"] = "Override the Plot transparency setting (0 never, 1 use setting, 2 always)",
-            ["PNGOUT"] = "Save the view as a PNG image",
-            ["PSOUT"] = "Write an area of the drawing as Encapsulated PostScript",
-            ["POINT"] = "Draw a point",
-            ["POLYGON"] = "Draw a regular polygon",
-            ["PREVIEW"] = "Plot preview",
-            ["PROPERTIESCLOSE"] = "Hide Properties",
-            ["PSPACE"] = "Work on the paper of a layout",
-            ["PTYPE"] = "Point Style",
-            ["PUBLISH"] = "Publish several sheets to PDF or printers",
-            ["ETRANSMIT"] = "Package a drawing and the files it needs",
-            ["-ETRANSMIT"] = "Package a drawing, at the command line",
-            ["PSETUPIN"] = "Import named page setups from another drawing",
-            ["PURGE"] = "Remove unused named objects",
-            ["QDIM"] = "Quick dimensions of objects",
-            ["QLEADER"] = "Quick leader",
-            ["QPMODE"] = "Turn Quick Properties on or off",
-            ["QSELECT"] = "Quick Select by properties",
-            ["QTEXT"] = "Show texts as boxes",
-            ["QUICKCALC"] = "QuickCalc calculator",
-            ["QUICKPROPERTIES"] = "Quick Properties of the selection",
-            ["QUIT"] = "Close the program",
-            ["RAY"] = "Draw a line infinite one way",
-            ["RECOVER"] = "Open a damaged drawing and repair it",
-            ["REDEFINE"] = "Restore a command disabled by UNDEFINE",
-            ["REDRAW"] = "Refresh the view",
-            ["REDRAWALL"] = "Refresh every view",
-            ["-REFEDIT"] = "Edit a block reference in place, typed",
-            ["REFCLOSE"] = "Save or discard the in-place edit of a reference",
-            ["REFEDIT"] = "Edit a block reference in place",
-            ["REFSET"] = "Add objects to the working set or take them out",
-            ["REGENALL"] = "Regenerate every view",
-            ["REGION"] = "Make regions from closed loops",
-            ["REINIT"] = "Re-initialize command aliases from acad.pgp",
-            ["RENAME"] = "Rename named objects",
-            ["RESETBLOCK"] = "Reset dynamic blocks to their defaults",
-            ["RESUME"] = "Continue a script paused after an error",
-            ["REVCLOUD"] = "Draw a revision cloud",
-            ["REVCLOUDPROPERTIES"] = "Change the arc length of revision clouds",
-            ["RIBBONCLOSE"] = "Hide the ribbon",
-            ["RSCRIPT"] = "Run the current or last script again",
-            ["SAVE"] = "Save the drawing under a file name",
-            ["SAVEAS"] = "Save the drawing under a new name or version",
-            ["SAVEALL"] = "Save every drawing with changes",
-            ["STLOUT"] = "Write solids to an STL file (the presenter has none)",
-            ["SVGOUT"] = "Write objects to an SVG file",
-            ["SCALELISTEDIT"] = "Edit the list of scales",
-            ["SCALETEXT"] = "Scale texts about a base point of their own",
-            ["SCRIPT"] = "Run a script of commands",
-            ["ADDSELECTED"] = "Draw a new object like the one picked",
-            ["SELECT"] = "Select objects and keep them selected",
-            ["SELECTALL"] = "Select all objects",
-            ["SELECTSIMILAR"] = "Select objects like the ones picked",
-            ["SELECTSIMILARMODE"] = "Which properties SELECTSIMILAR matches",
-            ["SETBYLAYER"] = "Set object properties to ByLayer",
-            ["-SETBYLAYER"] = "Set object properties to ByLayer, asked on the command line",
-            ["SETBYLAYERMODE"] = "Which properties SETBYLAYER sets",
-            ["REVERSE"] = "Reverse the direction of lines, polylines and splines",
-            ["CHPROP"] = "Change the properties of objects",
-            ["CHSPACE"] = "Move objects between model space and paper space",
-            ["BURST"] = "Explode blocks, keeping the attribute values as text",
-            ["NCOPY"] = "Copy objects held in a block or xref",
-            ["FLATTEN"] = "Put objects flat on the XY plane",
-            ["TCOUNT"] = "Number texts in the order asked",
-            ["TORIENT"] = "Turn texts and attributes to read the right way",
-            ["BLOCKREPLACE"] = "Replace every reference of a block by another",
-            ["-BLOCKREPLACE"] = "Replace a block, asked on the command line",
-            ["COPYM"] = "Copy with repeat, divide and measure",
-            ["BCOUNT"] = "Count the references of each block",
-            ["TCASE"] = "Change the case of texts, attributes and dimensions",
-            ["-TCASE"] = "Change the case of texts, asked on the command line",
-            ["TCIRCLE"] = "Put a circle, slot or rectangle round texts",
-            ["TEXTFIT"] = "Stretch a text to fit between two points",
-            ["TEXTMASK"] = "Hide what lies behind texts",
-            ["TEXTUNMASK"] = "Take the masks off texts",
-            ["PSTSCALE"] = "Set texts to a height on the sheet",
-            ["EXTRIM"] = "Trim everything on one side of an edge",
-            ["MOCORO"] = "Move, copy, rotate and scale in one command",
-            ["BSCALE"] = "Scale blocks about their own insertion points",
-            ["PSBSCALE"] = "Scale blocks relative to paper space",
-            ["ALIGNSPACE"] = "Set a viewport's view from points",
-            ["CLIPIT"] = "Clip a block, xref or image by a curve",
-            ["GETSEL"] = "Select by the layer and type of objects picked",
-            ["SSX"] = "Select by a filter taken from an object",
-            ["FASTSEL"] = "Select the objects touching the one picked",
-            ["FSMODE"] = "Whether FASTSEL chains from object to object",
-            ["QLATTACH"] = "Attach an annotation to a leader",
-            ["QLATTACHSET"] = "Attach the nearest annotations to leaders",
-            ["QLDETACHSET"] = "Detach the annotations of leaders",
-            ["BREAKLINE"] = "Draw a line with a break symbol",
-            ["EXOFFSET"] = "Offset several objects, with undo",
-            ["XLIST"] = "List an object inside a block or xref",
-            ["-XLIST"] = "List a nested object, on the command line",
-            ["DIMEX"] = "Export dimension styles to a file",
-            ["DIMIM"] = "Import dimension styles from a file",
-            ["BLOCKTOXREF"] = "Replace a block by an external reference",
-            ["-BLOCKTOXREF"] = "Replace a block by an xref, on the command line",
-            ["LAYOUTMERGE"] = "Move the objects of layouts onto one",
-            ["-LAYOUTMERGE"] = "Merge layouts, asked on the command line",
-            ["REVERT"] = "Open the drawing's file again, dropping changes",
-            ["TXTEXP"] = "Explode text into polylines",
-            ["DWGPROPS"] = "Drawing properties: summary, statistics, custom",
-            ["HYPERLINK"] = "Attach a hyperlink to objects",
-            ["-HYPERLINK"] = "Attach or remove hyperlinks, asked on the command line",
-            ["GROUPEDIT"] = "Add objects to a group, remove them or rename the group",
-            ["ATTREDEF"] = "Redefine a block, keeping its references' attribute values",
-            ["CLEANSCREENON"] = "Hide the ribbon and the palettes",
-            ["CLEANSCREENOFF"] = "Show the ribbon and the palettes again",
-            ["SELECTIONCYCLING"] = "Status toggle: selection cycling",
-            ["SETVAR"] = "List or set system variables",
-            ["SHOWPALETTES"] = "Show the palettes hidden",
-            ["SOLID"] = "Draw filled triangles and quadrilaterals",
-            ["SPELL"] = "Check spelling",
-            ["SPLINE"] = "Draw a spline",
-            ["SKETCH"] = "Draw freehand lines, polylines or splines",
-            ["SPLINEDIT"] = "Edit a spline",
-            ["STRETCH"] = "Stretch objects crossed by a window",
-            ["STYLE"] = "Text Style",
-            ["STANDARDS"] = "Associate standards files with the drawing",
-            ["-STANDARDS"] = "Associate standards files, typed",
-            ["CHECKSTANDARDS"] = "Check the drawing against its standards files",
-            ["-CHECKSTANDARDS"] = "Check against standards, typed: report, fix, ignore",
-            ["STATUS"] = "Report the state of the drawing and its settings",
-            ["TIME"] = "Show the times of the drawing and its timer",
-            ["STYLESMANAGER"] = "Plot style tables: edit, make and delete",
-            ["CONVERTCTB"] = "Convert a colour-dependent plot style table to a named one",
-            ["CONVERTPSTYLES"] = "Switch between colour-dependent and named plot styles",
-            ["SUBTRACT"] = "Take regions away from regions",
-            ["SUPERHATCH"] = "Hatch with a block, xref, image or wipeout",
-            ["TABLE"] = "Insert a table",
-            ["TABLEDIT"] = "Edit a table cell",
-            ["TABLEEXPORT"] = "Export a table to a CSV file",
-            ["TABLESTYLE"] = "Table Style",
-            ["TEXTALIGN"] = "Line up texts",
-            ["TEXTEDIT"] = "Edit text",
-            ["TEXTSCR"] = "Show the text window with the command history",
-            ["TEXTTOFRONT"] = "Bring text and dimensions to the front",
-            ["TILEMODE"] = "Switch between Model and the layout",
-            ["TOLERANCE"] = "Geometric tolerance frame",
-            ["TRANSPARENCY"] = "Status toggle: show transparency",
-            ["TRIM"] = "Trim objects at others",
-            ["TRACE"] = "Draw a wide path as filled segments",
-            ["TXT2MTXT"] = "Combine texts into one MTEXT",
-            ["UPDATEFIELD"] = "Evaluate again the fields of the objects selected",
-            ["UCS"] = "Set the user coordinate system",
-            ["UCSICON"] = "Show and place the UCS icon",
-            ["UCSMAN"] = "UCS manager",
-            ["UNDEFINE"] = "Disable a built-in command or variable",
-            ["UNDO"] = "Undo steps, marks and groups",
-            ["UNGROUP"] = "Break a group up",
-            ["UNION"] = "Join regions into one",
-            ["UNISOLATEOBJECTS"] = "Show the objects hidden or isolated",
-            ["UNITS"] = "Drawing Units",
-            ["VIEW"] = "View Manager: named views",
-            ["VPCLIP"] = "Clip a viewport to a boundary",
-            ["VPLAYER"] = "Layers frozen in viewports",
-            ["VPMAX"] = "Maximize a layout viewport",
-            ["VPMIN"] = "Restore the maximized viewport",
-            ["VPORTS"] = "Split the model area into tiles",
-            ["VPSCALE"] = "Scale of a viewport",
-            ["WBLOCK"] = "Write objects or a block to a file",
-            ["WIPEOUT"] = "Hide what lies under an outline",
-            ["WMFIN"] = "Bring a Windows Metafile in as a block",
-            ["WMFOUT"] = "Write objects to a Windows Metafile",
-            ["WORKSPACE"] = "Switch, save and set up workspaces",
-            ["WSSAVE"] = "Save the window as a workspace",
-            ["-WSSAVE"] = "Save the window as a workspace, typed",
-            ["WSSETTINGS"] = "Set up the workspaces",
-            ["XATTACH"] = "Attach a drawing as an xref",
-            ["XBIND"] = "Bind symbols of an xref",
-            ["XCLIP"] = "Clip an xref or block to a boundary",
-            ["XLINE"] = "Draw an infinite line",
-            ["XOPEN"] = "Open an xref in its own tab",
-            ["XREF"] = "External References palette",
+            ["ZOOM"] = CadTexts.Get("ui.global-settings.zoom-e-extents-w-window-p"),
+            ["PAN"] = CadTexts.Get("ui.global-settings.pan-the-canvas"),
+            ["REGEN"] = CadTexts.Get("ui.global-settings.draw-the-canvas-again"),
+            ["VIEWRES"] = CadTexts.Get("ui.global-settings.set-how-smooth-circles-and-arcs"),
+            ["LINE"] = CadTexts.Get("ui.global-settings.draw-lines"),
+            ["PLINE"] = CadTexts.Get("ui.global-settings.draw-a-polyline"),
+            ["3DPOLY"] = CadTexts.Get("ui.global-settings.draw-a-polyline-in-3d"),
+            ["CIRCLE"] = CadTexts.Get("ui.global-settings.draw-a-circle"),
+            ["ARC"] = CadTexts.Get("ui.global-settings.draw-an-arc"),
+            ["RECTANG"] = CadTexts.Get("ui.global-settings.draw-a-rectangle"),
+            ["TEXT"] = CadTexts.Get("ui.global-settings.write-a-line-of-text"),
+            ["DTEXT"] = CadTexts.Get("ui.global-settings.write-lines-of-text-one-after"),
+            ["MTEXT"] = CadTexts.Get("ui.global-settings.write-a-paragraph-of-text"),
+            ["MOVE"] = CadTexts.Get("ui.global-settings.move-objects"),
+            ["COPY"] = CadTexts.Get("ui.global-settings.copy-objects"),
+            ["DATAEXTRACTION"] = CadTexts.Get("ui.global-settings.extract-data-of-the-drawing-to"),
+            ["-DATAEXTRACTION"] = CadTexts.Get("ui.global-settings.extract-data-of-the-drawing-asked"),
+            ["DATALINK"] = CadTexts.Get("ui.global-settings.data-link-manager-links-to-excel"),
+            ["DATALINKUPDATE"] = CadTexts.Get("ui.global-settings.update-data-links-from-or-write"),
+            ["ROTATE"] = CadTexts.Get("ui.global-settings.turn-objects-about-a-point"),
+            ["SCALE"] = CadTexts.Get("ui.global-settings.scale-objects-about-a-point"),
+            ["MIRROR"] = CadTexts.Get("ui.global-settings.mirror-objects-across-a-line"),
+            ["MIRROR3D"] = CadTexts.Get("ui.global-settings.mirror-objects-across-a-plane"),
+            ["ELEV"] = CadTexts.Get("ui.global-settings.set-the-elevation-and-thickness-of"),
+            ["EDITTABLECELL"] = CadTexts.Get("ui.global-settings.insert-a-formula-in-a-table"),
+            ["ERASE"] = CadTexts.Get("ui.global-settings.delete-objects"),
+            ["EXPLODE"] = CadTexts.Get("ui.global-settings.break-objects-into-their-parts"),
+            ["XPLODE"] = CadTexts.Get("ui.global-settings.break-objects-into-their-parts-setting"),
+            ["U"] = CadTexts.Get("ui.global-settings.undo-the-last-step"),
+            ["REDO"] = CadTexts.Get("ui.global-settings.redo-the-step-undone"),
+            ["MREDO"] = CadTexts.Get("ui.global-settings.redo-several-steps-undone"),
+            ["MREDO 1"] = CadTexts.Get("ui.global-settings.redo-the-step-undone"),
+            ["PROPERTIES"] = CadTexts.Get("ui.global-settings.show-or-hide-properties"),
+            ["RIBBON"] = CadTexts.Get("ui.global-settings.show-or-hide-the-ribbon"),
+            ["DRAWINGS"] = CadTexts.Get("ui.global-settings.show-or-hide-the-drawings-list"),
+            ["MATCHCELL"] = CadTexts.Get("ui.global-settings.copy-the-look-of-a-table"),
+            ["MATCHMODE"] = CadTexts.Get("ui.global-settings.which-properties-matchprop-copies"),
+            ["MATCHPROP"] = CadTexts.Get("ui.global-settings.copy-properties-from-one-object-to"),
+            ["LAYER"] = CadTexts.Get("ui.global-settings.open-the-layer-manager"),
+            ["LAYERCLOSE"] = CadTexts.Get("ui.global-settings.close-the-layer-properties-manager"),
+            ["OPTIONS"] = CadTexts.Get("ui.global-settings.open-options"),
+            ["IMAGEADJUST"] = CadTexts.Get("ui.global-settings.brightness-contrast-and-fade-of-images"),
+            ["IMAGEQUALITY"] = CadTexts.Get("ui.global-settings.draw-images-in-high-or-draft"),
+            ["-IMAGEADJUST"] = CadTexts.Get("ui.global-settings.adjust-images-on-the-command-line"),
+            ["ATTEXT"] = CadTexts.Get("ui.global-settings.write-the-attributes-of-blocks-to"),
+            ["-ATTEXT"] = CadTexts.Get("ui.global-settings.extract-attributes-on-the-command-line"),
+            ["OPEN"] = CadTexts.Get("ui.global-settings.open-a-drawing"),
+            ["DRAWINGRECOVERY"] = CadTexts.Get("ui.global-settings.list-and-open-the-copies-autosave"),
+            ["QVDRAWING"] = CadTexts.Get("ui.global-settings.show-the-drawings-list"),
+            ["QVDRAWINGCLOSE"] = CadTexts.Get("ui.global-settings.hide-the-drawings-list"),
+            ["QVLAYOUT"] = CadTexts.Get("ui.global-settings.show-the-model-and-layout-tabs"),
+            ["QVLAYOUTCLOSE"] = CadTexts.Get("ui.global-settings.hide-the-model-and-layout-tabs"),
+            ["CTAB"] = CadTexts.Get("ui.global-settings.the-layout-shown-by-name"),
+            ["CTABLESTYLE"] = CadTexts.Get("ui.global-settings.the-table-style-new-tables-take"),
+            ["DIMLINEAR"] = CadTexts.Get("ui.global-settings.horizontal-or-vertical-dimension"),
+            ["DIMALIGNED"] = CadTexts.Get("ui.global-settings.dimension-along-two-points"),
+            ["DIMROTATED"] = CadTexts.Get("ui.global-settings.dimension-along-a-line-at-an"),
+            ["DIMRADIUS"] = CadTexts.Get("ui.global-settings.radius-of-an-arc-or-circle"),
+            ["DIMDIAMETER"] = CadTexts.Get("ui.global-settings.diameter-of-an-arc-or-circle"),
+            ["DIMANGULAR"] = CadTexts.Get("ui.global-settings.angle-between-two-lines"),
+            ["MLEADER"] = CadTexts.Get("ui.global-settings.a-mark-with-a-leader"),
+            ["MVIEW"] = CadTexts.Get("ui.global-settings.a-new-view-viewport-on-a"),
+            ["QSAVE"] = CadTexts.Get("ui.global-settings.save-the-drawing"),
+            ["LAYMCUR"] = CadTexts.Get("ui.global-settings.the-layer-of-an-object-becomes"),
+            ["LAYMCH"] = CadTexts.Get("ui.global-settings.objects-go-onto-the-layer-of"),
+            ["-LAYMCH"] = CadTexts.Get("ui.global-settings.objects-go-onto-a-layer-asked"),
+            ["LAYERP"] = CadTexts.Get("ui.global-settings.undo-the-last-change-to-layer"),
+            ["PLUGINLOAD"] = CadTexts.Get("ui.global-settings.load-a-plugin-dll-from-any"),
+            ["PLUGINUNLOAD"] = CadTexts.Get("ui.global-settings.unload-a-plugin"),
+            ["PLUGINRELOAD"] = CadTexts.Get("ui.global-settings.reload-a-plugin-after-rebuilding-it"),
+            ["OSNAP"] = CadTexts.Get("ui.global-settings.status-toggle-object-snaps"),
+            ["DSETTINGS"] = CadTexts.Get("ui.global-settings.drafting-settings-object-snaps-snap-and"),
+            ["GRID"] = CadTexts.Get("ui.global-settings.status-toggle-the-dot-grid"),
+            ["ORTHO"] = CadTexts.Get("ui.global-settings.status-toggle-ortho"),
+            ["SNAP"] = CadTexts.Get("ui.global-settings.status-toggle-grid-snap"),
+            ["POLAR"] = CadTexts.Get("ui.global-settings.status-toggle-polar-tracking"),
+            ["OTRACK"] = CadTexts.Get("ui.global-settings.status-toggle-object-snap-tracking"),
+            ["DYN"] = CadTexts.Get("ui.global-settings.status-toggle-input-at-the-cursor"),
+            ["-ARRAY"] = CadTexts.Get("ui.global-settings.array-objects-asked-on-the-command"),
+            ["-ATTDEF"] = CadTexts.Get("ui.global-settings.define-an-attribute-on-the-command"),
+            ["-ATTEDIT"] = CadTexts.Get("ui.global-settings.edit-attributes-one-by-one-or"),
+            ["-DIMINSPECT"] = CadTexts.Get("ui.global-settings.add-or-remove-inspection-data-on"),
+            ["-BEDIT"] = CadTexts.Get("ui.global-settings.open-a-block-in-the-block"),
+            ["-BLOCK"] = CadTexts.Get("ui.global-settings.make-a-block-asked-on-the"),
+            ["-BVSTATE"] = CadTexts.Get("ui.global-settings.manage-the-visibility-states-typed"),
+            ["-BOUNDARY"] = CadTexts.Get("ui.global-settings.make-a-boundary-polyline-typed"),
+            ["-COLOR"] = CadTexts.Get("ui.global-settings.set-the-colour-of-new-objects"),
+            ["-COPYTOLAYER"] = CadTexts.Get("ui.global-settings.copy-objects-onto-a-layer-asked"),
+            ["-DIMSTYLE"] = CadTexts.Get("ui.global-settings.save-restore-and-apply-dimension-styles"),
+            ["-EXPORT"] = CadTexts.Get("ui.global-settings.export-to-pdf-asked-on-the"),
+            ["-GROUP"] = CadTexts.Get("ui.global-settings.make-and-edit-groups-on-the"),
+            ["-HATCH"] = CadTexts.Get("ui.global-settings.hatch-an-area-asked-on-the"),
+            ["-HATCHEDIT"] = CadTexts.Get("ui.global-settings.edit-a-hatch-or-its-boundary"),
+            ["-IMAGE"] = CadTexts.Get("ui.global-settings.attach-and-manage-images-typed"),
+            ["-PDFADJUST"] = CadTexts.Get("ui.global-settings.fade-contrast-and-monochrome-of-a"),
+            ["-PDFATTACH"] = CadTexts.Get("ui.global-settings.attach-a-page-of-a-pdf"),
+            ["-PDFIMPORT"] = CadTexts.Get("ui.global-settings.a-page-of-a-pdf-as"),
+            ["-PDFUNDERLAY"] = CadTexts.Get("ui.global-settings.list-detach-unload-or-reload-pdf"),
+            ["-INPUTSEARCHOPTIONS"] = CadTexts.Get("ui.global-settings.command-line-search-options-typed"),
+            ["-INSERT"] = CadTexts.Get("ui.global-settings.insert-a-block-asked-on-the"),
+            ["-LAYER"] = CadTexts.Get("ui.global-settings.manage-layers-on-the-command-line"),
+            ["-LAYDEL"] = CadTexts.Get("ui.global-settings.delete-layers-with-the-objects-on"),
+            ["-LAYMRG"] = CadTexts.Get("ui.global-settings.merge-layers-into-another-typed"),
+            ["-LAYOUT"] = CadTexts.Get("ui.global-settings.make-copy-rename-delete-layouts-templates"),
+            ["-LINETYPE"] = CadTexts.Get("ui.global-settings.load-and-set-linetypes-typed"),
+            ["-LWEIGHT"] = CadTexts.Get("ui.global-settings.set-the-lineweight-of-new-objects"),
+            ["-MLEDIT"] = CadTexts.Get("ui.global-settings.edit-multiline-crosses-tees-corners-and"),
+            ["-MTEXT"] = CadTexts.Get("ui.global-settings.write-paragraph-text-on-the-command"),
+            ["-OSNAP"] = CadTexts.Get("ui.global-settings.set-the-running-object-snaps-typed"),
+            ["-OVERKILL"] = CadTexts.Get("ui.global-settings.delete-duplicate-and-overlapping-objects-typed"),
+            ["-PAGESETUP"] = CadTexts.Get("ui.global-settings.set-the-page-setup-of-the"),
+            ["-PAN"] = CadTexts.Get("ui.global-settings.pan-by-two-points-or-a"),
+            ["-PLOT"] = CadTexts.Get("ui.global-settings.plot-asked-on-the-command-line"),
+            ["-PLOTSTAMP"] = CadTexts.Get("ui.global-settings.set-the-plot-stamp-typed"),
+            ["-PLOTSTYLE"] = CadTexts.Get("ui.global-settings.list-the-plot-styles-and-set"),
+            ["-PUBLISH"] = CadTexts.Get("ui.global-settings.publish-the-sheets-of-a-sheet"),
+            ["-PSETUPIN"] = CadTexts.Get("ui.global-settings.import-named-page-setups-from-another"),
+            ["-PURGE"] = CadTexts.Get("ui.global-settings.remove-unused-named-objects-typed"),
+            ["-RENAME"] = CadTexts.Get("ui.global-settings.rename-named-objects-typed"),
+            ["-OBJECTSCALE"] = CadTexts.Get("ui.global-settings.add-or-delete-the-scales-of"),
+            ["OBJECTSCALE"] = CadTexts.Get("ui.global-settings.annotation-object-scale-the-scales-of"),
+            ["-SCALELISTEDIT"] = CadTexts.Get("ui.global-settings.edit-the-list-of-scales-typed"),
+            ["AIOBJECTSCALEADD"] = CadTexts.Get("ui.global-settings.add-the-current-scale-to-annotative"),
+            ["AIOBJECTSCALEREMOVE"] = CadTexts.Get("ui.global-settings.remove-the-current-scale-from-annotative"),
+            ["ANNORESET"] = CadTexts.Get("ui.global-settings.reset-alternate-scale-positions-to-the"),
+            ["ANNOUPDATE"] = CadTexts.Get("ui.global-settings.update-annotative-objects-to-match-their"),
+            ["-STYLE"] = CadTexts.Get("ui.global-settings.make-or-change-a-text-style"),
+            ["-TABLE"] = CadTexts.Get("ui.global-settings.insert-a-table-asked-on-the"),
+            ["-TEXT"] = CadTexts.Get("ui.global-settings.write-a-line-of-text-on"),
+            ["-UNITS"] = CadTexts.Get("ui.global-settings.set-drawing-units-typed"),
+            ["-VIEW"] = CadTexts.Get("ui.global-settings.save-and-restore-named-views-typed"),
+            ["-VPORTS"] = CadTexts.Get("ui.global-settings.split-the-model-area-into-tiles"),
+            ["-WBLOCK"] = CadTexts.Get("ui.global-settings.write-objects-or-a-block-to"),
+            ["-XBIND"] = CadTexts.Get("ui.global-settings.bind-symbols-of-an-xref-typed"),
+            ["-XREF"] = CadTexts.Get("ui.global-settings.attach-and-manage-xrefs-typed"),
+            ["ALIGN"] = CadTexts.Get("ui.global-settings.move-turn-and-scale-objects-to"),
+            ["AREA"] = CadTexts.Get("ui.global-settings.area-and-perimeter-of-points-or"),
+            ["ARRAY"] = CadTexts.Get("ui.global-settings.copy-objects-in-a-grid-round"),
+            ["-ARRAYCLOSE"] = CadTexts.Get("ui.global-settings.save-or-discard-in-place-edits"),
+            ["ARRAYCLOSE"] = CadTexts.Get("ui.global-settings.save-or-discard-in-place-edits-2"),
+            ["ARRAYEDIT"] = CadTexts.Get("ui.global-settings.edit-an-associative-array-and-its"),
+            ["ARRAYPATH"] = CadTexts.Get("ui.global-settings.copy-objects-along-a-path"),
+            ["ARRAYPOLAR"] = CadTexts.Get("ui.global-settings.copy-objects-round-a-centre"),
+            ["ARRAYRECT"] = CadTexts.Get("ui.global-settings.copy-objects-in-rows-and-columns"),
+            ["ATTDEF"] = CadTexts.Get("ui.global-settings.define-an-attribute"),
+            ["ATTDISP"] = CadTexts.Get("ui.global-settings.show-hide-or-normalise-the-attributes"),
+            ["ATTEDIT"] = CadTexts.Get("ui.global-settings.edit-the-attribute-values-of-a"),
+            ["ATTIPEDIT"] = CadTexts.Get("ui.global-settings.edit-an-attribute-value-in-place"),
+            ["ATTSYNC"] = CadTexts.Get("ui.global-settings.bring-blocks-in-line-with-their"),
+            ["AUDIT"] = CadTexts.Get("ui.global-settings.check-the-drawing-and-fix-errors"),
+            ["ALIASEDIT"] = CadTexts.Get("ui.global-settings.edit-the-command-aliases"),
+            ["SYSVDLG"] = CadTexts.Get("ui.global-settings.show-the-system-variables-window"),
+            ["ADCENTER"] = CadTexts.Get("ui.global-settings.show-designcenter"),
+            ["ADCCLOSE"] = CadTexts.Get("ui.global-settings.close-designcenter"),
+            ["SHEETSET"] = CadTexts.Get("ui.global-settings.show-the-sheet-set-manager"),
+            ["SHEETSETHIDE"] = CadTexts.Get("ui.global-settings.close-the-sheet-set-manager"),
+            ["NEWSHEETSET"] = CadTexts.Get("ui.global-settings.make-a-new-sheet-set"),
+            ["OPENSHEETSET"] = CadTexts.Get("ui.global-settings.open-a-sheet-set"),
+            ["-OPENSHEETSET"] = CadTexts.Get("ui.global-settings.open-a-sheet-set-typing-its"),
+            ["TOOLPALETTES"] = CadTexts.Get("ui.global-settings.show-the-tool-palettes"),
+            ["TOOLPALETTESCLOSE"] = CadTexts.Get("ui.global-settings.close-the-tool-palettes"),
+            ["APPLOAD"] = CadTexts.Get("ui.global-settings.load-an-autolisp-file-or-a"),
+            ["LISPLOAD"] = CadTexts.Get("ui.global-settings.choose-autolisp-files-to-load"),
+            ["SHAREDOWNLOAD"] = CadTexts.Get("ui.global-settings.download-a-tool-from-share"),
+            ["MCPCONFIG"] = CadTexts.Get("ui.global-settings.copy-the-settings-an-ai-client"),
+            ["BACTION"] = CadTexts.Get("ui.global-settings.add-an-action-to-a-parameter"),
+            ["CUI"] = CadTexts.Get("ui.global-settings.customize-the-keys-and-aliases"),
+            ["CUILOAD"] = CadTexts.Get("ui.global-settings.load-a-tools-customization-file-cuix"),
+            ["CUIUNLOAD"] = CadTexts.Get("ui.global-settings.unload-a-customization-group"),
+            ["MENULOAD"] = CadTexts.Get("ui.global-settings.load-a-tools-menu-file-cuix"),
+            ["MENUUNLOAD"] = CadTexts.Get("ui.global-settings.unload-a-menu-group"),
+            ["INPUTSEARCHDELAY"] = CadTexts.Get("ui.global-settings.milliseconds-before-autocomplete-lists-names"),
+            ["BASE"] = CadTexts.Get("ui.global-settings.set-the-insertion-base-point"),
+            ["BATTMAN"] = CadTexts.Get("ui.global-settings.block-attribute-manager"),
+            ["BAUTHORPALETTE"] = CadTexts.Get("ui.global-settings.block-authoring-palettes"),
+            ["BAUTHORPALETTECLOSE"] = CadTexts.Get("ui.global-settings.close-the-block-authoring-palettes"),
+            ["BATTORDER"] = CadTexts.Get("ui.global-settings.order-the-attributes-of-the-block"),
+            ["BCYCLEORDER"] = CadTexts.Get("ui.global-settings.order-the-grips-ctrl-cycles-through"),
+            ["BGRIPSET"] = CadTexts.Get("ui.global-settings.set-the-grips-of-a-block"),
+            ["BLOOKUPTABLE"] = CadTexts.Get("ui.global-settings.edit-the-table-of-a-lookup"),
+            ["BTABLE"] = CadTexts.Get("ui.global-settings.make-or-edit-the-block-properties"),
+            ["BCLOSE"] = CadTexts.Get("ui.global-settings.close-the-block-editor"),
+            ["BCONSTRUCTION"] = CadTexts.Get("ui.global-settings.make-construction-geometry-of-objects"),
+            ["BEDIT"] = CadTexts.Get("ui.global-settings.open-a-block-in-the-block-2"),
+            ["BLEND"] = CadTexts.Get("ui.global-settings.join-two-curves-with-a-spline"),
+            ["BLOCK"] = CadTexts.Get("ui.global-settings.make-a-block-from-objects"),
+            ["BLOCKSPALETTE"] = CadTexts.Get("ui.global-settings.show-the-blocks-palette"),
+            ["BLOCKSPALETTECLOSE"] = CadTexts.Get("ui.global-settings.close-the-blocks-palette"),
+            ["BMPOUT"] = CadTexts.Get("ui.global-settings.save-the-view-as-a-bmp"),
+            ["BOUNDARY"] = CadTexts.Get("ui.global-settings.make-a-polyline-round-an-enclosed"),
+            ["-BCPARAMETER"] = CadTexts.Get("ui.global-settings.add-a-constraint-parameter-at-the"),
+            ["BCPARAMETER"] = CadTexts.Get("ui.global-settings.add-a-constraint-parameter-in-the"),
+            ["BPARAMETER"] = CadTexts.Get("ui.global-settings.add-a-parameter-in-the-block"),
+            ["BREAK"] = CadTexts.Get("ui.global-settings.break-an-object-between-two-points"),
+            ["BREAKATPOINT"] = CadTexts.Get("ui.global-settings.break-an-object-at-a-point"),
+            ["BSAVE"] = CadTexts.Get("ui.global-settings.save-the-block-in-the-block"),
+            ["BSAVEAS"] = CadTexts.Get("ui.global-settings.save-the-block-under-another-name"),
+            ["BTESTBLOCK"] = CadTexts.Get("ui.global-settings.try-the-block-in-a-drawing"),
+            ["BVHIDE"] = CadTexts.Get("ui.global-settings.hide-objects-in-a-visibility-state"),
+            ["BVSHOW"] = CadTexts.Get("ui.global-settings.show-objects-in-a-visibility-state"),
+            ["BVSTATE"] = CadTexts.Get("ui.global-settings.manage-the-visibility-states-of-a"),
+            ["CAL"] = CadTexts.Get("ui.global-settings.evaluate-an-expression"),
+            ["CENTERLINE"] = CadTexts.Get("ui.global-settings.centre-line-between-two-lines"),
+            ["CENTERMARK"] = CadTexts.Get("ui.global-settings.centre-mark-on-a-circle-or"),
+            ["AUTOCONSTRAIN"] = CadTexts.Get("ui.global-settings.apply-the-constraints-objects-nearly-meet"),
+            ["CONSTRAINTBAR"] = CadTexts.Get("ui.global-settings.show-or-hide-the-constraint-bars"),
+            ["CONSTRAINTSETTINGS"] = CadTexts.Get("ui.global-settings.constraint-settings-dialog"),
+            ["DCALIGNED"] = CadTexts.Get("ui.global-settings.constrain-the-distance-between-two-points"),
+            ["DCANGULAR"] = CadTexts.Get("ui.global-settings.constrain-the-angle-between-two-lines"),
+            ["DCCONVERT"] = CadTexts.Get("ui.global-settings.make-associative-dimensions-constraints"),
+            ["DCDIAMETER"] = CadTexts.Get("ui.global-settings.constrain-the-diameter-of-a-circle"),
+            ["DCDISPLAY"] = CadTexts.Get("ui.global-settings.show-or-hide-dynamic-dimensional-constraints"),
+            ["DCFORM"] = CadTexts.Get("ui.global-settings.dynamic-or-annotational-constraint-form"),
+            ["DCHORIZONTAL"] = CadTexts.Get("ui.global-settings.constrain-a-horizontal-distance"),
+            ["DCLINEAR"] = CadTexts.Get("ui.global-settings.constrain-a-horizontal-or-vertical-distance"),
+            ["DCRADIUS"] = CadTexts.Get("ui.global-settings.constrain-the-radius-of-a-circle"),
+            ["DCVERTICAL"] = CadTexts.Get("ui.global-settings.constrain-a-vertical-distance"),
+            ["DELCONSTRAINT"] = CadTexts.Get("ui.global-settings.remove-the-constraints-of-objects"),
+            ["DELAY"] = CadTexts.Get("ui.global-settings.pause-a-script-for-a-time"),
+            ["DIMCONSTRAINT"] = CadTexts.Get("ui.global-settings.make-a-dimensional-constraint"),
+            ["GCCOINCIDENT"] = CadTexts.Get("ui.global-settings.constrain-two-points-to-one-place"),
+            ["GCCOLLINEAR"] = CadTexts.Get("ui.global-settings.constrain-lines-to-one-line"),
+            ["GCCONCENTRIC"] = CadTexts.Get("ui.global-settings.constrain-circles-or-arcs-to-one"),
+            ["GCEQUAL"] = CadTexts.Get("ui.global-settings.constrain-lengths-or-radii-to-be"),
+            ["GCFIX"] = CadTexts.Get("ui.global-settings.hold-points-where-they-are"),
+            ["GCHORIZONTAL"] = CadTexts.Get("ui.global-settings.constrain-a-line-or-two-points"),
+            ["GCPARALLEL"] = CadTexts.Get("ui.global-settings.constrain-lines-to-be-parallel"),
+            ["GCPERPENDICULAR"] = CadTexts.Get("ui.global-settings.constrain-lines-to-a-right-angle"),
+            ["GCSMOOTH"] = CadTexts.Get("ui.global-settings.join-a-spline-smoothly-to-a"),
+            ["GCSYMMETRIC"] = CadTexts.Get("ui.global-settings.constrain-objects-to-mirror-about-a"),
+            ["GCTANGENT"] = CadTexts.Get("ui.global-settings.constrain-objects-to-touch-without-crossing"),
+            ["GCVERTICAL"] = CadTexts.Get("ui.global-settings.constrain-a-line-or-two-points-2"),
+            ["GEOMCONSTRAINT"] = CadTexts.Get("ui.global-settings.make-a-geometric-constraint"),
+            ["-PARAMETERS"] = CadTexts.Get("ui.global-settings.parameters-at-the-command-line"),
+            ["PARAMETERS"] = CadTexts.Get("ui.global-settings.parameters-manager-palette"),
+            ["PARAMETERSCLOSE"] = CadTexts.Get("ui.global-settings.close-the-parameters-manager-palette"),
+            ["CHAMFER"] = CadTexts.Get("ui.global-settings.bevel-the-corner-of-two-lines"),
+            ["LAYOUTWIZARD"] = CadTexts.Get("ui.global-settings.make-a-layout-step-by-step"),
+            ["ABOUT"] = CadTexts.Get("ui.global-settings.versions-licence-and-third-party-notices"),
+            ["CHECKUPDATES"] = CadTexts.Get("ui.global-settings.check-for-a-newer-opencad2d-download"),
+            ["CHANGE"] = CadTexts.Get("ui.global-settings.change-points-or-properties-of-objects"),
+            ["CLASSICGROUP"] = CadTexts.Get("ui.global-settings.object-grouping-dialog"),
+            ["CLASSICINSERT"] = CadTexts.Get("ui.global-settings.insert-a-block-classic-dialog"),
+            ["COLOR"] = CadTexts.Get("ui.global-settings.set-the-colour-of-new-objects-2"),
+            ["COMMANDLINE"] = CadTexts.Get("ui.global-settings.show-the-command-line"),
+            ["COMMANDLINEHIDE"] = CadTexts.Get("ui.global-settings.hide-the-command-line"),
+            ["COPYBASE"] = CadTexts.Get("ui.global-settings.copy-objects-with-a-base-point"),
+            ["COPYCLIP"] = CadTexts.Get("ui.global-settings.copy-objects-to-the-clipboard"),
+            ["COPYHIST"] = CadTexts.Get("ui.global-settings.copy-the-command-history-to-the"),
+            ["SPACETRANS"] = CadTexts.Get("ui.global-settings.convert-a-distance-between-model-space"),
+            ["COPYTOLAYER"] = CadTexts.Get("ui.global-settings.copy-objects-onto-another-layer"),
+            ["CUTCLIP"] = CadTexts.Get("ui.global-settings.cut-objects-to-the-clipboard"),
+            ["DIM"] = CadTexts.Get("ui.global-settings.dimension-by-the-object-picked"),
+            ["DIMARC"] = CadTexts.Get("ui.global-settings.length-of-an-arc"),
+            ["DIMBASELINE"] = CadTexts.Get("ui.global-settings.dimensions-from-one-base-line"),
+            ["DIMBREAK"] = CadTexts.Get("ui.global-settings.break-dimension-lines-where-objects-cross"),
+            ["DIMCENTER"] = CadTexts.Get("ui.global-settings.centre-mark-of-a-circle-or"),
+            ["DIMCONTINUE"] = CadTexts.Get("ui.global-settings.dimensions-end-to-end"),
+            ["DIMDISASSOCIATE"] = CadTexts.Get("ui.global-settings.free-dimensions-from-their-objects"),
+            ["DIMEDIT"] = CadTexts.Get("ui.global-settings.edit-dimension-text-and-extension-lines"),
+            ["DIMREGEN"] = CadTexts.Get("ui.global-settings.update-dimensions-tied-through-viewports"),
+            ["DIMINSPECT"] = CadTexts.Get("ui.global-settings.add-inspection-data-to-dimensions"),
+            ["DIMJOGGED"] = CadTexts.Get("ui.global-settings.jogged-radius-dimension"),
+            ["DIMJOGLINE"] = CadTexts.Get("ui.global-settings.jog-a-linear-dimension-line"),
+            ["DIMORDINATE"] = CadTexts.Get("ui.global-settings.ordinate-x-or-y-dimension"),
+            ["DIMOVERRIDE"] = CadTexts.Get("ui.global-settings.override-dimension-variables"),
+            ["DIMREASSOCIATE"] = CadTexts.Get("ui.global-settings.tie-dimensions-to-objects-again"),
+            ["DIMSPACE"] = CadTexts.Get("ui.global-settings.space-dimension-lines-evenly"),
+            ["DIMSTYLE"] = CadTexts.Get("ui.global-settings.dimension-style-manager"),
+            ["DIMTEDIT"] = CadTexts.Get("ui.global-settings.move-or-turn-dimension-text"),
+            ["DIMUPDATE"] = CadTexts.Get("ui.global-settings.give-the-current-dimension-style-to"),
+            ["DIST"] = CadTexts.Get("ui.global-settings.distance-and-angle-between-two-points"),
+            ["DIVIDE"] = CadTexts.Get("ui.global-settings.points-or-blocks-at-equal-parts"),
+            ["DONUT"] = CadTexts.Get("ui.global-settings.draw-a-filled-ring"),
+            ["DRAWORDER"] = CadTexts.Get("ui.global-settings.bring-objects-above-or-below-others"),
+            ["DXFOUT"] = CadTexts.Get("ui.global-settings.save-a-copy-as-dxf"),
+            ["EATTEDIT"] = CadTexts.Get("ui.global-settings.enhanced-attribute-editor"),
+            ["ELLIPSE"] = CadTexts.Get("ui.global-settings.draw-an-ellipse-or-elliptical-arc"),
+            ["EXPORT"] = CadTexts.Get("ui.global-settings.export-the-drawing-to-another-format"),
+            ["EXPORTDWF"] = CadTexts.Get("ui.global-settings.export-to-dwf"),
+            ["EXPORTDWFX"] = CadTexts.Get("ui.global-settings.export-to-dwfx"),
+            ["EXPORTPDF"] = CadTexts.Get("ui.global-settings.export-to-pdf"),
+            ["EXTEND"] = CadTexts.Get("ui.global-settings.extend-objects-to-meet-others"),
+            ["FIELD"] = CadTexts.Get("ui.global-settings.make-a-field-a-date-a"),
+            ["EXTERNALREFERENCES"] = CadTexts.Get("ui.global-settings.external-references-palette"),
+            ["FILL"] = CadTexts.Get("ui.global-settings.fill-solids-and-wide-polylines-or"),
+            ["FILETAB"] = CadTexts.Get("ui.global-settings.show-the-file-tabs"),
+            ["FILETABCLOSE"] = CadTexts.Get("ui.global-settings.hide-the-file-tabs"),
+            ["FILLET"] = CadTexts.Get("ui.global-settings.round-the-corner-of-two-objects"),
+            ["FILTER"] = CadTexts.Get("ui.global-settings.select-objects-by-a-list-of"),
+            ["FIND"] = CadTexts.Get("ui.global-settings.find-and-replace-text"),
+            ["GRADIENT"] = CadTexts.Get("ui.global-settings.fill-an-area-with-a-gradient"),
+            ["GRIP_MIRROR"] = CadTexts.Get("ui.global-settings.mirror-the-selection-about-its-hot"),
+            ["GRIP_MOVE"] = CadTexts.Get("ui.global-settings.move-the-selection-from-its-hot"),
+            ["GRIP_ROTATE"] = CadTexts.Get("ui.global-settings.rotate-the-selection-about-its-hot"),
+            ["GRIP_SCALE"] = CadTexts.Get("ui.global-settings.scale-the-selection-about-its-hot"),
+            ["GRIP_STRETCH"] = CadTexts.Get("ui.global-settings.stretch-the-hot-grips-of-the"),
+            ["GROUP"] = CadTexts.Get("ui.global-settings.make-a-group-of-objects"),
+            ["HATCH"] = CadTexts.Get("ui.global-settings.fill-an-area-with-a-hatch"),
+            ["HATCHEDIT"] = CadTexts.Get("ui.global-settings.edit-a-hatch"),
+            ["HATCHGENERATEBOUNDARY"] = CadTexts.Get("ui.global-settings.make-a-polyline-round-each-loop"),
+            ["HATCHSETBOUNDARY"] = CadTexts.Get("ui.global-settings.make-a-hatch-of-new-boundary"),
+            ["HATCHSETORIGIN"] = CadTexts.Get("ui.global-settings.set-the-origin-a-hatch-pattern"),
+            ["HATCHTOBACK"] = CadTexts.Get("ui.global-settings.send-all-hatches-to-the-back"),
+            ["HELP"] = CadTexts.Get("ui.global-settings.open-the-guide-at-the-page"),
+            ["HIDEOBJECTS"] = CadTexts.Get("ui.global-settings.hide-the-objects-selected"),
+            ["HIDEPALETTES"] = CadTexts.Get("ui.global-settings.hide-the-palettes"),
+            ["ID"] = CadTexts.Get("ui.global-settings.coordinates-of-a-point"),
+            ["IMAGE"] = CadTexts.Get("ui.global-settings.images-in-the-external-references-palette"),
+            ["IMAGEATTACH"] = CadTexts.Get("ui.global-settings.attach-an-image"),
+            ["IMAGECLIP"] = CadTexts.Get("ui.global-settings.clip-an-image-to-a-boundary"),
+            ["CLIP"] = CadTexts.Get("ui.global-settings.clip-a-reference-image-or-pdf"),
+            ["ADJUST"] = CadTexts.Get("ui.global-settings.adjust-an-image-or-a-pdf"),
+            ["IMPORT"] = CadTexts.Get("ui.global-settings.bring-a-dwg-or-dxf-in"),
+            ["INPUTSEARCHOPTIONS"] = CadTexts.Get("ui.global-settings.command-line-search-options"),
+            ["INSERT"] = CadTexts.Get("ui.global-settings.insert-a-block-or-a-drawing"),
+            ["INSERTOBJ"] = CadTexts.Get("ui.global-settings.insert-a-bitmap-or-a-png"),
+            ["INTERSECT"] = CadTexts.Get("ui.global-settings.keep-what-regions-have-in-common"),
+            ["ISOLATEOBJECTS"] = CadTexts.Get("ui.global-settings.show-only-the-objects-selected"),
+            ["ISOPLANE"] = CadTexts.Get("ui.global-settings.status-toggle-the-isometric-plane"),
+            ["JOIN"] = CadTexts.Get("ui.global-settings.join-objects-end-to-end-into"),
+            ["JPGOUT"] = CadTexts.Get("ui.global-settings.save-the-view-as-a-jpg"),
+            ["JUSTIFYTEXT"] = CadTexts.Get("ui.global-settings.change-the-justification-of-texts-without"),
+            ["LAYERPMODE"] = CadTexts.Get("ui.global-settings.turn-the-tracking-of-layerp-on"),
+            ["LAYCUR"] = CadTexts.Get("ui.global-settings.change-objects-to-the-current-layer"),
+            ["LAYDEL"] = CadTexts.Get("ui.global-settings.delete-layers-with-the-objects-on-2"),
+            ["LAYERSTATE"] = CadTexts.Get("ui.global-settings.layer-states-manager"),
+            ["LAYFRZ"] = CadTexts.Get("ui.global-settings.freeze-the-layers-of-objects-picked"),
+            ["LAYISO"] = CadTexts.Get("ui.global-settings.show-only-the-layers-of-objects"),
+            ["LAYMRG"] = CadTexts.Get("ui.global-settings.merge-layers-into-another"),
+            ["LAYTRANS"] = CadTexts.Get("ui.global-settings.translate-layers-to-those-of-a"),
+            ["LAYWALK"] = CadTexts.Get("ui.global-settings.show-only-the-layers-selected-in"),
+            ["LAYLCK"] = CadTexts.Get("ui.global-settings.lock-the-layer-of-an-object"),
+            ["LAYOFF"] = CadTexts.Get("ui.global-settings.turn-off-the-layers-of-objects"),
+            ["LAYON"] = CadTexts.Get("ui.global-settings.turn-all-layers-on"),
+            ["LAYOUT"] = CadTexts.Get("ui.global-settings.make-copy-rename-delete-layouts-templates"),
+            ["LAYTHW"] = CadTexts.Get("ui.global-settings.thaw-all-layers"),
+            ["LAYULK"] = CadTexts.Get("ui.global-settings.unlock-the-layer-of-an-object"),
+            ["LAYUNISO"] = CadTexts.Get("ui.global-settings.restore-the-layers-before-layiso"),
+            ["LAYVPI"] = CadTexts.Get("ui.global-settings.freeze-layers-in-all-viewports-but"),
+            ["LEADER"] = CadTexts.Get("ui.global-settings.draw-a-leader-with-an-annotation"),
+            ["LENGTHEN"] = CadTexts.Get("ui.global-settings.change-the-length-of-objects"),
+            ["LINETYPE"] = CadTexts.Get("ui.global-settings.linetype-manager"),
+            ["LIMITS"] = CadTexts.Get("ui.global-settings.set-the-drawing-limits-and-limit"),
+            ["LIST"] = CadTexts.Get("ui.global-settings.list-the-data-of-objects"),
+            ["DBLIST"] = CadTexts.Get("ui.global-settings.list-the-data-of-every-object"),
+            ["LTSCALE"] = CadTexts.Get("ui.global-settings.set-the-global-linetype-scale"),
+            ["LWEIGHT"] = CadTexts.Get("ui.global-settings.set-the-lineweight-of-new-objects-2"),
+            ["MEASURE"] = CadTexts.Get("ui.global-settings.points-or-blocks-at-a-step"),
+            ["MEASUREGEOM"] = CadTexts.Get("ui.global-settings.measure-distance-radius-angle-or-area"),
+            ["MASSPROP"] = CadTexts.Get("ui.global-settings.area-moments-of-inertia-and-centroid"),
+            ["MINSERT"] = CadTexts.Get("ui.global-settings.insert-a-block-as-rows-and"),
+            ["MULTIPLE"] = CadTexts.Get("ui.global-settings.repeat-a-command-until-esc"),
+            ["MLEADERALIGN"] = CadTexts.Get("ui.global-settings.line-up-multileaders"),
+            ["MLEADERCOLLECT"] = CadTexts.Get("ui.global-settings.gather-block-multileaders-into-a-row"),
+            ["MLEADEREDIT"] = CadTexts.Get("ui.global-settings.add-or-remove-leader-lines"),
+            ["MLEADERCONTENTEDIT"] = CadTexts.Get("ui.global-settings.edit-the-text-of-a-multileader"),
+            ["AIMLEADEREDITADD"] = CadTexts.Get("ui.global-settings.add-leader-lines-to-a-multileader"),
+            ["AIMLEADEREDITREMOVE"] = CadTexts.Get("ui.global-settings.remove-leader-lines-from-a-multileader"),
+            ["MLEADERSTYLE"] = CadTexts.Get("ui.global-settings.multileader-style-manager"),
+            ["MLEDIT"] = CadTexts.Get("ui.global-settings.edit-multiline-crosses-tees-corners-and-2"),
+            ["MLINE"] = CadTexts.Get("ui.global-settings.draw-parallel-lines-a-multiline"),
+            ["MLSTYLE"] = CadTexts.Get("ui.global-settings.make-and-set-multiline-styles"),
+            ["MSPACE"] = CadTexts.Get("ui.global-settings.work-in-model-space-through-a"),
+            ["MTEDIT"] = CadTexts.Get("ui.global-settings.edit-paragraph-text"),
+            ["NEW"] = CadTexts.Get("ui.global-settings.start-a-new-drawing-from-a"),
+            ["QNEW"] = CadTexts.Get("ui.global-settings.start-a-new-drawing-from-the"),
+            ["OFFSET"] = CadTexts.Get("ui.global-settings.copy-an-object-at-a-distance"),
+            ["OLEOPEN"] = CadTexts.Get("ui.global-settings.open-an-ole-object-in-its"),
+            ["OLERESET"] = CadTexts.Get("ui.global-settings.put-an-ole-object-back-to"),
+            ["OOPS"] = CadTexts.Get("ui.global-settings.bring-back-the-last-erased-objects"),
+            ["OVERKILL"] = CadTexts.Get("ui.global-settings.delete-duplicate-and-overlapping-objects"),
+            ["PAGESETUP"] = CadTexts.Get("ui.global-settings.page-setup-manager"),
+            ["PASTEBLOCK"] = CadTexts.Get("ui.global-settings.paste-the-clipboard-as-a-block"),
+            ["PASTECLIP"] = CadTexts.Get("ui.global-settings.paste-from-the-clipboard"),
+            ["PDFADJUST"] = CadTexts.Get("ui.global-settings.fade-contrast-and-monochrome-of-a-2"),
+            ["PDFATTACH"] = CadTexts.Get("ui.global-settings.attach-a-pdf-as-an-underlay"),
+            ["PDFCLIP"] = CadTexts.Get("ui.global-settings.clip-a-pdf-underlay-to-a"),
+            ["PDFFRAME"] = CadTexts.Get("ui.global-settings.show-and-plot-the-frames-of"),
+            ["PDFIMPORT"] = CadTexts.Get("ui.global-settings.a-page-of-a-pdf-as-2"),
+            ["PDFLAYERS"] = CadTexts.Get("ui.global-settings.switch-the-layers-of-a-pdf"),
+            ["PDFOSNAP"] = CadTexts.Get("ui.global-settings.object-snaps-on-the-geometry-of"),
+            ["FRAME"] = CadTexts.Get("ui.global-settings.show-and-plot-the-frames-of-2"),
+            ["PASTEORIG"] = CadTexts.Get("ui.global-settings.paste-at-the-original-coordinates"),
+            ["PASTESPEC"] = CadTexts.Get("ui.global-settings.paste-in-a-chosen-format"),
+            ["PDFSHX"] = CadTexts.Get("ui.global-settings.write-shx-text-as-searchable-words"),
+            ["PEDIT"] = CadTexts.Get("ui.global-settings.edit-a-polyline"),
+            ["PICKSTYLE"] = CadTexts.Get("ui.global-settings.status-toggle-group-selection"),
+            ["PLAN"] = CadTexts.Get("ui.global-settings.view-the-plan-of-a-ucs"),
+            ["PLOT"] = CadTexts.Get("ui.global-settings.plot-to-a-printer-or-a"),
+            ["PLOTSTAMP"] = CadTexts.Get("ui.global-settings.set-the-plot-stamp"),
+            ["PLOTSTYLE"] = CadTexts.Get("ui.global-settings.set-the-plot-style-of-new"),
+            ["PLOTTRANSPARENCYOVERRIDE"] = CadTexts.Get("ui.global-settings.override-the-plot-transparency-setting-0"),
+            ["PNGOUT"] = CadTexts.Get("ui.global-settings.save-the-view-as-a-png"),
+            ["PSOUT"] = CadTexts.Get("ui.global-settings.write-an-area-of-the-drawing"),
+            ["POINT"] = CadTexts.Get("ui.global-settings.draw-a-point"),
+            ["POLYGON"] = CadTexts.Get("ui.global-settings.draw-a-regular-polygon"),
+            ["PREVIEW"] = CadTexts.Get("ui.global-settings.plot-preview"),
+            ["PROPERTIESCLOSE"] = CadTexts.Get("ui.global-settings.hide-properties"),
+            ["PSPACE"] = CadTexts.Get("ui.global-settings.work-on-the-paper-of-a"),
+            ["PTYPE"] = CadTexts.Get("ui.global-settings.point-style"),
+            ["PUBLISH"] = CadTexts.Get("ui.global-settings.publish-several-sheets-to-pdf-or"),
+            ["ETRANSMIT"] = CadTexts.Get("ui.global-settings.package-a-drawing-and-the-files"),
+            ["-ETRANSMIT"] = CadTexts.Get("ui.global-settings.package-a-drawing-at-the-command"),
+            ["PSETUPIN"] = CadTexts.Get("ui.global-settings.import-named-page-setups-from-another-2"),
+            ["PURGE"] = CadTexts.Get("ui.global-settings.remove-unused-named-objects"),
+            ["QDIM"] = CadTexts.Get("ui.global-settings.quick-dimensions-of-objects"),
+            ["QLEADER"] = CadTexts.Get("ui.global-settings.quick-leader"),
+            ["QPMODE"] = CadTexts.Get("ui.global-settings.turn-quick-properties-on-or-off"),
+            ["QSELECT"] = CadTexts.Get("ui.global-settings.quick-select-by-properties"),
+            ["QTEXT"] = CadTexts.Get("ui.global-settings.show-texts-as-boxes"),
+            ["QUICKCALC"] = CadTexts.Get("ui.global-settings.quickcalc-calculator"),
+            ["QUICKPROPERTIES"] = CadTexts.Get("ui.global-settings.quick-properties-of-the-selection"),
+            ["QUIT"] = CadTexts.Get("ui.global-settings.close-the-program"),
+            ["RAY"] = CadTexts.Get("ui.global-settings.draw-a-line-infinite-one-way"),
+            ["RECOVER"] = CadTexts.Get("ui.global-settings.open-a-damaged-drawing-and-repair"),
+            ["REDEFINE"] = CadTexts.Get("ui.global-settings.restore-a-command-disabled-by-undefine"),
+            ["REDRAW"] = CadTexts.Get("ui.global-settings.refresh-the-view"),
+            ["REDRAWALL"] = CadTexts.Get("ui.global-settings.refresh-every-view"),
+            ["-REFEDIT"] = CadTexts.Get("ui.global-settings.edit-a-block-reference-in-place"),
+            ["REFCLOSE"] = CadTexts.Get("ui.global-settings.save-or-discard-the-in-place"),
+            ["REFEDIT"] = CadTexts.Get("ui.global-settings.edit-a-block-reference-in-place-2"),
+            ["REFSET"] = CadTexts.Get("ui.global-settings.add-objects-to-the-working-set"),
+            ["REGENALL"] = CadTexts.Get("ui.global-settings.regenerate-every-view"),
+            ["REGION"] = CadTexts.Get("ui.global-settings.make-regions-from-closed-loops"),
+            ["REINIT"] = CadTexts.Get("ui.global-settings.re-initialize-command-aliases-from-acad"),
+            ["RENAME"] = CadTexts.Get("ui.global-settings.rename-named-objects"),
+            ["RESETBLOCK"] = CadTexts.Get("ui.global-settings.reset-dynamic-blocks-to-their-defaults"),
+            ["RESUME"] = CadTexts.Get("ui.global-settings.continue-a-script-paused-after-an"),
+            ["REVCLOUD"] = CadTexts.Get("ui.global-settings.draw-a-revision-cloud"),
+            ["REVCLOUDPROPERTIES"] = CadTexts.Get("ui.global-settings.change-the-arc-length-of-revision"),
+            ["RIBBONCLOSE"] = CadTexts.Get("ui.global-settings.hide-the-ribbon"),
+            ["RSCRIPT"] = CadTexts.Get("ui.global-settings.run-the-current-or-last-script"),
+            ["SAVE"] = CadTexts.Get("ui.global-settings.save-the-drawing-under-a-file"),
+            ["SAVEAS"] = CadTexts.Get("ui.global-settings.save-the-drawing-under-a-new"),
+            ["SAVEALL"] = CadTexts.Get("ui.global-settings.save-every-drawing-with-changes"),
+            ["STLOUT"] = CadTexts.Get("ui.global-settings.write-solids-to-an-stl-file"),
+            ["SVGOUT"] = CadTexts.Get("ui.global-settings.write-objects-to-an-svg-file"),
+            ["SCALELISTEDIT"] = CadTexts.Get("ui.global-settings.edit-the-list-of-scales"),
+            ["SCALETEXT"] = CadTexts.Get("ui.global-settings.scale-texts-about-a-base-point"),
+            ["SCRIPT"] = CadTexts.Get("ui.global-settings.run-a-script-of-commands"),
+            ["ADDSELECTED"] = CadTexts.Get("ui.global-settings.draw-a-new-object-like-the"),
+            ["SELECT"] = CadTexts.Get("ui.global-settings.select-objects-and-keep-them-selected"),
+            ["SELECTALL"] = CadTexts.Get("ui.global-settings.select-all-objects"),
+            ["SELECTSIMILAR"] = CadTexts.Get("ui.global-settings.select-objects-like-the-ones-picked"),
+            ["SELECTSIMILARMODE"] = CadTexts.Get("ui.global-settings.which-properties-selectsimilar-matches"),
+            ["SETBYLAYER"] = CadTexts.Get("ui.global-settings.set-object-properties-to-bylayer"),
+            ["-SETBYLAYER"] = CadTexts.Get("ui.global-settings.set-object-properties-to-bylayer-asked"),
+            ["SETBYLAYERMODE"] = CadTexts.Get("ui.global-settings.which-properties-setbylayer-sets"),
+            ["REVERSE"] = CadTexts.Get("ui.global-settings.reverse-the-direction-of-lines-polylines"),
+            ["CHPROP"] = CadTexts.Get("ui.global-settings.change-the-properties-of-objects"),
+            ["CHSPACE"] = CadTexts.Get("ui.global-settings.move-objects-between-model-space-and"),
+            ["BURST"] = CadTexts.Get("ui.global-settings.explode-blocks-keeping-the-attribute-values"),
+            ["NCOPY"] = CadTexts.Get("ui.global-settings.copy-objects-held-in-a-block"),
+            ["FLATTEN"] = CadTexts.Get("ui.global-settings.put-objects-flat-on-the-xy"),
+            ["TCOUNT"] = CadTexts.Get("ui.global-settings.number-texts-in-the-order-asked"),
+            ["TORIENT"] = CadTexts.Get("ui.global-settings.turn-texts-and-attributes-to-read"),
+            ["BLOCKREPLACE"] = CadTexts.Get("ui.global-settings.replace-every-reference-of-a-block"),
+            ["-BLOCKREPLACE"] = CadTexts.Get("ui.global-settings.replace-a-block-asked-on-the"),
+            ["COPYM"] = CadTexts.Get("ui.global-settings.copy-with-repeat-divide-and-measure"),
+            ["BCOUNT"] = CadTexts.Get("ui.global-settings.count-the-references-of-each-block"),
+            ["TCASE"] = CadTexts.Get("ui.global-settings.change-the-case-of-texts-attributes"),
+            ["-TCASE"] = CadTexts.Get("ui.global-settings.change-the-case-of-texts-asked"),
+            ["TCIRCLE"] = CadTexts.Get("ui.global-settings.put-a-circle-slot-or-rectangle"),
+            ["TEXTFIT"] = CadTexts.Get("ui.global-settings.stretch-a-text-to-fit-between"),
+            ["TEXTMASK"] = CadTexts.Get("ui.global-settings.hide-what-lies-behind-texts"),
+            ["TEXTUNMASK"] = CadTexts.Get("ui.global-settings.take-the-masks-off-texts"),
+            ["PSTSCALE"] = CadTexts.Get("ui.global-settings.set-texts-to-a-height-on"),
+            ["EXTRIM"] = CadTexts.Get("ui.global-settings.trim-everything-on-one-side-of"),
+            ["MOCORO"] = CadTexts.Get("ui.global-settings.move-copy-rotate-and-scale-in"),
+            ["BSCALE"] = CadTexts.Get("ui.global-settings.scale-blocks-about-their-own-insertion"),
+            ["PSBSCALE"] = CadTexts.Get("ui.global-settings.scale-blocks-relative-to-paper-space"),
+            ["ALIGNSPACE"] = CadTexts.Get("ui.global-settings.set-a-viewports-view-from-points"),
+            ["CLIPIT"] = CadTexts.Get("ui.global-settings.clip-a-block-xref-or-image"),
+            ["GETSEL"] = CadTexts.Get("ui.global-settings.select-by-the-layer-and-type"),
+            ["SSX"] = CadTexts.Get("ui.global-settings.select-by-a-filter-taken-from"),
+            ["FASTSEL"] = CadTexts.Get("ui.global-settings.select-the-objects-touching-the-one"),
+            ["FSMODE"] = CadTexts.Get("ui.global-settings.whether-fastsel-chains-from-object-to"),
+            ["QLATTACH"] = CadTexts.Get("ui.global-settings.attach-an-annotation-to-a-leader"),
+            ["QLATTACHSET"] = CadTexts.Get("ui.global-settings.attach-the-nearest-annotations-to-leaders"),
+            ["QLDETACHSET"] = CadTexts.Get("ui.global-settings.detach-the-annotations-of-leaders"),
+            ["BREAKLINE"] = CadTexts.Get("ui.global-settings.draw-a-line-with-a-break"),
+            ["EXOFFSET"] = CadTexts.Get("ui.global-settings.offset-several-objects-with-undo"),
+            ["XLIST"] = CadTexts.Get("ui.global-settings.list-an-object-inside-a-block"),
+            ["-XLIST"] = CadTexts.Get("ui.global-settings.list-a-nested-object-on-the"),
+            ["DIMEX"] = CadTexts.Get("ui.global-settings.export-dimension-styles-to-a-file"),
+            ["DIMIM"] = CadTexts.Get("ui.global-settings.import-dimension-styles-from-a-file"),
+            ["BLOCKTOXREF"] = CadTexts.Get("ui.global-settings.replace-a-block-by-an-external"),
+            ["-BLOCKTOXREF"] = CadTexts.Get("ui.global-settings.replace-a-block-by-an-xref"),
+            ["LAYOUTMERGE"] = CadTexts.Get("ui.global-settings.move-the-objects-of-layouts-onto"),
+            ["-LAYOUTMERGE"] = CadTexts.Get("ui.global-settings.merge-layouts-asked-on-the-command"),
+            ["REVERT"] = CadTexts.Get("ui.global-settings.open-the-drawings-file-again-dropping"),
+            ["TXTEXP"] = CadTexts.Get("ui.global-settings.explode-text-into-polylines"),
+            ["DWGPROPS"] = CadTexts.Get("ui.global-settings.drawing-properties-summary-statistics-custom"),
+            ["HYPERLINK"] = CadTexts.Get("ui.global-settings.attach-a-hyperlink-to-objects"),
+            ["-HYPERLINK"] = CadTexts.Get("ui.global-settings.attach-or-remove-hyperlinks-asked-on"),
+            ["GROUPEDIT"] = CadTexts.Get("ui.global-settings.add-objects-to-a-group-remove"),
+            ["ATTREDEF"] = CadTexts.Get("ui.global-settings.redefine-a-block-keeping-its-references"),
+            ["CLEANSCREENON"] = CadTexts.Get("ui.global-settings.hide-the-ribbon-and-the-palettes"),
+            ["CLEANSCREENOFF"] = CadTexts.Get("ui.global-settings.show-the-ribbon-and-the-palettes"),
+            ["SELECTIONCYCLING"] = CadTexts.Get("ui.global-settings.status-toggle-selection-cycling"),
+            ["SETVAR"] = CadTexts.Get("ui.global-settings.list-or-set-system-variables"),
+            ["SHOWPALETTES"] = CadTexts.Get("ui.global-settings.show-the-palettes-hidden"),
+            ["SOLID"] = CadTexts.Get("ui.global-settings.draw-filled-triangles-and-quadrilaterals"),
+            ["SPELL"] = CadTexts.Get("ui.global-settings.check-spelling"),
+            ["SPLINE"] = CadTexts.Get("ui.global-settings.draw-a-spline"),
+            ["SKETCH"] = CadTexts.Get("ui.global-settings.draw-freehand-lines-polylines-or-splines"),
+            ["SPLINEDIT"] = CadTexts.Get("ui.global-settings.edit-a-spline"),
+            ["STRETCH"] = CadTexts.Get("ui.global-settings.stretch-objects-crossed-by-a-window"),
+            ["STYLE"] = CadTexts.Get("ui.global-settings.text-style"),
+            ["STANDARDS"] = CadTexts.Get("ui.global-settings.associate-standards-files-with-the-drawing"),
+            ["-STANDARDS"] = CadTexts.Get("ui.global-settings.associate-standards-files-typed"),
+            ["CHECKSTANDARDS"] = CadTexts.Get("ui.global-settings.check-the-drawing-against-its-standards"),
+            ["-CHECKSTANDARDS"] = CadTexts.Get("ui.global-settings.check-against-standards-typed-report-fix"),
+            ["STATUS"] = CadTexts.Get("ui.global-settings.report-the-state-of-the-drawing"),
+            ["TIME"] = CadTexts.Get("ui.global-settings.show-the-times-of-the-drawing"),
+            ["STYLESMANAGER"] = CadTexts.Get("ui.global-settings.plot-style-tables-edit-make-and"),
+            ["CONVERTCTB"] = CadTexts.Get("ui.global-settings.convert-a-colour-dependent-plot-style"),
+            ["CONVERTPSTYLES"] = CadTexts.Get("ui.global-settings.switch-between-colour-dependent-and-named"),
+            ["SUBTRACT"] = CadTexts.Get("ui.global-settings.take-regions-away-from-regions"),
+            ["SUPERHATCH"] = CadTexts.Get("ui.global-settings.hatch-with-a-block-xref-image"),
+            ["TABLE"] = CadTexts.Get("ui.global-settings.insert-a-table"),
+            ["TABLEDIT"] = CadTexts.Get("ui.global-settings.edit-a-table-cell"),
+            ["TABLEEXPORT"] = CadTexts.Get("ui.global-settings.export-a-table-to-a-csv"),
+            ["TABLESTYLE"] = CadTexts.Get("ui.global-settings.table-style"),
+            ["TEXTALIGN"] = CadTexts.Get("ui.global-settings.line-up-texts"),
+            ["TEXTEDIT"] = CadTexts.Get("ui.global-settings.edit-text"),
+            ["TEXTSCR"] = CadTexts.Get("ui.global-settings.show-the-text-window-with-the"),
+            ["TEXTTOFRONT"] = CadTexts.Get("ui.global-settings.bring-text-and-dimensions-to-the"),
+            ["TILEMODE"] = CadTexts.Get("ui.global-settings.switch-between-model-and-the-layout"),
+            ["TOLERANCE"] = CadTexts.Get("ui.global-settings.geometric-tolerance-frame"),
+            ["TRANSPARENCY"] = CadTexts.Get("ui.global-settings.status-toggle-show-transparency"),
+            ["TRIM"] = CadTexts.Get("ui.global-settings.trim-objects-at-others"),
+            ["TRACE"] = CadTexts.Get("ui.global-settings.draw-a-wide-path-as-filled"),
+            ["TXT2MTXT"] = CadTexts.Get("ui.global-settings.combine-texts-into-one-mtext"),
+            ["UPDATEFIELD"] = CadTexts.Get("ui.global-settings.evaluate-again-the-fields-of-the"),
+            ["UCS"] = CadTexts.Get("ui.global-settings.set-the-user-coordinate-system"),
+            ["UCSICON"] = CadTexts.Get("ui.global-settings.show-and-place-the-ucs-icon"),
+            ["UCSMAN"] = CadTexts.Get("ui.global-settings.ucs-manager"),
+            ["UNDEFINE"] = CadTexts.Get("ui.global-settings.disable-a-built-in-command-or"),
+            ["UNDO"] = CadTexts.Get("ui.global-settings.undo-steps-marks-and-groups"),
+            ["UNGROUP"] = CadTexts.Get("ui.global-settings.break-a-group-up"),
+            ["UNION"] = CadTexts.Get("ui.global-settings.join-regions-into-one"),
+            ["UNISOLATEOBJECTS"] = CadTexts.Get("ui.global-settings.show-the-objects-hidden-or-isolated"),
+            ["UNITS"] = CadTexts.Get("ui.global-settings.drawing-units"),
+            ["VIEW"] = CadTexts.Get("ui.global-settings.view-manager-named-views"),
+            ["VPCLIP"] = CadTexts.Get("ui.global-settings.clip-a-viewport-to-a-boundary"),
+            ["VPLAYER"] = CadTexts.Get("ui.global-settings.layers-frozen-in-viewports"),
+            ["VPMAX"] = CadTexts.Get("ui.global-settings.maximize-a-layout-viewport"),
+            ["VPMIN"] = CadTexts.Get("ui.global-settings.restore-the-maximized-viewport"),
+            ["VPORTS"] = CadTexts.Get("ui.global-settings.split-the-model-area-into-tiles-2"),
+            ["VPSCALE"] = CadTexts.Get("ui.global-settings.scale-of-a-viewport"),
+            ["WBLOCK"] = CadTexts.Get("ui.global-settings.write-objects-or-a-block-to-2"),
+            ["WIPEOUT"] = CadTexts.Get("ui.global-settings.hide-what-lies-under-an-outline"),
+            ["WMFIN"] = CadTexts.Get("ui.global-settings.bring-a-windows-metafile-in-as"),
+            ["WMFOUT"] = CadTexts.Get("ui.global-settings.write-objects-to-a-windows-metafile"),
+            ["WORKSPACE"] = CadTexts.Get("ui.global-settings.switch-save-and-set-up-workspaces"),
+            ["WSSAVE"] = CadTexts.Get("ui.global-settings.save-the-window-as-a-workspace"),
+            ["-WSSAVE"] = CadTexts.Get("ui.global-settings.save-the-window-as-a-workspace-2"),
+            ["WSSETTINGS"] = CadTexts.Get("ui.global-settings.set-up-the-workspaces"),
+            ["XATTACH"] = CadTexts.Get("ui.global-settings.attach-a-drawing-as-an-xref"),
+            ["XBIND"] = CadTexts.Get("ui.global-settings.bind-symbols-of-an-xref"),
+            ["XCLIP"] = CadTexts.Get("ui.global-settings.clip-an-xref-or-block-to"),
+            ["XLINE"] = CadTexts.Get("ui.global-settings.draw-an-infinite-line"),
+            ["XOPEN"] = CadTexts.Get("ui.global-settings.open-an-xref-in-its-own"),
+            ["XREF"] = CadTexts.Get("ui.global-settings.external-references-palette"),
         };
 
         private readonly MainViewModel _model;
@@ -1407,37 +1415,37 @@ namespace OpenCAD2D.Wpf
             Categories = new[]
             {
                 new GlobalSettingCategory(
-                    "Appearance",
-                    "Applies to every drawing on this machine. Press Apply to see it on the canvas at once; the values are kept for the next start."
+                    CadTexts.Get("ui.global-settings.appearance"),
+                    CadTexts.Get("ui.global-settings.applies-to-every-drawing-on-this")
                 ),
                 new GlobalSettingCategory(
-                    "Canvas and cursor",
-                    "How the canvas zooms, picks and snaps, as AutoCAD does by default."
+                    CadTexts.Get("ui.global-settings.canvas-and-cursor"),
+                    CadTexts.Get("ui.global-settings.how-the-canvas-zooms-picks-and")
                 ),
                 new GlobalSettingCategory(
-                    "Units and rounding",
-                    "Units are millimetres throughout; these settings change how values are shown."
+                    CadTexts.Get("ui.global-settings.units-and-rounding"),
+                    CadTexts.Get("ui.global-settings.units-are-millimetres-throughout-these-settings")
                 ),
                 new GlobalSettingCategory(
-                    "Text and fonts",
-                    "The font of the app, what draws a font of a drawing not found (FONTALT, the font mapping file and the substitutions), and the answers of hidden messages (AutoCAD’s Hidden Message Settings): set one back to Ask, or Reset to defaults, to be asked again. A font not found is drawn in OpenCAD2D ISO (opencad2d), the presenter's own single-stroke font, by default."
+                    CadTexts.Get("ui.global-settings.text-and-fonts"),
+                    CadTexts.Get("ui.global-settings.the-font-of-the-app-what")
                 ),
                 new GlobalSettingCategory(
-                    "Folder preference",
-                    "Where the files a drawing names are looked for, as AutoCAD's support file search path. The folders listed here are looked in first, in order, then the default folders beside OpenCAD2D.Core.dll, then the built-in fonts, patterns and linetypes; the folder of the drawing is looked in first for fonts alone, and AutoCAD's own folders are not looked in unless listed."
+                    CadTexts.Get("ui.global-settings.folder-preference"),
+                    CadTexts.Get("ui.global-settings.where-the-files-a-drawing-names")
                 ),
                 new GlobalSettingCategory(
-                    "Security",
-                    "Where AutoLISP and Python code may be loaded from, as AutoCAD’s Security Options.",
+                    CadTexts.Get("ui.global-settings.security"),
+                    CadTexts.Get("ui.global-settings.where-autolisp-and-python-code-may"),
                     true
                 ),
                 new GlobalSettingCategory(
-                    "Shortcuts",
-                    "Commands, aliases and keys default to AutoCAD's. Click a Keys cell and press the keys (Backspace or Delete clears it, Esc gives the old ones back); type aliases parted by commas. Import acad.pgp… takes the aliases of an acad.pgp you pick. A key or an alias used twice is shown in red."
+                    CadTexts.Get("ui.global-settings.shortcuts"),
+                    CadTexts.Get("ui.global-settings.commands-aliases-and-keys-default-to")
                 ),
                 new GlobalSettingCategory(
-                    "Save and export",
-                    "Where drawings are saved, how often a drawing with changes is saved aside, as one copy written over each time, and in which format (DXF or DWG); and the templates: the folder NEW's Select Template starts in, and the template QNEW starts a new drawing from (empty, the built-in metric template), as AutoCAD's Template Settings of its Files tab."
+                    CadTexts.Get("ui.global-settings.save-and-export"),
+                    CadTexts.Get("ui.global-settings.where-drawings-are-saved-how-often")
                 ),
             };
             CategoryCommand = new DelegateCommand(p =>
@@ -1593,7 +1601,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string PythonStartupSuiteText =>
             _working.PythonStartupSuite.Count == 0
-                ? "None. Tick At start of a Python tool in Load/Unload Applications (APPLOAD) to load it at every start."
+                ? CadTexts.Get("ui.global-settings.none-tick-at-start-of-a")
                 : string.Join("\n", _working.PythonStartupSuite);
 
         /// <summary>Gets the command of Open folder on a default folder, given its row; off where the folder is missing.</summary>
@@ -1603,16 +1611,13 @@ namespace OpenCAD2D.Wpf
         public Action<string> OpenFolder { get; set; }
 
         /// <summary>Gets the line that says where fonts are looked for, in order.</summary>
-        public string FontOrderText =>
-            "Searched in order: TrueType fonts installed in Windows, the folders above, the default folder, then the built-in font.";
+        public string FontOrderText => CadTexts.Get("ui.global-settings.searched-in-order-truetype-fonts-installed");
 
         /// <summary>Gets the line that says where hatch pattern files are looked for, in order.</summary>
-        public string HatchOrderText =>
-            "Hatch patterns searched in order: the folders above, the default Hatches folder, then the built-in patterns.";
+        public string HatchOrderText => CadTexts.Get("ui.global-settings.hatch-patterns-searched-in-order-the");
 
         /// <summary>Gets the line that says where linetype files are looked for, in order.</summary>
-        public string LinetypeOrderText =>
-            "Linetypes searched in order: the folders above, the default Linetypes folder, then the built-in linetypes.";
+        public string LinetypeOrderText => CadTexts.Get("ui.global-settings.linetypes-searched-in-order-the-folders");
 
         /// <summary>Gets or sets the default folders shown, which a test points at a folder of its own; the rows are made again.</summary>
         internal CadSupportFolders SupportRoots
@@ -1636,30 +1641,46 @@ namespace OpenCAD2D.Wpf
             DefaultSupportFolders.Clear();
             DefaultPythonFolders.Clear();
             DefaultFontFolders.Add(
-                new DefaultFolderRow("Fonts", _roots.FolderOf(CadSupportKind.Fonts), OpenDefaultFolderCommand)
+                new DefaultFolderRow(
+                    CadTexts.Get("ui.global-settings.fonts-2"),
+                    _roots.FolderOf(CadSupportKind.Fonts),
+                    OpenDefaultFolderCommand
+                )
             );
             DefaultSupportFolders.Add(
                 new DefaultFolderRow(
-                    "Hatch patterns",
+                    CadTexts.Get("ui.global-settings.hatch-patterns"),
                     _roots.FolderOf(CadSupportKind.Hatches),
                     OpenDefaultFolderCommand
                 )
             );
             DefaultSupportFolders.Add(
-                new DefaultFolderRow("Linetypes", _roots.FolderOf(CadSupportKind.Linetypes), OpenDefaultFolderCommand)
-            );
-            DefaultSupportFolders.Add(
-                new DefaultFolderRow("Lisps", _roots.FolderOf(CadSupportKind.Lisps), OpenDefaultFolderCommand)
+                new DefaultFolderRow(
+                    CadTexts.Get("ui.global-settings.linetypes"),
+                    _roots.FolderOf(CadSupportKind.Linetypes),
+                    OpenDefaultFolderCommand
+                )
             );
             DefaultSupportFolders.Add(
                 new DefaultFolderRow(
-                    "Drawing templates",
+                    CadTexts.Get("ui.global-settings.lisps"),
+                    _roots.FolderOf(CadSupportKind.Lisps),
+                    OpenDefaultFolderCommand
+                )
+            );
+            DefaultSupportFolders.Add(
+                new DefaultFolderRow(
+                    CadTexts.Get("ui.global-settings.drawing-templates"),
                     _roots.FolderOf(CadSupportKind.DrawingTemplates),
                     OpenDefaultFolderCommand
                 )
             );
             DefaultPythonFolders.Add(
-                new DefaultFolderRow("Pythons", _roots.FolderOf(CadSupportKind.Pythons), OpenDefaultFolderCommand)
+                new DefaultFolderRow(
+                    CadTexts.Get("ui.global-settings.pythons"),
+                    _roots.FolderOf(CadSupportKind.Pythons),
+                    OpenDefaultFolderCommand
+                )
             );
         }
 
@@ -1745,7 +1766,8 @@ namespace OpenCAD2D.Wpf
         public bool IsPythonUsable => PythonEnvironment.IsUsable;
 
         /// <summary>Gets where the Python was looked for: Global settings, Registry (PEP 514), Bundled with OpenCAD2D, or Automatic: nothing usable.</summary>
-        public string PythonSource => PythonEnvironment.Source ?? "Automatic: nothing usable";
+        public string PythonSource =>
+            PythonEnvironment.Source ?? CadTexts.Get("ui.global-settings.automatic-nothing-usable");
 
         /// <summary>Gets the candidates the finder left out, each with its reason, in the order it looked at them.</summary>
         public IReadOnlyList<string> PythonPassedOver => PythonEnvironment.PassedOver;
@@ -1813,7 +1835,7 @@ namespace OpenCAD2D.Wpf
             GlobalSettings merged = _working.WithChangesAppliedTo(_openedJson, _model.Settings);
             _model.ApplySettings(merged);
             _openedJson = _working.ToJson();
-            Notice = "Applied.";
+            Notice = CadTexts.Get("ui.global-settings.applied");
             return true;
         }
 
@@ -1842,7 +1864,7 @@ namespace OpenCAD2D.Wpf
                     || ex is NotSupportedException
                 )
             {
-                Notice = "Applied, but not saved: " + ex.Message;
+                Notice = CadTexts.Format("ui.global-settings.applied-but-not-saved", ex.Message);
                 return false;
             }
 
@@ -1863,7 +1885,7 @@ namespace OpenCAD2D.Wpf
             // The files answered Always Load are the user's answers, as the records are: Forget is the way to take them back.
             defaults.AlwaysLoadedFiles = _working.AlwaysLoadedFiles;
             Load(defaults);
-            Notice = "Every category is back to its defaults; Apply or OK takes them.";
+            Notice = CadTexts.Get("ui.global-settings.every-category-is-back-to-its");
         }
 
         private void Load(GlobalSettings settings)
@@ -1906,7 +1928,7 @@ namespace OpenCAD2D.Wpf
         {
             if (HasErrors)
             {
-                Notice = "Put the values in red right first.";
+                Notice = CadTexts.Get("ui.global-settings.put-the-values-in-red-right");
                 return false;
             }
 
@@ -1939,40 +1961,80 @@ namespace OpenCAD2D.Wpf
             _pages["Appearance"] = new[]
             {
                 new GlobalSettingSection(
-                    "Colours",
+                    CadTexts.Get("ui.global-settings.title.colours"),
                     new[]
                     {
-                        Choice("Mode", new[] { "Dark" }, () => "Dark", v => { }),
-                        Colour("Canvas background", () => s.CanvasBackground, v => s.CanvasBackground = v),
-                        Colour("Paper", () => s.Paper, v => s.Paper = v),
+                        Choice(
+                            CadTexts.Get("ui.global-settings.mode"),
+                            new[] { CadTexts.Get("ui.global-settings.dark") },
+                            () => CadTexts.Get("ui.global-settings.dark"),
+                            v => { }
+                        ),
                         Colour(
-                            "Block Editor background",
+                            CadTexts.Get("ui.global-settings.canvas-background"),
+                            () => s.CanvasBackground,
+                            v => s.CanvasBackground = v
+                        ),
+                        Colour(CadTexts.Get("ui.global-settings.paper"), () => s.Paper, v => s.Paper = v),
+                        Colour(
+                            CadTexts.Get("ui.global-settings.block-editor-background"),
                             () => s.BlockEditorBackground,
                             v => s.BlockEditorBackground = v
                         ),
-                        Colour("Visible lines on dark", () => s.VisibleLines, v => s.VisibleLines = v),
-                        Colour("Selected objects", () => s.Selection, v => s.Selection = v),
-                        Colour("Grip", () => s.Grip, v => s.Grip = v),
-                        Colour("Table indicator", () => s.TableIndicatorColor, v => s.TableIndicatorColor = v),
+                        Colour(
+                            CadTexts.Get("ui.global-settings.visible-lines-on-dark"),
+                            () => s.VisibleLines,
+                            v => s.VisibleLines = v
+                        ),
+                        Colour(
+                            CadTexts.Get("ui.global-settings.selected-objects"),
+                            () => s.Selection,
+                            v => s.Selection = v
+                        ),
+                        Colour(CadTexts.Get("ui.global-settings.grip"), () => s.Grip, v => s.Grip = v),
+                        Colour(
+                            CadTexts.Get("ui.global-settings.table-indicator"),
+                            () => s.TableIndicatorColor,
+                            v => s.TableIndicatorColor = v
+                        ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Cursor",
+                    CadTexts.Get("ui.global-settings.title.cursor"),
                     new[]
                     {
-                        Number("Crosshair size", "% of screen", () => s.CrosshairPercent, v => s.CrosshairPercent = v),
-                        Number("Pickbox", "px", () => s.PickboxPixels, v => s.PickboxPixels = Whole(v)),
-                        Number("Grip size", "px", () => s.GripSize, v => s.GripSize = Whole(v)),
+                        Number(
+                            CadTexts.Get("ui.global-settings.crosshair-size"),
+                            CadTexts.Get("ui.global-settings.of-screen"),
+                            () => s.CrosshairPercent,
+                            v => s.CrosshairPercent = v
+                        ),
+                        Number(
+                            CadTexts.Get("ui.global-settings.pickbox"),
+                            "px",
+                            () => s.PickboxPixels,
+                            v => s.PickboxPixels = Whole(v)
+                        ),
+                        Number(
+                            CadTexts.Get("ui.global-settings.grip-size"),
+                            "px",
+                            () => s.GripSize,
+                            v => s.GripSize = Whole(v)
+                        ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Display",
+                    CadTexts.Get("ui.global-settings.title.display"),
                     new[]
                     {
-                        Toggle("Grid", () => s.Grid, v => s.Grid = v),
-                        Toggle("Show lineweights", () => s.ShowLineWeights, v => s.ShowLineWeights = v),
+                        Toggle(CadTexts.Get("ui.global-settings.grid"), () => s.Grid, v => s.Grid = v),
                         Toggle(
-                            "Draw text too small to read (as AutoCAD; off hides it when zoomed out)",
+                            CadTexts.Get("ui.global-settings.show-lineweights"),
+                            () => s.ShowLineWeights,
+                            v => s.ShowLineWeights = v
+                        ),
+                        Toggle(
+                            CadTexts.Get("ui.global-settings.draw-text-too-small-to-read"),
                             () => s.SmallTextAsBars,
                             v => s.SmallTextAsBars = v
                         ),
@@ -2000,52 +2062,91 @@ namespace OpenCAD2D.Wpf
             _pages["Canvas and cursor"] = new[]
             {
                 new GlobalSettingSection(
-                    "Zoom and pan",
+                    CadTexts.Get("ui.global-settings.title.zoom-and-pan"),
                     new[]
                     {
-                        Number("Wheel zoom factor", "×", () => s.WheelZoomFactor, v => s.WheelZoomFactor = v),
-                        Toggle("Reverse the wheel", () => s.WheelZoomReversed, v => s.WheelZoomReversed = v),
-                        Info("Zoom about the cursor", "Always"),
-                        Info("Middle double-click", "Zoom extents"),
+                        Number(
+                            CadTexts.Get("ui.global-settings.wheel-zoom-factor"),
+                            "×",
+                            () => s.WheelZoomFactor,
+                            v => s.WheelZoomFactor = v
+                        ),
+                        Toggle(
+                            CadTexts.Get("ui.global-settings.reverse-the-wheel"),
+                            () => s.WheelZoomReversed,
+                            v => s.WheelZoomReversed = v
+                        ),
+                        Info(
+                            CadTexts.Get("ui.global-settings.zoom-about-the-cursor"),
+                            CadTexts.Get("ui.global-settings.always")
+                        ),
+                        Info(
+                            CadTexts.Get("ui.global-settings.middle-double-click"),
+                            CadTexts.Get("ui.global-settings.zoom-extents")
+                        ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Selection",
+                    CadTexts.Get("ui.global-settings.title.selection"),
                     new[]
                     {
                         // PICKAUTO's 1, implied windowing, and PICKFIRST, which the Selection tab of Options shows as check boxes.
-                        AppBit("Window, left to right", "PICKAUTO", 5, 1),
-                        Info("Crossing, right to left", "On"),
-                        AppToggle("Select first, then command", "PICKFIRST", true),
-                        Toggle("Select by dragging", () => s.SelectByDragging, v => s.SelectByDragging = v),
+                        AppBit(CadTexts.Get("ui.global-settings.window-left-to-right"), "PICKAUTO", 5, 1),
+                        Info(
+                            CadTexts.Get("ui.global-settings.crossing-right-to-left"),
+                            CadTexts.Get("ui.global-settings.on")
+                        ),
+                        AppToggle(CadTexts.Get("ui.global-settings.select-first-then-command"), "PICKFIRST", true),
                         Toggle(
-                            "Selection preview: when a command is active",
+                            CadTexts.Get("ui.global-settings.select-by-dragging"),
+                            () => s.SelectByDragging,
+                            v => s.SelectByDragging = v
+                        ),
+                        Toggle(
+                            CadTexts.Get("ui.global-settings.selection-preview-when-a-command-is"),
                             () => (s.SelectionPreview & 2) != 0,
                             v => s.SelectionPreview = v ? s.SelectionPreview | 2 : s.SelectionPreview & ~2
                         ),
                         Toggle(
-                            "Selection preview: when no command is active",
+                            CadTexts.Get("ui.global-settings.selection-preview-when-no-command-is"),
                             () => (s.SelectionPreview & 1) != 0,
                             v => s.SelectionPreview = v ? s.SelectionPreview | 1 : s.SelectionPreview & ~1
                         ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Object snaps",
+                    CadTexts.Get("ui.global-settings.title.object-snaps"),
                     new[]
                     {
                         new GlobalSettingRow(
                             GlobalSettingKind.Checks,
-                            "Snap to",
+                            CadTexts.Get("ui.global-settings.snap-to"),
                             null,
                             () => string.Empty,
                             null,
                             Changed,
                             checks: snaps
                                 .Select(m => new GlobalSettingCheck(
-                                    m == CadSnapModes.Center ? "Centre"
-                                        : m == CadSnapModes.GeometricCenter ? "Geometric centre"
-                                        : m == CadSnapModes.ApparentIntersection ? "Apparent intersection"
+                                    m == CadSnapModes.Center ? CadTexts.Get("ui.global-settings.centre")
+                                        : m == CadSnapModes.GeometricCenter
+                                            ? CadTexts.Get("ui.global-settings.geometric-centre")
+                                        : m == CadSnapModes.ApparentIntersection
+                                            ? CadTexts.Get("ui.global-settings.apparent-intersection")
+                                        : m == CadSnapModes.Endpoint ? CadTexts.Get("ui.global-settings.snap.endpoint")
+                                        : m == CadSnapModes.Midpoint ? CadTexts.Get("ui.global-settings.snap.midpoint")
+                                        : m == CadSnapModes.Node ? CadTexts.Get("ui.global-settings.snap.node")
+                                        : m == CadSnapModes.Quadrant ? CadTexts.Get("ui.global-settings.snap.quadrant")
+                                        : m == CadSnapModes.Intersection
+                                            ? CadTexts.Get("ui.global-settings.snap.intersection")
+                                        : m == CadSnapModes.Insertion
+                                            ? CadTexts.Get("ui.global-settings.snap.insertion")
+                                        : m == CadSnapModes.Perpendicular
+                                            ? CadTexts.Get("ui.global-settings.snap.perpendicular")
+                                        : m == CadSnapModes.Tangent ? CadTexts.Get("ui.global-settings.snap.tangent")
+                                        : m == CadSnapModes.Nearest ? CadTexts.Get("ui.global-settings.snap.nearest")
+                                        : m == CadSnapModes.Extension
+                                            ? CadTexts.Get("ui.global-settings.snap.extension")
+                                        : m == CadSnapModes.Parallel ? CadTexts.Get("ui.global-settings.snap.parallel")
                                         : m.ToString(),
                                     () => (s.Snaps & m) != 0,
                                     on =>
@@ -2056,20 +2157,41 @@ namespace OpenCAD2D.Wpf
                                 ))
                                 .ToList()
                         ),
-                        Number("Aperture", "px", () => s.AperturePixels, v => s.AperturePixels = Whole(v)),
-                        Number("Polar angle", "°", () => s.PolarAngle, v => s.PolarAngle = v),
-                        Toggle("F3 toggles snaps", () => s.F3TogglesSnaps, v => s.F3TogglesSnaps = v),
+                        Number(
+                            CadTexts.Get("ui.global-settings.aperture"),
+                            "px",
+                            () => s.AperturePixels,
+                            v => s.AperturePixels = Whole(v)
+                        ),
+                        Number(
+                            CadTexts.Get("ui.global-settings.polar-angle"),
+                            "°",
+                            () => s.PolarAngle,
+                            v => s.PolarAngle = v
+                        ),
+                        Toggle(
+                            CadTexts.Get("ui.global-settings.f3-toggles-snaps"),
+                            () => s.F3TogglesSnaps,
+                            v => s.F3TogglesSnaps = v
+                        ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Input",
+                    CadTexts.Get("ui.global-settings.title.input"),
                     new[]
                     {
-                        Toggle("Dynamic input at the cursor (DYN, F12)", () => s.DynamicInput, v => s.DynamicInput = v),
-                        Info("Command line", "Ctrl+9 shows or hides it"),
+                        Toggle(
+                            CadTexts.Get("ui.global-settings.dynamic-input-at-the-cursor-dyn"),
+                            () => s.DynamicInput,
+                            v => s.DynamicInput = v
+                        ),
+                        Info(
+                            CadTexts.Get("ui.global-settings.command-line"),
+                            CadTexts.Get("ui.global-settings.ctrl-9-shows-or-hides-it")
+                        ),
                         Number(
-                            "Command history kept",
-                            "lines",
+                            CadTexts.Get("ui.global-settings.command-history-kept"),
+                            CadTexts.Get("ui.global-settings.lines"),
                             () => s.CommandHistoryLinesKept,
                             v =>
                                 s.CommandHistoryLinesKept = Within(
@@ -2082,13 +2204,19 @@ namespace OpenCAD2D.Wpf
                 ),
             };
 
-            GlobalSettingRow lengthExample = Info("Example", null, () =>
-                s.FormatNumber(12345.678, s.CoordinateDecimals) + " mm"
+            GlobalSettingRow lengthExample = Info(CadTexts.Get("ui.global-settings.example"), null, () =>
+                CadTexts.Format("ui.global-settings.mm", s.FormatNumber(12345.678, s.CoordinateDecimals))
             );
-            GlobalSettingRow angleExample = Info("Example", null, () => s.FormatNumber(30.0, s.AngleDecimals) + "°");
+            GlobalSettingRow angleExample = Info(CadTexts.Get("ui.global-settings.example"), null, () =>
+                s.FormatNumber(30.0, s.AngleDecimals) + "°"
+            );
             // The OpenCAD2D tab shows both examples on one line, as the design does.
-            _numbersExample = Info("Example", null, () =>
-                s.FormatNumber(12345.678, s.CoordinateDecimals) + " mm, " + s.FormatNumber(30.0, s.AngleDecimals) + "°"
+            _numbersExample = Info(CadTexts.Get("ui.global-settings.example"), null, () =>
+                CadTexts.Format(
+                    "ui.global-settings.mm-2",
+                    s.FormatNumber(12345.678, s.CoordinateDecimals),
+                    s.FormatNumber(30.0, s.AngleDecimals)
+                )
             );
             Action examples = () =>
             {
@@ -2099,27 +2227,38 @@ namespace OpenCAD2D.Wpf
             _pages["Units and rounding"] = new[]
             {
                 new GlobalSettingSection(
-                    "Lengths",
+                    CadTexts.Get("ui.global-settings.title.lengths"),
                     new[]
                     {
-                        Info("Unit", "mm"),
+                        Info(CadTexts.Get("ui.global-settings.unit"), "mm"),
                         Number(
-                            "Coordinate decimals",
+                            CadTexts.Get("ui.global-settings.coordinate-decimals"),
                             null,
                             () => s.CoordinateDecimals,
                             v => s.CoordinateDecimals = Whole(v),
                             examples
                         ),
                         Choice(
-                            "Thousands separator",
-                            GlobalSettings.ThousandsSeparators,
+                            CadTexts.Get("ui.global-settings.thousands-separator"),
+                            GlobalSettings
+                                .ThousandsSeparators.Select(o =>
+                                    o == "Space" ? CadTexts.Get("ui.global-settings.separator-space")
+                                    : o == "None" ? CadTexts.Get("ui.global-settings.none")
+                                    : o == "Comma" ? CadTexts.Get("ui.global-settings.comma")
+                                    : CadTexts.Get("ui.global-settings.point")
+                                )
+                                .ToList(),
                             () => s.ThousandsSeparator,
                             v => s.ThousandsSeparator = v,
                             examples
                         ),
                         Choice(
-                            "Decimal separator",
-                            new[] { "Point", "Comma" },
+                            CadTexts.Get("ui.global-settings.decimal-separator"),
+                            new[]
+                            {
+                                CadTexts.Get("ui.global-settings.point"),
+                                CadTexts.Get("ui.global-settings.comma"),
+                            },
                             () => s.DecimalSeparator,
                             v => s.DecimalSeparator = v,
                             examples
@@ -2128,11 +2267,17 @@ namespace OpenCAD2D.Wpf
                     }
                 ),
                 new GlobalSettingSection(
-                    "Angles",
+                    CadTexts.Get("ui.global-settings.title.angles"),
                     new[]
                     {
-                        Info("Format", "Degrees"),
-                        Number("Decimals", null, () => s.AngleDecimals, v => s.AngleDecimals = Whole(v), examples),
+                        Info(CadTexts.Get("ui.global-settings.format"), CadTexts.Get("ui.global-settings.degrees")),
+                        Number(
+                            CadTexts.Get("ui.global-settings.decimals"),
+                            null,
+                            () => s.AngleDecimals,
+                            v => s.AngleDecimals = Whole(v),
+                            examples
+                        ),
                         angleExample,
                     }
                 ),
@@ -2143,12 +2288,12 @@ namespace OpenCAD2D.Wpf
             _pages["Text and fonts"] = new[]
             {
                 new GlobalSettingSection(
-                    "Interface",
+                    CadTexts.Get("ui.global-settings.title.interface"),
                     new[]
                     {
                         new GlobalSettingRow(
                             GlobalSettingKind.Font,
-                            "UI font",
+                            CadTexts.Get("ui.global-settings.ui-font"),
                             null,
                             () => s.UiFont,
                             v => s.UiFont = v,
@@ -2158,54 +2303,80 @@ namespace OpenCAD2D.Wpf
                     }
                 ),
                 new GlobalSettingSection(
-                    "Hidden messages",
+                    CadTexts.Get("ui.global-settings.title.hidden-messages"),
                     new[]
                     {
                         // AutoCAD's Hidden Message Settings: the answer Always perform my current choice keeps, Ask to be asked again.
                         Choice(
-                            "Esc in the MTEXT editor with changes",
-                            new[] { "Ask", "Yes, save the changes", "No, discard the changes" },
+                            CadTexts.Get("ui.global-settings.esc-in-the-mtext-editor-with"),
+                            new[]
+                            {
+                                CadTexts.Get("ui.global-settings.ask"),
+                                CadTexts.Get("ui.global-settings.yes-save-the-changes"),
+                                CadTexts.Get("ui.global-settings.no-discard-the-changes"),
+                            },
                             () =>
-                                s.MTextUnsavedChanges == "Yes" ? "Yes, save the changes"
-                                : s.MTextUnsavedChanges == "No" ? "No, discard the changes"
-                                : "Ask",
+                                s.MTextUnsavedChanges == "Yes" ? CadTexts.Get("ui.global-settings.yes-save-the-changes")
+                                : s.MTextUnsavedChanges == "No"
+                                    ? CadTexts.Get("ui.global-settings.no-discard-the-changes")
+                                : CadTexts.Get("ui.global-settings.ask"),
                             v =>
                                 s.MTextUnsavedChanges =
-                                    v.StartsWith("Yes", StringComparison.Ordinal) ? "Yes"
-                                    : v.StartsWith("No", StringComparison.Ordinal) ? "No"
-                                    : "Ask"
+                                    v.StartsWith("Yes", StringComparison.Ordinal)
+                                        ? CadTexts.Get("ui.global-settings.yes")
+                                    : v.StartsWith("No", StringComparison.Ordinal)
+                                        ? CadTexts.Get("ui.global-settings.no")
+                                    : CadTexts.Get("ui.global-settings.ask")
                         ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Font not found",
+                    CadTexts.Get("ui.global-settings.title.font-not-found"),
                     new[]
                     {
-                        Text("Replacement font (FONTALT)", () => s.ReplacementFont, v => s.ReplacementFont = v),
-                        Info("Where it is not found either", null, () => s.DrawingFont),
+                        Text(
+                            CadTexts.Get("ui.global-settings.replacement-font-fontalt"),
+                            () => s.ReplacementFont,
+                            v => s.ReplacementFont = v
+                        ),
+                        Info(CadTexts.Get("ui.global-settings.where-it-is-not-found-either"), null, () =>
+                            s.DrawingFont
+                        ),
                         Toggle(
-                            "Show the missing fonts dialog on opening a drawing",
+                            CadTexts.Get("ui.global-settings.show-the-missing-fonts-dialog-on"),
                             () => s.ShowMissingShxDialog,
                             v => s.ShowMissingShxDialog = v
                         ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Font mapping",
-                    new[] { Text("Font mapping file (FONTMAP)", () => s.FontMapFile, v => s.FontMapFile = v) }
+                    CadTexts.Get("ui.global-settings.title.font-mapping"),
+                    new[]
+                    {
+                        Text(
+                            CadTexts.Get("ui.global-settings.font-mapping-file-fontmap"),
+                            () => s.FontMapFile,
+                            v => s.FontMapFile = v
+                        ),
+                    }
                 ),
             };
 
             _pages["Save and export"] = new[]
             {
                 new GlobalSettingSection(
-                    "Saving",
+                    CadTexts.Get("ui.global-settings.title.saving"),
                     new[]
                     {
-                        Text("Save folder", () => s.SaveFolder, v => s.SaveFolder = v),
-                        Number("Autosave every", "min", () => s.AutosaveMinutes, v => s.AutosaveMinutes = Whole(v)),
+                        Text(CadTexts.Get("ui.global-settings.save-folder"), () => s.SaveFolder, v => s.SaveFolder = v),
+                        Number(
+                            CadTexts.Get("ui.global-settings.autosave-every"),
+                            CadTexts.Get("ui.global-settings.min"),
+                            () => s.AutosaveMinutes,
+                            v => s.AutosaveMinutes = Whole(v)
+                        ),
                         Choice(
-                            "Autosave format",
+                            CadTexts.Get("ui.global-settings.autosave-format"),
                             GlobalSettings.AutosaveFormats,
                             () => s.AutosaveFormat,
                             v => s.AutosaveFormat = v
@@ -2213,46 +2384,63 @@ namespace OpenCAD2D.Wpf
                     }
                 ),
                 new GlobalSettingSection(
-                    "Template settings",
+                    CadTexts.Get("ui.global-settings.title.template-settings"),
                     new[]
                     {
-                        Text("Template folder (TEMPLATEPATH)", () => s.TemplateFolder, v => s.TemplateFolder = v),
-                        Info("Where it is left empty", null, () => GlobalSettings.DefaultTemplateFolder),
-                        Text("Default template for QNEW", () => s.QnewTemplate, v => s.QnewTemplate = v),
+                        Text(
+                            CadTexts.Get("ui.global-settings.template-folder-templatepath"),
+                            () => s.TemplateFolder,
+                            v => s.TemplateFolder = v
+                        ),
+                        Info(CadTexts.Get("ui.global-settings.where-it-is-left-empty"), null, () =>
+                            GlobalSettings.DefaultTemplateFolder
+                        ),
+                        Text(
+                            CadTexts.Get("ui.global-settings.default-template-for-qnew"),
+                            () => s.QnewTemplate,
+                            v => s.QnewTemplate = v
+                        ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Plot style tables",
+                    CadTexts.Get("ui.global-settings.title.plot-style-tables"),
                     new[]
                     {
-                        Text("Plot style tables folder", () => s.PlotStyleFolder, v => s.PlotStyleFolder = v),
-                        Info("Where it is empty", null, () =>
+                        Text(
+                            CadTexts.Get("ui.global-settings.plot-style-tables-folder"),
+                            () => s.PlotStyleFolder,
+                            v => s.PlotStyleFolder = v
+                        ),
+                        Info(CadTexts.Get("ui.global-settings.where-it-is-empty"), null, () =>
                             CadPlotStyleFolder.Resolve(string.Empty, _model.SettingsPath)
                         ),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Other programs",
+                    CadTexts.Get("ui.global-settings.title.other-programs"),
                     new[]
                     {
                         Toggle(
-                            "Allow other programs to connect",
+                            CadTexts.Get("ui.global-settings.allow-other-programs-to-connect"),
                             () => s.AllowRemoteConnections,
                             v => s.AllowRemoteConnections = v
                         ),
-                        Info("Now", null, () => _model.RemoteStatus),
+                        Info(CadTexts.Get("ui.global-settings.now"), null, () => _model.RemoteStatus),
                     }
                 ),
                 new GlobalSettingSection(
-                    "Updates",
+                    CadTexts.Get("ui.global-settings.title.updates"),
                     new[]
                     {
                         Toggle(
-                            "Check for updates when OpenCAD2D starts",
+                            CadTexts.Get("ui.global-settings.check-for-updates-when-opencad2d-starts"),
                             () => s.CheckForUpdates,
                             v => s.CheckForUpdates = v
                         ),
-                        Buttons("Check Now", Button("Check Now", CheckNowCommand))
+                        Buttons(
+                                CadTexts.Get("ui.global-settings.check-now"),
+                                Button(CadTexts.Get("ui.global-settings.check-now"), CheckNowCommand)
+                            )
                             .WithNote(() => _model.LastUpdateCheckText),
                     }
                 ),
@@ -2262,8 +2450,15 @@ namespace OpenCAD2D.Wpf
             _pages["Files"] = new[]
             {
                 new GlobalSettingSection(
-                    "Automatic Save File Location",
-                    new[] { Text("Automatic save file location", () => s.AutosaveFolder, v => s.AutosaveFolder = v) }
+                    CadTexts.Get("ui.global-settings.title.automatic-save-file-location"),
+                    new[]
+                    {
+                        Text(
+                            CadTexts.Get("ui.global-settings.automatic-save-file-location-2"),
+                            () => s.AutosaveFolder,
+                            v => s.AutosaveFolder = v
+                        ),
+                    }
                 ),
             };
         }
@@ -2384,7 +2579,7 @@ namespace OpenCAD2D.Wpf
 
             if (autoCad)
             {
-                Notice = "The shortcuts are back to AutoCAD's; Apply or OK takes them.";
+                Notice = CadTexts.Get("ui.global-settings.the-shortcuts-are-back-to-autocads");
             }
         }
 
@@ -2414,7 +2609,7 @@ namespace OpenCAD2D.Wpf
                     || ex is System.Security.SecurityException
                 )
             {
-                Notice = name + " was not read: " + ex.Message;
+                Notice = CadTexts.Format("ui.global-settings.was-not-read", name, ex.Message);
                 return false;
             }
 
@@ -2477,30 +2672,33 @@ namespace OpenCAD2D.Wpf
                 target.Aliases = string.Join(", ", target.AliasList.Concat(new[] { pair.Key }));
             }
 
-            Notice =
-                name
-                + ": "
-                + Count(added, "alias", "aliases")
-                + " added, "
-                + changed.ToString(CultureInfo.InvariantCulture)
-                + " changed, "
-                + same.ToString(CultureInfo.InvariantCulture)
-                + " unchanged"
-                + (
-                    skipped > 0
-                        ? "; "
-                            + skipped.ToString(CultureInfo.InvariantCulture)
-                            + (skipped == 1 ? " skipped, its command" : " skipped, their commands")
-                            + " not in this app"
-                        : string.Empty
-                )
-                + (
-                    named > 0
-                        ? "; " + Count(named, "alias", "aliases") + " left out, the name of a command"
-                        : string.Empty
-                )
-                + (unread > 0 ? "; " + Count(unread, "line", "lines") + " not read" : string.Empty)
-                + ". Apply or OK takes them.";
+            string result = CadTexts.Format(
+                "ui.global-settings.pgp-added-changed-unchanged",
+                name,
+                CadTexts.Plural("ui.global-settings.count-aliases", added),
+                changed,
+                same
+            );
+            string left = skipped > 0 ? CadTexts.Plural("ui.global-settings.pgp-skipped", skipped) : string.Empty;
+            string named2 =
+                named > 0
+                    ? CadTexts.Format(
+                        "ui.global-settings.pgp-left-out",
+                        CadTexts.Plural("ui.global-settings.count-aliases", named)
+                    )
+                    : string.Empty;
+            string notRead =
+                unread > 0
+                    ? CadTexts.Format(
+                        "ui.global-settings.pgp-not-read",
+                        CadTexts.Plural("ui.global-settings.count-lines", unread)
+                    )
+                    : string.Empty;
+            Notice = CadTexts.Join(
+                CadTexts.Join(result, left, named2),
+                notRead,
+                CadTexts.Get("ui.global-settings.pgp-apply-or-ok")
+            );
             return true;
         }
 
@@ -2512,9 +2710,6 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static List<KeyValuePair<string, string>> ReadPgp(IEnumerable<string> lines, out int unread) =>
             CadShortcuts.ReadPgp(lines, out unread);
-
-        private static string Count(int count, string one, string many) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? one : many);
 
         /// <summary>The font families installed on Windows, by name, ordered without case; read once.</summary>
         private static readonly Lazy<IReadOnlyList<string>> InstalledFontFamilies = new Lazy<IReadOnlyList<string>>(
@@ -2572,12 +2767,12 @@ namespace OpenCAD2D.Wpf
                     || (names.Contains(a) && !string.Equals(a, row.Command, StringComparison.OrdinalIgnoreCase))
                 );
                 row.Conflict =
-                    key != null ? key + " is already used by " + keyOwners[key]
+                    key != null ? CadTexts.Format("ui.global-settings.is-already-used-by", key, keyOwners[key])
                     : alias != null
                         ? (
                             names.Contains(alias)
-                                ? alias + " is the name of a command"
-                                : alias + " is already used by " + aliasOwners[alias]
+                                ? CadTexts.Format("ui.global-settings.is-the-name-of-a-command", alias)
+                                : CadTexts.Format("ui.global-settings.is-already-used-by", alias, aliasOwners[alias])
                         )
                     : string.Empty;
             }
@@ -2638,17 +2833,13 @@ namespace OpenCAD2D.Wpf
                 : throw new ArgumentOutOfRangeException(
                     nameof(value),
                     value,
-                    "The value has to be from "
-                        + least.ToString(CultureInfo.InvariantCulture)
-                        + " to "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + "."
+                    CadTexts.Format("ui.global-settings.the-value-has-to-be-from", least, most)
                 );
 
         private static int Whole(double value) =>
             value == Math.Floor(value) && Math.Abs(value) < int.MaxValue
                 ? (int)value
-                : throw new ArgumentException("A whole number is needed.");
+                : throw new ArgumentException(CadTexts.Get("ui.global-settings.a-whole-number-is-needed"));
 
         private static string Plain(double value) =>
             Math.Round(value, 6).ToString("0.######", CultureInfo.InvariantCulture);
@@ -2717,7 +2908,7 @@ namespace OpenCAD2D.Wpf
                     set(
                         GlobalSettings.TryParseHex(v, out int rgb)
                             ? rgb
-                            : throw new FormatException("A colour is written #RRGGBB.")
+                            : throw new FormatException(CadTexts.Get("ui.global-settings.a-colour-is-written-rrggbb"))
                     ),
                 Changed,
                 NamedColours

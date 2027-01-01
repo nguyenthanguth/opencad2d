@@ -60,9 +60,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the box that holds the history, so that a test can read what it shows.</summary>
         internal TextBox HistoryText => HistoryBox;
 
+        // The history is written again in the language chosen, each line from what made it.
+        private void OnLanguageChanged(object sender, EventArgs e)
+        {
+            if (_model == null)
+            {
+                return;
+            }
+
+            FillHistory();
+
+            if (CommandLines.Visibility == Visibility.Visible)
+            {
+                FillPromptLines();
+            }
+        }
+
         /// <summary>The model's history followed from now: the box filled with it, and each new line added to the end.</summary>
         private void FollowHistory()
         {
+            CadUiLanguage.LanguageChanged += OnLanguageChanged;
             _model.History.CollectionChanged += OnHistoryChanged;
             _model.History.CollectionChanged += OnPromptLinesChanged;
             FillHistory();
@@ -71,6 +88,7 @@ namespace OpenCAD2D.Wpf
 
         private void ForgetHistory()
         {
+            CadUiLanguage.LanguageChanged -= OnLanguageChanged;
             _model.History.CollectionChanged -= OnHistoryChanged;
             _model.History.CollectionChanged -= OnPromptLinesChanged;
             HidePromptLines();
@@ -82,8 +100,8 @@ namespace OpenCAD2D.Wpf
             CadReadOnlyText.Cancel(HistoryBox);
             _historyShowsWelcome = _model.History.Count == 0;
             HistoryBox.Text = _historyShowsWelcome
-                ? _model.RecentHistory.FirstOrDefault()
-                : string.Join(Environment.NewLine, _model.History);
+                ? CadUiLanguage.Show(_model.RecentHistory.FirstOrDefault())
+                : string.Join(Environment.NewLine, CadShownLines.Of(_model.History));
             HistoryBox.CaretIndex = HistoryBox.Text.Length;
             HistoryBox.ScrollToEnd();
 
@@ -110,7 +128,12 @@ namespace OpenCAD2D.Wpf
                 && !_historyShowsWelcome
                 && e.NewItems.Count == 1
                 && e.OldItems.Count == 1
-                && CadReadOnlyText.TryReplaceLine(HistoryBox, _model.History, e.NewStartingIndex, (string)e.OldItems[0])
+                && CadReadOnlyText.TryReplaceLine(
+                    HistoryBox,
+                    CadShownLines.Of(_model.History),
+                    e.NewStartingIndex,
+                    CadUiLanguage.Show((string)e.OldItems[0])
+                )
             )
             {
                 return;
@@ -121,7 +144,7 @@ namespace OpenCAD2D.Wpf
                 e.Action == NotifyCollectionChangedAction.Remove
                 && !_historyShowsWelcome
                 && e.OldStartingIndex == 0
-                && CadReadOnlyText.TryRemoveHead(HistoryBox, e.OldItems.Cast<string>().ToList())
+                && CadReadOnlyText.TryRemoveHead(HistoryBox, CadShownLines.Removed(e.OldItems))
             )
             {
                 return;
@@ -132,7 +155,11 @@ namespace OpenCAD2D.Wpf
                 e.Action == NotifyCollectionChangedAction.Remove
                 && !_historyShowsWelcome
                 && e.OldStartingIndex == _model.History.Count
-                && CadReadOnlyText.TryRemoveTail(HistoryBox, _model.History, e.OldItems.Cast<string>().ToList())
+                && CadReadOnlyText.TryRemoveTail(
+                    HistoryBox,
+                    CadShownLines.Of(_model.History),
+                    CadShownLines.Removed(e.OldItems)
+                )
             )
             {
                 return;
@@ -144,7 +171,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string lines = string.Join(Environment.NewLine, e.NewItems.Cast<string>());
+            string lines = string.Join(Environment.NewLine, CadShownLines.Removed(e.NewItems));
 
             if (_historyShowsWelcome)
             {
@@ -162,7 +189,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_model != null && _historyShowsWelcome)
             {
-                HistoryBox.Text = _model.RecentHistory.FirstOrDefault();
+                HistoryBox.Text = CadUiLanguage.Show(_model.RecentHistory.FirstOrDefault());
             }
         }
 
@@ -306,7 +333,7 @@ namespace OpenCAD2D.Wpf
                 ShowHistoryLines(lines);
             }
 
-            HistoryTipText.Text = lines == 1 ? "1 line" : lines + " lines";
+            HistoryTipText.Text = CadUiLanguage.Show(CadTexts.Plural("ui.workspace.lines", lines));
             HistoryTip.HorizontalOffset = Mouse.GetPosition(DrawingArea).X + 16.0;
             HistoryTip.VerticalOffset = pointerY - 32.0;
             HistoryTip.IsOpen = true;
@@ -417,14 +444,20 @@ namespace OpenCAD2D.Wpf
 
             var items = new System.Collections.Generic.List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Recent commands", () => { }, isEnabled: false),
+                new CadMenuItemViewModel(CadTexts.Get("ui.workspace.recent-commands"), () => { }, isEnabled: false),
             };
 
             System.Collections.Generic.IReadOnlyList<string> recent = _model.RecentCommands;
 
             if (recent.Count == 0)
             {
-                items.Add(new CadMenuItemViewModel("No recent commands", () => { }, isEnabled: false));
+                items.Add(
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.workspace.no-recent-commands"),
+                        () => { },
+                        isEnabled: false
+                    )
+                );
             }
             else
             {

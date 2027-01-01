@@ -85,6 +85,22 @@ namespace OpenCAD2D.Wpf
         private double _lastWidth = double.NaN;
         private double _lastHeight = double.NaN;
 
+        /// <summary>Makes the strip, which measures its panels anew when the language changes.</summary>
+        public RibbonStrip() => CadUiLanguage.LanguageChanged += OnLanguageChanged;
+
+        // The widths kept are those of the words shown before; the panels are measured once their bindings have the new ones.
+        private void OnLanguageChanged(object sender, EventArgs e)
+        {
+            _widths.Clear();
+
+            foreach (UIElement element in InternalChildren)
+            {
+                element.InvalidateMeasure();
+            }
+
+            InvalidateMeasure();
+        }
+
         /// <summary>
         /// Gets or sets the panel-size policy of the tab: the steps that shrink its panels, in the order they are taken, each a
         /// panel's title and the size it goes to, parted by semicolons, as "View:Collapsed; Properties:Medium". A panel named in
@@ -298,6 +314,7 @@ namespace OpenCAD2D.Wpf
                 if (colon <= 0 || !Enum.TryParse(step.Substring(colon + 1).Trim(), true, out RibbonPanelSize size))
                 {
                     throw new FormatException(
+                        // not translated: for programmers (D9)
                         "A step of a ribbon strip is a panel's title and a size, as \"View:Collapsed\": " + step.Trim()
                     );
                 }

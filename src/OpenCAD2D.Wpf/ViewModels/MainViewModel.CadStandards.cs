@@ -46,8 +46,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the standards icon's tooltip.</summary>
         public string StandardsIconToolTip =>
             IsStandardsViolated
-                ? "A standards violation since the last check: click to run Check Standards"
-                : "Standards files are associated with this drawing: click to run Check Standards";
+                ? CadTexts.Get("ui.main.tip.a-standards-violation-since-the-last")
+                : CadTexts.Get("ui.main.tip.standards-files-are-associated-with-this");
 
         /// <summary>Gets or sets Enable standards notifications of the icon's menu: STANDARDSVIOLATION 2, else 0.</summary>
         public bool StandardsNotificationsEnabled
@@ -131,9 +131,9 @@ namespace OpenCAD2D.Wpf
                 if (watch.HasStandards && watch.Missing.Count > 0 && _settings.StandardsNotification == 2)
                 {
                     Balloon(
-                        "Missing Standards File",
-                        "One or more standards files associated with this drawing can't be located.",
-                        "Run Configure Standards…",
+                        CadTexts.Get("ui.main.title.missing-standards-file"),
+                        CadTexts.Get("ui.main.one-or-more-standards-files-associated"),
+                        CadTexts.Get("ui.main.run-configure-standards"),
                         "STANDARDS"
                     );
                 }
@@ -192,14 +192,14 @@ namespace OpenCAD2D.Wpf
             if (_settings.StandardsNotification == 2)
             {
                 Balloon(
-                    "Standards Violation",
+                    CadTexts.Get("ui.main.title.standards-violation"),
                     StandardsAlertViewModel.Words(problems[0])
                         + (
                             problems[0].IsNameProblem
                                 ? " is not in the standards files of this drawing."
                                 : " is not as the standards files of this drawing have it."
                         ),
-                    "Run Check Standards…",
+                    CadTexts.Get("ui.main.run-check-standards"),
                     "CHECKSTANDARDS"
                 );
             }
@@ -313,7 +313,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_current != null && IsUnattended(_current))
                 {
-                    _current.Session.Write("There are no standards files associated with the current drawing.");
+                    _current.Session.Write(CadTexts.Get("ui.main.there-are-no-standards-files-associated"));
                     return true;
                 }
 

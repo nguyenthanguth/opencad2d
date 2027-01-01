@@ -171,6 +171,7 @@ namespace OpenCAD2D.Wpf
             if (!Dispatcher.CheckAccess())
             {
                 throw new InvalidOperationException(
+                    // not translated: for programmers (D9)
                     "A tool's palette is used on the thread of OpenCAD2D's window, not on another."
                 );
             }
@@ -365,7 +366,7 @@ namespace OpenCAD2D.Wpf
                         set.Key,
                         new CadToolPaletteKept(open, set.Command, window ?? s.ToolPalette(set.Key)?.Window)
                     ),
-                "a tool's palette was opened or closed"
+                "a tool's palette was opened or closed" // not translated: the reason a log of the settings gives
             );
         }
 

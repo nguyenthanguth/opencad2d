@@ -17,7 +17,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowAbout == null)
             {
-                Say("ABOUT is shown by the window.");
+                Say(CadTexts.Get("ui.main.about-is-shown-by-the-window"));
                 return;
             }
 

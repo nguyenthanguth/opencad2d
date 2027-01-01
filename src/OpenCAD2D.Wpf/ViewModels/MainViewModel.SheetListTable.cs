@@ -35,13 +35,13 @@ namespace OpenCAD2D.Wpf
 
             if (document.CurrentSpace == null || document.CurrentSpace.IsModel)
             {
-                Say("A sheet list table is put in a layout, not in model space.");
+                Say(CadTexts.Get("ui.main.a-sheet-list-table-is-put"));
                 return false;
             }
 
             if (ShowSheetListTable == null)
             {
-                Say("The Insert Sheet List Table dialog is shown by the window; there is none to show it here.");
+                Say(CadTexts.Get("ui.main.the-insert-sheet-list-table-dialog"));
                 return false;
             }
 
@@ -66,11 +66,11 @@ namespace OpenCAD2D.Wpf
         {
             if (c.Space.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("ui.main.command-not-allowed-in-model-tab"));
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify insertion point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("ui.main.specify-insertion-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf
             try
             {
                 CadSheetListTable.Insert(c.Document, file, settings, c.Input.Point, style);
-                c.Write("Sheet list table of " + file.SheetSet.Name + " inserted.");
+                c.Write(CadTexts.Line("ui.main.sheet-list-table-of-inserted", file.SheetSet.Name));
             }
             catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
             {
@@ -131,7 +131,7 @@ namespace OpenCAD2D.Wpf
 
             if (ShowSheetListTable == null)
             {
-                Say("The Edit Sheet List Table Settings dialog is shown by the window; there is none to show it here.");
+                Say(CadTexts.Get("ui.main.the-edit-sheet-list-table-settings"));
                 return false;
             }
 
@@ -164,9 +164,10 @@ namespace OpenCAD2D.Wpf
                 CadSheetSetFile set = file ?? OpenSetOf(CadSheetListTable.ReadSetFile(document, handle));
                 CadSheetListTable.Update(document, handle, set, settings);
                 Say(
-                    "Sheet list table updated from "
-                        + (set?.SheetSet.Name ?? "the sheet set")
-                        + ": cells edited by hand were replaced."
+                    CadTexts.Format(
+                        "ui.main.sheet-list-table-updated-from",
+                        set?.SheetSet.Name ?? CadTexts.Get("ui.main.the-sheet-set")
+                    )
                 );
                 return true;
             }
@@ -205,10 +206,7 @@ namespace OpenCAD2D.Wpf
 
             if (!CadShareProbe.Shared.FileExists(path))
             {
-                throw new FileNotFoundException(
-                    "The sheet set " + path + " of the sheet list table is not there.",
-                    path
-                );
+                throw new FileNotFoundException(CadTexts.Format("ui.main.the-sheet-set-of-the-sheet", path), path);
             }
 
             return CadSheetSetFile.Open(path);

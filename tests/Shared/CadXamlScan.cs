@@ -153,13 +153,19 @@ namespace OpenCAD2D.TextGuard
             item.Column = where.LinePosition;
             item.Namespace = item.Namespace ?? string.Empty;
 
-            for (int i = item.Line - 1; i >= 0 && i >= item.Line - 2; i--)
+            string marker = "<!-- " + CadTextRules.Marker;
+
+            // On its own line, or alone on the line above.
+            if (
+                item.Class != CadTextClass.Keep
+                && (
+                    lines[item.Line - 1].Contains(marker)
+                    || item.Line > 1 && lines[item.Line - 2].TrimStart().StartsWith(marker, StringComparison.Ordinal)
+                )
+            )
             {
-                if (item.Class != CadTextClass.Keep && lines[i].Contains("<!-- " + CadTextRules.Marker))
-                {
-                    item.Class = CadTextClass.Keep;
-                    item.Rule = "said so beside it";
-                }
+                item.Class = CadTextClass.Keep;
+                item.Rule = "said so beside it";
             }
 
             found.Add(item);

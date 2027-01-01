@@ -41,7 +41,7 @@ namespace OpenCAD2D.UnitTest
         };
 
         // Keys en.json has before the code that asks for them; taken out of this list once it does.
-        private static readonly string[] Awaited = { "options.language" };
+        private static readonly string[] Awaited = Array.Empty<string>();
 
         private static readonly Regex InCode = new Regex(
             "CadTexts\\s*\\.\\s*(?<how>Get|Format|Line|Plural|Prompt)\\(\\s*\"(?<key>[^\"]+)\"",
@@ -49,7 +49,7 @@ namespace OpenCAD2D.UnitTest
         );
 
         private static readonly Regex InXaml = new Regex(
-            "\\{\\w+:T\\s+(?:Key=)?(?<key>[^}\\s]+)\\}",
+            "(?:\\{\\w+:(?:T|En)\\s+(?:Key=)?|\\bFormatKey=)(?<key>[^},\\s]+)",
             RegexOptions.CultureInvariant
         );
 
@@ -213,6 +213,72 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(CadTextRules.AgainstList(found, path + " 3\n"));
             Assert.Single(CadTextRules.AgainstList(found, path + " 5\n"));
             Assert.Empty(CadTextRules.AgainstList(found, path + " 4\n"));
+        }
+
+        [Theory]
+        // Words chosen in a hole, with no other words in the sentence.
+        [InlineData("void R(bool on) { c.Write($\"{(on ? \"Layer is locked\" : \"Layer is open\")}\"); }")]
+        [InlineData("void R(string n, bool on) { c.Write($\"{n}: {(on ? \"On\" : \"Off\")}\"); }")]
+        // A marker at the end of a line says nothing of the line after it.
+        [InlineData(
+            "void R() {\n Keep(\"DEFPOINTS\"); // not translated: a layer\n c.Write(\"A new sentence here.\"); }"
+        )]
+        // Padded, changed or put in as a value before it is shown.
+        [InlineData("void R() { c.Write(\"Total length\".PadRight(20)); }")]
+        [InlineData("void R() { c.Write(\"Nothing was found\".ToUpperInvariant()); }")]
+        [InlineData("void R(string t) { c.Write(t.Replace(\"%n\", \"no name given\")); }")]
+        [InlineData("void R() { c.Write(CadTexts.Format(\"k\", \"the current layer\")); }")]
+        // Two words with "a" between them are a sentence.
+        [InlineData("void R() { Tell(\"Draws a circle\"); }")]
+        // Acronyms before a word are a title, no command line.
+        [InlineData("object R() => new CadPropertyRow(\"PDF Underlay\", \"\", true);")]
+        public void AHiddenTextIsFound(string body) => Assert.NotEmpty(Guarded(Wrapped(body)));
+
+        [Theory]
+        [InlineData("string R(double v) => v + \" mm\";")]
+        [InlineData(
+            "object R() => CadPrompt.ForKeyword(\"k\".Trim(), new[] { \"Use current origin\", \"Set new origin\" });"
+        )]
+        [InlineData("void R() { string[] choices = { \"Use current origin\", \"Set new origin\" }; }")]
+        [InlineData("object R() => InchSheet(\"ANSI full bleed D\", 22.0, 34.0);")]
+        [InlineData("void R() {\n // not translated: read by a script\n c.Write(\"A sentence here.\"); }")]
+        [InlineData("void R() { s.Run(\"ARRAYEDIT Source\"); }")]
+        public void ATextThatIsNotForTranslatingIsLetBe(string body) => Assert.Empty(Guarded(Wrapped(body)));
+
+        [Fact]
+        public void TheDescriptionOfAVariableAndALineOfAListingAreForTranslating()
+        {
+            const string code =
+                "namespace OpenCAD2D { internal class A { object T = new D { [\"MIRRTEXT\"] = \"Mirror text with the object\" };"
+                + " System.Collections.Generic.IEnumerable<string> R() { yield return \"type: angular\"; } } }";
+            const string path = "src/OpenCAD2D.Core/Editing/Commands/CadCommands.Inquiry.cs";
+            var trees = new[] { new KeyValuePair<string, SyntaxTree>(path, CadTextScan.Parse(code, path)) };
+
+            Assert.Equal(
+                new[] { CadTextClass.Translate, CadTextClass.Translate },
+                CadTextScan.Scan(trees).Where(t => t.Text.Contains(' ')).Select(t => t.Class)
+            );
+        }
+
+        [Fact]
+        public void TheMessageOfTheGuardSaysWhereATextGoesAndWhatToDoAboutAMovedFile()
+        {
+            var found = new Dictionary<string, List<string>> { ["B.cs"] = new List<string> { "line 1" } };
+            string said = string.Join("\n", CadTextRules.AgainstList(found, "A.cs 1\n"));
+
+            Assert.Contains("src/OpenCAD2D.Core/Languages/en.json", said);
+            Assert.Contains("CadTexts.Get(", said);
+            Assert.Contains("{local:T ", said);
+            Assert.Contains("moved", said);
+            Assert.DoesNotContain("c86", said);
+        }
+
+        private const string Wrong = "src/OpenCAD2D.Core/Editing/CadWrong.cs";
+
+        private static KeyValuePair<string, SyntaxTree>[] Wrapped(string body)
+        {
+            string code = "namespace OpenCAD2D { internal class CadWrong {\n" + body + "\n} }";
+            return new[] { new KeyValuePair<string, SyntaxTree>(Wrong, CadTextScan.Parse(code, Wrong)) };
         }
 
         private static Dictionary<string, List<string>> Guarded(

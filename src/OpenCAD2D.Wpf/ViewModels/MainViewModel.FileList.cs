@@ -146,26 +146,32 @@ namespace OpenCAD2D.Wpf
             bool hasPath = path != null && System.IO.Path.IsPathRooted(path);
             var menu = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("New...", () => NewFromTemplateCommand.Execute(null)),
-                new CadMenuItemViewModel("Open...", () => OpenOrShowDialog(row, isOpen)),
-                new CadMenuItemViewModel("Save", () => SaveRow(file), isOpen),
-                new CadMenuItemViewModel("Save As...", () => SaveFileAs(file), isOpen),
-                new CadMenuItemViewModel("Save All", () => SaveAllDocuments(), open.Count > 0),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.new"), () => NewFromTemplateCommand.Execute(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.open"), () => OpenOrShowDialog(row, isOpen)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.save"), () => SaveRow(file), isOpen),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.save-as"), () => SaveFileAs(file), isOpen),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.save-all"), () => SaveAllDocuments(), open.Count > 0),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Close", () => CloseFiles(new[] { file }), isOpen),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.close"), () => CloseFiles(new[] { file }), isOpen),
             };
 
             if (selection)
             {
                 menu.Add(
-                    new CadMenuItemViewModel("Close Selected Drawings", () => CloseFiles(selected), selected.Count > 0)
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.main.close-selected-drawings"),
+                        () => CloseFiles(selected),
+                        selected.Count > 0
+                    )
                 );
             }
 
-            menu.Add(new CadMenuItemViewModel("Close All", () => CloseAllDocuments(), open.Count > 0));
+            menu.Add(
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.close-all"), () => CloseAllDocuments(), open.Count > 0)
+            );
             menu.Add(
                 new CadMenuItemViewModel(
-                    "Close All Other Drawings",
+                    CadTexts.Get("ui.main.close-all-other-drawings"),
                     () => CloseFiles(others),
                     open.Count > 1 && others.Count > 0
                 )
@@ -173,12 +179,18 @@ namespace OpenCAD2D.Wpf
             menu.Add(CadMenuItemViewModel.Separator());
             menu.Add(
                 new CadMenuItemViewModel(
-                    "Copy Full File Path",
+                    CadTexts.Get("ui.main.copy-full-file-path"),
                     () => CopyToClipboard(path),
                     hasPath && WriteClipboardText != null
                 )
             );
-            menu.Add(new CadMenuItemViewModel("Open File Location", () => ShowInExplorer(path), hasPath));
+            menu.Add(
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.open-file-location"),
+                    () => ShowInExplorer(path),
+                    hasPath
+                )
+            );
 
             // What the plugins add comes after the presenter's items, behind a separator.
             menu.AddRange(PluginRowItems(row));
@@ -196,10 +208,10 @@ namespace OpenCAD2D.Wpf
             bool any = _files.Values.Any(f => f.Document != null);
             return new[]
             {
-                new CadMenuItemViewModel("New...", () => NewFromTemplateCommand.Execute(null)),
-                new CadMenuItemViewModel("Open...", () => OpenCommand.Execute(null)),
-                new CadMenuItemViewModel("Save All", () => SaveAllDocuments(), any),
-                new CadMenuItemViewModel("Close All", () => CloseAllDocuments(), any),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.new"), () => NewFromTemplateCommand.Execute(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.open"), () => OpenCommand.Execute(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.save-all"), () => SaveAllDocuments(), any),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.close-all"), () => CloseAllDocuments(), any),
             };
         }
 
@@ -254,7 +266,7 @@ namespace OpenCAD2D.Wpf
                 when (exception is System.ComponentModel.Win32Exception || exception is InvalidOperationException)
             {
                 GeometryHelperLog.Warn("MainViewModel: Explorer could not be started for " + path + ".", exception);
-                Say("Explorer could not be started.");
+                Say(CadTexts.Get("ui.main.explorer-could-not-be-started"));
             }
         }
 

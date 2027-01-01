@@ -77,8 +77,16 @@ namespace OpenCAD2D.Wpf
                 : new Thickness(0);
             if (MaximiseButton != null)
             {
-                MaximiseButton.ToolTip = maximised ? "Restore Down" : "Maximise";
-                AutomationProperties.SetName(MaximiseButton, maximised ? "Restore" : "Maximize");
+                CadUiLanguage.Say(
+                    MaximiseButton,
+                    ToolTipProperty,
+                    maximised ? CadTexts.Get("ui.app.tip.restore-down") : CadTexts.Get("ui.app.tip.maximise")
+                );
+                CadUiLanguage.Say(
+                    MaximiseButton,
+                    AutomationProperties.NameProperty,
+                    maximised ? CadTexts.Get("ui.app.restore") : CadTexts.Get("ui.app.maximize")
+                );
             }
 
             if (MaximiseIcon != null)

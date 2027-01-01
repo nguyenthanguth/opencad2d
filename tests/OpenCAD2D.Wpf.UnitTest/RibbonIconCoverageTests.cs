@@ -351,11 +351,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             element.Name.LocalName is ("Button" or "ToggleButton") && element.Attribute("Style") != null;
 
         // What names a button: its Content, its automation name, its header, its tooltip, or the first text inside it.
+        // The words of a {local:T key} are those of en.json.
+        private static string English(string value) =>
+            value != null && Regex.Match(value, @"^\{\w+:(?:T|En) ([^}]+)\}$") is { Success: true } key
+                ? CadTexts.Get(key.Groups[1].Value)
+                : value;
+
         private static string Label(XElement element)
         {
             foreach (string name in new[] { "Content", "AutomationProperties.Name", "Header", "ToolTip" })
             {
-                string value = (string)element.Attribute(name);
+                string value = English((string)element.Attribute(name));
 
                 if (!string.IsNullOrEmpty(value) && !value.StartsWith("{", StringComparison.Ordinal))
                 {
@@ -366,7 +372,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return element
                 .Descendants()
                 .Where(e => e.Name.LocalName == "TextBlock" && e.Attribute("Text") != null)
-                .Select(e => (string)e.Attribute("Text"))
+                .Select(e => English((string)e.Attribute("Text")))
                 .FirstOrDefault(t => !t.StartsWith("{", StringComparison.Ordinal))
                 ?? "";
         }

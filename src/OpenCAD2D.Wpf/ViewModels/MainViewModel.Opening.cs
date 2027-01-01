@@ -59,10 +59,10 @@ namespace OpenCAD2D.Wpf
                 }
 
                 int percent = opening.Percent;
-                return "Opening "
-                    + System.IO.Path.GetFileName(opening.Path)
-                    + ": "
-                    + (percent < 0 ? "reading the file" : "drawing " + percent + " %");
+                string opened = System.IO.Path.GetFileName(opening.Path);
+                return percent < 0
+                    ? CadTexts.Format("ui.main.opening-reading", opened)
+                    : CadTexts.Format("ui.main.opening-drawing", opened, percent);
             }
         }
 
@@ -114,7 +114,7 @@ namespace OpenCAD2D.Wpf
             while (_waiting.Count > 0)
             {
                 Opening next = _waiting.Dequeue();
-                Say("Opening " + CadSettingsFile.FileNameOf(next.Path) + " stopped.");
+                Say(CadTexts.Line("ui.main.opening-stopped", CadSettingsFile.FileNameOf(next.Path)));
                 next.Done.SetResult(false);
                 next.Dispose();
             }
@@ -136,10 +136,11 @@ namespace OpenCAD2D.Wpf
             }
 
             string typed = (input ?? string.Empty).Trim();
+            string file = System.IO.Path.GetFileName(opening.Path);
             Say(
-                (typed.Length > 0 ? typed.ToUpperInvariant() + " not run: " : "Not run: ")
-                    + System.IO.Path.GetFileName(opening.Path)
-                    + " is still opening. Run it again once it is shown, or press Esc to stop opening it."
+                typed.Length > 0
+                    ? CadTexts.Format("ui.main.not-run-still-opening", typed.ToUpperInvariant(), file)
+                    : CadTexts.Format("ui.main.not-run-still-opening-2", file)
             );
             return true;
         }
@@ -171,10 +172,11 @@ namespace OpenCAD2D.Wpf
                     if (FindOpen(full, out _) == null)
                     {
                         Say(
-                            System.IO.Path.GetFileName(full)
-                                + " will open once "
-                                + System.IO.Path.GetFileName(running.Path)
-                                + " is shown."
+                            CadTexts.Format(
+                                "ui.main.will-open-once-is-shown",
+                                System.IO.Path.GetFileName(full),
+                                System.IO.Path.GetFileName(running.Path)
+                            )
                         );
                     }
                 }
@@ -230,7 +232,11 @@ namespace OpenCAD2D.Wpf
         private void Begin(Opening started)
         {
             string full = started.Path;
-            started.Meter = Progress.Start("Opening " + System.IO.Path.GetFileName(full), null, true);
+            started.Meter = Progress.Start(
+                CadTexts.Format("ui.main.opening", System.IO.Path.GetFileName(full)),
+                null,
+                true
+            );
             _opening = started;
             RaiseOpening();
             CancellationToken stop = started.Cancel.Token;
@@ -310,7 +316,13 @@ namespace OpenCAD2D.Wpf
                 if (why is OutOfMemoryException || opening.Recover)
                 {
                     End(opening);
-                    Say("Cannot open " + System.IO.Path.GetFileName(opening.Path) + ": " + FriendlyOpenReason(why));
+                    Say(
+                        CadTexts.Format(
+                            "ui.main.cannot-open",
+                            System.IO.Path.GetFileName(opening.Path),
+                            FriendlyOpenReason(why)
+                        )
+                    );
                     Finish(opening, false);
                     return;
                 }
@@ -533,7 +545,7 @@ namespace OpenCAD2D.Wpf
 
             if (CadRecovery.NothingRecovered(opening.Repairs))
             {
-                Say("Cannot open " + name + ": " + opening.Reason);
+                Say(CadTexts.Format("ui.main.cannot-open", name, opening.Reason));
                 Finish(opening, false);
                 return;
             }
@@ -567,7 +579,7 @@ namespace OpenCAD2D.Wpf
         private void Stopped(Opening opening)
         {
             End(opening);
-            Say("Opening " + System.IO.Path.GetFileName(opening.Path) + " stopped.");
+            Say(CadTexts.Format("ui.main.opening-stopped", System.IO.Path.GetFileName(opening.Path)));
             Finish(opening, false);
         }
 

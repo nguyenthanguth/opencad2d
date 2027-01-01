@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf
         /// Gets or sets the line Global settings shows under "Allow other programs to connect": who can connect, and by which
         /// pipe. The window's remote switch sets it; a view model with no window says the channel is not started.
         /// </summary>
-        internal string RemoteStatus { get; set; } = "The remote channel is not started in this window.";
+        internal string RemoteStatus { get; set; } = CadTexts.Get("ui.main.the-remote-channel-is-not-started");
 
         /// <summary>
         /// Gets the drawings open, by path (a drawing with no file by its name), so that two runs list them alike. Each is
@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf
 
             if (!opened || _current == null)
             {
-                throw new InvalidOperationException(SaidSince(said, "Cannot open " + path + "."));
+                throw new InvalidOperationException(SaidSince(said, CadTexts.Format("ui.main.cannot-open-2", path)));
             }
 
             return _current.Document;
@@ -124,7 +124,7 @@ namespace OpenCAD2D.Wpf
             CadDocument made = string.IsNullOrEmpty(template) ? NewDrawing() : NewDrawingFrom(template);
             return made
                 ?? throw new InvalidOperationException(
-                    SaidSince(said, "Cannot start a drawing from " + template + ".")
+                    SaidSince(said, CadTexts.Format("ui.main.cannot-start-a-drawing-from", template))
                 );
         }
 
@@ -143,7 +143,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (file == null || !(file == _current ? Save() : SaveNotShown(file)))
                 {
-                    throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                    throw new InvalidOperationException(
+                        SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"))
+                    );
                 }
             }
             finally
@@ -173,7 +175,7 @@ namespace OpenCAD2D.Wpf
 
             if (document.NeedsSaveAs)
             {
-                Say("The drawing was opened from a DXF of R12: save it with Save As.");
+                Say(CadTexts.Get("ui.main.the-drawing-was-opened-from-a"));
                 return false;
             }
 
@@ -202,7 +204,7 @@ namespace OpenCAD2D.Wpf
                 if (type == null)
                 {
                     throw new InvalidOperationException(
-                        "A " + (isDwgOrTemplate ? "DWG" : "DXF") + " is not saved as version " + version + "."
+                        CadTexts.Format("ui.main.a-is-not-saved-as-version", (isDwgOrTemplate ? "DWG" : "DXF"), version)
                     );
                 }
             }
@@ -211,7 +213,9 @@ namespace OpenCAD2D.Wpf
 
             if (file == null)
             {
-                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                throw new InvalidOperationException(
+                    SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"))
+                );
             }
 
             // Written where it is when it is not shown, as SaveForRemote does.
@@ -220,7 +224,9 @@ namespace OpenCAD2D.Wpf
             if (notShown != null && document.BlockEditor != null)
             {
                 Say(CadBlockEditor.NotAllowed);
-                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                throw new InvalidOperationException(
+                    SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"))
+                );
             }
 
             // A remote save never opens the modal Template Options dialog: save a .dwt with default template options.
@@ -245,7 +251,9 @@ namespace OpenCAD2D.Wpf
 
             if (!saved)
             {
-                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+                throw new InvalidOperationException(
+                    SaidSince(said, CadTexts.Get("ui.main.the-drawing-could-not-be-saved"))
+                );
             }
         }
 

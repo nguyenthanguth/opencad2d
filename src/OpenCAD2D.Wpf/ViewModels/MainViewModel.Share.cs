@@ -42,7 +42,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowShareDownload == null)
             {
-                Say("Download from Share cannot be shown here.");
+                Say(CadTexts.Get("ui.main.download-from-share-cannot-be-shown"));
                 return;
             }
 

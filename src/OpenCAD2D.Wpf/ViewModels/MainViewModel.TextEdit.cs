@@ -136,20 +136,30 @@ namespace OpenCAD2D.Wpf
         public System.Collections.Generic.IReadOnlyList<CadMenuItemViewModel> PasteMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Paste", () => StartCommand("PASTECLIP"), HasDocument, "PASTECLIP  Ctrl+V"),
                 new CadMenuItemViewModel(
-                    "Paste as Block",
-                    () => StartCommand("PASTEBLOCK"),
+                    CadTexts.Get("ui.main.paste"),
+                    () => StartCommand("PASTECLIP"),
                     HasDocument,
-                    "PASTEBLOCK  Ctrl+Shift+V"
+                    CadTexts.Get("ui.main.tip.pasteclip-ctrl-v")
                 ),
                 new CadMenuItemViewModel(
-                    "Paste to Original Coordinates",
+                    CadTexts.Get("ui.main.paste-as-block"),
+                    () => StartCommand("PASTEBLOCK"),
+                    HasDocument,
+                    CadTexts.Get("ui.main.tip.pasteblock-ctrl-shift-v")
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.paste-to-original-coordinates"),
                     () => StartCommand("PASTEORIG"),
                     IsPasteToOriginalCoordinatesAllowed(),
                     "PASTEORIG"
                 ),
-                new CadMenuItemViewModel("Paste Special…", () => StartCommand("PASTESPEC"), HasDocument, "PASTESPEC"),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.paste-special"),
+                    () => StartCommand("PASTESPEC"),
+                    HasDocument,
+                    "PASTESPEC"
+                ),
             };
 
         /// <summary>Ends the edit of a single-line text with its words, as Enter or a click outside its box ends it: the same words change nothing.</summary>
@@ -260,7 +270,7 @@ namespace OpenCAD2D.Wpf
                 {
                     ChangeSettings(
                         s => s.MTextUnsavedChanges = keep.Value ? "Yes" : "No",
-                        "Always perform my current choice"
+                        CadTexts.Get("ui.main.always-perform-my-current-choice")
                     );
                 }
             }
@@ -519,7 +529,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Text Editor tab, in green as a contextual tab, shown while the MTEXT editor is open.</summary>
     internal sealed class CadTextEditorTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Text Editor";
+        public override string TabHeader => CadTexts.Get("ui.main.text-editor");
 
         public void Show(TextEditorViewModel editor)
         {

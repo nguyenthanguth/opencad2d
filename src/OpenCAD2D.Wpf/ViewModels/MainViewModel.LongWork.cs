@@ -74,7 +74,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the panel's last line: "Press Esc to cancel", or "Cancelling…" once asked.</summary>
-        public string LongWorkHint => IsLongWorkCancelling ? "Cancelling…" : "Press Esc to cancel";
+        public string LongWorkHint =>
+            IsLongWorkCancelling ? CadTexts.Get("ui.main.cancelling") : CadTexts.Get("ui.main.press-esc-to-cancel");
 
         // Esc asked of the keyboard by a work that keeps the window's thread busy, as a routine of AutoLISP asks it.
         private void HearEscape(CadProgress progress)
@@ -152,11 +153,12 @@ namespace OpenCAD2D.Wpf
 
             if (meter.Limit > 0)
             {
-                return Math.Min(meter.Position, meter.Limit).ToString("#,0", Spaced)
-                    + " of "
-                    + meter.Limit.ToString("#,0", Spaced)
-                    + " "
-                    + meter.Unit;
+                return CadTexts.Format(
+                    "ui.main.of-2",
+                    Math.Min(meter.Position, meter.Limit).ToString("#,0", Spaced),
+                    meter.Limit.ToString("#,0", Spaced),
+                    meter.Unit
+                );
             }
 
             return meter.Position > 0 ? meter.Position.ToString("#,0", Spaced) + " " + meter.Unit : string.Empty;

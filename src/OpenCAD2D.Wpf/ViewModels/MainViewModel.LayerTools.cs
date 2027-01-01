@@ -225,7 +225,7 @@ namespace OpenCAD2D.Wpf
 
             if (kind == CadDesignCenterKind.Xrefs)
             {
-                SayFromDesignCenter("An external reference is attached from its file: use Attach as Xref.");
+                SayFromDesignCenter(CadTexts.Get("ui.main.an-external-reference-is-attached-from"));
                 return false;
             }
 
@@ -247,17 +247,18 @@ namespace OpenCAD2D.Wpf
                     "MainViewModel: the drawing " + path + " dropped from DesignCenter was not read.",
                     exception
                 );
-                SayFromDesignCenter("Cannot read " + path + ": " + exception.Message);
+                SayFromDesignCenter(CadTexts.Format("ui.main.cannot-read", path, exception.Message));
                 return false;
             }
 
             CadDesignCenterResult result = CadDesignCenter.Add(_current.Document, from, kind.Value, names);
             SayFromDesignCenter(
-                result.Added.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " added, "
-                    + result.Kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " kept."
-                    + (result.Failed.Count > 0 ? " " + string.Join(" ", result.Failed) : string.Empty)
+                CadTexts.Format(
+                    "ui.main.added-kept",
+                    result.Added.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    result.Kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    (result.Failed.Count > 0 ? " " + string.Join(" ", result.Failed) : string.Empty)
+                )
             );
             return true;
         }

@@ -30,6 +30,7 @@ namespace OpenCAD2D.Wpf
             History.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrolled));
             model.Lines.CollectionChanged += OnLinesChanged;
             model.CloseRequested += OnCloseRequested;
+            CadUiLanguage.LanguageChanged += OnLanguageChanged;
             Closed += (s, e) =>
             {
                 model.Lines.CollectionChanged -= OnLinesChanged;
@@ -92,7 +93,7 @@ namespace OpenCAD2D.Wpf
         private void Fill()
         {
             CadReadOnlyText.Cancel(History);
-            History.Text = string.Join(Environment.NewLine, Model.Lines);
+            History.Text = string.Join(Environment.NewLine, CadShownLines.Of(Model.Lines));
             History.CaretIndex = History.Text.Length;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ScrollToEnd));
         }
@@ -118,6 +119,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private void OnLanguageChanged(object sender, EventArgs e) => Fill();
+
         private void OnCloseRequested(object sender, EventArgs e) => Close();
 
         /// <summary>A line written is added to the end of the text, which keeps the selection and the place the reader scrolled to; a line replaced is swapped in the text, the oldest lines taken off are taken off the top of it and the newest off its end; any other change fills the box again.</summary>
@@ -129,7 +132,7 @@ namespace OpenCAD2D.Wpf
             if (
                 e.Action == NotifyCollectionChangedAction.Remove
                 && e.OldStartingIndex == 0
-                && CadReadOnlyText.TryRemoveHead(History, e.OldItems.Cast<string>().ToList())
+                && CadReadOnlyText.TryRemoveHead(History, CadShownLines.Removed(e.OldItems))
             )
             {
                 return;
@@ -139,7 +142,11 @@ namespace OpenCAD2D.Wpf
             if (
                 e.Action == NotifyCollectionChangedAction.Remove
                 && e.OldStartingIndex == count
-                && CadReadOnlyText.TryRemoveTail(History, Model.Lines, e.OldItems.Cast<string>().ToList())
+                && CadReadOnlyText.TryRemoveTail(
+                    History,
+                    CadShownLines.Of(Model.Lines),
+                    CadShownLines.Removed(e.OldItems)
+                )
             )
             {
                 return;
@@ -150,7 +157,12 @@ namespace OpenCAD2D.Wpf
                 e.Action == NotifyCollectionChangedAction.Replace
                 && e.NewItems.Count == 1
                 && e.OldItems.Count == 1
-                && CadReadOnlyText.TryReplaceLine(History, Model.Lines, e.NewStartingIndex, (string)e.OldItems[0])
+                && CadReadOnlyText.TryReplaceLine(
+                    History,
+                    CadShownLines.Of(Model.Lines),
+                    e.NewStartingIndex,
+                    CadUiLanguage.Show((string)e.OldItems[0])
+                )
             )
             {
                 return;
@@ -166,7 +178,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string added = string.Join(Environment.NewLine, e.NewItems.Cast<string>());
+            string added = string.Join(Environment.NewLine, CadShownLines.Removed(e.NewItems));
 
             if (count == e.NewItems.Count)
             {

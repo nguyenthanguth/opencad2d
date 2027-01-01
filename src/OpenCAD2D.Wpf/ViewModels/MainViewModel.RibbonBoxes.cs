@@ -36,7 +36,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>The first item of the Text Layer and Dim Layer boxes: new text or dimensions go on the current layer.</summary>
-        public const string UseCurrentLayer = "Use Current";
+        public static string UseCurrentLayer => CadTexts.Get("ui.main.use-current");
 
         // The widths the LWEIGHT dialog lists, in hundredths of a millimetre.
         private static readonly int[] LineweightWidths =
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
         {
             new LineweightItemViewModel("ByLayer", 1.0),
             new LineweightItemViewModel("ByBlock", 1.0),
-            new LineweightItemViewModel("Default", 1.0),
+            new LineweightItemViewModel(CadTexts.Get("ui.main.default"), 1.0),
         }
             .Concat(LineweightWidths.Select(w => new LineweightItemViewModel(WidthName(w), WidthThickness(w))))
             .ToList();
@@ -130,7 +130,7 @@ namespace OpenCAD2D.Wpf
                 DxfLineWeight weight = _current.Document.Database.Celweight;
                 return weight == DxfLineWeight.ByLayer ? "ByLayer"
                     : weight == DxfLineWeight.ByBlock ? "ByBlock"
-                    : weight == DxfLineWeight.ByLineWeightDefault ? "Default"
+                    : weight == DxfLineWeight.ByLineWeightDefault ? CadTexts.Get("ui.main.default")
                     : WidthName((int)weight);
             }
             set
@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(SetOnOpenLayers(SelectedHandles(), "Lineweight", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), CadTexts.Get("ui.main.lineweight"), value));
                 RaiseRibbonBoxes();
             }
         }
@@ -189,7 +189,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(SetOnOpenLayers(SelectedHandles(), "Transparency", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), CadTexts.Get("ui.main.transparency-2"), value));
                 RaiseRibbonBoxes();
             }
         }
@@ -201,7 +201,7 @@ namespace OpenCAD2D.Wpf
             : CadCurrentPlotStyle.Names(_current.Document).Append(SelectPlotStyleItem).ToList();
 
         /// <summary>The last entry of the Plot Style box, which opens PLOTSTYLE's dialog.</summary>
-        internal const string SelectPlotStyleItem = "Select Plot Style...";
+        internal static string SelectPlotStyleItem => CadTexts.Get("ui.main.select-plot-style");
 
         /// <summary>Gets whether the Plot Style box can be used: a drawing of named plot styles is open. In a drawing plotted by colour the box stays greyed and reads ByColor.</summary>
         public bool CanChoosePlotStyle => _current != null && !_current.Document.Database.PlotStyleMode;
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                SayRefused(SetOnOpenLayers(SelectedHandles(), "Plot style", value));
+                SayRefused(SetOnOpenLayers(SelectedHandles(), CadTexts.Get("ui.main.plot-style"), value));
                 RaiseRibbonBoxes();
             }
         }
@@ -429,7 +429,8 @@ namespace OpenCAD2D.Wpf
             );
 
         /// <summary>Gets the label of the snap button of Insert › Reference: "Snap to Underlays ON" or "Snap to Underlays OFF", as PDFOSNAP is.</summary>
-        public string SnapToUnderlaysLabel => "Snap to Underlays " + (IsSnapToUnderlaysOn ? "ON" : "OFF");
+        public string SnapToUnderlaysLabel =>
+            CadTexts.Format("ui.main.snap-to-underlays", (IsSnapToUnderlaysOn ? "ON" : "OFF"));
 
         /// <summary>Gets the line PDFOSNAP with the setting the drawing has, "PDFOSNAP 1": what the snap button runs, which sets it as it is.</summary>
         public string SnapToUnderlaysOption => "PDFOSNAP " + (IsSnapToUnderlaysOn ? "1" : "0");
@@ -444,7 +445,7 @@ namespace OpenCAD2D.Wpf
         public string AttributeDisplayOption =>
             _current == null
                 ? null
-                : "ATTDISP "
+                : "ATTDISP " // not translated: a command and its keyword
                     + (
                         AttributeMode == 0 ? "OFF"
                         : AttributeMode == 2 ? "ON"
@@ -454,9 +455,9 @@ namespace OpenCAD2D.Wpf
         // The words of the Attribute Display split for ATTMODE 0, 1 and 2.
         private static readonly string[] AttributeDisplayNames =
         {
-            "Hide All Attributes",
-            "Retain Attribute Display",
-            "Display All Attributes",
+            CadTexts.Get("ui.main.hide-all-attributes"),
+            CadTexts.Get("ui.main.retain-attribute-display"),
+            CadTexts.Get("ui.main.display-all-attributes"),
         };
 
         private int AttributeMode =>
@@ -584,7 +585,7 @@ namespace OpenCAD2D.Wpf
                 : _current.Document.Database.LayerTable[choice].Name;
 
         private static string WidthName(int hundredths) =>
-            (hundredths / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
+            CadTexts.Format("ui.main.mm", (hundredths / 100.0).ToString("0.00", CultureInfo.InvariantCulture));
 
         private static double WidthThickness(int hundredths) =>
             Math.Min(8.0, Math.Max(1.0, Math.Round(hundredths / 100.0 * 96.0 / 25.4)));

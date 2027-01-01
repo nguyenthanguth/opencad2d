@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace OpenCAD2D.Wpf
 {
@@ -69,10 +70,22 @@ namespace OpenCAD2D.Wpf
         private static void Show(Button main, MenuItem item)
         {
             string label = GetTopLabel(item);
-            main.Content = string.IsNullOrEmpty(label) ? item.Header : label;
+            main.SetBinding(
+                ContentControl.ContentProperty,
+                new Binding
+                {
+                    Source = item,
+                    Path = new PropertyPath(
+                        string.IsNullOrEmpty(label) ? HeaderedItemsControl.HeaderProperty : TopLabelProperty
+                    ),
+                }
+            );
             main.Tag = item.Tag;
             main.CommandParameter = item.CommandParameter;
-            main.ToolTip = item.ToolTip;
+            main.SetBinding(
+                FrameworkElement.ToolTipProperty,
+                new Binding { Source = item, Path = new PropertyPath(FrameworkElement.ToolTipProperty) }
+            );
         }
 
         private static void OnKeepsChoiceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)

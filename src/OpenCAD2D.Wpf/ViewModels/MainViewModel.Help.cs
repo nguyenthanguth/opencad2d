@@ -32,7 +32,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Say("The guide is at " + address + ".");
+                Say(CadTexts.Format("ui.main.the-guide-is-at", address));
             }
         }
 

@@ -14,9 +14,9 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private const string UnsavedLayerState = "Unsaved Layer State";
-        private const string NewLayerState = "New Layer State...";
-        private const string ManageLayerStates = "Manage Layer States...";
+        private static string UnsavedLayerState => CadTexts.Get("ui.main.unsaved-layer-state");
+        private static string NewLayerState => CadTexts.Get("ui.main.new-layer-state");
+        private static string ManageLayerStates => CadTexts.Get("ui.main.manage-layer-states");
 
         private ICommand _toggleLayerOn;
         private ICommand _toggleLayerFreeze;
@@ -26,7 +26,7 @@ namespace OpenCAD2D.Wpf
         private LayerManagerViewModel _layerManager;
         private bool _isLayerManagerShown;
         private IReadOnlyList<string> _carriedLayerFilterPath;
-        private string _carriedLayerSortColumn = "Name";
+        private string _carriedLayerSortColumn = CadTexts.Get("ui.main.name");
         private bool _carriedLayerSortDescending;
         private double _carriedLayerNameWidth = 140.0;
         private bool _carriedLayerFilterTreeExpanded = true;
@@ -410,6 +410,7 @@ namespace OpenCAD2D.Wpf
 
             if (off.HasValue && question.AlwaysPerform)
             {
+                // not translated: the reason a log of the settings gives
                 ChangeSettings(s => s.CurrentLayerOff = off.Value ? "Yes" : "No", "Always perform my current choice");
             }
 
@@ -490,7 +491,7 @@ namespace OpenCAD2D.Wpf
                     {
                         StartCommand("-LAYER");
                         Execute("stAte");
-                        Execute("Restore");
+                        Execute(CadTexts.Get("ui.main.restore"));
 
                         if (_current != null && _current.Session.IsRunning)
                         {

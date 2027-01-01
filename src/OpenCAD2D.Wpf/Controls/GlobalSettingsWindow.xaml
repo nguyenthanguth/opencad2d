@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Options"
+    Title="{local:T ui.global-settings.title.options}"
     Width="840"
     Height="680"
     WindowStyle="None"
@@ -33,7 +33,7 @@
                         />
                         <Ellipse x:Name="Wheel" Fill="{StaticResource ColorWheelBrush}" Visibility="Collapsed" />
                     </Grid>
-                    <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                    <TextBlock Text="{local:Shown}" VerticalAlignment="Center" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding}" Value="Select Color...">
@@ -70,7 +70,7 @@
                 DataType="{x:Type local:OptionsFileNode}"
                 ItemsSource="{Binding Children}"
             >
-                <Grid Background="Transparent" ToolTip="{Binding Text}">
+                <Grid Background="Transparent" ToolTip="{local:Shown Text}">
                     <Grid.InputBindings>
                         <MouseBinding Gesture="LeftDoubleClick" Command="{Binding EditCommand}" />
                     </Grid.InputBindings>
@@ -81,7 +81,7 @@
                     </Grid.ColumnDefinitions>
                     <ContentPresenter ContentTemplate="{StaticResource FileNodeIcon}" Content="{Binding}" />
                     <Grid Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis">
+                        <TextBlock Text="{local:Shown Text}" TextTrimming="CharacterEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="#E6E9ED" />
@@ -112,7 +112,7 @@
                                 Style="{StaticResource GhTextBox}"
                                 Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
                                 FontFamily="{StaticResource GhMonoFont}"
-                                AutomationProperties.Name="Edit the entry"
+                                AutomationProperties.Name="{local:T ui.global-settings.reader.edit-the-entry}"
                                 IsVisibleChanged="OnNodeEditShown"
                                 PreviewKeyDown="OnNodeEditKey"
                                 LostKeyboardFocus="OnNodeEditLeft"
@@ -136,7 +136,12 @@
             <!-- The words of a row, with the page mark of a variable the drawing keeps and the chip of a setting OpenCAD2D alone has; muted where the control is grey. -->
             <DataTemplate x:Key="OptionCaption" DataType="{x:Type local:GlobalSettingRow}">
                 <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" MaxWidth="340" VerticalAlignment="Center">
+                    <TextBlock
+                        Text="{local:Shown Caption}"
+                        TextWrapping="Wrap"
+                        MaxWidth="340"
+                        VerticalAlignment="Center"
+                    >
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -154,7 +159,7 @@
                         Data="M3 1.5h7l3 3v10H3zM10 1.5v3h3M5.5 9h5M5.5 11.5h5"
                         VerticalAlignment="Center"
                         Margin="5,0,0,0"
-                        ToolTip="Saved in the drawing"
+                        ToolTip="{local:T ui.global-settings.tip.saved-in-the-drawing}"
                         Visibility="{Binding InDrawing, Converter={StaticResource Shown}}"
                     />
                     <Border
@@ -175,7 +180,7 @@
                 <StackPanel
                     Margin="0,3,0,0"
                     IsEnabled="{Binding IsEnabled}"
-                    ToolTip="{Binding ToolTip}"
+                    ToolTip="{local:Shown ToolTip}"
                     ToolTipService.ShowOnDisabled="True"
                 >
                     <ContentPresenter
@@ -211,13 +216,13 @@
                                     Style="{StaticResource Secondary}"
                                     Margin="6,-2,-4,-2"
                                     Padding="8,0"
-                                    Content="{Binding InlineButton.Caption}"
+                                    Content="{local:Shown InlineButton.Caption}"
                                     Command="{Binding InlineButton.Command}"
                                     Visibility="{Binding HasInlineButton, Converter={StaticResource Shown}}"
                                 />
                                 <TextBlock
                                     DockPanel.Dock="Right"
-                                    Text="{Binding Unit}"
+                                    Text="{local:Shown Unit}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="6,0,0,0"
                                     VerticalAlignment="Center"
@@ -225,7 +230,7 @@
                                 <TextBox
                                     Style="{StaticResource GhTextBox}"
                                     Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
-                                    AutomationProperties.Name="{Binding AutomationName}"
+                                    AutomationProperties.Name="{local:Shown AutomationName}"
                                 />
                             </DockPanel>
                         </Border>
@@ -235,8 +240,14 @@
                             ItemsSource="{Binding Options}"
                             SelectedItem="{Binding Value, Mode=TwoWay}"
                             Visibility="{Binding IsChoice, Converter={StaticResource Shown}}"
-                            AutomationProperties.Name="{Binding Caption}"
-                        />
+                            AutomationProperties.Name="{local:Shown Caption}"
+                        >
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{local:Shown}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <!-- A font: typed, the first family it starts found as typed, or chosen, each family in its own face. -->
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
@@ -248,7 +259,7 @@
                             Visibility="{Binding IsFont, Converter={StaticResource Shown}}"
                             VirtualizingPanel.IsVirtualizing="True"
                             DropDownOpened="OnFontDropDownOpened"
-                            AutomationProperties.Name="{Binding Caption}"
+                            AutomationProperties.Name="{local:Shown Caption}"
                         >
                             <ComboBox.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -257,7 +268,7 @@
                             </ComboBox.ItemsPanel>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="13" />
+                                    <TextBlock Text="{local:Shown}" FontFamily="{Binding}" FontSize="13" />
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
@@ -269,7 +280,7 @@
                             ItemsSource="{Binding ColourChoices}"
                             SelectedItem="{Binding NamedColour, Mode=TwoWay}"
                             Visibility="{Binding IsColour, Converter={StaticResource Shown}}"
-                            AutomationProperties.Name="{Binding Caption}"
+                            AutomationProperties.Name="{local:Shown Caption}"
                         />
                         <ContentPresenter
                             Grid.Column="1"
@@ -314,7 +325,7 @@
                             TickFrequency="1"
                             IsSnapToTickEnabled="True"
                             Visibility="{Binding IsSlider, Converter={StaticResource Shown}}"
-                            AutomationProperties.Name="{Binding Label}"
+                            AutomationProperties.Name="{local:Shown Label}"
                         />
                         <CheckBox
                             Grid.ColumnSpan="2"
@@ -330,9 +341,9 @@
                             TextWrapping="Wrap"
                             Visibility="{Binding IsInfo, Converter={StaticResource Shown}}"
                         >
-                            <Run Text="{Binding Caption, Mode=OneWay}" /><Run Text="{Binding InfoSeparator, Mode=OneWay}" /><Run
+                            <Run Text="{local:Shown Caption}" /><Run Text="{local:Shown InfoSeparator}" /><Run
                                 Foreground="{StaticResource GhText}"
-                                Text="{Binding Value, Mode=OneWay}"
+                                Text="{local:Shown Value}"
                             />
                         </TextBlock>
                         <ItemsControl
@@ -350,7 +361,7 @@
                                 <DataTemplate DataType="{x:Type local:GlobalSettingCheck}">
                                     <CheckBox
                                         Style="{StaticResource GhCheckBox}"
-                                        Content="{Binding Name}"
+                                        Content="{local:Shown Name}"
                                         IsChecked="{Binding IsOn, Mode=TwoWay}"
                                         Margin="0,2,10,2"
                                         VerticalAlignment="Center"
@@ -370,7 +381,7 @@
                                     <RadioButton
                                         Style="{StaticResource SecurityRadio}"
                                         GroupName="{Binding Group}"
-                                        Content="{Binding Name}"
+                                        Content="{local:Shown Name}"
                                         IsChecked="{Binding IsOn, Mode=TwoWay}"
                                         Margin="0,2,0,2"
                                     />
@@ -395,17 +406,17 @@
                                             Style="{StaticResource Secondary}"
                                             Margin="0,2,8,2"
                                             Padding="12,3"
-                                            Content="{Binding Caption}"
+                                            Content="{local:Shown Caption}"
                                             Command="{Binding Command}"
                                             IsEnabled="{Binding IsEnabled}"
-                                            ToolTip="{Binding ToolTip}"
+                                            ToolTip="{local:Shown ToolTip}"
                                             ToolTipService.ShowOnDisabled="True"
                                         />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock
-                                Text="{Binding Note}"
+                                Text="{local:Shown Note}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 VerticalAlignment="Center"
                                 Visibility="{Binding HasNote, Converter={StaticResource Shown}}"
@@ -413,7 +424,7 @@
                         </StackPanel>
                     </Grid>
                     <TextBlock
-                        Text="{Binding Error}"
+                        Text="{local:Shown Error}"
                         Foreground="{StaticResource GhProblem}"
                         TextWrapping="Wrap"
                         Visibility="{Binding HasError, Converter={StaticResource Shown}}"
@@ -426,7 +437,7 @@
                 <Grid>
                     <GroupBox
                         Style="{StaticResource StyleGroupBox}"
-                        Header="{Binding Title}"
+                        Header="{local:Shown Title}"
                         Margin="0,0,0,10"
                         Visibility="{Binding HasTitle, Converter={StaticResource Shown}}"
                     >
@@ -475,9 +486,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CancelCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.global-settings.tip.close}"
                     />
-                    <TextBlock Text="Options" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.global-settings.options}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -494,7 +510,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Help"
+                        Content="{local:T ui.global-settings.help}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnHelp"
@@ -502,7 +518,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Apply"
+                        Content="{local:T ui.global-settings.apply}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding ApplyCommand}"
@@ -510,7 +526,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Cancel"
+                        Content="{local:T ui.global-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding CancelCommand}"
@@ -519,17 +535,17 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
-                        Content="OK"
+                        Content="{local:T ui.global-settings.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding OkCommand}"
                     />
                     <TextBlock
-                        Text="{Binding Notice}"
+                        Text="{local:Shown Notice}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
-                        ToolTip="{Binding Notice}"
+                        ToolTip="{local:Shown Notice}"
                     />
                 </DockPanel>
             </Border>
@@ -544,19 +560,19 @@
                         Data="M3 1.5h7l3 3v10H3zM10 1.5v3h3M5.5 9h5M5.5 11.5h5"
                         VerticalAlignment="Center"
                         Margin="0,0,4,0"
-                        ToolTip="Saved in the drawing"
+                        ToolTip="{local:T ui.global-settings.tip.saved-in-the-drawing}"
                     />
                     <TextBlock Foreground="{StaticResource GhTextMuted}">
-                        <Run Text="Current drawing: " /><Run
+                        <Run Text="{local:T ui.global-settings.current-drawing}" /><Run
                             Foreground="{StaticResource GhText}"
-                            Text="{Binding CurrentDrawingName, Mode=OneWay}"
+                            Text="{local:Shown CurrentDrawingName}"
                         />
                     </TextBlock>
                 </StackPanel>
                 <TextBlock Foreground="{StaticResource GhTextMuted}">
-                    <Run Text="Current profile: " /><Run
+                    <Run Text="{local:T ui.global-settings.current-profile}" /><Run
                         Foreground="{StaticResource GhText}"
-                        Text="{Binding ProfileName, Mode=OneWay}"
+                        Text="{local:Shown ProfileName}"
                     />
                 </TextBlock>
             </DockPanel>
@@ -573,7 +589,7 @@
                     ItemContainerStyle="{StaticResource OptionsTabItem}"
                     ItemsSource="{Binding Tabs}"
                     SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
-                    AutomationProperties.Name="Options tabs"
+                    AutomationProperties.Name="{local:T ui.global-settings.reader.options-tabs}"
                 />
             </Border>
 
@@ -593,7 +609,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock
-                            Text="Search paths, file names, and file locations:"
+                            Text="{local:T ui.global-settings.search-paths-file-names-and-file}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,0,8"
                         />
@@ -618,40 +634,40 @@
                                     ItemContainerStyle="{StaticResource OptionsTreeItem}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     ItemTemplate="{StaticResource FileNodeTemplate}"
-                                    AutomationProperties.Name="Search paths, file names, and file locations"
+                                    AutomationProperties.Name="{local:T ui.global-settings.reader.search-paths-file-names-and-file}"
                                 />
                             </Border>
                             <StackPanel Grid.Column="1">
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Browse..."
+                                    Content="{local:T ui.global-settings.browse}"
                                     Command="{Binding FileBrowseCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Add..."
+                                    Content="{local:T ui.global-settings.add}"
                                     Command="{Binding FileAddCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Remove"
+                                    Content="{local:T ui.global-settings.remove}"
                                     Command="{Binding FileRemoveCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Move Up"
+                                    Content="{local:T ui.global-settings.move-up}"
                                     Command="{Binding FileMoveUpCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Move Down"
+                                    Content="{local:T ui.global-settings.move-down}"
                                     Command="{Binding FileMoveDownCommand}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Set Current"
+                                    Content="{local:T ui.global-settings.set-current}"
                                     IsEnabled="False"
-                                    ToolTip="Not available in OpenCAD2D yet."
+                                    ToolTip="{local:T ui.global-settings.tip.not-available-in-opencad2d-yet}"
                                 />
                             </StackPanel>
                         </Grid>
@@ -665,7 +681,7 @@
                             CornerRadius="2"
                         >
                             <TextBlock
-                                Text="{Binding FilesHelp}"
+                                Text="{local:Shown FilesHelp}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
                                 MaxHeight="64"
@@ -863,7 +879,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock
-                            Text="Available profiles:"
+                            Text="{local:T ui.global-settings.available-profiles}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,0,8"
                         />
@@ -881,51 +897,51 @@
                                 Padding="0,4"
                             >
                                 <Border Background="{StaticResource GhSelected}" Padding="8,3" VerticalAlignment="Top">
-                                    <TextBlock Text="{Binding ProfileName}" />
+                                    <TextBlock Text="{local:Shown ProfileName}" />
                                 </Border>
                             </Border>
                             <StackPanel Grid.Column="1">
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Set Current"
+                                    Content="{local:T ui.global-settings.set-current}"
                                     IsEnabled="False"
-                                    ToolTip="Not available in OpenCAD2D yet."
+                                    ToolTip="{local:T ui.global-settings.tip.not-available-in-opencad2d-yet}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Add to List..."
+                                    Content="{local:T ui.global-settings.add-to-list}"
                                     IsEnabled="False"
-                                    ToolTip="Not available in OpenCAD2D yet."
+                                    ToolTip="{local:T ui.global-settings.tip.not-available-in-opencad2d-yet}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Rename..."
+                                    Content="{local:T ui.global-settings.rename}"
                                     IsEnabled="False"
-                                    ToolTip="Not available in OpenCAD2D yet."
+                                    ToolTip="{local:T ui.global-settings.tip.not-available-in-opencad2d-yet}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Delete"
+                                    Content="{local:T ui.global-settings.delete}"
                                     IsEnabled="False"
-                                    ToolTip="Not available in OpenCAD2D yet."
+                                    ToolTip="{local:T ui.global-settings.tip.not-available-in-opencad2d-yet}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Export..."
+                                    Content="{local:T ui.global-settings.export}"
                                     Command="{Binding ExportProfileCommand}"
-                                    ToolTip="Write a copy of the settings to a .json file"
+                                    ToolTip="{local:T ui.global-settings.tip.write-a-copy-of-the-settings}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Import..."
+                                    Content="{local:T ui.global-settings.import}"
                                     Command="{Binding ImportProfileCommand}"
-                                    ToolTip="Read the settings of a .json file written by Export"
+                                    ToolTip="{local:T ui.global-settings.tip.read-the-settings-of-a-json}"
                                 />
                                 <Button
                                     Style="{StaticResource OptionsSideButton}"
-                                    Content="Reset"
+                                    Content="{local:T ui.global-settings.reset}"
                                     Command="{Binding ResetCommand}"
-                                    ToolTip="Put every setting back to its default"
+                                    ToolTip="{local:T ui.global-settings.tip.put-every-setting-back-to-its}"
                                 />
                             </StackPanel>
                         </Grid>
@@ -941,7 +957,7 @@
                             <TextBlock
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
-                                Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping this machine's security settings, Python, startup suites, support search folders and the permission for other programs to connect. Reset puts every setting back to its default."
+                                Text="{local:T ui.global-settings.one-profile-the-settings-of-this}"
                             />
                         </Border>
                     </Grid>
@@ -969,7 +985,10 @@
                                     ItemTemplate="{StaticResource OptionGroup}"
                                     Focusable="False"
                                 />
-                                <GroupBox Style="{StaticResource StyleGroupBox}" Header="Font substitutions">
+                                <GroupBox
+                                    Style="{StaticResource StyleGroupBox}"
+                                    Header="{local:T ui.global-settings.font-substitutions}"
+                                >
                                     <StackPanel Margin="0,3,0,0">
                                         <Border
                                             BorderBrush="{StaticResource GhBorder}"
@@ -983,11 +1002,14 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="28" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Style="{StaticResource Head}" Text="Font" />
+                                                    <TextBlock
+                                                        Style="{StaticResource Head}"
+                                                        Text="{local:T ui.global-settings.font}"
+                                                    />
                                                     <TextBlock
                                                         Grid.Column="1"
                                                         Style="{StaticResource Head}"
-                                                        Text="Drawn in"
+                                                        Text="{local:T ui.global-settings.drawn-in}"
                                                     />
                                                 </Grid>
                                                 <ItemsControl
@@ -1011,7 +1033,7 @@
                                                                         Text="{Binding Font, UpdateSourceTrigger=LostFocus}"
                                                                         FontFamily="{StaticResource GhMonoFont}"
                                                                         Margin="8,0"
-                                                                        AutomationProperties.Name="Font"
+                                                                        AutomationProperties.Name="{local:T ui.global-settings.reader.font}"
                                                                     />
                                                                     <TextBox
                                                                         Grid.Column="1"
@@ -1019,14 +1041,14 @@
                                                                         Text="{Binding DrawnIn, UpdateSourceTrigger=LostFocus}"
                                                                         FontFamily="{StaticResource GhMonoFont}"
                                                                         Margin="8,0"
-                                                                        AutomationProperties.Name="Drawn in"
+                                                                        AutomationProperties.Name="{local:T ui.global-settings.reader.drawn-in}"
                                                                     />
                                                                     <Button
                                                                         Grid.Column="2"
                                                                         Style="{StaticResource GhFlatButton}"
                                                                         Width="20"
                                                                         Height="20"
-                                                                        ToolTip="Take the substitution out"
+                                                                        ToolTip="{local:T ui.global-settings.tip.take-the-substitution-out}"
                                                                         Command="{Binding DataContext.RemoveFontSubstitutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                                         CommandParameter="{Binding}"
                                                                     >
@@ -1049,7 +1071,7 @@
                                             Margin="0,8,0,0"
                                             Padding="12,3"
                                             HorizontalAlignment="Left"
-                                            Content="Add substitution"
+                                            Content="{local:T ui.global-settings.add-substitution}"
                                             Command="{Binding AddFontSubstitutionCommand}"
                                         />
                                     </StackPanel>

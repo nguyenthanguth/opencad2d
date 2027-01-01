@@ -32,12 +32,18 @@ namespace OpenCAD2D.TextGuard
 
         // Two words with nothing but a space or punctuation between them, or beside a value.
         private static readonly Regex Two = new Regex(
-            @"(\p{L}{2,}|\}|\bA)[\]\)""'.,:;?!]* +[\[\(""'<]*(\p{L}{2,}|\{)",
+            @"(\p{L}{2,}|\}|\b[Aa])[\]\)""'.,:;?!]* +[\[\(""'<]*(\p{L}{2,}|\{)",
             RegexOptions.CultureInvariant
         );
 
         private static readonly Regex Script = new Regex(
             @"^(_?\.?-?|')[A-Z][A-Z0-9_]{2,}(\s+([A-Z][A-Za-z]*|_[A-Za-z]+|;|\\|[0-9.,@<-]+|\^C|\{\d+\})){0,6}\s*$",
+            RegexOptions.CultureInvariant
+        );
+
+        // "PDF Underlay", "CAD Standards", "UCS Icon": a title that starts like a command line and is none.
+        private static readonly Regex Titled = new Regex(
+            @"^((PDF|OLE|NURBS|DGN|DWF|DWG|DXF|STL|ISO|CAD|MIT|IPA|SVG|PNG)\s+\p{L}{2}|UCS\s+(Icon|Details)\b)[^;\\]*$",
             RegexOptions.CultureInvariant
         );
 
@@ -90,9 +96,14 @@ namespace OpenCAD2D.TextGuard
                 return "a file pattern";
             }
 
-            if (Script.IsMatch(t) && t != "OK")
+            if (Script.IsMatch(t) && t != "OK" && !Titled.IsMatch(t))
             {
                 return "a command, a keyword or a variable";
+            }
+
+            if (Regex.IsMatch(t, @"^(\{[^{}]*\}\s*)+(mm|cm|km|deg|rad|px|pt|dpi|KB|MB|GB|ms)\.?$"))
+            {
+                return "a unit";
             }
 
             if (!t.Contains(' '))
@@ -196,15 +207,21 @@ namespace OpenCAD2D.TextGuard
                 if (have > listed)
                 {
                     problems.Add(
-                        $"{file}: {have} texts written in the code, the list allows {listed}. Put the new text in en.json "
-                            + $"(c86/HOWTO.md) or say '// {Marker}: why' on its line. The file's texts:\n    "
+                        $"{file}: {have} texts written in the code, the list allows {listed}. Put a new text in "
+                            + "src/OpenCAD2D.Core/Languages/en.json under a key of your own and ask for it by "
+                            + "CadTexts.Get(\"area.words\") (Format for values, Plural for a count) or, in XAML, by "
+                            + "{local:T area.words}. A text that is not for translating says so on its line or the line "
+                            + $"above: '// {Marker}: why' or '<!-- {Marker}: why -->'. Texts only moved here from a "
+                            + "renamed or split file take their number with them from that file's line of the list. The "
+                            + "file's texts:\n    "
                             + string.Join("\n    ", texts)
                     );
                 }
                 else if (have < listed)
                 {
                     problems.Add(
-                        $"{file}: {have} texts left of {listed}: lower its line of the list to \"{file} {have}\"."
+                        $"{file}: {have} texts left of {listed}: lower its line of the list to \"{file} {have}\", or remove "
+                            + "it where the file has none or is gone (texts moved to another file take their number there)."
                     );
                 }
             }

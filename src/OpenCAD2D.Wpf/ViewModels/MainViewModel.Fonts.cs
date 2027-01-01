@@ -62,7 +62,7 @@ namespace OpenCAD2D.Wpf
 
             if (dialog.DoNotShowAgain)
             {
-                ChangeSettings(s => s.ShowMissingShxDialog = false, "Do not show again");
+                ChangeSettings(s => s.ShowMissingShxDialog = false, CadTexts.Get("ui.main.do-not-show-again"));
             }
         }
 

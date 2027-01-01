@@ -38,8 +38,8 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private const string WorkspaceSettingsMessage =
-            "Workspace Settings is a dialog: WORKSPACE and WSAUTOSAVE set the same.";
+        private static string WorkspaceSettingsMessage =>
+            CadTexts.Get("ui.main.workspace-settings-is-a-dialog-workspace");
 
         private readonly HashSet<string> _parkedPalettes = new HashSet<string>(StringComparer.Ordinal);
         private ICadWorkspaceHost _workspaceHost;
@@ -71,7 +71,8 @@ namespace OpenCAD2D.Wpf
         public string WorkspaceLabelText => _settings.WorkspaceCurrent;
 
         /// <summary>Gets whether the gear is shown on the status bar.</summary>
-        public bool IsWorkspaceStatusShown => HasDocument && IsStatusBarItemVisible("Workspace Switching");
+        public bool IsWorkspaceStatusShown =>
+            HasDocument && IsStatusBarItemVisible(CadTexts.Get("ui.main.workspace-switching"));
 
         // Before the window's own persistence listens, so that what it saves already holds what this keeps.
         private void StartWorkspaces()
@@ -184,13 +185,17 @@ namespace OpenCAD2D.Wpf
                 ))
                 .ToList();
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(new CadMenuItemViewModel("Save Current As...", AskSaveWorkspace));
-            items.Add(new CadMenuItemViewModel("Workspace Settings...", AskWorkspaceSettings));
-            items.Add(new CadMenuItemViewModel("Customize...", () => RequestSettings("Shortcuts")));
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.save-current-as"), AskSaveWorkspace));
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.workspace-settings"), AskWorkspaceSettings));
+            items.Add(
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.customize"), () =>
+                    RequestSettings(CadTexts.Get("ui.main.shortcuts"))
+                )
+            );
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
                 new CadMenuItemViewModel(
-                    "Display Workspace Label",
+                    CadTexts.Get("ui.main.display-workspace-label"),
                     () => SetWorkspaceLabel(!_settings.WorkspaceLabel),
                     isChecked: _settings.WorkspaceLabel
                 )
@@ -565,7 +570,7 @@ namespace OpenCAD2D.Wpf
 
         private void ListWorkspaces(CadCommandContext c)
         {
-            c.Write("Workspace Name");
+            c.Write(CadTexts.Get("ui.main.workspace-name"));
             c.Write("--------------");
 
             foreach (CadSavedWorkspace workspace in _settings.Workspaces)
@@ -577,7 +582,7 @@ namespace OpenCAD2D.Wpf
         private IEnumerable<CadPrompt> WorkspaceBody(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter workspace option",
+                CadTexts.Get("ui.main.enter-workspace-option"),
                 new[] { "setCurrent", "SAveas", "Edit", "Rename", "Delete", "SEttings", "?" },
                 "setCurrent"
             );
@@ -596,11 +601,11 @@ namespace OpenCAD2D.Wpf
             {
                 if (c.Session.FileDialogs)
                 {
-                    _afterCommand = () => RequestSettings("Shortcuts");
+                    _afterCommand = () => RequestSettings(CadTexts.Get("ui.main.shortcuts"));
                 }
                 else
                 {
-                    c.Write("Customize is a dialog.");
+                    c.Write(CadTexts.Get("ui.main.customize-is-a-dialog"));
                 }
 
                 yield break;
@@ -629,10 +634,14 @@ namespace OpenCAD2D.Wpf
             while (picked == null)
             {
                 yield return (
-                    rename ? CadPrompt.ForString("Enter workspace to rename [?]", NotEmpty(_settings.WorkspaceCurrent))
-                    : delete ? CadPrompt.ForString("Enter workspace to delete [?]")
+                    rename
+                        ? CadPrompt.ForString(
+                            CadTexts.Prompt("ui.main.enter-workspace-to-rename", "[?]", null),
+                            NotEmpty(_settings.WorkspaceCurrent)
+                        )
+                    : delete ? CadPrompt.ForString(CadTexts.Prompt("ui.main.enter-workspace-to-delete", "[?]", null))
                     : CadPrompt.ForString(
-                        "Enter name of workspace to make current [?]",
+                        CadTexts.Prompt("ui.main.enter-name-of-workspace-to-make", "[?]", null),
                         NotEmpty(_settings.WorkspaceMine)
                     )
                 ).AllowingSpaces();
@@ -658,11 +667,11 @@ namespace OpenCAD2D.Wpf
 
                 if (picked == null)
                 {
-                    c.Write("Workspace \"" + typed + "\" does not exist.");
+                    c.Write(CadTexts.Line("ui.main.workspace-does-not-exist", typed));
                 }
                 else if ((rename || delete) && picked.IsDrafting)
                 {
-                    c.Write("Workspace \"" + picked.Name + "\" is write protected.");
+                    c.Write(CadTexts.Line("ui.main.workspace-is-write-protected", picked.Name));
                     picked = null;
                 }
             }
@@ -670,7 +679,7 @@ namespace OpenCAD2D.Wpf
             if (delete)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Do you really want to delete the workspace \"" + picked.Name + "\"",
+                    CadTexts.Format("ui.main.do-you-really-want-to-delete", picked.Name),
                     new[] { "Yes", "No" }
                 );
 
@@ -678,14 +687,16 @@ namespace OpenCAD2D.Wpf
                 {
                     PersistSettings(s => s.RemoveWorkspace(picked.Name));
                     RaiseWorkspace();
-                    c.Write("Workspace \"" + picked.Name + "\" deleted.");
+                    c.Write(CadTexts.Format("ui.main.workspace-deleted", picked.Name));
                 }
             }
             else if (rename)
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter new workspace name", picked.Name).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("ui.main.enter-new-workspace-name"), picked.Name)
+                        .AllowingSpaces();
                     string name = TypedName(c, picked.Name);
 
                     if (name.Length == 0 || name == picked.Name)
@@ -705,7 +716,7 @@ namespace OpenCAD2D.Wpf
                     {
                         PersistSettings(s => s.RenameWorkspace(picked.Name, name));
                         RaiseWorkspace();
-                        c.Write("Workspace \"" + picked.Name + "\" renamed to \"" + name + "\".");
+                        c.Write(CadTexts.Line("ui.main.workspace-renamed-to", picked.Name, name));
                         yield break;
                     }
                 }
@@ -726,13 +737,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Why a name is refused, in two lines.</summary>
         internal static string InvalidWorkspaceName(string name) =>
-            "\""
-            + name
-            + "\" is an invalid workspace name.\nThe following characters are not valid in workspace names:  "
-            + CadSavedWorkspace.NotInNames;
+            CadTexts.Format("ui.main.is-an-invalid-workspace-name-the", name, CadSavedWorkspace.NotInNames);
 
         /// <summary>What is said of a name another workspace has.</summary>
-        internal static string WorkspaceNameInUse(string name) => "\"" + name + "\" already exists.";
+        internal static string WorkspaceNameInUse(string name) => CadTexts.Format("ui.main.already-exists", name);
 
         private static void SayInvalidWorkspaceName(CadCommandContext c, string name)
         {
@@ -761,7 +769,7 @@ namespace OpenCAD2D.Wpf
             while (true)
             {
                 yield return CadPrompt
-                    .ForString("Save Workspace as", NotEmpty(_settings.WorkspaceCurrent))
+                    .ForString(CadTexts.Get("ui.main.save-workspace-as"), NotEmpty(_settings.WorkspaceCurrent))
                     .AllowingSpaces();
                 string name = TypedName(c, _settings.WorkspaceCurrent);
 
@@ -779,7 +787,7 @@ namespace OpenCAD2D.Wpf
                 if (_settings.FindWorkspace(name) is CadSavedWorkspace there)
                 {
                     yield return CadPrompt.ForKeyword(
-                        "\"" + there.Name + "\" already exists. Do you wish to replace it?",
+                        CadTexts.Format("ui.main.already-exists-do-you-wish-to", there.Name),
                         new[] { "Yes", "No" },
                         "No"
                     );

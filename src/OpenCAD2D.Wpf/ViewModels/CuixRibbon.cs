@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
     // nothing.
     internal sealed class CuixRibbon
     {
-        private const string MenusTitle = "Menus";
+        private static string MenusTitle => CadTexts.Get("ui.cuix-ribbon.menus");
 
         private readonly Action<string, string> _run;
         private readonly Action _changed;
@@ -635,6 +635,7 @@ namespace OpenCAD2D.Wpf
                         CultureInfo.InvariantCulture,
                         FlowDirection.LeftToRight,
                         new Typeface(
+                            // not translated: a font
                             new FontFamily("Segoe UI"),
                             FontStyles.Normal,
                             FontWeights.SemiBold,

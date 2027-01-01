@@ -97,16 +97,16 @@
                             Width="24"
                             Height="24"
                             Margin="8,0,0,0"
-                            Content="{Binding}"
+                            Content="{local:Shown}"
                             Command="{Binding PinCommand}"
-                            ToolTip="{Binding PinText}"
-                            AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
+                            ToolTip="{local:Shown PinText}"
+                            AutomationProperties.Name="{local:Shown PinName}"
                         />
                         <Button
                             Style="{StaticResource RecentOpen}"
                             Command="{Binding OpenCommand}"
                             ToolTip="{StaticResource RecentDocumentToolTip}"
-                            AutomationProperties.Name="{Binding Name}"
+                            AutomationProperties.Name="{local:Shown Name}"
                         >
                             <DockPanel>
                                 <ContentPresenter
@@ -117,19 +117,19 @@
                                 />
                                 <TextBlock
                                     DockPanel.Dock="Right"
-                                    Text="{Binding OpenedText}"
+                                    Text="{local:Shown OpenedText}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     VerticalAlignment="Center"
                                     Margin="8,0,0,0"
                                 />
                                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         FontWeight="SemiBold"
                                         TextTrimming="CharacterEllipsis"
                                     />
                                     <TextBlock
-                                        Text="{Binding Path}"
+                                        Text="{local:Shown Path}"
                                         FontFamily="{StaticResource GhMonoFont}"
                                         FontSize="11"
                                         Foreground="{StaticResource GhTextMuted}"
@@ -162,7 +162,7 @@
                             Command="{Binding OpenCommand}"
                             Padding="0"
                             ToolTip="{StaticResource RecentDocumentToolTip}"
-                            AutomationProperties.Name="{Binding Name}"
+                            AutomationProperties.Name="{local:Shown Name}"
                         >
                             <StackPanel Margin="8">
                                 <ContentPresenter
@@ -171,20 +171,20 @@
                                     ContentTemplate="{StaticResource RecentPicture}"
                                 />
                                 <TextBlock
-                                    Text="{Binding Name}"
+                                    Text="{local:Shown Name}"
                                     FontWeight="SemiBold"
                                     Margin="0,4,0,0"
                                     TextTrimming="CharacterEllipsis"
                                 />
                                 <TextBlock
-                                    Text="{Binding Folder}"
+                                    Text="{local:Shown Folder}"
                                     FontSize="11"
                                     Margin="0,4,26,0"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextTrimming="CharacterEllipsis"
                                 />
                                 <TextBlock
-                                    Text="{Binding OpenedText}"
+                                    Text="{local:Shown OpenedText}"
                                     FontSize="11"
                                     Margin="0,4,26,0"
                                     Foreground="{StaticResource GhTextMuted}"
@@ -197,10 +197,10 @@
                         HorizontalAlignment="Right"
                         VerticalAlignment="Bottom"
                         Margin="0,0,12,9"
-                        Content="{Binding}"
+                        Content="{local:Shown}"
                         Command="{Binding PinCommand}"
-                        ToolTip="{Binding PinText}"
-                        AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
+                        ToolTip="{local:Shown PinText}"
+                        AutomationProperties.Name="{local:Shown PinName}"
                     />
                 </Grid>
                 <DataTemplate.Triggers>
@@ -253,13 +253,13 @@
                 <StackPanel x:Name="Left" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                     <TextBlock
                         x:Name="Title"
-                        Text="{Binding AppName, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
+                        Text="{local:Shown AppName, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
                         FontSize="28"
                         FontWeight="Bold"
                     />
                     <TextBlock
                         x:Name="Subtitle"
-                        Text="{Binding StartScreenText}"
+                        Text="{local:Shown StartScreenText}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         Margin="0,10,0,16"
@@ -275,22 +275,22 @@
                             Margin="1,0,0,0"
                             HorizontalContentAlignment="Center"
                             Content="▾"
-                            ToolTip="A new drawing from a template in the DrawingTemplates folder (NEW)"
-                            AutomationProperties.Name="Templates"
+                            ToolTip="{local:T ui.start-tab.tip.a-new-drawing-from-a-template}"
+                            AutomationProperties.Name="{local:T ui.start-tab.reader.templates}"
                             Click="OnTemplates"
                         />
                         <Button
                             x:Name="NewButton"
                             KeyboardNavigation.TabIndex="1"
                             Command="{Binding NewCommand}"
-                            ToolTip="A new drawing from the default template (QNEW)"
+                            ToolTip="{local:T ui.start-tab.tip.a-new-drawing-from-the-default}"
                         >
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource StartPrimary}">
-                                    <Setter Property="Content" Value="New  ·  Ctrl+N" />
+                                    <Setter Property="Content" Value="{local:T ui.start-tab.new-ctrl-n}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasNewDocumentOffer}" Value="True">
-                                            <Setter Property="Content" Value="Blank drawing" />
+                                            <Setter Property="Content" Value="{local:T ui.start-tab.blank-drawing}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -300,23 +300,23 @@
                     <Button
                         Style="{StaticResource StartSecondary}"
                         KeyboardNavigation.TabIndex="3"
-                        Content="{Binding NewDocumentOffer.ButtonText}"
+                        Content="{local:Shown NewDocumentOffer.ButtonText}"
                         Command="{Binding NewOfferedDocumentCommand}"
-                        ToolTip="{Binding NewDocumentOffer.Description}"
+                        ToolTip="{local:Shown NewDocumentOffer.Description}"
                         Visibility="{Binding HasNewDocumentOffer, Converter={StaticResource Shown}}"
                     />
                     <Button
                         x:Name="OpenButton"
                         KeyboardNavigation.TabIndex="4"
                         Style="{StaticResource StartSecondary}"
-                        Content="Open…  ·  Ctrl+O"
+                        Content="{local:T ui.start-tab.open-ctrl-o}"
                         Command="{Binding OpenCommand}"
                     />
                     <Button
                         x:Name="SheetSetButton"
                         KeyboardNavigation.TabIndex="5"
                         Style="{StaticResource StartSecondary}"
-                        Content="Open a Sheet Set…"
+                        Content="{local:T ui.start-tab.open-a-sheet-set}"
                         Command="{Binding OpenSheetSetCommand}"
                     />
                 </StackPanel>
@@ -329,7 +329,7 @@
                 >
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" ClipToBounds="True">
                         <TextBlock
-                            Text="Recent Documents"
+                            Text="{local:T ui.start-tab.recent-documents}"
                             FontSize="13"
                             FontWeight="SemiBold"
                             VerticalAlignment="Center"
@@ -339,8 +339,8 @@
                             x:Name="LargeButton"
                             DockPanel.Dock="Right"
                             Command="{Binding ShowRecentLargeCommand}"
-                            ToolTip="Show as large images"
-                            AutomationProperties.Name="Show as large images"
+                            ToolTip="{local:T ui.start-tab.tip.show-as-large-images}"
+                            AutomationProperties.Name="{local:T ui.start-tab.reader.show-as-large-images}"
                             KeyboardNavigation.TabIndex="4"
                         >
                             <Button.Style>
@@ -363,8 +363,8 @@
                             x:Name="ListButton"
                             DockPanel.Dock="Right"
                             Command="{Binding ShowRecentAsListCommand}"
-                            ToolTip="Show as a list"
-                            AutomationProperties.Name="Show as a list"
+                            ToolTip="{local:T ui.start-tab.tip.show-as-a-list}"
+                            AutomationProperties.Name="{local:T ui.start-tab.reader.show-as-a-list}"
                             KeyboardNavigation.TabIndex="3"
                         >
                             <Button.Style>
@@ -393,7 +393,7 @@
                             Margin="8,0,0,0"
                             ItemsSource="{x:Static local:MainViewModel.RecentSorts}"
                             SelectedIndex="{Binding RecentSort, Mode=TwoWay}"
-                            AutomationProperties.Name="Sort by"
+                            AutomationProperties.Name="{local:T ui.start-tab.reader.sort-by}"
                             KeyboardNavigation.TabIndex="2"
                         />
                         <Border
@@ -417,9 +417,9 @@
                                 <TextBox
                                     x:Name="SearchBox"
                                     Style="{StaticResource GhTextBox}"
-                                    Tag="Search name or folder…"
+                                    Tag="{local:T ui.start-tab.search-name-or-folder}"
                                     Text="{Binding RecentSearch, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Search recent documents"
+                                    AutomationProperties.Name="{local:T ui.start-tab.reader.search-recent-documents}"
                                     KeyboardNavigation.TabIndex="1"
                                 />
                             </DockPanel>
@@ -429,14 +429,14 @@
                         DockPanel.Dock="Top"
                         Margin="0,8,0,4"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="The drawings you open are listed here; a pin keeps one at the top."
+                        Text="{local:T ui.start-tab.the-drawings-you-open-are-listed}"
                         Visibility="{Binding HasRecentDocuments, Converter={StaticResource Hidden}}"
                     />
                     <TextBlock
                         DockPanel.Dock="Top"
                         Margin="0,8,0,4"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="No drawing of that name or folder."
+                        Text="{local:T ui.start-tab.no-drawing-of-that-name-or}"
                         Visibility="{Binding IsStartSearchEmpty, Converter={StaticResource Shown}}"
                     />
                     <ScrollViewer
@@ -453,7 +453,7 @@
                             <StackPanel Visibility="{Binding IsRecentLarge, Converter={StaticResource Hidden}}">
                                 <TextBlock
                                     Style="{StaticResource RecentHeading}"
-                                    Text="Pinned"
+                                    Text="{local:T ui.start-tab.pinned}"
                                     Visibility="{Binding HasStartPinned, Converter={StaticResource Shown}}"
                                 />
                                 <ItemsControl
@@ -463,7 +463,7 @@
                                 />
                                 <TextBlock
                                     Style="{StaticResource RecentHeading}"
-                                    Text="Recent"
+                                    Text="{local:T ui.start-tab.recent}"
                                     Visibility="{Binding HasStartRecent, Converter={StaticResource Shown}}"
                                 />
                                 <ItemsControl
@@ -479,7 +479,7 @@
                             >
                                 <TextBlock
                                     Style="{StaticResource RecentHeading}"
-                                    Text="Pinned"
+                                    Text="{local:T ui.start-tab.pinned}"
                                     Visibility="{Binding HasStartPinned, Converter={StaticResource Shown}}"
                                 />
                                 <ItemsControl
@@ -490,7 +490,7 @@
                                 />
                                 <TextBlock
                                     Style="{StaticResource RecentHeading}"
-                                    Text="Recent"
+                                    Text="{local:T ui.start-tab.recent}"
                                     Visibility="{Binding HasStartRecent, Converter={StaticResource Shown}}"
                                 />
                                 <ItemsControl

@@ -26,7 +26,7 @@ namespace OpenCAD2D.Wpf
             internal ActivePublish(CadPublishList list)
             {
                 List = list;
-                SetName = list?.SheetSetName ?? "Sheets";
+                SetName = list?.SheetSetName ?? CadTexts.Get("ui.main.sheets");
                 Target =
                     list == null ? string.Empty
                     : list.Options.MultiSheet ? list.MultiSheetFile()
@@ -225,7 +225,7 @@ namespace OpenCAD2D.Wpf
 
                     if (asked == null)
                     {
-                        Say("The publishing operation was canceled.");
+                        Say(CadTexts.Get("ui.main.the-publishing-operation-was-canceled"));
                         return;
                     }
 
@@ -266,7 +266,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set publish was not carried out.", exception);
-                Say("The publish failed: " + exception.Message);
+                Say(CadTexts.Format("ui.main.the-publish-failed", exception.Message));
             }
         }
 
@@ -274,7 +274,11 @@ namespace OpenCAD2D.Wpf
         private CadPublishResult PublishHeard(CadPublishList list)
         {
             // Current, so that the page being drawn stops too, not the sheets after it alone.
-            using (CadProgressMeter meter = Progress.Start("Publishing", "sheets", true).MakeCurrent())
+            using (
+                CadProgressMeter meter = Progress
+                    .Start(CadTexts.Get("ui.main.publishing"), CadTexts.Get("ui.main.sheets-2"), true)
+                    .MakeCurrent()
+            )
             {
                 return CadPublisher.Publish(list, Printers(), new SheetsOnMeter(meter), meter.Token);
             }
@@ -324,7 +328,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!ShowPublish(new PublishViewModel(publish.List)))
                 {
-                    Say("The publishing operation was canceled.");
+                    Say(CadTexts.Get("ui.main.the-publishing-operation-was-canceled"));
                     return;
                 }
 
@@ -336,7 +340,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set publish was not carried out.", exception);
-                Say("The publish failed: " + exception.Message);
+                Say(CadTexts.Format("ui.main.the-publish-failed", exception.Message));
             }
         }
 
@@ -421,7 +425,7 @@ namespace OpenCAD2D.Wpf
 
                 if (publish.List.Sheets.Count == 0)
                 {
-                    Say("There are no sheets to publish.");
+                    Say(CadTexts.Get("ui.main.there-are-no-sheets-to-publish"));
                     return null;
                 }
 
@@ -430,7 +434,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set publish could not be prepared.", exception);
-                Say("The publish failed: " + exception.Message);
+                Say(CadTexts.Format("ui.main.the-publish-failed", exception.Message));
                 return null;
             }
         }

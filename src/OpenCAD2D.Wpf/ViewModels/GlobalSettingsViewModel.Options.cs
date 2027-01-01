@@ -13,21 +13,26 @@ namespace OpenCAD2D.Wpf
     {
         private const string ViewresName = "VIEWRES";
 
-        private static readonly string[] XrefLoadChoices = { "Disabled", "Enabled", "Enabled with copy" };
+        private static readonly string[] XrefLoadChoices =
+        {
+            CadTexts.Get("ui.global-settings.disabled"),
+            CadTexts.Get("ui.global-settings.enabled"),
+            CadTexts.Get("ui.global-settings.enabled-with-copy"),
+        };
 
         private static readonly string[] OleQualityChoices =
         {
-            "Monochrome",
-            "Low quality",
-            "High quality",
-            "Automatically select",
+            CadTexts.Get("ui.global-settings.monochrome"),
+            CadTexts.Get("ui.global-settings.low-quality"),
+            CadTexts.Get("ui.global-settings.high-quality"),
+            CadTexts.Get("ui.global-settings.automatically-select"),
         };
 
         private static readonly string[] TransparencyChoices =
         {
-            "Never plot transparency",
-            "Use the plot setting",
-            "Always plot transparency",
+            CadTexts.Get("ui.global-settings.never-plot-transparency"),
+            CadTexts.Get("ui.global-settings.use-the-plot-setting"),
+            CadTexts.Get("ui.global-settings.always-plot-transparency"),
         };
 
         // The values of the drawing's own variables typed in Options, kept until Apply gives them to the drawing shown.
@@ -273,9 +278,13 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<GlobalSettingSection> DisplayLeft(GlobalSettingRow mode)
         {
             GlobalSettings s = _working;
-            GlobalSettingRow toolTips = Toggle("Show ToolTips", () => s.ShowToolTips, v => s.ShowToolTips = v);
+            GlobalSettingRow toolTips = Toggle(
+                CadTexts.Get("ui.global-settings.show-tooltips"),
+                () => s.ShowToolTips,
+                v => s.ShowToolTips = v
+            );
             GlobalSettingRow keys = Toggle(
-                    "Show shortcut keys in ToolTips",
+                    CadTexts.Get("ui.global-settings.show-shortcut-keys-in-tooltips"),
                     () => s.ShowShortcutKeysInToolTips,
                     v => s.ShowShortcutKeysInToolTips = v
                 )
@@ -284,33 +293,65 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "Window Elements",
+                    CadTexts.Get("ui.global-settings.window-elements"),
                     mode,
-                    GreyToggle("Display scroll bars in drawing window", false),
-                    GreyToggle("Use large buttons for Toolbars", false),
-                    GreyToggle("Resize ribbon icons to standard sizes", false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.display-scroll-bars-in-drawing-window"), false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.use-large-buttons-for-toolbars"), false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.resize-ribbon-icons-to-standard-sizes"), false),
                     toolTips,
-                    GreyNumber("Number of seconds before display", "1.000", 20),
+                    GreyNumber(CadTexts.Get("ui.global-settings.number-of-seconds-before-display"), "1.000", 20),
                     keys,
-                    GreyToggle("Show extended ToolTips", false, 20),
-                    GreyNumber("Number of seconds to delay", "2.000", 40),
-                    GreyToggle("Show rollover ToolTips", false),
-                    Toggle("Display File Tabs", () => s.FileTabsShown, v => s.FileTabsShown = v),
+                    GreyToggle(CadTexts.Get("ui.global-settings.show-extended-tooltips"), false, 20),
+                    GreyNumber(CadTexts.Get("ui.global-settings.number-of-seconds-to-delay"), "2.000", 40),
+                    GreyToggle(CadTexts.Get("ui.global-settings.show-rollover-tooltips"), false),
                     Toggle(
-                        "Show transparency (TRANSPARENCYDISPLAY)",
+                        CadTexts.Get("ui.global-settings.display-file-tabs"),
+                        () => s.FileTabsShown,
+                        v => s.FileTabsShown = v
+                    ),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.show-transparency-transparencydisplay"),
                         () => s.TransparencyDisplay,
                         v => s.TransparencyDisplay = v
                     ),
-                    Buttons("Window colors", Button("Colors...", ColorsCommand), Button("Fonts...", null))
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.window-colors"),
+                        Button(CadTexts.Get("ui.global-settings.colors"), ColorsCommand),
+                        Button(CadTexts.Get("ui.global-settings.fonts"), null)
+                    )
                 ),
                 Group(
-                    "Layout elements",
-                    Toggle("Display Layout and Model tabs", () => s.ShowLayoutTabs, v => s.ShowLayoutTabs = v),
-                    Toggle("Display printable area", () => s.ShowPrintableArea, v => s.ShowPrintableArea = v),
-                    Toggle("Display paper background", () => s.ShowPaperBackground, v => s.ShowPaperBackground = v),
-                    Toggle("Display paper shadow", () => s.ShowPaperShadow, v => s.ShowPaperShadow = v),
-                    AppToggle("Show Page Setup Manager for new layouts", "SHOWPAGESETUPFORNEWLAYOUTS", false),
-                    AppToggle("Create viewport in new layouts", "LAYOUTCREATEVIEWPORT", true)
+                    CadTexts.Get("ui.global-settings.layout-elements"),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.display-layout-and-model-tabs"),
+                        () => s.ShowLayoutTabs,
+                        v => s.ShowLayoutTabs = v
+                    ),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.display-printable-area"),
+                        () => s.ShowPrintableArea,
+                        v => s.ShowPrintableArea = v
+                    ),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.display-paper-background"),
+                        () => s.ShowPaperBackground,
+                        v => s.ShowPaperBackground = v
+                    ),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.display-paper-shadow"),
+                        () => s.ShowPaperShadow,
+                        v => s.ShowPaperShadow = v
+                    ),
+                    AppToggle(
+                        CadTexts.Get("ui.global-settings.show-page-setup-manager-for-new"),
+                        "SHOWPAGESETUPFORNEWLAYOUTS",
+                        false
+                    ),
+                    AppToggle(
+                        CadTexts.Get("ui.global-settings.create-viewport-in-new-layouts"),
+                        "LAYOUTCREATEVIEWPORT",
+                        true
+                    )
                 ),
             };
         }
@@ -320,33 +361,49 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "Display resolution",
-                    DrawingNumber("Arc and circle smoothness", ViewresName, 100, 1, 20000),
-                    DrawingNumber("Segments in a polyline curve", "SPLINESEGS", 8, -32767, 32767),
-                    GreyNumber("Rendered object smoothness", "0.5").InTheDrawing(),
-                    GreyNumber("Contour lines per surface", "4").InTheDrawing()
+                    CadTexts.Get("ui.global-settings.display-resolution"),
+                    DrawingNumber(
+                        CadTexts.Get("ui.global-settings.arc-and-circle-smoothness"),
+                        ViewresName,
+                        100,
+                        1,
+                        20000
+                    ),
+                    DrawingNumber(
+                        CadTexts.Get("ui.global-settings.segments-in-a-polyline-curve"),
+                        "SPLINESEGS",
+                        8,
+                        -32767,
+                        32767
+                    ),
+                    GreyNumber(CadTexts.Get("ui.global-settings.rendered-object-smoothness"), "0.5").InTheDrawing(),
+                    GreyNumber(CadTexts.Get("ui.global-settings.contour-lines-per-surface"), "4").InTheDrawing()
                 ),
                 Group(
-                    "Display performance",
-                    GreyToggle("Pan and zoom with raster & OLE", false),
-                    AppToggle("Highlight raster image frame only", "IMAGEHLT", false),
-                    DrawingToggle("Apply solid fill", "FILLMODE", true),
-                    DrawingToggle("Show text boundary frame only", "QTEXTMODE", false),
-                    GreyToggle("Draw true silhouettes for solids and surfaces", false).InTheDrawing(),
-                    tinyText.WithCaption("Draw text too small to read as bars").Own()
+                    CadTexts.Get("ui.global-settings.display-performance"),
+                    GreyToggle(CadTexts.Get("ui.global-settings.pan-and-zoom-with-raster-ole"), false),
+                    AppToggle(CadTexts.Get("ui.global-settings.highlight-raster-image-frame-only"), "IMAGEHLT", false),
+                    DrawingToggle(CadTexts.Get("ui.global-settings.apply-solid-fill"), "FILLMODE", true),
+                    DrawingToggle(CadTexts.Get("ui.global-settings.show-text-boundary-frame-only"), "QTEXTMODE", false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.draw-true-silhouettes-for-solids-and"), false)
+                        .InTheDrawing(),
+                    tinyText.WithCaption(CadTexts.Get("ui.global-settings.draw-text-too-small-to-read-2")).Own()
                 ),
-                Group("Crosshair size", crosshair.WithCaption(string.Empty).WithSlider(1, 100)),
                 Group(
-                    "Fade control",
+                    CadTexts.Get("ui.global-settings.title.crosshair-size"),
+                    crosshair.WithCaption(string.Empty).WithSlider(1, 100)
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.fade-control"),
                     Number(
-                            "Xref display",
+                            CadTexts.Get("ui.global-settings.xref-display"),
                             "%",
                             () => Math.Max(0, AppWhole("XDWGFADECTL", 50)),
                             v => SetApp("XDWGFADECTL", Within(Whole(v), 0, 90))
                         )
                         .WithSlider(0, 90),
                     Number(
-                            "In-place edit and annotative representations",
+                            CadTexts.Get("ui.global-settings.in-place-edit-and-annotative-representations"),
                             "%",
                             () => AppWhole("XFADECTL", 70),
                             v => SetApp("XFADECTL", Within(Whole(v), 0, 90))
@@ -368,22 +425,28 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "File Save",
+                    CadTexts.Get("ui.global-settings.file-save"),
                     Choice(
-                        "Save as",
+                        CadTexts.Get("ui.global-settings.save-as"),
                         GlobalSettings.SaveFormats,
                         () => s.DefaultSaveFormat,
                         v => s.DefaultSaveFormat = v
                     ),
-                    GreyToggle("Maintain visual fidelity for annotative objects", false),
-                    GreyToggle("Maintain drawing size compatibility", false),
-                    Buttons("Thumbnail", Button("Thumbnail Preview Settings...", null)),
-                    GreyNumber("Incremental save percentage", "50")
+                    GreyToggle(
+                        CadTexts.Get("ui.global-settings.maintain-visual-fidelity-for-annotative-objects"),
+                        false
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.maintain-drawing-size-compatibility"), false),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.thumbnail"),
+                        Button(CadTexts.Get("ui.global-settings.thumbnail-preview-settings"), null)
+                    ),
+                    GreyNumber(CadTexts.Get("ui.global-settings.incremental-save-percentage"), "50")
                 ),
                 Group(
-                    "File Safety Precautions",
+                    CadTexts.Get("ui.global-settings.file-safety-precautions"),
                     Toggle(
-                        "Automatic save",
+                        CadTexts.Get("ui.global-settings.automatic-save"),
                         () => s.AutosaveMinutes > 0,
                         v =>
                         {
@@ -397,12 +460,19 @@ namespace OpenCAD2D.Wpf
                     ),
                     minutes.Indented(20).EnabledWhen(() => s.AutosaveMinutes > 0),
                     format.Indented(20).Own(),
-                    Toggle("Create backup copy with each save", () => s.SaveBackup, v => s.SaveBackup = v),
-                    GreyToggle("Full-time CRC validation", false),
-                    GreyToggle("Maintain a log file", false),
-                    GreyText("File extension for temporary files", "ac$"),
-                    Buttons("Digital signatures", Button("Digital Signatures...", null)),
-                    GreyToggle("Display digital signature information", false)
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.create-backup-copy-with-each-save"),
+                        () => s.SaveBackup,
+                        v => s.SaveBackup = v
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.full-time-crc-validation"), false),
+                    GreyToggle(CadTexts.Get("ui.global-settings.maintain-a-log-file"), false),
+                    GreyText(CadTexts.Get("ui.global-settings.file-extension-for-temporary-files"), "ac$"),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.digital-signatures"),
+                        Button(CadTexts.Get("ui.global-settings.digital-signatures-2"), null)
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.display-digital-signature-information"), false)
                 ),
             };
         }
@@ -413,36 +483,50 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "File Open",
+                    CadTexts.Get("ui.global-settings.file-open"),
                     Number(
-                        "Number of recently-used files",
+                        CadTexts.Get("ui.global-settings.number-of-recently-used-files"),
                         null,
                         () => s.RecentFilesCount,
                         v => s.RecentFilesCount = Whole(v)
                     ),
-                    Toggle("Display full path in title", () => s.ShowFullPathInTitle, v => s.ShowFullPathInTitle = v)
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.display-full-path-in-title"),
+                        () => s.ShowFullPathInTitle,
+                        v => s.ShowFullPathInTitle = v
+                    )
                 ),
                 Group(
-                    "Application Menu",
+                    CadTexts.Get("ui.global-settings.title.application-menu"),
                     Number(
-                            "Number of recently-used files, application menu",
+                            CadTexts.Get("ui.global-settings.number-of-recently-used-files-application"),
                             null,
                             () => s.RecentFilesInMenu,
                             v => s.RecentFilesInMenu = Whole(v)
                         )
-                        .WithCaption("Number of recently-used files")
+                        .WithCaption(CadTexts.Get("ui.global-settings.number-of-recently-used-files"))
                 ),
                 Group(
-                    "External References (Xrefs)",
-                    AppChoice("Demand load Xrefs", "XLOADCTL", 2, XrefLoadChoices),
-                    DrawingToggle("Retain changes to Xref layers", "VISRETAIN", true),
-                    DrawingToggle("Allow other users to Refedit current drawing", "XEDIT", true)
+                    CadTexts.Get("ui.global-settings.external-references-xrefs"),
+                    AppChoice(CadTexts.Get("ui.global-settings.demand-load-xrefs"), "XLOADCTL", 2, XrefLoadChoices),
+                    DrawingToggle(CadTexts.Get("ui.global-settings.retain-changes-to-xref-layers"), "VISRETAIN", true),
+                    DrawingToggle(
+                        CadTexts.Get("ui.global-settings.allow-other-users-to-refedit-current"),
+                        "XEDIT",
+                        true
+                    )
                 ),
                 Group(
-                    "ObjectARX Applications",
-                    GreyChoice("Demand load ObjectARX apps", "Object detect and command invoke"),
-                    GreyChoice("Proxy images for custom objects", "Show proxy graphics"),
-                    GreyToggle("Show Proxy Information dialog box", false)
+                    CadTexts.Get("ui.global-settings.objectarx-applications"),
+                    GreyChoice(
+                        CadTexts.Get("ui.global-settings.demand-load-objectarx-apps"),
+                        CadTexts.Get("ui.global-settings.object-detect-and-command-invoke")
+                    ),
+                    GreyChoice(
+                        CadTexts.Get("ui.global-settings.proxy-images-for-custom-objects"),
+                        CadTexts.Get("ui.global-settings.show-proxy-graphics")
+                    ),
+                    GreyToggle(CadTexts.Get("ui.global-settings.show-proxy-information-dialog-box"), false)
                 ),
             };
         }
@@ -451,7 +535,7 @@ namespace OpenCAD2D.Wpf
         {
             GlobalSettings s = _working;
             GlobalSettingRow device = Choice(
-                    "Default output device",
+                    CadTexts.Get("ui.global-settings.default-output-device"),
                     _model.PlotDeviceNames(),
                     () => s.DefaultPlotDevice,
                     v => s.DefaultPlotDevice = v
@@ -459,42 +543,56 @@ namespace OpenCAD2D.Wpf
                 .Indented(20)
                 .EnabledWhen(() => s.UseDefaultPlotDevice);
             GlobalSettingRow folder = Text(
-                    "Default location for plot to file",
+                    CadTexts.Get("ui.global-settings.default-location-for-plot-to-file"),
                     () => s.PlotToFileFolder,
                     v => s.PlotToFileFolder = v
                 )
-                .WithCaption("Default location for plot to file operations")
+                .WithCaption(CadTexts.Get("ui.global-settings.default-location-for-plot-to-file-2"))
                 .WithInlineButton(Button("...", BrowsePlotFolderCommand));
             PlotFolderRow = folder;
             return new[]
             {
                 Group(
-                    "Default plot settings for new drawings",
+                    CadTexts.Get("ui.global-settings.default-plot-settings-for-new-drawings"),
                     Radios(
-                        "Default plot settings",
-                        new[] { "Use as default output device", "Use last successful plot settings" },
+                        CadTexts.Get("ui.global-settings.default-plot-settings"),
+                        new[]
+                        {
+                            CadTexts.Get("ui.global-settings.use-as-default-output-device"),
+                            CadTexts.Get("ui.global-settings.use-last-successful-plot-settings"),
+                        },
                         () => s.UseDefaultPlotDevice ? 0 : 1,
                         v => s.UseDefaultPlotDevice = v == 0
                     ),
                     device,
-                    Buttons("Plotters", Button("Add or Configure Plotters...", null))
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.plotters"),
+                        Button(CadTexts.Get("ui.global-settings.add-or-configure-plotters"), null)
+                    )
                 ),
-                Group("Plot to file", folder),
+                Group(CadTexts.Get("ui.global-settings.title.plot-to-file"), folder),
                 Group(
-                    "Background processing options",
-                    Caption("Enable background plot when:"),
-                    AppBit("Plotting", "BACKGROUNDPLOT", 2, 1),
-                    AppBit("Publishing", "BACKGROUNDPLOT", 2, 2)
-                ),
-                Group(
-                    "Plot and publish log file",
-                    GreyToggle("Automatically save plot and publish log", false),
-                    GreyRadios("Log file", "Save one continuous plot log", "Save one log per plot")
+                    CadTexts.Get("ui.global-settings.background-processing-options"),
+                    Caption(CadTexts.Get("ui.global-settings.enable-background-plot-when")),
+                    AppBit(CadTexts.Get("ui.global-settings.plotting"), "BACKGROUNDPLOT", 2, 1),
+                    AppBit(CadTexts.Get("ui.global-settings.publishing"), "BACKGROUNDPLOT", 2, 2)
                 ),
                 Group(
-                    "Auto publish",
-                    GreyToggle("Automatic Publish", false),
-                    Buttons("Automatic publish", Button("Automatic Publish Settings...", null))
+                    CadTexts.Get("ui.global-settings.plot-and-publish-log-file"),
+                    GreyToggle(CadTexts.Get("ui.global-settings.automatically-save-plot-and-publish-log"), false),
+                    GreyRadios(
+                        CadTexts.Get("ui.global-settings.log-file"),
+                        CadTexts.Get("ui.global-settings.save-one-continuous-plot-log"),
+                        CadTexts.Get("ui.global-settings.save-one-log-per-plot")
+                    )
+                ),
+                Group(
+                    CadTexts.Get("ui.global-settings.auto-publish"),
+                    GreyToggle(CadTexts.Get("ui.global-settings.automatic-publish"), false),
+                    Buttons(
+                        CadTexts.Get("ui.global-settings.automatic-publish-2"),
+                        Button(CadTexts.Get("ui.global-settings.automatic-publish-settings"), null)
+                    )
                 ),
             };
         }
@@ -505,21 +603,28 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 Group(
-                    "General plot options",
-                    Caption("When changing the plot device:"),
+                    CadTexts.Get("ui.global-settings.general-plot-options"),
+                    Caption(CadTexts.Get("ui.global-settings.when-changing-the-plot-device")),
                     AppRadios(
-                        "When changing the plot device",
+                        CadTexts.Get("ui.global-settings.when-changing-the-plot-device-2"),
                         "PAPERUPDATE",
                         0,
-                        "Keep the layout paper size if possible",
-                        "Use the plot device paper size"
+                        CadTexts.Get("ui.global-settings.keep-the-layout-paper-size-if"),
+                        CadTexts.Get("ui.global-settings.use-the-plot-device-paper-size")
                     ),
-                    GreyChoice("System printer spool alert", "Always alert (and log errors)"),
-                    AppChoice("OLE plot quality", "OLEQUALITY", 3, OleQualityChoices),
-                    GreyToggle("Use OLE application when plotting OLE objects", false),
-                    Toggle("Hide system printers", () => s.HideSystemPrinters, v => s.HideSystemPrinters = v),
+                    GreyChoice(
+                        CadTexts.Get("ui.global-settings.system-printer-spool-alert"),
+                        CadTexts.Get("ui.global-settings.always-alert-and-log-errors")
+                    ),
+                    AppChoice(CadTexts.Get("ui.global-settings.ole-plot-quality"), "OLEQUALITY", 3, OleQualityChoices),
+                    GreyToggle(CadTexts.Get("ui.global-settings.use-ole-application-when-plotting-ole"), false),
+                    Toggle(
+                        CadTexts.Get("ui.global-settings.hide-system-printers"),
+                        () => s.HideSystemPrinters,
+                        v => s.HideSystemPrinters = v
+                    ),
                     Choice(
-                            "Plot transparency override",
+                            CadTexts.Get("ui.global-settings.plot-transparency-override"),
                             TransparencyChoices,
                             () => TransparencyChoices[Math.Max(0, Math.Min(2, s.PlotTransparencyOverride))],
                             v => s.PlotTransparencyOverride = Math.Max(0, TransparencyChoices.ToList().IndexOf(v))
@@ -527,15 +632,24 @@ namespace OpenCAD2D.Wpf
                         .Own()
                 ),
                 Group(
-                    "Specify plot offset relative to",
-                    AppRadios("Plot offset", "PLOTOFFSET", 0, "Printable area", "Edge of paper")
+                    CadTexts.Get("ui.global-settings.title.specify-plot-offset-relative-to"),
+                    AppRadios(
+                        CadTexts.Get("ui.global-settings.plot-offset"),
+                        "PLOTOFFSET",
+                        0,
+                        CadTexts.Get("ui.global-settings.printable-area"),
+                        CadTexts.Get("ui.global-settings.edge-of-paper")
+                    )
                 ),
                 Group(
-                    "Plot settings",
+                    CadTexts.Get("ui.global-settings.title.plot-settings"),
                     Buttons(
-                        "Plot settings",
-                        Button("Plot Stamp Settings...", PlotStampSettingsCommand),
-                        Button("Plot Style Table Settings...", PlotStyleTableSettingsCommand)
+                        CadTexts.Get("ui.global-settings.plot-settings"),
+                        Button(CadTexts.Get("ui.global-settings.plot-stamp-settings"), PlotStampSettingsCommand),
+                        Button(
+                            CadTexts.Get("ui.global-settings.plot-style-table-settings"),
+                            PlotStyleTableSettingsCommand
+                        )
                     )
                 ),
             };
@@ -596,7 +710,9 @@ namespace OpenCAD2D.Wpf
                 {
                     CadSystemVariable variable = session.Registry.FindVariable(pair.Key);
                     refused =
-                        variable == null ? pair.Key + " is not a variable." : variable.SetFromText(session, pair.Value);
+                        variable == null
+                            ? CadTexts.Format("ui.global-settings.is-not-a-variable", pair.Key)
+                            : variable.SetFromText(session, pair.Value);
                 }
 
                 if (refused != null)
@@ -614,7 +730,7 @@ namespace OpenCAD2D.Wpf
         {
             if (session.IsRunning)
             {
-                return session.Current.Name + " is running.";
+                return CadTexts.Format("ui.global-settings.is-running", session.Current.Name);
             }
 
             int next = int.Parse(percent, CultureInfo.InvariantCulture);
@@ -683,7 +799,7 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<string> _defaultStyleTables;
 
         /// <summary>The words of the choice of no default plot style table.</summary>
-        public const string NoStyleTable = "None";
+        public static string NoStyleTable => CadTexts.Get("ui.global-settings.none");
 
         /// <summary>Gets or sets the plot style table new drawings' layouts plot with: None, or the name of a table of <see cref="DefaultStyleTables"/>.</summary>
         public string DefaultStyleTable
@@ -723,7 +839,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the plot styles DEFLPLSTYLE and DEFPLSTYLE offer: AutoCAD's three of a drawing plotted by names.</summary>
-        public IReadOnlyList<string> NamedPlotStyles { get; } = new[] { "Normal", "ByLayer", "ByBlock" };
+        public IReadOnlyList<string> NamedPlotStyles { get; } =
+            new[] { CadTexts.Get("ui.global-settings.normal"), "ByLayer", "ByBlock" };
 
         private void RefreshDefaultStyleTables()
         {

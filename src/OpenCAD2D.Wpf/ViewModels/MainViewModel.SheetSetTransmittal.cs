@@ -36,7 +36,7 @@ namespace OpenCAD2D.Wpf
 
             if (ShowTransmittal == null)
             {
-                Say("Create Transmittal has no window to be shown in.");
+                Say(CadTexts.Get("ui.main.create-transmittal-has-no-window-to"));
                 return;
             }
 
@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!ShowTransmittal(dialog) || dialog.Result == null)
                 {
-                    Say("The transmittal was canceled.");
+                    Say(CadTexts.Get("ui.main.the-transmittal-was-canceled"));
                     return;
                 }
 
@@ -56,7 +56,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set transmittal was not made.", exception);
-                Say("The transmittal failed: " + exception.Message);
+                Say(CadTexts.Format("ui.main.the-transmittal-failed", exception.Message));
             }
         }
 
@@ -77,13 +77,13 @@ namespace OpenCAD2D.Wpf
         internal void SayTransmittalResult(CadTransmittalResult result)
         {
             Say(
-                "Transmittal written: "
-                    + result.ZipPath
-                    + " ("
-                    + result.FileCount.ToString(CultureInfo.InvariantCulture)
-                    + (result.FileCount == 1 ? " file, " : " files, ")
-                    + CadTransmittalFile.SizeOf(result.ZipSize)
-                    + ")."
+                CadTexts.Plural(
+                    "ui.main.transmittal-written-files",
+                    result.FileCount,
+                    result.ZipPath,
+                    result.FileCount.ToString(CultureInfo.InvariantCulture),
+                    CadTransmittalFile.SizeOf(result.ZipSize)
+                )
             );
 
             foreach (string change in result.Changes)
@@ -110,7 +110,7 @@ namespace OpenCAD2D.Wpf
             CadSaveChoice choice = AskSaveChanges?.Invoke(open) ?? CadSaveChoice.Cancel;
             if (choice == CadSaveChoice.Cancel)
             {
-                Say("The transmittal was canceled.");
+                Say(CadTexts.Get("ui.main.the-transmittal-was-canceled"));
                 return false;
             }
 
@@ -131,7 +131,7 @@ namespace OpenCAD2D.Wpf
 
             if (!saved)
             {
-                Say("The transmittal was canceled.");
+                Say(CadTexts.Get("ui.main.the-transmittal-was-canceled"));
                 return false;
             }
 

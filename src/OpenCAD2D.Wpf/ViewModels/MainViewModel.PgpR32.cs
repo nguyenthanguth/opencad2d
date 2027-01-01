@@ -437,7 +437,9 @@ namespace OpenCAD2D.Wpf
         private void OpenUntitledRecoveryCopy(BackupCopy copy)
         {
             string full = Path.GetFullPath(copy.Path);
-            string title = Path.HasExtension(copy.Original) ? copy.Original : copy.Original + ".dxf";
+            string title = Path.HasExtension(copy.Original)
+                ? copy.Original
+                : CadTexts.Format("ui.main.title.dxf", copy.Original);
             CadDocument untitled = ReadUntitledDocument(full, () => title, out Exception failure);
 
             if (untitled != null)
@@ -562,7 +564,7 @@ namespace OpenCAD2D.Wpf
 
                     foreach (string unreadableFolder in unreadableFolders)
                     {
-                        Say("Could not read backup folder: " + unreadableFolder + ".");
+                        Say(CadTexts.Line("ui.main.could-not-read-backup-folder", unreadableFolder));
                     }
 
                     IReadOnlyList<string> lines = BackupLines(foundCopies, out IReadOnlyList<BackupCopy> listed);
@@ -574,7 +576,7 @@ namespace OpenCAD2D.Wpf
 
                     if (listed.Count > 0)
                     {
-                        Say("Open the one wanted with OPEN.");
+                        Say(CadTexts.Get("ui.main.open-the-one-wanted-with-open"));
                     }
 
                     return true;
@@ -588,7 +590,7 @@ namespace OpenCAD2D.Wpf
         {
             if (OpenRequested == null)
             {
-                Say("OPEN is shown by the window: Ctrl+O.");
+                Say(CadTexts.Get("ui.main.open-is-shown-by-the-window"));
             }
             else
             {
@@ -610,7 +612,7 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter name of drawing to open");
+            yield return CadPrompt.ForString(CadTexts.Get("ui.main.enter-name-of-drawing-to-open"));
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
             if (typed.Length == 0)
@@ -622,7 +624,7 @@ namespace OpenCAD2D.Wpf
 
             if (found == null)
             {
-                c.Write("Cannot find the specified drawing file.");
+                c.Write(CadTexts.Get("ui.main.cannot-find-the-specified-drawing-file"));
                 yield break;
             }
 
@@ -1363,13 +1365,13 @@ namespace OpenCAD2D.Wpf
 
                 kept.Add(copy);
                 rows.Add(
-                    kept.Count.ToString(CultureInfo.InvariantCulture).PadLeft(3)
-                        + "  "
-                        + name
-                        + "  "
-                        + Math.Max(1L, (length + 1023L) / 1024L).ToString(CultureInfo.InvariantCulture)
-                        + " KB  saved "
-                        + saved.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                    CadTexts.Format(
+                        "ui.main.kb-saved",
+                        kept.Count.ToString(CultureInfo.InvariantCulture).PadLeft(3),
+                        name,
+                        Math.Max(1L, (length + 1023L) / 1024L).ToString(CultureInfo.InvariantCulture),
+                        saved.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
@@ -1377,10 +1379,10 @@ namespace OpenCAD2D.Wpf
 
             if (rows.Count == 0)
             {
-                return new[] { "No backup files were found beside the drawings listed." };
+                return new[] { CadTexts.Get("ui.main.no-backup-files-were-found-beside") };
             }
 
-            var lines = new List<string>(rows.Count + 1) { "Backup files:" };
+            var lines = new List<string>(rows.Count + 1) { CadTexts.Get("ui.main.backup-files") };
             lines.AddRange(rows);
             return lines;
         }
@@ -1401,7 +1403,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (string unreadableFolder in unreadableFolders)
             {
-                c.Write("Could not read backup folder: " + unreadableFolder + ".");
+                c.Write(CadTexts.Line("ui.main.could-not-read-backup-folder", unreadableFolder));
             }
 
             IReadOnlyList<string> lines = BackupLines(foundCopies, out IReadOnlyList<BackupCopy> listed);
@@ -1418,7 +1420,7 @@ namespace OpenCAD2D.Wpf
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter number of the backup file to open", "none");
+                yield return CadPrompt.ForString(CadTexts.Get("ui.main.enter-number-of-the-backup-file"), "none");
 
                 if (
                     c.Input.Kind != CadInputKind.Text
@@ -1440,7 +1442,12 @@ namespace OpenCAD2D.Wpf
                     yield break;
                 }
 
-                c.Write("Requires a number from 1 to " + listed.Count.ToString(CultureInfo.InvariantCulture) + ".");
+                c.Write(
+                    CadTexts.Line(
+                        "ui.main.requires-a-number-from-1-to",
+                        listed.Count.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
         }
     }

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Markup;
 
 namespace OpenCAD2D.Wpf
@@ -61,6 +63,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadTextEntry.Refresh();
+            CadLanguageStamp.Raise();
             Changes.Raise();
         }
 
@@ -69,6 +72,35 @@ namespace OpenCAD2D.Wpf
         /// string is cut or joined: what comes of that has no source.
         /// </summary>
         public static string Show(string text) => CadTexts.In(text, Current);
+
+        /// <summary>
+        /// Puts a string of the engine on a property of an element made in code, so that it follows a change of language
+        /// as the texts of XAML do. A string with no source is shown as it is.
+        /// </summary>
+        public static void Say(DependencyObject element, DependencyProperty property, string text) =>
+            BindingOperations.SetBinding(
+                element,
+                property,
+                new Binding
+                {
+                    Path = CadLanguageStamp.Binding.Path,
+                    Source = CadLanguageStamp.Binding.Source,
+                    Mode = BindingMode.OneWay,
+                    Converter = new Said(text),
+                }
+            );
+
+        private sealed class Said : IValueConverter
+        {
+            private readonly string _text;
+
+            public Said(string text) => _text = text;
+
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Show(_text);
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+                Binding.DoNothing;
+        }
 
         /// <summary>
         /// Keeps the <see cref="FrameworkElement.Language"/> of a window, or of a control another program hosts, that of the

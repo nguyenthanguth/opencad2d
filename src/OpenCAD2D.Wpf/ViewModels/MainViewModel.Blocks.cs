@@ -116,7 +116,7 @@ namespace OpenCAD2D.Wpf
         {
             palette.KeepFavoritesIn(
                 () => _settings,
-                change => ChangeSettings(change, "a favorite of the Blocks palette")
+                change => ChangeSettings(change, CadTexts.Get("ui.main.a-favorite-of-the-blocks-palette"))
             );
             return palette;
         }
@@ -323,11 +323,11 @@ namespace OpenCAD2D.Wpf
                     e.Handled = ShowAttributeEditor(new AttributeEditorViewModel(edit) { AskField = AskFieldInDialog });
                     break;
                 case string _ when e.Name == "REDEFINE" && _redefining:
-                    e.Answer = "Yes";
+                    e.Answer = CadTexts.Get("ui.main.yes");
                     e.Handled = true;
                     break;
                 case string block when e.Name == "REDEFINE" && AskRedefineBlock != null:
-                    e.Answer = AskRedefineBlock(block) ? "Yes" : "No";
+                    e.Answer = AskRedefineBlock(block) ? CadTexts.Get("ui.main.yes") : CadTexts.Get("ui.main.no");
                     e.Handled = true;
                     break;
             }

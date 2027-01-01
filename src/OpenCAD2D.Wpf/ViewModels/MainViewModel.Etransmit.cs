@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf
 
             if (document.HasFile && !File.Exists(CadSettingsFile.LongIfNeeded(document.FileName)))
             {
-                Say("Not found: " + document.FileName);
+                Say(CadTexts.Format("ui.main.not-found", document.FileName));
                 return;
             }
 
@@ -64,7 +64,7 @@ namespace OpenCAD2D.Wpf
             bool accepted = ShowEtransmit(dialog);
 
             // The setups are kept however the dialog is left.
-            ChangeSettings(_ => { }, "The transmittal setups");
+            ChangeSettings(_ => { }, CadTexts.Get("ui.main.the-transmittal-setups"));
 
             if (!accepted || dialog.PackagePath == null)
             {
@@ -81,7 +81,7 @@ namespace OpenCAD2D.Wpf
         // Cancelled in a window, the transmittal writes no drawing and its command makes no undo step.
         private void CancelTransmittal()
         {
-            Say("The transmittal was canceled.");
+            Say(CadTexts.Get("ui.main.the-transmittal-was-canceled"));
             Session.LeaveNoStep();
         }
 
@@ -105,7 +105,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
-                Say("Transmittal creation failed. " + exception.Message);
+                Say(CadTexts.Format("ui.main.transmittal-creation-failed", exception.Message));
                 return false;
             }
 
@@ -142,7 +142,7 @@ namespace OpenCAD2D.Wpf
         private void OnEtransmitSetupsRequested(CadUiRequestEventArgs e)
         {
             e.Handled = true;
-            ChangeSettings(_ => { }, "The transmittal setups");
+            ChangeSettings(_ => { }, CadTexts.Get("ui.main.the-transmittal-setups"));
         }
 
         /// <summary>The long part of a typed -ETRANSMIT or of STLOUT, run under a meter so that Esc stops it.</summary>
@@ -167,7 +167,13 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                using (CadProgressMeter meter = Progress.Start("Creating " + Path.GetFileName(path), null, true))
+                using (
+                    CadProgressMeter meter = Progress.Start(
+                        CadTexts.Format("ui.main.creating", Path.GetFileName(path)),
+                        null,
+                        true
+                    )
+                )
                 {
                     void Write(IProgress<double> share, CancellationToken stop) =>
                         result = transmittal.Write(files, path, share, stop);
@@ -190,13 +196,13 @@ namespace OpenCAD2D.Wpf
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the transmittal was not made.", exception);
-                Say("Transmittal creation failed. " + exception.Message);
+                Say(CadTexts.Format("ui.main.transmittal-creation-failed", exception.Message));
                 return;
             }
 
             foreach (CadTransmittalFile file in files.Where(f => !f.IsFound))
             {
-                Say("Not found: " + file.Reference);
+                Say(CadTexts.Line("ui.main.not-found", file.Reference));
             }
 
             foreach (string change in result.Changes)
@@ -204,7 +210,7 @@ namespace OpenCAD2D.Wpf
                 Say(change);
             }
 
-            Say("Transmittal created: " + result.ZipPath + ".");
+            Say(CadTexts.Format("ui.main.transmittal-created", result.ZipPath));
         }
     }
 }

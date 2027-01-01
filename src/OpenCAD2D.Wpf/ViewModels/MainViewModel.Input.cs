@@ -44,13 +44,13 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>The choice of the Color row of Properties that shows AutoCAD's Select Color dialog.</summary>
-        public const string SelectColorOption = "Select Color...";
+        public static string SelectColorOption => CadTexts.Get("ui.main.select-color");
 
         /// <summary>The choice of the Contents row of one MTEXT in Properties that opens the MTEXT editor on it, as the palette's button does.</summary>
-        public const string EditMTextOption = "Edit in the MTEXT editor...";
+        public static string EditMTextOption => CadTexts.Get("ui.main.edit-in-the-mtext-editor");
 
         /// <summary>The last choice of the colour box of the ribbon's Properties panel, which shows the Select Color dialog for the colour of new objects.</summary>
-        public const string MoreColorsOption = "More colors...";
+        public static string MoreColorsOption => CadTexts.Get("ui.main.more-colors");
 
         /// <summary>
         /// The app's commands whose points asked from a base point show the length and the angle, as AutoCAD's dimensional input
@@ -94,13 +94,13 @@ namespace OpenCAD2D.Wpf
         {
             "ByLayer",
             "ByBlock",
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            CadTexts.Get("ui.main.red"),
+            CadTexts.Get("ui.main.yellow"),
+            CadTexts.Get("ui.main.green"),
+            CadTexts.Get("ui.main.cyan"),
+            CadTexts.Get("ui.main.blue"),
+            CadTexts.Get("ui.main.magenta"),
+            CadTexts.Get("ui.main.white"),
         };
 
         private bool _commandLineShown = true;
@@ -208,7 +208,9 @@ namespace OpenCAD2D.Wpf
                     return Prompt;
                 }
 
-                return prompt.Kind == CadPromptKind.Keyword ? prompt.Message : prompt.Message + " or";
+                return prompt.Kind == CadPromptKind.Keyword
+                    ? prompt.Message
+                    : CadTexts.Format("ui.main.or", prompt.Message);
             }
         }
 
@@ -416,7 +418,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Color", value);
+                CadEditResult result = SetOnOpenLayers(SelectedHandles(), CadTexts.Get("ui.main.color"), value);
 
                 if (!result.Succeeded)
                 {
@@ -1036,17 +1038,21 @@ namespace OpenCAD2D.Wpf
 
             if (PickColor == null)
             {
-                Say("The Select Color dialog is shown by the window.");
+                Say(CadTexts.Get("ui.main.the-select-color-dialog-is-shown"));
             }
             else if (PickColor(dialog) && (differ || !dialog.Color.Equals(old)))
             {
                 if (selected == null && dialog.Color.IsByColor)
                 {
-                    Say("The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.");
+                    Say(CadTexts.Get("ui.main.the-drawing-keeps-the-colour-of"));
                     return;
                 }
 
-                CadEditResult result = SetOnOpenLayers(selected, "Color", SelectColorViewModel.Text(dialog.Color));
+                CadEditResult result = SetOnOpenLayers(
+                    selected,
+                    CadTexts.Get("ui.main.color"),
+                    SelectColorViewModel.Text(dialog.Color)
+                );
 
                 if (!result.Succeeded)
                 {
@@ -1165,7 +1171,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The prompt of SCALE and of a grip edit's SCALE for the factor, which dynamic input shows as one number.</summary>
-        private const string ScaleFactorMessage = "Specify scale factor";
+        private static string ScaleFactorMessage => CadTexts.Get("ui.main.specify-scale-factor");
 
         private bool SecondTyped() => Parted(out _, out _) || _secondActive;
 

@@ -127,7 +127,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>Said of an object snap AutoCAD has and the presenter does not.</summary>
-        public const string NotBuiltYet = "Not built yet.";
+        public static string NotBuiltYet => CadTexts.Get("ui.main.not-built-yet");
 
         /// <summary>
         /// AutoCAD's fourteen object snaps in the order of its Object Snap tab, built from Core's single
@@ -309,7 +309,11 @@ namespace OpenCAD2D.Wpf
             }
 
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(new CadMenuItemViewModel("Object Snap Settings...", () => RequestDraftingSettings(null)));
+            items.Add(
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.object-snap-settings"), () =>
+                    RequestDraftingSettings(null)
+                )
+            );
             return items;
         }
 
@@ -339,11 +343,19 @@ namespace OpenCAD2D.Wpf
         {
             var items = new List<CadMenuItemViewModel>
             {
-                new CadMenuItemViewModel("Temporary track point", () => ModifyPoint("_tt"), accessKey: 'k'),
-                new CadMenuItemViewModel("From", () => ModifyPoint("_from"), accessKey: 'F'),
-                new CadMenuItemViewModel("Mid Between 2 Points", () => ModifyPoint("_m2p"), accessKey: 't'),
                 new CadMenuItemViewModel(
-                    "Point Filters",
+                    CadTexts.Get("ui.main.temporary-track-point"),
+                    () => ModifyPoint("_tt"),
+                    accessKey: 'k'
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.from"), () => ModifyPoint("_from"), accessKey: 'F'),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.mid-between-2-points"),
+                    () => ModifyPoint("_m2p"),
+                    accessKey: 't'
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.point-filters"),
                     true,
                     // A line after .Z, as AutoCAD's menu parts the one-coordinate filters from the two-coordinate ones.
                     new[] { ".X", ".Y", ".Z", string.Empty, ".XY", ".XZ", ".YZ" }
@@ -363,8 +375,8 @@ namespace OpenCAD2D.Wpf
 
                 // AutoCAD's menu names two snaps shorter than its Object Snap tab does.
                 string name =
-                    info.Kind == CadSnapKind.ApparentIntersection ? "Apparent Intersect"
-                    : info.Kind == CadSnapKind.Insertion ? "Insert"
+                    info.Kind == CadSnapKind.ApparentIntersection ? CadTexts.Get("ui.main.apparent-intersect")
+                    : info.Kind == CadSnapKind.Insertion ? CadTexts.Get("ui.main.insert")
                     : info.Name;
                 items.Add(
                     new CadMenuItemViewModel(
@@ -402,10 +414,20 @@ namespace OpenCAD2D.Wpf
                 items.Add(CadMenuItemViewModel.Separator());
             }
 
-            items.Add(new CadMenuItemViewModel("None", () => OverrideSnap(CadSnapModes.None), accessKey: 'N'));
+            items.Add(
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.none"),
+                    () => OverrideSnap(CadSnapModes.None),
+                    accessKey: 'N'
+                )
+            );
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
-                new CadMenuItemViewModel("Osnap Settings...", () => RequestDraftingSettings(null), accessKey: 'O')
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.osnap-settings"),
+                    () => RequestDraftingSettings(null),
+                    accessKey: 'O'
+                )
             );
             return items;
         }
@@ -459,7 +481,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_draftingSettingsRequested == null)
             {
-                Say("Drafting Settings are shown by the window.");
+                Say(CadTexts.Get("ui.main.drafting-settings-are-shown-by-the"));
                 return;
             }
 
@@ -481,7 +503,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_draftingSettingsRequested == null)
             {
-                c.Write("Drafting Settings are shown by the window.");
+                c.Write(CadTexts.Get("ui.main.drafting-settings-are-shown-by-the"));
             }
             else
             {
@@ -543,7 +565,7 @@ namespace OpenCAD2D.Wpf
             if (!info.IsBuilt)
             {
                 session.Write(session.Prompt.Text + " " + typed);
-                session.Write(info.Name + " object snap is not built yet.");
+                session.Write(CadTexts.Format("ui.main.object-snap-is-not-built-yet", info.Name));
                 return true;
             }
 

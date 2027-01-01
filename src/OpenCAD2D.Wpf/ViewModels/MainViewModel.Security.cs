@@ -60,6 +60,7 @@ namespace OpenCAD2D.Wpf
                     s.LegacyCodeSearch = _loadSecurity.LegacyCodeSearch;
                     s.AlwaysLoadedFiles = _loadSecurity.AlwaysLoaded;
                 },
+                // not translated: the reason a log of the settings gives
                 "a change to SECURELOAD, TRUSTEDPATHS, LEGACYCODESEARCH or the files always loaded"
             );
         }

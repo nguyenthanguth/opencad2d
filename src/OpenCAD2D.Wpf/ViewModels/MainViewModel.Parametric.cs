@@ -131,7 +131,10 @@ namespace OpenCAD2D.Wpf
             {
                 if (_parametricTab == null)
                 {
-                    _parametricTab = new CadBuiltInTab("Parametric", new ParametricRibbonViewModel(this));
+                    _parametricTab = new CadBuiltInTab(
+                        CadTexts.Get("ui.main.parametric"),
+                        new ParametricRibbonViewModel(this)
+                    );
                     _builtInTabs.Add(_parametricTab);
                 }
 
