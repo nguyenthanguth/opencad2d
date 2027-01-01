@@ -20,7 +20,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TCase(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", IsCased))
+            foreach (CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), IsCased))
             {
                 yield return prompt;
             }
@@ -31,7 +31,7 @@ namespace OpenCAD2D
             }
 
             int mode = (int)c.Remembered(TCaseKey, 2.0);
-            yield return CadPrompt.ForKeyword("Select case", TCaseModes, TCaseModes[mode]);
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.tcase.select-case"), TCaseModes, TCaseModes[mode]);
             mode = Chosen(c, TCaseModes, mode);
 
             if (mode < 0)

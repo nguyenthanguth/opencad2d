@@ -59,7 +59,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> WmfIn(CadCommandContext c)
         {
-            var job = new CadExportJob("Import WMF", new[] { MetafileType }, MetafileType, null) { Opens = true };
+            var job = new CadExportJob(CadTexts.Get("cmd.wmf.import-wmf"), new[] { MetafileType }, MetafileType, null)
+            {
+                Opens = true,
+            };
             string file;
 
             if (c.Session.FileDialogs && c.Session.Request("WMFIN", c.Document, job))
@@ -73,7 +76,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter name of WMF file to import (no extension)");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.wmf.enter-name-of-wmf-file-to"));
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -88,7 +91,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                c.Write("Cannot find the specified metafile");
+                c.Write(CadTexts.Get("cmd.wmf.cannot-find-the-specified-metafile"));
                 yield break;
             }
 
@@ -100,18 +103,18 @@ namespace OpenCAD2D
             }
             catch (InvalidDataException exception)
             {
-                c.Write("The file is no Windows Metafile: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.wmf.the-file-is-no-windows-metafile", exception.Message));
                 yield break;
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                c.Write("The file cannot be read: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.wmf.the-file-cannot-be-read", exception.Message));
                 yield break;
             }
 
             if (picture.Shapes.Count == 0)
             {
-                c.Write("The metafile draws nothing: nothing was imported.");
+                c.Write(CadTexts.Get("cmd.wmf.the-metafile-draws-nothing-nothing-was"));
                 yield break;
             }
 
@@ -126,6 +129,7 @@ namespace OpenCAD2D
             string block = name;
             double[] box = WmfBox(c);
             CadEditResult result = c.Apply(
+                // not translated: the name of an edit, read by programs
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Insert block", null, block) },
                 s => made = WmfBlock(s, block, picture, box)
             );
@@ -287,16 +291,16 @@ namespace OpenCAD2D
         )
         {
             { "Arial", 0.1525 },
-            { "Arial Narrow", 0.18 },
+            { "Arial Narrow", 0.18 }, // not translated: the name of a font
             { "Calibri", 0.09 },
             { "Consolas", 0.1075 },
-            { "Courier New", 0.205 },
+            { "Courier New", 0.205 }, // not translated: the name of a font
             { "Georgia", 0.05 },
-            { "Microsoft Sans Serif", 0.0975 },
-            { "Segoe UI", 0.235 },
+            { "Microsoft Sans Serif", 0.0975 }, // not translated: the name of a font
+            { "Segoe UI", 0.235 }, // not translated: the name of a font
             { "Tahoma", 0.05 },
-            { "Times New Roman", 0.1675 },
-            { "Trebuchet MS", 0.0625 },
+            { "Times New Roman", 0.1675 }, // not translated: the name of a font
+            { "Trebuchet MS", 0.0625 }, // not translated: the name of a font
             { "Verdana", 0.0625 },
         };
 

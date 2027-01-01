@@ -53,7 +53,7 @@ namespace OpenCAD2D
 
             while (seeds.Count == 0)
             {
-                yield return CadPrompt.ForSelection("Select objects", new[] { "SEttings" });
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"), new[] { "SEttings" });
 
                 if (c.Input.Is("SEttings"))
                 {
@@ -65,7 +65,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Select Similar Settings is shown by the window: set SELECTSIMILARMODE here.");
+                        c.Write(CadTexts.Get("cmd.select-similar.select-similar-settings-is-shown-by"));
                     }
 
                     continue;
@@ -105,7 +105,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForEntity("Select object");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
@@ -120,7 +120,7 @@ namespace OpenCAD2D
 
             if (draw == null)
             {
-                c.Write("This kind of object cannot be added.");
+                c.Write(CadTexts.Get("cmd.select-similar.this-kind-of-object-cannot-be"));
                 yield break;
             }
 

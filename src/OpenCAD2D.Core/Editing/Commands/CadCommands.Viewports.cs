@@ -21,7 +21,7 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -29,7 +29,7 @@ namespace OpenCAD2D
 
             if (active != null)
             {
-                c.Write("Already in model space.");
+                c.Write(CadTexts.Get("cmd.viewports.already-in-model-space"));
                 c.Document.WorkThrough(active.Handle, "MSPACE");
                 yield break;
             }
@@ -41,7 +41,7 @@ namespace OpenCAD2D
                 c.Write(
                     c.Document.HasViewportWithThreeDView
                         ? CadViewports.ThreeDViewRefusal
-                        : "There are no active Model space viewports."
+                        : CadTexts.Get("cmd.viewports.there-are-no-active-model-space")
                 );
             }
 
@@ -60,7 +60,7 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -77,7 +77,7 @@ namespace OpenCAD2D
 
                 while (viewport == null)
                 {
-                    yield return CadPrompt.ForEntity("Select a viewport");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.viewports.select-a-viewport"));
 
                     if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                     {
@@ -103,7 +103,9 @@ namespace OpenCAD2D
             do
             {
                 yield return CadPrompt.ForDistance(
-                    throughModel ? "Specify paper space distance" : "Specify model space distance",
+                    throughModel
+                        ? CadTexts.Get("cmd.viewports.specify-paper-space-distance")
+                        : CadTexts.Get("cmd.viewports.specify-model-space-distance"),
                     defaultValue: CadCommandContext.Length(last)
                 );
             } while (alongCursor && NotPositive(c));
@@ -163,7 +165,7 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -171,7 +173,7 @@ namespace OpenCAD2D
 
             if (viewport == null)
             {
-                yield return CadPrompt.ForEntity("Select a viewport");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.viewports.select-a-viewport"));
                 viewport =
                     c.Input.Kind == CadInputKind.Selection
                         ? CadViewportClips.ViewportOf(c.Document, c.Input.Handles[0])
@@ -180,13 +182,15 @@ namespace OpenCAD2D
 
             if (viewport == null || viewport.Number == 1 || !(viewport.Height > 0.0) || !(viewport.ViewHeight > 0.0))
             {
-                c.Write("The object selected is not a viewport.");
+                c.Write(CadTexts.Get("cmd.viewports.the-object-selected-is-not-a"));
                 yield break;
             }
 
             string name = CadViewports.ScaleName(viewport.CustomScale);
-            c.Write("PS:MS == " + name);
-            c.Write("Viewport Scale Factor = " + CadCommandContext.Length(viewport.CustomScale));
+            c.Write(CadTexts.Format("cmd.viewports.ps-ms", name));
+            c.Write(
+                CadTexts.Format("cmd.viewports.viewport-scale-factor", CadCommandContext.Length(viewport.CustomScale))
+            );
         }
 
         /// <summary>
@@ -209,7 +213,7 @@ namespace OpenCAD2D
 
             if (back != null)
             {
-                c.Write("Switching to Paper space.");
+                c.Write(CadTexts.Get("cmd.viewports.switching-to-paper-space"));
                 c.Document.LeaveViewport();
             }
 
@@ -224,7 +228,7 @@ namespace OpenCAD2D
             {
                 if (back != null)
                 {
-                    c.Write("Switching to Model space.");
+                    c.Write(CadTexts.Get("cmd.viewports.switching-to-model-space"));
                     c.Document.EnterViewport(back);
                 }
             }
@@ -234,7 +238,7 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
@@ -242,7 +246,7 @@ namespace OpenCAD2D
 
             while (viewport == null)
             {
-                yield return CadPrompt.ForEntity("Select viewport to clip");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.viewports.select-viewport-to-clip"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -263,13 +267,13 @@ namespace OpenCAD2D
 
                 if (viewport == null)
                 {
-                    c.Write("Object selected was not a viewport.");
+                    c.Write(CadTexts.Get("cmd.viewports.object-selected-was-not-a-viewport"));
                 }
                 else if (CadLayerEditor.IsLocked(c.Database, viewport.Layer))
                 {
                     // AutoCAD 2021 refuses it with these two lines and asks the viewport again.
-                    c.Write("The object is on a locked layer.");
-                    c.Write("No object found.");
+                    c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
+                    c.Write(CadTexts.Get("cmd.viewports.no-object-found"));
                     viewport = null;
                 }
             }
@@ -282,11 +286,19 @@ namespace OpenCAD2D
             {
                 yield return first
                     ? clipped
-                        ? CadPrompt.ForEntity("Select clipping object", new[] { "Polygonal", "Delete" }, "Polygonal")
+                        ? CadPrompt.ForEntity(
+                            CadTexts.Get("cmd.viewports.select-clipping-object"),
+                            new[] { "Polygonal", "Delete" },
+                            "Polygonal"
+                        )
                         : CadPrompt
-                            .ForEntity("Select clipping object", new[] { "Polygonal" }, "Polygonal")
+                            .ForEntity(
+                                CadTexts.Get("cmd.viewports.select-clipping-object"),
+                                new[] { "Polygonal" },
+                                "Polygonal"
+                            )
                             .Hiding("Delete")
-                    : CadPrompt.ForEntity("Select object to clip viewport");
+                    : CadPrompt.ForEntity(CadTexts.Get("cmd.viewports.select-object-to-clip-viewport"));
 
                 if (first && c.Input.Is("Delete"))
                 {
@@ -294,7 +306,7 @@ namespace OpenCAD2D
 
                     if (boundary == null)
                     {
-                        c.Write("Viewport does not have clip boundary associated.");
+                        c.Write(CadTexts.Get("cmd.viewports.viewport-does-not-have-clip-boundary"));
                         yield break;
                     }
 
@@ -347,7 +359,9 @@ namespace OpenCAD2D
 
                 DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
                 string why =
-                    picked == null ? "Clip object must be closed." : CadViewportClips.WhyNotClip(viewport, picked);
+                    picked == null
+                        ? CadTexts.Get("cmd.viewports.clip-object-must-be-closed")
+                        : CadViewportClips.WhyNotClip(viewport, picked);
 
                 if (why != null)
                 {
@@ -377,7 +391,7 @@ namespace OpenCAD2D
             List<double> bulges
         )
         {
-            yield return CadPrompt.ForPoint("Specify start point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-start-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -407,13 +421,13 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
             if (c.Document.ActiveViewport == null)
             {
-                c.Write("Already in paper space.");
+                c.Write(CadTexts.Get("cmd.viewports.already-in-paper-space"));
             }
 
             c.Document.WorkThrough(null, "PSPACE");

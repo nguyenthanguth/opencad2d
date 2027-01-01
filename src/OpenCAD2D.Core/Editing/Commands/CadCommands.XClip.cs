@@ -16,8 +16,8 @@ namespace OpenCAD2D
             "OFF",
             "Clipdepth",
             "Delete",
-            "generate Polyline",
-            "New boundary",
+            "generate Polyline", // not translated: a keyword
+            "New boundary", // not translated: a keyword
         };
 
         /// <summary>
@@ -62,11 +62,7 @@ namespace OpenCAD2D
 
                     if (ineligible > 0)
                     {
-                        c.Write(
-                            ineligible.ToString(CultureInfo.InvariantCulture)
-                                + (ineligible == 1 ? " was" : " were")
-                                + " ineligible for clipping."
-                        );
+                        c.Write(CadTexts.Plural("cmd.xclip.were-ineligible-for-clipping", ineligible));
                     }
                 }
                 else
@@ -126,11 +122,7 @@ namespace OpenCAD2D
 
                             if (ineligible > 0)
                             {
-                                c.Write(
-                                    ineligible.ToString(CultureInfo.InvariantCulture)
-                                        + (ineligible == 1 ? " was" : " were")
-                                        + " ineligible for clipping."
-                                );
+                                c.Write(CadTexts.Plural("cmd.xclip.were-ineligible-for-clipping", ineligible));
                             }
                         });
 
@@ -160,7 +152,7 @@ namespace OpenCAD2D
 
                 if (!fromPreSelection)
                 {
-                    c.Write("None found.");
+                    c.Write(CadTexts.Get("cmd.xclip.none-found"));
                     yield break;
                 }
             }
@@ -168,7 +160,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeyword("Enter clipping option", XClipOptions, "New")
+                    .ForKeyword(CadTexts.Get("cmd.xclip.enter-clipping-option"), XClipOptions, "New")
                     .BreakingBeforeKeywords();
 
                 if (c.Input.Is("New boundary") || c.Input.IsNone)
@@ -199,8 +191,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         depth
-                            ? "Xref must contain a clip boundary before specifying a clipdepth."
-                            : "No clip boundary found."
+                            ? CadTexts.Get("cmd.xclip.xref-must-contain-a-clip-boundary")
+                            : CadTexts.Get("cmd.xclip.no-clip-boundary-found")
                     );
                     continue;
                 }
@@ -355,9 +347,10 @@ namespace OpenCAD2D
 
             for (int plane = 0; plane < 2; plane++)
             {
-                string which = plane == 0 ? "front" : "back";
                 yield return CadPrompt.ForPoint(
-                    "Specify " + which + " clip point",
+                    plane == 0
+                        ? CadTexts.Get("cmd.xclip.specify-front-clip-point")
+                        : CadTexts.Get("cmd.xclip.specify-back-clip-point"),
                     null,
                     new[] { "Distance", "Remove" }
                 );
@@ -369,7 +362,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Distance"))
                 {
-                    yield return CadPrompt.ForDistance("Specify distance from boundary");
+                    yield return CadPrompt.ForDistance(CadTexts.Get("cmd.xclip.specify-distance-from-boundary"));
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
@@ -447,7 +440,7 @@ namespace OpenCAD2D
 
                 if (f.HasValue && b.HasValue && f.Value - b.Value <= 1E-6 + 1E-10)
                 {
-                    c.Write("Error: Front clipping plane behind back clipping plane.  Clipdepth not applied.");
+                    c.Write(CadTexts.Get("cmd.xclip.error-front-clipping-plane-behind-back"));
                     yield break;
                 }
             }
@@ -481,7 +474,7 @@ namespace OpenCAD2D
         private static CadPrompt ClipBoundaryPrompt() =>
             CadPrompt
                 .ForKeyword(
-                    "Specify clipping boundary or select invert option:",
+                    CadTexts.Get("cmd.xclip.specify-clipping-boundary-or-select-invert"),
                     new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
                     "Rectangular"
                 )
@@ -503,7 +496,11 @@ namespace OpenCAD2D
 
             if (old)
             {
-                yield return CadPrompt.ForKeyword("Delete old boundary(s)?", new[] { "Yes", "No" }, "Yes");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.xclip.delete-old-boundary-s"),
+                    new[] { "Yes", "No" },
+                    "Yes"
+                );
 
                 if (c.Input.Is("No"))
                 {
@@ -512,7 +509,7 @@ namespace OpenCAD2D
             }
 
             bool inverted = false;
-            c.Write("Outside mode - Objects outside boundary will be hidden.");
+            c.Write(CadTexts.Get("cmd.xclip.outside-mode-objects-outside-boundary-will"));
             CadUcs ucs = c.Session.Ucs;
             var boundary = new List<GeoPoint2>();
 
@@ -525,8 +522,8 @@ namespace OpenCAD2D
                     inverted = !inverted;
                     c.Write(
                         inverted
-                            ? "Inside mode - Objects inside boundary will be hidden."
-                            : "Outside mode - Objects outside boundary will be hidden."
+                            ? CadTexts.Get("cmd.xclip.inside-mode-objects-inside-boundary-will")
+                            : CadTexts.Get("cmd.xclip.outside-mode-objects-outside-boundary-will")
                     );
                     continue;
                 }
@@ -577,13 +574,13 @@ namespace OpenCAD2D
 
                     if (HasZeroArea(ucsPoints))
                     {
-                        c.Write("Boundaries with zero area are not acceptable.");
+                        c.Write(CadTexts.Get("cmd.xclip.boundaries-with-zero-area-are-not"));
                         yield break;
                     }
 
                     if (IsSelfIntersecting(ucsPoints, ClipIntersectionTolerance(ClipScale(ucsPoints))))
                     {
-                        c.Write("Self-intersecting clip boundaries are not acceptable.");
+                        c.Write(CadTexts.Get("cmd.xclip.self-intersecting-clip-boundaries-are-not"));
                         yield break;
                     }
 
@@ -610,7 +607,7 @@ namespace OpenCAD2D
                         || !(Math.Abs(corners[1].Y - corners[0].Y) > minSide)
                     )
                     {
-                        c.Write("Boundaries with zero area are not acceptable.");
+                        c.Write(CadTexts.Get("cmd.xclip.boundaries-with-zero-area-are-not"));
                         yield break;
                     }
 
@@ -883,7 +880,7 @@ namespace OpenCAD2D
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
         private static IEnumerable<CadPrompt> XClipRectangle(CadCommandContext c, CadUcs ucs, List<GeoPoint2> corners)
         {
-            yield return CadPrompt.ForPoint("Specify first corner");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
             if (!c.Input.IsPoint)
             {
@@ -906,7 +903,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForPoint("Specify opposite corner", first)
+                .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first)
                 .Previewing(CadPreview.MakingOne(c, input => Make(input.Point)));
 
             if (!c.Input.IsPoint)
@@ -925,7 +922,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XClipPolygon(CadCommandContext c, List<GeoPoint2> points)
         {
-            yield return CadPrompt.ForPoint("Specify first point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -955,7 +952,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt
-                    .ForPoint("Specify next point", last, new[] { "Undo" })
+                    .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), last, new[] { "Undo" })
                     .Previewing(CadPreview.MakingOne(c, input => Band(input.Point)));
 
                 if (c.Input.Is("Undo"))
@@ -978,7 +975,7 @@ namespace OpenCAD2D
 
                 if ((next - last).Length <= ClipSegmentTolerance(last, next))
                 {
-                    c.Write("Invalid point, polygon segment is zero length.");
+                    c.Write(CadTexts.Get("cmd.xclip.invalid-point-polygon-segment-is-zero"));
                     continue;
                 }
 
@@ -990,7 +987,7 @@ namespace OpenCAD2D
 
                 if (Crosses(points, next, ClipIntersectionTolerance(ClipScale(points, next))))
                 {
-                    c.Write("Invalid point, polygon segments cannot intersect.");
+                    c.Write(CadTexts.Get("cmd.xclip.invalid-point-polygon-segments-cannot-intersect"));
                     continue;
                 }
 
@@ -1008,12 +1005,12 @@ namespace OpenCAD2D
 
             if (n > 0 && (next - points[n - 1]).Length <= ClipSegmentTolerance(points[n - 1], next))
             {
-                return "Invalid point, polygon segment is zero length.";
+                return CadTexts.Get("error.xclip.invalid-point-polygon-segment-is-zero");
             }
 
             if (n >= 2 && Crosses(points, next, ClipIntersectionTolerance(ClipScale(points, next))))
             {
-                return "Invalid point, polygon segments cannot intersect.";
+                return CadTexts.Get("error.xclip.invalid-point-polygon-segments-cannot-intersect");
             }
 
             return null;
@@ -1157,7 +1154,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select polyline");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.xclip.select-polyline"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1168,7 +1165,7 @@ namespace OpenCAD2D
 
                 if (!TryPolylineVertices(entity, out List<GeoPoint3> vertices))
                 {
-                    c.Write("Selected object is not a polyline.");
+                    c.Write(CadTexts.Get("cmd.xclip.selected-object-is-not-a-polyline"));
                     continue;
                 }
 
@@ -1200,13 +1197,13 @@ namespace OpenCAD2D
 
                 if (HasZeroArea(points) || HasCollinearOpeningWalk(points))
                 {
-                    c.Write("Boundaries with zero area are not acceptable.");
+                    c.Write(CadTexts.Get("cmd.xclip.boundaries-with-zero-area-are-not"));
                     yield break;
                 }
 
                 if (IsSelfIntersecting(points, ClipIntersectionTolerance(ClipScale(points))))
                 {
-                    c.Write("Self-intersecting clip boundaries are not acceptable.");
+                    c.Write(CadTexts.Get("cmd.xclip.self-intersecting-clip-boundaries-are-not"));
                     yield break;
                 }
 

@@ -242,13 +242,13 @@ namespace OpenCAD2D
 
             if (modes != null)
             {
-                c.Write("Current rectangle modes:  " + modes);
+                c.Write(CadTexts.Format("cmd.rectangle.current-rectangle-modes", modes));
             }
 
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify first corner point",
+                    CadTexts.Get("cmd.rectangle.specify-first-corner-point"),
                     null,
                     new[] { "Chamfer", "Elevation", "Fillet", "Thickness", "Width" }
                 );
@@ -271,7 +271,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            "Specify first chamfer distance for rectangles",
+                            CadTexts.Get("cmd.rectangle.specify-first-chamfer-distance-for-rectangles"),
                             offered,
                             value
                         )
@@ -291,7 +291,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            "Specify second chamfer distance for rectangles",
+                            CadTexts.Get("cmd.rectangle.specify-second-chamfer-distance-for-rectangles"),
                             chamfered ? second
                                 : fillet != 0.0 ? fillet
                                 : typed,
@@ -320,7 +320,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            "Specify fillet radius for rectangles",
+                            CadTexts.Get("cmd.rectangle.specify-fillet-radius-for-rectangles"),
                             chamfered
                                 ? c.Remembered(RectangleFirstChamferKey, 0.0)
                                 : c.Remembered(RectangleFilletKey, 0.0),
@@ -352,9 +352,9 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            elevation ? "Specify the elevation for rectangles"
-                                : thickness ? "Specify thickness for rectangles"
-                                : "Specify line width for rectangles",
+                            elevation ? CadTexts.Get("cmd.rectangle.specify-the-elevation-for-rectangles")
+                                : thickness ? CadTexts.Get("cmd.rectangle.specify-thickness-for-rectangles")
+                                : CadTexts.Get("cmd.rectangle.specify-line-width-for-rectangles"),
                             c.Remembered(key, 0.0),
                             value
                         )
@@ -428,7 +428,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify other corner point", pick, new[] { "Area", "Dimensions", "Rotation" })
+                    .ForPoint(
+                        CadTexts.Get("cmd.rectangle.specify-other-corner-point"),
+                        pick,
+                        new[] { "Area", "Dimensions", "Rotation" }
+                    )
                     .Previewing(CadPreview.MakingOne(c, input => Make(input.Point, false)));
 
                 if (c.Input.Is("Area"))
@@ -448,7 +452,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            "Specify length for rectangles",
+                            CadTexts.Get("cmd.rectangle.specify-length-for-rectangles"),
                             c.Remembered(RectangleLengthKey, 10.0),
                             sizes
                         )
@@ -467,7 +471,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in RectangleValue(
                             c,
-                            "Specify width for rectangles",
+                            CadTexts.Get("cmd.rectangle.specify-width-for-rectangles"),
                             c.Remembered(RectangleSideKey, 10.0),
                             across
                         )
@@ -493,7 +497,7 @@ namespace OpenCAD2D
                     double rotation = c.Remembered(RectangleRotationKey, 0.0);
 
                     yield return CadPrompt.ForAngle(
-                        "Specify rotation angle",
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
                         null,
                         new[] { "Pick points" },
                         Counted(c, rotation)
@@ -503,7 +507,7 @@ namespace OpenCAD2D
                     {
                         // AutoCAD 2021 asks RECTANG's Pick points as plain points (no leading space on the second
                         // prompt, and a typed number does not answer the rotation directly as getangle does).
-                        yield return CadPrompt.ForPoint("Specify first point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
                         if (!c.Input.IsPoint)
                         {
@@ -511,7 +515,7 @@ namespace OpenCAD2D
                         }
 
                         GeoPoint2 first = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify second point", first);
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                         if (!c.Input.IsPoint)
                         {
@@ -576,10 +580,10 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt prompt in RectangleValue(
                         c,
-                        "Enter area of rectangle in current units",
+                        CadTexts.Get("cmd.rectangle.enter-area-of-rectangle-in-current"),
                         c.Remembered(RectangleAreaKey, 100.0),
                         asked,
-                        "Requires numeric value."
+                        CadTexts.Get("cmd.common.requires-numeric-value")
                     )
                 )
                 {
@@ -597,12 +601,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             c.Remember(RectangleAreaKey, area);
             yield return CadPrompt.ForKeyword(
-                "Calculate rectangle dimensions based on",
+                CadTexts.Get("cmd.rectangle.calculate-rectangle-dimensions-based-on"),
                 new[] { "Length", "Width" },
                 "Length"
             );
@@ -622,7 +626,9 @@ namespace OpenCAD2D
                 foreach (
                     CadPrompt prompt in RectangleValue(
                         c,
-                        byLength ? "Enter rectangle length" : "Enter rectangle width",
+                        byLength
+                            ? CadTexts.Get("cmd.rectangle.enter-rectangle-length")
+                            : CadTexts.Get("cmd.rectangle.enter-rectangle-width"),
                         c.Remembered(byLength ? RectangleLengthKey : RectangleSideKey, 10.0),
                         asked
                     )
@@ -642,7 +648,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             // The corners take their share off the area only when the chamfer or fillet actually fits both sides;
@@ -666,7 +672,7 @@ namespace OpenCAD2D
                 || double.IsNaN(other)
             )
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 yield break;
             }
 

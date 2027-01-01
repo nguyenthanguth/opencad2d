@@ -75,8 +75,8 @@ namespace OpenCAD2D
             }
 
             return names.Count == 0
-                ? "Current active settings:"
-                : "Current active settings: " + string.Join(" ", names);
+                ? CadTexts.Get("cmd.set-by-layer.current-active-settings")
+                : CadTexts.Format("cmd.set-by-layer.current-active-settings-2", string.Join(" ", names));
         }
 
         private static IEnumerable<CadPrompt> SetByLayer(CadCommandContext c)
@@ -93,7 +93,10 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForSelection("Select objects", new[] { "Settings" });
+                    yield return CadPrompt.ForSelection(
+                        CadTexts.Get("cmd.common.select-objects"),
+                        new[] { "Settings" }
+                    );
 
                     if (!c.Input.Is("Settings"))
                     {
@@ -138,11 +141,7 @@ namespace OpenCAD2D
 
             if (locked > 0)
             {
-                c.Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
+                c.Write(CadCommandContext.LockedLine(locked));
             }
 
             if (chosen.Count == 0)
@@ -154,13 +153,13 @@ namespace OpenCAD2D
 
             if (what == 0)
             {
-                c.Write("No properties selected to change.");
+                c.Write(CadTexts.Get("cmd.set-by-layer.no-properties-selected-to-change"));
                 yield break;
             }
 
             int mode = SetByLayerMode(c.Session);
             yield return CadPrompt.ForKeyword(
-                "Change ByBlock to ByLayer?",
+                CadTexts.Get("cmd.set-by-layer.change-byblock-to-bylayer"),
                 new[] { "Yes", "No" },
                 (mode & SetByLayerByBlock) != 0 ? "Yes" : "No"
             );
@@ -172,7 +171,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Include blocks?",
+                CadTexts.Get("cmd.set-by-layer.include-blocks"),
                 new[] { "Yes", "No" },
                 (mode & SetByLayerBlocks) != 0 ? "Yes" : "No"
             );
@@ -257,7 +256,7 @@ namespace OpenCAD2D
             {
                 c.Write(SetByLayerSettingsText(c));
                 CadPrompt ask = CadPrompt.ForKeyword(
-                    "Enter a property to toggle",
+                    CadTexts.Get("cmd.set-by-layer.enter-a-property-to-toggle"),
                     named
                         ? new[] { "Color", "LType", "LWeight", "Transparency", "Material", "PStyle" }
                         : new[] { "Color", "LType", "LWeight", "Transparency", "Material" }
@@ -271,7 +270,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("PStyle") && !named)
                 {
-                    c.Write("Plot style cannot be changed when PSTYLEMODE is 1.");
+                    c.Write(CadTexts.Get("cmd.set-by-layer.plot-style-cannot-be-changed-when"));
                     continue;
                 }
 
@@ -411,23 +410,19 @@ namespace OpenCAD2D
         {
             if (changed == 0)
             {
-                return "All object properties already set to ByLayer; no objects modified.";
+                return CadTexts.Get("cmd.set-by-layer.all-object-properties-already-set-to");
             }
-
-            string done =
-                changed == 1
-                    ? "1 object modified"
-                    : changed.ToString(CultureInfo.InvariantCulture) + " objects modified";
 
             if (unchanged == 0)
             {
-                return done + ".";
+                return CadTexts.Plural("cmd.set-by-layer.objects-modified", changed);
             }
 
-            return done
-                + ", "
-                + (unchanged == 1 ? "1 object" : unchanged.ToString(CultureInfo.InvariantCulture) + " objects")
-                + " did not need to be changed.";
+            return CadTexts.Join(
+                CadTexts.Plural("cmd.set-by-layer.objects-modified-and", changed),
+                ", ",
+                CadTexts.Plural("cmd.set-by-layer.did-not-need-to-be-changed", unchanged)
+            );
         }
     }
 }

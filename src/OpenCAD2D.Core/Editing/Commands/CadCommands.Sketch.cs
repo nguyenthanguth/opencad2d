@@ -69,12 +69,12 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                "Type = "
-                    + SketchTypes[SketchType(c.Session)]
-                    + "  Increment = "
-                    + Length(c, c.Database.Sketchinc)
-                    + "  Tolerance = "
-                    + Length(c, SketchTolerance(c.Session))
+                CadTexts.Format(
+                    "cmd.sketch.type-increment-tolerance",
+                    SketchTypes[SketchType(c.Session)],
+                    Length(c, c.Database.Sketchinc),
+                    Length(c, SketchTolerance(c.Session))
+                )
             );
 
             bool sketched = false;
@@ -83,13 +83,17 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify sketch", null, new[] { "Type", "Increment", "toLerance" })
-                    .Refusing("2D point or option keyword required.");
+                    .ForPoint(
+                        CadTexts.Get("cmd.sketch.specify-sketch"),
+                        null,
+                        new[] { "Type", "Increment", "toLerance" }
+                    )
+                    .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"));
 
                 if (c.Input.Is("Type"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter sketch type",
+                        CadTexts.Get("cmd.sketch.enter-sketch-type"),
                         SketchTypes,
                         SketchTypes[SketchType(c.Session)]
                     );
@@ -117,11 +121,16 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify sketch increment", null, null, Length(c, was));
+                        yield return CadPrompt.ForDistance(
+                            CadTexts.Get("cmd.sketch.specify-sketch-increment"),
+                            null,
+                            null,
+                            Length(c, was)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number > 0.0))
                         {
-                            c.Write("Value must be positive.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive"));
                             continue;
                         }
 
@@ -143,11 +152,16 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify spline fit tolerance", null, null, Length(c, was));
+                        yield return CadPrompt.ForDistance(
+                            CadTexts.Get("cmd.sketch.specify-spline-fit-tolerance"),
+                            null,
+                            null,
+                            Length(c, was)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number >= 0.0 && c.Input.Number <= 1.0))
                         {
-                            c.Write("Requires a value between 0 and 1.");
+                            c.Write(CadTexts.Get("cmd.sketch.requires-a-value-between-0-and"));
                             continue;
                         }
 
@@ -168,14 +182,14 @@ namespace OpenCAD2D
                     if (!sketched && c.Input.IsNone)
                     {
                         yield return CadPrompt
-                            .ForPoint("Specify sketch")
-                            .Refusing("2D point or option keyword required.");
+                            .ForPoint(CadTexts.Get("cmd.sketch.specify-sketch"))
+                            .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"));
 
                         if (!c.Input.IsPoint)
                         {
                             if (c.Input.IsNone && recorded == 0)
                             {
-                                c.Write("Nothing recorded.");
+                                c.Write(CadTexts.Get("cmd.sketch.nothing-recorded"));
                             }
 
                             yield break;
@@ -185,7 +199,7 @@ namespace OpenCAD2D
                     {
                         if (c.Input.IsNone && recorded == 0)
                         {
-                            c.Write("Nothing recorded.");
+                            c.Write(CadTexts.Get("cmd.sketch.nothing-recorded"));
                         }
 
                         yield break;
@@ -201,7 +215,10 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForPoint("Move the cursor to sketch, Enter to lift the pen", P2(stroke[stroke.Count - 1]))
+                        .ForPoint(
+                            CadTexts.Get("cmd.sketch.move-the-cursor-to-sketch-enter"),
+                            P2(stroke[stroke.Count - 1])
+                        )
                         .WithoutColon()
                         .Tracking()
                         .Previewing(CadPreview.MakingOne(c, input =>
@@ -244,11 +261,16 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Record increment", null, null, Length(c, was));
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.sketch.record-increment"),
+                    null,
+                    null,
+                    Length(c, was)
+                );
 
                 if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number > 0.0))
                 {
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                     continue;
                 }
 
@@ -289,14 +311,21 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Sketch.  Pen eXit Quit Record Erase Connect .", null, null, null, true)
+                    .ForPoint(
+                        // not translated: a keyword
+                        CadTexts.Format("cmd.sketch.sketch-prompt", "Pen eXit Quit Record Erase Connect"),
+                        null,
+                        null,
+                        null,
+                        true
+                    )
                     .WithoutColon();
 
                 if (c.Input.IsNone)
                 {
                     if (CommitBuffered() == 0)
                     {
-                        c.Write("Nothing recorded.");
+                        c.Write(CadTexts.Get("cmd.sketch.nothing-recorded"));
                     }
 
                     yield break;
@@ -353,7 +382,7 @@ namespace OpenCAD2D
                 {
                     if (CommitBuffered() == 0)
                     {
-                        c.Write("Nothing recorded.");
+                        c.Write(CadTexts.Get("cmd.sketch.nothing-recorded"));
                     }
 
                     yield break;
@@ -375,7 +404,7 @@ namespace OpenCAD2D
                 {
                     if (CommitBuffered() == 0)
                     {
-                        c.Write("Nothing recorded.");
+                        c.Write(CadTexts.Get("cmd.sketch.nothing-recorded"));
                     }
 
                     continue;
@@ -412,7 +441,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                c.Write("2D point or option keyword required.");
+                c.Write(CadTexts.Get("cmd.common.2d-point-or-option"));
             }
         }
 
@@ -470,7 +499,7 @@ namespace OpenCAD2D
             }
             catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
             {
-                c.Write("*Invalid* The spline cannot be made through those points.");
+                c.Write(CadTexts.Get("cmd.sketch.invalid-the-spline-cannot-be-made"));
                 return 0;
             }
 

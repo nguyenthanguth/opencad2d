@@ -26,9 +26,13 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TCircle(CadCommandContext c)
         {
-            c.Write("Select TEXT, MTEXT or ATTDEF objects...");
+            c.Write(CadTexts.Get("cmd.tcircle.select-text-mtext-or-attdef-objects"));
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfMText || e is DxfDBText))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e =>
+                    e is DxfMText || e is DxfDBText
+                )
+            )
             {
                 yield return prompt;
             }
@@ -40,7 +44,7 @@ namespace OpenCAD2D
 
             if (texts.Count == 0)
             {
-                c.Write("No valid objects selected.");
+                c.Write(CadTexts.Get("cmd.tcircle.no-valid-objects-selected"));
                 yield break;
             }
 
@@ -50,7 +54,7 @@ namespace OpenCAD2D
             {
                 string places = "F" + Math.Max(0, Math.Min(8, (int)c.Database.Luprec));
                 yield return CadPrompt.ForDistance(
-                    "Enter distance offset factor",
+                    CadTexts.Get("cmd.tcircle.enter-distance-offset-factor"),
                     defaultValue: offset.ToString(places, CultureInfo.InvariantCulture)
                 );
 
@@ -70,12 +74,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             c.Remember(TCircleOffsetKey, offset);
             int shape = (int)c.Remembered(TCircleShapeKey, 0.0);
-            yield return CadPrompt.ForKeyword("Enclose text with", TCircleShapes, TCircleShapes[shape]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.tcircle.enclose-text-with"),
+                TCircleShapes,
+                TCircleShapes[shape]
+            );
             shape = Chosen(c, TCircleShapes, shape);
 
             if (shape < 0)
@@ -84,10 +92,11 @@ namespace OpenCAD2D
             }
 
             c.Remember(TCircleShapeKey, shape);
-            string plural = TCircleShapes[shape].ToLowerInvariant();
             int size = (int)c.Remembered(TCircleSizeKey, 1.0);
             yield return CadPrompt.ForKeyword(
-                "Create " + plural + " of constant or variable size",
+                shape == 0 ? CadTexts.Get("cmd.tcircle.create-circles-of-constant-or-variable-size")
+                    : shape == 1 ? CadTexts.Get("cmd.tcircle.create-slots-of-constant-or-variable-size")
+                    : CadTexts.Get("cmd.tcircle.create-rectangles-of-constant-or-variable-size"),
                 TCircleSizes,
                 TCircleSizes[size]
             );
@@ -104,7 +113,9 @@ namespace OpenCAD2D
             if (size == 0 && shape != 0)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Maintain constant " + plural.Substring(0, plural.Length - 1),
+                    shape == 1
+                        ? CadTexts.Get("cmd.tcircle.maintain-constant-slot")
+                        : CadTexts.Get("cmd.tcircle.maintain-constant-rectangle"),
                     TCircleKept,
                     TCircleKept[kept]
                 );
@@ -141,7 +152,11 @@ namespace OpenCAD2D
                 });
             }
 
-            c.Write(made.Count.ToString(CultureInfo.InvariantCulture) + " " + TCircleShapes[shape] + " created.");
+            c.Write(
+                shape == 0 ? CadTexts.Plural("cmd.tcircle.circles-created", made.Count)
+                : shape == 1 ? CadTexts.Plural("cmd.tcircle.slots-created", made.Count)
+                : CadTexts.Plural("cmd.tcircle.rectangles-created", made.Count)
+            );
         }
 
         // What is drawn round each frame: the shapes TCircleShapes names, in that order.

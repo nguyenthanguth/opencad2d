@@ -559,7 +559,7 @@ namespace OpenCAD2D
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: the objects kept for OOPS could not be read.", exception);
-                c.Write("The objects could not be restored: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.oops.the-objects-could-not-be-restored", exception.Message));
                 yield break;
             }
 

@@ -38,12 +38,13 @@ namespace OpenCAD2D
             "Tablestyles",
             "Visualstyles",
             "Regapps",
-            "Zero-length geometry",
-            "Empty text objects",
-            "Orphaned data",
+            "Zero-length geometry", // not translated: a keyword
+            "Empty text objects", // not translated: a keyword
+            "Orphaned data", // not translated: a keyword
             "All",
         };
 
+        // not translated: the names are those of the edits, read by programs; what is said of a kind is a sentence of its own.
         /// <summary>
         /// The named kinds -PURGE All goes through, in the order AutoCAD 2021 says them, each its keyword, its name and its name of
         /// several. MAterials, DEtailviewstyles and SEctionviewstyles are asked and said, and the presenter purges
@@ -55,20 +56,189 @@ namespace OpenCAD2D
             new[] { "Blocks", "block", "blocks" },
             new[] { "LAyers", "layer", "layers" },
             new[] { "LTypes", "linetype", "linetypes" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "textSTyles", "text style", "text styles" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "SHapes", "shape file", "shape files" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "Dimstyles", "dimension style", "dimension styles" },
             new[] { "Mlinestyles", "mlinestyle", "mlinestyles" },
             new[] { "Plotstyles", "plotstyle", "plotstyles" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "Tablestyles", "table style", "table styles" },
             new[] { "MAterials", "material", "materials" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "Visualstyles", "visual style", "visual styles" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "MUltileaderstyles", "multileader style", "multileader styles" },
             new[] { "Groups", "group", "groups" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "DEtailviewstyles", "Detail view style", "Detail view styles" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "SEctionviewstyles", "Section view style", "Section view styles" },
+            // not translated: the names of the edits; what is said of a kind is a sentence of its own
             new[] { "Regapps", "registered application", "registered applications" },
         };
+
+        // What -PURGE says where nothing of a kind is unused: a sentence for each kind.
+        private static string PurgeNone(string kind)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-block");
+                case "LAyers":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-layer");
+                case "LTypes":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-linetype");
+                case "textSTyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-text-style");
+                case "SHapes":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-shape-file");
+                case "Dimstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-dimension-style");
+                case "Mlinestyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-mlinestyle");
+                case "Plotstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-plotstyle");
+                case "Tablestyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-table-style");
+                case "MAterials":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-material");
+                case "Visualstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-visual-style");
+                case "MUltileaderstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-multileader-style");
+                case "Groups":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-group");
+                case "DEtailviewstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-detail-view-style");
+                case "SEctionviewstyles":
+                    return CadTexts.Get("cmd.purge.no-unreferenced-section-view-style");
+                default:
+                    return CadTexts.Get("cmd.purge.no-unreferenced-registered-application");
+            }
+        }
+
+        // What -PURGE asks of one name.
+        private static string PurgeAsk(string kind, string name)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Format("cmd.purge.purge-block", name);
+                case "LAyers":
+                    return CadTexts.Format("cmd.purge.purge-layer", name);
+                case "LTypes":
+                    return CadTexts.Format("cmd.purge.purge-linetype", name);
+                case "textSTyles":
+                    return CadTexts.Format("cmd.purge.purge-text-style", name);
+                case "SHapes":
+                    return CadTexts.Format("cmd.purge.purge-shape-file", name);
+                case "Dimstyles":
+                    return CadTexts.Format("cmd.purge.purge-dimension-style", name);
+                case "Mlinestyles":
+                    return CadTexts.Format("cmd.purge.purge-mlinestyle", name);
+                case "Plotstyles":
+                    return CadTexts.Format("cmd.purge.purge-plotstyle", name);
+                case "Tablestyles":
+                    return CadTexts.Format("cmd.purge.purge-table-style", name);
+                case "MAterials":
+                    return CadTexts.Format("cmd.purge.purge-material", name);
+                case "Visualstyles":
+                    return CadTexts.Format("cmd.purge.purge-visual-style", name);
+                case "MUltileaderstyles":
+                    return CadTexts.Format("cmd.purge.purge-multileader-style", name);
+                case "Groups":
+                    return CadTexts.Format("cmd.purge.purge-group", name);
+                case "DEtailviewstyles":
+                    return CadTexts.Format("cmd.purge.purge-detail-view-style", name);
+                case "SEctionviewstyles":
+                    return CadTexts.Format("cmd.purge.purge-section-view-style", name);
+                default:
+                    return CadTexts.Format("cmd.purge.purge-registered-application", name);
+            }
+        }
+
+        // The line -PURGE writes for one name it deletes.
+        private static string PurgeDeleting(string kind, string name)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Line("cmd.purge.deleting-block", name);
+                case "LAyers":
+                    return CadTexts.Line("cmd.purge.deleting-layer", name);
+                case "LTypes":
+                    return CadTexts.Line("cmd.purge.deleting-linetype", name);
+                case "textSTyles":
+                    return CadTexts.Line("cmd.purge.deleting-text-style", name);
+                case "SHapes":
+                    return CadTexts.Line("cmd.purge.deleting-shape-file", name);
+                case "Dimstyles":
+                    return CadTexts.Line("cmd.purge.deleting-dimension-style", name);
+                case "Mlinestyles":
+                    return CadTexts.Line("cmd.purge.deleting-mlinestyle", name);
+                case "Plotstyles":
+                    return CadTexts.Line("cmd.purge.deleting-plotstyle", name);
+                case "Tablestyles":
+                    return CadTexts.Line("cmd.purge.deleting-table-style", name);
+                case "MAterials":
+                    return CadTexts.Line("cmd.purge.deleting-material", name);
+                case "Visualstyles":
+                    return CadTexts.Line("cmd.purge.deleting-visual-style", name);
+                case "MUltileaderstyles":
+                    return CadTexts.Line("cmd.purge.deleting-multileader-style", name);
+                case "Groups":
+                    return CadTexts.Line("cmd.purge.deleting-group", name);
+                case "DEtailviewstyles":
+                    return CadTexts.Line("cmd.purge.deleting-detail-view-style", name);
+                case "SEctionviewstyles":
+                    return CadTexts.Line("cmd.purge.deleting-section-view-style", name);
+                default:
+                    return CadTexts.Line("cmd.purge.deleting-registered-application", name);
+            }
+        }
+
+        // How many of a kind -PURGE deleted.
+        private static string PurgeDeleted(string kind, int count)
+        {
+            switch (kind)
+            {
+                case "Blocks":
+                    return CadTexts.Plural("cmd.purge.block-deleted", count);
+                case "LAyers":
+                    return CadTexts.Plural("cmd.purge.layer-deleted", count);
+                case "LTypes":
+                    return CadTexts.Plural("cmd.purge.linetype-deleted", count);
+                case "textSTyles":
+                    return CadTexts.Plural("cmd.purge.text-style-deleted", count);
+                case "SHapes":
+                    return CadTexts.Plural("cmd.purge.shape-file-deleted", count);
+                case "Dimstyles":
+                    return CadTexts.Plural("cmd.purge.dimension-style-deleted", count);
+                case "Mlinestyles":
+                    return CadTexts.Plural("cmd.purge.mlinestyle-deleted", count);
+                case "Plotstyles":
+                    return CadTexts.Plural("cmd.purge.plotstyle-deleted", count);
+                case "Tablestyles":
+                    return CadTexts.Plural("cmd.purge.table-style-deleted", count);
+                case "MAterials":
+                    return CadTexts.Plural("cmd.purge.material-deleted", count);
+                case "Visualstyles":
+                    return CadTexts.Plural("cmd.purge.visual-style-deleted", count);
+                case "MUltileaderstyles":
+                    return CadTexts.Plural("cmd.purge.multileader-style-deleted", count);
+                case "Groups":
+                    return CadTexts.Plural("cmd.purge.group-deleted", count);
+                case "DEtailviewstyles":
+                    return CadTexts.Plural("cmd.purge.detail-view-style-deleted", count);
+                case "SEctionviewstyles":
+                    return CadTexts.Plural("cmd.purge.section-view-style-deleted", count);
+                default:
+                    return CadTexts.Plural("cmd.purge.registered-application-deleted", count);
+            }
+        }
 
         /// <summary>
         /// -PURGE, as AutoCAD 2021 asks it: "Nested items = Off    Orphaned data = Off", "Enter type of unused objects to purge
@@ -79,8 +249,8 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PurgeTyped(CadCommandContext c)
         {
-            c.Write("Nested items = Off    Orphaned data = Off");
-            yield return CadPrompt.ForKeyword("Enter type of unused objects to purge", PurgeOptions);
+            c.Write(CadTexts.Get("cmd.purge.nested-items-off-orphaned-data-off"));
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.purge.enter-type-of-unused-objects-to"), PurgeOptions);
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -91,7 +261,7 @@ namespace OpenCAD2D
 
             if (option == "Orphaned data")
             {
-                c.Write("No orphaned data found.");
+                c.Write(CadTexts.Get("cmd.purge.no-orphaned-data-found"));
                 yield break;
             }
 
@@ -107,12 +277,12 @@ namespace OpenCAD2D
                 PurgeEntities(c, false);
             }
 
-            yield return CadPrompt.ForString("Enter name(s) to purge", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.purge.enter-name-s-to-purge"), "*");
             string pattern =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
             yield return CadPrompt
-                .ForKeyword("Verify each name to be purged?", new[] { "Yes", "No" }, "Y")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(CadTexts.Get("cmd.purge.verify-each-name-to-be-purged"), new[] { "Yes", "No" }, "Y")
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -154,17 +324,17 @@ namespace OpenCAD2D
 
                     if (unused.Count == 0)
                     {
-                        c.Write("No unreferenced " + kind[2] + " found.");
+                        c.Write(PurgeNone(kind[0]));
                         continue;
                     }
 
                     foreach (KeyValuePair<string, DxfDBObject> item in unused)
                     {
                         yield return CadPrompt
-                            .ForKeyword("Purge " + kind[1] + " \"" + item.Key + "\"?", new string[0], "N")
+                            .ForKeyword(PurgeAsk(kind[0], item.Key), new string[0], "N")
                             .Hiding("Yes", "No")
                             .WithoutColon()
-                            .Refusing("Yes or No, please.");
+                            .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                         if (c.Input.Kind != CadInputKind.Keyword)
                         {
@@ -192,7 +362,7 @@ namespace OpenCAD2D
             var found = new HashSet<string[]>();
             List<KeyValuePair<string[], string>> purged;
 
-            using (CadProgressMeter meter = c.LongWork("Purging unused objects"))
+            using (CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.purge.purging-unused-objects")))
             {
                 purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
             }
@@ -308,7 +478,7 @@ namespace OpenCAD2D
                 var purge = new CadEditRecord(
                     CadEditRecordKind.TableChanged,
                     null,
-                    "Purge " + pair.Key[1],
+                    "Purge " + pair.Key[1], // not translated: the name of an edit, read by programs
                     pair.Value,
                     null
                 );
@@ -484,20 +654,15 @@ namespace OpenCAD2D
                     {
                         foreach (string name in names)
                         {
-                            c.Write("Deleting " + kind[1] + " \"" + name + "\".");
+                            c.Write(PurgeDeleting(kind[0], name));
                         }
 
-                        c.Write(
-                            names.Count.ToString(CultureInfo.InvariantCulture)
-                                + " "
-                                + (names.Count == 1 ? kind[1] : kind[2])
-                                + " deleted."
-                        );
+                        c.Write(PurgeDeleted(kind[0], names.Count));
                     }
                 }
                 else if (found != null && !found.Contains(kind))
                 {
-                    c.Write("No unreferenced " + kind[2] + " found.");
+                    c.Write(PurgeNone(kind[0]));
                 }
             }
         }
@@ -1266,16 +1431,14 @@ namespace OpenCAD2D
         private static void PurgeEntities(CadCommandContext c, bool geometry)
         {
             List<string> found = FoundEntities(c, geometry);
-            string what = geometry ? "zero-length geometry object" : "empty text object";
+            string what = geometry ? "zero-length geometry object" : "empty text object"; // not translated: the name of the edit
 
             if (found.Count > 0 && EraseEntities(c, found, what))
             {
                 c.Write(
-                    found.Count.ToString(CultureInfo.InvariantCulture)
-                        + " "
-                        + what
-                        + (found.Count == 1 ? string.Empty : "s")
-                        + " deleted."
+                    geometry
+                        ? CadTexts.Plural("cmd.purge.zero-length-deleted", found.Count)
+                        : CadTexts.Plural("cmd.purge.empty-text-deleted", found.Count)
                 );
             }
         }
@@ -1323,6 +1486,7 @@ namespace OpenCAD2D
                     records.Add(
                         c.Document.FindEntity(handle) != null
                             ? new CadEditRecord(CadEditRecordKind.Erased, handle)
+                            // not translated: the name of an edit, read by programs
                             : new CadEditRecord(CadEditRecordKind.TableChanged, null, "Purge " + what, handle, null)
                     );
                 }

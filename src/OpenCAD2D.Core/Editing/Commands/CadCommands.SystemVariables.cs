@@ -134,10 +134,13 @@ namespace OpenCAD2D
                     false,
                     s => CadMLeaderStyleEditor.ScaleVariable(s.Document.Database),
                     SetMLeaderScale,
-                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value.\n*Invalid*" : null,
+                    check: v =>
+                        v < 0.0
+                            ? CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"), "\n*Invalid*")
+                            : null,
                     sessionCheck: (s, v) =>
                         v != 0.0 && CadMLeaderStyleEditor.CurrentIsAnnotative(s.Document.Database)
-                            ? "Cannot set MLEADERSCALE to that value.\n*Invalid*"
+                            ? CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"), "\n*Invalid*")
                             : null
                 )
             );
@@ -149,7 +152,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.Database.Textsize,
                     (c, v) => c.Database.Textsize = Math.Abs(v),
-                    check: v => v == 0.0 ? "Cannot set TEXTSIZE to that value." : null
+                    check: v => v == 0.0 ? CadTexts.Format("cmd.common.cannot-set", "TEXTSIZE") : null
                 )
             );
             registry.AddVariable(
@@ -243,7 +246,7 @@ namespace OpenCAD2D
                     s => s.Document.Database.Chamferc,
                     (c, v) => c.Database.Chamferc = v,
                     "$CHAMFERC",
-                    check: v => v < 0.0 ? "Cannot set CHAMFERC to that value." : null
+                    check: v => v < 0.0 ? CadTexts.Format("cmd.common.cannot-set", "CHAMFERC") : null
                 )
             );
             registry.AddVariable(
@@ -306,7 +309,7 @@ namespace OpenCAD2D
                     100,
                     s => s.Document.Database.Pdmode,
                     (c, v) => c.Database.Pdmode = v,
-                    check: (_, v) => (v & 31) <= 4 ? null : "Cannot set PDMODE to that value."
+                    check: (_, v) => (v & 31) <= 4 ? null : CadTexts.Format("cmd.common.cannot-set", "PDMODE")
                 )
             );
             registry.AddVariable(
@@ -541,7 +544,10 @@ namespace OpenCAD2D
                         s => (int)Math.Round(s.Document.DefaultLineWeight * 100.0),
                         (c, v) => c.Document.DefaultLineWeight = v / 100.0,
                         null,
-                        (c, v) => Array.IndexOf(Lineweights, v) < 0 ? "Cannot set LWDEFAULT to that value." : null
+                        (c, v) =>
+                            Array.IndexOf(Lineweights, v) < 0
+                                ? CadTexts.Format("cmd.common.cannot-set", "LWDEFAULT")
+                                : null
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -935,7 +941,7 @@ namespace OpenCAD2D
                         "XCLIPFRAME",
                         (c, v) =>
                             CadDrawingFile.IsBefore(c.Database, "AC1018")
-                                ? "Cannot set XCLIPFRAME to that value."
+                                ? CadTexts.Format("cmd.common.cannot-set", "XCLIPFRAME")
                                 : null
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
@@ -1206,7 +1212,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Optional("HYPERLINKBASE", "none", s => s.Document.Database.HyperlinkBase, SetHyperlinkBase, true)
+                    .Optional("HYPERLINKBASE", "none", s => s.Document.Database.HyperlinkBase, SetHyperlinkBase, true) // not translated: the word the variable shows, as INSNAME's
                     .AllowingSpaces()
                     .AcceptingLispNil()
             );
@@ -1235,11 +1241,15 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> SetVariable(CadCommandContext c)
         {
             string last = c.Session.LastVariable;
-            yield return CadPrompt.ForKeywordOrText("Enter variable name or", new[] { "?" }, last);
+            yield return CadPrompt.ForKeywordOrText(
+                CadTexts.Get("cmd.system-variables.enter-variable-name-or"),
+                new[] { "?" },
+                last
+            );
 
             if (c.Input.Is("?"))
             {
-                yield return CadPrompt.ForString("Enter variable(s) to list", "*");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.system-variables.enter-variable-s-to-list"), "*");
                 string pattern =
                     c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
                 ListVariables(c, pattern);
@@ -1260,7 +1270,7 @@ namespace OpenCAD2D
 
             if (variable == null || !string.Equals(variable.Name, name, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("Unknown variable name.  Type SETVAR ? for a list of variables.");
+                c.Write(CadTexts.Get("cmd.system-variables.unknown-variable-name-type-setvar-for"));
                 yield break;
             }
 
@@ -1280,7 +1290,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("SYSVDLG", c.Document))
             {
-                c.Write("The System Variables window needs the app; SETVAR works at the command line.");
+                c.Write(CadTexts.Get("cmd.system-variables.the-system-variables-window-needs-the"));
             }
 
             yield break;
@@ -1318,13 +1328,14 @@ namespace OpenCAD2D
                 if (CadWildcard.IsMatch(variable.Name, pattern, true))
                 {
                     string value = variable.Written(c);
+                    string name = variable.Name.PadRight(Math.Max(18, variable.Name.Length + 1));
                     c.Write(
-                        variable.Name.PadRight(Math.Max(18, variable.Name.Length + 1))
-                            + (
-                                variable.IsReadOnly
-                                    ? value.PadRight(Math.Max(37, value.Length + 1)) + "(read only)"
-                                    : value
+                        variable.IsReadOnly
+                            ? CadTexts.Line(
+                                "cmd.system-variables.read-only",
+                                name + value.PadRight(Math.Max(37, value.Length + 1))
                             )
+                            : name + value
                     );
                 }
             }
@@ -1351,7 +1362,7 @@ namespace OpenCAD2D
 
             if (trimmed.Length > 0 && c.Database.LayerTable.Has(trimmed) && c.Database.LayerTable[trimmed].IsFrozen)
             {
-                return "Cannot set CLAYER to that value.\n*Invalid*";
+                return CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "CLAYER"), "\n*Invalid*");
             }
 
             c.OpenUndoStep();
@@ -1391,7 +1402,7 @@ namespace OpenCAD2D
         {
             return ParseCurrentColor(typed, out DxfColor color) == null
                 ? SetCurrentColor(c, color)
-                : "Cannot set CECOLOR to that value.";
+                : CadTexts.Format("cmd.common.cannot-set", "CECOLOR");
         }
 
         /// <summary>CELTYPE set by SETVAR: ByLayer, ByBlock or a linetype loaded, as CELTYPE takes it.</summary>
@@ -1412,7 +1423,7 @@ namespace OpenCAD2D
 
             if (name == null)
             {
-                return "Linetype " + typed + " not found. Use the Load option to load it.";
+                return CadTexts.Format("cmd.system-variables.linetype-not-found-use-the-load", typed);
             }
 
             SetCurrentLinetype(c, name);
@@ -1423,7 +1434,7 @@ namespace OpenCAD2D
         private static string LineweightRefused(CadCommandContext c, int value) =>
             c.Database.IsValidLineWeight(value)
                 ? null
-                : "Requires a lineweight: -1 ByLayer, -2 ByBlock, -3 Default, or one of AutoCAD's in hundredths of a millimetre, as 25.";
+                : CadTexts.Get("error.system-variables.requires-a-lineweight-1-bylayer-2");
 
         /// <summary>TEXTSTYLE: a text style of the drawing made current, one undo step; one not found refused.</summary>
         private static string CurrentTextStyle(CadCommandContext c, string typed)
@@ -1434,7 +1445,7 @@ namespace OpenCAD2D
 
             if (name == null)
             {
-                return "Cannot find text style \"" + typed + "\".";
+                return CadTexts.Format("cmd.common.text-style-not-found", typed);
             }
 
             if (c.Database.TextStyleTable[name].IsDependent)
@@ -1454,7 +1465,7 @@ namespace OpenCAD2D
         {
             if (c.Session.IsActiveContext(c))
             {
-                c.Write("Cannot set " + name + " to that value.");
+                c.Write(CadTexts.Format("cmd.common.cannot-set", name));
             }
 
             return "*Invalid*";
@@ -1562,7 +1573,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         handle,
-                        "Annotation scale",
+                        "Annotation scale", // not translated: the name of an edit, read by programs
                         vpOld,
                         vpScale.Name
                     ),
@@ -1673,7 +1684,7 @@ namespace OpenCAD2D
 
             if (space == null)
             {
-                return "Cannot set CTAB to that value.";
+                return CadTexts.Format("cmd.common.cannot-set", "CTAB");
             }
 
             CadEditResult result = c.Document.ShowSpace(space, "CTAB");
@@ -1702,17 +1713,17 @@ namespace OpenCAD2D
             {
                 return document.TiledViewports.Tiles.Any(t => t.Id == value)
                     ? null
-                    : "Cannot set CVPORT to that value.";
+                    : CadTexts.Format("cmd.common.cannot-set", "CVPORT");
             }
 
             if (document.ActiveViewport != null)
             {
                 return value >= 2 && document.EnterableViewports.Any(v => v.Number == value)
                     ? null
-                    : "Cannot set CVPORT to that value.";
+                    : CadTexts.Format("cmd.common.cannot-set", "CVPORT");
             }
 
-            return value == 1 ? null : "Cannot set CVPORT to that value.";
+            return value == 1 ? null : CadTexts.Format("cmd.common.cannot-set", "CVPORT");
         }
 
         /// <summary>Switches the active tiled viewport in Model space or the active floating viewport in MSPACE.</summary>
@@ -1781,7 +1792,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string ImageFrameRefused(CadCommandContext c, int value) =>
             c.Database.NamedObjectsDictionary == null
-                ? "IMAGEFRAME is kept in the drawing's objects, which a drawing of R12 has none of."
+                ? CadTexts.Get("error.system-variables.imageframe-is-kept-in-the-drawings")
                 : null;
 
         /// <summary>The folder of the drawing's file with its separator, as AutoCAD's DWGPREFIX; the user's documents for a drawing not saved yet.</summary>
@@ -1818,7 +1829,7 @@ namespace OpenCAD2D
 
         /// <summary>Refusal sentence when <c>LIMMIN</c> or <c>LIMMAX</c> is written in a layout (paper background always shown), matching AutoCAD 2021.</summary>
         private static string LayoutLimitReadOnlyReason(CadCommandContext c, string name) =>
-            c.Space.IsModel ? null : "Cannot set " + name + " when paper margins or background are displayed.";
+            c.Space.IsModel ? null : CadTexts.Format("cmd.system-variables.cannot-set-when-paper-margins-or", name);
 
         /// <summary>HYPERLINKBASE: the drawing's <c>$HYPERLINKBASE</c> path, one undo step; "." clears to empty.</summary>
         private static string SetHyperlinkBase(CadCommandContext c, string value)
@@ -1830,7 +1841,7 @@ namespace OpenCAD2D
 
             if (value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0)
             {
-                return "Cannot set HYPERLINKBASE to that value.";
+                return CadTexts.Format("cmd.common.cannot-set", "HYPERLINKBASE");
             }
 
             string old = c.Database.HyperlinkBase;

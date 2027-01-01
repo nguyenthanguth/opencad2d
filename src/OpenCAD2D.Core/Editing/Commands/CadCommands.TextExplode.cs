@@ -19,10 +19,10 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> TextExplode(CadCommandContext c)
         {
-            c.Write("Select text to be EXPLODED: ");
+            c.Write(CadTexts.Join(CadTexts.Get("cmd.text-explode.select-text-to-be-exploded"), " "));
 
             foreach (
-                CadPrompt prompt in c.SelectObjectsOf("Select objects", e =>
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e =>
                     (e is DxfDBText text && text.GetType() == typeof(DxfDBText)) || e is DxfMText
                 )
             )
@@ -62,10 +62,7 @@ namespace OpenCAD2D
 
             if (left > 0)
             {
-                c.Write(
-                    left.ToString(CultureInfo.InvariantCulture)
-                        + " text object(s) could not be exploded: their font has no outlines to read here."
-                );
+                c.Write(CadTexts.Plural("cmd.text-explode.text-object-s-could-not-be", left));
             }
 
             if (parts.Count == 0)
@@ -103,10 +100,8 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Write(
-                    parts.Count.ToString(CultureInfo.InvariantCulture) + " text object(s) have been exploded to lines."
-                );
-                c.Write("The line objects have been placed on layer 0.");
+                c.Write(CadTexts.Plural("cmd.text-explode.text-object-s-have-been-exploded", parts.Count));
+                c.Write(CadTexts.Get("cmd.text-explode.the-line-objects-have-been-placed"));
             }
         }
 

@@ -53,3 +53,16 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `cmd.layer-copy.objects-changed.one`, `.objects-changed-to-current.one` | "One object": a language whose "one" form also serves 21 writes `{0}` instead | |
 | `cmd.edit.exploded*` | after EXPLODE with options; the form is "one object" or "several" | |
 | `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |
+| `cmd.time.*`, `cmd.status.*` labels | a label before a value in a column: the code pads it to AutoCAD's column by the length of the text | 24 places for TIME, 21 or 22 for STATUS |
+| `cmd.xlist.*` | a label of XLIST; tabs and the value follow it | short |
+| `cmd.utilities.format-*`, `cmd.utilities.report-formats-examples`, `.systems-of-angle-measure-examples` | a row of UNITS' table of formats and an example of each | keep the examples in one column |
+| `cmd.scale-list.scale-name-paper-units-drawing-units` | the headings of `-SCALELISTEDIT ?`, over columns of dashes | keep each heading over its column |
+| `cmd.system-variables.read-only` | a row of `SETVAR ?`, `{0}` the name and the value | |
+| `cmd.status.over` | after a corner of the drawing that lies outside the limits | short |
+| `cmd.sketch.sketch-prompt` | SKETCH's prompt; `{0}` is its keywords, which have no brackets | |
+| `cmd.recover.pass-1-objects-audited`, `.pass-2-objects-audited`, `.blocks-audited` | `{1}` is the number already padded with spaces; keep it against the next word | |
+| `cmd.super-hatch.this-would-create-approximately-copies`, `.exceeding-the-limit-of-objects-imposed`, `.by-the-maxarray-setting` | lines that carry one sentence on from one to the next; `{1}` of the first is the number | translate them together |
+| `cmd.ref-edit.added-to-working-set`, `.removed-from-working-set` | how many objects the command moved into or out of the set being edited | |
+| `ui.purge.*-named` | a kind and a name, which stands as `{0}` in the reasons that follow (`{0} holds objects.`) | |
+| `ui.purge.*`, `ui.rename.*` | the kinds listed in the Purge and Rename dialogs | short, one or two words |
+| `ui.variable.*` | one line on what a system variable is for, in the System Variables window | 240 characters at most |
