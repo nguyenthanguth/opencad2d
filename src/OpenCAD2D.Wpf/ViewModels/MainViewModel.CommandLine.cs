@@ -81,7 +81,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the row is a system variable, drawn with {x}.</summary>
         public bool IsVariable { get; }
 
-        /// <summary>Gets the words at the right: "alias LA", "system variable", "AutoCorrect", a header's count; empty for none.</summary>
+        /// <summary>Gets the words at the right: "alias LA", "system variable", CadTexts.Get("ui.main.autocorrect"), a header's count; empty for none.</summary>
         public string Note { get; }
 
         /// <summary>Gets the command a synonym runs, in brackets after its name: " (FILLET)"; empty for a row that is no synonym.</summary>
@@ -638,28 +638,37 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 recent.Count > 0
-                    ? new CadMenuItemViewModel("Recent Commands", recent)
-                    : new CadMenuItemViewModel("Recent Commands", () => { }, false, "No command has been run yet."),
-                new CadMenuItemViewModel("Input Settings", InputSettingsItems()),
+                    ? new CadMenuItemViewModel(CadTexts.Get("ui.main.recent-commands"), recent)
+                    : new CadMenuItemViewModel(
+                        CadTexts.Get("ui.main.recent-commands"),
+                        () => { },
+                        false,
+                        CadTexts.Get("ui.main.tip.no-command-has-been-run-yet")
+                    ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.input-settings"), InputSettingsItems()),
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
-                    "Copy",
+                    CadTexts.Get("ui.main.copy"),
                     () => CopyToClipboard(selectedText),
                     !string.IsNullOrEmpty(selectedText) && WriteClipboardText != null
                 ),
                 new CadMenuItemViewModel(
-                    "Copy History",
-                    () => CopyToClipboard(string.Join(Environment.NewLine, History)),
+                    CadTexts.Get("ui.main.copy-history"),
+                    () => CopyToClipboard(string.Join(Environment.NewLine, CadShownLines.Of(History))),
                     History.Count > 0 && WriteClipboardText != null
                 ),
-                new CadMenuItemViewModel("Paste", () => PasteToCommandLine(clipboard, false), clipboard.Length > 0),
                 new CadMenuItemViewModel(
-                    "Paste To CmdLine",
+                    CadTexts.Get("ui.main.paste"),
+                    () => PasteToCommandLine(clipboard, false),
+                    clipboard.Length > 0
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.paste-to-cmdline"),
                     () => PasteToCommandLine(clipboard, true),
                     clipboard.Length > 0
                 ),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Options…", () => RequestSettings(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.options-2"), () => RequestSettings(null)),
             };
         }
 
@@ -669,42 +678,42 @@ namespace OpenCAD2D.Wpf
             return new List<CadMenuItemViewModel>
             {
                 new CadMenuItemViewModel(
-                    "AutoComplete",
+                    CadTexts.Get("ui.main.autocomplete"),
                     () => ChangeSettings(s => s.AutoComplete = !s.AutoComplete),
                     isChecked: _settings.AutoComplete
                 ),
                 new CadMenuItemViewModel(
-                    "AutoCorrect",
+                    CadTexts.Get("ui.main.autocorrect"),
                     () => ChangeSettings(s => s.AutoCorrect = !s.AutoCorrect),
                     isChecked: _settings.AutoCorrect
                 ),
                 new CadMenuItemViewModel(
-                    "Search System Variables",
+                    CadTexts.Get("ui.main.search-system-variables"),
                     () => ChangeSettings(s => s.SearchSystemVariables = !s.SearchSystemVariables),
                     isChecked: _settings.SearchSystemVariables
                 ),
                 new CadMenuItemViewModel(
-                    "Search Content",
+                    CadTexts.Get("ui.main.search-content"),
                     () => ChangeSettings(s => s.SearchContent = !s.SearchContent),
                     isChecked: _settings.SearchContent
                 ),
                 new CadMenuItemViewModel(
-                    "Mid-string Search",
+                    CadTexts.Get("ui.main.mid-string-search"),
                     () => ChangeSettings(s => s.MidStringSearch = !s.MidStringSearch),
                     isChecked: _settings.MidStringSearch
                 ),
                 CadMenuItemViewModel.Separator(),
                 new CadMenuItemViewModel(
-                    "Delay Time…",
+                    CadTexts.Get("ui.main.delay-time"),
                     () => StartCommandLineSetting("INPUTSEARCHDELAY"),
                     _current != null,
-                    _current == null ? "Needs a drawing open: the delay is asked on the command line." : null
+                    _current == null ? CadTexts.Get("ui.main.tip.needs-a-drawing-open-the-delay") : null
                 ),
                 new CadMenuItemViewModel(
-                    "Input Search Options…",
+                    CadTexts.Get("ui.main.input-search-options"),
                     () => StartCommandLineSetting("INPUTSEARCHOPTIONS"),
                     _current != null,
-                    _current == null ? "Needs a drawing open: INPUTSEARCHOPTIONS is a command." : null
+                    _current == null ? CadTexts.Get("ui.main.tip.needs-a-drawing-open-inputsearchoptions-is") : null
                 ),
             };
         }
@@ -876,26 +885,31 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private IEnumerable<CadPrompt> InputSearchOptionsTyped(CadCommandContext c)
         {
-            string[] options = { "autoComplete", "autocoRrect", "System variables", "conTent", "Midstring", "Delay" };
+            string[] options =
+            {
+                "autoComplete",
+                "autocoRrect",
+                CadTexts.Get("ui.main.system-variables"),
+                "conTent",
+                CadTexts.Get("ui.main.midstring"),
+                CadTexts.Get("ui.main.delay"),
+            };
             string Yes(bool on) => on ? "Y" : "N";
 
             while (true)
             {
                 c.Write(
-                    "Current settings: AutoComplete = "
-                        + Yes(_settings.AutoComplete)
-                        + ", AutoCorrect = "
-                        + Yes(_settings.AutoCorrect)
-                        + ", System variable = "
-                        + Yes(_settings.SearchSystemVariables)
-                        + ", Content = "
-                        + Yes(_settings.SearchContent)
-                        + ", Midstring = "
-                        + Yes(_settings.MidStringSearch)
-                        + ", Delay="
-                        + Seconds(_settings.AutoCompleteDelay)
+                    CadTexts.Line(
+                        "ui.main.current-settings-autocomplete-autocorrect-system-variable",
+                        Yes(_settings.AutoComplete),
+                        Yes(_settings.AutoCorrect),
+                        Yes(_settings.SearchSystemVariables),
+                        Yes(_settings.SearchContent),
+                        Yes(_settings.MidStringSearch),
+                        Seconds(_settings.AutoCompleteDelay)
+                    )
                 );
-                yield return CadPrompt.ForKeyword("Enter an input search Option", options);
+                yield return CadPrompt.ForKeyword(CadTexts.Get("ui.main.enter-an-input-search-option"), options);
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -909,7 +923,7 @@ namespace OpenCAD2D.Wpf
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify the delay time in seconds",
+                            CadTexts.Get("ui.main.specify-the-delay-time-in-seconds"),
                             null,
                             null,
                             Seconds(_settings.AutoCompleteDelay)
@@ -922,7 +936,7 @@ namespace OpenCAD2D.Wpf
 
                         if (c.Input.Number > 10.0)
                         {
-                            c.Write("Invalid. Maximum delay is 10 seconds");
+                            c.Write(CadTexts.Get("ui.main.invalid-maximum-delay-is-10-seconds"));
                             continue;
                         }
 
@@ -945,11 +959,11 @@ namespace OpenCAD2D.Wpf
                     : option == "conTent" ? 8
                     : 16;
                 string question =
-                    bit == 1 ? "Automatically complete a command as you type?"
-                    : bit == 2 ? "Automatically correct a mistake as you type?"
-                    : bit == 4 ? "Search system variables as you type?"
-                    : bit == 8 ? "Search content in the drawing as you type?"
-                    : "Enable mid-string search?";
+                    bit == 1 ? CadTexts.Get("ui.main.automatically-complete-a-command-as-you")
+                    : bit == 2 ? CadTexts.Get("ui.main.automatically-correct-a-mistake-as-you")
+                    : bit == 4 ? CadTexts.Get("ui.main.search-system-variables-as-you-type")
+                    : bit == 8 ? CadTexts.Get("ui.main.search-content-in-the-drawing-as")
+                    : CadTexts.Get("ui.main.enable-mid-string-search");
                 bool on = (_settings.InputSearchFlags & bit) != 0;
                 yield return CadPrompt.ForKeyword(question, new[] { "Yes", "No" }, on ? "Yes" : "No");
 
@@ -1039,7 +1053,7 @@ namespace OpenCAD2D.Wpf
                             candidate.IsVariable,
                             hit,
                             key.Length,
-                            note ?? (candidate.IsVariable ? "system variable" : string.Empty),
+                            note ?? (candidate.IsVariable ? CadTexts.Get("ui.main.system-variable") : string.Empty),
                             candidate.SynonymOf,
                             midString,
                             candidate.IsVariable ? null : IconOf(candidate.Command)
@@ -1062,7 +1076,12 @@ namespace OpenCAD2D.Wpf
                     is Candidate alias
             )
             {
-                Add(alias, Math.Max(0, alias.Name.IndexOf(key, StringComparison.Ordinal)), "alias " + key, false);
+                Add(
+                    alias,
+                    Math.Max(0, alias.Name.IndexOf(key, StringComparison.Ordinal)),
+                    CadTexts.Format("ui.main.alias", key),
+                    false
+                );
             }
 
             string corrected = _settings.AutoCorrect ? _settings.CorrectionOf(key) : null;
@@ -1128,7 +1147,7 @@ namespace OpenCAD2D.Wpf
                 if (rows.Count > before)
                 {
                     var header = new CommandSuggestionViewModel(
-                        "System Variables",
+                        CadTexts.Get("ui.main.system-variables-2"),
                         string.Empty,
                         false,
                         0,
@@ -1183,20 +1202,32 @@ namespace OpenCAD2D.Wpf
 
         private static readonly ContentKind[] ContentKinds =
         {
-            new ContentKind("Block", new[] { "BLOCK", "INSERT" }, "-INSERT", "GhIconInsertBlock", (m, db) =>
-                CadBlocks.Named(db).Select(b => b.Name)
+            new ContentKind(
+                CadTexts.Get("ui.main.block"),
+                new[] { "BLOCK", "INSERT" },
+                "-INSERT",
+                "GhIconInsertBlock",
+                (m, db) => CadBlocks.Named(db).Select(b => b.Name)
             ),
-            new ContentKind("Layer", new[] { "LAYER" }, "CLAYER", "GhIconLayers", (m, db) =>
+            new ContentKind(CadTexts.Get("ui.main.layer"), new[] { "LAYER" }, "CLAYER", "GhIconLayers", (m, db) =>
                 m._layers.Select(l => l.Name)
             ),
-            new ContentKind("Hatch", new[] { "HATCH" }, "HATCH", null, (m, db) =>
+            new ContentKind(CadTexts.Get("ui.main.hatch"), new[] { "HATCH" }, "HATCH", null, (m, db) =>
                 CadPatternFile.BuiltIn.Select(p => p.Name)
             ),
-            new ContentKind("Text Style", new[] { "TEXTSTYLE", "STYLE" }, "TEXTSTYLE", "GhIconText", (m, db) =>
-                CadTextStyleEditor.Styles(db).Select(s => s.Name)
+            new ContentKind(
+                CadTexts.Get("ui.main.text-style"),
+                new[] { "TEXTSTYLE", "STYLE" },
+                "TEXTSTYLE",
+                "GhIconText",
+                (m, db) => CadTextStyleEditor.Styles(db).Select(s => s.Name)
             ),
-            new ContentKind("Dim Style", new[] { "DIMSTYLE" }, "DIMSTYLE", "GhIconDimension", (m, db) =>
-                CadDimStyleEditor.Styles(db).Select(s => s.Name)
+            new ContentKind(
+                CadTexts.Get("ui.main.dim-style-2"),
+                new[] { "DIMSTYLE" },
+                "DIMSTYLE",
+                "GhIconDimension",
+                (m, db) => CadDimStyleEditor.Styles(db).Select(s => s.Name)
             ),
         };
 
@@ -1426,8 +1457,8 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>The name of the kind's header: Blocks, Layers, Hatch Patterns, Text Styles, Dimension Styles.</summary>
             public string Plural =>
-                Name == "Hatch" ? "Hatch Patterns"
-                : Name == "Dim Style" ? "Dimension Styles"
+                Name == "Hatch" ? CadTexts.Get("ui.main.hatch-patterns")
+                : Name == "Dim Style" ? CadTexts.Get("ui.main.dimension-styles")
                 : Name + "s";
 
             public string[] Keywords { get; }

@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
         public bool IsFirstAfterPinned { get; internal set; }
 
         /// <summary>Gets "Unpin" or "Pin", what the pin button does.</summary>
-        public string PinText => IsPinned ? "Unpin" : "Pin";
+        public string PinText => IsPinned ? CadTexts.Get("ui.main.unpin") : CadTexts.Get("ui.main.pin");
 
         /// <summary>Gets when the file was last opened, in UTC.</summary>
         public DateTime Opened { get; }
@@ -84,8 +84,8 @@ namespace OpenCAD2D.Wpf
                 DateTime local = Opened.ToLocalTime();
                 DateTime today = _now().Date;
                 string time = local.ToString("HH:mm", CultureInfo.InvariantCulture);
-                return local.Date == today ? "today " + time
-                    : local.Date == today.AddDays(-1) ? "yesterday " + time
+                return local.Date == today ? CadTexts.Format("ui.main.today", time)
+                    : local.Date == today.AddDays(-1) ? CadTexts.Format("ui.main.yesterday", time)
                     : local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             }
         }
@@ -170,7 +170,7 @@ namespace OpenCAD2D.Wpf
         public bool HasPicture => Picture != null;
 
         /// <summary>Gets what the pin of its card is called, as "Pin plan.dxf".</summary>
-        public string PinName => PinText + " " + Name;
+        public string PinName => CadTexts.Join(PinText, " ", Name);
 
         // The largest file drawn for a card: a DXF of 50 000 lines, 4.9 MB, drawn in 0.2 s (a DWG of 3 MB 1 s) off the window's thread.
         internal const long LargestDrawn = 5 * 1024 * 1024;
@@ -266,12 +266,12 @@ namespace OpenCAD2D.Wpf
 
             if (probe == CadFileProbe.Inaccessible)
             {
-                return ("unavailable", string.Empty);
+                return (CadTexts.Get("ui.main.unavailable"), string.Empty);
             }
 
             if (probe == CadFileProbe.Missing)
             {
-                return ("not found", string.Empty);
+                return (CadTexts.Get("ui.main.not-found-2"), string.Empty);
             }
 
             try
@@ -280,15 +280,21 @@ namespace OpenCAD2D.Wpf
 
                 if (!info.Exists)
                 {
-                    return ("not found", string.Empty);
+                    return (CadTexts.Get("ui.main.not-found-2"), string.Empty);
                 }
 
                 string modified = info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
                 long bytes = info.Length;
                 string size =
                     bytes >= 1024 * 1024
-                        ? (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
-                        : Math.Max(1L, (bytes + 1023) / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
+                        ? CadTexts.Format(
+                            "ui.main.mb",
+                            (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture)
+                        )
+                        : CadTexts.Format(
+                            "ui.main.kb",
+                            Math.Max(1L, (bytes + 1023) / 1024).ToString(CultureInfo.InvariantCulture)
+                        );
                 return (modified, size);
             }
             catch (Exception exception)
@@ -302,7 +308,7 @@ namespace OpenCAD2D.Wpf
                 GeometryHelperLog.Debug(
                     "RecentDocumentViewModel: the details of " + path + " could not be read: " + exception.Message
                 );
-                return ("unavailable", string.Empty);
+                return (CadTexts.Get("ui.main.unavailable"), string.Empty);
             }
         }
 
@@ -562,42 +568,56 @@ namespace OpenCAD2D.Wpf
         internal AppMenuViewModel(MainViewModel model, string appName)
         {
             _model = model;
-            ExitText = "Exit " + (string.IsNullOrWhiteSpace(appName) ? "OpenCAD2D" : appName.Trim());
+            ExitText = CadTexts.Format(
+                "ui.main.exit-2",
+                (string.IsNullOrWhiteSpace(appName) ? "OpenCAD2D" : appName.Trim())
+            );
             bool open = model.HasDocument;
             Items = new[]
             {
-                new AppMenuItemViewModel("new", "New", IconNew, null, null, true, NewItems(model)),
+                new AppMenuItemViewModel(
+                    "new",
+                    CadTexts.Get("ui.main.new-of-the-menu"),
+                    IconNew,
+                    null,
+                    null,
+                    true,
+                    NewItems(model)
+                ),
                 new AppMenuItemViewModel(
                     "open",
-                    "Open",
+                    CadTexts.Get("ui.main.open-3"),
                     IconOpen,
                     null,
                     null,
                     true,
                     new[]
                     {
-                        Entry("Drawing", IconOpen, "Open a DWG or DXF file (OPEN, Ctrl+O)", () =>
-                            model.OpenCommand.Execute(null)
+                        Entry(
+                            CadTexts.Get("ui.main.drawing"),
+                            IconOpen,
+                            CadTexts.Get("ui.main.open-a-dwg-or-dxf-file"),
+                            () => model.OpenCommand.Execute(null)
                         ),
                         Entry(
-                            "Sheet Set",
+                            CadTexts.Get("ui.main.sheet-set"),
                             IconBatch,
-                            "Open a sheet set in the Sheet Set Manager (OPENSHEETSET)",
+                            CadTexts.Get("ui.main.open-a-sheet-set-in-the"),
                             Start("OPENSHEETSET")
                         ),
                     }
                 ),
                 new AppMenuItemViewModel(
                     "save",
-                    "Save",
+                    CadTexts.Get("ui.main.save"),
                     IconSave,
-                    "Save the drawing (QSAVE, Ctrl+S)",
+                    CadTexts.Get("ui.main.save-the-drawing-qsave-ctrl-s"),
                     () => model.Save(),
                     open
                 ),
                 new AppMenuItemViewModel(
                     "saveas",
-                    "Save As",
+                    CadTexts.Get("ui.main.save-as-2"),
                     IconSaveAs,
                     null,
                     null,
@@ -605,23 +625,23 @@ namespace OpenCAD2D.Wpf
                     new[]
                     {
                         Entry(
-                            "Drawing",
+                            CadTexts.Get("ui.main.drawing"),
                             IconDxf,
-                            "Save the drawing as a DWG of AutoCAD 2018 or as its DXF (SAVEAS)",
+                            CadTexts.Get("ui.main.save-the-drawing-as-a-dwg"),
                             Start("SAVEAS"),
                             open
                         ),
                         Entry(
-                            "Drawing Template",
+                            CadTexts.Get("ui.main.drawing-template"),
                             IconSaveAs,
-                            "Save as a template for new drawings, a DWG with the extension .dwt (SAVEAS Template)",
+                            CadTexts.Get("ui.main.save-as-a-template-for-new"),
                             () => _model.SaveAsTemplate(),
                             open
                         ),
                         Entry(
-                            "Other Formats",
+                            CadTexts.Get("ui.main.other-formats"),
                             IconOther,
-                            "Save in another format: Bitmap, Metafile, Encapsulated PS, Block and DXX Extract here; the rest of AutoCAD's list is refused (EXPORT)",
+                            CadTexts.Get("ui.main.save-in-another-format-bitmap-metafile"),
                             Start("EXPORT"),
                             open
                         ),
@@ -630,7 +650,7 @@ namespace OpenCAD2D.Wpf
                 Rule(),
                 new AppMenuItemViewModel(
                     "import",
-                    "Import",
+                    CadTexts.Get("ui.main.import"),
                     IconImport,
                     null,
                     null,
@@ -638,9 +658,9 @@ namespace OpenCAD2D.Wpf
                     new[]
                     {
                         Entry(
-                            "Other Formats",
+                            CadTexts.Get("ui.main.other-formats"),
                             IconImport,
-                            "A DWG or DXF drawing brought in as a block, placed as INSERT places one (IMPORT)",
+                            CadTexts.Get("ui.main.a-dwg-or-dxf-drawing-brought"),
                             Start("IMPORT"),
                             open
                         ),
@@ -648,54 +668,60 @@ namespace OpenCAD2D.Wpf
                 ),
                 new AppMenuItemViewModel(
                     "export",
-                    "Export",
+                    CadTexts.Get("ui.main.export-2"),
                     IconExport,
                     null,
                     open ? Start("EXPORTPDF") : null,
                     open,
                     new[]
                     {
-                        Entry("DWF", IconDwf, "There is no DWF writer yet, use Export PDF (EXPORTDWF)", null, false),
-                        Entry("DWFx", IconDwf, "There is no DWFx writer yet, use Export PDF (EXPORTDWFX)", null, false),
+                        Entry("DWF", IconDwf, CadTexts.Get("ui.main.there-is-no-dwf-writer-yet"), null, false),
+                        Entry(
+                            CadTexts.Get("ui.main.dwfx"),
+                            IconDwf,
+                            CadTexts.Get("ui.main.there-is-no-dwfx-writer-yet"),
+                            null,
+                            false
+                        ),
                         Entry(
                             "PDF",
                             IconPdf,
-                            "The current layout, or the display of model space, as a PDF (EXPORTPDF)",
+                            CadTexts.Get("ui.main.the-current-layout-or-the-display"),
                             Start("EXPORTPDF"),
                             open
                         ),
                         Entry(
                             "PNG",
                             IconImage,
-                            "An image of the drawing area as shown (PNGOUT)",
+                            CadTexts.Get("ui.main.an-image-of-the-drawing-area"),
                             Start("PNGOUT"),
                             open
                         ),
                         Entry(
                             "JPG",
                             IconImage,
-                            "An image of the drawing area as shown (JPGOUT)",
+                            CadTexts.Get("ui.main.an-image-of-the-drawing-area-2"),
                             Start("JPGOUT"),
                             open
                         ),
                         Entry(
                             "BMP",
                             IconImage,
-                            "An image of the drawing area as shown (BMPOUT)",
+                            CadTexts.Get("ui.main.an-image-of-the-drawing-area-3"),
                             Start("BMPOUT"),
                             open
                         ),
                         Entry(
-                            "Block or objects to a DXF",
+                            CadTexts.Get("ui.main.block-or-objects-to-a-dxf"),
                             IconBlock,
-                            "Write a block or the objects selected to a new file (WBLOCK)",
+                            CadTexts.Get("ui.main.write-a-block-or-the-objects"),
                             Start("WBLOCK"),
                             open
                         ),
                         Entry(
-                            "Other Formats",
+                            CadTexts.Get("ui.main.other-formats"),
                             IconOther,
-                            "Export to another format: Bitmap, Metafile, Encapsulated PS, Block and DXX Extract here; the rest of AutoCAD's list is refused (EXPORT)",
+                            CadTexts.Get("ui.main.export-to-another-format-bitmap-metafile"),
                             Start("EXPORT"),
                             open
                         ),
@@ -703,7 +729,7 @@ namespace OpenCAD2D.Wpf
                 ),
                 new AppMenuItemViewModel(
                     "print",
-                    "Print",
+                    CadTexts.Get("ui.main.print"),
                     IconPrint,
                     null,
                     null,
@@ -711,37 +737,37 @@ namespace OpenCAD2D.Wpf
                     new[]
                     {
                         Entry(
-                            "Plot",
+                            CadTexts.Get("ui.main.plot-2"),
                             IconPrint,
-                            "Plot the model or a layout to a printer or a file (PLOT)",
+                            CadTexts.Get("ui.main.plot-the-model-or-a-layout"),
                             Start("PLOT"),
                             open
                         ),
                         Entry(
-                            "Batch Plot",
+                            CadTexts.Get("ui.main.batch-plot"),
                             IconBatch,
-                            "Plot several drawings and layouts at once to a PDF or a printer (PUBLISH)",
+                            CadTexts.Get("ui.main.plot-several-drawings-and-layouts-at"),
                             Start("PUBLISH"),
                             open
                         ),
                         Entry(
-                            "Plot Preview",
+                            CadTexts.Get("ui.main.plot-preview"),
                             IconPreview,
-                            "See the drawing as it will be plotted (PREVIEW)",
+                            CadTexts.Get("ui.main.see-the-drawing-as-it-will"),
                             Start("PREVIEW"),
                             open
                         ),
                         Entry(
-                            "Page Setup",
+                            CadTexts.Get("ui.main.page-setup"),
                             IconSetup,
-                            "Control the page layout, plot device, paper size of each layout (PAGESETUP)",
+                            CadTexts.Get("ui.main.control-the-page-layout-plot-device"),
                             Start("PAGESETUP"),
                             open
                         ),
                         Entry(
-                            "Manage Plot Styles",
+                            CadTexts.Get("ui.main.manage-plot-styles"),
                             IconStyles,
-                            "Edit and make plot style tables (.ctb, .stb) in the plot styles folder (STYLESMANAGER)",
+                            CadTexts.Get("ui.main.edit-and-make-plot-style-tables"),
                             Start("STYLESMANAGER"),
                             open
                         ),
@@ -749,7 +775,7 @@ namespace OpenCAD2D.Wpf
                 ),
                 new AppMenuItemViewModel(
                     "utilities",
-                    "Drawing Utilities",
+                    CadTexts.Get("ui.main.drawing-utilities"),
                     IconSetup,
                     null,
                     null,
@@ -757,50 +783,50 @@ namespace OpenCAD2D.Wpf
                     new[]
                     {
                         Entry(
-                            "Drawing Properties",
+                            CadTexts.Get("ui.main.drawing-properties"),
                             IconSetup,
-                            "The summary, statistics and custom properties of the drawing (DWGPROPS)",
+                            CadTexts.Get("ui.main.the-summary-statistics-and-custom-properties"),
                             Start("DWGPROPS"),
                             open
                         ),
                         Entry(
-                            "Units",
+                            CadTexts.Get("ui.main.units"),
                             IconSetup,
-                            "The units of length and angle and their precision (UNITS)",
+                            CadTexts.Get("ui.main.the-units-of-length-and-angle"),
                             () => _model.StartButtonCommand("UNITS"),
                             open
                         ),
                         Entry(
-                            "Audit",
+                            CadTexts.Get("ui.main.audit"),
                             IconSetup,
-                            "Check the drawing for errors and mend what can be mended (AUDIT)",
+                            CadTexts.Get("ui.main.check-the-drawing-for-errors-and"),
                             Start("AUDIT"),
                             open
                         ),
                         Entry(
-                            "Status",
+                            CadTexts.Get("ui.main.status"),
                             IconSetup,
-                            "Report the state of the drawing and its settings (STATUS)",
+                            CadTexts.Get("ui.main.report-the-state-of-the-drawing"),
                             Start("STATUS"),
                             open
                         ),
                         Entry(
-                            "Purge",
+                            CadTexts.Get("ui.main.purge"),
                             IconSetup,
-                            "Remove the named objects nothing uses: layers, blocks, styles (PURGE)",
+                            CadTexts.Get("ui.main.remove-the-named-objects-nothing-uses"),
                             Start("PURGE"),
                             open
                         ),
                         Entry(
-                            "Recover",
+                            CadTexts.Get("ui.main.recover"),
                             IconSetup,
-                            "Open a drawing that is damaged, mending what can be mended (RECOVER)",
+                            CadTexts.Get("ui.main.open-a-drawing-that-is-damaged"),
                             Start("RECOVER")
                         ),
                         Entry(
-                            "Open the Drawing Recovery Manager",
+                            CadTexts.Get("ui.main.open-the-drawing-recovery-manager"),
                             IconSetup,
-                            "List and open the copies autosave keeps (DRAWINGRECOVERY)",
+                            CadTexts.Get("ui.main.list-and-open-the-copies-autosave"),
                             Start("DRAWINGRECOVERY")
                         ),
                     },
@@ -809,7 +835,7 @@ namespace OpenCAD2D.Wpf
                 Rule(),
                 new AppMenuItemViewModel(
                     "close",
-                    "Close",
+                    CadTexts.Get("ui.main.close"),
                     IconClose,
                     null,
                     null,
@@ -817,16 +843,16 @@ namespace OpenCAD2D.Wpf
                     new[]
                     {
                         Entry(
-                            "Current Drawing",
+                            CadTexts.Get("ui.main.current-drawing"),
                             IconClose,
-                            "Close the drawing shown (CLOSE)",
+                            CadTexts.Get("ui.main.close-the-drawing-shown-close"),
                             () => model.CloseDocument(),
                             open
                         ),
                         Entry(
-                            "All Drawings",
+                            CadTexts.Get("ui.main.all-drawings"),
                             IconClose,
-                            "Close every drawing open, asking once about those not saved (CLOSEALL)",
+                            CadTexts.Get("ui.main.close-every-drawing-open-asking-once"),
                             () => model.CloseAllDocuments(),
                             open
                         ),
@@ -881,21 +907,21 @@ namespace OpenCAD2D.Wpf
                 switch (_shown?.Key)
                 {
                     case "new":
-                        return "Make a new drawing";
+                        return CadTexts.Get("ui.main.title.make-a-new-drawing");
                     case "open":
-                        return "Open a drawing";
+                        return CadTexts.Get("ui.main.title.open-a-drawing");
                     case "saveas":
-                        return "Save a copy of the drawing";
+                        return CadTexts.Get("ui.main.title.save-a-copy-of-the-drawing");
                     case "import":
-                        return "Import files of other formats";
+                        return CadTexts.Get("ui.main.title.import-files-of-other-formats");
                     case "export":
-                        return "Export a copy of the drawing to other file formats";
+                        return CadTexts.Get("ui.main.title.export-a-copy-of-the-drawing");
                     case "print":
-                        return "Plot a drawing";
+                        return CadTexts.Get("ui.main.title.plot-a-drawing");
                     case "utilities":
-                        return "Drawing utilities: properties, units, audit, status, purge and recovery";
+                        return CadTexts.Get("ui.main.title.drawing-utilities-properties-units-audit-status");
                     case "close":
-                        return "Close drawings";
+                        return CadTexts.Get("ui.main.title.close-drawings");
                     default:
                         return string.Empty;
                 }
@@ -985,13 +1011,16 @@ namespace OpenCAD2D.Wpf
             var items = new List<AppMenuItemViewModel>
             {
                 Entry(
-                    "Drawing",
+                    CadTexts.Get("ui.main.drawing"),
                     IconNew,
-                    "A new drawing from a template chosen in Select Template, or with none (NEW)",
+                    CadTexts.Get("ui.main.a-new-drawing-from-a-template"),
                     () => model.NewDrawingChoosingTemplate()
                 ),
-                Entry("Sheet Set", IconBatch, "Make a sheet set from an example or from drawings (NEWSHEETSET)", () =>
-                    model.StartCommand("NEWSHEETSET")
+                Entry(
+                    CadTexts.Get("ui.main.sheet-set"),
+                    IconBatch,
+                    CadTexts.Get("ui.main.make-a-sheet-set-from-an"),
+                    () => model.StartCommand("NEWSHEETSET")
                 ),
             };
 
@@ -1115,7 +1144,7 @@ namespace OpenCAD2D.Wpf
 
                 if (probe == CadFileProbe.Inaccessible)
                 {
-                    Say("Cannot access " + document.Path + ".");
+                    Say(CadTexts.Format("ui.main.cannot-access", document.Path));
                     return false;
                 }
 
@@ -1123,11 +1152,11 @@ namespace OpenCAD2D.Wpf
                 {
                     if (document.IsPinned)
                     {
-                        Say("Cannot find " + document.Path + ".");
+                        Say(CadTexts.Format("ui.main.cannot-find", document.Path));
                         return false;
                     }
 
-                    Say("Cannot find " + document.Path + ": it is taken off the recent files.");
+                    Say(CadTexts.Format("ui.main.cannot-find-it-is-taken-off", document.Path));
 
                     if (_settings.RemoveRecentFile(document.Path))
                     {
@@ -1197,6 +1226,7 @@ namespace OpenCAD2D.Wpf
                     && !named.Contains(command.Name)
                     && words.All(w =>
                         description.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0
+                        || CadUiLanguage.Show(description).IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0
                         || command.Name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0
                     )
                 )

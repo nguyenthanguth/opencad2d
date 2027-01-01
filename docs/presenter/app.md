@@ -53,11 +53,27 @@ profile); it is kept as `options.lastTab` in `settings.json`.
 | Drafting | AutoCAD's Drafting tab (see [The Drafting tab](#the-drafting-tab)): the AutoSnap settings and marker size, the object snap options, the AutoTrack settings, alignment point acquisition and the aperture size |
 | Selection | AutoCAD's Selection tab (see [The Selection tab](#the-selection-tab)): the pickbox size, the selection modes and the window selection method, the selection effect colour, the grips and **Grip Colors…**, the selection preview |
 | Profiles | the one profile, `<<Unnamed Profile>>`, and Export…, Import…, Reset; Set Current, Add to List…, Rename… and Delete are grey |
-| OpenCAD2D | the settings with no twin in AutoCAD: the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, **Updates** (check at start, **Check Now**, see [Updates](#updates)), the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
+| OpenCAD2D | the settings with no twin in AutoCAD: the [language](#the-language) of the window, the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, **Updates** (check at start, **Check Now**, see [Updates](#updates)), the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
 
 The object snap modes, the polar angle and dynamic input, which the window had under Canvas and cursor, are in Drafting
 Settings (DSETTINGS), which holds the same settings. The lines that only said what is always so (zoom about the cursor, the
 middle double-click, the command line's Ctrl+9, the unit) are gone.
+
+#### The language
+
+**Language** is the first group of the OpenCAD2D tab: **Display language** lists the ten by their own names, in this order:
+English, 简体中文, Español, Português (Brasil), Français, Deutsch, 日本語, 한국어, Русский, Tiếng Việt. In another language
+the group's heading keeps the word "Language" in brackets, so that it is found by someone who chose by mistake. Apply or OK
+changes the window at once, with no restart; Cancel changes nothing. Open windows, menus, tooltips, the status bar, the
+prompt and the lines of the command history follow, and Copy History copies what is shown. The first start takes the
+language Windows speaks (es-MX gives Spanish, pt-PT Portuguese of Brazil, Chinese in traditional characters and any other
+language English); a settings file from an earlier version stays English until its user chooses.
+
+What stays English in every language: command names, aliases, system variables and option keywords (`Specify next point
+or [Undo]`), the names of layers, styles and blocks and everything written into a drawing, and what AutoLISP, scripts,
+Remote, MCP, Python and plugins read: the history they read, the titles of the ribbon's tabs and panels, and menus.
+Numbers keep the decimal point. A text not translated yet is shown in English; so far Vietnamese has the main window, the
+ribbon, the menus and Options. The other seven languages are listed and show English.
 
 **The OpenCAD2D tab.** The two colours of its Colours group, colour 7 on a dark background and the table indicator, are each one box with the swatch before the name and hex of the colour, as "White #FFFFFF" (the list: Black, Dark grey, Mid grey, Grey, Light grey, White, Blue, Green, Amber, Red, Cyan). A colour that is none of them is the first entry, as "Custom #123456", and the last entry, **Select Color...**, opens the Select Color dialog on the colour now and takes the true colour it gives back (Cancel keeps the colour). Numbers shown ends with one line of example in the units chosen, "Example: 12 345.68 mm, 30.0°", which follows the decimals and the separators as they are changed.
 

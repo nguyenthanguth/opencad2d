@@ -95,7 +95,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The contextual Image tab, in green as a contextual tab, shown while images are selected.</summary>
     internal sealed class CadImageTab : CadWorkspaceExtension
     {
-        public override string TabHeader => "Image";
+        public override string TabHeader => CadTexts.Get("ui.main.image");
 
         public void Show(ImageTabViewModel images)
         {

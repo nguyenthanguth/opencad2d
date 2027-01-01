@@ -451,7 +451,7 @@ namespace OpenCAD2D.Wpf
 
         private static IEnumerable<CadPrompt> PickPointBody(CadCommandContext c, GeoPoint2? from, Action<GeoPoint2> set)
         {
-            yield return CadPrompt.ForPoint("Pick a point in the drawing", from).WithoutHistory();
+            yield return CadPrompt.ForPoint(CadTexts.Get("ui.main.pick-a-point-in-the-drawing"), from).WithoutHistory();
             set(c.Input.Point);
         }
 
@@ -460,13 +460,13 @@ namespace OpenCAD2D.Wpf
             switch (kind)
             {
                 case CadPropertyKind.Color:
-                    return OptionsOf("Color");
+                    return OptionsOf(CadTexts.Get("ui.main.color"));
                 case CadPropertyKind.Layer:
-                    return OptionsOf("Layer");
+                    return OptionsOf(CadTexts.Get("ui.main.layer"));
                 case CadPropertyKind.Linetype:
-                    return OptionsOf("Linetype");
+                    return OptionsOf(CadTexts.Get("ui.main.linetype"));
                 case CadPropertyKind.Lineweight:
-                    return OptionsOf("Lineweight");
+                    return OptionsOf(CadTexts.Get("ui.main.lineweight"));
                 default:
                     return null;
             }
@@ -484,7 +484,7 @@ namespace OpenCAD2D.Wpf
 
             if (PickColor == null)
             {
-                Say("The Select Color dialog is shown by the window.");
+                Say(CadTexts.Get("ui.main.the-select-color-dialog-is-shown"));
             }
             else if (PickColor(dialog) && (old == null || !dialog.Color.Equals(old)))
             {
@@ -644,6 +644,7 @@ namespace OpenCAD2D.Wpf
                 PluginUi.Make(
                     source.Icon,
                     plugin,
+                    // not translated: a name in a log
                     "the DRAWINGS button " + source.ToolTip,
                     out WpfGeometry geometry,
                     out System.Windows.Media.Imaging.BitmapSource image

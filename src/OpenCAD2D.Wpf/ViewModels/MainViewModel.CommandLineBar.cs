@@ -23,17 +23,21 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> CommandLineBarMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Input Settings", InputSettingsItems()),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.input-settings"), InputSettingsItems()),
                 new CadMenuItemViewModel(
-                    "Lines of Prompt History…",
+                    CadTexts.Get("ui.main.lines-of-prompt-history"),
                     () => StartCommandLineSetting("CLIPROMPTLINES"),
                     _current != null,
-                    _current == null ? "Needs a drawing open: the number is asked on the command line." : null
+                    _current == null ? CadTexts.Get("ui.main.tip.needs-a-drawing-open-the-number") : null
                 ),
-                new CadMenuItemViewModel("Dock at Top", () => DockCommandLine(CadCommandLinePlace.Top)),
-                new CadMenuItemViewModel("Dock at Bottom", () => DockCommandLine(CadCommandLinePlace.Bottom)),
-                new CadMenuItemViewModel("Transparency…", ChangeCommandLineTransparency),
-                new CadMenuItemViewModel("Options…", () => RequestSettings(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.dock-at-top"), () =>
+                    DockCommandLine(CadCommandLinePlace.Top)
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.dock-at-bottom"), () =>
+                    DockCommandLine(CadCommandLinePlace.Bottom)
+                ),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.transparency"), ChangeCommandLineTransparency),
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.options-2"), () => RequestSettings(null)),
             };
 
         /// <summary>Whether a key is given TEXTSCR, as F2 is unless the shortcuts give it something else.</summary>

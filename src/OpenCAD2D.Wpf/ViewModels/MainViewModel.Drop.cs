@@ -62,7 +62,10 @@ namespace OpenCAD2D.Wpf
                     when (ex is ArgumentException || ex is NotSupportedException || ex is System.IO.PathTooLongException
                     )
                 {
-                    ShowDropMessage?.Invoke("Drag and Drop", "No association.." + file);
+                    ShowDropMessage?.Invoke(
+                        CadTexts.Get("ui.main.drag-and-drop"),
+                        CadTexts.Format("ui.main.no-association", file)
+                    );
                     continue;
                 }
 
@@ -71,7 +74,7 @@ namespace OpenCAD2D.Wpf
 
                 if (silent != null)
                 {
-                    Say(System.IO.Path.GetFileName(full) + " was not opened. " + silent);
+                    Say(CadTexts.Line("ui.main.was-not-opened", System.IO.Path.GetFileName(full), silent));
                     continue;
                 }
 
@@ -87,7 +90,10 @@ namespace OpenCAD2D.Wpf
                         }
                         else
                         {
-                            ShowDropMessage?.Invoke("Drag and Drop", "No association.." + full);
+                            ShowDropMessage?.Invoke(
+                                CadTexts.Get("ui.main.drag-and-drop"),
+                                CadTexts.Format("ui.main.no-association", full)
+                            );
                         }
                     }
 
@@ -122,6 +128,7 @@ namespace OpenCAD2D.Wpf
             if (Array.IndexOf(LoadedByDrop, extension) >= 0)
             {
                 // The typed line of AutoCAD's echo: LOAD in capitals, the path in quotes with forward slashes.
+                // not translated: AutoLISP
                 Execute("(LOAD \"" + full.Replace('\\', '/') + "\")");
             }
             else if (
@@ -152,7 +159,10 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                ShowDropMessage?.Invoke("Drag and Drop", "No association.." + full);
+                ShowDropMessage?.Invoke(
+                    CadTexts.Get("ui.main.drag-and-drop"),
+                    CadTexts.Format("ui.main.no-association", full)
+                );
             }
         }
     }

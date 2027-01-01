@@ -92,15 +92,15 @@ namespace OpenCAD2D.Wpf
     {
         internal static readonly string[] TabNames =
         {
-            "Files",
-            "Display",
-            "Open and Save",
-            "Plot and Publish",
-            "System",
-            "User Preferences",
-            "Drafting",
-            "Selection",
-            "Profiles",
+            CadTexts.Get("ui.global-settings.files"),
+            CadTexts.Get("ui.global-settings.display"),
+            CadTexts.Get("ui.global-settings.open-and-save"),
+            CadTexts.Get("ui.global-settings.plot-and-publish"),
+            CadTexts.Get("ui.global-settings.system"),
+            CadTexts.Get("ui.global-settings.user-preferences"),
+            CadTexts.Get("ui.global-settings.drafting"),
+            CadTexts.Get("ui.global-settings.selection"),
+            CadTexts.Get("ui.global-settings.profiles"),
             "OpenCAD2D",
         };
 
@@ -108,14 +108,26 @@ namespace OpenCAD2D.Wpf
         private static readonly Dictionary<string, KeyValuePair<string, OptionsSubDialog>> CategoryAliases =
             new Dictionary<string, KeyValuePair<string, OptionsSubDialog>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Appearance"] = Alias("Display"),
-                ["Canvas and cursor"] = Alias("Drafting"),
-                ["Units and rounding"] = Alias("OpenCAD2D"),
-                ["Text and fonts"] = Alias("OpenCAD2D"),
-                ["Folder preference"] = Alias("Files"),
-                ["Security"] = Alias("System", OptionsSubDialog.SecurityOptions),
-                ["Shortcuts"] = Alias("User Preferences", OptionsSubDialog.CommandAliases),
-                ["Save and export"] = Alias("Open and Save"),
+                [CadTexts.Get("ui.global-settings.appearance")] = Alias(CadTexts.Get("ui.global-settings.display")),
+                [CadTexts.Get("ui.global-settings.canvas-and-cursor")] = Alias(
+                    CadTexts.Get("ui.global-settings.drafting")
+                ),
+                [CadTexts.Get("ui.global-settings.units-and-rounding")] = Alias("OpenCAD2D"),
+                [CadTexts.Get("ui.global-settings.text-and-fonts")] = Alias("OpenCAD2D"),
+                [CadTexts.Get("ui.global-settings.folder-preference")] = Alias(
+                    CadTexts.Get("ui.global-settings.files")
+                ),
+                [CadTexts.Get("ui.global-settings.security")] = Alias(
+                    CadTexts.Get("ui.global-settings.system"),
+                    OptionsSubDialog.SecurityOptions
+                ),
+                [CadTexts.Get("ui.global-settings.shortcuts")] = Alias(
+                    CadTexts.Get("ui.global-settings.user-preferences"),
+                    OptionsSubDialog.CommandAliases
+                ),
+                [CadTexts.Get("ui.global-settings.save-and-export")] = Alias(
+                    CadTexts.Get("ui.global-settings.open-and-save")
+                ),
             };
 
         private OptionsTab _tab;
@@ -125,6 +137,7 @@ namespace OpenCAD2D.Wpf
         private GlobalSettingRow _numbersExample;
 
         /// <summary>Gets the name of the only profile: <c>&lt;&lt;Unnamed Profile&gt;&gt;</c>, the settings of this machine.</summary>
+        // not translated: the profile, as AutoCAD names it
         public string ProfileName => "<<Unnamed Profile>>";
 
         /// <summary>Gets the name of the drawing shown, as the header says "Current drawing: Level 2 plan.dwg"; "None" with no drawing open.</summary>
@@ -133,7 +146,7 @@ namespace OpenCAD2D.Wpf
             get
             {
                 string title = _model.Document?.Title;
-                return string.IsNullOrEmpty(title) ? "None" : title;
+                return string.IsNullOrEmpty(title) ? CadTexts.Get("ui.global-settings.none") : title;
             }
         }
 
@@ -390,13 +403,28 @@ namespace OpenCAD2D.Wpf
         // the shortcut menus of User Preferences, Hidden Message Settings the answers of Text and fonts), read again after it ended.
         private void RefreshAppearanceRows()
         {
-            foreach (string label in new[] { "Canvas background", "Paper", "Block Editor background" })
+            foreach (
+                string label in new[]
+                {
+                    CadTexts.Get("ui.global-settings.canvas-background"),
+                    CadTexts.Get("ui.global-settings.paper"),
+                    CadTexts.Get("ui.global-settings.block-editor-background"),
+                }
+            )
             {
-                Row("Appearance", label)?.Refresh();
+                Row(CadTexts.Get("ui.global-settings.appearance"), label)?.Refresh();
             }
 
-            Row("Text and fonts", "Esc in the MTEXT editor with changes")?.Refresh();
-            Row("Text and fonts", "Show the missing fonts dialog on opening a drawing")?.Refresh();
+            Row(
+                CadTexts.Get("ui.global-settings.text-and-fonts"),
+                CadTexts.Get("ui.global-settings.esc-in-the-mtext-editor-with")
+            )
+                ?.Refresh();
+            Row(
+                CadTexts.Get("ui.global-settings.text-and-fonts"),
+                CadTexts.Get("ui.global-settings.show-the-missing-fonts-dialog-on")
+            )
+                ?.Refresh();
 
             foreach (GlobalSettingRow row in Tabs.SelectMany(t => t.Rows))
             {
@@ -422,72 +450,113 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void BuildTabs()
         {
-            const string appearance = "Appearance";
-            const string canvas = "Canvas and cursor";
-            const string units = "Units and rounding";
-            const string text = "Text and fonts";
-            const string save = "Save and export";
-            GlobalSettingRow tinyText = Row(
-                appearance,
-                "Draw text too small to read (as AutoCAD; off hides it when zoomed out)"
-            );
+            var appearance = CadTexts.Get("ui.global-settings.appearance");
+            var canvas = CadTexts.Get("ui.global-settings.canvas-and-cursor");
+            var units = CadTexts.Get("ui.global-settings.units-and-rounding");
+            var text = CadTexts.Get("ui.global-settings.text-and-fonts");
+            var save = CadTexts.Get("ui.global-settings.save-and-export");
+            GlobalSettingRow tinyText = Row(appearance, CadTexts.Get("ui.global-settings.draw-text-too-small-to-read"));
 
-            Tab("Display")
+            Tab(CadTexts.Get("ui.global-settings.display"))
                 .SetGroups(
-                    DisplayLeft(Row(appearance, "Mode").WithCaption("Color theme")),
-                    DisplayRight(tinyText, Row(appearance, "Crosshair size"))
+                    DisplayLeft(
+                        Row(appearance, CadTexts.Get("ui.global-settings.mode"))
+                            .WithCaption(CadTexts.Get("ui.global-settings.color-theme"))
+                    ),
+                    DisplayRight(tinyText, Row(appearance, CadTexts.Get("ui.global-settings.crosshair-size")))
                 );
-            Tab("Open and Save")
+            Tab(CadTexts.Get("ui.global-settings.open-and-save"))
                 .SetGroups(
                     OpenAndSaveLeft(
-                        Row(save, "Autosave every").WithCaption("Minutes between saves"),
-                        Row(save, "Autosave format").WithCaption("Automatic save format")
+                        Row(save, CadTexts.Get("ui.global-settings.autosave-every"))
+                            .WithCaption(CadTexts.Get("ui.global-settings.minutes-between-saves")),
+                        Row(save, CadTexts.Get("ui.global-settings.autosave-format"))
+                            .WithCaption(CadTexts.Get("ui.global-settings.automatic-save-format"))
                     ),
                     OpenAndSaveRight()
                 );
-            Tab("Plot and Publish").SetGroups(PlotLeft(), PlotRight());
-            Tab("System").SetGroups(SystemLeft(), SystemRight());
-            Tab("User Preferences").SetGroups(UserPreferencesLeft(), UserPreferencesRight());
-            Tab("Drafting").SetGroups(DraftingLeft(), DraftingRight(Row(canvas, "Aperture")));
-            Tab("Selection").SetGroups(SelectionLeft(), SelectionRight());
+            Tab(CadTexts.Get("ui.global-settings.plot-and-publish")).SetGroups(PlotLeft(), PlotRight());
+            Tab(CadTexts.Get("ui.global-settings.system")).SetGroups(SystemLeft(), SystemRight());
+            Tab(CadTexts.Get("ui.global-settings.user-preferences"))
+                .SetGroups(UserPreferencesLeft(), UserPreferencesRight());
+            Tab(CadTexts.Get("ui.global-settings.drafting"))
+                .SetGroups(DraftingLeft(), DraftingRight(Row(canvas, CadTexts.Get("ui.global-settings.aperture"))));
+            Tab(CadTexts.Get("ui.global-settings.selection")).SetGroups(SelectionLeft(), SelectionRight());
             Tab("OpenCAD2D")
                 .SetGroups(
                     new[]
                     {
-                        Group("Interface", Row(text, "UI font").WithCaption("Interface font")),
+                        LanguageGroup(),
                         Group(
-                            "Colours",
-                            Row(appearance, "Visible lines on dark").WithCaption("Colour 7 on a dark background"),
-                            Row(appearance, "Table indicator")
+                            CadTexts.Get("ui.global-settings.title.interface"),
+                            Row(text, CadTexts.Get("ui.global-settings.ui-font"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.interface-font"))
                         ),
-                        Group("Start-up", Row(appearance, "Grid").WithCaption("Show the grid at start (F7)")),
-                        Group("Zoom and pan", Row(canvas, "Wheel zoom factor"), Row(canvas, "Reverse the wheel")),
                         Group(
-                            "Other programs",
-                            Row(save, "Allow other programs to connect")
-                                .WithCaption("Allow other programs to connect (Remote, MCP)"),
-                            Row(save, "Now")
+                            CadTexts.Get("ui.global-settings.colours"),
+                            Row(appearance, CadTexts.Get("ui.global-settings.visible-lines-on-dark"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.colour-7-on-a-dark-background")),
+                            Row(appearance, CadTexts.Get("ui.global-settings.table-indicator"))
                         ),
-                        Group("Updates", Row(save, "Check for updates when OpenCAD2D starts"), Row(save, "Check Now")),
+                        Group(
+                            CadTexts.Get("ui.global-settings.title.start-up"),
+                            Row(appearance, CadTexts.Get("ui.global-settings.grid"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.show-the-grid-at-start-f7"))
+                        ),
+                        Group(
+                            CadTexts.Get("ui.global-settings.zoom-and-pan"),
+                            Row(canvas, CadTexts.Get("ui.global-settings.wheel-zoom-factor")),
+                            Row(canvas, CadTexts.Get("ui.global-settings.reverse-the-wheel"))
+                        ),
+                        Group(
+                            CadTexts.Get("ui.global-settings.other-programs"),
+                            Row(save, CadTexts.Get("ui.global-settings.allow-other-programs-to-connect"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.allow-other-programs-to-connect-remote")),
+                            Row(save, CadTexts.Get("ui.global-settings.now"))
+                        ),
                     },
                     new[]
                     {
                         Group(
-                            "Numbers shown",
-                            Caption("Units are millimetres throughout; these change how values are shown."),
-                            Row(units, "Coordinate decimals"),
-                            Row(units, "Thousands separator"),
-                            Row(units, "Decimal separator"),
-                            Row(units, "Decimals").WithCaption("Angle decimals"),
+                            CadTexts.Get("ui.global-settings.numbers-shown"),
+                            Caption(CadTexts.Get("ui.global-settings.units-are-millimetres-throughout-these-change")),
+                            Row(units, CadTexts.Get("ui.global-settings.coordinate-decimals")),
+                            Row(units, CadTexts.Get("ui.global-settings.thousands-separator")),
+                            Row(units, CadTexts.Get("ui.global-settings.decimal-separator")),
+                            Row(units, CadTexts.Get("ui.global-settings.decimals"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.angle-decimals")),
                             _numbersExample
                         ),
                         Group(
-                            "Command line and keys",
-                            Row(canvas, "F3 toggles snaps"),
-                            Row(canvas, "Command history kept").WithCaption("Command history kept, lines")
+                            CadTexts.Get("ui.global-settings.command-line-and-keys"),
+                            Row(canvas, CadTexts.Get("ui.global-settings.f3-toggles-snaps")),
+                            Row(canvas, CadTexts.Get("ui.global-settings.command-history-kept"))
+                                .WithCaption(CadTexts.Get("ui.global-settings.command-history-kept-lines"))
+                        ),
+                        Group(
+                            CadTexts.Get("ui.global-settings.updates"),
+                            Row(save, CadTexts.Get("ui.global-settings.check-for-updates-when-opencad2d-starts")),
+                            Row(save, CadTexts.Get("ui.global-settings.check-now"))
                         ),
                     }
                 );
+        }
+
+        // The language of the window, the first group of the OpenCAD2D tab: each by its own name, which no file translates.
+        // Settings that name none show the one in use; Apply and OK take the choice, Cancel leaves it.
+        private GlobalSettingSection LanguageGroup()
+        {
+            GlobalSettings s = _working;
+            return Group(
+                CadTexts.Get("options.language"),
+                Choice(
+                    CadTexts.Get("ui.global-settings.display-language"),
+                    CadLanguage.All.Select(l => l.Name).ToList(),
+                    () => (CadLanguage.Find(s.Language) ?? CadUiLanguage.Current).Name,
+                    v => s.Language = CadLanguage.All.First(l => l.Name == v).Tag
+                ),
+                Caption(CadTexts.Get("ui.global-settings.command-names-stay-in-english"))
+            );
         }
 
         private OptionsTab Tab(string name) => Tabs.First(t => t.Name == name);

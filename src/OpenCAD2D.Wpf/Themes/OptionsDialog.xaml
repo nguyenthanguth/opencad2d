@@ -128,18 +128,18 @@
                                 FontSize="12"
                                 TextTrimming="CharacterEllipsis"
                                 VerticalAlignment="Center"
-                                ToolTip="{Binding Entry}"
+                                ToolTip="{local:Shown Entry}"
                             >
-                                <Run FontFamily="{StaticResource GhMonoFont}" Text="{Binding Entry, Mode=OneWay}" />
+                                <Run FontFamily="{StaticResource GhMonoFont}" Text="{local:Shown Entry}" />
                                 <Run
                                     FontStyle="Italic"
                                     Foreground="{StaticResource GhTextMuted}"
-                                    Text="{Binding ProgramMark, Mode=OneWay}"
+                                    Text="{local:Shown ProgramMark}"
                                 />
                                 <Run
                                     FontStyle="Italic"
                                     Foreground="{StaticResource GhProblem}"
-                                    Text="{Binding MissingMark, Mode=OneWay}"
+                                    Text="{local:Shown MissingMark}"
                                 />
                             </TextBlock>
                             <local:IconView
@@ -207,7 +207,7 @@
                     >
                         <TextBlock
                             x:Name="Name"
-                            Text="{Binding Name}"
+                            Text="{local:Shown Name}"
                             FontWeight="Medium"
                             Foreground="{StaticResource GhTextMuted}"
                         />

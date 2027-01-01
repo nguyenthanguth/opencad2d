@@ -29,6 +29,7 @@ namespace OpenCAD2D.Wpf
                         {
                             ChangeSettings(
                                 s => s.TakeSheetSetOptionsFrom(_sheetSetOptions),
+                                // not translated: the reason a log of the settings gives
                                 "a Sheet Set Manager variable"
                             );
                         }

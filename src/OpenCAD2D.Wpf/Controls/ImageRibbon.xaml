@@ -39,10 +39,14 @@
         <!-- Adjust: the three levels of IMAGEADJUST. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Adjust" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.image-ribbon.adjust}"
+                />
                 <Grid
                     IsEnabled="{Binding CanAdjust}"
-                    ToolTip="A bitonal picture has no brightness, contrast or fade to adjust"
+                    ToolTip="{local:T ui.image-ribbon.tip.a-bitonal-picture-has-no-brightness}"
                 >
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -54,49 +58,57 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource ImageLabel}" Text="Brightness" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Style="{StaticResource ImageLabel}"
+                        Text="{local:T ui.image-ribbon.brightness}"
+                    />
                     <Slider
                         Grid.Row="0"
                         Grid.Column="1"
                         Style="{StaticResource ImageLevel}"
-                        AutomationProperties.Name="Brightness"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.brightness}"
                         Value="{Binding Brightness, Mode=TwoWay, Delay=300}"
                     />
                     <TextBox
                         Grid.Row="0"
                         Grid.Column="2"
                         Style="{StaticResource ImageField}"
-                        AutomationProperties.Name="Brightness value"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.brightness-value}"
                         Text="{Binding Brightness, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource ImageLabel}" Text="Contrast" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource ImageLabel}"
+                        Text="{local:T ui.image-ribbon.contrast}"
+                    />
                     <Slider
                         Grid.Row="1"
                         Grid.Column="1"
                         Style="{StaticResource ImageLevel}"
-                        AutomationProperties.Name="Contrast"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.contrast}"
                         Value="{Binding Contrast, Mode=TwoWay, Delay=300}"
                     />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="2"
                         Style="{StaticResource ImageField}"
-                        AutomationProperties.Name="Contrast value"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.contrast-value}"
                         Text="{Binding Contrast, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource ImageLabel}" Text="Fade" />
+                    <TextBlock Grid.Row="2" Style="{StaticResource ImageLabel}" Text="{local:T ui.image-ribbon.fade}" />
                     <Slider
                         Grid.Row="2"
                         Grid.Column="1"
                         Style="{StaticResource ImageLevel}"
-                        AutomationProperties.Name="Fade"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.fade}"
                         Value="{Binding Fade, Mode=TwoWay, Delay=300}"
                     />
                     <TextBox
                         Grid.Row="2"
                         Grid.Column="2"
                         Style="{StaticResource ImageField}"
-                        AutomationProperties.Name="Fade value"
+                        AutomationProperties.Name="{local:T ui.image-ribbon.reader.fade-value}"
                         Text="{Binding Fade, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
                 </Grid>
@@ -106,23 +118,27 @@
         <!-- Clipping: IMAGECLIP's New boundary and Delete. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Clipping" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.image-ribbon.clipping}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconClipCreate.Color}"
-                        Content="Create Clipping Boundary"
+                        Content="{local:T ui.image-ribbon.create-clipping-boundary}"
                         IsEnabled="True"
                         Command="{Binding CreateClipCommand}"
-                        ToolTip="IMAGECLIP, New boundary: pick a rectangle or a polygon on the image (one image at a time)"
+                        ToolTip="{local:T ui.image-ribbon.tip.imageclip-new-boundary-pick-a-rectangle}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconClipRemove.Color}"
-                        Content="Remove Clipping"
+                        Content="{local:T ui.image-ribbon.remove-clipping}"
                         IsEnabled="True"
                         Command="{Binding RemoveClipCommand}"
-                        ToolTip="IMAGECLIP, Delete: the image shows its whole picture again"
+                        ToolTip="{local:T ui.image-ribbon.tip.imageclip-delete-the-image-shows-its}"
                     />
                 </StackPanel>
             </DockPanel>
@@ -131,26 +147,30 @@
         <!-- Options: Show Image, Transparency and the drawing's image frames (IMAGEFRAME). -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Options" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.image-ribbon.options}"
+                />
                 <StackPanel VerticalAlignment="Top" Margin="0,2,0,0">
                     <CheckBox
-                        Content="Show Image"
+                        Content="{local:T ui.image-ribbon.show-image}"
                         Margin="0,0,0,4"
                         IsChecked="{Binding ShowImage}"
-                        ToolTip="Off, the image is shown as its frame alone"
+                        ToolTip="{local:T ui.image-ribbon.tip.off-the-image-is-shown-as}"
                     />
                     <CheckBox
-                        Content="Transparency"
+                        Content="{local:T ui.image-ribbon.transparency}"
                         Margin="0,0,0,4"
                         IsChecked="{Binding Transparency}"
-                        ToolTip="TRANSPARENCY: the background of a bitonal picture lets what is under the image show"
+                        ToolTip="{local:T ui.image-ribbon.tip.transparency-the-background-of-a-bitonal}"
                     />
                     <ComboBox
                         Style="{DynamicResource GhComboBox}"
                         Width="170"
                         ItemsSource="{Binding FrameNames}"
                         SelectedItem="{Binding Frame, Mode=TwoWay}"
-                        ToolTip="Frame: IMAGEFRAME, whether the frames of the images are shown and plotted"
+                        ToolTip="{local:T ui.image-ribbon.tip.frame-imageframe-whether-the-frames-of}"
                     />
                 </StackPanel>
             </DockPanel>
@@ -159,15 +179,19 @@
         <!-- Close. -->
         <Border Style="{DynamicResource GroupBorder}" BorderThickness="0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Close" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.image-ribbon.close}"
+                />
                 <Button
                     Style="{DynamicResource BigButton}"
                     Tag="{DynamicResource IconCloseImage.Color}"
-                    Content="Close Image"
+                    Content="{local:T ui.image-ribbon.close-image}"
                     IsEnabled="True"
                     Command="{Binding CloseCommand}"
                     Margin="0"
-                    ToolTip="Close the tab: the images are let go"
+                    ToolTip="{local:T ui.image-ribbon.tip.close-the-tab-the-images-are}"
                 />
             </DockPanel>
         </Border>

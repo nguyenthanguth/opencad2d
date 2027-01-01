@@ -1,4 +1,5 @@
 <UserControl
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.CadLongWorkPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -33,13 +34,13 @@
                     FontFamily="{StaticResource GhMonoFont}"
                     FontSize="11"
                     Foreground="{StaticResource GhIcon}"
-                    Text="{Binding LongWorkPercentText, Mode=OneWay}"
+                    Text="{local:Shown LongWorkPercentText}"
                 />
                 <TextBlock
                     x:Name="LabelText"
                     FontWeight="SemiBold"
                     TextTrimming="CharacterEllipsis"
-                    Text="{Binding LongWorkLabel}"
+                    Text="{local:Shown LongWorkLabel}"
                 />
             </DockPanel>
             <ProgressBar
@@ -51,7 +52,7 @@
                 Value="{Binding LongWorkPercent, Mode=OneWay}"
                 IsIndeterminate="{Binding IsLongWorkIndeterminate, Mode=OneWay}"
                 Focusable="False"
-                AutomationProperties.Name="{Binding LongWorkLabel}"
+                AutomationProperties.Name="{local:Shown LongWorkLabel}"
             >
                 <ProgressBar.Template>
                     <ControlTemplate TargetType="ProgressBar">
@@ -134,9 +135,9 @@
                     x:Name="CountText"
                     DockPanel.Dock="Right"
                     Margin="12,0,0,0"
-                    Text="{Binding LongWorkCountText}"
+                    Text="{local:Shown LongWorkCountText}"
                 />
-                <TextBlock x:Name="HintText" Text="{Binding LongWorkHint, Mode=OneWay}" />
+                <TextBlock x:Name="HintText" Text="{local:Shown LongWorkHint}" />
             </DockPanel>
         </StackPanel>
     </Border>

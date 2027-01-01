@@ -55,6 +55,7 @@ namespace OpenCAD2D.Wpf
                 {
                     ChangeSettings(
                         s => s.AskBeforeHidingCommandLine = false,
+                        // not translated: the reason a log of the settings gives
                         "the command line close confirmation was suppressed"
                     );
                 }
@@ -127,7 +128,7 @@ namespace OpenCAD2D.Wpf
                     CopyMcpConfig();
                     return true;
                 case "ALIASEDIT":
-                    RequestSettings("Shortcuts");
+                    RequestSettings(CadTexts.Get("ui.main.shortcuts"));
                     return true;
                 case "CHECKUPDATES":
                     OpenCheckForUpdates();
@@ -148,7 +149,7 @@ namespace OpenCAD2D.Wpf
         {
             if (QuitRequested == null)
             {
-                Say("QUIT is done by the window; its x closes it.");
+                Say(CadTexts.Get("ui.main.quit-is-done-by-the-window"));
             }
             else
             {

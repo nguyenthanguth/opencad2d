@@ -41,7 +41,7 @@ namespace OpenCAD2D.Wpf
         public bool IsReadOnly { get; internal set; }
 
         /// <summary>Gets what the row says when pointed at: the path, "(read-only)" after that of a drawing open read-only.</summary>
-        public string Tip => IsReadOnly ? Path + " (read-only)" : Path;
+        public string Tip => IsReadOnly ? CadTexts.Format("ui.file-row.read-only", Path) : Path;
 
         /// <summary>Gets the line under the name, such as "DXF · 412 entities"; null for none. A line left to be worked out (<see cref="DetailFrom"/>) is worked out when it is first read.</summary>
         public string Detail
@@ -239,14 +239,7 @@ namespace OpenCAD2D.Wpf
         /// Gets the tooltip of the toggle, as AutoCAD 2021's button names the setting, with the variable behind it and its key:
         /// "Display grid (GRIDMODE, F7)" for GRID.
         /// </summary>
-        public string ToolTip
-        {
-            get
-            {
-                string full = FullToolTip;
-                return _showKeys || full == null ? full : WithoutKey(full);
-            }
-        }
+        public string ToolTip => FullToolTip;
 
         /// <summary>Gets or sets whether the tooltip names the key that runs the toggle ("Display grid (GRIDMODE, F7)", not "Display grid (GRIDMODE)"): true by default, as Options' Show shortcut keys in ToolTips.</summary>
         public bool ShowShortcutKeys
@@ -261,20 +254,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        // The tooltip without the key after the variable: "Display grid (GRIDMODE, F7)" is "Display grid (GRIDMODE)".
-        private static string WithoutKey(string tip)
-        {
-            int open = tip.LastIndexOf(" (", StringComparison.Ordinal);
-
-            if (open < 0 || !tip.EndsWith(")", StringComparison.Ordinal))
-            {
-                return tip;
-            }
-
-            string inside = tip.Substring(open + 2, tip.Length - open - 3);
-            int comma = inside.IndexOf(", ", StringComparison.Ordinal);
-            return comma < 0 ? tip : tip.Substring(0, open + 2) + inside.Substring(0, comma) + ")";
-        }
+        // "Display grid (GRIDMODE, F7)", or "Display grid (GRIDMODE)" where the tooltips name no keys.
+        private string Tip(string words, string variable, string shortcut = null) =>
+            shortcut == null || !_showKeys
+                ? CadTexts.Format("ui.status.tip-with-variable", words, variable)
+                : CadTexts.Format("ui.status.tip-with-key", words, variable, shortcut);
 
         private string FullToolTip
         {
@@ -283,29 +267,29 @@ namespace OpenCAD2D.Wpf
                 switch (Name)
                 {
                     case "GRID":
-                        return "Display grid (GRIDMODE, F7)";
+                        return Tip(CadTexts.Get("ui.status.tip.grid"), "GRIDMODE", "F7");
                     case "SNAP":
-                        return "Snap mode (SNAPMODE, F9)";
+                        return Tip(CadTexts.Get("ui.status.tip.snap"), "SNAPMODE", "F9");
                     case "ORTHO":
-                        return "Ortho mode (ORTHOMODE, F8)";
+                        return Tip(CadTexts.Get("ui.status.tip.ortho"), "ORTHOMODE", "F8");
                     case "POLAR":
-                        return "Polar tracking (AUTOSNAP, F10)";
+                        return Tip(CadTexts.Get("ui.status.tip.polar"), "AUTOSNAP", "F10");
                     case "ISODRAFT":
-                        return "Isometric drafting (SNAPSTYL)";
+                        return Tip(CadTexts.Get("ui.status.tip.isodraft"), "SNAPSTYL");
                     case "OTRACK":
-                        return "Object snap tracking (AUTOSNAP, F11)";
+                        return Tip(CadTexts.Get("ui.status.tip.otrack"), "AUTOSNAP", "F11");
                     case "OSNAP":
-                        return "Object snap (OSMODE, F3)";
+                        return Tip(CadTexts.Get("ui.status.tip.osnap"), "OSMODE", "F3");
                     case "DYN":
-                        return "Dynamic input (DYNMODE, F12)";
+                        return Tip(CadTexts.Get("ui.status.tip.dyn"), "DYNMODE", "F12");
                     case "LWT":
-                        return "Show/hide lineweight (LWDISPLAY)";
+                        return Tip(CadTexts.Get("ui.status.tip.lwt"), "LWDISPLAY");
                     case "TPY":
-                        return "Show/hide transparency (TRANSPARENCYDISPLAY)";
+                        return Tip(CadTexts.Get("ui.status.tip.tpy"), "TRANSPARENCYDISPLAY");
                     case "QP":
-                        return "Quick properties (QPMODE, Ctrl+Shift+P)";
+                        return Tip(CadTexts.Get("ui.status.tip.qp"), "QPMODE", "Ctrl+Shift+P");
                     case "SC":
-                        return "Selection cycling (SELECTIONCYCLING, Ctrl+W)";
+                        return Tip(CadTexts.Get("ui.status.tip.sc"), "SELECTIONCYCLING", "Ctrl+W");
                     default:
                         return null;
                 }
@@ -363,7 +347,7 @@ namespace OpenCAD2D.Wpf
         public string After { get; }
 
         /// <summary>Gets the accessible name of a keyword button ("Answer Close"); the text for plain runs.</summary>
-        public string AutomationName => IsKeyword ? "Answer " + Keyword : Text;
+        public string AutomationName => IsKeyword ? CadTexts.Format("ui.prompt.answer", Keyword) : Text;
 
         /// <summary>Gets the command executed when a keyword run is clicked; null for plain text.</summary>
         public ICommand Command { get; }

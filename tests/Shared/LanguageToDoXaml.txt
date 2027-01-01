@@ -2,8 +2,6 @@
 src/OpenCAD2D.Wpf/Controls/AboutWindow.xaml 8
 src/OpenCAD2D.Wpf/Controls/AddPropertiesWindow.xaml 14
 src/OpenCAD2D.Wpf/Controls/AppLoadWindow.xaml 23
-src/OpenCAD2D.Wpf/Controls/AppMenuView.xaml 11
-src/OpenCAD2D.Wpf/Controls/ArrayRibbon.xaml 31
 src/OpenCAD2D.Wpf/Controls/AttachReferenceWindow.xaml 37
 src/OpenCAD2D.Wpf/Controls/AttributeDefinitionWindow.xaml 37
 src/OpenCAD2D.Wpf/Controls/AttributeEditorWindow.xaml 36
@@ -15,16 +13,11 @@ src/OpenCAD2D.Wpf/Controls/BlockAttributeManagerWindow.xaml 17
 src/OpenCAD2D.Wpf/Controls/BlockCloseWindow.xaml 6
 src/OpenCAD2D.Wpf/Controls/BlockDefinitionWindow.xaml 32
 src/OpenCAD2D.Wpf/Controls/BlockEditWindow.xaml 8
-src/OpenCAD2D.Wpf/Controls/BlockEditorRibbon.xaml 43
 src/OpenCAD2D.Wpf/Controls/BlockTableWindow.xaml 14
 src/OpenCAD2D.Wpf/Controls/BlocksPaletteWindow.xaml 28
 src/OpenCAD2D.Wpf/Controls/BoundaryCreationWindow.xaml 18
-src/OpenCAD2D.Wpf/Controls/CadAppWindow.xaml 6
-src/OpenCAD2D.Wpf/Controls/CadFileTabStrip.xaml 6
 src/OpenCAD2D.Wpf/Controls/CadQuestionWindow.xaml 1
 src/OpenCAD2D.Wpf/Controls/CadSplashWindow.xaml 1
-src/OpenCAD2D.Wpf/Controls/CadStartTab.xaml 21
-src/OpenCAD2D.Wpf/Controls/CadWorkspace.xaml 1323
 src/OpenCAD2D.Wpf/Controls/CellBordersWindow.xaml 25
 src/OpenCAD2D.Wpf/Controls/CharacterMapWindow.xaml 13
 src/OpenCAD2D.Wpf/Controls/CheckForUpdatesWindow.xaml 22
@@ -74,15 +67,12 @@ src/OpenCAD2D.Wpf/Controls/FindReplaceWindow.xaml 38
 src/OpenCAD2D.Wpf/Controls/GdtMaterialWindow.xaml 4
 src/OpenCAD2D.Wpf/Controls/GdtSymbolWindow.xaml 4
 src/OpenCAD2D.Wpf/Controls/GeometricToleranceWindow.xaml 31
-src/OpenCAD2D.Wpf/Controls/GlobalSettingsWindow.xaml 45
 src/OpenCAD2D.Wpf/Controls/GripColorsWindow.xaml 7
 src/OpenCAD2D.Wpf/Controls/GroupManagerWindow.xaml 29
-src/OpenCAD2D.Wpf/Controls/HatchRibbon.xaml 76
 src/OpenCAD2D.Wpf/Controls/HatchSettingsWindow.xaml 55
 src/OpenCAD2D.Wpf/Controls/HiddenMessagesWindow.xaml 12
 src/OpenCAD2D.Wpf/Controls/HyperlinkWindow.xaml 22
 src/OpenCAD2D.Wpf/Controls/ImageAdjustWindow.xaml 17
-src/OpenCAD2D.Wpf/Controls/ImageRibbon.xaml 25
 src/OpenCAD2D.Wpf/Controls/ImportPageSetupsWindow.xaml 15
 src/OpenCAD2D.Wpf/Controls/ImportPdfWindow.xaml 16
 src/OpenCAD2D.Wpf/Controls/InputSearchOptionsWindow.xaml 29
@@ -138,7 +128,6 @@ src/OpenCAD2D.Wpf/Controls/PasteSpecialWindow.xaml 12
 src/OpenCAD2D.Wpf/Controls/PdfImportChoicesPanel.xaml 15
 src/OpenCAD2D.Wpf/Controls/PdfImportSettingsWindow.xaml 5
 src/OpenCAD2D.Wpf/Controls/PdfLayersWindow.xaml 7
-src/OpenCAD2D.Wpf/Controls/PdfRibbon.xaml 28
 src/OpenCAD2D.Wpf/Controls/PlotPreviewWindow.xaml 21
 src/OpenCAD2D.Wpf/Controls/PlotStampAdvancedWindow.xaml 30
 src/OpenCAD2D.Wpf/Controls/PlotStampWindow.xaml 27
@@ -192,7 +181,6 @@ src/OpenCAD2D.Wpf/Controls/StandardsSettingsWindow.xaml 16
 src/OpenCAD2D.Wpf/Controls/StyleNameWindow.xaml 6
 src/OpenCAD2D.Wpf/Controls/StylePreviewPanel.xaml 6
 src/OpenCAD2D.Wpf/Controls/SystemVariablesWindow.xaml 16
-src/OpenCAD2D.Wpf/Controls/TableCellRibbon.xaml 88
 src/OpenCAD2D.Wpf/Controls/TableStyleModifyWindow.xaml 54
 src/OpenCAD2D.Wpf/Controls/TableStyleWindow.xaml 12
 src/OpenCAD2D.Wpf/Controls/TemplateOptionsWindow.xaml 13
@@ -221,6 +209,5 @@ src/OpenCAD2D.Wpf/Controls/XbindWindow.xaml 12
 src/OpenCAD2D.Wpf/Controls/XrefBindRefusedWindow.xaml 5
 src/OpenCAD2D.Wpf/Controls/XrefBindWindow.xaml 10
 src/OpenCAD2D.Wpf/Themes/OptionsDialog.xaml 1
-src/OpenCAD2D.Wpf/Themes/Recent.xaml 5
 src/OpenCAD2D.Wpf/Themes/SheetSetDialogs.xaml 4
 src/OpenCAD2D.Wpf/Themes/StyleDialogs.xaml 1

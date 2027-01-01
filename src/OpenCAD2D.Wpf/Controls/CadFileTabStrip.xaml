@@ -55,10 +55,10 @@
                             Data="{StaticResource GhIconLock}"
                             Margin="0,0,5,0"
                             VerticalAlignment="Center"
-                            ToolTip="Read-only"
+                            ToolTip="{local:T ui.file-tab-strip.tip.read-only}"
                             Visibility="{Binding IsReadOnly, Converter={StaticResource Shown}}"
                         />
-                        <TextBlock x:Name="Words" Text="{Binding Label}" FontSize="11" VerticalAlignment="Center">
+                        <TextBlock x:Name="Words" Text="{local:Shown Label}" FontSize="11" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Medium" />
@@ -109,7 +109,7 @@
                                     <Setter Property="Visibility" Value="Hidden" />
                                     <Setter
                                         Property="AutomationProperties.Name"
-                                        Value="{Binding Name, StringFormat='Close {0}'}"
+                                        Value="{local:Shown Name, FormatKey=ui.file-tab-strip.reader.close-named}"
                                     />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
@@ -149,7 +149,7 @@
                     TextElement.Foreground="{StaticResource GhText}"
                 >
                     <StackPanel>
-                        <TextBlock Text="{Binding Path}" FontSize="11" Margin="0,0,0,8" />
+                        <TextBlock Text="{local:Shown Path}" FontSize="11" Margin="0,0,0,8" />
                         <ScrollViewer
                             MaxWidth="750"
                             HorizontalScrollBarVisibility="Auto"
@@ -167,7 +167,7 @@
                                         <Button
                                             Margin="0,0,4,0"
                                             Focusable="False"
-                                            AutomationProperties.Name="{Binding Name}"
+                                            AutomationProperties.Name="{local:Shown Name}"
                                         >
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
@@ -190,7 +190,7 @@
                                                                 <Image Source="{Binding Picture}" Stretch="Uniform" />
                                                             </Border>
                                                             <TextBlock
-                                                                Text="{Binding Name}"
+                                                                Text="{local:Shown Name}"
                                                                 FontSize="11"
                                                                 Foreground="{StaticResource GhText}"
                                                             />
@@ -265,8 +265,8 @@
                     Focusable="False"
                     VerticalAlignment="Bottom"
                     Style="{StaticResource GhFlatButton}"
-                    ToolTip="New drawing (QNEW)"
-                    AutomationProperties.Name="New drawing (QNEW)"
+                    ToolTip="{local:T ui.file-tab-strip.tip.new-drawing-qnew}"
+                    AutomationProperties.Name="{local:T ui.file-tab-strip.reader.new-drawing-qnew}"
                 >
                     <local:IconView
                         Size="13"
@@ -282,8 +282,8 @@
                     Focusable="False"
                     VerticalAlignment="Bottom"
                     Style="{StaticResource GhFlatButton}"
-                    ToolTip="Every open drawing"
-                    AutomationProperties.Name="Every open drawing"
+                    ToolTip="{local:T ui.file-tab-strip.tip.every-open-drawing}"
+                    AutomationProperties.Name="{local:T ui.file-tab-strip.reader.every-open-drawing}"
                     Content="»"
                 />
             </local:FileTabRow>

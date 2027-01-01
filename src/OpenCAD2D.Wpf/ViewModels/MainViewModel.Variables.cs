@@ -677,7 +677,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadSpace paper = PaperShown();
-            return paper != null ? "Layout " + paper.Name : string.Empty;
+            return paper != null ? CadTexts.Format("ui.main.layout-2", paper.Name) : string.Empty;
         }
 
         /// <summary>

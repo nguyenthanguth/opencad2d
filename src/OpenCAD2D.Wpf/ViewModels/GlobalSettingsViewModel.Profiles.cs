@@ -71,11 +71,11 @@ namespace OpenCAD2D.Wpf
                     || ex is System.Security.SecurityException
                 )
             {
-                Notice = name + " was not written: " + ex.Message;
+                Notice = CadTexts.Format("ui.global-settings.was-not-written", name, ex.Message);
                 return false;
             }
 
-            Notice = "The settings are written to " + name + ".";
+            Notice = CadTexts.Format("ui.global-settings.the-settings-are-written-to", name);
             return true;
         }
 
@@ -110,7 +110,7 @@ namespace OpenCAD2D.Wpf
                     || ex is System.Security.SecurityException
                 )
             {
-                Notice = name + " was not read: " + ex.Message;
+                Notice = CadTexts.Format("ui.global-settings.was-not-read", name, ex.Message);
                 return false;
             }
 
@@ -126,9 +126,7 @@ namespace OpenCAD2D.Wpf
             imported.SupportSearchFolders = SupportFolders.Select(r => r.Folder).ToList();
             imported.AllowRemoteConnections = _working.AllowRemoteConnections;
             Load(imported);
-            Notice =
-                name
-                + " is read; Apply or OK takes it. The security settings, the Python, the startup suites, the support search folders and whether other programs may connect are kept as on this machine. The workspaces of this machine are kept too; the window layout and panel sizes come from the file, while whether the ribbon, Properties, the Drawings list, the command line and the palettes that float or dock are shown stays as it is now.";
+            Notice = CadTexts.Format("ui.global-settings.is-read-apply-or-ok-takes", name);
             return true;
         }
     }

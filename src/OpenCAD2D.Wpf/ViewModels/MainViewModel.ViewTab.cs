@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         // The first item of the named view box, which no view of the drawing takes the place of.
-        private const string UnsavedView = "Unsaved View";
+        private static string UnsavedView => CadTexts.Get("ui.main.unsaved-view");
 
         private IReadOnlyList<string> _namedViewItems = new[] { UnsavedView };
         private string _selectedNamedView = UnsavedView;
@@ -247,7 +247,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of the launcher of View > Interface: Options opened on the Display tab (by its old name, Appearance).</summary>
         public ICommand AppearanceSettingsCommand =>
             _appearanceSettingsCommand
-            ?? (_appearanceSettingsCommand = new DelegateCommand(_ => RequestSettings("Appearance")));
+            ?? (
+                _appearanceSettingsCommand = new DelegateCommand(_ =>
+                    RequestSettings(CadTexts.Get("ui.main.appearance"))
+                )
+            );
 
         /// <summary>Starts following the window, once: the UCS icon and the views of the drawing change under commands typed too.</summary>
         private void HookViewTab()

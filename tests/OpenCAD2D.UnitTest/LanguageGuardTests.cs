@@ -41,7 +41,7 @@ namespace OpenCAD2D.UnitTest
         };
 
         // Keys en.json has before the code that asks for them; taken out of this list once it does.
-        private static readonly string[] Awaited = { "options.language" };
+        private static readonly string[] Awaited = Array.Empty<string>();
 
         private static readonly Regex InCode = new Regex(
             "CadTexts\\s*\\.\\s*(?<how>Get|Format|Line|Plural|Prompt)\\(\\s*\"(?<key>[^\"]+)\"",
@@ -49,7 +49,7 @@ namespace OpenCAD2D.UnitTest
         );
 
         private static readonly Regex InXaml = new Regex(
-            "\\{\\w+:T\\s+(?:Key=)?(?<key>[^}\\s]+)\\}",
+            "(?:\\{\\w+:(?:T|En)\\s+(?:Key=)?|\\bFormatKey=)(?<key>[^},\\s]+)",
             RegexOptions.CultureInvariant
         );
 

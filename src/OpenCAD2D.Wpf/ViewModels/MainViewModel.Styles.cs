@@ -15,16 +15,16 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>The last item of the text style box, which opens the Text Style dialog.</summary>
-        public const string ManageTextStyles = "Text style…";
+        public static string ManageTextStyles => CadTexts.Get("ui.main.text-style-2");
 
         /// <summary>The last item of the dimension style box, which opens the Dimension Style Manager.</summary>
-        public const string ManageDimensionStyles = "Dimension style…";
+        public static string ManageDimensionStyles => CadTexts.Get("ui.main.dimension-style-2");
 
         /// <summary>The last item of the multileader style box, which opens the Multileader Style Manager.</summary>
-        public const string ManageMLeaderStyles = "Multileader style…";
+        public static string ManageMLeaderStyles => CadTexts.Get("ui.main.multileader-style-2");
 
         /// <summary>The last item of the table style box, which opens the Table Style dialog.</summary>
-        public const string ManageTableStyles = "Table style…";
+        public static string ManageTableStyles => CadTexts.Get("ui.main.table-style-3");
 
         /// <summary>
         /// Raised by STYLE (ST), DIMSTYLE (D, DST, DDIM), TABLESTYLE (TS) and MLEADERSTYLE (MLS), and by the boxes' last items:
@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
                     CurrentTextStyle,
                     ManageTextStyles,
                     "STYLE",
-                    "Style",
+                    CadTexts.Get("ui.main.style"),
                     g => g.TextStyleHandles,
                     CadTextStyleEditor.SetCurrent
                 );
@@ -97,7 +97,7 @@ namespace OpenCAD2D.Wpf
 
                     if (_current.Session.IsRunning)
                     {
-                        Say("The text height is not changed while a command runs.");
+                        Say(CadTexts.Get("ui.main.the-text-height-is-not-changed"));
                     }
                     else if (Math.Abs(old - height) > TextSizeStep)
                     {
@@ -159,7 +159,7 @@ namespace OpenCAD2D.Wpf
                     CurrentDimStyle,
                     ManageDimensionStyles,
                     "DIMSTYLE",
-                    "Dim style",
+                    CadTexts.Get("ui.main.dim-style"),
                     g => g.DimStyleHandles,
                     CadDimStyleEditor.SetCurrent
                 );
@@ -244,7 +244,7 @@ namespace OpenCAD2D.Wpf
                     CurrentTableStyle,
                     ManageTableStyles,
                     "TABLESTYLE",
-                    "Table style",
+                    CadTexts.Get("ui.main.table-style-2"),
                     g => g.TableStyleHandles,
                     CadTableStyleEditor.SetCurrent
                 );
@@ -286,7 +286,7 @@ namespace OpenCAD2D.Wpf
                     CurrentMLeaderStyle,
                     ManageMLeaderStyles,
                     "MLEADERSTYLE",
-                    "Multileader style",
+                    CadTexts.Get("ui.main.multileader-style"),
                     g => g.MLeaderStyleHandles,
                     (doc, style) =>
                         MLeaderStyleNames.Contains(style)
@@ -320,12 +320,13 @@ namespace OpenCAD2D.Wpf
             if (StyleDialogRequested == null)
             {
                 Say(
-                    (
-                        name == "STYLE" ? "The Text Style dialog"
-                        : name == "TABLESTYLE" ? "The Table Style dialog"
-                        : name == "MLEADERSTYLE" ? "The Multileader Style Manager"
-                        : "The Dimension Style Manager"
-                    ) + " is shown by the window."
+                    CadTexts.Format(
+                        "ui.main.is-shown-by-the-window",
+                        name == "STYLE" ? CadTexts.Get("ui.main.the-text-style-dialog")
+                            : name == "TABLESTYLE" ? CadTexts.Get("ui.main.the-table-style-dialog")
+                            : name == "MLEADERSTYLE" ? CadTexts.Get("ui.main.the-multileader-style-manager")
+                            : CadTexts.Get("ui.main.the-dimension-style-manager")
+                    )
                 );
                 return false;
             }

@@ -166,12 +166,12 @@ namespace OpenCAD2D.Wpf
                 case CadHyperlinkTargetKind.View:
                     if (!_current.Document.Database.ViewTable.Has(target.View))
                     {
-                        Say("Hyperlink destination cannot be found.");
+                        Say(CadTexts.Get("ui.main.hyperlink-destination-cannot-be-found"));
                         return false;
                     }
 
                     StartCommand("-VIEW");
-                    Execute("Restore");
+                    Execute(CadTexts.Get("ui.main.restore"));
                     FeedPromptAnswer(target.View);
                     return true;
                 case CadHyperlinkTargetKind.File:
@@ -185,7 +185,7 @@ namespace OpenCAD2D.Wpf
 
                     if (!File.Exists(target.Address) && !Directory.Exists(target.Address))
                     {
-                        Say("Hyperlink destination cannot be found.");
+                        Say(CadTexts.Get("ui.main.hyperlink-destination-cannot-be-found"));
                         return false;
                     }
 
@@ -199,7 +199,7 @@ namespace OpenCAD2D.Wpf
                 case CadHyperlinkTargetKind.Mail:
                     return Launch(target.Address);
                 default:
-                    Say("** No hyperlink to navigate to **");
+                    Say(CadTexts.Get("ui.main.no-hyperlink-to-navigate-to"));
                     return false;
             }
         }
@@ -217,7 +217,7 @@ namespace OpenCAD2D.Wpf
         {
             if (OpenLink == null)
             {
-                Say("The window opens " + address + ".");
+                Say(CadTexts.Format("ui.main.the-window-opens", address));
                 return false;
             }
 
@@ -225,7 +225,7 @@ namespace OpenCAD2D.Wpf
 
             if (!opened)
             {
-                Say("Hyperlink destination cannot be found.");
+                Say(CadTexts.Get("ui.main.hyperlink-destination-cannot-be-found"));
             }
 
             return opened;
@@ -259,12 +259,20 @@ namespace OpenCAD2D.Wpf
             string handle = first.Handle;
             string copy = link.Name.Length > 0 ? link.Name : link.SubLocation;
             return Submenu(
-                "Hyperlink",
+                CadTexts.Get("ui.main.hyperlink"),
                 new[]
                 {
-                    new CadMenuItemViewModel("Open \"" + open + "\"", () => FollowHyperlink(handle), accessKey: 'O'),
-                    new CadMenuItemViewModel("Copy Hyperlink", () => CopyToClipboard(copy), accessKey: 'C'),
-                    MenuCommand("Edit Hyperlink...", "HYPERLINK", 'E'),
+                    new CadMenuItemViewModel(
+                        CadTexts.Format("ui.main.open-2", open),
+                        () => FollowHyperlink(handle),
+                        accessKey: 'O'
+                    ),
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.main.copy-hyperlink"),
+                        () => CopyToClipboard(copy),
+                        accessKey: 'C'
+                    ),
+                    MenuCommand(CadTexts.Get("ui.main.edit-hyperlink"), "HYPERLINK", 'E'),
                 },
                 'H'
             );

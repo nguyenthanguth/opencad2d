@@ -573,7 +573,7 @@ namespace OpenCAD2D.Wpf
         private void ReleaseFile(KnownFile file)
         {
             CadDocument document = file.Document;
-            Say("Closed " + document.Title + ".");
+            Say(CadTexts.Format("ui.main.closed", document.Title));
             FlushSettings();
             LetGoOfDocument(file);
             if (file == _calcWaitingFile)
@@ -681,7 +681,7 @@ namespace OpenCAD2D.Wpf
         {
             if (CloseRequested == null)
             {
-                c.Write("CLOSE is done by the window; the x on the row of the drawing closes it.");
+                c.Write(CadTexts.Get("ui.main.close-is-done-by-the-window"));
             }
             else if (c.Session.IsScriptRunning)
             {
@@ -731,7 +731,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!c.Document.HasFile)
             {
-                c.Write("Drawing has never been saved.");
+                c.Write(CadTexts.Get("ui.main.drawing-has-never-been-saved"));
                 yield break;
             }
 
@@ -746,14 +746,14 @@ namespace OpenCAD2D.Wpf
 
             if (!System.IO.File.Exists(c.Document.FileName))
             {
-                c.Write("The drawing's file is not there: " + c.Document.FileName);
+                c.Write(CadTexts.Format("ui.main.the-drawings-file-is-not-there", c.Document.FileName));
                 yield break;
             }
 
             if (c.Document.IsModified)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Abandon changes to " + c.Document.FileName + "?",
+                    CadTexts.Format("ui.main.abandon-changes-to", c.Document.FileName),
                     new[] { "Yes", "No" },
                     "No"
                 );
@@ -766,7 +766,7 @@ namespace OpenCAD2D.Wpf
 
             if (RevertRequested == null)
             {
-                c.Write("REVERT is done by the window.");
+                c.Write(CadTexts.Get("ui.main.revert-is-done-by-the-window"));
             }
             else
             {

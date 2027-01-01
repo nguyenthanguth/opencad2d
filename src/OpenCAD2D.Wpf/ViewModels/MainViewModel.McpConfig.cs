@@ -31,23 +31,24 @@ namespace OpenCAD2D.Wpf
             if (!File.Exists(server))
             {
                 Say(
-                    McpServerFile
-                        + " is not beside OpenCAD2D.exe ("
-                        + Path.GetDirectoryName(server)
-                        + "): nothing was copied."
+                    CadTexts.Format(
+                        "ui.main.is-not-beside-opencad2d-exe-nothing",
+                        McpServerFile,
+                        Path.GetDirectoryName(server)
+                    )
                 );
                 return;
             }
 
             if (WriteClipboardText == null)
             {
-                Say("MCPCONFIG needs the clipboard, which the window cannot reach here.");
+                Say(CadTexts.Get("ui.main.mcpconfig-needs-the-clipboard-which-the"));
                 return;
             }
 
             if (CopyToClipboard(McpConfigText(server)))
             {
-                Say("MCP config copied: paste it into your MCP client's settings (mcpServers).");
+                Say(CadTexts.Get("ui.main.mcp-config-copied-paste-it-into"));
             }
         }
 
@@ -58,6 +59,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="server">The full path of <c>OpenCAD2D.Mcp.exe</c>.</param>
         internal static string McpConfigText(string server) =>
+            // not translated: JSON
             "{\n"
             + "  \"mcpServers\": {\n"
             + "    \"opencad2d\": {\n"

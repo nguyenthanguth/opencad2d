@@ -468,7 +468,7 @@ namespace OpenCAD2D.UnitTest
                 null
             );
             var asked = new Regex(
-                "CadTexts\\s*\\.\\s*(Get|Format|Plural|Prompt)\\(\\s*\"([^\"]+)\"|\\{local:T\\s+(?:Key=)?([^}\\s]+)\\}"
+                "CadTexts\\s*\\.\\s*(Get|Format|Plural|Prompt)\\(\\s*\"([^\"]+)\"|(?:\\{local:(?:T|En)\\s+(?:Key=)?|\\bFormatKey=)([^},\\s]+)"
             );
             var missing = new List<string>();
 

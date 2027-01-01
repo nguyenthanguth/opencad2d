@@ -29,17 +29,25 @@
     <StackPanel Orientation="Horizontal">
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Type" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.array-ribbon.type}"
+                />
                 <StackPanel VerticalAlignment="Top" MinWidth="76">
-                    <TextBlock Text="{Binding TypeName}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,2" />
-                    <TextBlock Text="Associative array" Opacity="0.7" />
+                    <TextBlock Text="{local:Shown TypeName}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,2" />
+                    <TextBlock Text="{local:T ui.array-ribbon.associative-array}" Opacity="0.7" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="{Binding ItemsTitle}" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:Shown ItemsTitle}"
+                />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -50,29 +58,37 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource ArrayLabel}" Text="{Binding ItemsTitle}" />
+                    <TextBlock Grid.Row="0" Style="{StaticResource ArrayLabel}" Text="{local:Shown ItemsTitle}" />
                     <TextBox
                         Grid.Row="0"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding Items, UpdateSourceTrigger=LostFocus}"
-                        ToolTip="The number of columns, or of items round the centre or along the path"
+                        ToolTip="{local:T ui.array-ribbon.tip.the-number-of-columns-or-of}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource ArrayLabel}" Text="Between" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.between}"
+                    />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding Between, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
-                        ToolTip="The distance between them; for a polar array the angle between the items, in degrees"
+                        ToolTip="{local:T ui.array-ribbon.tip.the-distance-between-them-for-a}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource ArrayLabel}" Text="Total" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.total}"
+                    />
                     <TextBox
                         Grid.Row="2"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding Total, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
-                        ToolTip="The distance from the first to the last; for a polar array the angle it fills, in degrees"
+                        ToolTip="{local:T ui.array-ribbon.tip.the-distance-from-the-first-to}"
                     />
                 </Grid>
             </DockPanel>
@@ -80,7 +96,11 @@
 
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Rows" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.array-ribbon.rows}"
+                />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -92,34 +112,46 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource ArrayLabel}" Text="Rows" />
+                    <TextBlock Grid.Row="0" Style="{StaticResource ArrayLabel}" Text="{local:T ui.array-ribbon.rows}" />
                     <TextBox
                         Grid.Row="0"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding Rows, UpdateSourceTrigger=LostFocus}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource ArrayLabel}" Text="Between" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.between}"
+                    />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding RowBetween, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource ArrayLabel}" Text="Total" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.total}"
+                    />
                     <TextBox
                         Grid.Row="2"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding RowTotal, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
                     />
-                    <TextBlock Grid.Row="3" Style="{StaticResource ArrayLabel}" Text="Elevation" />
+                    <TextBlock
+                        Grid.Row="3"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.elevation}"
+                    />
                     <TextBox
                         Grid.Row="3"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding RowElevation, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
-                        ToolTip="How much higher each row is than the one before"
+                        ToolTip="{local:T ui.array-ribbon.tip.how-much-higher-each-row-is}"
                     />
                 </Grid>
             </DockPanel>
@@ -127,7 +159,11 @@
 
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Levels" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.array-ribbon.levels}"
+                />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -138,21 +174,33 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource ArrayLabel}" Text="Levels" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.levels}"
+                    />
                     <TextBox
                         Grid.Row="0"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding Levels, UpdateSourceTrigger=LostFocus}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource ArrayLabel}" Text="Between" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.between}"
+                    />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="1"
                         Style="{StaticResource ArrayField}"
                         Text="{Binding LevelBetween, UpdateSourceTrigger=LostFocus, StringFormat=0.####}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource ArrayLabel}" Text="Total" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource ArrayLabel}"
+                        Text="{local:T ui.array-ribbon.total}"
+                    />
                     <TextBox
                         Grid.Row="2"
                         Grid.Column="1"
@@ -165,60 +213,64 @@
 
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Properties" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.array-ribbon.properties}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconBasePoint.Color}"
-                        Content="Base Point"
+                        Content="{local:T ui.array-ribbon.base-point}"
                         IsEnabled="True"
                         Command="{Binding BasePointCommand}"
-                        ToolTip="ARRAYEDIT: pick the array, then Base point"
+                        ToolTip="{local:T ui.array-ribbon.tip.arrayedit-pick-the-array-then-base}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconEditSource.Color}"
-                        Content="Edit Source"
-                        ToolTip="Not built: replace the source objects with ARRAYEDIT, REPlace, Source objects"
+                        Content="{local:T ui.array-ribbon.edit-source}"
+                        ToolTip="{local:T ui.array-ribbon.tip.not-built-replace-the-source-objects}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconReplace.Color}"
-                        Content="Replace Item"
-                        ToolTip="Not built: replace the source objects with ARRAYEDIT, REPlace, Source objects"
+                        Content="{local:T ui.array-ribbon.replace-item}"
+                        ToolTip="{local:T ui.array-ribbon.tip.not-built-replace-the-source-objects}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconReset.Color}"
-                        Content="Reset Array"
+                        Content="{local:T ui.array-ribbon.reset-array}"
                         IsEnabled="True"
                         Command="{Binding ResetCommand}"
-                        ToolTip="Make the items again from the parameters"
+                        ToolTip="{local:T ui.array-ribbon.tip.make-the-items-again-from-the}"
                     />
                     <StackPanel VerticalAlignment="Top" Margin="4,2,0,0">
                         <CheckBox
-                            Content="Rotate Items"
+                            Content="{local:T ui.array-ribbon.rotate-items}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding RotateItems}"
                             Visibility="{Binding IsPolar, Converter={StaticResource Shown}}"
                         />
                         <CheckBox
-                            Content="Clockwise"
+                            Content="{local:T ui.array-ribbon.clockwise}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding Clockwise}"
                             Visibility="{Binding IsPolar, Converter={StaticResource Shown}}"
                         />
                         <CheckBox
-                            Content="Align Items"
+                            Content="{local:T ui.array-ribbon.align-items}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding AlignItems}"
                             Visibility="{Binding IsPath, Converter={StaticResource Shown}}"
                         />
                         <CheckBox
-                            Content="Divide"
+                            Content="{local:T ui.array-ribbon.divide}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding Divide}"
-                            ToolTip="Share the path among the items (Divide) instead of setting them a distance apart (Measure)"
+                            ToolTip="{local:T ui.array-ribbon.tip.share-the-path-among-the-items}"
                             Visibility="{Binding IsPath, Converter={StaticResource Shown}}"
                         />
                     </StackPanel>

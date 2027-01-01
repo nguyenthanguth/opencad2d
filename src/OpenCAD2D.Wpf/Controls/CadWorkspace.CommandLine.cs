@@ -346,7 +346,9 @@ namespace OpenCAD2D.Wpf
 
             for (int i = _model.History.Count - 1; i >= 0 && lines.Count < count; i--)
             {
-                string[] parts = _model.History[i].Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+                string[] parts = CadUiLanguage
+                    .Show(_model.History[i])
+                    .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
 
                 for (int j = parts.Length - 1; j >= 0 && lines.Count < count; j--)
                 {

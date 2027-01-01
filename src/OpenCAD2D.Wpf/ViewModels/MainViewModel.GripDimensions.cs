@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private const string GripStretchMessage = "Specify stretch point";
+        private static string GripStretchMessage => CadTexts.Get("ui.main.specify-stretch-point");
 
         // One number is held for each dimension, as AutoCAD 2021 holds them, and two at most: a third lets the oldest go (our
         // choice; a line has but two). _gripLockOrder lists the fields locked, oldest first.

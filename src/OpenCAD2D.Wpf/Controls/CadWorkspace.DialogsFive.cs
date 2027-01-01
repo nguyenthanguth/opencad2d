@@ -49,6 +49,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>EXPORTPDF's Open in viewer when done: the PDF opened by the program Windows gives its type; a failure is logged.</summary>
         private static void OpenInViewer(string file) =>
+            // not translated: a log
             OpenWithSystem(file, "CadWorkspace: " + file + " was not opened in a viewer.");
     }
 }

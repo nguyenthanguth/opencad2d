@@ -85,7 +85,7 @@ namespace OpenCAD2D.Wpf
                     result = CadPropertyEditor.Set(
                         _current.Document,
                         new[] { viewport.Handle },
-                        "Standard scale",
+                        CadTexts.Get("ui.main.standard-scale"),
                         value
                     );
                 }
@@ -94,13 +94,13 @@ namespace OpenCAD2D.Wpf
                     result = CadPropertyEditor.Set(
                         _current.Document,
                         new[] { viewport.Handle },
-                        "Custom scale",
+                        CadTexts.Get("ui.main.custom-scale"),
                         scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
                     );
                 }
                 else
                 {
-                    result = CadEditResult.Refuse("A scale is written as 1:50 or 2:1.");
+                    result = CadEditResult.Refuse(CadTexts.Get("ui.main.a-scale-is-written-as-1"));
                 }
 
                 if (!result.Succeeded)
@@ -232,7 +232,9 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                items.Add(new CadMenuItemViewModel("Scale to fit", ScaleToFit, open, null, false));
+                items.Add(
+                    new CadMenuItemViewModel(CadTexts.Get("ui.main.scale-to-fit"), ScaleToFit, open, null, false)
+                );
                 items.Add(CadMenuItemViewModel.Separator());
                 bool enlarging = false;
                 double now = ScaledViewport()?.CustomScale ?? 0.0;
@@ -261,10 +263,10 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
                 new CadMenuItemViewModel(
-                    "Custom...",
+                    CadTexts.Get("ui.main.custom"),
                     () => StartCommand("SCALELISTEDIT"),
                     open,
-                    "Edits the drawing's list of scales in Edit Drawing Scales, as SCALELISTEDIT",
+                    CadTexts.Get("ui.main.tip.edits-the-drawings-list-of-scales"),
                     false
                 )
             );
@@ -330,7 +332,7 @@ namespace OpenCAD2D.Wpf
             CadEditResult result = CadPropertyEditor.Set(
                 _current.Document,
                 new[] { viewport.Handle },
-                "Custom scale",
+                CadTexts.Get("ui.main.custom-scale"),
                 scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
             );
 
@@ -436,8 +438,8 @@ namespace OpenCAD2D.Wpf
             CadEditResult result = CadPropertyEditor.Set(
                 _current.Document,
                 new[] { viewport.Handle },
-                "Display locked",
-                viewport.Locked ? "No" : "Yes"
+                CadTexts.Get("ui.main.display-locked-2"),
+                viewport.Locked ? CadTexts.Get("ui.main.no") : CadTexts.Get("ui.main.yes")
             );
 
             if (!result.Succeeded)

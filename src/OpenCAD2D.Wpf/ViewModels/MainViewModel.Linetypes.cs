@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>The last choice of the linetype box: the Linetype Manager, as AutoCAD's Other... shows it.</summary>
-        public const string OtherLinetypeOption = "Other...";
+        public static string OtherLinetypeOption => CadTexts.Get("ui.main.other-text");
 
         /// <summary>Gets or sets how the workspace shows the Linetype Manager: true when OK was pressed, the manager then applied.</summary>
         public Func<LinetypeManagerViewModel, bool> ShowLinetypeManager { get; set; }
@@ -65,7 +65,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                CadEditResult result = SetOnOpenLayers(SelectedHandles(), "Linetype", value);
+                CadEditResult result = SetOnOpenLayers(SelectedHandles(), CadTexts.Get("ui.main.linetype"), value);
 
                 if (!result.Succeeded)
                 {
@@ -190,7 +190,7 @@ namespace OpenCAD2D.Wpf
                         {
                             _hatchPickingOrigin = settings;
                             _hatchPickingOriginOf = document;
-                            e.Answer = "Click to set new origin";
+                            e.Answer = CadTexts.Get("ui.main.click-to-set-new-origin");
                         }
                         else if (ok)
                         {
@@ -268,7 +268,7 @@ namespace OpenCAD2D.Wpf
                             // The hatch stays as it was while the point is asked; the dialog comes back with what was typed.
                             _hatchPickingOrigin = edited;
                             _hatchPickingOriginOf = document;
-                            e.Answer = "Click to set new origin";
+                            e.Answer = CadTexts.Get("ui.main.click-to-set-new-origin");
                         }
                         else
                         {

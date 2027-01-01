@@ -39,7 +39,11 @@
         <!-- Adjust: the fade and contrast of PDFADJUST, Monochrome, Adjust colors for background. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Adjust" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.pdf-ribbon.adjust}"
+                />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -52,47 +56,47 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource PdfLabel}" Text="Fade" />
+                    <TextBlock Grid.Row="0" Style="{StaticResource PdfLabel}" Text="{local:T ui.pdf-ribbon.fade}" />
                     <Slider
                         Grid.Row="0"
                         Grid.Column="1"
                         Style="{StaticResource PdfLevel}"
-                        AutomationProperties.Name="Fade"
+                        AutomationProperties.Name="{local:T ui.pdf-ribbon.reader.fade}"
                         Value="{Binding Fade, Mode=TwoWay, Delay=300}"
                     />
                     <TextBox
                         Grid.Row="0"
                         Grid.Column="2"
                         Style="{StaticResource PdfField}"
-                        AutomationProperties.Name="Fade value"
+                        AutomationProperties.Name="{local:T ui.pdf-ribbon.reader.fade-value}"
                         Text="{Binding Fade, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource PdfLabel}" Text="Contrast" />
+                    <TextBlock Grid.Row="1" Style="{StaticResource PdfLabel}" Text="{local:T ui.pdf-ribbon.contrast}" />
                     <Slider
                         Grid.Row="1"
                         Grid.Column="1"
                         Style="{StaticResource PdfLevel}"
-                        AutomationProperties.Name="Contrast"
+                        AutomationProperties.Name="{local:T ui.pdf-ribbon.reader.contrast}"
                         Value="{Binding Contrast, Mode=TwoWay, Delay=300}"
                     />
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="2"
                         Style="{StaticResource PdfField}"
-                        AutomationProperties.Name="Contrast value"
+                        AutomationProperties.Name="{local:T ui.pdf-ribbon.reader.contrast-value}"
                         Text="{Binding Contrast, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
                     <StackPanel Grid.Row="0" Grid.RowSpan="3" Grid.Column="3" Margin="10,2,0,0">
                         <CheckBox
-                            Content="Monochrome"
+                            Content="{local:T ui.pdf-ribbon.monochrome}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding Monochrome}"
-                            ToolTip="PDFADJUST, Monochrome: the underlay in shades of grey"
+                            ToolTip="{local:T ui.pdf-ribbon.tip.pdfadjust-monochrome-the-underlay-in-shades}"
                         />
                         <CheckBox
-                            Content="Adjust colors for background"
+                            Content="{local:T ui.pdf-ribbon.adjust-colors-for-background}"
                             IsChecked="{Binding AdjustColors}"
-                            ToolTip="The colours of the PDF turned to show on the background: a dark one shows its black as white"
+                            ToolTip="{local:T ui.pdf-ribbon.tip.the-colours-of-the-pdf-turned}"
                         />
                     </StackPanel>
                 </Grid>
@@ -102,23 +106,27 @@
         <!-- Clipping: PDFCLIP's New boundary and Delete. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Clipping" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.pdf-ribbon.clipping}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconPdfClipCreate.Color}"
-                        Content="Create Clipping Boundary"
+                        Content="{local:T ui.pdf-ribbon.create-clipping-boundary}"
                         IsEnabled="True"
                         Command="{Binding CreateClipCommand}"
-                        ToolTip="PDFCLIP, New boundary: pick a rectangle or a polygon on the underlay (one underlay at a time)"
+                        ToolTip="{local:T ui.pdf-ribbon.tip.pdfclip-new-boundary-pick-a-rectangle}"
                     />
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconPdfClipRemove.Color}"
-                        Content="Remove Clipping"
+                        Content="{local:T ui.pdf-ribbon.remove-clipping}"
                         IsEnabled="True"
                         Command="{Binding RemoveClipCommand}"
-                        ToolTip="PDFCLIP, Delete: the underlay shows its whole page again"
+                        ToolTip="{local:T ui.pdf-ribbon.tip.pdfclip-delete-the-underlay-shows-its}"
                     />
                 </StackPanel>
             </DockPanel>
@@ -127,15 +135,19 @@
         <!-- Import: PDFIMPORT on the underlay selected. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Import" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.pdf-ribbon.import}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource GhIconExportPdf.Color}"
-                        Content="PDF Import"
+                        Content="{local:T ui.pdf-ribbon.pdf-import}"
                         IsEnabled="True"
                         Command="{Binding ImportCommand}"
-                        ToolTip="PDFIMPORT: an area of the underlay made into objects (one underlay at a time)"
+                        ToolTip="{local:T ui.pdf-ribbon.tip.pdfimport-an-area-of-the-underlay}"
                     />
                 </StackPanel>
             </DockPanel>
@@ -144,30 +156,34 @@
         <!-- Options: Show Underlay, the drawing's PDF frames (PDFFRAME) and the layers of the PDF. -->
         <Border Style="{DynamicResource GroupBorder}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Options" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.pdf-ribbon.options}"
+                />
                 <StackPanel Orientation="Horizontal">
                     <StackPanel VerticalAlignment="Top" Margin="0,2,0,0">
                         <CheckBox
-                            Content="Show Underlay"
+                            Content="{local:T ui.pdf-ribbon.show-underlay}"
                             Margin="0,0,0,4"
                             IsChecked="{Binding ShowUnderlay}"
-                            ToolTip="Off, the underlay is shown as its frame alone"
+                            ToolTip="{local:T ui.pdf-ribbon.tip.off-the-underlay-is-shown-as}"
                         />
                         <ComboBox
                             Style="{DynamicResource GhComboBox}"
                             Width="170"
                             ItemsSource="{Binding FrameNames}"
                             SelectedItem="{Binding Frame, Mode=TwoWay}"
-                            ToolTip="Frame: PDFFRAME, whether the frames of the PDF underlays are shown and plotted"
+                            ToolTip="{local:T ui.pdf-ribbon.tip.frame-pdfframe-whether-the-frames-of}"
                         />
                     </StackPanel>
                     <Button
                         Style="{DynamicResource BigButton}"
                         Tag="{DynamicResource IconPdfLayers.Color}"
-                        Content="Underlay Layers"
+                        Content="{local:T ui.pdf-ribbon.underlay-layers}"
                         IsEnabled="True"
                         Command="{Binding LayersCommand}"
-                        ToolTip="PDFLAYERS: switch the layers of the PDF on and off"
+                        ToolTip="{local:T ui.pdf-ribbon.tip.pdflayers-switch-the-layers-of-the}"
                     />
                 </StackPanel>
             </DockPanel>
@@ -176,15 +192,19 @@
         <!-- Close. -->
         <Border Style="{DynamicResource GroupBorder}" BorderThickness="0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource GroupTitle}" Text="Close" />
+                <TextBlock
+                    DockPanel.Dock="Bottom"
+                    Style="{DynamicResource GroupTitle}"
+                    Text="{local:T ui.pdf-ribbon.close}"
+                />
                 <Button
                     Style="{DynamicResource BigButton}"
                     Tag="{DynamicResource IconClosePdf.Color}"
-                    Content="Close PDF Underlay"
+                    Content="{local:T ui.pdf-ribbon.close-pdf-underlay}"
                     IsEnabled="True"
                     Command="{Binding CloseCommand}"
                     Margin="0"
-                    ToolTip="Close the tab: the underlays are let go"
+                    ToolTip="{local:T ui.pdf-ribbon.tip.close-the-tab-the-underlays-are}"
                 />
             </DockPanel>
         </Border>

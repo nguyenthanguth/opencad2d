@@ -4,6 +4,14 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The app speaks Vietnamese. Options, tab OpenCAD2D, starts with **Language**: ten languages by their own names, of
+which English and Vietnamese have their words so far. Apply or OK changes the window at once, with no restart, and neither
+the drawing nor the command running is touched. A first start takes the language of Windows; a machine with settings from
+an earlier version stays English until its user chooses. The main window, the ribbon, the menus and Options are
+translated; command names, aliases, variables and option keywords (`[Close/Undo]`) stay English, and so does everything
+AutoLISP, Remote, MCP and plugins read. The prompts and messages of most commands, the Properties palette and the other
+windows are still in English.
+
 ## 7.1.0 (2027-01-01)
 
 U, REDO and layers switched are quick on very large drawings, and a layer that is off hides what lies on it alone, as in

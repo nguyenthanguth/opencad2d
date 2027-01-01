@@ -21,27 +21,27 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public static readonly IReadOnlyList<string> StatusBarCustomizationItems = new[]
         {
-            "Coordinates",
-            "Model Space",
-            "Grid",
-            "Snap Mode",
-            "Dynamic Input",
-            "Ortho Mode",
-            "Polar Tracking",
-            "Isometric Drafting",
-            "Object Snap Tracking",
-            "2D Object Snap",
+            CadTexts.Get("ui.main.coordinates"),
+            CadTexts.Get("ui.main.model-space"),
+            CadTexts.Get("ui.main.grid"),
+            CadTexts.Get("ui.main.snap-mode"),
+            CadTexts.Get("ui.main.dynamic-input"),
+            CadTexts.Get("ui.main.ortho-mode"),
+            CadTexts.Get("ui.main.polar-tracking"),
+            CadTexts.Get("ui.main.isometric-drafting"),
+            CadTexts.Get("ui.main.object-snap-tracking"),
+            CadTexts.Get("ui.main.2d-object-snap"),
             "LineWeight",
-            "Transparency",
-            "Selection Cycling",
-            "Annotation Visibility",
+            CadTexts.Get("ui.main.transparency-2"),
+            CadTexts.Get("ui.main.selection-cycling"),
+            CadTexts.Get("ui.main.annotation-visibility"),
             "AutoScale",
-            "Annotation Scale",
-            "Workspace Switching",
-            "Quick Properties",
-            "Lock",
-            "Isolate Objects",
-            "Clean Screen",
+            CadTexts.Get("ui.main.annotation-scale"),
+            CadTexts.Get("ui.main.workspace-switching"),
+            CadTexts.Get("ui.main.quick-properties"),
+            CadTexts.Get("ui.main.lock"),
+            CadTexts.Get("ui.main.isolate-objects"),
+            CadTexts.Get("ui.main.clean-screen"),
         };
 
         /// <summary>
@@ -50,12 +50,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static readonly IReadOnlyList<string> StatusBarAutoHideOrder = new[]
         {
-            "Transparency",
-            "Clean Screen",
+            CadTexts.Get("ui.main.transparency-2"),
+            CadTexts.Get("ui.main.clean-screen"),
             "AutoScale",
-            "Annotation Visibility",
-            "Isolate Objects",
-            "Workspace Switching",
+            CadTexts.Get("ui.main.annotation-visibility"),
+            CadTexts.Get("ui.main.isolate-objects"),
+            CadTexts.Get("ui.main.workspace-switching"),
             "LineWeight",
         };
 
@@ -140,33 +140,38 @@ namespace OpenCAD2D.Wpf
             _toggleCleanScreenCommand ?? (_toggleCleanScreenCommand = new DelegateCommand(_ => ToggleCleanScreen()));
 
         /// <summary>Gets whether Coordinates is shown on the status bar.</summary>
-        public bool IsCoordinatesStatusShown => HasDocument && IsStatusBarItemVisible("Coordinates");
+        public bool IsCoordinatesStatusShown =>
+            HasDocument && IsStatusBarItemVisible(CadTexts.Get("ui.main.coordinates"));
 
         /// <summary>Gets whether MODEL/PAPER is shown on the status bar.</summary>
-        public bool IsSpaceButtonStatusShown => HasDocument && IsStatusBarItemVisible("Model Space");
+        public bool IsSpaceButtonStatusShown =>
+            HasDocument && IsStatusBarItemVisible(CadTexts.Get("ui.main.model-space"));
 
         /// <summary>Gets whether the Annotation Visibility icon button is shown on the status bar (only where the scale is).</summary>
         public bool IsAnnotationVisibilityStatusShown =>
-            HasStatusScale && IsStatusBarItemVisible("Annotation Visibility");
+            HasStatusScale && IsStatusBarItemVisible(CadTexts.Get("ui.main.annotation-visibility"));
 
         /// <summary>Gets whether the AutoScale icon button is shown on the status bar (only where the scale is).</summary>
         public bool IsAutoScaleStatusShown => HasStatusScale && IsStatusBarItemVisible("AutoScale");
 
         /// <summary>Gets whether the annotation/viewport scale button is shown on the status bar.</summary>
-        public bool IsScaleStatusShown => HasStatusScale && IsStatusBarItemVisible("Annotation Scale");
+        public bool IsScaleStatusShown =>
+            HasStatusScale && IsStatusBarItemVisible(CadTexts.Get("ui.main.annotation-scale"));
 
         /// <summary>Gets whether the vertical divider before the annotation controls is shown.</summary>
         public bool IsAnnotationDividerShown =>
             IsAnnotationVisibilityStatusShown || IsAutoScaleStatusShown || IsScaleStatusShown;
 
         /// <summary>Gets whether the Isolate Objects icon button is shown on the status bar.</summary>
-        public bool IsIsolateStatusShown => HasDocument && IsStatusBarItemVisible("Isolate Objects");
+        public bool IsIsolateStatusShown =>
+            HasDocument && IsStatusBarItemVisible(CadTexts.Get("ui.main.isolate-objects"));
 
         /// <summary>Gets whether the viewport Lock padlock button is shown on the status bar.</summary>
-        public bool IsLockStatusShown => HasViewportScale && IsStatusBarItemVisible("Lock");
+        public bool IsLockStatusShown => HasViewportScale && IsStatusBarItemVisible(CadTexts.Get("ui.main.lock"));
 
         /// <summary>Gets whether the Clean Screen icon button is shown on the status bar.</summary>
-        public bool IsCleanScreenStatusShown => HasDocument && IsStatusBarItemVisible("Clean Screen");
+        public bool IsCleanScreenStatusShown =>
+            HasDocument && IsStatusBarItemVisible(CadTexts.Get("ui.main.clean-screen"));
 
         /// <summary>Gets whether the vertical divider before Isolate/Lock/Clean Screen is shown.</summary>
         public bool IsRightDividerShown =>
@@ -177,7 +182,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> GridMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Grid Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.grid-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.SnapAndGridTab)
                 ),
             };
@@ -190,10 +195,18 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> SnapMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Polar Snap", () => PickSnapType(true), isChecked: _settings.PolarSnap),
-                new CadMenuItemViewModel("Grid Snap", () => PickSnapType(false), isChecked: !_settings.PolarSnap),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.polar-snap"),
+                    () => PickSnapType(true),
+                    isChecked: _settings.PolarSnap
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.grid-snap"),
+                    () => PickSnapType(false),
+                    isChecked: !_settings.PolarSnap
+                ),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Snap Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.snap-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.SnapAndGridTab)
                 ),
             };
@@ -235,7 +248,7 @@ namespace OpenCAD2D.Wpf
 
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(
-                new CadMenuItemViewModel("Tracking Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.tracking-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.PolarTrackingTab)
                 )
             );
@@ -252,9 +265,21 @@ namespace OpenCAD2D.Wpf
             int pair = Layout.Isoplane;
             return new[]
             {
-                new CadMenuItemViewModel("Isoplane Left", () => PickIsoplane(0), isChecked: pair == 0),
-                new CadMenuItemViewModel("Isoplane Top", () => PickIsoplane(1), isChecked: pair == 1),
-                new CadMenuItemViewModel("Isoplane Right", () => PickIsoplane(2), isChecked: pair == 2),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.isoplane-left"),
+                    () => PickIsoplane(0),
+                    isChecked: pair == 0
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.isoplane-top"),
+                    () => PickIsoplane(1),
+                    isChecked: pair == 1
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.isoplane-right"),
+                    () => PickIsoplane(2),
+                    isChecked: pair == 2
+                ),
             };
         }
 
@@ -263,7 +288,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> OtrackMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Object Snap Tracking Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.object-snap-tracking-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.PolarTrackingTab)
                 ),
             };
@@ -273,7 +298,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> DynMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Dynamic Input Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.dynamic-input-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.DynamicInputTab)
                 ),
             };
@@ -281,7 +306,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the right-click menu of LWT: Lineweight Settings… opening LWEIGHT.</summary>
         /// <returns>The menu items.</returns>
         public IReadOnlyList<CadMenuItemViewModel> LineWeightMenu() =>
-            new[] { new CadMenuItemViewModel("Lineweight Settings\u2026", () =>
+            new[] { new CadMenuItemViewModel(CadTexts.Get("ui.main.lineweight-settings"), () =>
                 {
                     if (_current != null && ShowLineweightSettings != null)
                     {
@@ -298,7 +323,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> SelectionCyclingMenu() =>
             new[]
             {
-                new CadMenuItemViewModel("Selection Cycling Settings\u2026", () =>
+                new CadMenuItemViewModel(CadTexts.Get("ui.main.selection-cycling-settings"), () =>
                     RequestDraftingSettings(DraftingSettingsViewModel.SelectionCyclingTab)
                 ),
             };
@@ -309,13 +334,17 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 new CadMenuItemViewModel(
-                    "Isolate Objects",
+                    CadTexts.Get("ui.main.isolate-objects"),
                     () => StartCommand("ISOLATEOBJECTS"),
                     HasCommand("ISOLATEOBJECTS")
                 ),
-                new CadMenuItemViewModel("Hide Objects", () => StartCommand("HIDEOBJECTS"), HasCommand("HIDEOBJECTS")),
                 new CadMenuItemViewModel(
-                    "End Object Isolation",
+                    CadTexts.Get("ui.main.hide-objects"),
+                    () => StartCommand("HIDEOBJECTS"),
+                    HasCommand("HIDEOBJECTS")
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.main.end-object-isolation"),
                     () => StartCommand("UNISOLATEOBJECTS"),
                     HasCommand("UNISOLATEOBJECTS")
                 ),
@@ -335,7 +364,7 @@ namespace OpenCAD2D.Wpf
             {
                 string chosen = name;
                 bool shown = IsStatusBarItemUserShown(chosen);
-                string note = _autoHiddenStatusItems.Contains(chosen) ? "no room" : string.Empty;
+                string note = _autoHiddenStatusItems.Contains(chosen) ? CadTexts.Get("ui.main.no-room") : string.Empty;
                 items.Add(
                     new CadMenuItemViewModel(
                         chosen,
@@ -450,6 +479,7 @@ namespace OpenCAD2D.Wpf
 
                     s.StatusBarItems = hidden;
                 },
+                // not translated: the reason a log of the settings gives
                 "status bar customization changed"
             );
             SyncStatusBarVisibility();
@@ -538,29 +568,29 @@ namespace OpenCAD2D.Wpf
             switch (toggleName)
             {
                 case "GRID":
-                    return "Grid";
+                    return CadTexts.Get("ui.main.grid");
                 case "SNAP":
-                    return "Snap Mode";
+                    return CadTexts.Get("ui.main.snap-mode");
                 case "ORTHO":
-                    return "Ortho Mode";
+                    return CadTexts.Get("ui.main.ortho-mode");
                 case "POLAR":
-                    return "Polar Tracking";
+                    return CadTexts.Get("ui.main.polar-tracking");
                 case "ISODRAFT":
-                    return "Isometric Drafting";
+                    return CadTexts.Get("ui.main.isometric-drafting");
                 case "OTRACK":
-                    return "Object Snap Tracking";
+                    return CadTexts.Get("ui.main.object-snap-tracking");
                 case "OSNAP":
-                    return "2D Object Snap";
+                    return CadTexts.Get("ui.main.2d-object-snap");
                 case "DYN":
-                    return "Dynamic Input";
+                    return CadTexts.Get("ui.main.dynamic-input");
                 case "LWT":
                     return "LineWeight";
                 case "TPY":
-                    return "Transparency";
+                    return CadTexts.Get("ui.main.transparency-2");
                 case "QP":
-                    return "Quick Properties";
+                    return CadTexts.Get("ui.main.quick-properties");
                 case "SC":
-                    return "Selection Cycling";
+                    return CadTexts.Get("ui.main.selection-cycling");
                 default:
                     return null;
             }

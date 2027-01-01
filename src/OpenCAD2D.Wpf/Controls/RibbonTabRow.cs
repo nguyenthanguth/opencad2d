@@ -39,8 +39,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the row; the tabs are its child given after.</summary>
         public RibbonTabRow()
         {
-            _left = Arrow("Scroll tabs left", "GhTabArrowLeft", () => Step(-1));
-            _right = Arrow("Scroll tabs right", "GhTabArrowRight", () => Step(1));
+            _left = Arrow(CadTexts.Get("ui.ribbon-tab-row.tip.scroll-tabs-left"), "GhTabArrowLeft", () => Step(-1));
+            _right = Arrow(CadTexts.Get("ui.ribbon-tab-row.tip.scroll-tabs-right"), "GhTabArrowRight", () => Step(1));
             AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((s, e) => InvalidateArrange()));
             AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnTabClicked));
         }
@@ -54,8 +54,8 @@ namespace OpenCAD2D.Wpf
                 Visibility = Visibility.Collapsed,
             };
             arrow.SetResourceReference(StyleProperty, style);
-            AutomationProperties.SetName(arrow, name);
-            arrow.ToolTip = name;
+            CadUiLanguage.Say(arrow, AutomationProperties.NameProperty, name);
+            CadUiLanguage.Say(arrow, FrameworkElement.ToolTipProperty, name);
             arrow.Click += (s, e) =>
             {
                 step();

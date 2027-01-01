@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf
         private readonly TextBlock _name = new TextBlock();
         private readonly Button _close = new Button();
         private readonly Button _menu = new Button();
+        private string _english;
         private readonly Border _body = new Border();
 
         public CadPaletteFrame()
@@ -35,8 +36,9 @@ namespace OpenCAD2D.Wpf
             _close.Height = 18.0;
             _close.Focusable = false;
             _close.SetResourceReference(StyleProperty, "GhTitleCloseButton");
-            _close.ToolTip = "Close";
-            System.Windows.Automation.AutomationProperties.SetName(_close, "Close");
+            string close = CadTexts.Get("ui.workspace.tip.close");
+            CadUiLanguage.Say(_close, ToolTipProperty, close);
+            CadUiLanguage.Say(_close, System.Windows.Automation.AutomationProperties.NameProperty, close);
             _close.Click += (s, e) => CloseRequested?.Invoke();
             _menu.Width = 20.0;
             _menu.Height = 18.0;
@@ -46,12 +48,13 @@ namespace OpenCAD2D.Wpf
             _menu.Focusable = false;
             _menu.SetResourceReference(StyleProperty, "GhFlatButton");
             _menu.SetResourceReference(Control.ForegroundProperty, "GhTextMuted");
-            _menu.ToolTip = "Palette menu";
-            System.Windows.Automation.AutomationProperties.SetName(_menu, "Palette menu");
+            string palette = CadTexts.Get("ui.workspace.tip.palette-menu");
+            CadUiLanguage.Say(_menu, ToolTipProperty, palette);
+            CadUiLanguage.Say(_menu, System.Windows.Automation.AutomationProperties.NameProperty, palette);
             _menu.Click += (s, e) => MenuRequested?.Invoke(_menu);
             _title.SetResourceReference(Border.BackgroundProperty, "GhHeader");
             _title.SetResourceReference(Border.BorderBrushProperty, "GhBorder");
-            _title.ToolTip = "Drag to move or dock; double-click to dock or float; right-click for the menu";
+            CadUiLanguage.Say(_title, ToolTipProperty, CadTexts.Get("ui.workspace.tip.drag-to-move-or-dock"));
             _title.MouseRightButtonUp += (s, e) =>
             {
                 MenuRequested?.Invoke(_title);
@@ -78,8 +81,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name shown in the title.</summary>
         internal string Title
         {
-            get => _name.Text;
-            set => _name.Text = value;
+            get => _english;
+            set
+            {
+                _english = value;
+                CadUiLanguage.Say(_name, TextBlock.TextProperty, value);
+            }
         }
 
         /// <summary>Gets whether the title is the floating palette's upright strip.</summary>

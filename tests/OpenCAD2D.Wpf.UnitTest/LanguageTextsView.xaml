@@ -25,6 +25,17 @@
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
+        <DataTemplate x:Key="ShownRow">
+            <TextBlock Text="{local:Shown}" />
+        </DataTemplate>
+        <ControlTemplate x:Key="ShownTemplate" TargetType="Button">
+            <TextBlock x:Name="Words" Text="{local:Shown Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Words" Property="Text" Value="{local:T test.same.b}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <DataTemplate x:Key="Row">
             <TextBlock Text="{local:T test.plain}" />
         </DataTemplate>
@@ -46,6 +57,20 @@
             <Border.ToolTip>
                 <ToolTip x:Name="Tip" Content="{local:T test.plain}" />
             </Border.ToolTip>
+        </Border>
+        <TextBlock
+            x:Name="ShownBlock"
+            Tag="{local:En test.same.a}"
+            Text="{local:Shown Tag, RelativeSource={RelativeSource Self}}"
+        />
+        <Button x:Name="ShownButton" Tag="{local:En test.plain}" Template="{StaticResource ShownTemplate}" />
+        <ItemsControl x:Name="ShownRows" ItemTemplate="{StaticResource ShownRow}" />
+        <Border x:Name="Closed">
+            <Border.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="{local:T test.plain}" />
+                </ContextMenu>
+            </Border.ContextMenu>
         </Border>
         <TextBlock
             x:Name="Measured"

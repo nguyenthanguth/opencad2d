@@ -28,7 +28,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!ShowNewSheetSetWizard())
             {
-                Say("The Create Sheet Set wizard is shown by the window.");
+                Say(CadTexts.Get("ui.main.the-create-sheet-set-wizard-is"));
             }
         }
 

@@ -67,16 +67,16 @@
                 <Button
                     Style="{StaticResource CaptionButton}"
                     Click="OnMinimise"
-                    ToolTip="Minimise"
-                    AutomationProperties.Name="Minimize"
+                    ToolTip="{gh:T ui.app.tip.minimise}"
+                    AutomationProperties.Name="{gh:T ui.app.reader.minimize}"
                 >
                     <gh:IconView Size="16" StrokeThickness="1.6" Data="M5 12h14" />
                 </Button>
                 <Button
                     Style="{StaticResource CaptionButton}"
                     Click="OnMaximise"
-                    ToolTip="Maximise"
-                    AutomationProperties.Name="Maximize"
+                    ToolTip="{gh:T ui.app.tip.maximise}"
+                    AutomationProperties.Name="{gh:T ui.app.reader.maximize}"
                     Initialized="OnMaximiseButtonMade"
                 >
                     <gh:IconView
@@ -89,8 +89,8 @@
                 <Button
                     Style="{StaticResource CaptionCloseButton}"
                     Click="OnClose"
-                    ToolTip="Close"
-                    AutomationProperties.Name="Close"
+                    ToolTip="{gh:T ui.app.tip.close}"
+                    AutomationProperties.Name="{gh:T ui.app.reader.close}"
                 />
             </StackPanel>
         </gh:CadWorkspace.TitleBarContent>
