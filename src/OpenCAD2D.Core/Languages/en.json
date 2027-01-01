@@ -16170,7 +16170,7 @@
   "ui.variable.savename": "The file the drawing was last saved to since it was opened; empty before a save.",
   "ui.variable.savetime": "The minutes between two automatic saves, 0 to 600. 0 turns them off.",
   "ui.variable.screensize": "The width and height of the current viewport, in pixels.",
-  "ui.variable.secureload": "How strictly a routine file is checked before it loads: 0 loads any, 1 only from trusted folders, 2 asks.",
+  "ui.variable.secureload": "How strictly a routine file is checked before it loads: 0 loads any, 1 asks before it loads one from outside the trusted folders, 2 loads only from the trusted folders.",
   "ui.variable.selectionannodisplay": "1 shows faded alternate scale representations when an annotative object is selected, 0 hides them.",
   "ui.variable.selectionarea": "1 fills the window and crossing selection areas, 0 leaves them unfilled. 1 by default, as AutoCAD 2021; the canvas fills them as it did.",
   "ui.variable.selectionareaopacity": "The opacity of the selection area, 0 to 100 percent, 25 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine.",

@@ -15826,7 +15826,7 @@
   "ui.variable.savename": "File mà bản vẽ được lưu gần nhất kể từ khi mở; trống trước lần lưu đầu.",
   "ui.variable.savetime": "Số phút giữa hai lần tự lưu, 0 đến 600. 0 là tắt.",
   "ui.variable.screensize": "Bề rộng và chiều cao của viewport hiện tại, tính bằng pixel.",
-  "ui.variable.secureload": "Kiểm tra file LISP chặt đến đâu trước khi nạp: 0 nạp mọi file, 1 chỉ từ thư mục tin cậy, 2 thì hỏi.",
+  "ui.variable.secureload": "Kiểm tra file LISP chặt đến đâu trước khi nạp: 0 nạp mọi file, 1 hỏi trước khi nạp file ngoài thư mục tin cậy, 2 chỉ nạp từ thư mục tin cậy.",
   "ui.variable.selectionannodisplay": "1 hiện mờ các dạng theo tỷ lệ khác khi chọn một đối tượng annotative, 0 ẩn chúng.",
   "ui.variable.selectionarea": "1 tô vùng chọn bằng cửa sổ và cắt ngang, 0 không tô. Mặc định 1, như AutoCAD 2021; vùng vẽ vẫn tô như cũ.",
   "ui.variable.selectionareaopacity": "Độ đục của vùng chọn, 0 đến 100 phần trăm, mặc định 25 như AutoCAD 2021. OpenCAD2D giữ giá trị cho file LISP.",
