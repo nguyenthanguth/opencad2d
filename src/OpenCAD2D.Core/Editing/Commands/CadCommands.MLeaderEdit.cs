@@ -29,7 +29,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select a multileader");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.mleader-edit.select-a-multileader"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -41,13 +41,13 @@ namespace OpenCAD2D
 
                 if (!(entity is DxfMLeader))
                 {
-                    c.Write("Object selected was not a multileader.");
+                    c.Write(CadTexts.Get("cmd.mleader-edit.object-selected-was-not-a-multileader"));
                     continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
-                    c.Write("1 was on a locked layer.");
+                    c.Write(CadCommandContext.LockedLine(1));
                     continue;
                 }
 
@@ -57,8 +57,16 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return adding
-                    ? CadPrompt.ForPoint("Specify leader arrowhead location", null, new[] { "Remove leaders" })
-                    : CadPrompt.ForPoint("Specify leaders to remove", null, new[] { "Add leaders" });
+                    ? CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.mleader-edit.specify-leader-arrowhead-location"),
+                        null,
+                        new[] { "Remove leaders" }
+                    )
+                    : CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.mleader-edit.specify-leaders-to-remove"),
+                        null,
+                        new[] { "Add leaders" }
+                    );
 
                 if (c.Input.Is("Remove leaders") || c.Input.Is("Add leaders"))
                 {
@@ -79,7 +87,7 @@ namespace OpenCAD2D
                     ChangeLeaderLines(
                         c,
                         handle,
-                        "Leader line added",
+                        "Leader line added", // not translated: the name of an edit, read by programs
                         point,
                         m => m.AddLeaderLine(P3(point, MLeaderElevation(m))),
                         true
@@ -89,7 +97,7 @@ namespace OpenCAD2D
 
                 if (mleader.LeaderLineCount <= 1)
                 {
-                    c.Write("A multileader keeps at least one leader line.");
+                    c.Write(CadTexts.Get("cmd.mleader-edit.a-multileader-keeps-at-least-one"));
                     continue;
                 }
 
@@ -97,11 +105,11 @@ namespace OpenCAD2D
 
                 if (line < 0)
                 {
-                    c.Write("Object selected was not a multileader.");
+                    c.Write(CadTexts.Get("cmd.mleader-edit.object-selected-was-not-a-multileader"));
                     continue;
                 }
 
-                ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line));
+                ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line)); // not translated: the name of an edit, read by programs
             }
         }
 

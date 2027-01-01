@@ -422,7 +422,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>"3 found", as AutoCAD counts the objects a selection took.</summary>
-        internal static string Found(int count) => count.ToString(CultureInfo.InvariantCulture) + " found";
+        internal static string Found(int count) => CadTexts.Plural("cmd.common.found", count);
 
         /// <summary>Writes a line into the history of the command line.</summary>
         /// <param name="line">The line.</param>
@@ -601,15 +601,15 @@ namespace OpenCAD2D
             switch (style)
             {
                 case AreaStyle.Circle:
-                    return sqIn.PadLeft(9) + " sq in (" + sqFt + " sq ft)";
+                    return CadTexts.Format("cmd.command-context.sq-in-sq-ft", sqIn.PadLeft(9), sqFt);
                 case AreaStyle.Region:
-                    return sqIn.PadRight(9) + " sq in (" + sqFt + " sq ft)";
+                    return CadTexts.Format("cmd.command-context.sq-in-sq-ft", sqIn.PadRight(9), sqFt);
                 case AreaStyle.Ellipse:
-                    return sqIn + " sq in (" + sqFt + " sq ft)";
+                    return CadTexts.Format("cmd.command-context.sq-in-sq-ft", sqIn, sqFt);
                 case AreaStyle.Hatch:
-                    return sqIn + "sq in (" + sqFt + " sq ft)";
+                    return CadTexts.Format("cmd.command-context.sq-in-sq-ft-2", sqIn, sqFt);
                 default:
-                    return sqIn + " square in. (" + sqFt + " square ft.)";
+                    return CadTexts.Format("cmd.command-context.square-in-square-ft", sqIn, sqFt);
             }
         }
 
@@ -627,7 +627,7 @@ namespace OpenCAD2D
             int lunits = ClampLunits(database.Lunits);
             int luprec = ClampPrecision(database.Luprec, 8);
             string number = FormatFixed(value, luprec);
-            return lunits == 3 || lunits == 4 ? number + " cu in" : number;
+            return lunits == 3 || lunits == 4 ? CadTexts.Format("cmd.command-context.cu-in", number) : number;
         }
 
         /// <summary>Writes a volume in the current drawing's LUNITS and LUPREC.</summary>
@@ -649,7 +649,7 @@ namespace OpenCAD2D
             CadPrompt prompt =
                 keywords == null
                     ? CadPrompt.ForSelection(message)
-                    : CadPrompt.ForSelection(message ?? "Select objects", keywords);
+                    : CadPrompt.ForSelection(message ?? CadTexts.Get("cmd.common.select-objects"), keywords);
             return prompt.WhenFound(ReportLocked).LeavingOutLocked();
         }
 
@@ -703,8 +703,7 @@ namespace OpenCAD2D
         private bool _lockedSaid;
 
         /// <summary>"1 was on a locked layer.", or "3 were on a locked layer.".</summary>
-        internal static string LockedLine(int locked) =>
-            locked.ToString(CultureInfo.InvariantCulture) + (locked == 1 ? " was" : " were") + " on a locked layer.";
+        internal static string LockedLine(int locked) => CadTexts.Plural("cmd.common.locked", locked);
 
         /// <summary>The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them.</summary>
         internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles) => Unlocked(handles, out _);

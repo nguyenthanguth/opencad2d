@@ -17,13 +17,13 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private const string MInsertCounts = "Requires an integer between 1 and 32767.";
+        private static readonly string MInsertCounts = CadTexts.Get("cmd.minsert.requires-an-integer-between-1-and");
 
         private static IEnumerable<CadPrompt> MInsert(CadCommandContext c)
         {
             string last = c.Session.LastBlock;
             yield return CadPrompt
-                .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                .ForKeywordOrText(CadTexts.Get("cmd.minsert.enter-block-name-or"), new[] { "?" }, last)
                 .KeepingSpacesWhenTyped();
 
             if (IsInsertBlockListRequest(c.Input))
@@ -41,7 +41,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name))
             {
-                c.Write("Invalid block name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                 yield break;
             }
 
@@ -52,13 +52,13 @@ namespace OpenCAD2D
 
             if (name.StartsWith("*", StringComparison.Ordinal))
             {
-                c.Write("** Error: Cannot explode blocks with the MINSERT command.");
+                c.Write(CadTexts.Get("cmd.minsert.error-cannot-explode-blocks-with-the"));
                 yield break;
             }
 
             if (!c.Database.BlockTable.Has(name) || c.Database.BlockTable[name].IsLayout)
             {
-                c.Write("Block \"" + name + "\" not found.");
+                c.Write(CadTexts.Format("cmd.common.block-not-found", name));
                 yield break;
             }
 
@@ -84,7 +84,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter number of rows (---)", null, "1").Refusing(MInsertCounts);
+                yield return CadPrompt
+                    .ForInteger(CadTexts.Get("cmd.minsert.enter-number-of-rows"), null, "1")
+                    .Refusing(MInsertCounts);
 
                 if (c.Input.IsNone)
                 {
@@ -108,7 +110,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter number of columns (|||)", null, "1").Refusing(MInsertCounts);
+                yield return CadPrompt
+                    .ForInteger(CadTexts.Get("cmd.minsert.enter-number-of-columns"), null, "1")
+                    .Refusing(MInsertCounts);
 
                 if (c.Input.IsNone)
                 {
@@ -137,7 +141,7 @@ namespace OpenCAD2D
             if (rows > 1)
             {
                 yield return CadPrompt.ForPoint(
-                    "Enter distance between rows or specify unit cell (---)",
+                    CadTexts.Get("cmd.minsert.enter-distance-between-rows-or-specify"),
                     null,
                     null,
                     null,
@@ -147,7 +151,7 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 corner = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify other corner", corner);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.minsert.specify-other-corner"), corner);
 
                     if (!c.Input.IsPoint)
                     {
@@ -171,7 +175,7 @@ namespace OpenCAD2D
                 {
                     if (c.Input.Kind == CadInputKind.Text)
                     {
-                        c.Write("Requires numeric distance or two points.");
+                        c.Write(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                     }
 
                     yield break;
@@ -180,7 +184,7 @@ namespace OpenCAD2D
 
             if (columns > 1 && !unitCell)
             {
-                yield return CadPrompt.ForDistance("Specify distance between columns (|||)");
+                yield return CadPrompt.ForDistance(CadTexts.Get("cmd.minsert.specify-distance-between-columns"));
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {

@@ -22,7 +22,7 @@ namespace OpenCAD2D
 
             if (document.CurrentSpace.IsModel)
             {
-                c.Write("Command not allowed unless TILEMODE is set to 0");
+                c.Write(CadTexts.Get("cmd.align-space.command-not-allowed-unless-tilemode-is"));
                 yield break;
             }
 
@@ -30,7 +30,7 @@ namespace OpenCAD2D
 
             if (viewport == null)
             {
-                c.Write("There are no active Model space viewports.");
+                c.Write(CadTexts.Get("cmd.align-space.there-are-no-active-model-space"));
                 yield break;
             }
 
@@ -42,7 +42,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("FIRST alignment point in MODEL space");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.align-space.first-alignment-point-in-model-space"));
 
                 if (c.Input.Kind != CadInputKind.Point)
                 {
@@ -50,7 +50,7 @@ namespace OpenCAD2D
                 }
 
                 model1 = c.Input.Point;
-                yield return CadPrompt.ForPoint("SECOND point in MODEL space or <Return> for none", model1);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.align-space.second-point-in-model-space-or"), model1);
 
                 if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Point)
                 {
@@ -64,7 +64,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("*Invalid* Points cannot be the same.");
+                c.Write(CadTexts.Get("cmd.align-space.invalid-points-cannot-be-the-same"));
             }
 
             document.WorkThrough(null, "PSPACE");
@@ -74,7 +74,9 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    model2 == null ? "Alignment point in PAPER space" : "FIRST alignment point in PAPER space"
+                    model2 == null
+                        ? CadTexts.Get("cmd.align-space.alignment-point-in-paper-space")
+                        : CadTexts.Get("cmd.align-space.first-alignment-point-in-paper-space")
                 );
 
                 if (c.Input.Kind != CadInputKind.Point)
@@ -89,7 +91,10 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForPoint("SECOND alignment point in PAPER space", paper1);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.align-space.second-alignment-point-in-paper-space"),
+                    paper1
+                );
 
                 if (c.Input.Kind != CadInputKind.Point)
                 {
@@ -103,14 +108,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("*Invalid* Points cannot be the same.");
+                c.Write(CadTexts.Get("cmd.align-space.invalid-points-cannot-be-the-same"));
             }
 
             document.WorkThrough(handle, "MSPACE");
 
             if (document.CurrentSpace.Layout.GetViewports().Count(v => v.Number != 1 && !v.IsErased) > 1)
             {
-                yield return CadPrompt.ForString("Activate the desired viewport to align and press ENTER to continue");
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.align-space.activate-the-desired-viewport-to-align")
+                );
             }
 
             viewport = document.ActiveViewport;
@@ -118,7 +125,7 @@ namespace OpenCAD2D
             if (viewport == null || !CadViewports.HasPlanView(viewport))
             {
                 c.Write("*Invalid*");
-                c.Write("Cannot use viewports that are turned off or have perspective view on.");
+                c.Write(CadTexts.Get("cmd.align-space.cannot-use-viewports-that-are-turned"));
                 yield break;
             }
 
@@ -163,14 +170,19 @@ namespace OpenCAD2D
                 viewport.ViewCenter = centre;
             });
             string places = "F" + Math.Max(0, Math.Min(8, (int)c.Database.Luprec));
-            c.Write("Paper space = Model space");
+            c.Write(CadTexts.Get("cmd.align-space.paper-space-model-space"));
             c.Write(
                 "     "
                     + 1.0.ToString(places, CultureInfo.InvariantCulture)
                     + " = "
                     + (1.0 / scale).ToString(places, CultureInfo.InvariantCulture)
             );
-            c.Write("Current zoom factor = " + scale.ToString(places, CultureInfo.InvariantCulture) + "xp");
+            c.Write(
+                CadTexts.Format(
+                    "cmd.align-space.current-zoom-factor-xp",
+                    scale.ToString(places, CultureInfo.InvariantCulture)
+                )
+            );
         }
     }
 }

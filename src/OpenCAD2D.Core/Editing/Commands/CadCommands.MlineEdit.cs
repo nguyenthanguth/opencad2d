@@ -37,7 +37,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MlineEdit(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter mline editing option", MlineEditOptions);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.mline-edit.enter-mline-editing-option"),
+                MlineEditOptions
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -67,7 +70,12 @@ namespace OpenCAD2D
                 while (first == null && !undone)
                 {
                     yield return CadPrompt
-                        .ForEntity(joins ? "Select first mline" : "Select mline", tried ? new[] { "Undo" } : null)
+                        .ForEntity(
+                            joins
+                                ? CadTexts.Get("cmd.mline-edit.select-first-mline")
+                                : CadTexts.Get("cmd.mline-edit.select-mline"),
+                            tried ? new[] { "Undo" } : null
+                        )
                         .MissingQuietly();
 
                     if (c.Input.Is("Undo"))
@@ -77,7 +85,7 @@ namespace OpenCAD2D
 
                         if (steps.Count == 0)
                         {
-                            c.Write("Command has been completely undone.");
+                            c.Write(CadTexts.Get("cmd.common.completely-undone"));
                         }
 
                         undone = true;
@@ -90,7 +98,7 @@ namespace OpenCAD2D
                     {
                         if (MlineLocked(c, picked))
                         {
-                            c.Write("The object is on a locked layer.");
+                            c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                             continue;
                         }
 
@@ -99,7 +107,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Please pick mlines only.");
+                        c.Write(CadTexts.Get("cmd.mline-edit.please-pick-mlines-only"));
                     }
                 }
 
@@ -114,7 +122,11 @@ namespace OpenCAD2D
                 while ((joins || cuts) && second == null)
                 {
                     yield return CadPrompt
-                        .ForEntity(joins ? "Select second mline" : "Select second point")
+                        .ForEntity(
+                            joins
+                                ? CadTexts.Get("cmd.mline-edit.select-second-mline")
+                                : CadTexts.Get("cmd.mline-edit.select-second-point")
+                        )
                         .MissingQuietly();
 
                     if (c.Input.Kind != CadInputKind.Selection)
@@ -126,13 +138,13 @@ namespace OpenCAD2D
                     {
                         if (MlineLocked(c, picked))
                         {
-                            c.Write("The object is on a locked layer.");
+                            c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                             continue;
                         }
 
                         if (cuts && !string.Equals(picked.Handle, first.Handle, StringComparison.OrdinalIgnoreCase))
                         {
-                            c.Write("Please pick the same mline.");
+                            c.Write(CadTexts.Get("cmd.mline-edit.please-pick-the-same-mline"));
                             continue;
                         }
 
@@ -141,7 +153,11 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write(cuts ? "Please pick the same mline." : "Please pick mlines only.");
+                        c.Write(
+                            cuts
+                                ? CadTexts.Get("cmd.mline-edit.please-pick-the-same-mline")
+                                : CadTexts.Get("cmd.mline-edit.please-pick-mlines-only")
+                        );
                     }
                 }
 
@@ -154,7 +170,7 @@ namespace OpenCAD2D
                 )
                 {
                     // AutoCAD 2021 refuses a corner joint of a closed multiline, and a tee whose stem is closed.
-                    c.Write("Invalid operation on a closed multiline.");
+                    c.Write(CadTexts.Get("cmd.mline-edit.invalid-operation-on-a-closed-multiline"));
                 }
                 else if (joins)
                 {
@@ -163,12 +179,12 @@ namespace OpenCAD2D
                         // The same multiline twice: AutoCAD 2021 says nothing and asks for the first again, but for a corner joint.
                         if (option == "CJ")
                         {
-                            c.Write("These multilines do not intersect.");
+                            c.Write(CadTexts.Get("cmd.mline-edit.these-multilines-do-not-intersect"));
                         }
                     }
                     else if (!MlineJoin(c, option, first, firstAt, second, secondAt, steps))
                     {
-                        c.Write("These multilines do not intersect.");
+                        c.Write(CadTexts.Get("cmd.mline-edit.these-multilines-do-not-intersect"));
                     }
                 }
                 else
@@ -247,7 +263,7 @@ namespace OpenCAD2D
 
                 if (pair == CadMlineEdit.PairKind.Refused && option != "CJ")
                 {
-                    c.Write("Invalid operation on a self intersecting multiline.");
+                    c.Write(CadTexts.Get("cmd.mline-edit.invalid-operation-on-a-self-intersecting"));
                     return true;
                 }
 
@@ -290,7 +306,7 @@ namespace OpenCAD2D
                 {
                     // AutoCAD 2021 says the stem would run through itself and puts its start caps off, changing nothing else.
                     a.SuppressStartCaps = true;
-                    c.Write("Invalid operation on a self intersecting multiline.");
+                    c.Write(CadTexts.Get("cmd.mline-edit.invalid-operation-on-a-self-intersecting"));
 
                     if (
                         MlineWrite(
@@ -340,7 +356,7 @@ namespace OpenCAD2D
                     steps.Add(wasBroken);
                 }
 
-                c.Write("Invalid operation on a self intersecting multiline.");
+                c.Write(CadTexts.Get("cmd.mline-edit.invalid-operation-on-a-self-intersecting"));
                 return true;
             }
 
@@ -362,7 +378,7 @@ namespace OpenCAD2D
             if (selfIntersecting)
             {
                 // AutoCAD 2021 stops the elements that meet in front of a corner and says so, leaving the other multiline whole.
-                c.Write("Invalid operation on a self intersecting multiline.");
+                c.Write(CadTexts.Get("cmd.mline-edit.invalid-operation-on-a-self-intersecting"));
             }
 
             return true;

@@ -294,6 +294,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AMInsertWithCellsInTheRoomAndCellsFarAway_GivesTheLoopsOfThoseInIt()
+        {
+            // Six columns 500 apart: two stand in the room 800 by 600, the other four beyond its wall.
+            (CadDocument withInsert, CadDocument exploded) = Both(db =>
+            {
+                var cell = new DxfBlockTableRecord { Name = "ROUND" };
+                db.BlockTable.Add(cell);
+                Square(cell, 0, 0, 40);
+                cell.AppendEntity(new DxfCircle(new GeoPoint3(80, 20, 0), Up, 15.0));
+                return new DxfMInsertBlock(new GeoPoint3(100, 200, 0), cell, 6, 1, 500.0, 0.0);
+            });
+
+            foreach (DisplayBox? within in new DisplayBox?[] { null, View })
+            {
+                IReadOnlyList<CadBoundaryLoop> found = Pick(withInsert, within);
+
+                Assert.Equal(5, found.Count);
+                Assert.Equal(Signature(Pick(exploded, within)), Signature(found));
+            }
+        }
+
+        [Fact]
         public void ABlockAcrossTheWall_GivesTheLoopsItsExplodedEntitiesGive()
         {
             // A square half in the room and half out of it, crossing the wall at x 800, and a long line that runs through the

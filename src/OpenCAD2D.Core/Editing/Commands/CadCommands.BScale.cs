@@ -50,7 +50,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> BScale(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfBlockReference))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e =>
+                    e is DxfBlockReference
+                )
+            )
             {
                 yield return prompt;
             }
@@ -63,7 +67,11 @@ namespace OpenCAD2D
             }
 
             int mode = (int)c.Remembered(BScaleModeKey, 1.0);
-            yield return CadPrompt.ForKeyword("Specify type of scaling", BScaleModes, BScaleModes[mode]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.bscale.specify-type-of-scaling"),
+                BScaleModes,
+                BScaleModes[mode]
+            );
             mode = Chosen(c, BScaleModes, mode);
 
             if (mode < 0)
@@ -78,9 +86,13 @@ namespace OpenCAD2D
                 CadPrompt prompt in ScaleFactorPrompts(
                     c,
                     mode == 1 ? BScaleRelativeKey : BScaleAbsoluteKey,
-                    mode == 1 ? "X scale factor" : "Absolute X scale",
-                    mode == 1 ? "Y scale factor <use X scale factor>" : "Absolute Y scale <use X scale>",
-                    mode == 1 ? "Z scale factor <use X scale factor>" : "Absolute Z scale <use X scale>",
+                    mode == 1 ? CadTexts.Get("cmd.bscale.x-scale-factor") : CadTexts.Get("cmd.bscale.absolute-x-scale"),
+                    mode == 1
+                        ? CadTexts.Prompt("cmd.bscale.y-scale-factor", null, "<use X scale factor>")
+                        : CadTexts.Prompt("cmd.bscale.absolute-y-scale", null, "<use X scale>"),
+                    mode == 1
+                        ? CadTexts.Prompt("cmd.bscale.z-scale-factor", null, "<use X scale factor>")
+                        : CadTexts.Prompt("cmd.bscale.absolute-z-scale", null, "<use X scale>"),
                     factors
                 )
             )
@@ -108,7 +120,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PsBScale(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfBlockReference))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e =>
+                    e is DxfBlockReference
+                )
+            )
             {
                 yield return prompt;
             }
@@ -122,7 +138,7 @@ namespace OpenCAD2D
 
             int mode = (int)c.Remembered(PsBScaleModeKey, 0.0);
             yield return CadPrompt.ForKeyword(
-                "Update or set paper space scale for blocks",
+                CadTexts.Get("cmd.bscale.update-or-set-paper-space-scale"),
                 PsScaleModes,
                 PsScaleModes[mode]
             );
@@ -144,9 +160,9 @@ namespace OpenCAD2D
                     CadPrompt prompt in ScaleFactorPrompts(
                         c,
                         PsBScaleKey,
-                        "X scale factor relative to paper space",
-                        "Y scale factor relative to paper space <use X scale factor>",
-                        "Z scale factor relative to paper space <use X scale factor>",
+                        CadTexts.Get("cmd.bscale.x-scale-factor-relative-to-paper"),
+                        CadTexts.Prompt("cmd.bscale.y-scale-factor-relative-to-paper", null, "<use X scale factor>"),
+                        CadTexts.Prompt("cmd.bscale.z-scale-factor-relative-to-paper", null, "<use X scale factor>"),
                         factors
                     )
                 )
@@ -233,7 +249,7 @@ namespace OpenCAD2D
 
             int mode = (int)c.Remembered(PsTScaleModeKey, 0.0);
             yield return CadPrompt.ForKeyword(
-                "Update or set paper space text height",
+                CadTexts.Get("cmd.bscale.update-or-set-paper-space-text"),
                 PsScaleModes,
                 PsScaleModes[mode]
             );
@@ -254,8 +270,13 @@ namespace OpenCAD2D
                 do
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify desired text height in paper space units", null, null, Length(c, kept))
-                        .Refusing("Requires numeric distance or two points.");
+                        .ForDistance(
+                            CadTexts.Get("cmd.bscale.specify-desired-text-height-in-paper"),
+                            null,
+                            null,
+                            Length(c, kept)
+                        )
+                        .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                 } while (NotPositive(c));
 
                 height = c.Input.Kind == CadInputKind.Number ? c.Input.Number : kept;
@@ -270,7 +291,7 @@ namespace OpenCAD2D
 
             int chosen = (int)c.Remembered(PsTScaleBaseKey, 0.0);
             yield return CadPrompt.ForKeyword(
-                "Specify justification to use as base point for scaling",
+                CadTexts.Get("cmd.bscale.specify-justification-to-use-as-base"),
                 PsTScaleBases,
                 PsTScaleBases[chosen]
             );
@@ -355,7 +376,7 @@ namespace OpenCAD2D
             {
                 if (c.Document.CurrentSpace.IsModel)
                 {
-                    c.Write("** Update not allowed in Model Tab **");
+                    c.Write(CadTexts.Get("cmd.bscale.update-not-allowed-in-model-tab"));
                     return false;
                 }
 
@@ -364,7 +385,7 @@ namespace OpenCAD2D
 
             if (viewport.PerspectiveOn)
             {
-                c.Write("** Update cannot be performed in a perspective view **");
+                c.Write(CadTexts.Get("cmd.bscale.update-cannot-be-performed-in-a"));
                 return false;
             }
 
@@ -419,7 +440,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 

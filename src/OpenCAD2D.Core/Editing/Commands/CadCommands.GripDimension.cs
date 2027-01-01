@@ -55,8 +55,8 @@ namespace OpenCAD2D
                 {
                     if (cycled)
                     {
-                        c.Write("** FLIP ARROW**");
-                        yield return CadPrompt.ForPoint("Pick to flip arrowhead");
+                        c.Write(CadTexts.Get("cmd.grip-dimension.flip-arrow"));
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.grip-dimension.pick-to-flip-arrowhead"));
 
                         if (!c.Input.IsPoint)
                         {
@@ -76,8 +76,8 @@ namespace OpenCAD2D
                         : true;
                     ChangeDimensions(
                         c,
-                        Changeable(c, new[] { handle }, "Flip arrow", d => true),
-                        "Flip arrow",
+                        Changeable(c, new[] { handle }, "Flip arrow", d => true), // not translated: the name of an edit, read by programs
+                        "Flip arrow", // not translated: the name of an edit, read by programs
                         first ? "First" : "Second",
                         d =>
                         {
@@ -103,11 +103,14 @@ namespace OpenCAD2D
                         : action == CadGripAction.MoveWithLeader ? 1
                         : 0;
                     c.Write(
-                        action == CadGripAction.MoveTextOnly ? "** MOVE TEXT ONLY **"
-                        : action == CadGripAction.MoveWithLeader ? "** MOVE WITH LEADER **"
-                        : "** MOVE WITH DIM LINE **"
+                        action == CadGripAction.MoveTextOnly ? CadTexts.Get("cmd.grip-dimension.move-text-only")
+                        : action == CadGripAction.MoveWithLeader ? CadTexts.Get("cmd.grip-dimension.move-with-leader")
+                        : CadTexts.Get("cmd.grip-dimension.move-with-dim-line")
                     );
-                    yield return CadPrompt.ForPoint("Specify destination point", grips[gripIndex].Point);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.grip-dimension.specify-destination-point"),
+                        grips[gripIndex].Point
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -120,8 +123,8 @@ namespace OpenCAD2D
                     // dimension as an override where the style's is another, so that it is drawn so again.
                     ChangeDimensions(
                         c,
-                        Changeable(c, new[] { handle }, "Text position", d => true),
-                        "Text position",
+                        Changeable(c, new[] { handle }, "Text position", d => true), // not translated: the name of an edit, read by programs
+                        "Text position", // not translated: the name of an edit, read by programs
                         Values(at.X, at.Y),
                         d =>
                         {
@@ -143,11 +146,15 @@ namespace OpenCAD2D
 
                     if (cycled)
                     {
-                        c.Write(above ? "** ABOVE DIMENSION LINE **" : "** CENTER VERTICALLY **");
+                        c.Write(
+                            above
+                                ? CadTexts.Get("cmd.grip-dimension.above-dimension-line")
+                                : CadTexts.Get("cmd.grip-dimension.center-vertically")
+                        );
                         yield return CadPrompt.ForPoint(
                             above
-                                ? "Pick to place text above dimension line"
-                                : "Pick to center text vertically with dimension line"
+                                ? CadTexts.Get("cmd.grip-dimension.pick-to-place-text-above-dimension")
+                                : CadTexts.Get("cmd.grip-dimension.pick-to-center-text-vertically-with")
                         );
 
                         if (!c.Input.IsPoint)
@@ -160,8 +167,8 @@ namespace OpenCAD2D
                     // brought back onto it, where DIMTAD stands them.
                     ChangeDimensions(
                         c,
-                        Changeable(c, new[] { handle }, "Text position", d => true),
-                        "Text position",
+                        Changeable(c, new[] { handle }, "Text position", d => true), // not translated: the name of an edit, read by programs
+                        "Text position", // not translated: the name of an edit, read by programs
                         above ? "Above" : "Center",
                         d =>
                         {
@@ -193,8 +200,10 @@ namespace OpenCAD2D
                 {
                     if (cycled)
                     {
-                        c.Write("** RESET TEXT POSITION **");
-                        yield return CadPrompt.ForPoint("Pick to reset text to default location");
+                        c.Write(CadTexts.Get("cmd.grip-dimension.reset-text-position"));
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.grip-dimension.pick-to-reset-text-to-default")
+                        );
 
                         if (!c.Input.IsPoint)
                         {
@@ -204,8 +213,8 @@ namespace OpenCAD2D
 
                     ChangeDimensions(
                         c,
-                        Changeable(c, new[] { handle }, "Text position", d => true),
-                        "Text position",
+                        Changeable(c, new[] { handle }, "Text position", d => true), // not translated: the name of an edit, read by programs
+                        "Text position", // not translated: the name of an edit, read by programs
                         "Home",
                         d =>
                         {

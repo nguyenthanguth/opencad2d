@@ -77,8 +77,10 @@ namespace OpenCAD2D
             {
                 CadPrompt restarted = (
                     outer.Kind == CadPromptKind.Angle
-                        ? CadPrompt.ForAngle(" Specify second point")
-                        : CadPrompt.ForDistance(" Specify second point")
+                        ? CadPrompt.ForAngle(CadTexts.Join(" ", CadTexts.Get("cmd.second-point.specify-second-point")))
+                        : CadPrompt.ForDistance(
+                            CadTexts.Join(" ", CadTexts.Get("cmd.second-point.specify-second-point"))
+                        )
                 )
                     .Hiding(hidden)
                     .Refusing(refusal)
@@ -123,7 +125,7 @@ namespace OpenCAD2D
             }
 
             CadPrompt second = CadPrompt
-                .ForPoint(" Specify second point", first.Value)
+                .ForPoint(CadTexts.Join(" ", CadTexts.Get("cmd.second-point.specify-second-point")), first.Value)
                 .Hiding(hidden)
                 .Refusing(refusal)
                 .RefusingNumbers(outer.NumberFlags);
@@ -239,11 +241,27 @@ namespace OpenCAD2D
                 return prompt.Refusal;
             }
 
-            string noun = prompt.Kind == CadPromptKind.Angle ? "valid numeric angle" : "numeric distance";
-            string points = prompt.BasePoint != null ? "second point" : "two points";
-            return prompt.Keywords.Count > 0 || prompt.SaysKeywords
-                ? "Requires " + noun + ", " + points + ", or option keyword."
-                : "Requires " + noun + " or " + points + ".";
+            bool angle = prompt.Kind == CadPromptKind.Angle;
+            bool second = prompt.BasePoint != null;
+
+            if (prompt.Keywords.Count > 0 || prompt.SaysKeywords)
+            {
+                return angle
+                    ? second
+                        ? CadTexts.Get("cmd.second-point.requires-angle-second-point-or-option")
+                        : CadTexts.Get("cmd.second-point.requires-angle-two-points-or-option")
+                    : second
+                        ? CadTexts.Get("cmd.second-point.requires-distance-second-point-or-option")
+                        : CadTexts.Get("cmd.common.requires-distance-points-or-option");
+            }
+
+            return angle
+                ? second
+                    ? CadTexts.Get("cmd.second-point.requires-angle-or-second-point")
+                    : CadTexts.Get("cmd.second-point.requires-angle-or-two-points")
+                : second
+                    ? CadTexts.Get("cmd.common.requires-distance-or-second-point")
+                    : CadTexts.Get("cmd.common.requires-distance-or-two-points");
         }
     }
 }

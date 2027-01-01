@@ -127,8 +127,8 @@ namespace OpenCAD2D
             _windowWritten = false;
             _windowFirst = (
                 Prompt.OpensWindowOnMiss
-                    ? CadPrompt.ForPoint("Specify opposite corner").Hiding(WindowKeywords)
-                    : CadPrompt.ForPoint("Specify opposite corner", null, WindowKeywords)
+                    ? CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner")).Hiding(WindowKeywords)
+                    : CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), null, WindowKeywords)
             ).Filtering(Prompt.EntityFilter);
             _windowFirst.Band = new CadSelectionBand(CadSelectionBandKind.Box, new List<GeoPoint2> { corner });
             BeginOption("BOX", _windowFirst);
@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
             if (!Prompt.QuietMiss && CommandEchoOn && !PromptsMuted)
             {
-                Write(Prompt.MissText ?? "0 found");
+                Write(Prompt.MissText ?? CadCommandContext.Found(0));
             }
         }
 
@@ -240,7 +240,7 @@ namespace OpenCAD2D
             if (typed == null)
             {
                 Write(Prompt.Text);
-                Write("Invalid window specification.");
+                Write(CadTexts.Get("cmd.common.invalid-window"));
                 Changed();
                 return true;
             }
@@ -271,7 +271,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The words the implied window's prompt is written after: "Command:", or the selection's "Select objects:".</summary>
-        private string WindowAfter => _windowInSelection ? _windowAfter : "Command:";
+        private string WindowAfter => _windowInSelection ? _windowAfter : CommandWord;
 
         /// <summary>The body of the implied window: the opposite corner, or the fence or polygon a keyword turns it into.</summary>
         private IEnumerable<CadPrompt> WindowBody(CadCommandContext c, GeoPoint2 corner)
@@ -282,8 +282,8 @@ namespace OpenCAD2D
             while (true)
             {
                 _windowFirst = CadPrompt
-                    .ForPoint("Specify opposite corner", null, WindowKeywords)
-                    .Refusing("Invalid window specification.");
+                    .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), null, WindowKeywords)
+                    .Refusing(CadTexts.Get("cmd.common.invalid-window"));
                 _windowFirst.Band = new CadSelectionBand(CadSelectionBandKind.Box, new List<GeoPoint2>(points));
                 yield return _windowFirst;
                 input = c.Input;
@@ -293,7 +293,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid window specification.");
+                c.Write(CadTexts.Get("cmd.common.invalid-window"));
             }
 
             _windowFirst = null;
@@ -321,7 +321,9 @@ namespace OpenCAD2D
             while (true)
             {
                 CadPrompt next = CadPrompt.ForPoint(
-                    fence ? "Specify next fence point" : "Specify endpoint of line",
+                    fence
+                        ? CadTexts.Get("cmd.window.specify-next-fence-point")
+                        : CadTexts.Get("cmd.window.specify-endpoint-of-line"),
                     points[points.Count - 1],
                     new[] { "Undo" }
                 );

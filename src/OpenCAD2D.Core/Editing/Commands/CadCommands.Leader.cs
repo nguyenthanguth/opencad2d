@@ -64,7 +64,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Leader(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify leader start point").Refusing("Invalid Input.");
+            yield return CadPrompt
+                .ForPoint(CadTexts.Get("cmd.leader.specify-leader-start-point"))
+                .Refusing(CadTexts.Get("error.leader.invalid-input"));
 
             if (!c.Input.IsPoint)
             {
@@ -82,10 +84,12 @@ namespace OpenCAD2D
                 bool second = points.Count == 1;
                 yield return (
                     second
-                        ? CadPrompt.ForPoint("Specify next point", last).Refusing("Invalid Input.")
+                        ? CadPrompt
+                            .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), last)
+                            .Refusing(CadTexts.Get("error.leader.invalid-input"))
                         : CadPrompt
-                            .ForPoint("Specify next point", last, LeaderOptions, "Annotation")
-                            .Refusing("Invalid Input.")
+                            .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), last, LeaderOptions, "Annotation")
+                            .Refusing(CadTexts.Get("error.leader.invalid-input"))
                 ).Previewing(LeaderPreview(c, points, spline, arrow, CadQLeaderAngle.Any));
 
                 if (c.Input.IsPoint)
@@ -106,9 +110,9 @@ namespace OpenCAD2D
                 if (c.Input.Is("Format"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Enter leader format option", LeaderFormats, "Exit")
+                        .ForKeyword(CadTexts.Get("cmd.leader.enter-leader-format-option"), LeaderFormats, "Exit")
                         .Hiding("Exit")
-                        .Refusing("Invalid Input.");
+                        .Refusing(CadTexts.Get("error.leader.invalid-input"));
                     spline = c.Input.Is("Spline") || (spline && !c.Input.Is("STraight"));
                     arrow = c.Input.Is("Arrow") || (arrow && !c.Input.Is("None"));
                     continue;
@@ -130,7 +134,9 @@ namespace OpenCAD2D
             }
 
             var lines = new List<string>();
-            yield return CadPrompt.ForString("Enter first line of annotation text or", "options").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.leader.enter-first-line-of-annotation-text"), "options")
+                .AllowingSpaces();
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -162,8 +168,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeyword("Enter an annotation option", LeaderAnnotations, "Mtext")
-                    .Refusing("Invalid Input.");
+                    .ForKeyword(CadTexts.Get("cmd.leader.enter-an-annotation-option"), LeaderAnnotations, "Mtext")
+                    .Refusing(CadTexts.Get("error.leader.invalid-input"));
 
                 if (c.Input.Is("None"))
                 {
@@ -279,8 +285,13 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify first leader point,", null, new[] { "Settings" }, "Settings")
-                    .Refusing("Invalid Input.");
+                    .ForPoint(
+                        CadTexts.Get("cmd.leader.specify-first-leader-point"),
+                        null,
+                        new[] { "Settings" },
+                        "Settings"
+                    )
+                    .Refusing(CadTexts.Get("error.leader.invalid-input"));
 
                 if (c.Input.IsPoint)
                 {
@@ -308,8 +319,8 @@ namespace OpenCAD2D
                     : points.Count == 2 ? settings.SecondSegment
                     : CadQLeaderAngle.Any;
                 yield return CadPrompt
-                    .ForPoint("Specify next point", last)
-                    .Refusing("Invalid Input.")
+                    .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), last)
+                    .Refusing(CadTexts.Get("error.leader.invalid-input"))
                     .Previewing(LeaderPreview(c, points, settings.Spline, true, angle));
 
                 if (c.Input.IsPoint)
@@ -416,8 +427,13 @@ namespace OpenCAD2D
             if (settings.PromptForWidth && !settings.AlwaysLeftJustify)
             {
                 yield return CadPrompt
-                    .ForDistance("Specify text width", points[points.Count - 1], null, Length(c, 0.0))
-                    .Refusing("Invalid Input.");
+                    .ForDistance(
+                        CadTexts.Get("cmd.leader.specify-text-width"),
+                        points[points.Count - 1],
+                        null,
+                        Length(c, 0.0)
+                    )
+                    .Refusing(CadTexts.Get("error.leader.invalid-input"));
                 words.Width = c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : 0.0;
 
                 if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Number)
@@ -428,7 +444,9 @@ namespace OpenCAD2D
             }
 
             var lines = new List<string>();
-            yield return CadPrompt.ForString("Enter first line of annotation text", "Mtext").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.leader.enter-first-line-of-annotation-text-2"), "Mtext")
+                .AllowingSpaces();
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -610,7 +628,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("QLEADER", c.Document, request))
             {
-                c.Write("Leader Settings is shown by the window: QLEADER draws by the settings the drawing has.");
+                c.Write(CadTexts.Get("cmd.leader.leader-settings-is-shown-by-the"));
                 return;
             }
 
@@ -619,7 +637,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            var written = new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER");
+            var written = new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER"); // not translated: the name of an edit, read by programs
             c.Apply(new[] { written }, s =>
             {
                 List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
@@ -641,7 +659,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter next line of annotation text").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.leader.enter-next-line-of-annotation-text"))
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
@@ -673,7 +693,7 @@ namespace OpenCAD2D
                 LeaderTextStyle(variables),
                 quick ? 1 : 4
             );
-            yield return CadPrompt.ForInPlaceEdit("Enter text", edit);
+            yield return CadPrompt.ForInPlaceEdit(CadTexts.Get("cmd.leader.enter-text"), edit);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -698,7 +718,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                    .ForKeywordOrText(CadTexts.Get("cmd.leader.enter-block-name-or"), new[] { "?" }, last)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -725,7 +745,7 @@ namespace OpenCAD2D
                 }
 
                 // AutoCAD 2021 looks for a drawing of the name and asks again; the presenter's LEADER places the drawing's blocks.
-                c.Write("Block \"" + name + "\" not found.");
+                c.Write(CadTexts.Format("cmd.common.block-not-found", name));
             }
 
             var placing = new Placing { Scale = new GeoVector3(1.0, 1.0, 1.0) };
@@ -762,7 +782,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select an object to copy");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.leader.select-an-object-to-copy"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -774,7 +794,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Please select an mtext, text, block reference, or tolerance object.");
+                c.Write(CadTexts.Get("cmd.leader.please-select-an-mtext-text-block"));
             }
         }
 

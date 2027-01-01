@@ -30,11 +30,11 @@ namespace OpenCAD2D
             while (true)
             {
                 CadPrompt asked =
-                    prefixed ? CadPrompt.ForPoint("to", basePoint)
+                    prefixed ? CadPrompt.ForPoint(CadTexts.Get("cmd.draw-circle.to"), basePoint)
                     : tangentOnly
                         ? CadPrompt
                             .ForPoint(message, basePoint, null, null, true)
-                            .Refusing("Requires a TAN object-snap and selection of Circle, Arc, or Line.")
+                            .Refusing(CadTexts.Get("error.draw-circle.requires-a-tan-object-snap-and"))
                     : CadPrompt.ForPoint(message, basePoint, null, null, true);
 
                 if (tangent)
@@ -81,8 +81,8 @@ namespace OpenCAD2D
 
                     c.Write(
                         tangentOnly
-                            ? "Requires a TAN object-snap and selection of Circle, Arc, or Line."
-                            : "Invalid point."
+                            ? CadTexts.Get("cmd.draw-circle.requires-a-tan-object-snap-and")
+                            : CadTexts.Get("cmd.common.invalid-point")
                     );
                     continue;
                 }
@@ -106,8 +106,8 @@ namespace OpenCAD2D
                     {
                         c.Write(
                             square
-                                ? "No Perpendicular found for specified point."
-                                : "No Tangent found for specified point."
+                                ? CadTexts.Get("cmd.draw-circle.no-perpendicular-found-for-specified-point")
+                                : CadTexts.Get("cmd.draw-circle.no-tangent-found-for-specified-point")
                         );
                         continue;
                     }
@@ -135,7 +135,7 @@ namespace OpenCAD2D
 
                 if (touched == null)
                 {
-                    c.Write("Requires a TAN object-snap and selection of Circle, Arc, or Line.");
+                    c.Write(CadTexts.Get("cmd.draw-circle.requires-a-tan-object-snap-and"));
                     tangent = tangentOnly;
                     prefixed = false;
                     continue;

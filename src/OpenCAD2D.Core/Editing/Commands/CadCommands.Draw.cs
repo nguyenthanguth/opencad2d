@@ -45,7 +45,7 @@ namespace OpenCAD2D
             {
                 while (points.Count == 0)
                 {
-                    yield return CadPrompt.ForPoint("Specify first point").WithDeferredSnap();
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point")).WithDeferredSnap();
 
                     if (c.Input.IsPoint)
                     {
@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     {
                         if (c.Remembered("draw.last", 0.0) == 0.0)
                         {
-                            c.Write("No line or arc to continue.");
+                            c.Write(CadTexts.Get("cmd.draw.no-line-or-arc-to-continue"));
                             continue;
                         }
 
@@ -71,7 +71,7 @@ namespace OpenCAD2D
 
                         if (c.Remembered("draw.last.arc", 0.0) != 0.0)
                         {
-                            yield return CadPrompt.ForDistance("Length of line", from2);
+                            yield return CadPrompt.ForDistance(CadTexts.Get("cmd.draw.length-of-line"), from2);
 
                             if (c.Input.Kind != CadInputKind.Number)
                             {
@@ -85,13 +85,12 @@ namespace OpenCAD2D
                                 if (Math.Abs(c.Input.Number) <= c.Session.Tolerance.EqualPoint)
                                 {
                                     c.Write(
-                                        "Zero length line created at ("
-                                            + Length(c, from2.X)
-                                            + ", "
-                                            + Length(c, from2.Y)
-                                            + ", "
-                                            + Length(c, fromZ)
-                                            + ")"
+                                        CadTexts.Line(
+                                            "cmd.draw.zero-length-line-created-at",
+                                            Length(c, from2.X),
+                                            Length(c, from2.Y),
+                                            Length(c, fromZ)
+                                        )
                                     );
                                 }
 
@@ -110,7 +109,7 @@ namespace OpenCAD2D
                 // LASTPOINT as it is before this answer: TAN or PER deferred has left it, and @dx,dy counts from it.
                 GeoPoint2 lastBefore = c.Session.CurveFrom;
                 yield return CadPrompt
-                    .ForPoint("Specify next point", P2(last), keywords)
+                    .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), P2(last), keywords)
                     .FromZ(last.Z)
                     .WithDeferredFrom(deferred);
 
@@ -166,8 +165,8 @@ namespace OpenCAD2D
                                 // As AutoCAD 2021 answers a point inside the circle: asked again, the object still held.
                                 c.Write(
                                     deferred.Kind == CadSnapKind.Tangent
-                                        ? "No tangent possible"
-                                        : "Line specification not valid"
+                                        ? CadTexts.Get("cmd.draw.no-tangent-possible")
+                                        : CadTexts.Get("cmd.draw.line-specification-not-valid")
                                 );
                                 continue;
                             }
@@ -182,7 +181,7 @@ namespace OpenCAD2D
                 {
                     if (made.Count == 0)
                     {
-                        c.Write("All segments already undone.");
+                        c.Write(CadTexts.Get("cmd.common.already-undone"));
                         points.Clear();
                         deferred = null;
                         continue;
@@ -236,7 +235,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Circle(CadCommandContext c)
         {
             yield return CadPrompt.ForPoint(
-                "Specify center point for circle",
+                CadTexts.Get("cmd.draw.specify-center-point-for-circle"),
                 null,
                 new[] { "3P", "2P", "Ttr (tan tan radius)" }
             );
@@ -251,8 +250,8 @@ namespace OpenCAD2D
                 foreach (
                     string message in new[]
                     {
-                        "Specify point on object for first tangent of circle",
-                        "Specify point on object for second tangent of circle",
+                        CadTexts.Get("cmd.draw.specify-point-on-object-for-first"),
+                        CadTexts.Get("cmd.draw.specify-point-on-object-for-second"),
                     }
                 )
                 {
@@ -291,24 +290,24 @@ namespace OpenCAD2D
                 do
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify radius of circle",
+                        CadTexts.Get("cmd.draw.specify-radius-of-circle"),
                         null,
                         null,
                         last > 0.0 ? Length(c, last) : null
                     );
-                } while (NotPositive(c, last, "Requires numeric distance or two points."));
+                } while (NotPositive(c, last, CadTexts.Get("cmd.common.requires-distance-or-two-points")));
 
                 radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
 
                 if (!(radius > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(radius))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     yield break;
                 }
 
                 if (!Touching(radius, out center))
                 {
-                    c.Write("Circle does not exist.");
+                    c.Write(CadTexts.Get("cmd.draw.circle-does-not-exist"));
                     yield break;
                 }
 
@@ -318,7 +317,9 @@ namespace OpenCAD2D
             {
                 // TAN at either end takes the object, and the diameter ends square on it, as AutoCAD 2021 draws it. PER is not
                 // put off, as LINE's is: its end is the foot from the point before, at once.
-                yield return CadPrompt.ForPoint("Specify first end point of circle's diameter").WithDeferredSnap(true);
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.draw.specify-first-end-point-of-circles"))
+                    .WithDeferredSnap(true);
 
                 if (!c.Input.IsPoint)
                 {
@@ -336,7 +337,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt
-                    .ForPoint("Specify second end point of circle's diameter", a)
+                    .ForPoint(CadTexts.Get("cmd.draw.specify-second-end-point-of-circles"), a)
                     .WithDeferredSnap(true)
                     .Previewing(CadPreview.MakingOne(c, input =>
                         {
@@ -392,7 +393,11 @@ namespace OpenCAD2D
                     {
                         bool lines =
                             TouchedAt(c, first.Pick, first) is DxfLine && TouchedAt(c, second.Pick, second) is DxfLine;
-                        c.Write(lines ? "Diameter can't be tangent to two lines." : "Circle does not exist.");
+                        c.Write(
+                            lines
+                                ? CadTexts.Get("cmd.draw.diameter-cant-be-tangent-to-two")
+                                : CadTexts.Get("cmd.draw.circle-does-not-exist")
+                        );
                         yield break;
                     }
                 }
@@ -423,9 +428,9 @@ namespace OpenCAD2D
                 var touches = new List<Touch>();
                 string[] messages =
                 {
-                    "Specify first point on circle",
-                    "Specify second point on circle",
-                    "Specify third point on circle",
+                    CadTexts.Get("cmd.draw.specify-first-point-on-circle"),
+                    CadTexts.Get("cmd.draw.specify-second-point-on-circle"),
+                    CadTexts.Get("cmd.draw.specify-third-point-on-circle"),
                 };
 
                 // The circle of the two given and the third at the cursor, as it is made once the third is given.
@@ -457,7 +462,7 @@ namespace OpenCAD2D
                     {
                         if (i == 2)
                         {
-                            c.Write("Circle does not exist.");
+                            c.Write(CadTexts.Get("cmd.draw.circle-does-not-exist"));
                         }
 
                         yield break;
@@ -466,7 +471,11 @@ namespace OpenCAD2D
 
                 if (!CircleOf(touches, c.Session.Tolerance, out center, out radius))
                 {
-                    c.Write(touches.TrueForAll(t => t.Shape == null) ? "*Invalid*" : "Circle does not exist.");
+                    c.Write(
+                        touches.TrueForAll(t => t.Shape == null)
+                            ? "*Invalid*"
+                            : CadTexts.Get("cmd.draw.circle-does-not-exist")
+                    );
                     yield break;
                 }
 
@@ -484,8 +493,13 @@ namespace OpenCAD2D
                 do
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify radius of circle", center, new[] { "Diameter" }, offered)
-                        .Refusing("Requires numeric radius, point on circumference, or \"D\".")
+                        .ForDistance(
+                            CadTexts.Get("cmd.draw.specify-radius-of-circle"),
+                            center,
+                            new[] { "Diameter" },
+                            offered
+                        )
+                        .Refusing(CadTexts.Get("error.draw.requires-numeric-radius-point-on-circumference"))
                         .Previewing(
                             CadPreview.MakingOne(
                                 c,
@@ -493,7 +507,7 @@ namespace OpenCAD2D
                                 true
                             )
                         );
-                } while (NotPositive(c, last, "Requires numeric radius, point on circumference, or \"D\"."));
+                } while (NotPositive(c, last, CadTexts.Get("cmd.draw.requires-numeric-radius-point-on-circumference")));
 
                 if (c.Input.Is("Diameter"))
                 {
@@ -501,12 +515,12 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance(
-                                "Specify diameter of circle",
+                                CadTexts.Get("cmd.draw.specify-diameter-of-circle"),
                                 center,
                                 null,
                                 last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(c, 2.0 * last) : null
                             )
-                            .Refusing("Requires numeric distance or second point.")
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"))
                             .Previewing(
                                 CadPreview.MakingOne(
                                     c,
@@ -515,7 +529,7 @@ namespace OpenCAD2D
                                     true
                                 )
                             );
-                    } while (NotPositive(c, last, "Requires numeric distance or second point."));
+                    } while (NotPositive(c, last, CadTexts.Get("cmd.common.requires-distance-or-second-point")));
 
                     radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number / 2.0 : last;
                 }
@@ -536,7 +550,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(center.Y)
             )
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 yield break;
             }
 
@@ -558,7 +572,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("Value must be positive and nonzero.");
+            c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             return true;
         }
 
@@ -640,7 +654,9 @@ namespace OpenCAD2D
         {
             bool asPolyline = PlineEllipse(c.Session);
             yield return CadPrompt.ForPoint(
-                asPolyline ? "Specify axis endpoint of elliptical arc" : "Specify axis endpoint of ellipse",
+                asPolyline
+                    ? CadTexts.Get("cmd.draw.specify-axis-endpoint-of-elliptical-arc")
+                    : CadTexts.Get("cmd.draw.specify-axis-endpoint-of-ellipse"),
                 null,
                 asPolyline ? new[] { "Center" } : new[] { "Arc", "Center" }
             );
@@ -652,12 +668,20 @@ namespace OpenCAD2D
 
             if (arc)
             {
-                yield return CadPrompt.ForPoint("Specify axis endpoint of elliptical arc", null, new[] { "Center" });
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.draw.specify-axis-endpoint-of-elliptical-arc"),
+                    null,
+                    new[] { "Center" }
+                );
             }
 
             if (c.Input.Is("Center"))
             {
-                yield return CadPrompt.ForPoint(arc ? "Specify center of elliptical arc" : "Specify center of ellipse");
+                yield return CadPrompt.ForPoint(
+                    arc
+                        ? CadTexts.Get("cmd.draw.specify-center-of-elliptical-arc")
+                        : CadTexts.Get("cmd.draw.specify-center-of-ellipse")
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -666,7 +690,7 @@ namespace OpenCAD2D
 
                 center = c.Input.Point;
                 elevation = PointElevation(c);
-                yield return CadPrompt.ForPoint("Specify endpoint of axis", center);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw.specify-endpoint-of-axis"), center);
 
                 if (!c.Input.IsPoint)
                 {
@@ -680,7 +704,7 @@ namespace OpenCAD2D
             {
                 GeoPoint2 a = c.Input.Point;
                 elevation = PointElevation(c);
-                yield return CadPrompt.ForPoint("Specify other endpoint of axis", a);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw.specify-other-endpoint-of-axis"), a);
 
                 if (!c.Input.IsPoint)
                 {
@@ -783,7 +807,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForDistance("Specify distance to other axis", center, new[] { "Rotation" })
+                .ForDistance(CadTexts.Get("cmd.draw.specify-distance-to-other-axis"), center, new[] { "Rotation" })
                 .PositiveOnly()
                 .Previewing(
                     CadPreview.MakingOne(
@@ -797,7 +821,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Rotation"))
             {
                 yield return CadPrompt
-                    .ForAngle("Specify rotation around major axis", center)
+                    .ForAngle(CadTexts.Get("cmd.draw.specify-rotation-around-major-axis"), center)
                     .Turning()
                     .Previewing(
                         CadPreview.MakingOne(
@@ -838,7 +862,7 @@ namespace OpenCAD2D
 
             if (other <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* The other axis has no length.");
+                c.Write(CadTexts.Get("cmd.draw.invalid-the-other-axis-has-no"));
                 yield break;
             }
 
@@ -860,8 +884,16 @@ namespace OpenCAD2D
                 {
                     yield return (
                         byParameter
-                            ? CadPrompt.ForAngle("Specify start parameter", center, new[] { "Angle" })
-                            : CadPrompt.ForAngle("Specify start angle", center, new[] { "Parameter" })
+                            ? CadPrompt.ForAngle(
+                                CadTexts.Get("cmd.draw.specify-start-parameter"),
+                                center,
+                                new[] { "Angle" }
+                            )
+                            : CadPrompt.ForAngle(
+                                CadTexts.Get("cmd.draw.specify-start-angle"),
+                                center,
+                                new[] { "Parameter" }
+                            )
                     )
                         .Turning()
                         .Previewing(CadPreview.MakingOne(c, input => Make(other, 0.0, 2.0 * Math.PI, false), true));
@@ -891,8 +923,16 @@ namespace OpenCAD2D
                 {
                     yield return (
                         byParameter
-                            ? CadPrompt.ForAngle("Specify end parameter", center, new[] { "Angle", "Included angle" })
-                            : CadPrompt.ForAngle("Specify end angle", center, new[] { "Parameter", "Included angle" })
+                            ? CadPrompt.ForAngle(
+                                CadTexts.Get("cmd.draw.specify-end-parameter"),
+                                center,
+                                new[] { "Angle", "Included angle" }
+                            )
+                            : CadPrompt.ForAngle(
+                                CadTexts.Get("cmd.draw.specify-end-angle"),
+                                center,
+                                new[] { "Parameter", "Included angle" }
+                            )
                     )
                         .Turning()
                         .Previewing(
@@ -919,7 +959,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForAngle(
-                            "Specify included angle for arc",
+                            CadTexts.Get("cmd.draw.specify-included-angle-for-arc"),
                             center,
                             null,
                             CadUnits.Angle(Math.PI, c.Database.Aunits == 4 ? 1 : c.Database.Aunits, c.Database.Auprec)
@@ -1063,12 +1103,13 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Point(CadCommandContext c)
         {
             c.Write(
-                "Current point modes:  PDMODE="
-                    + c.Database.Pdmode.ToString(CultureInfo.InvariantCulture)
-                    + "  PDSIZE="
-                    + Length(c, c.Database.Pdsize)
+                CadTexts.Format(
+                    "cmd.draw.current-point-modes-pdmode-pdsize",
+                    c.Database.Pdmode.ToString(CultureInfo.InvariantCulture),
+                    Length(c, c.Database.Pdsize)
+                )
             );
-            yield return CadPrompt.ForPoint("Specify a point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw.specify-a-point"));
 
             if (c.Input.IsPoint)
             {
@@ -1102,11 +1143,11 @@ namespace OpenCAD2D
             switch (code)
             {
                 case 0:
-                    return "leader arrowHead first";
+                    return "leader arrowHead first"; // not translated: a keyword
                 case 1:
-                    return "leader Landing first";
+                    return "leader Landing first"; // not translated: a keyword
                 case 2:
-                    return "Content first";
+                    return "Content first"; // not translated: a keyword
                 default:
                     return "Options";
             }
@@ -1148,7 +1189,11 @@ namespace OpenCAD2D
         {
             if (!string.IsNullOrEmpty(defaultText))
             {
-                yield return CadPrompt.ForKeyword("Overwrite default text", new[] { "Yes", "No" }, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.draw.overwrite-default-text"),
+                    new[] { "Yes", "No" },
+                    "No"
+                );
 
                 if (c.Input.Is("No") || c.Input.IsNone)
                 {
@@ -1162,7 +1207,7 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForInPlaceEdit("Enter text", edit);
+            yield return CadPrompt.ForInPlaceEdit(CadTexts.Get("cmd.draw.enter-text"), edit);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -1176,9 +1221,7 @@ namespace OpenCAD2D
 
             if (needsStandard && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1021") < 0)
             {
-                c.Write(
-                    "The drawing has no multileader style to draw in: one made by AutoCAD's MLEADERSTYLE is needed."
-                );
+                c.Write(CadTexts.Get("cmd.draw.the-drawing-has-no-multileader-style"));
                 yield break;
             }
 
@@ -1247,12 +1290,12 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify leader landing location",
+                            CadTexts.Get("cmd.draw.specify-leader-landing-location"),
                             null,
                             new[] { "leader arrowHead first", "Content first", "Options" },
                             firstDefault
                         )
-                        .Refusing("Invalid Input.");
+                        .Refusing(CadTexts.Get("error.draw.invalid-input"));
                 }
                 else if (shownOrder == 2)
                 {
@@ -1262,17 +1305,17 @@ namespace OpenCAD2D
                         {
                             yield return CadPrompt
                                 .ForPoint(
-                                    "Specify insertion point for text",
+                                    CadTexts.Get("cmd.draw.specify-insertion-point-for-text"),
                                     null,
                                     new[] { "OVerwrite", "leader arrowHead first", "leader Landing first", "Options" },
                                     firstDefault
                                 )
-                                .Refusing("Invalid Input.");
+                                .Refusing(CadTexts.Get("error.draw.invalid-input"));
                         }
                         else
                         {
                             yield return CadPrompt.ForPoint(
-                                "Specify first corner of text",
+                                CadTexts.Get("cmd.draw.specify-first-corner-of-text"),
                                 null,
                                 new[] { "leader arrowHead first", "leader Landing first", "Options" },
                                 firstDefault
@@ -1283,24 +1326,24 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForPoint(
-                                "Specify insertion point for block",
+                                CadTexts.Get("cmd.draw.specify-insertion-point-for-block"),
                                 null,
                                 new[] { "leader arrowHead first", "leader Landing first", "Options" },
                                 firstDefault
                             )
-                            .Refusing("Invalid Input.");
+                            .Refusing(CadTexts.Get("error.draw.invalid-input"));
                     }
                 }
                 else
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify leader arrowhead location",
+                            CadTexts.Get("cmd.draw.specify-leader-arrowhead-location"),
                             null,
                             new[] { "leader Landing first", "Content first", "Options" },
                             firstDefault
                         )
-                        .Refusing("Invalid Input.");
+                        .Refusing(CadTexts.Get("error.draw.invalid-input"));
                 }
 
                 if (c.Input.Is("OVerwrite"))
@@ -1342,21 +1385,25 @@ namespace OpenCAD2D
                 if (c.Input.Is("Options") || (c.Input.IsNone && firstDefault == "Options"))
                 {
                     RememberOrderDefault(promptSlot, 3);
-                    string optDefault = "eXit options";
+                    string optDefault = "eXit options"; // not translated: a keyword
                     string[] optionWords =
                     {
-                        "Leader type",
-                        "leader lAnding",
-                        "Content type",
+                        "Leader type", // not translated: a keyword
+                        "leader lAnding", // not translated: a keyword
+                        "Content type", // not translated: a keyword
                         "Maxpoints",
-                        "First angle",
-                        "Second angle",
-                        "eXit options",
+                        "First angle", // not translated: a keyword
+                        "Second angle", // not translated: a keyword
+                        "eXit options", // not translated: a keyword
                     };
 
                     while (true)
                     {
-                        yield return CadPrompt.ForKeyword("Enter an option", optionWords, optDefault);
+                        yield return CadPrompt.ForKeyword(
+                            CadTexts.Get("cmd.common.enter-an-option"),
+                            optionWords,
+                            optDefault
+                        );
 
                         if (c.Input.Is("Leader type"))
                         {
@@ -1365,7 +1412,7 @@ namespace OpenCAD2D
                                 : leaderType == DxfLeaderType.InVisibleLeader ? "None"
                                 : "Straight";
                             yield return CadPrompt.ForKeyword(
-                                "Select a leader type",
+                                CadTexts.Get("cmd.draw.select-a-leader-type"),
                                 new[] { "Straight", "sPline", "None" },
                                 currentLeader
                             );
@@ -1388,14 +1435,14 @@ namespace OpenCAD2D
                             leaderTypeSet = true;
                             c.Remember("mleader.leaderType.set", 1.0);
                             c.Remember("mleader.leaderType", (double)leaderType);
-                            optDefault = "Leader type";
+                            optDefault = "Leader type"; // not translated: a keyword
                             continue;
                         }
 
                         if (c.Input.Is("leader lAnding"))
                         {
                             yield return CadPrompt.ForKeyword(
-                                "Use landing",
+                                CadTexts.Get("cmd.draw.use-landing"),
                                 new[] { "Yes", "No" },
                                 useLanding ? "Yes" : "No"
                             );
@@ -1409,7 +1456,7 @@ namespace OpenCAD2D
                                 while (true)
                                 {
                                     yield return CadPrompt.ForDistance(
-                                        "Specify fixed landing distance",
+                                        CadTexts.Get("cmd.draw.specify-fixed-landing-distance"),
                                         null,
                                         null,
                                         Length(c, landingDist)
@@ -1424,7 +1471,7 @@ namespace OpenCAD2D
                                     {
                                         if (c.Input.Number < 0.0)
                                         {
-                                            c.Write("Value must be positive.");
+                                            c.Write(CadTexts.Get("cmd.common.value-positive"));
                                             continue;
                                         }
 
@@ -1439,7 +1486,7 @@ namespace OpenCAD2D
                                 }
                             }
 
-                            optDefault = "leader lAnding";
+                            optDefault = "leader lAnding"; // not translated: a keyword
                             continue;
                         }
 
@@ -1450,7 +1497,7 @@ namespace OpenCAD2D
                                 : contentType == DxfContentType.NoneContent ? "None"
                                 : "Mtext";
                             yield return CadPrompt.ForKeyword(
-                                "Select a content type",
+                                CadTexts.Get("cmd.draw.select-a-content-type"),
                                 new[] { "Block", "Mtext", "None" },
                                 currentContent
                             );
@@ -1459,7 +1506,10 @@ namespace OpenCAD2D
                             {
                                 while (true)
                                 {
-                                    yield return CadPrompt.ForString("Enter block name", blockOverride);
+                                    yield return CadPrompt.ForString(
+                                        CadTexts.Get("cmd.draw.enter-block-name"),
+                                        blockOverride
+                                    );
 
                                     if (
                                         c.Input.IsNone
@@ -1480,7 +1530,7 @@ namespace OpenCAD2D
 
                                     if (!c.Database.BlockTable.Has(typedBlock))
                                     {
-                                        c.Write("Invalid Input.");
+                                        c.Write(CadTexts.Get("cmd.draw.invalid-input"));
                                         continue;
                                     }
 
@@ -1503,7 +1553,7 @@ namespace OpenCAD2D
                             contentTypeSet = true;
                             c.Remember("mleader.contentType.set", 1.0);
                             c.Remember("mleader.contentType", (double)contentType);
-                            optDefault = "Content type";
+                            optDefault = "Content type"; // not translated: a keyword
                             continue;
                         }
 
@@ -1513,11 +1563,11 @@ namespace OpenCAD2D
                             {
                                 yield return CadPrompt
                                     .ForInteger(
-                                        "Enter the maximum points for leader line",
+                                        CadTexts.Get("cmd.draw.enter-the-maximum-points-for-leader"),
                                         null,
                                         maxPoints.ToString(CultureInfo.InvariantCulture)
                                     )
-                                    .Refusing("Requires a positive integer.");
+                                    .Refusing(CadTexts.Get("error.draw.requires-a-positive-integer"));
 
                                 if (c.Input.Kind == CadInputKind.Number)
                                 {
@@ -1525,13 +1575,13 @@ namespace OpenCAD2D
 
                                     if (asked < 0)
                                     {
-                                        c.Write("Value must be positive.");
+                                        c.Write(CadTexts.Get("cmd.common.value-positive"));
                                         continue;
                                     }
 
                                     if (asked == 1)
                                     {
-                                        c.Write("Invalid Input.");
+                                        c.Write(CadTexts.Get("cmd.draw.invalid-input"));
                                         continue;
                                     }
 
@@ -1553,8 +1603,8 @@ namespace OpenCAD2D
                         {
                             bool isFirst = c.Input.Is("First angle");
                             string anglePrompt = isFirst
-                                ? "Enter first angle constraint"
-                                : "Enter second angle constraint";
+                                ? CadTexts.Get("cmd.draw.enter-first-angle-constraint")
+                                : CadTexts.Get("cmd.draw.enter-second-angle-constraint");
                             double currentAngle = isFirst ? firstAngle : secondAngle;
 
                             while (true)
@@ -1572,7 +1622,7 @@ namespace OpenCAD2D
 
                                     if (!TryMatchMLeaderAngle(typedDegrees, out double matched))
                                     {
-                                        c.Write("Invalid Input.");
+                                        c.Write(CadTexts.Get("cmd.draw.invalid-input"));
                                         continue;
                                     }
 
@@ -1597,7 +1647,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            optDefault = isFirst ? "First angle" : "Second angle";
+                            optDefault = isFirst ? "First angle" : "Second angle"; // not translated: a keyword
                             continue;
                         }
 
@@ -1716,8 +1766,8 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForPoint("Specify next point", prev, new[] { "End" }, "End")
-                            .Refusing("Invalid Input.");
+                            .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), prev, new[] { "End" }, "End")
+                            .Refusing(CadTexts.Get("error.draw.invalid-input"));
 
                         if (c.Input.IsPoint)
                         {
@@ -1751,8 +1801,13 @@ namespace OpenCAD2D
                 {
                     int remaining = totalPicks - pick;
                     double step = SegmentStepFromArrow(remaining);
-                    string promptText = remaining == 0 ? "Specify leader arrowhead location" : "Specify next point";
-                    CadPrompt prompt = CadPrompt.ForPoint(promptText, currentBase).Refusing("Invalid Input.");
+                    string promptText =
+                        remaining == 0
+                            ? CadTexts.Get("cmd.draw.specify-leader-arrowhead-location")
+                            : CadTexts.Get("cmd.common.specify-next-point");
+                    CadPrompt prompt = CadPrompt
+                        .ForPoint(promptText, currentBase)
+                        .Refusing(CadTexts.Get("error.draw.invalid-input"));
 
                     if (pick == 1)
                     {
@@ -1796,8 +1851,8 @@ namespace OpenCAD2D
                     {
                         GeoPoint2 prev = vertices[vertices.Count - 1];
                         yield return CadPrompt
-                            .ForPoint("Specify next point", prev, new[] { "End" }, "End")
-                            .Refusing("Invalid Input.");
+                            .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), prev, new[] { "End" }, "End")
+                            .Refusing(CadTexts.Get("error.draw.invalid-input"));
 
                         if (c.Input.IsPoint)
                         {
@@ -1822,7 +1877,9 @@ namespace OpenCAD2D
                     {
                         GeoPoint2 prev = vertices[vertices.Count - 1];
                         double step = SegmentStepFromArrow(vertices.Count - 1);
-                        yield return CadPrompt.ForPoint("Specify next point", prev).Refusing("Invalid Input.");
+                        yield return CadPrompt
+                            .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), prev)
+                            .Refusing(CadTexts.Get("error.draw.invalid-input"));
 
                         if (!c.Input.IsPoint)
                         {
@@ -1835,8 +1892,8 @@ namespace OpenCAD2D
                     GeoPoint2 lastPt = vertices[vertices.Count - 1];
                     double finalStep = SegmentStepFromArrow(vertices.Count - 1);
                     yield return CadPrompt
-                        .ForPoint("Specify leader landing location", lastPt)
-                        .Refusing("Invalid Input.")
+                        .ForPoint(CadTexts.Get("cmd.draw.specify-leader-landing-location"), lastPt)
+                        .Refusing(CadTexts.Get("error.draw.invalid-input"))
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
                                 PreviewMLeader(arrow, Held(lastPt, input.Point, finalStep))
@@ -2007,8 +2064,8 @@ namespace OpenCAD2D
                     else
                     {
                         yield return CadPrompt
-                            .ForPoint("Specify opposite corner", firstPicked)
-                            .Refusing("Point or option keyword required.");
+                            .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), firstPicked)
+                            .Refusing(CadTexts.Get("cmd.common.point-or-option"));
 
                         if (!c.Input.IsPoint)
                         {
@@ -2022,7 +2079,7 @@ namespace OpenCAD2D
                         textWidth = Math.Abs(opposite.X - firstPicked.X);
 
                         yield return CadPrompt.ForInPlaceEdit(
-                            "Enter text",
+                            CadTexts.Get("cmd.draw.enter-text"),
                             MLeaderWordsEdit(activeStyle, scale, new GeoPoint2(boxLeft, boxTop), boxRight - boxLeft)
                         );
 
@@ -2511,9 +2568,10 @@ namespace OpenCAD2D
             if (!c.Session.Request("MLEADERSTYLE", c.Document))
             {
                 c.Write(
-                    "Current multileader style: \""
-                        + CadMLeaderStyleEditor.Current(c.Database)
-                        + "\". The Multileader Style Manager is shown by the window."
+                    CadTexts.Format(
+                        "cmd.draw.current-multileader-style-the-multileader-style",
+                        CadMLeaderStyleEditor.Current(c.Database)
+                    )
                 );
             }
 
@@ -2540,10 +2598,10 @@ namespace OpenCAD2D
 
         private static readonly string[] MViewShadePlotOptions =
         {
-            "As Displayed",
+            "As Displayed", // not translated: a keyword
             "Wireframe",
             "Hidden",
-            "Visual styles",
+            "Visual styles", // not translated: a keyword
             "Rendered",
         };
 
@@ -2554,8 +2612,8 @@ namespace OpenCAD2D
             "Realistic",
             "Conceptual",
             "Shaded",
-            "shaded with Edges",
-            "shades of Grey",
+            "shaded with Edges", // not translated: a keyword
+            "shades of Grey", // not translated: a keyword
             "SKetchy",
             "X-ray",
             "Other",
@@ -2569,11 +2627,11 @@ namespace OpenCAD2D
             ("Realistic", 8, "2 3 0 2 0.6 30.0 7,16777215 0 0 7 257 1 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
             ("Shaded", 27, "2 2 1 2 0.6 30.0 7,16777215 0 4 7 257 1 1 1.0 8 257 1.0 1 6 2 8,7895160 3 0 0 0 5 0.0 0"),
             (
-                "Shaded with edges",
+                "Shaded with edges", // not translated: a keyword
                 26,
                 "2 2 1 2 0.6 30.0 7,16777215 1 2 7 257 2 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 5 0.0 0"
             ),
-            ("Shades of Gray", 23, "2 2 3 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Shades of Gray", 23, "2 2 3 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"), // not translated: the name of a visual style of the drawing
             ("Sketchy", 24, "1 2 2 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 11 7 1.0 1 6 2 7 6 0 0 0 1 0.0 0"),
             ("Wireframe", 5, "0 2 0 0 0.6 30.0 7,16777215 1 4 7 257 1 1 1.0 0 257 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
             ("X-Ray", 25, "2 2 1 1 0.5 30.0 7,16777215 1 0 7 257 1 1 1.0 8 7 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
@@ -2621,18 +2679,23 @@ namespace OpenCAD2D
         {
             if (c.Document.CurrentSpace.IsModel)
             {
-                c.Write("** Command not allowed in Model Tab **");
+                c.Write(CadTexts.Get("cmd.common.not-in-model-tab"));
                 yield break;
             }
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify corner of viewport", null, MViewOptions, "Fit");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.draw.specify-corner-of-viewport"),
+                    null,
+                    MViewOptions,
+                    "Fit"
+                );
 
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 a = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner", a);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), a);
 
                     if (!c.Input.IsPoint)
                     {
@@ -2665,7 +2728,7 @@ namespace OpenCAD2D
 
                     while (picked == null)
                     {
-                        yield return CadPrompt.ForEntity("Select object to clip viewport");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.draw.select-object-to-clip-viewport"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -2675,7 +2738,7 @@ namespace OpenCAD2D
                         DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
                         string why =
                             candidate == null
-                                ? "Invalid viewport clip object."
+                                ? CadTexts.Get("cmd.draw.invalid-viewport-clip-object")
                                 : CadViewportClips.WhyNotMakeViewport(candidate, c.Space, out box);
 
                         if (why != null)
@@ -2720,7 +2783,7 @@ namespace OpenCAD2D
 
                     if (!DxfViewport.CanClip(polygonal, out GeoAabb3 box))
                     {
-                        c.Write("Clip object must be closed.");
+                        c.Write(CadTexts.Get("cmd.draw.clip-object-must-be-closed"));
                         yield break;
                     }
 
@@ -2742,7 +2805,15 @@ namespace OpenCAD2D
                     if (handles.Count > 0)
                     {
                         c.OpenUndoStep();
-                        Said(c, CadPropertyEditor.Set(c.Document, handles, "On", turnOn ? "Yes" : "No"));
+                        Said(
+                            c,
+                            CadPropertyEditor.Set(
+                                c.Document,
+                                handles,
+                                "On", // not translated: the property's name, which the editor is asked by
+                                turnOn ? "Yes" : "No"
+                            )
+                        );
                     }
 
                     yield break;
@@ -2754,7 +2825,10 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForKeyword("Viewport View Locking", new[] { "ON", "OFF" });
+                        yield return CadPrompt.ForKeyword(
+                            CadTexts.Get("cmd.draw.viewport-view-locking"),
+                            new[] { "ON", "OFF" }
+                        );
 
                         if (c.Input.Is("ON") || c.Input.Is("OFF"))
                         {
@@ -2762,7 +2836,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Invalid option keyword.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     }
 
                     var handles = new List<string>();
@@ -2775,7 +2849,15 @@ namespace OpenCAD2D
                     if (handles.Count > 0)
                     {
                         c.OpenUndoStep();
-                        Said(c, CadPropertyEditor.Set(c.Document, handles, "Display locked", lockOn ? "Yes" : "No"));
+                        Said(
+                            c,
+                            CadPropertyEditor.Set(
+                                c.Document,
+                                handles,
+                                "Display locked", // not translated: the property's name, which the editor is asked by
+                                lockOn ? "Yes" : "No"
+                            )
+                        );
                     }
 
                     yield break;
@@ -2799,10 +2881,10 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForKeyword(
-                                "Reset viewport layer property overrides back to global properties?",
+                                CadTexts.Get("cmd.draw.reset-viewport-layer-property-overrides-back"),
                                 new[] { "Yes", "No" }
                             )
-                            .Refusing("Yes or No, please.");
+                            .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                         if (c.Input.Is("Yes") || c.Input.Is("No"))
                         {
@@ -2810,7 +2892,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Yes or No, please.");
+                        c.Write(CadTexts.Get("cmd.common.yes-or-no"));
                     }
 
                     if (!reset)
@@ -2923,8 +3005,8 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MViewShadePlot(CadCommandContext c)
         {
             yield return CadPrompt
-                .ForKeyword("Shade plot?", MViewShadePlotOptions, "As Displayed")
-                .Abbreviating(new[] { "As Displayed" }, new[] { "A" });
+                .ForKeyword(CadTexts.Get("cmd.draw.shade-plot"), MViewShadePlotOptions, "As Displayed")
+                .Abbreviating(new[] { "As Displayed" }, new[] { "A" }); // not translated: a keyword
 
             if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
             {
@@ -2948,7 +3030,11 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Visual styles"))
             {
-                yield return CadPrompt.ForKeyword("Enter an option", MViewVisualStyleOptions, "Realistic");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    MViewVisualStyleOptions,
+                    "Realistic"
+                );
 
                 if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
                 {
@@ -2961,7 +3047,11 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForKeywordOrText("Enter a visual style name or", new[] { "?" }, null);
+                        yield return CadPrompt.ForKeywordOrText(
+                            CadTexts.Get("cmd.draw.enter-a-visual-style-name-or"),
+                            new[] { "?" },
+                            null
+                        );
 
                         if (c.Input.Is("?"))
                         {
@@ -2991,7 +3081,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("The \"" + typed + "\" visual style does not exist");
+                        c.Write(CadTexts.Line("cmd.draw.the-visual-style-does-not-exist", typed));
                     }
                 }
 
@@ -3020,14 +3110,19 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
                 Said(
                     c,
-                    CadPropertyEditor.Set(c.Document, handles, "Shade plot", CadProperties.ShadePlotText(shadePlot))
+                    CadPropertyEditor.Set(
+                        c.Document,
+                        handles,
+                        "Shade plot", // not translated: the property's name, which the editor is asked by
+                        CadProperties.ShadePlotText(shadePlot)
+                    )
                 );
                 yield break;
             }
 
             if (!c.Database.File.Supports(1021))
             {
-                c.Write("A drawing before R2007 holds no visual styles: save it as R2007 or later.");
+                c.Write(CadTexts.Get("cmd.draw.a-drawing-before-r2007-holds-no"));
                 yield break;
             }
 
@@ -3037,7 +3132,9 @@ namespace OpenCAD2D
 
                 if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
-                    c.Write("The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer.");
+                    c.Write(
+                        CadTexts.Line("cmd.draw.the-is-on-a-locked-layer", CadDocument.KindName(entity), entity.Handle)
+                    );
                     yield break;
                 }
             }
@@ -3052,7 +3149,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         handle,
-                        "Shade plot",
+                        "Shade plot", // not translated: the name of an edit, read by programs
                         CadProperties.ShadePlotText(viewport.ShadePlot),
                         targetLabel
                     )
@@ -3095,7 +3192,7 @@ namespace OpenCAD2D
 
             if (string.Equals(candidate, "shades of Grey", StringComparison.OrdinalIgnoreCase))
             {
-                candidate = "Shades of Gray";
+                candidate = "Shades of Gray"; // not translated: the name of a visual style of the drawing
             }
 
             foreach ((string styleName, int code, string props) in MViewBuiltInVisualStyles)
@@ -3172,7 +3269,7 @@ namespace OpenCAD2D
 
             if (string.Equals(candidate, "shades of Grey", StringComparison.OrdinalIgnoreCase))
             {
-                candidate = "Shades of Gray";
+                candidate = "Shades of Gray"; // not translated: the name of a visual style of the drawing
             }
 
             foreach (DxfDBDictionaryEntry entry in dict)
@@ -3211,7 +3308,9 @@ namespace OpenCAD2D
 
             if (!TryFindBuiltInVisualStyle(name, out string canonicalName, out int typeCode, out string head))
             {
-                throw new InvalidOperationException("The \"" + name + "\" visual style does not exist.");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.draw.the-visual-style-does-not-exist-2", name)
+                );
             }
 
             if (database.VisualStyleDictionary == null)
@@ -3337,7 +3436,12 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> AskMViewArea(CadCommandContext c, Ref<DisplayBox> area)
         {
-            yield return CadPrompt.ForPoint("Specify first corner", null, new[] { "Fit" }, "Fit");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.common.specify-first-corner"),
+                null,
+                new[] { "Fit" },
+                "Fit"
+            );
 
             if (c.Input.Is("Fit") || c.Input.IsNone)
             {
@@ -3351,7 +3455,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 a = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify opposite corner", a);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), a);
 
             if (!c.Input.IsPoint)
             {
@@ -3369,7 +3473,7 @@ namespace OpenCAD2D
             if (count == 2)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter viewport arrangement",
+                    CadTexts.Get("cmd.draw.enter-viewport-arrangement"),
                     new[] { "Horizontal", "Vertical" },
                     "Vertical"
                 );
@@ -3385,7 +3489,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForKeyword(
-                        "Enter viewport arrangement",
+                        CadTexts.Get("cmd.draw.enter-viewport-arrangement"),
                         new[] { "Horizontal", "Vertical", "Above", "Below", "Left", "Right" },
                         "Right"
                     )
@@ -3438,7 +3542,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter viewport configuration name or", new[] { "?" }, "*Active")
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.draw.enter-viewport-configuration-name-or"),
+                        new[] { "?" },
+                        "*Active"
+                    )
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -3461,7 +3569,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Cannot find viewport configuration \"" + name + "\".");
+                c.Write(CadTexts.Line("cmd.draw.cannot-find-viewport-configuration", name));
             }
 
             var area = new Ref<DisplayBox> { Value = DisplayBox.Empty };
@@ -3489,7 +3597,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MViewNew(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify first corner");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
             if (!c.Input.IsPoint)
             {
@@ -3497,7 +3605,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 a = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify opposite corner", a);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), a);
 
             if (!c.Input.IsPoint)
             {
@@ -3509,8 +3617,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify first corner (or press ENTER to accept)")
-                    .Refusing("Invalid window specification.");
+                    .ForPoint(CadTexts.Get("cmd.draw.specify-first-corner-or-press-enter"))
+                    .Refusing(CadTexts.Get("cmd.common.invalid-window"));
 
                 if (c.Input.IsNone)
                 {
@@ -3523,7 +3631,7 @@ namespace OpenCAD2D
                 }
 
                 a = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify opposite corner", a);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), a);
 
                 if (!c.Input.IsPoint)
                 {
@@ -3538,11 +3646,13 @@ namespace OpenCAD2D
 
             if (!(modelWidth > 0.0) || !(modelHeight > 0.0))
             {
-                c.Write("*Invalid* The corners lie in a line.");
+                c.Write(CadTexts.Get("cmd.draw.invalid-the-corners-lie-in-a"));
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify location of view or <Right-click to change scale>");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Prompt("cmd.draw.specify-location-of-view-or", null, "<Right-click to change scale>")
+            );
 
             if (!c.Input.IsPoint)
             {
@@ -3562,12 +3672,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null)
+                    .ForKeywordOrText(CadTexts.Get("cmd.draw.enter-view-name-to-insert-or"), new[] { "?" }, null)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
-                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.draw.enter-view-name-s-to-list"), "*");
                     ListViews(c, Typed(c) ?? "*");
                     continue;
                 }
@@ -3587,10 +3697,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Cannot find view \"" + name + "\".");
+                c.Write(CadTexts.Line("cmd.draw.cannot-find-view", name));
             }
 
-            yield return CadPrompt.ForPoint("Specify location of view or <Right-click to change scale>");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Prompt("cmd.draw.specify-location-of-view-or", null, "<Right-click to change scale>")
+            );
 
             if (!c.Input.IsPoint)
             {
@@ -3774,7 +3886,7 @@ namespace OpenCAD2D
             {
                 if (spec.Frame.Width <= 0.0 || spec.Frame.Height <= 0.0)
                 {
-                    c.Write("*Invalid* The corners lie in a line.");
+                    c.Write(CadTexts.Get("cmd.draw.invalid-the-corners-lie-in-a"));
                     return;
                 }
             }

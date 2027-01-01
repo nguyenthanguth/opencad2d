@@ -77,17 +77,17 @@ namespace OpenCAD2D
         {
             if (Array.IndexOf(PositiveReals, variableName) >= 0 && !(value > 0.0))
             {
-                return "Value must be positive and nonzero.";
+                return CadTexts.Get("cmd.common.value-positive-nonzero");
             }
 
             if (Array.IndexOf(NonZeroReals, variableName) >= 0 && value == 0.0)
             {
-                return "Value must be nonzero.";
+                return CadTexts.Get("cmd.common.value-nonzero");
             }
 
             if (Array.IndexOf(SizesAboveNought, variableName) >= 0 && value < 0.0)
             {
-                return "Value must be positive.";
+                return CadTexts.Get("cmd.common.value-positive");
             }
 
             return null;
@@ -109,11 +109,11 @@ namespace OpenCAD2D
             {
                 yield return wanted.Count == 0
                     ? CadPrompt.ForKeywordOrText(
-                        "Enter dimension variable name to override or",
+                        CadTexts.Get("cmd.dim-override.enter-dimension-variable-name-to-override"),
                         new[] { "Clear overrides" },
                         null
                     )
-                    : CadPrompt.ForString("Enter dimension variable name to override");
+                    : CadPrompt.ForString(CadTexts.Get("cmd.dim-override.enter-dimension-variable-name-to-override-2"));
 
                 if (c.Input.Is("Clear overrides"))
                 {
@@ -131,7 +131,7 @@ namespace OpenCAD2D
 
                 if (variable == null)
                 {
-                    c.Write("Variable \"" + typed + "\" not found.");
+                    c.Write(CadTexts.Line("cmd.dim-override.variable-not-found", typed));
                     continue;
                 }
 
@@ -243,7 +243,7 @@ namespace OpenCAD2D
             Action<Func<DxfDatabase, object>> made
         )
         {
-            const string ask = "Enter new value for dimension variable";
+            string ask = CadTexts.Get("cmd.dim-override.enter-new-value-for-dimension-variable");
 
             while (true)
             {
@@ -296,7 +296,7 @@ namespace OpenCAD2D
                     case DxfDimKind.Whole:
                         yield return CadPrompt
                             .ForInteger(ask, null, ((int)shown).ToString(CultureInfo.InvariantCulture))
-                            .Refusing("Requires an integer value.");
+                            .Refusing(CadTexts.Get("cmd.common.requires-integer"));
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -307,12 +307,11 @@ namespace OpenCAD2D
                                 && (value < limits[0] || value > limits[1])
                             )
                             {
-                                refusal =
-                                    "Requires an integer between "
-                                    + limits[0].ToString(CultureInfo.InvariantCulture)
-                                    + " and "
-                                    + limits[1].ToString(CultureInfo.InvariantCulture)
-                                    + ".";
+                                refusal = CadTexts.Format(
+                                    "cmd.common.requires-integer-between",
+                                    limits[0].ToString(CultureInfo.InvariantCulture),
+                                    limits[1].ToString(CultureInfo.InvariantCulture)
+                                );
                             }
                             else
                             {
@@ -343,7 +342,7 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                refusal = "Invalid option keyword.";
+                                refusal = CadTexts.Get("cmd.common.invalid-option");
                             }
                         }
                         else
@@ -372,7 +371,7 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                refusal = "Requires an integer value or option keyword.";
+                                refusal = CadTexts.Get("error.dim-override.requires-an-integer-value-or-option");
                             }
                         }
                         else
@@ -385,7 +384,7 @@ namespace OpenCAD2D
                     case DxfDimKind.Weight:
                         yield return CadPrompt
                             .ForInteger(ask, null, ((int)(DxfLineWeight)shown).ToString(CultureInfo.InvariantCulture))
-                            .Refusing("Requires an integer value.");
+                            .Refusing(CadTexts.Get("cmd.common.requires-integer"));
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -398,7 +397,7 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                refusal = "Invalid lineweight value.";
+                                refusal = CadTexts.Get("error.dim-override.invalid-lineweight-value");
                             }
                         }
                         else
@@ -448,7 +447,7 @@ namespace OpenCAD2D
 
                             if (name == null)
                             {
-                                refusal = "Block \"" + c.Input.Text.Trim() + "\" not found.";
+                                refusal = CadTexts.Format("cmd.common.block-not-found", c.Input.Text.Trim());
                             }
                             else
                             {
@@ -475,7 +474,7 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                refusal = "Text style \"" + name + "\" not found.";
+                                refusal = CadTexts.Format("error.dim-override.text-style-not-found", name);
                             }
                         }
                         else
@@ -571,7 +570,7 @@ namespace OpenCAD2D
             bool makesBlock = false
         )
         {
-            const string property = "Dimension style overrides";
+            const string property = "Dimension style overrides"; // not translated: the name of an edit, read by programs
             var targets = new List<DxfEntity>();
 
             foreach (string handle in handles ?? c.Input.Handles)
@@ -587,7 +586,14 @@ namespace OpenCAD2D
 
                 if (!c.Document.EditGate.Allows(c.Document, entity, record, out string reason))
                 {
-                    c.Write(reason ?? "The " + CadDocument.KindName(entity) + " " + handle + " may not be changed.");
+                    c.Write(
+                        reason
+                            ?? CadTexts.Line(
+                                "cmd.dim-override.the-may-not-be-changed",
+                                CadDocument.KindName(entity),
+                                handle
+                            )
+                    );
                     continue;
                 }
 

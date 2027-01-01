@@ -121,7 +121,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.Database.Plinewid,
                     (c, v) => c.Database.Plinewid = v,
-                    check: v => v < 0.0 ? "Cannot set PLINEWID to that value." : null
+                    check: v => v < 0.0 ? CadTexts.Get("cmd.more-variables.cannot-set-plinewid-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -178,7 +178,7 @@ namespace OpenCAD2D
                     s => s.Document.Database.Facetres,
                     (c, v) => c.Database.Facetres = v,
                     most: 10.0,
-                    check: v => v < 0.01 ? "Cannot set FACETRES to that value." : null
+                    check: v => v < 0.01 ? CadTexts.Get("cmd.more-variables.cannot-set-facetres-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -247,7 +247,8 @@ namespace OpenCAD2D
                     short.MaxValue,
                     d => d.Splinetype,
                     (d, v) => d.Splinetype = v,
-                    (c, v) => v == 5 || v == 6 ? null : "Cannot set SPLINETYPE to that value."
+                    (c, v) =>
+                        v == 5 || v == 6 ? null : CadTexts.Get("cmd.more-variables.cannot-set-splinetype-to-that-value")
                 )
             );
             registry.AddVariable(
@@ -257,7 +258,7 @@ namespace OpenCAD2D
                     short.MaxValue,
                     d => d.Splinesegs,
                     (d, v) => d.Splinesegs = v,
-                    (c, v) => v == 0 ? "Cannot set SPLINESEGS to that value." : null
+                    (c, v) => v == 0 ? CadTexts.Get("cmd.more-variables.cannot-set-splinesegs-to-that-value") : null
                 )
             );
 
@@ -278,7 +279,7 @@ namespace OpenCAD2D
                     false,
                     s => Kept(s, "circle", 0.0),
                     (c, v) => c.Remember("circle", v),
-                    check: v => v < 0.0 ? "Cannot set CIRCLERAD to that value." : null
+                    check: v => v < 0.0 ? CadTexts.Get("cmd.more-variables.cannot-set-circlerad-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -299,7 +300,7 @@ namespace OpenCAD2D
                     false,
                     s => Kept(s, DonutInsideKey, 0.5),
                     (c, v) => c.Remember(DonutInsideKey, v),
-                    check: v => v < 0.0 ? "Cannot set DONUTID to that value." : null
+                    check: v => v < 0.0 ? CadTexts.Get("cmd.more-variables.cannot-set-donutid-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -310,7 +311,7 @@ namespace OpenCAD2D
                     false,
                     s => Kept(s, DonutOutsideKey, 1.0),
                     (c, v) => c.Remember(DonutOutsideKey, v),
-                    check: v => v <= 0.0 ? "Cannot set DONUTOD to that value." : null
+                    check: v => v <= 0.0 ? CadTexts.Get("cmd.more-variables.cannot-set-donutod-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -433,7 +434,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.HatchSettings.Scale,
                     (c, v) => c.Document.HatchSettings.Scale = v,
-                    check: v => v > 0.0 ? null : "Cannot set HPSCALE to that value."
+                    check: v => v > 0.0 ? null : CadTexts.Get("cmd.more-variables.cannot-set-hpscale-to-that-value")
                 )
             );
             registry.AddVariable(
@@ -452,8 +453,8 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "HPLAYER",
-                        "use current",
-                        s => s.Document.HatchSettings.Layer ?? "use current",
+                        "use current", // not translated: the value a variable shows, read by programs
+                        s => s.Document.HatchSettings.Layer ?? "use current", // not translated: the value a variable shows, read by programs
                         (c, typed) =>
                             WriteDrawingLayerVariable(c, "HPLAYER", typed, v =>
                                 c.Document.HatchSettings.SetLayerMemory(v)
@@ -495,7 +496,10 @@ namespace OpenCAD2D
                         false,
                         s => s.Document.HatchSettings.GapTolerance,
                         (c, v) => c.Document.HatchSettings.GapTolerance = v,
-                        check: v => v < 0.0 || v > 5000.0 ? "Cannot set HPGAPTOL to that value." : null
+                        check: v =>
+                            v < 0.0 || v > 5000.0
+                                ? CadTexts.Get("cmd.more-variables.cannot-set-hpgaptol-to-that-value")
+                                : null
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -529,7 +533,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.HatchSettings.Spacing,
                     (c, v) => c.Document.HatchSettings.Spacing = v,
-                    check: v => v > 0.0 ? null : "Cannot set HPSPACE to that value."
+                    check: v => v > 0.0 ? null : CadTexts.Get("cmd.more-variables.cannot-set-hpspace-to-that-value")
                 )
             );
             CadSystemVariable hatchOrigin = CadSystemVariable.Point(
@@ -562,8 +566,8 @@ namespace OpenCAD2D
                         (c, v) => c.Remember("hatch.maxlines", v),
                         check: (c, v) => v < 100 || v > 10000000 ? RefuseInvalidValue(c, "HPMAXLINES") : null
                     )
-                    .RefusingRange("Requires an integer value.")
-                    .WithRule("A whole number from 100 to 10000000.")
+                    .RefusingRange(CadTexts.Get("cmd.common.requires-integer"))
+                    .WithRule(CadTexts.Get("cmd.more-variables.a-whole-number-from-100-to"))
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
@@ -577,8 +581,8 @@ namespace OpenCAD2D
                         (c, v) => c.Remember("hatch.objwarning", v),
                         check: (c, v) => v < 1 ? RefuseInvalidValue(c, "HPOBJWARNING") : null
                     )
-                    .RefusingRange("Requires an integer value.")
-                    .WithRule("A whole number from 1 to 2147483647.")
+                    .RefusingRange(CadTexts.Get("cmd.common.requires-integer"))
+                    .WithRule(CadTexts.Get("cmd.more-variables.a-whole-number-from-1-to"))
             );
             registry.AddVariable(KeptWhole("HPINHERIT", 0, 1, HatchInheritKey, 0));
             registry.AddVariable(KeptWhole("BLOCKEDITLOCK", 0, 1, "blockeditlock", 0));
@@ -607,18 +611,18 @@ namespace OpenCAD2D
 
             // INSNAME is the block -INSERT offers, which an insert sets.
             registry.AddVariable(
-                CadSystemVariable.Optional("INSNAME", "none", s => s.LastBlock ?? string.Empty, InsertNameTyped)
+                CadSystemVariable.Optional("INSNAME", "none", s => s.LastBlock ?? string.Empty, InsertNameTyped) // not translated: the value a variable shows, read by programs
             );
             registry.AddVariable(
                 CadSystemVariable.Optional(
                     "HPTRANSPARENCY",
-                    "use current",
-                    s => FormatHatchTransparency(s.Document.HatchSettings.Transparency, "use current"),
+                    "use current", // not translated: the value a variable shows, read by programs
+                    s => FormatHatchTransparency(s.Document.HatchSettings.Transparency, "use current"), // not translated: the value a variable shows, read by programs
                     (c, typed) =>
                     {
                         if (!TryParseHatchTransparency(typed.Trim(), true, out DxfTransparency? parsed))
                         {
-                            return "Cannot set HPTRANSPARENCY to that value.";
+                            return CadTexts.Get("cmd.more-variables.cannot-set-hptransparency-to-that-value");
                         }
 
                         c.Document.HatchSettings.Transparency = parsed;
@@ -630,7 +634,7 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable.Optional(
                     "HPBACKGROUNDCOLOR",
-                    "none",
+                    "none", // not translated: the value a variable shows, read by programs
                     s =>
                         s.Document.HatchSettings.BackgroundColor == null
                             ? "none"
@@ -645,7 +649,7 @@ namespace OpenCAD2D
 
                         if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
                         {
-                            return "Cannot set HPBACKGROUNDCOLOR to that value.";
+                            return CadTexts.Get("cmd.more-variables.cannot-set-hpbackgroundcolor-to-that-value");
                         }
 
                         c.Document.HatchSettings.BackgroundColor = color;
@@ -667,10 +671,10 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable.Optional(
                     "HPCOLOR",
-                    "use current",
+                    "use current", // not translated: the value a variable shows, read by programs
                     s =>
                         s.Document.HatchSettings.Color == null
-                            ? "use current"
+                            ? "use current" // not translated: the value a variable shows, read by programs
                             : FormatHatchColorVariable(s.Document.HatchSettings.Color),
                     (c, typed) =>
                     {
@@ -682,7 +686,7 @@ namespace OpenCAD2D
 
                         if (!TryParseHatchColorVariable(typed, true, out DxfColor color))
                         {
-                            return "Cannot set HPCOLOR to that value.";
+                            return CadTexts.Get("cmd.more-variables.cannot-set-hpcolor-to-that-value");
                         }
 
                         c.Document.HatchSettings.Color = color;
@@ -713,7 +717,7 @@ namespace OpenCAD2D
                     {
                         if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
                         {
-                            return "Cannot set GFCLR1 to that value.";
+                            return CadTexts.Get("cmd.more-variables.cannot-set-gfclr1-to-that-value");
                         }
 
                         c.Document.HatchSettings.GradientColor1 = color;
@@ -730,7 +734,7 @@ namespace OpenCAD2D
                     {
                         if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
                         {
-                            return "Cannot set GFCLR2 to that value.";
+                            return CadTexts.Get("cmd.more-variables.cannot-set-gfclr2-to-that-value");
                         }
 
                         c.Document.HatchSettings.GradientColor2 = color;
@@ -746,7 +750,8 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.HatchSettings.GradientTint,
                     (c, v) => c.Document.HatchSettings.GradientTint = v,
-                    check: v => v < 0.0 || v > 1.0 ? "Cannot set GFCLRLUM to that value." : null
+                    check: v =>
+                        v < 0.0 || v > 1.0 ? CadTexts.Get("cmd.more-variables.cannot-set-gfclrlum-to-that-value") : null
                 )
             );
             registry.AddVariable(
@@ -785,8 +790,8 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "DIMLAYER",
-                        "use current",
-                        s => s.DimLayer ?? "use current",
+                        "use current", // not translated: the value a variable shows, read by programs
+                        s => s.DimLayer ?? "use current", // not translated: the value a variable shows, read by programs
                         (c, typed) =>
                             WriteDrawingLayerVariable(c, "DIMLAYER", typed, v => c.Session.SetDimLayerMemory(v)),
                         true,
@@ -801,8 +806,8 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "TEXTLAYER",
-                        "use current",
-                        s => s.TextLayer ?? "use current",
+                        "use current", // not translated: the value a variable shows, read by programs
+                        s => s.TextLayer ?? "use current", // not translated: the value a variable shows, read by programs
                         (c, typed) =>
                             WriteDrawingLayerVariable(c, "TEXTLAYER", typed, v => c.Session.SetTextLayerMemory(v)),
                         true,
@@ -823,7 +828,10 @@ namespace OpenCAD2D
                     false,
                     s => Kept(s, TSpaceFacKey, 1.0),
                     (c, v) => c.Remember(TSpaceFacKey, v),
-                    check: v => v < 0.25 || v > 4.0 ? "Cannot set TSPACEFAC to that value.\n*Invalid*" : null
+                    check: v =>
+                        v < 0.25 || v > 4.0
+                            ? CadTexts.Get("cmd.more-variables.cannot-set-tspacefac-to-that-value")
+                            : null
                 )
             );
             registry.AddVariable(KeptWhole("TSPACETYPE", 1, 2, TSpaceTypeKey, 1));
@@ -858,7 +866,7 @@ namespace OpenCAD2D
             registry.AddVariable(CadSystemVariable.ReadOnly("PROGRAM", CadVariableKind.Text, s => "\"acad\""));
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("PLATFORM", CadVariableKind.Text, s =>
-                    "\"Microsoft Windows NT Version 6.2 (x64)\""
+                    "\"Microsoft Windows NT Version 6.2 (x64)\"" // not translated: the value a variable shows, read by programs
                 )
             );
             registry.AddVariable(
@@ -1346,7 +1354,7 @@ namespace OpenCAD2D
         /// <summary>A variable of R2000 and later: a drawing of R12 has none, and says so as XCLIPFRAME does.</summary>
         private static string SinceR2000(CadCommandContext c, string name) =>
             CadDrawingFile.IsBefore(c.Database, "AC1015")
-                ? name + " is kept in a drawing of R2000 and later; this one is older."
+                ? CadTexts.Format("cmd.more-variables.is-kept-in-a-drawing-of", name)
                 : null;
 
         /// <summary>USERI1 to USERI5, whole numbers of -32768 to 32767, and USERR1 to USERR5, reals, as the header keeps them.</summary>
@@ -1419,7 +1427,7 @@ namespace OpenCAD2D
                     CadSystemVariable
                         .Optional(
                             "USERS" + (index + 1).ToString(CultureInfo.InvariantCulture),
-                            "none",
+                            "none", // not translated: the value a variable shows, read by programs
                             s => s.Document.UserTexts[index] ?? string.Empty,
                             (c, typed) =>
                             {
@@ -1692,7 +1700,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                return "Cannot set HPNAME to that value.";
+                return CadTexts.Get("cmd.more-variables.cannot-set-hpname-to-that-value");
             }
 
             string bareName = typed.Split(',')[0].Trim();

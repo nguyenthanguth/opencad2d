@@ -79,7 +79,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "Cannot find multiline style \"" + name + "\".";
+                return CadTexts.Format("error.mline-style.cannot-find-multiline-style", name);
             }
 
             string pendingCurrent =
@@ -96,14 +96,14 @@ namespace OpenCAD2D
                     && string.Equals(style.Name, pendingCurrent, StringComparison.OrdinalIgnoreCase)
                 )
                 || MlineStyleInUse(database, style)
-                ? "The multiline style "
-                    + style.Name
-                    + " cannot be deleted: STANDARD, the current style and one a multiline is drawn by are kept."
+                ? CadTexts.Format("error.mline-style.the-multiline-style-cannot-be-deleted", style.Name)
                 : null;
         }
 
         internal static string MlineStyleNameIsRefused(DxfDatabase database, string name) =>
-            string.IsNullOrWhiteSpace(name) ? "Enter a name." : MlineStyleNameRefusal(database, name.Trim());
+            string.IsNullOrWhiteSpace(name)
+                ? CadTexts.Get("error.mline-style.enter-a-name")
+                : MlineStyleNameRefusal(database, name.Trim());
 
         internal static string MlineStyleAdd(CadCommandContext c, string name, DxfMlineStyleSettings settings)
         {
@@ -126,7 +126,7 @@ namespace OpenCAD2D
                 c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, trimmed)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, trimmed) // not translated: the name of an edit, read by programs
                         {
                             DrawsNothing = !MlineNames(c.Database, trimmed),
                         }
@@ -146,7 +146,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "Cannot find multiline style \"" + name + "\".";
+                return CadTexts.Format("cmd.mline-style.cannot-find-multiline-style", name);
             }
 
             DxfMlineStyleSettings taken = settings;
@@ -162,7 +162,7 @@ namespace OpenCAD2D
                 c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target) // not translated: the name of an edit, read by programs
                     ),
                     s =>
                     {
@@ -179,12 +179,12 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "Cannot find multiline style \"" + oldName + "\".";
+                return CadTexts.Format("cmd.mline-style.cannot-find-multiline-style", oldName);
             }
 
             if (string.Equals(style.Name, "STANDARD", StringComparison.OrdinalIgnoreCase))
             {
-                return "The STANDARD multiline style cannot be renamed.";
+                return CadTexts.Get("cmd.mline-style.the-standard-multiline-style-cannot-be");
             }
 
             string name = (newName ?? string.Empty).Trim();
@@ -202,7 +202,7 @@ namespace OpenCAD2D
                 c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", old, name) // not translated: the name of an edit, read by programs
                         {
                             DrawsNothing = !MlineNames(c.Database, name),
                         }
@@ -230,7 +230,7 @@ namespace OpenCAD2D
                 c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", key, null)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", key, null) // not translated: the name of an edit, read by programs
                         {
                             DrawsNothing = true,
                         }
@@ -254,7 +254,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                refusal = "Cannot find multiline style file \"" + path + "\".";
+                refusal = CadTexts.Format("error.mline-style.cannot-find-multiline-style-file", path);
                 return Array.Empty<string>();
             }
 
@@ -265,7 +265,7 @@ namespace OpenCAD2D
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
-                refusal = "Cannot read multiline style file \"" + found + "\": " + e.Message;
+                refusal = CadTexts.Format("error.mline-style.cannot-read-multiline-style-file", found, e.Message);
                 return Array.Empty<string>();
             }
         }
@@ -276,12 +276,15 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return "Cannot find multiline style file \"" + path + "\".";
+                return CadTexts.Format("cmd.mline-style.cannot-find-multiline-style-file", path);
             }
 
             if (MlineStyleFound(c.Database, name) != null)
             {
-                return "Multiline style " + name.Trim().ToUpperInvariant() + " already exists.";
+                return CadTexts.Format(
+                    "cmd.mline-style.multiline-style-already-exists",
+                    name.Trim().ToUpperInvariant()
+                );
             }
 
             string loadRefusal = ValidateMlineStyleLoad(c.Database, name, found);
@@ -295,7 +298,7 @@ namespace OpenCAD2D
                 c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name) // not translated: the name of an edit, read by programs
                         {
                             DrawsNothing = !MlineNames(c.Database, name),
                         }
@@ -320,19 +323,19 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                return "Cannot find multiline style \"" + name + "\".";
+                return CadTexts.Format("cmd.mline-style.cannot-find-multiline-style", name);
             }
 
             string file = (path ?? string.Empty).Trim().Trim('"');
 
             if (file.Length == 0)
             {
-                return "Enter a file name.";
+                return CadTexts.Get("cmd.mline-style.enter-a-file-name");
             }
 
             if (!IsUsablePathText(file))
             {
-                return "Cannot save to multiline style file \"" + file + "\": Invalid file name.";
+                return CadTexts.Format("cmd.mline-style.cannot-save-to-multiline-style-file", file);
             }
 
             file = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
@@ -342,7 +345,9 @@ namespace OpenCAD2D
                 DxfDatabase source =
                     FindMlineStyle(c.Database, style.Name) != null ? c.Database : StandardMlineStyleApartDatabase();
                 source.SaveMlineStyleFile(style.Name, file);
-                c.Write("Multiline style " + style.Name + " saved to " + Path.GetFileName(file) + ".");
+                c.Write(
+                    CadTexts.Format("cmd.mline-style.multiline-style-saved-to", style.Name, Path.GetFileName(file))
+                );
                 return null;
             }
             catch (Exception e)
@@ -353,7 +358,11 @@ namespace OpenCAD2D
                     || e is NotSupportedException
                 )
             {
-                return "Cannot save to multiline style file \"" + file + "\": " + e.Message.Split('\r', '\n')[0];
+                return CadTexts.Format(
+                    "cmd.mline-style.cannot-save-to-multiline-style-file-2",
+                    file,
+                    e.Message.Split('\r', '\n')[0]
+                );
             }
         }
 

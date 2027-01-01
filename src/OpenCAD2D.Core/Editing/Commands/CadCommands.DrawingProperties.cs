@@ -17,7 +17,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("DWGPROPS", c.Document, request))
             {
-                c.Write("DWGPROPS is shown by the window.");
+                c.Write(CadTexts.Get("cmd.drawing-properties.dwgprops-is-shown-by-the-window"));
                 yield break;
             }
 
@@ -37,7 +37,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Drawing properties") }, s =>
+            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Drawing properties") }, s => // not translated: the name of an edit, read by programs
                 s.Database.SummaryInfo = info
             );
         }

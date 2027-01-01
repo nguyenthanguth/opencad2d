@@ -197,7 +197,7 @@ namespace OpenCAD2D
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: COPYHIST could not put the history on the Clipboard.", exception);
-                c.Write("The history could not be copied to the Clipboard: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.clipboard.the-history-could-not-be-copied", exception.Message));
             }
 
             yield break;
@@ -210,7 +210,7 @@ namespace OpenCAD2D
 
             if (askBase)
             {
-                yield return CadPrompt.ForPoint("Specify base point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -239,7 +239,7 @@ namespace OpenCAD2D
             c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
             // Esc stops it while the copy is made: nothing is put on the Clipboard and nothing is cut.
-            using CadProgressMeter meter = c.LongWork("Copying objects");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.clipboard.copying-objects"));
 
             try
             {
@@ -266,7 +266,7 @@ namespace OpenCAD2D
                     "CadCommands: " + c.Command.Name + " could not put the objects on the Clipboard.",
                     exception
                 );
-                c.Write("The objects could not be copied to the Clipboard: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.clipboard.the-objects-could-not-be-copied", exception.Message));
                 c.Session.RaiseDeepCloneEnds(copied, null, false);
                 c.Session.RaiseWblockEnds(CadWriteBlockSource.Objects, null, null, copied, corner, false);
                 yield break;
@@ -305,9 +305,7 @@ namespace OpenCAD2D
 
             if (!asked.Handled)
             {
-                c.Write(
-                    "PASTESPEC is shown by the window: PASTECLIP, PASTEBLOCK and PASTEORIG paste from the command line."
-                );
+                c.Write(CadTexts.Get("cmd.clipboard.pastespec-is-shown-by-the-window"));
                 yield break;
             }
 
@@ -329,7 +327,7 @@ namespace OpenCAD2D
 
                     if (data?.Text == null)
                     {
-                        c.Write("The Clipboard holds no text.");
+                        c.Write(CadTexts.Get("cmd.clipboard.the-clipboard-holds-no-text"));
                         yield break;
                     }
 
@@ -340,7 +338,7 @@ namespace OpenCAD2D
 
                     if (held?.Picture == null)
                     {
-                        c.Write("The Clipboard holds no picture.");
+                        c.Write(CadTexts.Get("cmd.clipboard.the-clipboard-holds-no-picture"));
                         yield break;
                     }
 
@@ -383,7 +381,7 @@ namespace OpenCAD2D
 
             if (data == null)
             {
-                c.Write("The Clipboard holds nothing to paste.");
+                c.Write(CadTexts.Get("cmd.clipboard.the-clipboard-holds-nothing-to-paste"));
                 yield break;
             }
 
@@ -420,8 +418,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         words
-                            ? "The Clipboard holds text, not drawing objects: PASTECLIP pastes it as multiline text."
-                            : "The Clipboard holds a picture, not drawing objects: PASTECLIP pastes it as an OLE object."
+                            ? CadTexts.Get("cmd.clipboard.the-clipboard-holds-text-not-drawing")
+                            : CadTexts.Get("cmd.clipboard.the-clipboard-holds-a-picture-not")
                     );
                     yield break;
                 }
@@ -449,7 +447,7 @@ namespace OpenCAD2D
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: the objects on the Clipboard could not be read.", exception);
-                c.Write("The objects on the Clipboard could not be read: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.clipboard.the-objects-on-the-clipboard-could", exception.Message));
                 yield break;
             }
 
@@ -479,7 +477,7 @@ namespace OpenCAD2D
             {
                 if (CameFrom(data, c.Document))
                 {
-                    c.Write("PASTEORIG pastes objects copied from another drawing: these were copied from this one.");
+                    c.Write(CadTexts.Get("cmd.clipboard.pasteorig-pastes-objects-copied-from-another"));
                     yield break;
                 }
             }
@@ -487,7 +485,7 @@ namespace OpenCAD2D
             {
                 // The objects follow the cursor by their base point, as they are put at the point picked.
                 yield return CadPrompt
-                    .ForPoint("Specify insertion point")
+                    .ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"))
                     .Previewing(
                         CadPreview.Bringing(
                             c,
@@ -517,7 +515,7 @@ namespace OpenCAD2D
 
             if (mode == PasteMode.Block && held.Exists(e => e is DxfViewport))
             {
-                c.Write("Viewports cannot be pasted as a block: PASTECLIP pastes them in a layout.");
+                c.Write(CadTexts.Get("cmd.clipboard.viewports-cannot-be-pasted-as-a"));
                 yield break;
             }
 
@@ -525,7 +523,7 @@ namespace OpenCAD2D
             if (mode != PasteMode.Block && c.Space.Layout == null && held.Exists(e => e is DxfViewport))
             {
                 held.RemoveAll(e => e is DxfViewport);
-                c.Write("Viewports cannot be pasted in model space: PASTECLIP pastes them in a layout.");
+                c.Write(CadTexts.Get("cmd.clipboard.viewports-cannot-be-pasted-in-model"));
 
                 if (held.Count == 0)
                 {
@@ -755,7 +753,7 @@ namespace OpenCAD2D
 
             if (Held(fragment).Exists(e => e is DxfViewport))
             {
-                c.Write("Viewports cannot be pasted as a block: PASTECLIP pastes them in a layout.");
+                c.Write(CadTexts.Get("cmd.clipboard.viewports-cannot-be-pasted-as-a"));
                 yield break;
             }
 
@@ -823,7 +821,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForPoint("Specify insertion point")
+                .ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"))
                 .Previewing(CadPreview.MakingOne(c, input => Made(input.Point, PointElevation(c, input))));
 
             if (!c.Input.IsPoint)
@@ -835,7 +833,7 @@ namespace OpenCAD2D
 
             if (made == null)
             {
-                c.Write("The Clipboard's text is empty.");
+                c.Write(CadTexts.Get("cmd.clipboard.the-clipboards-text-is-empty"));
                 yield break;
             }
 

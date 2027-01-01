@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -202,17 +203,17 @@ namespace OpenCAD2D
 
             if ((flags & 6) == 6)
             {
-                return zero || negative ? "Value must be positive and nonzero." : null;
+                return zero || negative ? CadTexts.Get("cmd.common.value-positive-nonzero") : null;
             }
 
             if (zero)
             {
-                return "Value must be nonzero.";
+                return CadTexts.Get("cmd.common.value-nonzero");
             }
 
             if (negative)
             {
-                return "Value must be positive.";
+                return CadTexts.Get("cmd.common.value-positive");
             }
 
             return null;
@@ -794,6 +795,13 @@ namespace OpenCAD2D
             return this;
         }
 
+        // A message and the "or" after it, made once for each message: the text is asked for at every line written.
+        private static readonly ConditionalWeakTable<string, string> OrSaid =
+            new ConditionalWeakTable<string, string>();
+
+        private static readonly ConditionalWeakTable<string, string>.CreateValueCallback Or = message =>
+            CadTexts.Join(CadTexts.Join(message, " "), CadTexts.Get("cmd.common.or"));
+
         /// <summary>
         /// Gets the whole text the command line shows: <c>Specify base point or [Displacement] &lt;Displacement&gt;:</c>; after
         /// "&gt;&gt;" for a command run inside another, as 'ZOOM's <c>&gt;&gt;Specify first corner:</c>.
@@ -819,12 +827,22 @@ namespace OpenCAD2D
                 // What follows the message: the keywords, the default and the colon, which no language changes.
                 var text = new StringBuilder();
 
+                // The message, and after it the "or" before the keywords, the one word here a language changes.
+                string said = Message;
+
                 if (Keywords.Count > 0)
                 {
                     bool noOr = Kind == CadPromptKind.Keyword || _noOr;
+                    bool saysOr = !noOr && (_breaksBeforeKeywords || !_keywordsTight);
+
+                    if (saysOr)
+                    {
+                        said = OrSaid.GetValue(Message ?? string.Empty, Or);
+                    }
+
                     string prefix = _breaksBeforeKeywords
-                        ? (noOr ? "\n[" : (_breakKeepsSpace ? " or\n [" : " or\n["))
-                        : (_keywordsTight ? "[" : (noOr ? " [" : " or ["));
+                        ? (saysOr && _breakKeepsSpace ? "\n [" : "\n[")
+                        : (_keywordsTight && !saysOr ? "[" : " [");
                     text.Append(prefix)
                         .Append(string.Join("/", Keywords))
                         .Append(_note)
@@ -840,7 +858,7 @@ namespace OpenCAD2D
                 {
                     if (_defaultAfterColon)
                     {
-                        return CadTexts.Join(lead, Message, text.Append(": <").Append(Default).Append('>').ToString());
+                        return CadTexts.Join(lead, said, text.Append(": <").Append(Default).Append('>').ToString());
                     }
 
                     text.Append(_defaultTight ? "<" : " <").Append(Default).Append('>');
@@ -851,8 +869,32 @@ namespace OpenCAD2D
                     text.Append(_spaceBeforeColon ? " :" : ":");
                 }
 
-                return CadTexts.Join(lead, Message, text.ToString());
+                return Put(lead, said, text.ToString());
             }
+        }
+
+        // The last text put together, given again while its parts stay: it is asked for at every line written, and each
+        // new string of the language files is one more to remember the source of.
+        private string _lastSaid,
+            _lastTail,
+            _lastText,
+            _lastLead;
+
+        private string Put(string lead, string said, string tail)
+        {
+            if (
+                !ReferenceEquals(said, _lastSaid)
+                || !ReferenceEquals(lead, _lastLead)
+                || !string.Equals(tail, _lastTail, StringComparison.Ordinal)
+            )
+            {
+                _lastText = CadTexts.Join(lead, said, tail);
+                _lastSaid = said;
+                _lastLead = lead;
+                _lastTail = tail;
+            }
+
+            return _lastText;
         }
 
         // Whether the message is the whole text, as a get function of AutoLISP shows it, and whether a space is part of the answer.
@@ -1160,7 +1202,13 @@ namespace OpenCAD2D
         /// <param name="message">The message; "Select objects" where null.</param>
         /// <returns>The prompt.</returns>
         public static CadPrompt ForSelection(string message = null) =>
-            new CadPrompt(CadPromptKind.Selection, message ?? "Select objects", null, null, null);
+            new CadPrompt(
+                CadPromptKind.Selection,
+                message ?? CadTexts.Get("cmd.common.select-objects"),
+                null,
+                null,
+                null
+            );
 
         /// <summary>Asks "Select objects or [Name/Description]:", as GROUP asks: objects until Enter, or a keyword; a default is only shown, as TRIM's "Select objects or [mOde] &lt;select all&gt;:" shows it, since Enter ends a selection.</summary>
         internal static CadPrompt ForSelection(
@@ -1349,7 +1397,7 @@ namespace OpenCAD2D
         internal static CadPrompt ForRealtime(CadRealtimeMode mode) =>
             new CadPrompt(
                 CadPromptKind.Keyword,
-                "Press ESC or ENTER to exit, or right-click to display shortcut menu.",
+                CadTexts.Get("cmd.prompt.press-esc-or-enter-to-exit"),
                 null,
                 null,
                 null
@@ -2050,7 +2098,7 @@ namespace OpenCAD2D
                 case CadInputKind.Text:
                     return Text;
                 case CadInputKind.Selection:
-                    return Handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)";
+                    return Handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)"; // not translated: an answer written out for programs
                 default:
                     return "<Enter>";
             }

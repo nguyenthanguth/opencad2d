@@ -42,7 +42,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
                 if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles != null && c.Input.Handles.Count > 0)
                 {

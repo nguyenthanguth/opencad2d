@@ -80,7 +80,7 @@ namespace OpenCAD2D
 
         private static CadPrompt SelectionOptions(string options) =>
             CadPrompt
-                .ForKeyword("Select objects", Array.Empty<string>())
+                .ForKeyword(CadTexts.Get("cmd.common.select-objects"), Array.Empty<string>())
                 .Abbreviating(options.Split('/'), Array.Empty<string>())
                 .WithInitgetKeywords();
 
@@ -388,15 +388,21 @@ namespace OpenCAD2D
                     Changed();
                     return true;
                 case "Group":
-                    return BeginOption(option, CadPrompt.ForString("Enter group name"));
+                    return BeginOption(option, CadPrompt.ForString(CadTexts.Get("cmd.selecting.enter-group-name")));
                 case "Window":
                 case "Crossing":
                 case "BOX":
-                    return BeginOption(option, CadPrompt.ForPoint("Specify first corner"));
+                    return BeginOption(option, CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner")));
                 case "Fence":
-                    return BeginOption(option, CadPrompt.ForPoint("Specify first fence point or pick/drag cursor"));
+                    return BeginOption(
+                        option,
+                        CadPrompt.ForPoint(CadTexts.Get("cmd.selecting.specify-first-fence-point-or-pick"))
+                    );
                 default:
-                    return BeginOption(option, CadPrompt.ForPoint("First polygon point or pick/drag cursor"));
+                    return BeginOption(
+                        option,
+                        CadPrompt.ForPoint(CadTexts.Get("cmd.selecting.first-polygon-point-or-pick-drag"))
+                    );
             }
         }
 
@@ -429,7 +435,9 @@ namespace OpenCAD2D
         /// <summary>Builds the "Remove objects:" prompt while preserving the outer selection prompt's keywords and entity filter.</summary>
         private CadPrompt RemovePrompt()
         {
-            CadPrompt prompt = CadPrompt.ForSelection(Asking?.RemoveMessage ?? "Remove objects");
+            CadPrompt prompt = CadPrompt.ForSelection(
+                Asking?.RemoveMessage ?? CadTexts.Get("cmd.selecting.remove-objects")
+            );
 
             if (_asked != null)
             {
@@ -471,7 +479,7 @@ namespace OpenCAD2D
         {
             if (_option == "Group")
             {
-                return Invalid("Invalid input.", echo);
+                return Invalid(CadTexts.Get("cmd.selecting.invalid-input"), echo);
             }
 
             if (_option == "WPolygon" || _option == "CPolygon")
@@ -501,7 +509,7 @@ namespace OpenCAD2D
                         _option == "Window" ? CadSelectionBandKind.Window
                         : _option == "Crossing" ? CadSelectionBandKind.Crossing
                         : CadSelectionBandKind.Box;
-                    Ask(Banded(CadPrompt.ForPoint("Specify opposite corner", point), kind));
+                    Ask(Banded(CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), point), kind));
                     return true;
                 }
 
@@ -534,8 +542,8 @@ namespace OpenCAD2D
                 Ask(
                     CadPrompt.ForPoint(
                         fence
-                            ? "Specify first fence point or pick/drag cursor"
-                            : "First polygon point or pick/drag cursor"
+                            ? CadTexts.Get("cmd.selecting.specify-first-fence-point-or-pick")
+                            : CadTexts.Get("cmd.selecting.first-polygon-point-or-pick-drag")
                     )
                 );
                 return;
@@ -546,8 +554,16 @@ namespace OpenCAD2D
                 : _option == "WPolygon" ? CadSelectionBandKind.WindowPolygon
                 : CadSelectionBandKind.CrossingPolygon;
             CadPrompt next = fence
-                ? CadPrompt.ForPoint("Specify next fence point", _band[_band.Count - 1], new[] { "Undo" })
-                : CadPrompt.ForPoint("Specify endpoint of line", _band[_band.Count - 1], new[] { "Undo" });
+                ? CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.selecting.specify-next-fence-point"),
+                    _band[_band.Count - 1],
+                    new[] { "Undo" }
+                )
+                : CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.selecting.specify-endpoint-of-line"),
+                    _band[_band.Count - 1],
+                    new[] { "Undo" }
+                );
             Ask(Banded(next, kind));
         }
 
@@ -572,10 +588,10 @@ namespace OpenCAD2D
                 {
                     if (notSelectable)
                     {
-                        Write("That group is not selectable.");
+                        Write(CadTexts.Get("cmd.selecting.that-group-is-not-selectable"));
                     }
 
-                    Write("Invalid group name.");
+                    Write(CadTexts.Get("cmd.selecting.invalid-group-name"));
                     Changed();
                     return false;
                 }
@@ -615,7 +631,7 @@ namespace OpenCAD2D
                     Write(absent);
                     return _option == "Window" || _option == "Crossing" || _option == "BOX"
                         ? InvalidWindow(null)
-                        : Invalid("Invalid response.");
+                        : Invalid(CadTexts.Get("cmd.selecting.invalid-response"));
                 }
 
                 return OptionPoint(point, echo);
@@ -627,7 +643,7 @@ namespace OpenCAD2D
                 return InvalidWindow(echo);
             }
 
-            return Invalid("Invalid response.", echo);
+            return Invalid(CadTexts.Get("cmd.selecting.invalid-response"), echo);
         }
 
         /// <summary>
@@ -637,12 +653,12 @@ namespace OpenCAD2D
         private bool InvalidWindow(string echo)
         {
             Echo(echo);
-            Write("Invalid window specification.");
+            Write(CadTexts.Get("cmd.common.invalid-window"));
 
             if (!ReferenceEquals(Prompt, _windowFirst))
             {
                 _band.Clear();
-                Ask(CadPrompt.ForPoint("Specify first corner"));
+                Ask(CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner")));
                 return false;
             }
 
@@ -1024,7 +1040,7 @@ namespace OpenCAD2D
             {
                 if (_gathered.Count == 0)
                 {
-                    Write("All selections have been undone.");
+                    Write(CadTexts.Get("cmd.selecting.all-selections-have-been-undone"));
                 }
 
                 Changed();
@@ -1161,32 +1177,39 @@ namespace OpenCAD2D
         private bool InvalidSelection(string echo, CadPrompt asked = null)
         {
             Echo(echo);
-            Write("*Invalid selection*");
+            Write(CadTexts.Get("cmd.selecting.invalid-selection"));
 
             if (Asking?.Options is IReadOnlyCollection<string> allowed)
             {
                 IEnumerable<string> listed = Expects.Split('/').Where(allowed.Contains);
+                string words = string.Join("/", listed);
                 return Invalid(
-                    (Asking.NoPointListed ? "Valid keywords: " : "Expects a point or ") + string.Join("/", listed)
+                    Asking.NoPointListed
+                        ? CadTexts.Format("cmd.selecting.valid-keywords", words)
+                        : CadTexts.Format("cmd.selecting.expects-a-point-or", words)
                 );
             }
 
             if (PointOnlyAsk)
             {
-                return Invalid(_single ? "Expects a single object." : "Expects a point or Add/Remove/Undo/SIngle");
+                return Invalid(
+                    _single
+                        ? CadTexts.Get("cmd.selecting.expects-a-single-object")
+                        : CadTexts.Get("cmd.selecting.expects-a-point-or-add-remove")
+                );
             }
 
             // A point modifier's own prompt stands in place of the ssget's while it asks, so the one refused is looked at.
             if (Asking != null && Asking.Single && IsAsked(asked ?? Prompt))
             {
-                return Invalid("Expects a point or " + ExpectsSingle);
+                return Invalid(CadTexts.Format("cmd.selecting.expects-a-point-or", ExpectsSingle));
             }
 
             string list =
                 (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup
                 : OffersSubobject(asked) ? Expects
                 : ExpectsWithoutSubobject;
-            return Invalid("Expects a point or " + list);
+            return Invalid(CadTexts.Format("cmd.selecting.expects-a-point-or", list));
         }
 
         /// <summary>
@@ -1196,14 +1219,14 @@ namespace OpenCAD2D
         private bool InvalidObject(string echo)
         {
             Echo(echo);
-            Write("*Invalid selection*");
+            Write(CadTexts.Get("cmd.selecting.invalid-selection"));
 
             if (Prompt.Expected == null)
             {
-                return Invalid("Expects a single object.");
+                return Invalid(CadTexts.Get("cmd.selecting.expects-a-single-object"));
             }
 
-            return Invalid("Expects a point or " + Prompt.Expected);
+            return Invalid(CadTexts.Format("cmd.selecting.expects-a-point-or", Prompt.Expected));
         }
     }
 }

@@ -91,7 +91,7 @@ namespace OpenCAD2D
                     GeometryHelperLog.Warn(
                         "CadCommandSession: event cascade stopped at a depth of " + _eventDepth + "."
                     );
-                    WriteEventLine("; error: event cascade stopped");
+                    WriteEventLine(CadTexts.Get("cmd.events.error-event-cascade-stopped"));
                 }
 
                 return;
@@ -110,7 +110,7 @@ namespace OpenCAD2D
                     catch (Exception exception)
                     {
                         GeometryHelperLog.Warn("CadCommandSession: a handler of an event threw.", exception);
-                        WriteEventLine("; error in event handler: " + exception.Message);
+                        WriteEventLine(CadTexts.Line("cmd.events.error-in-event-handler", exception.Message));
                     }
                 }
             }
@@ -161,7 +161,7 @@ namespace OpenCAD2D
             if (_eventDepth > 0 || Document.IsInSaveHandler || Document.IsInObjectHandler)
             {
                 throw new InvalidOperationException(
-                    member + " cannot be called from an event handler: keep the work for after the event."
+                    member + " cannot be called from an event handler: keep the work for after the event." // not translated: for programmers
                 );
             }
         }

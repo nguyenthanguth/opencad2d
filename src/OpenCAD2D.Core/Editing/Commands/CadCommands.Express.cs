@@ -41,7 +41,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TCount(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", IsCountable))
+            foreach (CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), IsCountable))
             {
                 yield return prompt;
             }
@@ -52,7 +52,11 @@ namespace OpenCAD2D
             }
 
             int sort = (int)c.Remembered(TCountSortKey, 2.0);
-            yield return CadPrompt.ForKeyword("Sort selected objects by", TCountSorts, TCountSorts[sort]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.express.sort-selected-objects-by"),
+                TCountSorts,
+                TCountSorts[sort]
+            );
             sort = Chosen(c, TCountSorts, sort);
 
             if (sort < 0)
@@ -67,7 +71,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Specify starting number and increment (Start,increment)",
+                    CadTexts.Get("cmd.express.specify-starting-number-and-increment-start"),
                     start.ToString(CultureInfo.InvariantCulture) + "," + step.ToString(CultureInfo.InvariantCulture)
                 );
 
@@ -76,13 +80,17 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires a whole number, or two separated by a comma.");
+                c.Write(CadTexts.Get("cmd.express.requires-a-whole-number-or-two"));
             }
 
             c.Remember(TCountStartKey, start);
             c.Remember(TCountStepKey, step);
             int place = (int)c.Remembered(TCountPlaceKey, 1.0);
-            yield return CadPrompt.ForKeyword("Placement of numbers in text", TCountPlaces, TCountPlaces[place]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.express.placement-of-numbers-in-text"),
+                TCountPlaces,
+                TCountPlaces[place]
+            );
             place = Chosen(c, TCountPlaces, place);
 
             if (place < 0)
@@ -95,7 +103,7 @@ namespace OpenCAD2D
 
             if (place == 3)
             {
-                yield return CadPrompt.ForString("Enter search string");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.express.enter-search-string"));
                 search = c.Input.IsNone ? string.Empty : c.Input.Text;
 
                 if (string.IsNullOrEmpty(search))
@@ -152,7 +160,7 @@ namespace OpenCAD2D
             }
 
             WriteWords(c, changes);
-            c.Write(changes.Count.ToString(CultureInfo.InvariantCulture) + " objects modified.");
+            c.Write(CadTexts.Plural("cmd.express.objects-modified", changes.Count));
         }
 
         private static bool IsCountable(DxfEntity entity) =>
@@ -289,9 +297,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TOrient(CadCommandContext c)
         {
-            c.Write("Select TEXT, MTEXT, ATTDEF, or BLOCK inserts w/attributes...");
+            c.Write(CadTexts.Get("cmd.express.select-text-mtext-attdef-or-block"));
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", IsOrientable))
+            foreach (CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), IsOrientable))
             {
                 yield return prompt;
             }
@@ -308,19 +316,26 @@ namespace OpenCAD2D
             if (leftOut > 0)
             {
                 c.Write(
-                    leftOut.ToString(CultureInfo.InvariantCulture)
-                        + (leftOut == 1 ? " object was" : " objects were")
-                        + " not parallel to the current UCS."
+                    CadTexts.Plural(
+                        "cmd.express.objects-were-not-parallel-to-the",
+                        leftOut,
+                        leftOut.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (handles.Count == 0)
             {
-                c.Write("No valid objects selected.");
+                c.Write(CadTexts.Get("cmd.express.no-valid-objects-selected"));
                 yield break;
             }
 
-            yield return CadPrompt.ForAngle("New absolute rotation", GeoPoint2.Origin, null, "Most Readable");
+            yield return CadPrompt.ForAngle(
+                CadTexts.Get("cmd.express.new-absolute-rotation"),
+                GeoPoint2.Origin,
+                null,
+                "Most Readable"
+            );
             double? wanted = c.Input.Kind == CadInputKind.Number ? c.Input.Number : (double?)null;
 
             if (wanted == null && !c.Input.IsNone)
@@ -351,7 +366,7 @@ namespace OpenCAD2D
                     }
                 }
             });
-            c.Write(changed.ToString(CultureInfo.InvariantCulture) + " objects modified.");
+            c.Write(CadTexts.Plural("cmd.express.objects-modified", changed));
         }
 
         private static bool LiesUp(DxfEntity entity)
@@ -446,7 +461,7 @@ namespace OpenCAD2D
         {
             var old = new Ref<DxfBlockTableRecord>();
 
-            foreach (CadPrompt prompt in AskBlock(c, "Select the block to be replaced", old))
+            foreach (CadPrompt prompt in AskBlock(c, CadTexts.Get("cmd.express.select-the-block-to-be-replaced"), old))
             {
                 yield return prompt;
             }
@@ -458,7 +473,13 @@ namespace OpenCAD2D
 
             var replacement = new Ref<DxfBlockTableRecord>();
 
-            foreach (CadPrompt prompt in AskBlock(c, "Select a block to replace " + old.Value.Name, replacement))
+            foreach (
+                CadPrompt prompt in AskBlock(
+                    c,
+                    CadTexts.Format("cmd.express.select-a-block-to-replace", old.Value.Name),
+                    replacement
+                )
+            )
             {
                 yield return prompt;
             }
@@ -470,11 +491,15 @@ namespace OpenCAD2D
 
             if (replacement.Value.Name == old.Value.Name || Holds(replacement.Value, old.Value.Name))
             {
-                c.Write("Block " + replacement.Value.Name + " references itself.");
+                c.Write(CadTexts.Format("cmd.express.block-references-itself", replacement.Value.Name));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Purge unused blocks?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.express.purge-unused-blocks"),
+                new[] { "Yes", "No" },
+                "No"
+            );
             bool purge = c.Input.Is("Yes");
             string from = old.Value.Name;
             string to = replacement.Value.Name;
@@ -493,7 +518,7 @@ namespace OpenCAD2D
                 c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block replace", from, to)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block replace", from, to) // not translated: the name of an edit, read by programs
                         {
                             RedefinesBlock = true,
                         },
@@ -525,11 +550,11 @@ namespace OpenCAD2D
                 );
             }
 
-            c.Write(replaced.ToString(CultureInfo.InvariantCulture) + " block reference(s) replaced.");
+            c.Write(CadTexts.Plural("cmd.express.block-reference-s-replaced", replaced));
 
             if (kept)
             {
-                c.Write("Block " + from + " is still referenced and was not purged.");
+                c.Write(CadTexts.Format("cmd.express.block-is-still-referenced-and-was", from));
             }
         }
 
@@ -542,7 +567,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString(message + " or [?/= (select object)]");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.express.or", "[?/= (select object)]", null, message)
+                );
                 string typed = c.Input.IsNone ? string.Empty : (c.Input.Text ?? string.Empty).Trim();
 
                 if (typed.Length == 0)
@@ -562,8 +589,8 @@ namespace OpenCAD2D
 
                 if (typed == "=")
                 {
-                    c.Write("Select an object with the desired block name...");
-                    yield return CadPrompt.ForEntity("Select objects");
+                    c.Write(CadTexts.Get("cmd.express.select-an-object-with-the-desired"));
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-objects"));
 
                     if (
                         c.Input.Kind == CadInputKind.Selection
@@ -584,7 +611,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Block " + typed + " was not found.");
+                c.Write(CadTexts.Format("cmd.express.block-was-not-found", typed));
             }
         }
 
@@ -647,7 +674,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Base point").RefusingEmpty();
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.express.base-point")).RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -664,7 +691,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Second point", from2, new[] { "Repeat", "Divide", "Measure", "Undo" }, "exit")
+                    .ForPoint(
+                        CadTexts.Get("cmd.express.second-point"),
+                        from2,
+                        new[] { "Repeat", "Divide", "Measure", "Undo" },
+                        "exit"
+                    )
                     .FromZ(from.Z);
                 var moves = new List<GeoTransform3>();
                 GeoVector3 end = reached;
@@ -689,7 +721,12 @@ namespace OpenCAD2D
                 {
                     bool divide = c.Input.Is("Divide");
                     yield return CadPrompt
-                        .ForPoint(divide ? "Select division ending point" : "Select measure ending point", from2)
+                        .ForPoint(
+                            divide
+                                ? CadTexts.Get("cmd.express.select-division-ending-point")
+                                : CadTexts.Get("cmd.express.select-measure-ending-point"),
+                            from2
+                        )
                         .FromZ(from.Z);
 
                     if (!c.Input.IsPoint)
@@ -707,11 +744,11 @@ namespace OpenCAD2D
 
                     if (divide)
                     {
-                        yield return CadPrompt.ForInteger("Number of copies");
+                        yield return CadPrompt.ForInteger(CadTexts.Get("cmd.express.number-of-copies"));
                     }
                     else
                     {
-                        yield return CadPrompt.ForDistance("Distance between copies", from2);
+                        yield return CadPrompt.ForDistance(CadTexts.Get("cmd.express.distance-between-copies"), from2);
                     }
 
                     if (c.Input.Kind != CadInputKind.Number || c.Input.Number <= 0.0)
@@ -727,7 +764,7 @@ namespace OpenCAD2D
 
                     if (count > MostItems)
                     {
-                        c.Write("Too many copies.");
+                        c.Write(CadTexts.Get("cmd.express.too-many-copies"));
                         continue;
                     }
 
@@ -775,7 +812,7 @@ namespace OpenCAD2D
 
             if (handles.Count == 0)
             {
-                c.Write("Press Enter to select all or...");
+                c.Write(CadTexts.Get("cmd.express.press-enter-to-select-all-or"));
                 yield return CadPrompt.ForSelection();
                 handles = c.Input.Handles;
             }
@@ -799,7 +836,7 @@ namespace OpenCAD2D
 
             if (counts.Count == 0)
             {
-                c.Write("No blocks found.");
+                c.Write(CadTexts.Get("cmd.express.no-blocks-found"));
                 yield break;
             }
 

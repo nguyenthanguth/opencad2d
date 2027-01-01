@@ -77,7 +77,9 @@ namespace OpenCAD2D
                         s => (double)DimValue(s, variable),
                         (c, v) => DimSet(c.Database, variable, v),
                         check: v =>
-                            DimRealRefusal(variable.Name, v) == null ? null : "Cannot set " + name + " to that value."
+                            DimRealRefusal(variable.Name, v) == null
+                                ? null
+                                : CadTexts.Format("cmd.common.cannot-set", name)
                     );
                 case DxfDimKind.Angle:
                     CadSystemVariable angle = CadSystemVariable.Angle(
@@ -90,7 +92,7 @@ namespace OpenCAD2D
                         v =>
                             string.Equals(variable.Name, "Dimjogang", StringComparison.Ordinal)
                             && (v < 5.0 * Math.PI / 180.0 - 1E-9 || v > Math.PI / 2.0 + 1E-9)
-                                ? "Cannot set " + name + " to that value."
+                                ? CadTexts.Format("cmd.common.cannot-set", name)
                                 : null
                     );
                     // setvar refuses DIMJOGANG 100 as it is, and does not take it for 100 less whole turns.
@@ -146,13 +148,13 @@ namespace OpenCAD2D
                         (c, typed) =>
                             typed.Length == 1
                                 ? DimChange(c, name, variable, typed, d => typed[0])
-                                : "Cannot set " + name + " to that value."
+                                : CadTexts.Format("cmd.common.cannot-set", name)
                     );
                 case DxfDimKind.Text:
                     return CadSystemVariable
                         .Optional(
                             name,
-                            "none",
+                            CadTexts.Get("cmd.dim-variables.none"),
                             s => (string)DimValue(s, variable),
                             (c, typed) => DimChange(c, name, variable, typed, d => typed),
                             true
@@ -161,7 +163,7 @@ namespace OpenCAD2D
                 case DxfDimKind.Block:
                     return CadSystemVariable.Optional(
                         name,
-                        "default",
+                        CadTexts.Get("cmd.dim-variables.default"),
                         s => DimArrowName(DimValue(s, variable) as DxfBlockTableRecord),
                         (c, typed) =>
                         {
@@ -169,7 +171,7 @@ namespace OpenCAD2D
 
                             if (arrow == null)
                             {
-                                return "Block \"" + typed + "\" not found.";
+                                return CadTexts.Format("cmd.common.block-not-found", typed);
                             }
 
                             string builtIn = CadArrowheads.BlockOf(arrow);
@@ -185,7 +187,7 @@ namespace OpenCAD2D
                 case DxfDimKind.Linetype:
                     return CadSystemVariable.Optional(
                         name,
-                        "default",
+                        CadTexts.Get("cmd.dim-variables.default"),
                         s => (DimValue(s, variable) as DxfSymbolTableRecord)?.Name ?? string.Empty,
                         (c, typed) =>
                         {
@@ -199,7 +201,7 @@ namespace OpenCAD2D
                                         );
 
                             return found == null
-                                ? "Linetype \"" + typed + "\" not found."
+                                ? CadTexts.Format("cmd.dim-variables.linetype-not-found", typed)
                                 : DimChange(c, name, variable, found, d =>
                                     found.Length == 0 ? null : d.LinetypeTable[found]
                                 );
@@ -217,7 +219,7 @@ namespace OpenCAD2D
                                 .Database.TextStyleTable.Select(r => r.Name)
                                 .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
-                            return found == null ? "Cannot find text style \"" + typed + "\"."
+                            return found == null ? CadTexts.Format("cmd.common.text-style-not-found", typed)
                                 : c.Database.TextStyleTable[found].IsDependent ? RefuseInvalidValue(c, name)
                                 : DimChange(c, name, variable, found, d => d.TextStyleTable[found]);
                         }
@@ -247,7 +249,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentOutOfRangeException)
             {
-                return "Cannot set " + name + " to that value.";
+                return CadTexts.Format("cmd.common.cannot-set", name);
             }
         }
 

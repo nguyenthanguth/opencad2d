@@ -68,20 +68,20 @@ namespace OpenCAD2D
 
                 if (current == null)
                 {
-                    c.Write("The multiline style the header names is not in the drawing.");
+                    c.Write(CadTexts.Get("cmd.mline.the-multiline-style-the-header-names"));
                     yield break;
                 }
 
                 c.Write(
-                    "Current settings: Justification = "
-                        + JustificationName(c.Database.Cmljust)
-                        + ", Scale = "
-                        + MlineScaleText(c.Database.Cmlscale)
-                        + ", Style = "
-                        + current.Name
+                    CadTexts.Format(
+                        "cmd.mline.current-settings-justification-scale-style",
+                        JustificationName(c.Database.Cmljust),
+                        MlineScaleText(c.Database.Cmlscale),
+                        current.Name
+                    )
                 );
                 yield return CadPrompt.ForPoint(
-                    "Specify start point",
+                    CadTexts.Get("cmd.common.specify-start-point"),
                     null,
                     new[] { "Justification", "Scale", "STyle" }
                 );
@@ -89,7 +89,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Justification"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter justification type",
+                        CadTexts.Get("cmd.mline.enter-justification-type"),
                         new[] { "Top", "Zero", "Bottom" },
                         JustificationName(c.Database.Cmljust).ToLowerInvariant()
                     );
@@ -115,7 +115,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Scale"))
                 {
                     yield return CadPrompt.ForDistance(
-                        "Enter mline scale",
+                        CadTexts.Get("cmd.mline.enter-mline-scale"),
                         null,
                         null,
                         MlineScaleText(c.Database.Cmlscale)
@@ -135,7 +135,9 @@ namespace OpenCAD2D
                     while (true)
                     {
                         // A style's name ends at a space here, as AutoCAD 2021 reads "ml a" as "ml" and then "a".
-                        yield return CadPrompt.ForString("Enter mline style name or [?]").EndingAtSpace();
+                        yield return CadPrompt
+                            .ForString(CadTexts.Prompt("cmd.mline.enter-mline-style-name-or", "[?]", null))
+                            .EndingAtSpace();
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (typed.Length == 0)
@@ -169,7 +171,7 @@ namespace OpenCAD2D
                 // A style of no element, as AutoCAD 2021 keeps one, draws nothing and no multiline is made of it.
                 if (CurrentOrApartMlineStyle(c.Database) is { } drawn && drawn.Elements.Count == 0)
                 {
-                    c.Write("The multiline style " + drawn.Name + " has no element.");
+                    c.Write(CadTexts.Format("cmd.mline.the-multiline-style-has-no-element", drawn.Name));
                     yield break;
                 }
 
@@ -190,8 +192,8 @@ namespace OpenCAD2D
                     : points.Count == 2 ? new[] { "Undo" }
                     : null;
                 CadPrompt next = CadPrompt
-                    .ForPoint("Specify next point", points[points.Count - 1], keywords)
-                    .Refusing("2D point or option keyword required.")
+                    .ForPoint(CadTexts.Get("cmd.common.specify-next-point"), points[points.Count - 1], keywords)
+                    .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"))
                     .Previewing(
                         CadPreview.Making(c, input =>
                             MlinePreview(c, style, just, scale, placed, input.Point, elevation)
@@ -380,7 +382,7 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>(1 + (records?.Length ?? 0))
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, "STANDARD"),
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, "STANDARD"), // not translated: the name of an edit, read by programs
             };
 
             if (records != null)
@@ -527,7 +529,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return "Cannot find multiline style \"" + typed + "\".";
+                return CadTexts.Format("cmd.mline.cannot-find-multiline-style", typed);
             }
 
             SetMlineStyleByName(c, trimmed);
@@ -538,9 +540,9 @@ namespace OpenCAD2D
         private static void ListMlineStyles(CadCommandContext c)
         {
             c.Write(string.Empty);
-            c.Write("Loaded mline styles:");
+            c.Write(CadTexts.Get("cmd.mline.loaded-mline-styles"));
             c.Write(string.Empty);
-            c.Write("      Name          Description");
+            c.Write(CadTexts.Format("cmd.mline.name-description", new string(' ', 6)));
             c.Write("---------------- ------------------");
 
             foreach (DxfMlineStyle style in MlineStyles(c.Database))

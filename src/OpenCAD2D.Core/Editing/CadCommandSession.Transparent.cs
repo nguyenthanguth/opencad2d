@@ -97,7 +97,7 @@ namespace OpenCAD2D
         private const int NestingLimit = 4;
 
         // AutoCAD 2021's refusal when a non-transparent command is invoked with an apostrophe inside another command.
-        private const string CannotInvokeTransparently = "** That command may not be invoked transparently **";
+        private static readonly string CannotInvokeTransparently = CadTexts.Get("cmd.common.transparent-refused");
 
         // Default command/variable lookup when no drawing session is open (for tool palette tooltips).
         private static readonly Lazy<CadCommandRegistry> DefaultRegistry = new Lazy<CadCommandRegistry>(
@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
             if (_suspended.Count + 1 >= NestingLimit)
             {
-                Write("Commands may not be nested more than " + NestingLimit + " deep");
+                Write(CadTexts.Format("cmd.transparent.commands-may-not-be-nested-more", NestingLimit));
                 return false;
             }
 
@@ -419,7 +419,7 @@ namespace OpenCAD2D
 
             if (!outer.Silent)
             {
-                Write("Resuming " + Current.Name + " command.");
+                Write(CadTexts.Format("cmd.transparent.resuming-command", Current.Name));
             }
 
             Changed();

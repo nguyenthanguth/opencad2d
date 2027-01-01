@@ -44,7 +44,7 @@ namespace OpenCAD2D
                         c,
                         block,
                         "BlockTable",
-                        "Specify parameter location",
+                        CadTexts.Get("cmd.block-table.specify-parameter-location"),
                         new[] { "Palette" },
                         options,
                         p => at = p
@@ -63,7 +63,11 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForKeyword("Enter number of grips", new[] { "0", "1" }, "1");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.block-table.enter-number-of-grips"),
+                        new[] { "0", "1" },
+                        "1"
+                    );
 
                     if (c.Input.IsNone || c.Input.Is("1"))
                     {
@@ -76,7 +80,7 @@ namespace OpenCAD2D
                     }
 
                     // The library writes a block table with its grip and cannot take it away.
-                    c.Write("A block table with no grip cannot be written yet.");
+                    c.Write(CadTexts.Get("cmd.block-table.a-block-table-with-no-grip"));
                 }
             }
 
@@ -84,7 +88,7 @@ namespace OpenCAD2D
 
             if (table == null)
             {
-                c.Write("The block table of this block cannot be read.");
+                c.Write(CadTexts.Get("cmd.block-table.the-block-table-of-this-block"));
                 yield break;
             }
 
@@ -113,7 +117,7 @@ namespace OpenCAD2D
                 }
             }
 
-            ChangeBlock(c, editor.Name, "Block Properties Table", target =>
+            ChangeBlock(c, editor.Name, "Block Properties Table", target => // not translated: the name of an edit, read by programs
             {
                 table.Write(target);
 
@@ -148,7 +152,7 @@ namespace OpenCAD2D
                 || CadParameters.TakenByAttribute(c.Space.Block, name)
             )
             {
-                throw new ArgumentException("Parameter with the new name already exists.");
+                throw new ArgumentException(CadTexts.Get("cmd.block-table.the-new-name-is-taken"));
             }
 
             try
@@ -167,7 +171,7 @@ namespace OpenCAD2D
 
             DxfBlockUserParameter made = null;
 
-            CadEditResult result = ChangeBlock(c, blockName, "New Parameter", target =>
+            CadEditResult result = ChangeBlock(c, blockName, "New Parameter", target => // not translated: the name of an edit, read by programs
             {
                 made = target.AddUserParameter(name, type, value);
 
@@ -214,12 +218,12 @@ namespace OpenCAD2D
 
                 if (all.Length == 0)
                 {
-                    c.Write("The block has no parameter or attribute for a table.");
+                    c.Write(CadTexts.Get("cmd.block-table.the-block-has-no-parameter-or"));
                     yield break;
                 }
 
                 yield return CadPrompt
-                    .ForString("Enter properties separated by semicolons <" + all + ">")
+                    .ForString(CadTexts.Format("cmd.block-table.enter-properties-separated-by-semicolons", all))
                     .AllowingSpaces();
                 string typed = c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text) ? all : c.Input.Text;
                 var wanted = new List<CadBlockTableColumn>();
@@ -230,7 +234,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write("The block has no property " + name + " to add.");
+                        c.Write(CadTexts.Line("cmd.block-table.the-block-has-no-property-to", name));
                         wanted.Clear();
                         break;
                     }
@@ -247,7 +251,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter row (" + shape + ") or press Enter to finish").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Format("cmd.block-table.enter-row-or-press-enter-to", shape))
+                    .AllowingSpaces();
 
                 if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
                 {
@@ -258,11 +264,7 @@ namespace OpenCAD2D
 
                 if (cells.Count != table.Columns.Count)
                 {
-                    c.Write(
-                        "A row is "
-                            + table.Columns.Count.ToString(CultureInfo.InvariantCulture)
-                            + " values separated by semicolons."
-                    );
+                    c.Write(CadTexts.Plural("cmd.block-table.a-row-is-values-separated-by", table.Columns.Count));
                     continue;
                 }
 
@@ -287,7 +289,7 @@ namespace OpenCAD2D
             {
                 if (table.IsNew)
                 {
-                    c.Write("Table is empty.");
+                    c.Write(CadTexts.Get("cmd.block-table.table-is-empty"));
                 }
 
                 yield break;

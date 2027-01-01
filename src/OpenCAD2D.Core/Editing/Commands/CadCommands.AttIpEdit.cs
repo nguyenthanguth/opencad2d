@@ -16,7 +16,7 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> AttributeInPlace(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select an attribute");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.att-ip-edit.select-an-attribute"));
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
                 if (attribute != null && CadLayerEditor.IsLocked(c.Database, insert.Layer))
                 {
-                    c.Write("The block is on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.att-ip-edit.the-block-is-on-a-locked"));
                     yield break;
                 }
 
@@ -55,14 +55,14 @@ namespace OpenCAD2D
 
                 if (attribute != null && held != null && held(insert.Handle))
                 {
-                    c.Write("The object is not in the working set.");
+                    c.Write(CadTexts.Get("cmd.att-ip-edit.the-object-is-not-in-the"));
                     yield break;
                 }
             }
 
             if (attribute == null)
             {
-                c.Write("Selected object is not an attribute.");
+                c.Write(CadTexts.Get("cmd.att-ip-edit.selected-object-is-not-an-attribute"));
                 yield break;
             }
 
@@ -72,7 +72,7 @@ namespace OpenCAD2D
             string attributeHandle = attribute.Handle;
             string was = AttributeValueOf(attribute);
             yield return CadPrompt.ForInPlaceEdit(
-                "Edit attribute text",
+                CadTexts.Get("cmd.att-ip-edit.edit-attribute-text"),
                 new CadInPlaceEdit(
                     CadInPlaceKind.Text,
                     attributeHandle,
