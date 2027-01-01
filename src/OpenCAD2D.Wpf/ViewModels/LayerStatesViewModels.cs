@@ -19,10 +19,12 @@ namespace OpenCAD2D.Wpf
         public string Name => Row.Name;
 
         /// <summary>Gets Model, or Layout for a state saved in a layout.</summary>
-        public string Space => Row.IsLayout ? "Layout" : "Model";
+        public string Space =>
+            Row.IsLayout ? CadTexts.Get("ui.layer-states.layout") : CadTexts.Get("ui.layer-states.model");
 
         /// <summary>Gets Yes where every layer is as the state has it, else No.</summary>
-        public string Same => Row.SameAsDrawing ? "Yes" : "No";
+        public string Same =>
+            Row.SameAsDrawing ? CadTexts.Get("ui.layer-states.yes") : CadTexts.Get("ui.layer-states.no");
 
         /// <summary>Gets the description.</summary>
         public string Description => Row.Description;
@@ -99,17 +101,22 @@ namespace OpenCAD2D.Wpf
             Properties = new ReadOnlyCollection<LayerStatePropertyViewModel>(
                 new[]
                 {
-                    new LayerStatePropertyViewModel(this, "On/Off", 0x1, false),
-                    new LayerStatePropertyViewModel(this, "Frozen/Thawed", 0x2, false),
-                    new LayerStatePropertyViewModel(this, "Visibility in current viewport", 0x200, true),
-                    new LayerStatePropertyViewModel(this, "Locked/Unlocked", 0x4, false),
-                    new LayerStatePropertyViewModel(this, "Plot/No Plot", 0x8, false),
-                    new LayerStatePropertyViewModel(this, "Color", 0x20, false),
-                    new LayerStatePropertyViewModel(this, "Linetype", 0x40, false),
-                    new LayerStatePropertyViewModel(this, "Lineweight", 0x80, false),
-                    new LayerStatePropertyViewModel(this, "Transparency", 0x400, false),
-                    new LayerStatePropertyViewModel(this, "Plot style", 0x100, true),
-                    new LayerStatePropertyViewModel(this, "New VP freeze", 0x10, true),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.on-off"), 0x1, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.frozen-thawed"), 0x2, false),
+                    new LayerStatePropertyViewModel(
+                        this,
+                        CadTexts.Get("ui.layer-states.visibility-in-current-viewport"),
+                        0x200,
+                        true
+                    ),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.locked-unlocked"), 0x4, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.plot-no-plot"), 0x8, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.color"), 0x20, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.linetype"), 0x40, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.lineweight"), 0x80, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.transparency"), 0x400, false),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.plot-style"), 0x100, true),
+                    new LayerStatePropertyViewModel(this, CadTexts.Get("ui.layer-states.new-vp-freeze"), 0x10, true),
                 }
             );
             Refresh();
@@ -225,7 +232,7 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new NewLayerStateViewModel(
                     Request.States.Select(s => s.Name),
-                    "Layer state "
+                    "Layer state " // not translated: a name written into the drawing
                         + (Request.States.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
                 );
 
@@ -245,8 +252,8 @@ namespace OpenCAD2D.Wpf
             }
 
             string name = AskName?.Invoke(
-                "New Layer State to Save",
-                "Layer state " + (Request.States.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                CadTexts.Get("ui.layer-states.new-layer-state-to-save"),
+                "Layer state " + (Request.States.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) // not translated: a name written into the drawing
             );
             return name != null && Changed(Request.New(name, string.Empty));
         }
@@ -289,7 +296,9 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was renamed.</returns>
         public bool Rename()
         {
-            string name = HasSelected ? AskName?.Invoke("Rename Layer State", _selected.Name) : null;
+            string name = HasSelected
+                ? AskName?.Invoke(CadTexts.Get("ui.layer-states.rename-layer-state"), _selected.Name)
+                : null;
             return name != null && Changed(Request.Rename(name));
         }
 

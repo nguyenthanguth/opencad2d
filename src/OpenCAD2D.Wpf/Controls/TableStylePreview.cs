@@ -68,7 +68,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The shortest frame that gets a magnifier: a short one has no room for its inset.</summary>
         private const double MagnifierMinimumHeight = 160.0;
 
-        private static readonly Typeface Face = new Typeface("Segoe UI");
+        private static readonly Typeface Face = new Typeface("Segoe UI"); // not translated: a font
         private static readonly Color Ink = Color.FromRgb(0x1A, 0x1A, 0x1A);
 
         /// <summary>How deep into the frame, in device-independent pixels, the table must reach after a move or a zoom.</summary>
@@ -455,12 +455,13 @@ namespace OpenCAD2D.Wpf
             {
                 StylePreviewOverlay.Tooltip(
                     dc,
-                    model.HoverText
-                        + (model.Hover.Part == TablePart.Cells ? " · click to pick it" : " · click to edit"),
+                    model.HoverText,
                     _pointer,
                     within,
                     dip,
-                    model.Hover.Part == TablePart.Cells ? "pick it" : "edit"
+                    model.Hover.Part == TablePart.Cells
+                        ? CadTexts.Get("ui.table-style-preview.click-to-pick-it")
+                        : CadTexts.Get("ui.table-style-preview.click-to-edit")
                 );
             }
         }

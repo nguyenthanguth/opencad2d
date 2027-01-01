@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Layer States Manager"
+    Title="{local:T ui.layer-states.title.layer-states-manager}"
     Width="820"
     Height="560"
     WindowStyle="None"
@@ -76,10 +76,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.layer-states.tip.close}"
                     />
                     <TextBlock
-                        Text="Layer States Manager"
+                        Text="{local:T ui.layer-states.layer-states-manager}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -93,8 +93,8 @@
                         DockPanel.Dock="Left"
                         Padding="10,5"
                         Click="OnFold"
-                        ToolTip="Fewer restore options"
-                        AutomationProperties.Name="Fewer restore options"
+                        ToolTip="{local:T ui.layer-states.tip.fewer-restore-options}"
+                        AutomationProperties.Name="{local:T ui.layer-states.reader.fewer-restore-options}"
                     >
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource GhDialogButton}">
@@ -110,7 +110,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Restore"
+                            Content="{local:T ui.layer-states.restore}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -120,7 +120,7 @@
                         />
                         <Button
                             Style="{StaticResource GhCloseButton}"
-                            Content="Close"
+                            Content="{local:T ui.layer-states.close}"
                             Padding="14,5"
                             MinWidth="75"
                             Background="{StaticResource GhClose}"
@@ -135,7 +135,7 @@
                         Margin="8,0"
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="The Layer properties panel folds away with &lt;&lt; and opens with &gt;&gt;."
+                        Text="{local:T ui.layer-states.the-layer-properties-panel-folds-away}"
                     />
                 </DockPanel>
             </Border>
@@ -150,23 +150,28 @@
                 </Grid.ColumnDefinitions>
 
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Layer states" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="{local:T ui.layer-states.layer-states}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,8"
+                    />
                     <TextBlock
                         DockPanel.Dock="Bottom"
                         Margin="0,8,0,0"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                     >
-                        <Run Text="Current layer state:" />
-                        <Run Text="{Binding Current, Mode=OneWay}" Foreground="{StaticResource GhText}" />
-                        <Run Text="· &quot;Same as DWG&quot; is No when a layer differs from the state. Apply properties as viewport overrides is greyed in model space." />
+                        <Run Text="{local:T ui.layer-states.current-layer-state}" />
+                        <Run Text="{local:Shown Current}" Foreground="{StaticResource GhText}" />
+                        <Run Text="{local:T ui.layer-states.same-as-dwg-is-no-when}" />
                     </TextBlock>
                     <TextBlock
                         DockPanel.Dock="Bottom"
                         Margin="0,6,0,0"
                         Foreground="{StaticResource GhProblem}"
                         TextWrapping="Wrap"
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                     >
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -181,19 +186,19 @@
                     <HeaderedContentControl
                         DockPanel.Dock="Bottom"
                         Style="{StaticResource BlockGroup}"
-                        Header="Restore options"
+                        Header="{local:T ui.layer-states.restore-options}"
                         Margin="0,8,0,0"
                     >
                         <StackPanel>
                             <CheckBox
                                 Style="{StaticResource StyleCheck}"
-                                Content="Turn off layers not found in layer state"
+                                Content="{local:T ui.layer-states.turn-off-layers-not-found-in}"
                                 IsChecked="{Binding TurnOffMissing, Mode=TwoWay}"
                                 Margin="0,0,0,6"
                             />
                             <CheckBox
                                 Style="{StaticResource StyleCheck}"
-                                Content="Apply properties as viewport overrides"
+                                Content="{local:T ui.layer-states.apply-properties-as-viewport-overrides}"
                                 IsChecked="{Binding AsViewportOverrides, Mode=TwoWay}"
                                 IsEnabled="{Binding CanOverride}"
                             />
@@ -202,7 +207,7 @@
                     <CheckBox
                         DockPanel.Dock="Bottom"
                         Style="{StaticResource StyleCheck}"
-                        Content="Don't list layer states in Xrefs"
+                        Content="{local:T ui.layer-states.dont-list-layer-states-in-xrefs}"
                         IsChecked="{Binding HideXrefStates, Mode=TwoWay}"
                         Margin="0,8,0,0"
                     />
@@ -216,7 +221,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    Text="Name"
+                                    Text="{local:T ui.layer-states.name}"
                                     Padding="8,6"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -224,7 +229,7 @@
                                 />
                                 <TextBlock
                                     Grid.Column="1"
-                                    Text="Space"
+                                    Text="{local:T ui.layer-states.space}"
                                     Padding="8,6"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -232,7 +237,7 @@
                                 />
                                 <TextBlock
                                     Grid.Column="2"
-                                    Text="Same as DWG"
+                                    Text="{local:T ui.layer-states.same-as-dwg}"
                                     Padding="8,6"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -240,7 +245,7 @@
                                 />
                                 <TextBlock
                                     Grid.Column="3"
-                                    Text="Description"
+                                    Text="{local:T ui.layer-states.description}"
                                     Padding="8,6"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -274,13 +279,13 @@
                                             />
                                             <TextBlock
                                                 Grid.Column="1"
-                                                Text="{Binding Space}"
+                                                Text="{local:Shown Space}"
                                                 Padding="8,5"
                                                 Foreground="{StaticResource GhText}"
                                             />
                                             <TextBlock
                                                 Grid.Column="2"
-                                                Text="{Binding Same}"
+                                                Text="{local:Shown Same}"
                                                 Padding="8,5"
                                                 Foreground="{StaticResource GhText}"
                                             />
@@ -300,36 +305,40 @@
                 </DockPanel>
 
                 <StackPanel Grid.Column="2" Margin="0,24,0,0">
-                    <Button Style="{StaticResource SideButton}" Content="New…" Click="OnNew" />
+                    <Button Style="{StaticResource SideButton}" Content="{local:T ui.layer-states.new}" Click="OnNew" />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Update"
+                        Content="{local:T ui.layer-states.update}"
                         Click="OnUpdate"
                         IsEnabled="{Binding HasSelected}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Edit…"
+                        Content="{local:T ui.layer-states.edit}"
                         Click="OnEdit"
                         IsEnabled="{Binding HasSelected}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Rename"
+                        Content="{local:T ui.layer-states.rename}"
                         Click="OnRename"
                         IsEnabled="{Binding HasSelected}"
                     />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Delete"
+                        Content="{local:T ui.layer-states.delete}"
                         Click="OnDelete"
                         IsEnabled="{Binding HasSelected}"
                     />
                     <Border Height="6" />
-                    <Button Style="{StaticResource SideButton}" Content="Import…" Click="OnImport" />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Export…"
+                        Content="{local:T ui.layer-states.import}"
+                        Click="OnImport"
+                    />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.layer-states.export}"
                         Click="OnExport"
                         IsEnabled="{Binding HasSelected}"
                     />
@@ -338,7 +347,7 @@
                 <HeaderedContentControl
                     Grid.Column="4"
                     Style="{StaticResource BlockGroup}"
-                    Header="Layer properties to restore"
+                    Header="{local:T ui.layer-states.layer-properties-to-restore}"
                     Margin="0"
                     Visibility="{Binding ShowProperties, Converter={StaticResource Shown}}"
                 >
@@ -346,7 +355,7 @@
                         <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Select All"
+                                Content="{local:T ui.layer-states.select-all}"
                                 Padding="6,4"
                                 Margin="0,0,3,0"
                                 Click="OnSelectAll"
@@ -354,7 +363,7 @@
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Clear All"
+                                Content="{local:T ui.layer-states.clear-all}"
                                 Padding="6,4"
                                 Margin="3,0,0,0"
                                 Click="OnClearAll"
@@ -366,11 +375,11 @@
                                 <DataTemplate DataType="{x:Type local:LayerStatePropertyViewModel}">
                                     <CheckBox
                                         Style="{StaticResource StyleCheck}"
-                                        Content="{Binding Name}"
+                                        Content="{local:Shown Name}"
                                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                         IsEnabled="{Binding IsEnabled}"
                                         Margin="0,0,0,5"
-                                        AutomationProperties.Name="{Binding Name}"
+                                        AutomationProperties.Name="{local:Shown Name}"
                                     />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

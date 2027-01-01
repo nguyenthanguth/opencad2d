@@ -42,3 +42,17 @@ a space at the start or end of a text is kept.
 | `ui.share-download.*` | AutoCAD has no such dialog: "Share" is the website's page of tools and stays | |
 | `ui.*.reader.*` | said by screen readers, not seen | no limit |
 | `ui.missing-shx.*` | SHX, FONTALT and TrueType stay | |
+| `cmd.properties.*`, `prop.*` | rows, groups, values and kinds of the Properties palette, as AutoCAD's palette says them; also the choices of its lists | a narrow column: a label is about 130 px, a value too |
+| `cmd.properties.yes`, `.no`, `.none` | values of a row of Properties | short |
+| `cmd.properties.on`, `.off`, `.left`, `.right`, `.top`, `.bottom`, `.center`, `.middle`, `.fit`, `.normal`, `.mark`, `.line`, `.block`, `.text` | values of a row, each named by its row: `.fit` is the justification that fits text between two points, `.mark` a centre mark, `.block` the content of a multileader | short |
+| `prop.properties.varies` | `*VARIES*`, what a row says where the objects chosen differ; AutoCAD keeps the asterisks | short |
+| `ui.dim-style-edit.dim-line-1`, `.dim-line-2`, `.ext-line-1`, `.ext-line-2` | words after a box to tick, under the caption "Suppress" | 100 px |
+| `ui.dim-style-edit.scientific-2` and its kin, `ui.mleader-style.*` in small letters | the same words as the list, inside a sentence | |
+| `ui.dim-style-edit.describe-*`, `ui.mleader-style.describe-*`, `ui.dim-style-manager.describe-*` | the sentence under a preview; `·` parts it | two lines |
+| `ui.quick-select.matches`, `.objects`, `ui.layer-manager.layers`, `.overrides` | counted words put into `ui.quick-select.summary` and `ui.layer-manager.viewport-summary` | |
+| `ui.layer-filter-edit.*`, `ui.layer-states.on-off`, `.frozen-thawed`, `.locked-unlocked` | states of a layer: On, Off, Freeze, Thaw, Lock, Unlock as the verbs and the states AutoCAD's Layer manager names | a column of a table, short |
+| `ui.gdt-material.material-condition` | title of a window 226 px wide | 18 characters |
+| `ui.layer-filter-properties.*`, `ui.edit-layer-state.*`, `ui.layer-translator.*`, `ui.layer-manager.*` column headings | headings of narrow columns, which do not widen | as short as AutoCAD's: Frz, Lock |
+| `ui.rename.*`, `ui.mline-style.*`, `ui.mline-style-edit.*` | refusals and titles of Rename and Multiline Style; STANDARD and the names stay | |
+| `ui.mline-style-edit.red` to `.white`, `.none`, `.select-color` | colours of a list, as AutoCAD names them | 140 px |
+| `ui.lineweight-settings.title.lineweight`, `.current-lineweight` | the title where the window only picks a width; the line under the settings | |

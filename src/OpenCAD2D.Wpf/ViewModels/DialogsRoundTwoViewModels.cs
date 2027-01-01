@@ -137,8 +137,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Message =
                         trimmedOld.Length == 0
-                            ? CadTexts.Get("ui.dialogs-round-two.pick-an-item-to-rename")
-                            : CadTexts.Format("ui.dialogs-round-two.cannot-find", trimmedOld);
+                            ? CadTexts.Get("ui.rename.pick-an-item-to-rename")
+                            : CadTexts.Format("ui.rename.cannot-find", trimmedOld);
                     return false;
                 }
 
@@ -147,13 +147,13 @@ namespace OpenCAD2D.Wpf
 
             if (_item == null)
             {
-                Message = CadTexts.Get("ui.dialogs-round-two.pick-an-item-to-rename");
+                Message = CadTexts.Get("ui.rename.pick-an-item-to-rename");
                 return false;
             }
 
             if (IsInvalidName(_kind, wanted))
             {
-                Message = CadTexts.Get("ui.dialogs-round-two.invalid-name");
+                Message = CadTexts.Get("ui.rename.invalid-name");
                 return false;
             }
 
@@ -161,7 +161,7 @@ namespace OpenCAD2D.Wpf
 
             if (reserved != null)
             {
-                Message = CadTexts.Format("ui.dialogs-round-two.already-exists", reserved);
+                Message = CadTexts.Format("ui.rename.already-exists", reserved);
                 return false;
             }
 
@@ -180,7 +180,7 @@ namespace OpenCAD2D.Wpf
 
             if (other != null)
             {
-                Message = CadTexts.Format("ui.dialogs-round-two.already-exists", other);
+                Message = CadTexts.Format("ui.rename.already-exists", other);
                 return false;
             }
 
@@ -243,13 +243,13 @@ namespace OpenCAD2D.Wpf
 
             if (renames.Count == 0)
             {
-                Message = CadTexts.Format("ui.dialogs-round-two.no-item-matches", pattern);
+                Message = CadTexts.Format("ui.rename.no-item-matches", pattern);
                 return false;
             }
 
             if (wanted.Length == 0 || renames.Any(r => IsInvalidName(_kind, r.Value)))
             {
-                Message = CadTexts.Get("ui.dialogs-round-two.invalid-name");
+                Message = CadTexts.Get("ui.rename.invalid-name");
                 return false;
             }
 
@@ -262,19 +262,16 @@ namespace OpenCAD2D.Wpf
 
                 if (reserved != null)
                 {
-                    Message = CadTexts.Format("ui.dialogs-round-two.already-exists", reserved);
+                    Message = CadTexts.Format("ui.rename.already-exists", reserved);
                     return false;
                 }
 
                 if (!taken.Add(rename.Value))
                 {
                     Message = CadTexts.Format(
-                        "ui.dialogs-round-two.already-exists",
-                        (
-                            items.FirstOrDefault(n =>
-                                string.Equals(n, rename.Value, StringComparison.OrdinalIgnoreCase)
-                            ) ?? rename.Value
-                        )
+                        "ui.rename.already-exists",
+                        items.FirstOrDefault(n => string.Equals(n, rename.Value, StringComparison.OrdinalIgnoreCase))
+                            ?? rename.Value
                     );
                     return false;
                 }
@@ -484,8 +481,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the words of the title bar.</summary>
         public string Title =>
             PicksOnly
-                ? CadTexts.Get("ui.dialogs-round-two.title.lineweight")
-                : CadTexts.Get("ui.dialogs-round-two.title.lineweight-settings");
+                ? CadTexts.Get("ui.lineweight-settings.title.lineweight")
+                : CadTexts.Get("ui.lineweight-settings.title.lineweight-settings");
 
         /// <summary>Makes the dialog only pick a width, ByLayer and ByBlock listed or not.</summary>
         internal void PickOnly(bool offersByLayerAndByBlock)
@@ -601,7 +598,7 @@ namespace OpenCAD2D.Wpf
         public double Scale => _scale;
 
         /// <summary>Gets the Current Lineweight line.</summary>
-        public string CurrentText => CadTexts.Format("ui.dialogs-round-two.current-lineweight", Named(_current));
+        public string CurrentText => CadTexts.Format("ui.lineweight-settings.current-lineweight", Named(_current));
 
         private IReadOnlyList<LineweightItem> MakeItems()
         {
@@ -611,7 +608,7 @@ namespace OpenCAD2D.Wpf
                 new LineweightItem(DxfLineWeight.ByBlock, "ByBlock", 0.0),
                 new LineweightItem(
                     DxfLineWeight.ByLineWeightDefault,
-                    CadTexts.Get("ui.dialogs-round-two.default"),
+                    CadTexts.Get("ui.lineweight-settings.reader.default"),
                     0.0
                 ),
             };
@@ -639,7 +636,7 @@ namespace OpenCAD2D.Wpf
                 case DxfLineWeight.ByBlock:
                     return "ByBlock";
                 case DxfLineWeight.ByLineWeightDefault:
-                    return CadTexts.Get("ui.dialogs-round-two.default");
+                    return CadTexts.Get("ui.lineweight-settings.reader.default");
                 default:
                     return (int)weight >= 0 ? Width((int)weight) : "ByLayer";
             }
@@ -695,7 +692,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the main dictionary, the one the app holds.</summary>
         public IReadOnlyList<string> MainDictionaries { get; } =
-            new[] { CadTexts.Get("ui.dialogs-round-two.english-built-in") };
+            new[] { CadTexts.Get("ui.check-spelling.english-built-in") };
 
         /// <summary>Gets the word not in the dictionary.</summary>
         public string Word => Check.Word;

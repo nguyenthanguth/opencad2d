@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Drawing Window Colors"
+    Title="{local:T ui.drawing-window-colors.title.drawing-window-colors}"
     Width="660"
     Height="580"
     WindowStyle="None"
@@ -47,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.drawing-window-colors.tip.close}"
                     />
                     <TextBlock
-                        Text="Drawing Window Colors"
+                        Text="{local:T ui.drawing-window-colors.drawing-window-colors}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -68,7 +68,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Help"
+                        Content="{local:T ui.drawing-window-colors.help}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnHelp"
@@ -76,7 +76,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Content="Cancel"
+                        Content="{local:T ui.drawing-window-colors.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -85,7 +85,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
-                        Content="Apply &amp; Close"
+                        Content="{local:T ui.drawing-window-colors.apply-close}"
                         Padding="14,5"
                         MinWidth="75"
                         IsDefault="True"
@@ -109,7 +109,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Context:" Margin="0,0,0,4" />
+                        <TextBlock Text="{local:T ui.drawing-window-colors.context}" Margin="0,0,0,4" />
                         <Border
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
@@ -123,12 +123,18 @@
                                 ItemContainerStyle="{StaticResource OptionsListItem}"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                AutomationProperties.Name="Context"
-                            />
+                                AutomationProperties.Name="{local:T ui.drawing-window-colors.reader.context}"
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{local:Shown Name}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Interface element:" Margin="0,0,0,4" />
+                        <TextBlock Text="{local:T ui.drawing-window-colors.interface-element}" Margin="0,0,0,4" />
                         <Border
                             Background="{StaticResource GhInput}"
                             BorderBrush="{StaticResource GhBorder}"
@@ -142,12 +148,18 @@
                                 ItemContainerStyle="{StaticResource OptionsListItem}"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                AutomationProperties.Name="Interface element"
-                            />
+                                AutomationProperties.Name="{local:T ui.drawing-window-colors.reader.interface-element}"
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{local:Shown Name}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="Color:" Margin="0,0,0,4" />
+                        <TextBlock Text="{local:T ui.drawing-window-colors.color}" Margin="0,0,0,4" />
                         <DockPanel IsEnabled="{Binding IsColorEnabled}">
                             <Border
                                 DockPanel.Dock="Left"
@@ -162,7 +174,7 @@
                                 Style="{StaticResource GhComboBox}"
                                 ItemsSource="{Binding ColorOptions}"
                                 SelectedItem="{Binding ColorName, Mode=TwoWay}"
-                                AutomationProperties.Name="Color"
+                                AutomationProperties.Name="{local:T ui.drawing-window-colors.reader.color}"
                             />
                         </DockPanel>
                         <CheckBox
@@ -170,41 +182,45 @@
                             Margin="0,10,0,10"
                             IsChecked="{Binding TintForXyz, Mode=OneWay}"
                             IsEnabled="False"
-                            Content="Tint for X, Y, Z"
+                            Content="{local:T ui.drawing-window-colors.tint-for-x-y-z}"
                         />
                         <Button
                             Style="{StaticResource Secondary}"
                             Margin="0,0,0,6"
                             Padding="12,3"
-                            Content="Restore current element"
+                            Content="{local:T ui.drawing-window-colors.restore-current-element}"
                             Command="{Binding RestoreElementCommand}"
                         />
                         <Button
                             Style="{StaticResource Secondary}"
                             Margin="0,0,0,6"
                             Padding="12,3"
-                            Content="Restore current context"
+                            Content="{local:T ui.drawing-window-colors.restore-current-context}"
                             Command="{Binding RestoreContextCommand}"
                         />
                         <Button
                             Style="{StaticResource Secondary}"
                             Margin="0,0,0,6"
                             Padding="12,3"
-                            Content="Restore all contexts"
+                            Content="{local:T ui.drawing-window-colors.restore-all-contexts}"
                             Command="{Binding RestoreAllCommand}"
                         />
                         <Button
                             Style="{StaticResource Secondary}"
                             Margin="0,0,0,0"
                             Padding="12,3"
-                            Content="Restore classic colors"
+                            Content="{local:T ui.drawing-window-colors.restore-classic-colors}"
                             Command="{Binding RestoreClassicCommand}"
                         />
                     </StackPanel>
                 </Grid>
 
                 <DockPanel Grid.Row="1" Margin="0,14,0,0">
-                    <TextBlock DockPanel.Dock="Top" Text="Preview:" Margin="0,0,0,4" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="{local:T ui.drawing-window-colors.preview}"
+                        Margin="0,0,0,4"
+                    />
                     <Border
                         BorderBrush="{StaticResource GhBorder}"
                         BorderThickness="1"
@@ -283,7 +299,7 @@
                                     BorderThickness="1"
                                 >
                                     <TextBlock
-                                        Text="Endpoint &lt; 0°"
+                                        Text="{local:T ui.drawing-window-colors.endpoint-0}"
                                         Foreground="#E6E9ED"
                                         FontSize="11"
                                         Margin="8,3,0,0"

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.LookupTableWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="560"
     Height="360"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.lookup-table.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -56,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.lookup-table.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -65,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.lookup-table.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -77,15 +83,15 @@
             <DockPanel Margin="16,12">
                 <DockPanel DockPanel.Dock="Top" LastChildFill="False">
                     <TextBlock
-                        Text="Action name"
+                        Text="{local:T ui.lookup-table.action-name}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
-                    <TextBlock Text="{Binding ActionName}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{local:Shown ActionName}" Margin="8,0,0,0" VerticalAlignment="Center" />
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Audit"
+                        Content="{local:T ui.lookup-table.audit}"
                         Padding="14,4"
                         MinWidth="75"
                         Click="OnAudit"
@@ -93,7 +99,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Add Properties..."
+                        Content="{local:T ui.lookup-table.add-properties}"
                         Padding="10,4"
                         Margin="0,0,8,0"
                         Click="OnAddProperties"
@@ -101,7 +107,7 @@
                 </DockPanel>
                 <TextBlock
                     DockPanel.Dock="Bottom"
-                    Text="{Binding Status}"
+                    Text="{local:Shown Status}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                     Margin="0,6,0,0"
@@ -116,7 +122,7 @@
                     <DockPanel>
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="Input Properties"
+                            Text="{local:T ui.lookup-table.input-properties}"
                             FontWeight="SemiBold"
                             Margin="0,0,0,4"
                         />
@@ -134,7 +140,7 @@
                     <DockPanel Grid.Column="2">
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="Lookup Properties"
+                            Text="{local:T ui.lookup-table.lookup-properties}"
                             FontWeight="SemiBold"
                             Margin="0,0,0,4"
                         />

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.DimStyleCompareWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Compare Dimension Styles"
+    Title="{local:T ui.dim-style-compare.title.compare-dimension-styles}"
     Width="560"
     Height="460"
     WindowStyle="None"
@@ -34,13 +35,17 @@
                 Padding="16,10"
                 MouseLeftButtonDown="OnHeaderDown"
             >
-                <TextBlock Text="Compare Dimension Styles" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock
+                    Text="{local:T ui.dim-style-compare.compare-dimension-styles}"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                />
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
                 <Button
                     HorizontalAlignment="Right"
                     Style="{StaticResource GhCloseButton}"
-                    Content="Close"
+                    Content="{local:T ui.dim-style-compare.close}"
                     Padding="14,5"
                     MinWidth="75"
                     Command="{Binding CloseCommand}"
@@ -50,14 +55,14 @@
             <DockPanel Margin="16,12">
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="Auto" MinWidth="80" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition />
                         <RowDefinition />
                     </Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource StyleLabel}" Text="Compare:" />
+                    <TextBlock Style="{StaticResource StyleLabel}" Text="{local:T ui.dim-style-compare.compare}" />
                     <ComboBox
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
@@ -65,7 +70,11 @@
                         SelectedItem="{Binding First, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
-                    <TextBlock Grid.Row="1" Style="{StaticResource StyleLabel}" Text="With:" />
+                    <TextBlock
+                        Grid.Row="1"
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.dim-style-compare.with}"
+                    />
                     <ComboBox
                         Grid.Row="1"
                         Grid.Column="1"
@@ -74,7 +83,7 @@
                         SelectedItem="{Binding Second, Mode=TwoWay}"
                     />
                 </Grid>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Margin="0,0,0,6" />
+                <TextBlock DockPanel.Dock="Top" Text="{local:Shown Summary}" Margin="0,0,0,6" />
                 <Border
                     BorderBrush="{StaticResource GhBorder}"
                     BorderThickness="1"
@@ -94,9 +103,9 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding [0]}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding [1]}" />
-                                        <TextBlock Grid.Column="2" Text="{Binding [2]}" />
+                                        <TextBlock Text="{local:Shown [0]}" />
+                                        <TextBlock Grid.Column="1" Text="{local:Shown [1]}" />
+                                        <TextBlock Grid.Column="2" Text="{local:Shown [2]}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

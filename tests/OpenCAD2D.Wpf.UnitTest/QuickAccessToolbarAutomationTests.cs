@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             for (int i = 0; i < ExpectedQatButtons.Length; i++)
             {
                 string command = (string)buttons[i].Attribute("Command");
-                string automationName = (string)buttons[i].Attribute("AutomationProperties.Name");
+                string automationName = DialogXaml.English((string)buttons[i].Attribute("AutomationProperties.Name"));
 
                 Assert.Equal(ExpectedQatButtons[i].CommandBinding, command);
                 Assert.Equal(ExpectedQatButtons[i].ExpectedName, automationName);

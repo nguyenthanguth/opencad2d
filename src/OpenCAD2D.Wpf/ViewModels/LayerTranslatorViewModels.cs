@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf
     {
         internal static string Weight(DxfLineWeight weight) =>
             weight == DxfLineWeight.ByLineWeightDefault
-                ? "Default"
+                ? CadTexts.Get("ui.layer-translator.default")
                 : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
         internal static int Rgb(DxfColor color) =>
@@ -34,7 +34,7 @@ namespace OpenCAD2D.Wpf
         public string Name => Layer.Name;
 
         /// <summary>Gets "In use" for a layer something is on, else empty.</summary>
-        public string Use => Layer.IsInUse ? "In use" : string.Empty;
+        public string Use => Layer.IsInUse ? CadTexts.Get("ui.layer-translator.in-use") : string.Empty;
 
         /// <summary>Gets the colour as 0xRRGGBB, for its swatch.</summary>
         public int Rgb => TranslateWords.Rgb(Layer.Color);
@@ -181,7 +181,10 @@ namespace OpenCAD2D.Wpf
         public bool IsNameFixed => !IsNew;
 
         /// <summary>Gets the dialog's title: New Layer or Edit Layer.</summary>
-        public string Title => IsNew ? "New Layer" : "Edit Layer";
+        public string Title =>
+            IsNew
+                ? CadTexts.Get("ui.layer-translator.title.new-layer")
+                : CadTexts.Get("ui.layer-translator.title.edit-layer");
 
         /// <summary>Gets or sets the name; typed only for a new layer.</summary>
         public string Name
@@ -276,13 +279,16 @@ namespace OpenCAD2D.Wpf
 
             if (IsNew && !CadLayerEditor.IsLayerName(name))
             {
-                Error = name.Length == 0 ? "A layer needs a name." : "\"" + name + "\" is an invalid layer name.";
+                Error =
+                    name.Length == 0
+                        ? CadTexts.Get("ui.layer-translator.a-layer-needs-a-name")
+                        : CadTexts.Format("ui.layer-translator.is-an-invalid-layer-name", name);
                 return null;
             }
 
             if (IsNew && _taken(name))
             {
-                Error = "Layer \"" + name + "\" is in the Translate To list already.";
+                Error = CadTexts.Format("ui.layer-translator.layer-is-in-the-translate-to", name);
                 return null;
             }
 
@@ -296,7 +302,7 @@ namespace OpenCAD2D.Wpf
                 || percent > 90
             )
             {
-                Error = "Transparency is a whole number from 0 to 90.";
+                Error = CadTexts.Get("ui.layer-translator.transparency-is-a-whole-number-from");
                 return null;
             }
 
@@ -494,12 +500,15 @@ namespace OpenCAD2D.Wpf
         {
             if (to == null)
             {
-                Message = "Select the layer to translate to.";
+                Message = CadTexts.Get("ui.layer-translator.select-the-layer-to-translate-to");
                 return 0;
             }
 
             int mapped = Request.Map(from, to);
-            Message = mapped == 0 && Request.Message == null ? "Select the layers to translate." : Request.Message;
+            Message =
+                mapped == 0 && Request.Message == null
+                    ? CadTexts.Get("ui.layer-translator.select-the-layers-to-translate")
+                    : Request.Message;
             Refill();
             return mapped;
         }
@@ -509,7 +518,7 @@ namespace OpenCAD2D.Wpf
         public int MapSame()
         {
             int mapped = Request.MapSame();
-            Message = mapped == 0 ? "No layer of the drawing has a layer of its name in Translate To." : string.Empty;
+            Message = mapped == 0 ? CadTexts.Get("ui.layer-translator.no-layer-of-the-drawing-has") : string.Empty;
             Refill();
             return mapped;
         }
@@ -571,7 +580,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bool saved = Request.Save(path);
-            Message = saved ? "Saved " + path : Request.Message;
+            Message = saved ? CadTexts.Format("ui.layer-translator.saved", path) : Request.Message;
             return saved;
         }
 
@@ -602,7 +611,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!CanTranslate)
             {
-                Message = "No layer is mapped.";
+                Message = CadTexts.Get("ui.layer-translator.no-layer-is-mapped");
                 return false;
             }
 

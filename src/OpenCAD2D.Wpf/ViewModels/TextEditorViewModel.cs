@@ -145,54 +145,54 @@ namespace OpenCAD2D.Wpf
             {
                 Color("ByLayer", 256, -1),
                 Color("ByBlock", 0, -1),
-                Color("Red", 1),
-                Color("Yellow", 2),
-                Color("Green", 3),
-                Color("Cyan", 4),
-                Color("Blue", 5),
-                Color("Magenta", 6),
-                Color("White", 7),
+                Color(CadTexts.Get("ui.text-editor.red"), 1),
+                Color(CadTexts.Get("ui.text-editor.yellow"), 2),
+                Color(CadTexts.Get("ui.text-editor.green"), 3),
+                Color(CadTexts.Get("ui.text-editor.cyan"), 4),
+                Color(CadTexts.Get("ui.text-editor.blue"), 5),
+                Color(CadTexts.Get("ui.text-editor.magenta"), 6),
+                Color(CadTexts.Get("ui.text-editor.white"), 7),
             };
             // AutoCAD 2021's Symbol menu in its order: Degrees, Plus/Minus and Diameter as the % codes, the rest as \U+ codes.
             Symbols = new[]
             {
-                Percent("Degrees", 'd', 0xB0),
+                Percent(CadTexts.Get("ui.text-editor.degrees"), 'd', 0xB0),
                 Percent("Plus/Minus", 'p', 0xB1),
-                Percent("Diameter", 'c', 0x2205),
-                Unicode("Almost Equal", 0x2248),
-                Unicode("Angle", 0x2220),
-                Unicode("Boundary Line", 0xE100),
-                Unicode("Centerline", 0x2104),
-                Unicode("Delta", 0x0394),
-                Unicode("Electrical Phase", 0x0278),
-                Unicode("Flow Line", 0xE101),
-                Unicode("Identity", 0x2261),
-                Unicode("Initial Length", 0xE200),
-                Unicode("Monument Line", 0xE102),
-                Unicode("Not Equal", 0x2260),
-                Unicode("Ohm", 0x2126),
-                Unicode("Omega", 0x03A9),
-                Unicode("Plate/Property Line", 0x214A),
-                Unicode("Subscript 2", 0x2082),
-                Unicode("Squared", 0x00B2),
-                Unicode("Cubed", 0x00B3),
+                Percent(CadTexts.Get("ui.text-editor.diameter"), 'c', 0x2205),
+                Unicode(CadTexts.Get("ui.text-editor.almost-equal"), 0x2248),
+                Unicode(CadTexts.Get("ui.text-editor.angle"), 0x2220),
+                Unicode(CadTexts.Get("ui.text-editor.boundary-line"), 0xE100),
+                Unicode(CadTexts.Get("ui.text-editor.centerline"), 0x2104),
+                Unicode(CadTexts.Get("ui.text-editor.delta"), 0x0394),
+                Unicode(CadTexts.Get("ui.text-editor.electrical-phase"), 0x0278),
+                Unicode(CadTexts.Get("ui.text-editor.flow-line"), 0xE101),
+                Unicode(CadTexts.Get("ui.text-editor.identity"), 0x2261),
+                Unicode(CadTexts.Get("ui.text-editor.initial-length"), 0xE200),
+                Unicode(CadTexts.Get("ui.text-editor.monument-line"), 0xE102),
+                Unicode(CadTexts.Get("ui.text-editor.not-equal"), 0x2260),
+                Unicode(CadTexts.Get("ui.text-editor.ohm"), 0x2126),
+                Unicode(CadTexts.Get("ui.text-editor.omega"), 0x03A9),
+                Unicode(CadTexts.Get("ui.text-editor.plate-property-line"), 0x214A),
+                Unicode(CadTexts.Get("ui.text-editor.subscript-2"), 0x2082),
+                Unicode(CadTexts.Get("ui.text-editor.squared"), 0x00B2),
+                Unicode(CadTexts.Get("ui.text-editor.cubed"), 0x00B3),
                 new TextEditorChoice(
-                    "Non-breaking Space",
+                    CadTexts.Get("ui.text-editor.non-breaking-space"),
                     "Ctrl+Shift+Space",
                     new[] { char.ConvertFromUtf32(0xA0), null }
                 ),
             };
             Justifications = new[]
             {
-                new TextEditorChoice("Top Left TL", string.Empty, 1),
-                new TextEditorChoice("Top Center TC", string.Empty, 2),
-                new TextEditorChoice("Top Right TR", string.Empty, 3),
-                new TextEditorChoice("Middle Left ML", string.Empty, 4),
-                new TextEditorChoice("Middle Center MC", string.Empty, 5),
-                new TextEditorChoice("Middle Right MR", string.Empty, 6),
-                new TextEditorChoice("Bottom Left BL", string.Empty, 7),
-                new TextEditorChoice("Bottom Center BC", string.Empty, 8),
-                new TextEditorChoice("Bottom Right BR", string.Empty, 9),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.top-left-tl"), string.Empty, 1),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.top-center-tc"), string.Empty, 2),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.top-right-tr"), string.Empty, 3),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.middle-left-ml"), string.Empty, 4),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.middle-center-mc"), string.Empty, 5),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.middle-right-mr"), string.Empty, 6),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.bottom-left-bl"), string.Empty, 7),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.bottom-center-bc"), string.Empty, 8),
+                new TextEditorChoice(CadTexts.Get("ui.text-editor.bottom-right-br"), string.Empty, 9),
             };
             LineSpacings = new[] { 1.0, 1.5, 2.0, 2.5 }
                 .Select(f => new TextEditorChoice(
@@ -702,10 +702,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what the Annotative button says: why it is grey where it is.</summary>
         public string AnnotativeToolTip =>
-            CanSetAnnotative ? "Annotative: the text is drawn at the height its paper gives it, at the annotation scale"
-            : Edit.Handle != null
-                ? "An MTEXT already made keeps its state: Properties, AIOBJECTSCALEADD and OBJECTSCALE change it"
-            : "A drawing older than AutoCAD 2007 cannot hold annotative text";
+            CanSetAnnotative ? CadTexts.Get("ui.text-editor.tip.annotative-the-text-is-drawn-at")
+            : Edit.Handle != null ? CadTexts.Get("ui.text-editor.tip.an-mtext-already-made-keeps-its")
+            : CadTexts.Get("ui.text-editor.tip.a-drawing-older-than-autocad-2007");
 
         /// <summary>Gets the background mask the words are shown on: the MTEXT's own until Background Mask sets another.</summary>
         public CadMTextMask Mask => _mask;
@@ -858,26 +857,26 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 new CadMenuItemViewModel(
-                    "No Columns",
+                    CadTexts.Get("ui.text-editor.no-columns"),
                     () => SetColumns(DxfColumnType.NoColumns),
                     offered,
                     null,
                     !frame.HasColumns
                 ),
                 new CadMenuItemViewModel(
-                    "Dynamic Columns",
+                    CadTexts.Get("ui.text-editor.dynamic-columns"),
                     offered,
                     new[]
                     {
                         new CadMenuItemViewModel(
-                            "Auto Height",
+                            CadTexts.Get("ui.text-editor.auto-height"),
                             () => SetColumns(DxfColumnType.DynamicColumns, 2, true),
                             offered,
                             null,
                             dynamic && frame.AutoHeight
                         ),
                         new CadMenuItemViewModel(
-                            "Manual Height",
+                            CadTexts.Get("ui.text-editor.manual-height"),
                             () => SetColumns(DxfColumnType.DynamicColumns, 2, false),
                             offered,
                             null,
@@ -886,7 +885,7 @@ namespace OpenCAD2D.Wpf
                     }
                 ),
                 new CadMenuItemViewModel(
-                    "Static Columns",
+                    CadTexts.Get("ui.text-editor.static-columns"),
                     offered,
                     Enumerable
                         .Range(2, 5)
@@ -901,7 +900,7 @@ namespace OpenCAD2D.Wpf
                 ),
                 new CadMenuItemViewModel(string.Empty, null),
                 new CadMenuItemViewModel(
-                    "Insert Column Break",
+                    CadTexts.Get("ui.text-editor.insert-column-break"),
                     () => Editor.InsertColumnBreak(),
                     frame.HasColumns,
                     null,
@@ -910,7 +909,11 @@ namespace OpenCAD2D.Wpf
                     "Alt+Enter"
                 ),
                 new CadMenuItemViewModel(string.Empty, null),
-                new CadMenuItemViewModel("Column Settings…", () => ShowColumnSettings(), offered),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.text-editor.column-settings"),
+                    () => ShowColumnSettings(),
+                    offered
+                ),
             };
         }
 
@@ -995,7 +998,9 @@ namespace OpenCAD2D.Wpf
                             new[]
                             {
                                 new CadMenuItemViewModel(string.Empty, null),
-                                new CadMenuItemViewModel("Other…", () => ShowCharacterMap()),
+                                new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.other-text"), () =>
+                                    ShowCharacterMap()
+                                ),
                             }
                         )
                         .ToList();
@@ -1025,9 +1030,11 @@ namespace OpenCAD2D.Wpf
                             new[]
                             {
                                 new CadMenuItemViewModel(string.Empty, null),
-                                new CadMenuItemViewModel("More…", () => ShowParagraph(true)),
+                                new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.more"), () =>
+                                    ShowParagraph(true)
+                                ),
                                 new CadMenuItemViewModel(
-                                    "Clear Paragraph Spacing",
+                                    CadTexts.Get("ui.text-editor.clear-paragraph-spacing"),
                                     () => Editor.SetFormat(f => f.WithLineSpacing('\0', 1.0)),
                                     formats.Any(f => f.LineSpacing != '\0')
                                 ),
@@ -1042,39 +1049,39 @@ namespace OpenCAD2D.Wpf
                             new[]
                             {
                                 new CadMenuItemViewModel(
-                                    "Paragraph Alignment",
+                                    CadTexts.Get("ui.text-editor.paragraph-alignment"),
                                     new[]
                                     {
                                         new CadMenuItemViewModel(
-                                            "Left",
+                                            CadTexts.Get("ui.text-editor.left"),
                                             () => Editor.SetAlignment('l'),
                                             true,
                                             null,
                                             IsAlignedLeft
                                         ),
                                         new CadMenuItemViewModel(
-                                            "Centre",
+                                            CadTexts.Get("ui.text-editor.centre"),
                                             () => Editor.SetAlignment('c'),
                                             true,
                                             null,
                                             IsAlignedCentre
                                         ),
                                         new CadMenuItemViewModel(
-                                            "Right",
+                                            CadTexts.Get("ui.text-editor.right"),
                                             () => Editor.SetAlignment('r'),
                                             true,
                                             null,
                                             IsAlignedRight
                                         ),
                                         new CadMenuItemViewModel(
-                                            "Justified",
+                                            CadTexts.Get("ui.text-editor.justified"),
                                             () => Editor.SetAlignment('j'),
                                             true,
                                             null,
                                             IsJustified
                                         ),
                                         new CadMenuItemViewModel(
-                                            "Distributed",
+                                            CadTexts.Get("ui.text-editor.distributed"),
                                             () => Editor.SetAlignment('d'),
                                             true,
                                             null,
@@ -1082,28 +1089,47 @@ namespace OpenCAD2D.Wpf
                                         ),
                                     }
                                 ),
-                                new CadMenuItemViewModel("Paragraph…", () => ShowParagraph(false), !Edit.IsTableCell),
-                                new CadMenuItemViewModel("Bullets and Lists", BulletsMenu(false)),
-                                new CadMenuItemViewModel("Columns", !Edit.IsTableCell, ColumnsMenu()),
+                                new CadMenuItemViewModel(
+                                    CadTexts.Get("ui.text-editor.paragraph"),
+                                    () => ShowParagraph(false),
+                                    !Edit.IsTableCell
+                                ),
+                                new CadMenuItemViewModel(
+                                    CadTexts.Get("ui.text-editor.bullets-and-lists"),
+                                    BulletsMenu(false)
+                                ),
+                                new CadMenuItemViewModel(
+                                    CadTexts.Get("ui.text-editor.columns"),
+                                    !Edit.IsTableCell,
+                                    ColumnsMenu()
+                                ),
                             }
                         )
                         .ToList();
                 case "Ruler":
                     return new[]
                     {
-                        new CadMenuItemViewModel("Set Mtext Width…", () => AskSize(false)),
-                        new CadMenuItemViewModel("Set Mtext Height…", () => AskSize(true), !IsMultileader),
+                        new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.set-mtext-width"), () => AskSize(false)),
+                        new CadMenuItemViewModel(
+                            CadTexts.Get("ui.text-editor.set-mtext-height"),
+                            () => AskSize(true),
+                            !IsMultileader
+                        ),
                     };
                 case "Case":
                     return new[]
                     {
                         new CadMenuItemViewModel("UPPERCASE", () => Editor.ChangeCase(true)),
-                        new CadMenuItemViewModel("lowercase", () => Editor.ChangeCase(false)),
+                        new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.lowercase"), () =>
+                            Editor.ChangeCase(false)
+                        ),
                     };
                 case "Clear":
                     return new[]
                     {
-                        new CadMenuItemViewModel("Remove Character Formatting", () => Editor.ClearFormatting()),
+                        new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.remove-character-formatting"), () =>
+                            Editor.ClearFormatting()
+                        ),
                     };
                 case "Bullets":
                     return BulletsMenu(true);
@@ -1158,42 +1184,46 @@ namespace OpenCAD2D.Wpf
 
             return new[]
             {
-                List("Off", CadMTextNumbering.Off, blank),
-                List("Numbered", CadMTextNumbering.Number, NumberedIcon),
+                List(CadTexts.Get("ui.text-editor.off"), CadMTextNumbering.Off, blank),
+                List(CadTexts.Get("ui.text-editor.numbered"), CadMTextNumbering.Number, NumberedIcon),
                 new CadMenuItemViewModel(
-                    "Lettered",
+                    CadTexts.Get("ui.text-editor.lettered"),
                     true,
                     new[]
                     {
-                        List("Lowercase", CadMTextNumbering.LetterLower, LowercaseIcon),
-                        List("Uppercase", CadMTextNumbering.LetterUpper, UppercaseIcon),
+                        List(CadTexts.Get("ui.text-editor.lowercase-2"), CadMTextNumbering.LetterLower, LowercaseIcon),
+                        List(CadTexts.Get("ui.text-editor.uppercase"), CadMTextNumbering.LetterUpper, UppercaseIcon),
                     },
                     isChecked: Tick(all == CadMTextNumbering.LetterLower || all == CadMTextNumbering.LetterUpper)
                 )
                 {
                     Icon = blank,
                 },
-                List("Bulleted", CadMTextNumbering.Bullet, blank),
+                List(CadTexts.Get("ui.text-editor.bulleted"), CadMTextNumbering.Bullet, blank),
                 CadMenuItemViewModel.Separator(),
                 Renumber(
-                    "Start",
+                    CadTexts.Get("ui.text-editor.start"),
                     false,
                     listed,
-                    "Select a numbered or lettered paragraph to start its list at 1 or a."
+                    CadTexts.Get("ui.text-editor.tip.select-a-numbered-or-lettered-paragraph")
                 ),
                 Renumber(
-                    "Continue",
+                    CadTexts.Get("ui.text-editor.continue"),
                     true,
                     joins,
-                    "Select a numbered or lettered paragraph that comes after a list of the same kind."
+                    CadTexts.Get("ui.text-editor.tip.select-a-numbered-or-lettered-paragraph-2")
                 ),
                 CadMenuItemViewModel.Separator(),
                 Grey(
-                    "Allow Auto Bullets and Numbering",
-                    "Not built: the editor does not turn 1. or a bullet typed at the start of a line into a list; use Numbered or Bulleted.",
+                    CadTexts.Get("ui.text-editor.allow-auto-bullets-and-numbering"),
+                    CadTexts.Get("ui.text-editor.tip.not-built-the-editor-does-not"),
                     false
                 ),
-                Grey("Allow Bullets and Lists", "Lists are always allowed in this editor.", true),
+                Grey(
+                    CadTexts.Get("ui.text-editor.allow-bullets-and-lists"),
+                    CadTexts.Get("ui.text-editor.tip.lists-are-always-allowed-in-this"),
+                    true
+                ),
             };
         }
 
@@ -1265,7 +1295,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            FindMessage = Editor.FindNext(_find, _findOptions) ? string.Empty : "\"" + _find + "\" was not found.";
+            FindMessage = Editor.FindNext(_find, _findOptions)
+                ? string.Empty
+                : CadTexts.Format("ui.text-editor.was-not-found", _find);
         }
 
         /// <summary>
@@ -1283,9 +1315,14 @@ namespace OpenCAD2D.Wpf
             bool replaced = Editor.Replace(_find, _replace, _findOptions);
             bool next = Editor.SelectionLength > 0;
             FindMessage =
-                replaced ? (next ? "Replaced." : "Replaced. No more matches.")
+                replaced
+                    ? (
+                        next
+                            ? CadTexts.Get("ui.text-editor.replaced")
+                            : CadTexts.Get("ui.text-editor.replaced-no-more-matches")
+                    )
                 : next ? string.Empty
-                : "\"" + _find + "\" was not found.";
+                : CadTexts.Format("ui.text-editor.was-not-found", _find);
         }
 
         /// <summary>Find and Replace's Replace All: every match of <see cref="FindText"/> replaced, one step of the editor's undo; <see cref="FindMessage"/> says how many.</summary>
@@ -1297,8 +1334,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            FindMessage =
-                Editor.ReplaceAll(_find, _replace, _findOptions).ToString(CultureInfo.InvariantCulture) + " replaced.";
+            FindMessage = CadTexts.Format(
+                "ui.text-editor.replaced-2",
+                Editor.ReplaceAll(_find, _replace, _findOptions).ToString(CultureInfo.InvariantCulture)
+            );
         }
 
         /// <summary>Opens the editor's Find and Replace dialog where the window shows it (<see cref="MainViewModel.ShowMTextFindReplace"/>).</summary>
@@ -1347,7 +1386,7 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 GeometryHelperLog.Warn("TextEditorViewModel: the text of " + path + " was not imported.", e);
-                _model?.Say("Import Text: " + e.Message);
+                _model?.Say(CadTexts.Format("ui.text-editor.import-text", e.Message));
                 return false;
             }
         }
@@ -1408,11 +1447,11 @@ namespace OpenCAD2D.Wpf
 
             if (suggestions.Count == 0)
             {
-                items.Add(new CadMenuItemViewModel("(no suggestions)", () => { }, false));
+                items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.no-suggestions"), () => { }, false));
             }
 
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(new CadMenuItemViewModel("Add Word", () =>
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.add-word"), () =>
                 {
                     string failed = dictionary.Add(word.Word);
 
@@ -1423,7 +1462,7 @@ namespace OpenCAD2D.Wpf
 
                     SpellChanged();
                 }));
-            items.Add(new CadMenuItemViewModel("Ignore All", () =>
+            items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.ignore-all"), () =>
                 {
                     dictionary.IgnoreAll(word.Word);
                     SpellChanged();
@@ -1527,7 +1566,7 @@ namespace OpenCAD2D.Wpf
             var items = new List<CadMenuItemViewModel>
             {
                 new CadMenuItemViewModel(
-                    "Insert Field…    Ctrl+F",
+                    CadTexts.Get("ui.text-editor.insert-field-ctrl-f"),
                     InsertField,
                     _model?.ShowField != null && !IsMultileader
                 ),
@@ -1536,8 +1575,18 @@ namespace OpenCAD2D.Wpf
 
             if (field >= 0)
             {
-                items.Add(new CadMenuItemViewModel("Edit Field…", () => EditFieldAt(field), _model?.ShowField != null));
-                items.Add(new CadMenuItemViewModel("Convert Field To Text", () => Editor.ConvertFieldToText(field)));
+                items.Add(
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.text-editor.edit-field"),
+                        () => EditFieldAt(field),
+                        _model?.ShowField != null
+                    )
+                );
+                items.Add(
+                    new CadMenuItemViewModel(CadTexts.Get("ui.text-editor.convert-field-to-text"), () =>
+                        Editor.ConvertFieldToText(field)
+                    )
+                );
             }
 
             items.Add(new CadMenuItemViewModel(string.Empty, null));

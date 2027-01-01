@@ -157,8 +157,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the words after the name where the font is not here: "(not installed)", "(not found)"; empty where it is.</summary>
         public string Hint =>
             IsInstalled ? string.Empty
-            : IsTrueType ? "(not installed)"
-            : "(not found)";
+            : IsTrueType ? CadTexts.Get("ui.text-style.not-installed")
+            : CadTexts.Get("ui.text-style.not-found");
 
         /// <inheritdoc/>
         public override string ToString() => Name;
@@ -174,18 +174,24 @@ namespace OpenCAD2D.Wpf
     public sealed class TextStyleViewModel : ObservableObject
     {
         /// <summary>The filter of every style.</summary>
-        public const string AllStyles = "All styles";
+        public static readonly string AllStyles = CadTexts.Get("ui.text-style.all-styles");
 
         /// <summary>The filter of the styles texts are written in.</summary>
-        public const string StylesInUse = "Styles in use";
+        public static readonly string StylesInUse = CadTexts.Get("ui.text-style.styles-in-use");
 
         /// <summary>
         /// The name the Font Name list gives the presenter's own font, first in the list: OpenCAD2D ISO (built-in). A
         /// style given it names the file opencad2d.shx (<see cref="CadFonts.BuiltInName"/>).
         /// </summary>
-        public const string BuiltInFont = CadFonts.BuiltInTitle + " (built-in)";
+        public static readonly string BuiltInFont = CadTexts.Format("ui.text-style.built-in", CadFonts.BuiltInTitle);
 
-        private static readonly string[] Styles4 = { "Regular", "Bold", "Italic", "Bold Italic" };
+        private static readonly string[] Styles4 =
+        {
+            CadTexts.Get("ui.text-style.regular"),
+            CadTexts.Get("ui.text-style.bold"),
+            CadTexts.Get("ui.text-style.italic"),
+            CadTexts.Get("ui.text-style.bold-italic"),
+        };
 
         private readonly CadDocument _document;
         private readonly List<KeyValuePair<string, bool>> _shxFiles;
@@ -200,7 +206,7 @@ namespace OpenCAD2D.Wpf
         private string _fontName;
         private bool _trueType;
         private FontItemViewModel _selectedFont;
-        private string _fontStyle = "Regular";
+        private string _fontStyle = CadTexts.Get("ui.text-style.regular");
         private bool _useBigFont;
         private string _bigFont;
         private FontItemViewModel _selectedBigFont;
@@ -239,9 +245,13 @@ namespace OpenCAD2D.Wpf
             _installedBig = BigFonts.Select(f => new FontItemViewModel(f, false)).ToList();
             _bigList = new ObservableCollection<FontItemViewModel>(_installedBig);
             SetCurrentCommand = new DelegateCommand(_ => SetCurrent());
-            NewCommand = new DelegateCommand(_ => New(AskName?.Invoke("New Text Style", NextName())));
+            NewCommand = new DelegateCommand(_ =>
+                New(AskName?.Invoke(CadTexts.Get("ui.text-style.new-text-style"), NextName()))
+            );
             DeleteCommand = new DelegateCommand(_ => Delete());
-            RenameCommand = new DelegateCommand(_ => Rename(AskName?.Invoke("Rename Text Style", _selected?.Name)));
+            RenameCommand = new DelegateCommand(_ =>
+                Rename(AskName?.Invoke(CadTexts.Get("ui.text-style.rename-text-style"), _selected?.Name))
+            );
             ApplyCommand = new DelegateCommand(_ => Apply(), _ => IsDirty);
             CancelCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, false));
             CloseCommand = new DelegateCommand(_ => Close());
@@ -288,7 +298,8 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<StyleRowViewModel> Styles { get; } = new ObservableCollection<StyleRowViewModel>();
 
         /// <summary>Gets the line over the list: the current text style.</summary>
-        public string CurrentStyleText => "Current text style:  " + CadTextStyleEditor.Current(_document.Database);
+        public string CurrentStyleText =>
+            CadTexts.Format("ui.text-style.current-text-style", CadTextStyleEditor.Current(_document.Database));
 
         /// <summary>
         /// Gets or sets the style shown. Set with a change not applied, <see cref="AskSave"/> is asked first: Yes applies it, No
@@ -599,12 +610,11 @@ namespace OpenCAD2D.Wpf
                     return _notice;
                 }
 
-                return "Unsaved changes to "
-                    + _selected.Name
-                    + ". Apply redraws the "
-                    + _selected.Uses.ToString(CultureInfo.InvariantCulture)
-                    + (_selected.Uses == 1 ? " text that uses it" : " texts that use it")
-                    + ", as one undo step.";
+                return CadTexts.Plural(
+                    "ui.text-style.unsaved-changes-to-apply-redraws-the",
+                    _selected.Uses,
+                    _selected.Name
+                );
             }
             private set
             {
@@ -620,24 +630,27 @@ namespace OpenCAD2D.Wpf
         public bool IsNoticeWarning => HasNotice;
 
         /// <summary>Gets the title: "Text style · plan-level2.dxf".</summary>
-        public string Title => "Text style · " + _document.Title;
+        public string Title => CadTexts.Format("ui.text-style.title.text-style", _document.Title);
 
         /// <summary>Gets the title over the preview: "Preview · ROMANS".</summary>
-        public string PreviewTitle => "Preview · " + _selected?.Name;
+        public string PreviewTitle => CadTexts.Format("ui.text-style.title.preview", _selected?.Name);
 
         /// <summary>Gets the line at the foot: "Current style: Standard · 6 styles".</summary>
         public string Footer =>
-            "Current style: "
-            + CadTextStyleEditor.Current(_document.Database)
-            + " · "
-            + Styles.Count.ToString(CultureInfo.InvariantCulture)
-            + (Styles.Count == 1 ? " style" : " styles");
+            CadTexts.Plural(
+                "ui.text-style.current-style-styles",
+                Styles.Count,
+                CadTextStyleEditor.Current(_document.Database)
+            );
 
         /// <summary>Gets what the Font style box shows for an SHX font, which takes none: "Regular · not for SHX fonts".</summary>
-        public string FontStyleUnused => "Regular · not for SHX fonts";
+        public string FontStyleUnused => CadTexts.Get("ui.text-style.regular-not-for-shx-fonts");
 
         /// <summary>Gets the words of the Vertical box: "Vertical", or "Vertical (not for this font)" where the font takes none.</summary>
-        public string VerticalText => IsVerticalEnabled ? "Vertical" : "Vertical (not for this font)";
+        public string VerticalText =>
+            IsVerticalEnabled
+                ? CadTexts.Get("ui.text-style.vertical")
+                : CadTexts.Get("ui.text-style.vertical-not-for-this-font");
 
         private void RaiseNotice()
         {
@@ -850,8 +863,12 @@ namespace OpenCAD2D.Wpf
             _loading = true;
             ShowFont(settings);
             FontStyle = settings.Font.Bold
-                ? (settings.Font.Italic ? "Bold Italic" : "Bold")
-                : (settings.Font.Italic ? "Italic" : "Regular");
+                ? (
+                    settings.Font.Italic
+                        ? CadTexts.Get("ui.text-style.bold-italic")
+                        : CadTexts.Get("ui.text-style.bold")
+                )
+                : (settings.Font.Italic ? CadTexts.Get("ui.text-style.italic") : CadTexts.Get("ui.text-style.regular"));
             BigFont = settings.BigFontFileName.Length > 0 ? settings.BigFontFileName : null;
             UseBigFont = settings.BigFontFileName.Length > 0;
             Height = Number(settings.Height);
@@ -1021,7 +1038,7 @@ namespace OpenCAD2D.Wpf
 
             if (!TryNumber(_height, out double height) || height < 0.0)
             {
-                why = "Height must be a number of nought or more.";
+                why = CadTexts.Get("ui.text-style.height-must-be-a-number-of");
                 return false;
             }
 
@@ -1034,13 +1051,13 @@ namespace OpenCAD2D.Wpf
                 || (!ownWidth && (width < 0.01 || width > 100.0))
             )
             {
-                why = "Invalid Width Factor, please enter a new value.";
+                why = CadTexts.Get("ui.text-style.invalid-width-factor-please-enter-a");
                 return false;
             }
 
             if (!TryNumber(_obliqueAngle, out double oblique) || Math.Abs(oblique) > 85.0)
             {
-                why = "Oblique angle must be from -85 to 85 degrees.";
+                why = CadTexts.Get("ui.text-style.oblique-angle-must-be-from-85");
                 return false;
             }
 

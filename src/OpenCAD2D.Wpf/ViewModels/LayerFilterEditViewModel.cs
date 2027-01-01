@@ -131,19 +131,49 @@ namespace OpenCAD2D.Wpf
         {
             var rules = new List<CadLayerRule>();
             Text(rules, "NAME", _name);
-            Flag(rules, "OFF", _on, "Off", "On");
-            Flag(rules, "FROZEN", _freeze, "Freeze", "Thaw");
-            Flag(rules, "LOCKED", _lock, "Lock", "Unlock");
+            Flag(rules, "OFF", _on, CadTexts.Get("ui.layer-filter-edit.off"), CadTexts.Get("ui.layer-filter-edit.on"));
+            Flag(
+                rules,
+                "FROZEN",
+                _freeze,
+                CadTexts.Get("ui.layer-filter-edit.freeze"),
+                CadTexts.Get("ui.layer-filter-edit.thaw")
+            );
+            Flag(
+                rules,
+                "LOCKED",
+                _lock,
+                CadTexts.Get("ui.layer-filter-edit.lock"),
+                CadTexts.Get("ui.layer-filter-edit.unlock")
+            );
             Text(rules, "COLOR", ColorIndexOf(_color));
             Text(rules, "LINETYPE", _linetype);
             Text(rules, "LINEWEIGHT", _lineweight);
             Text(rules, "TRANSPARENCY", _transparency);
             // AutoCAD's name of it: it reads PLOTSTYLE as a property no layer has.
             Text(rules, "PLOTSTYLENAME", _plotStyle);
-            Flag(rules, "PLOTTABLE", _plot, "Plot", "No plot");
-            Flag(rules, "NEWVPFROZEN", _newVpFreeze, "Frozen", "Thawed");
+            Flag(
+                rules,
+                "PLOTTABLE",
+                _plot,
+                CadTexts.Get("ui.layer-filter-edit.plot"),
+                CadTexts.Get("ui.layer-filter-edit.no-plot")
+            );
+            Flag(
+                rules,
+                "NEWVPFROZEN",
+                _newVpFreeze,
+                CadTexts.Get("ui.layer-filter-edit.frozen"),
+                CadTexts.Get("ui.layer-filter-edit.thawed")
+            );
             Text(rules, "DESCRIPTION", _description);
-            Flag(rules, "VPFROZEN", _vpFreeze, "Frozen", "Thawed");
+            Flag(
+                rules,
+                "VPFROZEN",
+                _vpFreeze,
+                CadTexts.Get("ui.layer-filter-edit.frozen"),
+                CadTexts.Get("ui.layer-filter-edit.thawed")
+            );
             return rules;
         }
 
@@ -177,17 +207,51 @@ namespace OpenCAD2D.Wpf
                 case "DESCRIPTION":
                     return Take(ref _description, value);
                 case "OFF":
-                    return (isTrue || isFalse) && Take(ref _on, isTrue ? "Off" : "On");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _on,
+                            isTrue ? CadTexts.Get("ui.layer-filter-edit.off") : CadTexts.Get("ui.layer-filter-edit.on")
+                        );
                 case "FROZEN":
-                    return (isTrue || isFalse) && Take(ref _freeze, isTrue ? "Freeze" : "Thaw");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _freeze,
+                            isTrue
+                                ? CadTexts.Get("ui.layer-filter-edit.freeze")
+                                : CadTexts.Get("ui.layer-filter-edit.thaw")
+                        );
                 case "LOCKED":
-                    return (isTrue || isFalse) && Take(ref _lock, isTrue ? "Lock" : "Unlock");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _lock,
+                            isTrue
+                                ? CadTexts.Get("ui.layer-filter-edit.lock")
+                                : CadTexts.Get("ui.layer-filter-edit.unlock")
+                        );
                 case "PLOTTABLE":
-                    return (isTrue || isFalse) && Take(ref _plot, isTrue ? "Plot" : "No plot");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _plot,
+                            isTrue
+                                ? CadTexts.Get("ui.layer-filter-edit.plot")
+                                : CadTexts.Get("ui.layer-filter-edit.no-plot")
+                        );
                 case "NEWVPFROZEN":
-                    return (isTrue || isFalse) && Take(ref _newVpFreeze, isTrue ? "Frozen" : "Thawed");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _newVpFreeze,
+                            isTrue
+                                ? CadTexts.Get("ui.layer-filter-edit.frozen")
+                                : CadTexts.Get("ui.layer-filter-edit.thawed")
+                        );
                 case "VPFROZEN":
-                    return (isTrue || isFalse) && Take(ref _vpFreeze, isTrue ? "Frozen" : "Thawed");
+                    return (isTrue || isFalse)
+                        && Take(
+                            ref _vpFreeze,
+                            isTrue
+                                ? CadTexts.Get("ui.layer-filter-edit.frozen")
+                                : CadTexts.Get("ui.layer-filter-edit.thawed")
+                        );
                 default:
                     return false;
             }
@@ -222,11 +286,11 @@ namespace OpenCAD2D.Wpf
         {
             if (string.Equals(cell, whenTrue, StringComparison.OrdinalIgnoreCase))
             {
-                rules.Add(new CadLayerRule(variable, "True"));
+                rules.Add(new CadLayerRule(variable, CadTexts.Get("ui.layer-filter-edit.true")));
             }
             else if (string.Equals(cell, whenFalse, StringComparison.OrdinalIgnoreCase))
             {
-                rules.Add(new CadLayerRule(variable, "False"));
+                rules.Add(new CadLayerRule(variable, CadTexts.Get("ui.layer-filter-edit.false")));
             }
         }
 
@@ -267,9 +331,13 @@ namespace OpenCAD2D.Wpf
         internal LayerFilterPreviewRowViewModel(DxfLayerTableRecord layer)
         {
             Name = layer.Name;
-            On = layer.IsOff ? "Off" : "On";
-            Freeze = layer.IsFrozen ? "Frozen" : "Thawed";
-            Lock = layer.IsLocked ? "Locked" : "Unlocked";
+            On = layer.IsOff ? CadTexts.Get("ui.layer-filter-edit.off") : CadTexts.Get("ui.layer-filter-edit.on");
+            Freeze = layer.IsFrozen
+                ? CadTexts.Get("ui.layer-filter-edit.frozen")
+                : CadTexts.Get("ui.layer-filter-edit.thawed");
+            Lock = layer.IsLocked
+                ? CadTexts.Get("ui.layer-filter-edit.locked")
+                : CadTexts.Get("ui.layer-filter-edit.unlocked");
             Color = layer.TrueColor.HasValue
                 ? ((layer.TrueColor.Value >> 16) & 255).ToString(CultureInfo.InvariantCulture)
                     + ","
@@ -279,7 +347,9 @@ namespace OpenCAD2D.Wpf
                 : LayerManagerViewModel.ColorName(Math.Abs(layer.ColorIndex));
             Rgb = layer.Color == null ? 0xFFFFFF : layer.Color.ColorValue & 0xFFFFFF;
             Linetype = layer.LinetypeName;
-            Plot = layer.IsPlottable ? "Plot" : "No plot";
+            Plot = layer.IsPlottable
+                ? CadTexts.Get("ui.layer-filter-edit.plot")
+                : CadTexts.Get("ui.layer-filter-edit.no-plot");
             Description = layer.Description;
         }
 
@@ -319,19 +389,44 @@ namespace OpenCAD2D.Wpf
     public sealed class LayerFilterEditViewModel : ObservableObject
     {
         /// <summary>The choices of the On cell.</summary>
-        public static readonly IReadOnlyList<string> OnChoices = new[] { string.Empty, "On", "Off" };
+        public static readonly IReadOnlyList<string> OnChoices = new[]
+        {
+            string.Empty,
+            CadTexts.Get("ui.layer-filter-edit.on"),
+            CadTexts.Get("ui.layer-filter-edit.off"),
+        };
 
         /// <summary>The choices of the Freeze cell.</summary>
-        public static readonly IReadOnlyList<string> FreezeChoices = new[] { string.Empty, "Freeze", "Thaw" };
+        public static readonly IReadOnlyList<string> FreezeChoices = new[]
+        {
+            string.Empty,
+            CadTexts.Get("ui.layer-filter-edit.freeze"),
+            CadTexts.Get("ui.layer-filter-edit.thaw"),
+        };
 
         /// <summary>The choices of the Lock cell.</summary>
-        public static readonly IReadOnlyList<string> LockChoices = new[] { string.Empty, "Lock", "Unlock" };
+        public static readonly IReadOnlyList<string> LockChoices = new[]
+        {
+            string.Empty,
+            CadTexts.Get("ui.layer-filter-edit.lock"),
+            CadTexts.Get("ui.layer-filter-edit.unlock"),
+        };
 
         /// <summary>The choices of the Plot cell.</summary>
-        public static readonly IReadOnlyList<string> PlotChoices = new[] { string.Empty, "Plot", "No plot" };
+        public static readonly IReadOnlyList<string> PlotChoices = new[]
+        {
+            string.Empty,
+            CadTexts.Get("ui.layer-filter-edit.plot"),
+            CadTexts.Get("ui.layer-filter-edit.no-plot"),
+        };
 
         /// <summary>The choices of the New VP Freeze and VP Freeze cells.</summary>
-        public static readonly IReadOnlyList<string> VpChoices = new[] { string.Empty, "Frozen", "Thawed" };
+        public static readonly IReadOnlyList<string> VpChoices = new[]
+        {
+            string.Empty,
+            CadTexts.Get("ui.layer-filter-edit.frozen"),
+            CadTexts.Get("ui.layer-filter-edit.thawed"),
+        };
 
         private readonly CadDocument _document;
         private readonly IReadOnlyList<string> _parent;
@@ -377,7 +472,7 @@ namespace OpenCAD2D.Wpf
                     n++;
                 }
 
-                _name = "Properties Filter" + n.ToString(CultureInfo.InvariantCulture);
+                _name = "Properties Filter" + n.ToString(CultureInfo.InvariantCulture); // not translated: a name written into the drawing
                 AddRow();
             }
             else
@@ -390,7 +485,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Layer Filter Properties";
+        public string Title => CadTexts.Get("ui.layer-filter-edit.title.layer-filter-properties");
 
         /// <summary>Gets or sets the name of the filter.</summary>
         public string Name
@@ -599,7 +694,7 @@ namespace OpenCAD2D.Wpf
 
             if (name.Length == 0)
             {
-                Message = "A layer filter needs a name.";
+                Message = CadTexts.Get("ui.layer-filter-edit.a-layer-filter-needs-a-name");
             }
             else if (
                 siblings.Any(f =>
@@ -612,15 +707,15 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                Message = "A layer filter named \"" + name + "\" already exists.";
+                Message = CadTexts.Format("ui.layer-filter-edit.a-layer-filter-named-already-exists", name);
             }
             else if (!parses)
             {
-                Message = "The filter definition is not valid.";
+                Message = CadTexts.Get("ui.layer-filter-edit.the-filter-definition-is-not-valid");
             }
             else if (_expression.Trim().Length == 0)
             {
-                Message = "The filter definition is empty: give at least one property a value.";
+                Message = CadTexts.Get("ui.layer-filter-edit.the-filter-definition-is-empty-give");
             }
             else
             {

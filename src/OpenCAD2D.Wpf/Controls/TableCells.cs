@@ -30,12 +30,12 @@ namespace OpenCAD2D.Wpf
 
             var menu = new ContextMenu();
             int Row() => (((int Row, int Column))((Control)menu.PlacementTarget).Tag).Row;
-            Item(menu, "Insert row", () => model.InsertRow(Row()));
-            Item(menu, "Delete row", () => model.DeleteRow(Row()));
-            Item(menu, "Clear contents", () => model.ClearRow(Row()));
+            Item(menu, CadTexts.Get("ui.table-cells.insert-row"), () => model.InsertRow(Row()));
+            Item(menu, CadTexts.Get("ui.table-cells.delete-row"), () => model.DeleteRow(Row()));
+            Item(menu, CadTexts.Get("ui.table-cells.clear-contents"), () => model.ClearRow(Row()));
             menu.Items.Add(new Separator());
-            Item(menu, "Move up", () => model.MoveRow(Row(), -1));
-            Item(menu, "Move down", () => model.MoveRow(Row(), 1));
+            Item(menu, CadTexts.Get("ui.table-cells.move-up"), () => model.MoveRow(Row(), -1));
+            Item(menu, CadTexts.Get("ui.table-cells.move-down"), () => model.MoveRow(Row(), 1));
             _rowMenu = menu;
             return menu;
         }

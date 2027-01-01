@@ -61,13 +61,13 @@ namespace OpenCAD2D.Wpf
             switch (material)
             {
                 case CadMaterialCondition.Maximum:
-                    return "M: maximum material condition (MMC)";
+                    return CadTexts.Get("ui.gdt-material.m-maximum-material-condition-mmc");
                 case CadMaterialCondition.Least:
-                    return "L: least material condition (LMC)";
+                    return CadTexts.Get("ui.gdt-material.l-least-material-condition-lmc");
                 case CadMaterialCondition.RegardlessOfSize:
-                    return "S: regardless of feature size (RFS)";
+                    return CadTexts.Get("ui.gdt-material.s-regardless-of-feature-size-rfs");
                 default:
-                    return "Blank: no material condition";
+                    return CadTexts.Get("ui.gdt-material.blank-no-material-condition");
             }
         }
 

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.SelectTemplateWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Select Template"
+    Title="{local:T ui.select-template.title.select-template}"
     Width="520"
     Height="440"
     WindowStyle="None"
@@ -45,9 +46,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.select-template.tip.close}"
                     />
-                    <TextBlock Text="Select Template" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.select-template.select-template}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -55,18 +61,18 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Open"
+                        Content="{local:T ui.select-template.open}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
                         IsDefault="True"
                         IsEnabled="{Binding CanOpen}"
-                        AutomationProperties.Name="Open"
+                        AutomationProperties.Name="{local:T ui.select-template.reader.open}"
                         Click="OnOpen"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.select-template.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -80,14 +86,19 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Browse…"
+                        Content="{local:T ui.select-template.browse}"
                         Padding="14,4"
                         Margin="8,0,0,0"
-                        AutomationProperties.Name="Browse"
+                        AutomationProperties.Name="{local:T ui.select-template.reader.browse}"
                         Command="{Binding BrowseCommand}"
-                        ToolTip="Choose a .dwt, .dwg or .dxf file in another folder"
+                        ToolTip="{local:T ui.select-template.tip.choose-a-dwt-dwg-or-dxf}"
                     />
-                    <TextBlock Text="Look in:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock
+                        Text="{local:T ui.select-template.look-in}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                        Margin="0,0,8,0"
+                    />
                     <TextBlock
                         Text="{Binding Folder}"
                         ToolTip="{Binding Folder}"
@@ -107,37 +118,41 @@
                     Padding="0,10,0,0"
                 >
                     <StackPanel>
-                        <TextBlock Text="Or start without a template" FontWeight="SemiBold" Margin="0,0,0,6" />
-                        <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            Text="{local:T ui.select-template.or-start-without-a-template}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,6"
+                        />
+                        <WrapPanel>
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Open with no Template - Metric"
+                                Content="{local:T ui.select-template.open-with-no-template-metric}"
                                 Padding="12,4"
                                 Margin="0,0,8,0"
-                                AutomationProperties.Name="Open with no Template - Metric"
+                                AutomationProperties.Name="{local:T ui.select-template.reader.open-with-no-template-metric}"
                                 Click="OnOpenMetric"
-                                ToolTip="Millimetres, ISO-25 dimensions, an A3 sheet of limits"
+                                ToolTip="{local:T ui.select-template.tip.millimetres-iso-25-dimensions-an-a3}"
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Open with no Template - Imperial"
+                                Content="{local:T ui.select-template.open-with-no-template-imperial}"
                                 Padding="12,4"
-                                AutomationProperties.Name="Open with no Template - Imperial"
+                                AutomationProperties.Name="{local:T ui.select-template.reader.open-with-no-template-imperial}"
                                 Click="OnOpenImperial"
-                                ToolTip="Inches, Standard dimensions, limits of 12 by 9"
+                                ToolTip="{local:T ui.select-template.tip.inches-standard-dimensions-limits-of-12}"
                             />
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <TextBlock
                     DockPanel.Dock="Bottom"
-                    Text="{Binding SelectedDescription}"
+                    Text="{local:Shown SelectedDescription}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                     MinHeight="32"
                     Margin="0,8,0,0"
-                    AutomationProperties.Name="Description"
+                    AutomationProperties.Name="{local:T ui.select-template.reader.description}"
                 />
 
                 <Grid>
@@ -148,7 +163,7 @@
                         BorderThickness="1"
                         Foreground="{StaticResource GhText}"
                         SelectionMode="Single"
-                        AutomationProperties.Name="Templates"
+                        AutomationProperties.Name="{local:T ui.select-template.reader.templates}"
                         ItemsSource="{Binding Templates}"
                         SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}"
                         MouseDoubleClick="OnOpen"
@@ -161,7 +176,7 @@
                                 <DockPanel>
                                     <TextBlock
                                         DockPanel.Dock="Right"
-                                        Text="{Binding Kind}"
+                                        Text="{local:Shown Kind}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         Margin="12,0,0,0"
                                     />
@@ -171,7 +186,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock
-                        Text="{Binding EmptyText}"
+                        Text="{local:Shown EmptyText}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         HorizontalAlignment="Center"

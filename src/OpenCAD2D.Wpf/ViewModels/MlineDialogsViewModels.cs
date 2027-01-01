@@ -64,7 +64,7 @@ namespace OpenCAD2D.Wpf
         public string Description => SelectedSettings?.Description ?? string.Empty;
 
         /// <summary>Gets the line above the preview: "Preview of: WALL-240".</summary>
-        public string PreviewCaption => CadTexts.Format("ui.mline-dialogs.preview-of", (_selected ?? string.Empty));
+        public string PreviewCaption => CadTexts.Format("ui.mline-style.preview-of-name", _selected ?? string.Empty);
 
         /// <summary>Gets the preview of the style picked: a multiline of it with a bend, drawn as MLINE draws one.</summary>
         public ImageSource Preview
@@ -149,7 +149,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var editing = new MlineStyleEditViewModel(
-                CadTexts.Format("ui.mline-dialogs.title.new-multiline-style", naming.Name.Trim().ToUpperInvariant()),
+                CadTexts.Format("ui.mline-style.title.new-multiline-style", naming.Name.Trim().ToUpperInvariant()),
                 _request.SettingsOf(naming.StartWith) ?? new DxfMlineStyleSettings(),
                 false,
                 Linetypes()
@@ -184,7 +184,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var editing = new MlineStyleEditViewModel(
-                CadTexts.Format("ui.mline-dialogs.title.modify-multiline-style", _selected),
+                CadTexts.Format("ui.mline-style.title.modify-multiline-style", _selected),
                 _request.SettingsOf(_selected),
                 _request.IsLocked(_selected),
                 Linetypes()
@@ -214,7 +214,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!CanRename)
             {
-                Message = CadTexts.Get("ui.mline-dialogs.the-standard-multiline-style-cannot-be");
+                Message = CadTexts.Get("ui.mline-style.standard-cannot-be-renamed");
                 return;
             }
 
@@ -265,7 +265,7 @@ namespace OpenCAD2D.Wpf
             }
 
             string refusal = string.Equals(_selected, _current, StringComparison.OrdinalIgnoreCase)
-                ? CadTexts.Format("ui.mline-dialogs.the-multiline-style-cannot-be-deleted", _selected)
+                ? CadTexts.Format("ui.mline-style.cannot-be-deleted", _selected)
                 : _request.Delete(_selected);
 
             if (refusal != null)
@@ -324,11 +324,7 @@ namespace OpenCAD2D.Wpf
 
             string refusal = _request.Save(_selected, file);
             Message = refusal
-                ?? CadTexts.Format(
-                    "ui.mline-dialogs.multiline-style-saved-to",
-                    _selected,
-                    System.IO.Path.GetFileName(file)
-                );
+                ?? CadTexts.Format("ui.mline-style.saved-to", _selected, System.IO.Path.GetFileName(file));
             return refusal == null;
         }
 
@@ -542,13 +538,13 @@ namespace OpenCAD2D.Wpf
         {
             "BYLAYER",
             "BYBLOCK",
-            CadTexts.Get("ui.mline-dialogs.red"),
-            CadTexts.Get("ui.mline-dialogs.yellow"),
-            CadTexts.Get("ui.mline-dialogs.green"),
-            CadTexts.Get("ui.mline-dialogs.cyan"),
-            CadTexts.Get("ui.mline-dialogs.blue"),
-            CadTexts.Get("ui.mline-dialogs.magenta"),
-            CadTexts.Get("ui.mline-dialogs.white"),
+            CadTexts.Get("ui.mline-style-edit.red"),
+            CadTexts.Get("ui.mline-style-edit.yellow"),
+            CadTexts.Get("ui.mline-style-edit.green"),
+            CadTexts.Get("ui.mline-style-edit.cyan"),
+            CadTexts.Get("ui.mline-style-edit.blue"),
+            CadTexts.Get("ui.mline-style-edit.magenta"),
+            CadTexts.Get("ui.mline-style-edit.white"),
         };
 
         private readonly DxfMlineStyleSettings _settings;
@@ -588,9 +584,9 @@ namespace OpenCAD2D.Wpf
                     .Select(e => new MlineElementRow(e.Offset, ColorName(e.Color), e.Linetype))
             );
             Element = Elements.FirstOrDefault();
-            _colors = new ObservableCollection<string>(ColorNames.Concat(new[] { SelectColorText }));
+            _colors = new ObservableCollection<string>(ColorNames.Concat(new[] { SelectColorShown }));
             _fillColors = new ObservableCollection<string>(
-                new[] { CadTexts.Get("ui.mline-dialogs.none") }.Concat(ColorNames).Concat(new[] { SelectColorText })
+                new[] { NoColor }.Concat(ColorNames).Concat(new[] { SelectColorShown })
             );
 
             foreach (string name in Elements.Select(e => e.Color).Concat(new[] { FillColor }))
@@ -600,10 +596,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The last entry of the colour lists, which shows Select Color.</summary>
-        // not translated: compared by value; what is shown is the text of the language files
-        public const string SelectColorOption = "Select Color...";
+        public const string SelectColorOption = "Select Color..."; // not translated: a public const, equal to the entry of the lists
 
-        private static readonly string SelectColorText = CadTexts.Get("ui.mline-dialogs.select-color");
+        // The entry of the lists, and the fill of no colour, as texts of the language files.
+        private static readonly string SelectColorShown = CadTexts.Get("ui.mline-style-edit.select-color");
+        private static readonly string NoColor = CadTexts.Get("ui.mline-style-edit.none");
 
         /// <summary>Gets the title.</summary>
         public string Title { get; }
@@ -721,7 +718,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the fill colour: None, or a colour of <see cref="Colors"/>.</summary>
         public string FillColor
         {
-            get => _settings.Filled ? ColorName(_settings.FillColor) : CadTexts.Get("ui.mline-dialogs.none");
+            get => _settings.Filled ? ColorName(_settings.FillColor) : NoColor;
             set
             {
                 if (value == SelectColorOption)
@@ -729,7 +726,7 @@ namespace OpenCAD2D.Wpf
                     value = Chosen(_settings.Filled ? _settings.FillColor : DxfColor.ByLayer) ?? FillColor;
                 }
 
-                _settings.Filled = value != null && value != "None";
+                _settings.Filled = value != null && value != NoColor;
 
                 if (_settings.Filled)
                 {
@@ -826,7 +823,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Adds a colour to both lists, before Select Color..., where it is none of theirs.</summary>
         private void Offer(string name)
         {
-            if (name == null || name == "None" || _colors.Contains(name))
+            if (name == null || name == NoColor || _colors.Contains(name))
             {
                 return;
             }
@@ -864,7 +861,7 @@ namespace OpenCAD2D.Wpf
         {
             if (Elements.Count >= 16)
             {
-                Message = CadTexts.Get("ui.mline-dialogs.a-multiline-style-has-at-most");
+                Message = CadTexts.Get("ui.mline-style-edit.at-most-16");
                 return false;
             }
 
@@ -886,7 +883,7 @@ namespace OpenCAD2D.Wpf
 
             if (Elements.Count == 1)
             {
-                Message = CadTexts.Get("ui.mline-dialogs.a-multiline-style-has-at-least");
+                Message = CadTexts.Get("ui.mline-style-edit.at-least-one");
                 return false;
             }
 
@@ -908,7 +905,7 @@ namespace OpenCAD2D.Wpf
 
             if (_element != null && !BlockNumbers.TryRead(_offset, out _))
             {
-                Message = CadTexts.Get("ui.mline-dialogs.requires-a-number");
+                Message = CadTexts.Get("ui.mline-style-edit.requires-a-number");
                 return false;
             }
 
@@ -919,7 +916,7 @@ namespace OpenCAD2D.Wpf
 
             if ((!startKept && !Angle(_startAngle, out start)) || (!endKept && !Angle(_endAngle, out end)))
             {
-                Message = CadTexts.Get("ui.mline-dialogs.an-angle-is-from-10-to");
+                Message = CadTexts.Get("ui.mline-style-edit.angle-range");
                 return false;
             }
 

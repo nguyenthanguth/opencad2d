@@ -30,7 +30,9 @@ namespace OpenCAD2D.Wpf
                 string start = model.SelectedStyle?.Name ?? "Standard";
                 string name = StyleNameWindow.Ask(
                     this,
-                    new StyleNameViewModel("New Table Style", offered, n => Contains(names, n))
+                    new StyleNameViewModel(CadTexts.Get("ui.table-style.title.new-table-style"), offered, n =>
+                        Contains(names, n)
+                    )
                 );
                 return name == null ? null : Tuple.Create(name, start);
             };

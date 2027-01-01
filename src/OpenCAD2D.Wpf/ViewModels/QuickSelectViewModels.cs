@@ -18,12 +18,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>The operators in the order of AutoCAD's list.</summary>
         public static readonly IReadOnlyList<string> OperatorNames = new[]
         {
-            "= Equals",
-            "<> Not Equal",
-            "> Greater than",
-            "< Less than",
-            "* Wildcard Match",
-            "Select All",
+            CadTexts.Get("ui.quick-select.equals"),
+            CadTexts.Get("ui.quick-select.not-equal"),
+            CadTexts.Get("ui.quick-select.greater-than"),
+            CadTexts.Get("ui.quick-select.less-than"),
+            CadTexts.Get("ui.quick-select.wildcard-match"),
+            CadTexts.Get("ui.quick-select.select-all"),
         };
 
         private readonly CadDocument _document;
@@ -44,11 +44,11 @@ namespace OpenCAD2D.Wpf
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
             _session = session;
-            var applyTo = new List<string> { "Entire drawing" };
+            var applyTo = new List<string> { CadTexts.Get("ui.quick-select.entire-drawing") };
 
             if (document.Selection.Count > 0)
             {
-                applyTo.Add("Current selection");
+                applyTo.Add(CadTexts.Get("ui.quick-select.current-selection"));
             }
 
             ApplyToOptions = applyTo;
@@ -100,7 +100,9 @@ namespace OpenCAD2D.Wpf
                 {
                     Properties = value == null ? Array.Empty<string>() : _quick.PropertiesOf(value);
                     Raise(nameof(Properties));
-                    string property = Properties.Contains("Layer") ? "Layer" : Properties.FirstOrDefault();
+                    string property = Properties.Contains("Layer")
+                        ? CadTexts.Get("ui.quick-select.layer")
+                        : Properties.FirstOrDefault();
 
                     // The values in use are those of the new type, though the property is the one it was.
                     if (!Set(ref _property, property, nameof(Property)))
@@ -234,8 +236,7 @@ namespace OpenCAD2D.Wpf
         public void SelectObjects() => IsSelectingObjects = CanSelectObjects;
 
         /// <summary>Gets the note at the foot of the dialog.</summary>
-        public string Note =>
-            "OK selects the objects that match and reports on the command line: \"N item(s) selected.\" Value lists the colours, layers and linetypes in use; numbers are typed.";
+        public string Note => CadTexts.Get("ui.quick-select.ok-selects-the-objects-that-match");
 
         /// <summary>OK: selects the objects that match, as the options say, and writes "N item(s) selected." on the command line.</summary>
         /// <returns>The line written.</returns>
@@ -318,11 +319,15 @@ namespace OpenCAD2D.Wpf
             _session = session;
             _selected = selected ?? Array.Empty<string>();
             _zoom = zoom;
-            var where = new List<string> { "Entire drawing", "Current space/layout" };
+            var where = new List<string>
+            {
+                CadTexts.Get("ui.quick-select.entire-drawing"),
+                CadTexts.Get("ui.quick-select.current-space-layout"),
+            };
 
             if (_selected.Count > 0)
             {
-                where.Add("Selected objects");
+                where.Add(CadTexts.Get("ui.quick-select.selected-objects"));
             }
 
             FindWhereOptions = where;
@@ -589,7 +594,7 @@ namespace OpenCAD2D.Wpf
 
             CadEditResult result = null;
             int replaced = 0;
-            Stoppable("Replacing", () =>
+            Stoppable(CadTexts.Get("ui.quick-select.replacing"), () =>
                 result = CadFind.ReplaceAll(
                     _document,
                     Results.Select(r => r.Result).ToList(),
@@ -605,7 +610,12 @@ namespace OpenCAD2D.Wpf
 
             if (result.Succeeded && replaced > 0)
             {
-                _session?.Write(replaced.ToString(CultureInfo.InvariantCulture) + " match(es) replaced.");
+                _session?.Write(
+                    CadTexts.Format(
+                        "ui.quick-select.match-es-replaced",
+                        replaced.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
 
             Search();
@@ -642,10 +652,14 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<CadFindResult> found = null;
 
-            if (!Stoppable("Finding", () => found = CadFind.Find(_document, _findWhat, Options, scope, _selected)))
+            if (
+                !Stoppable(CadTexts.Get("ui.quick-select.finding"), () =>
+                    found = CadFind.Find(_document, _findWhat, Options, scope, _selected)
+                )
+            )
             {
                 _searched = null;
-                Summary = "The search was cancelled";
+                Summary = CadTexts.Get("ui.quick-select.the-search-was-cancelled");
                 return;
             }
 
@@ -661,12 +675,11 @@ namespace OpenCAD2D.Wpf
 
             int objects = Results.Select(r => r.Result.Handle).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             int matches = Results.Sum(r => r.Result.Count);
-            Summary =
-                matches.ToString(CultureInfo.InvariantCulture)
-                + (matches == 1 ? " match in " : " matches in ")
-                + objects.ToString(CultureInfo.InvariantCulture)
-                + (objects == 1 ? " object" : " objects")
-                + " · double-click a row to zoom to it";
+            Summary = CadTexts.Format(
+                "ui.quick-select.summary",
+                CadTexts.Plural("ui.quick-select.matches", matches),
+                CadTexts.Plural("ui.quick-select.objects", objects)
+            );
             _searched = _findWhat;
         }
 

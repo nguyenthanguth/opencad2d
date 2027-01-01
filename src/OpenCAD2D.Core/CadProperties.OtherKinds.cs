@@ -13,9 +13,9 @@ namespace OpenCAD2D
     /// </summary>
     public static partial class CadProperties
     {
-        internal static readonly string[] MlineJustificationChoices = { "Top", "Zero", "Bottom" };
+        internal static readonly string[] MlineJustificationChoices = { Word.Top, Word.Zero, Word.Bottom };
 
-        internal static readonly string[] SplineMethodChoices = { "Fit", "Control vertices" };
+        internal static readonly string[] SplineMethodChoices = { Word.Fit, Word.ControlVertices };
 
         /// <summary>The builder of a multiline, which reads its style, scale and justification; null where its record or style cannot be read.</summary>
         internal static DxfMlineBuilder MlineOf(DxfEntity entity) =>
@@ -26,16 +26,16 @@ namespace OpenCAD2D
         /// <summary>The Misc group of a multiline: its style, which AutoCAD 2021 sets on no multiline, justification and scale.</summary>
         private static CadPropertyGroup MlineGroup(DxfMlineBuilder mline) =>
             new CadPropertyGroup(
-                "Misc",
+                Word.Misc2,
                 new List<CadPropertyRow>
                 {
-                    Shown("Mline style", () => mline.Style.Name, true),
+                    Shown(Word.MlineStyle, () => mline.Style.Name, true),
                     Chosen(
-                        "Mline justification",
+                        Word.MlineJustification,
                         () => MlineJustificationChoices[(int)mline.Justification],
                         MlineJustificationChoices
                     ),
-                    Shown("Mline scale", () => Factor(mline.Scale)),
+                    Shown(Word.MlineScale, () => Factor(mline.Scale)),
                 }
             );
 
@@ -50,8 +50,8 @@ namespace OpenCAD2D
             bool fitted = Read(() => spline.HasFitData, false);
             var rows = new List<CadPropertyRow>
             {
-                Chosen("Method", () => SplineMethodChoices[fitted ? 0 : 1], SplineMethodChoices, !fitted),
-                Chosen("Closed", () => YesNo(spline.Closed), YesNoChoices),
+                Chosen(Word.Method, () => SplineMethodChoices[fitted ? 0 : 1], SplineMethodChoices, !fitted),
+                Chosen(Word.Closed, () => YesNo(spline.Closed), YesNoChoices),
             };
 
             if (fitted)
@@ -59,14 +59,14 @@ namespace OpenCAD2D
                 DxfFitData data = Read(() => spline.FitData, default(DxfFitData));
                 bool near = !PassesItsPoints(data);
                 rows.Add(
-                    Chosen("Knot parameterization", () => KnotText(data.KnotParam), CadCommands.SplineKnotNames, near)
+                    Chosen(Word.KnotParameterization, () => KnotText(data.KnotParam), CadCommands.SplineKnotNames, near)
                 );
-                rows.Add(Shown("Fit tolerance", () => Length(data.FitTolerance), true));
-                rows.AddRange(Tangent("Start", () => data.StartTangent, near));
-                rows.AddRange(Tangent("End", () => data.EndTangent, near));
+                rows.Add(Shown(Word.FitTolerance, () => Length(data.FitTolerance), true));
+                rows.AddRange(Tangent(Word.Start, () => data.StartTangent, near));
+                rows.AddRange(Tangent(Word.End, () => data.EndTangent, near));
             }
 
-            return new CadPropertyGroup("Misc", rows);
+            return new CadPropertyGroup(Word.Misc2, rows);
         }
 
         /// <summary>
@@ -77,9 +77,21 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPropertyRow> Tangent(string end, Func<GeoVector3> vector, bool isReadOnly)
         {
-            yield return Shown(end + " X tangent vector", () => Length(vector().X), isReadOnly);
-            yield return Shown(end + " Y tangent vector", () => Length(vector().Y), isReadOnly);
-            yield return Shown(end + " Z tangent vector", () => Length(vector().Z), isReadOnly);
+            yield return Shown(
+                CadTexts.Format("prop.properties.x-tangent-vector", end),
+                () => Length(vector().X),
+                isReadOnly
+            );
+            yield return Shown(
+                CadTexts.Format("prop.properties.y-tangent-vector", end),
+                () => Length(vector().Y),
+                isReadOnly
+            );
+            yield return Shown(
+                CadTexts.Format("prop.properties.z-tangent-vector", end),
+                () => Length(vector().Z),
+                isReadOnly
+            );
         }
 
         private static string KnotText(DxfKnotParameterizationEnum knots)
@@ -93,7 +105,7 @@ namespace OpenCAD2D
                 case DxfKnotParameterizationEnum.Uniform:
                     return CadCommands.SplineKnotNames[2];
                 default:
-                    return "Custom";
+                    return Word.Custom;
             }
         }
 
@@ -194,15 +206,15 @@ namespace OpenCAD2D
         {
             if (Read(() => mtext.Annotative, DxfAnnotativeStates.NotApplicable) != DxfAnnotativeStates.True)
             {
-                yield return Shown("Defined height", () => Length(mtext.Height));
+                yield return Shown(Word.DefinedHeight, () => Length(mtext.Height));
                 yield break;
             }
 
             bool columns = Read(() => mtext.ColumnType != DxfColumnType.NoColumns, false);
             double scale = 1.0;
             double model = Read(() => ModelDefinedHeight(database, mtext, out scale), 0.0);
-            yield return Shown("Paper defined height", () => Length(model * scale), columns);
-            yield return Shown("Model defined height", () => Length(model), true);
+            yield return Shown(Word.PaperDefinedHeight, () => Length(model * scale), columns);
+            yield return Shown(Word.ModelDefinedHeight, () => Length(model), true);
         }
 
         /// <summary>The elevation of a 2D solid: how far its plane stands along its normal.</summary>
