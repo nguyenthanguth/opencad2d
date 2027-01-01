@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="System Variables"
+    Title="{local:T ui.system-variables.title.system-variables}"
     Width="900"
     Height="560"
     MinWidth="640"
@@ -103,7 +103,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock
                         Style="{StaticResource Mono}"
-                        Text="{Binding Name}"
+                        Text="{local:Shown Name}"
                         FontWeight="SemiBold"
                         Margin="8,0"
                         TextTrimming="CharacterEllipsis"
@@ -112,14 +112,14 @@
                         x:Name="Value"
                         Grid.Column="1"
                         Style="{StaticResource Mono}"
-                        Text="{Binding Value}"
+                        Text="{local:Shown Value}"
                         Margin="8,0"
                         TextTrimming="CharacterEllipsis"
-                        ToolTip="{Binding Value}"
+                        ToolTip="{local:Shown Value}"
                     />
                     <TextBlock
                         Grid.Column="2"
-                        Text="{Binding KindName}"
+                        Text="{local:Shown KindName}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         Margin="8,0,0,0"
@@ -127,7 +127,7 @@
                     <TextBlock
                         x:Name="Kept"
                         Grid.Column="3"
-                        Text="{Binding Kept}"
+                        Text="{local:Shown Kept}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         Margin="8,0,0,0"
@@ -145,8 +145,8 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round"
                         Data="M7,11 H17 A2,2 0 0 1 19,13 V19 A2,2 0 0 1 17,21 H7 A2,2 0 0 1 5,19 V13 A2,2 0 0 1 7,11 Z M8,11 V7 A4,4 0 0 1 16,7 V11"
-                        ToolTip="Read only"
-                        AutomationProperties.Name="Read only"
+                        ToolTip="{local:T ui.system-variables.tip.read-only}"
+                        AutomationProperties.Name="{local:T ui.system-variables.reader.read-only}"
                     />
                 </Grid>
                 <DataTemplate.Triggers>
@@ -166,7 +166,7 @@
             <DataTemplate x:Key="ChipTemplate" DataType="{x:Type local:SystemVariableChip}">
                 <RadioButton
                     Style="{StaticResource GhChip}"
-                    Content="{Binding Text}"
+                    Content="{local:Shown Text}"
                     IsChecked="{Binding IsOn, Mode=OneWay}"
                     Tag="{Binding Name}"
                     Margin="0,0,6,0"
@@ -214,11 +214,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.system-variables.tip.close}"
                     />
                     <TextBlock
                         x:Name="TitleText"
-                        Text="{Binding Title}"
+                        Text="{local:Shown Title}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -237,7 +237,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.system-variables.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="8,0,0,0"
@@ -245,7 +245,7 @@
                     />
                     <TextBlock
                         x:Name="StatusLine"
-                        Text="{Binding StatusText}"
+                        Text="{local:Shown StatusText}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -297,10 +297,10 @@
                                 x:Name="SearchBox"
                                 Style="{StaticResource GhTextBox}"
                                 FontFamily="{StaticResource GhMonoFont}"
-                                Tag="Search names and descriptions"
+                                Tag="{local:T ui.system-variables.search-names-and-descriptions}"
                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                 IsEnabled="{Binding HasDrawing}"
-                                AutomationProperties.Name="Search system variables"
+                                AutomationProperties.Name="{local:T ui.system-variables.reader.search-system-variables}"
                                 PreviewKeyDown="OnSearchKeyDown"
                             />
                         </DockPanel>
@@ -341,14 +341,14 @@
                         Data="M6,3 H14 L18,7 V21 H6 Z M14,3 V7 H18 M9,13 H15 M9,17 H13"
                     />
                     <TextBlock
-                        Text="{Binding NoDrawingTitle}"
+                        Text="{local:Shown NoDrawingTitle}"
                         FontSize="14"
                         FontWeight="SemiBold"
                         HorizontalAlignment="Center"
                         Margin="0,0,0,10"
                     />
                     <TextBlock
-                        Text="{Binding NoDrawingText}"
+                        Text="{local:Shown NoDrawingText}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         TextAlignment="Center"
@@ -381,10 +381,22 @@
                                     <ColumnDefinition Width="{StaticResource KeptColumn}" />
                                     <ColumnDefinition Width="{StaticResource LockColumn}" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Head}" Text="Name ▲" />
-                                <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Value" />
-                                <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="Kind" />
-                                <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Kept in" />
+                                <TextBlock Style="{StaticResource Head}" Text="{local:T ui.system-variables.name}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Style="{StaticResource Head}"
+                                    Text="{local:T ui.system-variables.value}"
+                                />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Style="{StaticResource Head}"
+                                    Text="{local:T ui.system-variables.kind}"
+                                />
+                                <TextBlock
+                                    Grid.Column="3"
+                                    Style="{StaticResource Head}"
+                                    Text="{local:T ui.system-variables.kept-in}"
+                                />
                             </Grid>
                             <Grid>
                                 <ListBox
@@ -399,14 +411,14 @@
                                     Foreground="{StaticResource GhText}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                    AutomationProperties.Name="System variables"
+                                    AutomationProperties.Name="{local:T ui.system-variables.reader.system-variables}"
                                     PreviewKeyDown="OnListKeyDown"
                                     PreviewTextInput="OnListTextInput"
                                     MouseDoubleClick="OnRowDoubleClick"
                                 />
                                 <TextBlock
                                     x:Name="NoMatchText"
-                                    Text="{Binding NoMatchText}"
+                                    Text="{local:Shown NoMatchText}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="10,16"
                                     VerticalAlignment="Top"
@@ -429,7 +441,7 @@
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Bottom">
                                 <TextBlock
-                                    Text="Value"
+                                    Text="{local:T ui.system-variables.value}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     FontSize="11"
                                     FontWeight="Medium"
@@ -440,7 +452,7 @@
                                         x:Name="SetButton"
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource GhAccentButton}"
-                                        Content="Set"
+                                        Content="{local:T ui.system-variables.set}"
                                         Margin="6,0,0,0"
                                         Padding="12,5"
                                         IsEnabled="{Binding CanSet}"
@@ -483,14 +495,14 @@
                                             FontFamily="{StaticResource GhMonoFont}"
                                             Text="{Binding TypedText, UpdateSourceTrigger=PropertyChanged}"
                                             IsReadOnly="{Binding IsValueLocked}"
-                                            AutomationProperties.Name="Value"
+                                            AutomationProperties.Name="{local:T ui.system-variables.reader.value}"
                                             PreviewKeyDown="OnValueKeyDown"
                                         />
                                     </Border>
                                 </DockPanel>
                                 <TextBlock
                                     x:Name="RuleLine"
-                                    Text="{Binding RuleText}"
+                                    Text="{local:Shown RuleText}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                 />
@@ -513,7 +525,7 @@
                                         Data="M3,12 A9,9 0 1 0 21,12 A9,9 0 1 0 3,12 Z M12,7 V13 M12,16.5 V17"
                                     />
                                     <TextBlock
-                                        Text="{Binding Problem}"
+                                        Text="{local:Shown Problem}"
                                         Foreground="{StaticResource GhProblem}"
                                         TextWrapping="Wrap"
                                         MaxWidth="244"
@@ -535,7 +547,7 @@
                                     </Border.Style>
                                     <TextBlock
                                         x:Name="NoteLine"
-                                        Text="{Binding NoteText}"
+                                        Text="{local:Shown NoteText}"
                                         FontSize="11"
                                         TextWrapping="Wrap"
                                     >
@@ -557,7 +569,7 @@
                                 <TextBlock
                                     x:Name="PaneName"
                                     Style="{StaticResource Mono}"
-                                    Text="{Binding Name}"
+                                    Text="{local:Shown Name}"
                                     FontSize="16"
                                     FontWeight="SemiBold"
                                     TextWrapping="Wrap"
@@ -565,11 +577,11 @@
                                 />
                                 <WrapPanel>
                                     <Border Style="{StaticResource Tag}">
-                                        <TextBlock Text="{Binding KeptText}" FontSize="11" FontWeight="Medium" />
+                                        <TextBlock Text="{local:Shown KeptText}" FontSize="11" FontWeight="Medium" />
                                     </Border>
                                     <Border Style="{StaticResource Tag}">
                                         <TextBlock
-                                            Text="{Binding KindName}"
+                                            Text="{local:Shown KindName}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             FontSize="11"
                                             FontWeight="Medium"
@@ -580,7 +592,7 @@
                                         Visibility="{Binding IsReadOnly, Converter={StaticResource Show}}"
                                     >
                                         <TextBlock
-                                            Text="Read only"
+                                            Text="{local:T ui.system-variables.read-only}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             FontSize="11"
                                             FontWeight="Medium"
@@ -589,7 +601,7 @@
                                 </WrapPanel>
                                 <TextBlock
                                     x:Name="DescriptionText"
-                                    Text="{Binding Description}"
+                                    Text="{local:Shown Description}"
                                     Foreground="{StaticResource GhIcon}"
                                     TextWrapping="Wrap"
                                 />

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.DrawingRecoveryWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Drawing Recovery Manager"
+    Title="{local:T ui.drawing-recovery.title.drawing-recovery-manager}"
     Width="360"
     Height="560"
     WindowStyle="None"
@@ -45,10 +46,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.drawing-recovery.tip.close}"
                     />
                     <TextBlock
-                        Text="Drawing Recovery Manager"
+                        Text="{local:T ui.drawing-recovery.drawing-recovery-manager}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -60,7 +61,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Open"
+                        Content="{local:T ui.drawing-recovery.open}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -69,7 +70,7 @@
                     />
                     <Button
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.drawing-recovery.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -79,9 +80,14 @@
             </Border>
 
             <DockPanel Margin="16,12">
-                <TextBlock DockPanel.Dock="Top" Text="Backup Files" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <TextBlock
+                    DockPanel.Dock="Top"
+                    Text="{local:T ui.drawing-recovery.backup-files}"
+                    FontWeight="SemiBold"
+                    Margin="0,0,0,8"
+                />
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                    <TextBlock Text="Details" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <TextBlock Text="{local:T ui.drawing-recovery.details}" FontWeight="SemiBold" Margin="0,0,0,6" />
                     <Grid DataContext="{Binding Selected}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="70" />
@@ -92,15 +98,26 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Folder" Foreground="{StaticResource GhTextMuted}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Folder}" TextWrapping="Wrap" />
-                        <TextBlock Grid.Row="1" Text="Saved" Foreground="{StaticResource GhTextMuted}" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Saved}" />
-                        <TextBlock Grid.Row="2" Text="Size" Foreground="{StaticResource GhTextMuted}" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Size}" />
+                        <TextBlock
+                            Text="{local:T ui.drawing-recovery.folder}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Grid.Column="1" Text="{local:Shown Folder}" TextWrapping="Wrap" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Text="{local:T ui.drawing-recovery.saved}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{local:Shown Saved}" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Text="{local:T ui.drawing-recovery.size}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{local:Shown Size}" />
                     </Grid>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         Margin="0,8,0,0"
@@ -111,7 +128,7 @@
                     BorderBrush="{StaticResource GhBorder}"
                     Foreground="{StaticResource GhText}"
                     ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="Backup Files"
+                    AutomationProperties.Name="{local:T ui.drawing-recovery.reader.backup-files}"
                     ItemsSource="{Binding Copies}"
                     SelectedItem="{Binding Selected, Mode=TwoWay}"
                     MouseDoubleClick="OnOpen"
@@ -122,17 +139,17 @@
                                 <DockPanel>
                                     <TextBlock
                                         DockPanel.Dock="Right"
-                                        Text="{Binding Size}"
+                                        Text="{local:Shown Size}"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         FontFamily="{StaticResource GhMonoFont}"
                                         TextTrimming="CharacterEllipsis"
                                     />
                                 </DockPanel>
                                 <TextBlock Foreground="{StaticResource GhTextMuted}">
-                                    <Run Text="of " /><Run Text="{Binding Original, Mode=OneWay}" /><Run Text=", saved " /><Run Text="{Binding Saved, Mode=OneWay}" />
+                                    <Run Text="{local:Shown Original, FormatKey=ui.drawing-recovery.of-original}" /><Run Text="{local:Shown Saved, FormatKey=ui.drawing-recovery.saved-at}" />
                                 </TextBlock>
                             </StackPanel>
                         </DataTemplate>

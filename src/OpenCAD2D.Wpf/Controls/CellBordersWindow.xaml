@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Cell Border Properties"
+    Title="{local:T ui.cell-borders.title.cell-border-properties}"
     Width="440"
     Height="470"
     WindowStyle="None"
@@ -41,11 +41,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CancelCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.cell-borders.tip.close}"
                     />
                     <TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center">
-                        <Run Text="Cell Border Properties - " />
-                        <Run Text="{Binding CellName, Mode=OneWay}" />
+                        <Run Text="{local:Shown CellName, FormatKey=ui.cell-borders.cell-border-properties-of}" />
                     </TextBlock>
                 </DockPanel>
             </Border>
@@ -55,7 +54,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.cell-borders.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -64,7 +63,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.cell-borders.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding CancelCommand}"
@@ -74,7 +73,7 @@
             </Border>
 
             <StackPanel Margin="16,14">
-                <TextBlock Style="{StaticResource StyleGroup}" Text="Border properties" />
+                <TextBlock Style="{StaticResource StyleGroup}" Text="{local:T ui.cell-borders.border-properties}" />
                 <Grid Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="90" />
@@ -91,7 +90,11 @@
                         <RowDefinition Height="6" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource StyleLabel}" Text="Lineweight:" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.cell-borders.lineweight}"
+                    />
                     <ComboBox
                         Grid.Row="0"
                         Grid.Column="1"
@@ -100,7 +103,11 @@
                         ItemsSource="{Binding LineWeightChoices}"
                         SelectedItem="{Binding LineWeight, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="2" Style="{StaticResource StyleLabel}" Text="Linetype:" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.cell-borders.linetype}"
+                    />
                     <ComboBox
                         Grid.Row="2"
                         Grid.Column="1"
@@ -109,10 +116,14 @@
                         ItemsSource="{Binding Linetypes}"
                         SelectedItem="{Binding Linetype, Mode=TwoWay}"
                         IsEnabled="False"
-                        ToolTip="The linetype, double lines and their spacing are kept in the TABLECONTENT of AutoCAD 2021's tables, which the library does not write for a cell's borders: greyed"
+                        ToolTip="{local:T ui.cell-borders.tip.the-linetype-double-lines-and-their}"
                         ToolTipService.ShowOnDisabled="True"
                     />
-                    <TextBlock Grid.Row="4" Style="{StaticResource StyleLabel}" Text="Color:" />
+                    <TextBlock
+                        Grid.Row="4"
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.cell-borders.color}"
+                    />
                     <ComboBox
                         Grid.Row="4"
                         Grid.Column="1"
@@ -126,79 +137,84 @@
                         Grid.Column="0"
                         Grid.ColumnSpan="2"
                         Style="{StaticResource StyleCheck}"
-                        Content="Double line"
+                        Content="{local:T ui.cell-borders.double-line}"
                         IsChecked="{Binding DoubleLine, Mode=TwoWay}"
                         IsEnabled="False"
-                        ToolTip="The linetype, double lines and their spacing are kept in the TABLECONTENT of AutoCAD 2021's tables, which the library does not write for a cell's borders: greyed"
+                        ToolTip="{local:T ui.cell-borders.tip.the-linetype-double-lines-and-their}"
                         ToolTipService.ShowOnDisabled="True"
                     />
-                    <TextBlock Grid.Row="6" Grid.Column="2" Style="{StaticResource StyleLabel}" Text="Spacing:" />
+                    <TextBlock
+                        Grid.Row="6"
+                        Grid.Column="2"
+                        Style="{StaticResource StyleLabel}"
+                        Text="{local:T ui.cell-borders.spacing}"
+                    />
                     <TextBox
                         Grid.Row="6"
                         Grid.Column="3"
                         Style="{StaticResource StyleBox}"
                         Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}"
                         IsEnabled="False"
-                        ToolTip="The linetype, double lines and their spacing are kept in the TABLECONTENT of AutoCAD 2021's tables, which the library does not write for a cell's borders: greyed"
+                        ToolTip="{local:T ui.cell-borders.tip.the-linetype-double-lines-and-their}"
                         ToolTipService.ShowOnDisabled="True"
                     />
                 </Grid>
 
-                <TextBlock Style="{StaticResource StyleGroup}" Text="Border" />
+                <TextBlock Style="{StaticResource StyleGroup}" Text="{local:T ui.cell-borders.border}" />
                 <UniformGrid Columns="4" Margin="0,0,0,10">
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="All"
+                        Content="{local:T ui.cell-borders.all}"
                         IsChecked="{Binding All, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Outside"
+                        Content="{local:T ui.cell-borders.outside}"
                         IsChecked="{Binding Outside, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Inside"
+                        Content="{local:T ui.cell-borders.inside}"
                         IsChecked="{Binding Inside, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Bottom"
+                        Content="{local:T ui.cell-borders.bottom}"
                         IsChecked="{Binding Bottom, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Left"
+                        Content="{local:T ui.cell-borders.left}"
                         IsChecked="{Binding Left, Mode=TwoWay}"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Top"
+                        Content="{local:T ui.cell-borders.top}"
                         IsChecked="{Binding Top, Mode=TwoWay}"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Right"
+                        Content="{local:T ui.cell-borders.right}"
                         IsChecked="{Binding Right, Mode=TwoWay}"
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="No Border"
+                        Content="{local:T ui.cell-borders.no-border}"
                         IsChecked="{Binding NoBorder, Mode=TwoWay}"
                     />
                 </UniformGrid>
                 <CheckBox
                     Style="{StaticResource StyleCheck}"
-                    Content="Visible (the lines chosen are drawn)"
+                    Content="{local:T ui.cell-borders.visible-the-lines-chosen-are-drawn}"
                     IsChecked="{Binding Visible, Mode=TwoWay}"
                     Margin="0,0,0,8"
                 />
                 <TextBlock
-                    Text="The lines chosen are given the lineweight, linetype and colour above in every cell selected. No Border hides every line of the cells."
+                    Text="{local:T ui.cell-borders.the-lines-chosen-are-given-the}"
                     Foreground="{StaticResource GhTextMuted}"
                     FontSize="11"
                     TextWrapping="Wrap"

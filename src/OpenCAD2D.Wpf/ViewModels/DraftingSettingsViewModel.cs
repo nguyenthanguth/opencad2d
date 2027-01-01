@@ -96,21 +96,27 @@ namespace OpenCAD2D.Wpf
     public sealed partial class DraftingSettingsViewModel : ObservableObject
     {
         /// <summary>The tab of the snap grid.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string SnapAndGridTab = "Snap and Grid";
 
         /// <summary>The tab of polar tracking.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string PolarTrackingTab = "Polar Tracking";
 
         /// <summary>The tab of the object snaps.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string ObjectSnapTab = "Object Snap";
 
         /// <summary>The tab of dynamic input.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string DynamicInputTab = "Dynamic Input";
 
         /// <summary>The tab of quick properties.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string QuickPropertiesTab = "Quick Properties";
 
         /// <summary>The tab of selection cycling.</summary>
+        // not translated: the tab's identity, compared by its English
         public const string SelectionCyclingTab = "Selection Cycling";
 
         private static readonly string[] Increments = { "90", "45", "30", "22.5", "18", "15", "10", "5" };
@@ -183,7 +189,22 @@ namespace OpenCAD2D.Wpf
             };
 
         /// <summary>Gets the cursor-relative quadrants offered by the Quick Properties and Selection Cycling tabs.</summary>
-        public IReadOnlyList<string> CursorQuadrants => GlobalSettings.CursorQuadrants;
+        public IReadOnlyList<string> CursorQuadrants => Quadrants;
+
+        // The settings' own names, each from a key so that the list shows it in the language; what is kept stays the name.
+        private static readonly IReadOnlyList<string> Quadrants = GlobalSettings
+            .CursorQuadrants.Select(Quadrant)
+            .ToArray();
+
+        private static string Quadrant(string name) =>
+            name switch
+            {
+                "Top-Right" => CadTexts.Get("ui.drafting-settings.quadrant-top-right"),
+                "Top-Left" => CadTexts.Get("ui.drafting-settings.quadrant-top-left"),
+                "Bottom-Right" => CadTexts.Get("ui.drafting-settings.quadrant-bottom-right"),
+                "Bottom-Left" => CadTexts.Get("ui.drafting-settings.quadrant-bottom-left"),
+                _ => name,
+            };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -383,7 +404,7 @@ namespace OpenCAD2D.Wpf
 
             if (!untouched && (!Positive(_increment, out degrees) || degrees > 360.0))
             {
-                Notice = "The increment angle must be a number above nought, 360 at most.";
+                Notice = CadTexts.Get("ui.drafting-settings.the-increment-angle-must-be-a");
                 return false;
             }
 
@@ -430,6 +451,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Creates an Options view model opened on Canvas and cursor, which is the Drafting tab, used by Options… in the dialog window.</summary>
+        // not translated: the name of Options' group, found by its English
         internal GlobalSettingsViewModel CreateOptions() => _model.CreateGlobalSettings("Canvas and cursor");
 
         private void OpenOptions()
@@ -440,6 +462,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
+                // not translated: the name of Options' group, found by its English
                 _model.RequestSettings("Canvas and cursor");
             }
         }

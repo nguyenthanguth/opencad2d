@@ -41,6 +41,7 @@ namespace OpenCAD2D.Wpf
         };
 
         private const string Notes =
+            // not translated: sample data of the screenshot tool
             "# OpenCAD2D 3.2.0\n\n## New\n\n- Options: the Display, Open and Save, Plot and Publish tabs as AutoCAD 2021's.\n"
             + "- Dynamic blocks stay dynamic when a drawing is attached as an external reference.\n"
             + "- Help > Check for Updates finds, downloads and installs a newer OpenCAD2D.\n\n## Fixed\n\n"
@@ -215,6 +216,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_state == "no-connection")
                 {
+                    // not translated: sample data of the screenshot tool
                     throw new HttpRequestException("No such host is known.");
                 }
 

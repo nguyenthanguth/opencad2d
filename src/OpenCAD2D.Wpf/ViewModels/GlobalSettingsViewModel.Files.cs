@@ -678,7 +678,10 @@ namespace OpenCAD2D.Wpf
                         PythonSource
                     );
                     string passedOver = HasPythonPassedOver
-                        ? CadTexts.Format("ui.global-settings.passed-over", string.Join("; ", PythonPassedOver))
+                        ? CadTexts.Format(
+                            "ui.global-settings.passed-over",
+                            PythonPassedOver.Aggregate((a, b) => CadTexts.Join(a, "; ", b))
+                        )
                         : string.Empty;
                     string started = HasPythonStarted
                         ? CadTexts.Get("ui.global-settings.a-python-tool-is-running")

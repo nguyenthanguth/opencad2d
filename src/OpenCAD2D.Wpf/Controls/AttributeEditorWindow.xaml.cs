@@ -63,7 +63,8 @@ namespace OpenCAD2D.Wpf
         {
             if (Model != null)
             {
-                Model.Tab = (string)((RadioButton)sender).Content;
+                // The tab by its English, which the button keeps beside the words it shows.
+                Model.Tab = (string)((RadioButton)sender).Tag;
             }
         }
 

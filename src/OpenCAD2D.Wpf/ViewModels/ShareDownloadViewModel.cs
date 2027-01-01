@@ -134,15 +134,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets what kind of tool it is, in words: <c>C# source, compiled when it loads</c>.</summary>
         public string TypeText =>
             _tool == null ? string.Empty
-            : _tool.Kind == ShareKind.Lisp ? "AutoLISP, loaded into every drawing"
-            : _tool.Kind == ShareKind.Python ? "Python tool, started when its first command is typed"
-            : "C# source, compiled when it loads";
+            : _tool.Kind == ShareKind.Lisp ? CadTexts.Get("ui.share-download.autolisp-loaded-into-every-drawing")
+            : _tool.Kind == ShareKind.Python ? CadTexts.Get("ui.share-download.python-tool-started-when-its-first")
+            : CadTexts.Get("ui.share-download.c-source-compiled-when-it-loads");
 
         /// <summary>Gets the live version and the author: <c>1.2, by archi_tools</c>.</summary>
         public string VersionText =>
             _tool == null ? string.Empty
             : _tool.Author.Length == 0 ? _tool.Version
-            : _tool.Version + ", by " + _tool.Author;
+            : CadTexts.Format("ui.share-download.by", _tool.Version, _tool.Author);
 
         /// <summary>Gets the SHA-256 of the file, abbreviated: <c>9c4e1b7a03f2…d41a7b3e90</c>; with several files, the first one's and how many more.</summary>
         public string ShaText
@@ -158,12 +158,12 @@ namespace OpenCAD2D.Wpf
                 string shown = first.Substring(0, 12) + "…" + first.Substring(first.Length - 10);
                 return _tool.Files.Count == 1
                     ? shown
-                    : shown
-                        + " ("
-                        + _tool.Files[0].Name
-                        + ", and "
-                        + (_tool.Files.Count - 1).ToString(CultureInfo.InvariantCulture)
-                        + " more)";
+                    : CadTexts.Format(
+                        "ui.share-download.and-more",
+                        shown,
+                        _tool.Files[0].Name,
+                        (_tool.Files.Count - 1).ToString(CultureInfo.InvariantCulture)
+                    );
             }
         }
 
@@ -177,27 +177,31 @@ namespace OpenCAD2D.Wpf
             {
                 if (_copy == null || _copy.State == ShareCopyState.NotOnThisPc)
                 {
-                    return "Not on this PC";
+                    return CadTexts.Get("ui.share-download.not-on-this-pc");
                 }
 
-                string have = _copy.Version + " (SHA-256 " + _copy.Sha256.Substring(0, 12) + "…)";
+                string have = CadTexts.Format(
+                    "ui.share-download.sha-256",
+                    _copy.Version,
+                    _copy.Sha256.Substring(0, 12)
+                );
 
                 switch (_copy.State)
                 {
                     case ShareCopyState.Changed:
-                        return "Changed on this PC: "
-                            + string.Join(", ", _copy.ChangedFiles)
-                            + " (installed as "
-                            + have
-                            + ")";
+                        return CadTexts.Format(
+                            "ui.share-download.changed-on-this-pc-installed-as",
+                            string.Join(", ", _copy.ChangedFiles),
+                            have
+                        );
                     case ShareCopyState.Same:
-                        return have + ", the same file";
+                        return CadTexts.Format("ui.share-download.the-same-file", have);
                     case ShareCopyState.Newer:
-                        return have + ", so this is a newer file";
+                        return CadTexts.Format("ui.share-download.so-this-is-a-newer-file", have);
                     case ShareCopyState.Older:
-                        return have + ", so this is an older file";
+                        return CadTexts.Format("ui.share-download.so-this-is-an-older-file", have);
                     default:
-                        return have + ", a different file of the same version";
+                        return CadTexts.Format("ui.share-download.a-different-file-of-the-same", have);
                 }
             }
         }
@@ -220,14 +224,17 @@ namespace OpenCAD2D.Wpf
                     DateTimeStyles.None,
                     out _
                 );
-                return "Approved by the Share reviewers" + (isDay ? ", " + day : string.Empty);
+                return CadTexts.Format(
+                    "ui.share-download.approved-by-the-share-reviewers",
+                    (isDay ? ", " + day : string.Empty)
+                );
             }
         }
 
         /// <summary>Gets the commands the tool adds, separated by commas, as <c>STAIRS</c>.</summary>
         public string CommandsText =>
             _tool == null ? string.Empty
-            : _tool.Commands.Count == 0 ? "None read from the file"
+            : _tool.Commands.Count == 0 ? CadTexts.Get("ui.share-download.none-read-from-the-file")
             : string.Join(", ", _tool.Commands);
 
         /// <summary>Gets the file, its size and the licence: <c>Stairs.cs, 6 KB, MIT licence</c>; with several files, their number, names and total size.</summary>
@@ -244,11 +251,12 @@ namespace OpenCAD2D.Wpf
                 string names =
                     _tool.Files.Count == 1
                         ? _tool.Files[0].Name
-                        : _tool.Files.Count.ToString(CultureInfo.InvariantCulture)
-                            + " files ("
-                            + string.Join(", ", _tool.Files.Select(f => f.Name))
-                            + ")";
-                return names + ", " + SizeText(size) + ", MIT licence";
+                        : CadTexts.Format(
+                            "ui.share-download.files",
+                            _tool.Files.Count.ToString(CultureInfo.InvariantCulture),
+                            string.Join(", ", _tool.Files.Select(f => f.Name))
+                        );
+                return CadTexts.Format("ui.share-download.mit-licence", names, SizeText(size));
             }
         }
 
@@ -304,17 +312,18 @@ namespace OpenCAD2D.Wpf
             {
                 if (_isDone)
                 {
-                    return "Done";
+                    return CadTexts.Get("ui.share-download.done");
                 }
 
                 string version = _tool?.Version ?? string.Empty;
                 ShareCopyState state = _copy?.State ?? ShareCopyState.NotOnThisPc;
                 string what =
-                    _tool == null || state == ShareCopyState.NotOnThisPc ? "Download"
-                    : state == ShareCopyState.Same ? "Download again"
-                    : state == ShareCopyState.Older || state == ShareCopyState.Changed ? "Replace with " + version
-                    : "Update to " + version;
-                return _loadNow ? what + " and load" : what;
+                    _tool == null || state == ShareCopyState.NotOnThisPc ? CadTexts.Get("ui.share-download.download")
+                    : state == ShareCopyState.Same ? CadTexts.Get("ui.share-download.download-again")
+                    : state == ShareCopyState.Older || state == ShareCopyState.Changed
+                        ? CadTexts.Format("ui.share-download.replace-with", version)
+                    : CadTexts.Format("ui.share-download.update-to", version);
+                return _loadNow ? CadTexts.Format("ui.share-download.and-load", what) : what;
             }
         }
 
@@ -374,7 +383,9 @@ namespace OpenCAD2D.Wpf
                 if (!(e is OperationCanceledException))
                 {
                     SetResult(
-                        e is ShareException ? e.Message : "That tool could not be read from Share (" + e.Message + ").",
+                        e is ShareException
+                            ? e.Message
+                            : CadTexts.Format("ui.share-download.that-tool-could-not-be-read", e.Message),
                         true
                     );
                 }
@@ -404,30 +415,24 @@ namespace OpenCAD2D.Wpf
 
             if (_saveTo.Length == 0)
             {
-                SetResult("Choose the folder to save " + _tool.Name + " in.", true);
+                SetResult(CadTexts.Format("ui.share-download.choose-the-folder-to-save-in", _tool.Name), true);
                 return;
             }
 
             if (_copy != null && _copy.State == ShareCopyState.Changed)
             {
-                string ask =
-                    string.Join(", ", _copy.ChangedFiles)
-                    + (_copy.ChangedFiles.Count == 1 ? " is" : " are")
-                    + " not as Share's install left "
-                    + (_copy.ChangedFiles.Count == 1 ? "it" : "them")
-                    + " in "
-                    + _saveTo
-                    + ". Replace "
-                    + (_copy.ChangedFiles.Count == 1 ? "it" : "them")
-                    + " with "
-                    + _tool.Name
-                    + " "
-                    + _tool.Version
-                    + "? A copy of what you changed is kept beside it, as <name>.local-<date>.";
+                string ask = CadTexts.Plural(
+                    "ui.share-download.are-not-as-shares-install-left",
+                    _copy.ChangedFiles.Count,
+                    string.Join(", ", _copy.ChangedFiles),
+                    _saveTo,
+                    _tool.Name,
+                    _tool.Version
+                );
 
                 if (AskConfirm == null || !AskConfirm(ask))
                 {
-                    SetResult("Nothing was changed: the files you changed in " + _saveTo + " are as they were.", false);
+                    SetResult(CadTexts.Format("ui.share-download.nothing-was-changed-the-files-you", _saveTo), false);
                     return;
                 }
             }
@@ -450,39 +455,40 @@ namespace OpenCAD2D.Wpf
 
                 string failure = _loadNow ? LoadInstalled(tool, installed) : null;
                 string said =
-                    tool.Name
-                    + " "
-                    + tool.Version
-                    + (
-                        installed.PreviousVersion == null
-                            ? " was saved to " + installed.Folder
-                            : " replaced " + installed.PreviousVersion
-                    );
+                    installed.PreviousVersion == null
+                        ? CadTexts.Format("ui.share-download.was-saved-to", tool.Name, tool.Version, installed.Folder)
+                        : CadTexts.Format(
+                            "ui.share-download.replaced",
+                            tool.Name,
+                            tool.Version,
+                            installed.PreviousVersion
+                        );
                 string kept =
                     installed.BackedUp.Count == 0
                         ? string.Empty
-                        : " Your changes were kept as "
-                            + string.Join(", ", installed.BackedUp.Select(Path.GetFileName))
-                            + ".";
+                        : CadTexts.Format(
+                            "ui.share-download.your-changes-were-kept-as",
+                            string.Join(", ", installed.BackedUp.Select(Path.GetFileName))
+                        );
 
                 if (failure != null)
                 {
-                    SetResult(said + ", but it did not load: " + failure + kept, true);
+                    SetResult(
+                        Then(CadTexts.Format("ui.share-download.but-it-did-not-load", said, failure), kept),
+                        true
+                    );
                 }
                 else
                 {
                     string tail =
-                        !_loadNow ? " Saved; not loaded. Load it from the Applications window."
-                        : tool.Commands.Count > 0 ? " Type " + tool.Commands[0] + " to use it."
+                        !_loadNow ? CadTexts.Get("ui.share-download.saved-not-loaded-load-it-from")
+                        : tool.Commands.Count > 0
+                            ? CadTexts.Format("ui.share-download.type-to-use-it", tool.Commands[0])
                         : string.Empty;
-                    SetResult(
-                        said
-                            + (_loadNow ? " and is loaded" : string.Empty)
-                            + "; its SHA-256 matches the one on Share."
-                            + tail
-                            + kept,
-                        false
-                    );
+                    string matches = _loadNow
+                        ? CadTexts.Format("ui.share-download.loaded-and-matches", said)
+                        : CadTexts.Format("ui.share-download.saved-and-matches", said);
+                    SetResult(Then(Then(matches, tail), kept), false);
                     _isDone = true;
                 }
 
@@ -493,7 +499,9 @@ namespace OpenCAD2D.Wpf
                 if (!(e is OperationCanceledException))
                 {
                     SetResult(
-                        e is ShareException ? e.Message : "The tool could not be installed (" + e.Message + ").",
+                        e is ShareException
+                            ? e.Message
+                            : CadTexts.Format("ui.share-download.the-tool-could-not-be-installed", e.Message),
                         true
                     );
                 }
@@ -548,6 +556,10 @@ namespace OpenCAD2D.Wpf
 
         private void Browse() => OpenBrowser?.Invoke(ShareAddress);
 
+        // One sentence after another, where there is a second.
+        private static string Then(string said, string more) =>
+            more.Length == 0 ? said : CadTexts.Join(said, " ", more);
+
         /// <summary>
         /// Loads what was saved, as Load/Unload Applications loads it: each <c>.lsp</c> in name order for AutoLISP, the folder for
         /// a Python tool and for C# source. Where the tool was saved outside the program's folders, which load at every start,
@@ -569,7 +581,7 @@ namespace OpenCAD2D.Wpf
 
                 if (paths.Length == 0)
                 {
-                    return tool.Name + " has no .lsp file to load.";
+                    return CadTexts.Format("ui.share-download.has-no-lsp-file-to-load", tool.Name);
                 }
 
                 loading.Load(paths);
@@ -678,7 +690,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private static string SizeText(long bytes) =>
-            bytes < 1024 ? bytes.ToString(CultureInfo.InvariantCulture) + " bytes"
+            bytes < 1024 ? CadTexts.Format("ui.share-download.bytes", bytes.ToString(CultureInfo.InvariantCulture))
             : bytes < 1024 * 1024 ? ((bytes + 1023) / 1024).ToString(CultureInfo.InvariantCulture) + " KB"
             : (bytes / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
     }

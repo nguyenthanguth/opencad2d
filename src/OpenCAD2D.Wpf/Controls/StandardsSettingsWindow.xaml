@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="CAD Standards Settings"
+    Title="{local:T ui.standards-settings.title.cad-standards-settings}"
     Width="460"
     Height="412"
     WindowStyle="None"
@@ -45,11 +45,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.standards-settings.tip.close}"
                         IsTabStop="False"
                     />
                     <TextBlock
-                        Text="CAD Standards Settings"
+                        Text="{local:T ui.standards-settings.cad-standards-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -65,7 +65,7 @@
                         Padding="14,5"
                         MinWidth="75"
                         Margin="8,0,0,0"
-                        Content="OK"
+                        Content="{local:T ui.standards-settings.ok}"
                         Click="OnOk"
                         IsDefault="True"
                     />
@@ -74,7 +74,7 @@
                         Style="{StaticResource StandardsFooterButton}"
                         Padding="14,5"
                         MinWidth="75"
-                        Content="Cancel"
+                        Content="{local:T ui.standards-settings.cancel}"
                         Click="OnClose"
                         IsCancel="True"
                     />
@@ -83,20 +83,23 @@
                         Style="{StaticResource StandardsFooterButton}"
                         Padding="14,5"
                         MinWidth="75"
-                        Content="Help"
+                        Content="{local:T ui.standards-settings.help}"
                         Click="OnHelp"
                     />
                 </StackPanel>
             </Border>
 
             <StackPanel Margin="16,8,16,14">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Notification settings">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.standards-settings.notification-settings}"
+                >
                     <StackPanel>
                         <RadioButton
                             x:Name="DisableRadio"
                             Style="{StaticResource BlockRadio}"
                             GroupName="Notify"
-                            Content="Disable standards notifications"
+                            Content="{local:T ui.standards-settings.disable-standards-notifications}"
                             IsChecked="{Binding IsDisabled, Mode=TwoWay}"
                             Margin="0,0,0,8"
                         />
@@ -104,7 +107,7 @@
                             x:Name="AlertRadio"
                             Style="{StaticResource BlockRadio}"
                             GroupName="Notify"
-                            Content="Display alert upon standards violation"
+                            Content="{local:T ui.standards-settings.display-alert-upon-standards-violation}"
                             IsChecked="{Binding IsAlert, Mode=TwoWay}"
                             Margin="0,0,0,8"
                         />
@@ -112,39 +115,42 @@
                             x:Name="IconRadio"
                             Style="{StaticResource BlockRadio}"
                             GroupName="Notify"
-                            Content="Display standards status bar icon"
+                            Content="{local:T ui.standards-settings.display-standards-status-bar-icon}"
                             IsChecked="{Binding IsIcon, Mode=TwoWay}"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
                 <HeaderedContentControl
                     Style="{StaticResource BlockGroup}"
-                    Header="Check standards settings"
+                    Header="{local:T ui.standards-settings.check-standards-settings}"
                     Margin="0,8,0,0"
                 >
                     <StackPanel>
                         <CheckBox
                             x:Name="AutoFixBox"
                             Style="{StaticResource StyleCheck}"
-                            Content="Automatically fix non-standard properties"
+                            Content="{local:T ui.standards-settings.automatically-fix-non-standard-properties}"
                             IsChecked="{Binding AutoFix, Mode=TwoWay}"
                             Margin="0,0,0,8"
                         />
                         <CheckBox
                             x:Name="IgnoredBox"
                             Style="{StaticResource StyleCheck}"
-                            Content="Show ignored problems"
+                            Content="{local:T ui.standards-settings.show-ignored-problems}"
                             IsChecked="{Binding ShowIgnored, Mode=TwoWay}"
                             Margin="0,0,0,12"
                         />
-                        <TextBlock Text="Preferred standards file to use for replacements:" Margin="0,0,0,6" />
+                        <TextBlock
+                            Text="{local:T ui.standards-settings.preferred-standards-file-to-use-for}"
+                            Margin="0,0,0,6"
+                        />
                         <ComboBox
                             x:Name="PreferredBox"
                             Style="{StaticResource GhComboBox}"
                             Height="24"
                             ItemsSource="{Binding Files}"
                             SelectedItem="{Binding Preferred, Mode=TwoWay}"
-                            AutomationProperties.Name="Preferred standards file"
+                            AutomationProperties.Name="{local:T ui.standards-settings.reader.preferred-standards-file}"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
@@ -152,7 +158,7 @@
                     Margin="0,12,0,0"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
-                    Text="A fix is made without asking only where the names agree and the preferred file gives the values."
+                    Text="{local:T ui.standards-settings.a-fix-is-made-without-asking}"
                 />
             </StackPanel>
         </DockPanel>

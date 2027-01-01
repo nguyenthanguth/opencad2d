@@ -27,7 +27,12 @@ namespace OpenCAD2D.Wpf
             _browseBefore = model.BrowseTrustedFolder;
             _confirmBefore = model.ConfirmWritableTrustedFolder;
             model.BrowseTrustedFolder = () =>
-                CadFolderDialog.Pick(this, "Choose a folder to trust", null, "Trust this folder");
+                CadFolderDialog.Pick(
+                    this,
+                    CadTexts.Get("ui.security-options.title.choose-a-folder-to-trust"),
+                    null,
+                    CadTexts.Get("ui.security-options.trust-this-folder")
+                );
             model.ConfirmWritableTrustedFolder = folder => CadQuestionWindow.ConfirmWritableTrustedFolder(this, folder);
             Closed += (s, e) =>
             {

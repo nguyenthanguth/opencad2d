@@ -27,6 +27,21 @@ a space at the start or end of a text is kept.
 | `ui.pdf-ribbon.*` | underlay: a PDF or image shown behind, not part of the drawing | short |
 | `ui.status.tip.*` | name of a drafting aid; the variable and key follow in brackets | |
 | `ui.snap.*`, `ui.global-settings.snap.*` | names of object snaps, as a draughtsman says them | menu, no limit |
+| `ui.attribute-manager.red` and its kin, `ui.block.*`, `ui.tool-properties.*`, `ui.mline-dialogs.*` colours | colours by AutoCAD's names, in a list | short |
+| `ui.block.left` to `.bottom-right` | justifications of a text, as AutoCAD's list | a list, short |
+| `ui.block.scale`, `.uniform-scale` | kinds of scale of the Blocks palette: a box each, or one box | short |
+| `ui.tool-properties.pattern`, `.solid`, `.gradient`, `.user-defined` | types of hatch | short |
+| `ui.xref.millimeter` to `.mile`, `.unitless` | units in the singular, in a list | short |
+| `ui.xref.current`, `.nested`, `.opened` | the type or state of a referenced drawing in a table | a column, short |
+| `ui.package.state`, `ui.pdf.on`, `.off` | heading of a column, and its two values: on or off | short |
+| `ui.app-load.kind-*`, `ui.app-load.loaded`, `.not-loaded`, `.left-out` | kind and state of a row of Load/Unload Applications | a column, short |
+| `ui.app-load.all-2`, `.lisp`, `.python`, `.plugins`, `.c-source` | chips that filter the list, with their counts; Lisp, Python and C# stay | short |
+| `ui.block-table.last-value` | a default that keeps the value a column had | short |
+| `ui.data-extraction.greater-than` and its kin | conditions of a filter; the sign stays at the end | a list, short |
+| `ui.system-variables.drawing`, `.app`, `.not-saved`, `.read-only`, `.all` | where a variable is kept: chips and a column | short |
+| `ui.share-download.*` | AutoCAD has no such dialog: "Share" is the website's page of tools and stays | |
+| `ui.*.reader.*` | said by screen readers, not seen | no limit |
+| `ui.missing-shx.*` | SHX, FONTALT and TrueType stay | |
 | `cmd.properties.*`, `prop.*` | rows, groups, values and kinds of the Properties palette, as AutoCAD's palette says them; also the choices of its lists | a narrow column: a label is about 130 px, a value too |
 | `cmd.properties.yes`, `.no`, `.none` | values of a row of Properties | short |
 | `cmd.properties.on`, `.off`, `.left`, `.right`, `.top`, `.bottom`, `.center`, `.middle`, `.fit`, `.normal`, `.mark`, `.line`, `.block`, `.text` | values of a row, each named by its row: `.fit` is the justification that fits text between two points, `.mark` a centre mark, `.block` the content of a multileader | short |
@@ -69,3 +84,8 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `cmd.common.kind-dimension`, and `{0}` of "This {0} belongs to the model ..." and "This {0} cannot be ..." | the kind of the object picked, put into the sentence | phrase so that its gender and case do not matter, as "This object ({0}) ..." |
 | `cmd.layer-options.layer-name-state-color-linetype-lineweight`, `cmd.*.name-description` | the heading over columns that are not translated; `{0}` is the indentation | each word starts where the English one starts, shortened if need be |
 | `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |
+| `ui.hidden-messages.*` | the tree and the preview of Hidden Message Settings; `.hidden` and `.always` take the answer kept | `{0}` is another text of these |
+| `ui.constraint-settings.coincident` to `.equal`, `.autoconstrain` | the kinds of geometric constraint as AutoCAD names them | |
+| `ui.system-variables.type-*` | what a system variable holds: a column of the list, short | |
+| `ui.drafting-settings.quadrant-*` | where a palette opens beside the cursor | 140 px |
+| `ui.tool-palettes.heading` | the heading of the Tool Palettes window, in capitals as the other palettes | |

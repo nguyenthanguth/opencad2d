@@ -45,7 +45,7 @@ namespace OpenCAD2D.Wpf
             Reference = reference;
             Name = reference.Name;
             StatusText = reference.StatusText;
-            TypeName = reference.IsNested && !tree ? "Nested" : reference.TypeName;
+            TypeName = reference.IsNested && !tree ? CadTexts.Get("ui.xref.nested") : reference.TypeName;
             SizeText = Size(reference.Size);
             Indent = tree ? 16 * (reference.Depth + 1) : 0;
         }
@@ -53,8 +53,8 @@ namespace OpenCAD2D.Wpf
         internal ReferenceRowViewModel(CadDocument document)
         {
             Name = Path.GetFileNameWithoutExtension(document.Title);
-            StatusText = "Opened";
-            TypeName = "Current";
+            StatusText = CadTexts.Get("ui.xref.opened");
+            TypeName = CadTexts.Get("ui.xref.current");
             IsCurrent = true;
             long size = -1;
 
@@ -314,27 +314,45 @@ namespace OpenCAD2D.Wpf
                     date = File.GetLastWriteTime(found);
                 }
 
-                details.Add(new ReferenceDetailViewModel("Reference Name", row.Name, false));
-                details.Add(new ReferenceDetailViewModel("Status", row.StatusText, false));
-                details.Add(new ReferenceDetailViewModel("Size", row.SizeText, false));
-                details.Add(new ReferenceDetailViewModel("Type", row.TypeName, false));
+                details.Add(new ReferenceDetailViewModel(CadTexts.Get("ui.xref.reference-name"), row.Name, false));
+                details.Add(new ReferenceDetailViewModel(CadTexts.Get("ui.xref.status"), row.StatusText, false));
+                details.Add(new ReferenceDetailViewModel(CadTexts.Get("ui.xref.size"), row.SizeText, false));
+                details.Add(new ReferenceDetailViewModel(CadTexts.Get("ui.xref.type"), row.TypeName, false));
                 details.Add(
                     new ReferenceDetailViewModel(
-                        "Date",
+                        CadTexts.Get("ui.xref.date"),
                         date?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                         false
                     )
                 );
-                details.Add(new ReferenceDetailViewModel("Saved Path", reference?.SavedPath ?? string.Empty, true));
+                details.Add(
+                    new ReferenceDetailViewModel(
+                        CadTexts.Get("ui.xref.saved-path"),
+                        reference?.SavedPath ?? string.Empty,
+                        true
+                    )
+                );
 
                 // A reference not found on a share that does not answer may well be there.
                 string silent =
                     found == null && reference != null ? CadShareProbe.Shared.Silence(reference.SavedPath) : null;
-                details.Add(new ReferenceDetailViewModel("Found At", found ?? silent ?? string.Empty, true));
+                details.Add(
+                    new ReferenceDetailViewModel(
+                        CadTexts.Get("ui.xref.found-at"),
+                        found ?? silent ?? string.Empty,
+                        true
+                    )
+                );
 
                 if (reference != null)
                 {
-                    details.Add(new ReferenceDetailViewModel("Path type", PathTypeName(reference.PathType), false));
+                    details.Add(
+                        new ReferenceDetailViewModel(
+                            CadTexts.Get("ui.xref.path-type"),
+                            PathTypeName(reference.PathType),
+                            false
+                        )
+                    );
                 }
 
                 return details;
@@ -534,9 +552,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The words of the palette for a path type: Relative path, Full path, No path.</summary>
         internal static string PathTypeName(CadPathType type) =>
-            type == CadPathType.Relative ? "Relative path"
-            : type == CadPathType.Full ? "Full path"
-            : "No path";
+            type == CadPathType.Relative ? CadTexts.Get("ui.xref.relative-path")
+            : type == CadPathType.Full ? CadTexts.Get("ui.xref.full-path")
+            : CadTexts.Get("ui.xref.no-path");
 
         /// <summary>The picture of a file: a drawing's model space drawn, or the picture read at the width asked; null where it cannot be read.</summary>
         internal static ImageSource PreviewOf(
@@ -593,7 +611,7 @@ namespace OpenCAD2D.Wpf
                         || exception is InvalidOperationException
                     )
                 {
-                    _model.Say("Cannot open " + reference.FoundAt + ": " + exception.Message);
+                    _model.Say(CadTexts.Format("ui.xref.cannot-open", reference.FoundAt, exception.Message));
                 }
 
                 return;
@@ -808,7 +826,12 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class AttachReferenceViewModel : ObservableObject
     {
-        private readonly string[] _pathTypes = { "Relative path", "Full path", "No path" };
+        private readonly string[] _pathTypes =
+        {
+            CadTexts.Get("ui.xref.relative-path"),
+            CadTexts.Get("ui.xref.full-path"),
+            CadTexts.Get("ui.xref.no-path"),
+        };
         private string _x;
         private string _y;
         private string _z;
@@ -854,9 +877,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title: Attach External Reference, Attach Image, or Attach PDF Underlay.</summary>
         public string Title =>
-            IsPdf ? "Attach PDF Underlay"
-            : IsImage ? "Attach Image"
-            : "Attach External Reference";
+            IsPdf ? CadTexts.Get("ui.xref.title.attach-pdf-underlay")
+            : IsImage ? CadTexts.Get("ui.xref.title.attach-image")
+            : CadTexts.Get("ui.xref.title.attach-external-reference");
 
         /// <summary>Gets whether a picture is attached.</summary>
         public bool IsImage => Request.Kind == CadAttachKind.Image;
@@ -869,15 +892,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the kinds of file offered, as the dialog's note says them.</summary>
         public string FilesNote =>
-            IsPdf
-                ? "Files of type: PDF (*.pdf). The first page is chosen; choose more pages in the list with Ctrl or Shift."
-            : IsImage
-                ? "Files of type: all image files, Bitmap (*.bmp), RLE (*.rle), DIB (*.dib), GIF (*.gif), JPEG (*.jpg, *.jpeg), PCX (*.pcx), PNG (*.png), TGA (*.tga), TIFF (*.tif, *.tiff). PDF and the other raster types of AutoCAD's Raster Design are not offered."
-            : "Files of type: Drawing (*.dwg), of AutoCAD 2000 to 2018, and Drawing Exchange Format (*.dxf).";
+            IsPdf ? CadTexts.Get("ui.xref.files-of-type-pdf-pdf-the")
+            : IsImage ? CadTexts.Get("ui.xref.files-of-type-all-image-files")
+            : CadTexts.Get("ui.xref.files-of-type-drawing-dwg-of");
 
         /// <summary>Gets the filter of the Browse dialog: for a drawing, DWG first as AutoCAD's, then DXF.</summary>
         public string BrowseFilter =>
-            IsPdf ? "PDF files (*.pdf)|*.pdf|All files (*.*)|*.*"
+            IsPdf ? CadTexts.Get("ui.xref.pdf-files-pdf-pdf-all-files")
             : IsImage ? CadImageFile.OpenFilter
             : CadDrawingFile.OpenFilter;
 
@@ -991,7 +1012,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the note under the path type.</summary>
-        public string PathNote => "Relative needs this drawing saved first; until then Full path is used.";
+        public string PathNote => CadTexts.Get("ui.xref.relative-needs-this-drawing-saved-first");
 
         /// <summary>Gets or sets whether the insertion point is asked on the command line after OK.</summary>
         public bool SpecifyPointOnScreen
@@ -1063,7 +1084,7 @@ namespace OpenCAD2D.Wpf
         public bool IsScaleYZTyped => !Request.SpecifyScaleOnScreen && !Request.UniformScale;
 
         /// <summary>Gets or sets the label of the first scale box: X: for a drawing, Scale: for a picture.</summary>
-        public string ScaleLabel => IsXref ? "X:" : "Scale:";
+        public string ScaleLabel => IsXref ? "X:" : CadTexts.Get("ui.xref.scale");
 
         /// <summary>Gets or sets the scale along X, as typed; the scale of a picture.</summary>
         public string ScaleX
@@ -1148,18 +1169,18 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title of the unit group: Block Unit for a drawing, Resolution for a picture.</summary>
         public string UnitTitle =>
-            IsPdf ? "Page"
-            : IsImage ? "Resolution"
-            : "Block Unit";
+            IsPdf ? CadTexts.Get("ui.xref.title.page")
+            : IsImage ? CadTexts.Get("ui.xref.title.resolution")
+            : CadTexts.Get("ui.xref.title.block-unit");
 
         /// <summary>Gets the unit: of the drawing chosen for a reference, of this drawing for a picture.</summary>
         public string UnitText =>
-            IsPdf ? "Inches"
-            : Request.Units == DxfUnits.Undefined ? "Unitless"
+            IsPdf ? CadTexts.Get("ui.xref.inches")
+            : Request.Units == DxfUnits.Undefined ? CadTexts.Get("ui.xref.unitless")
             : Request.Units.ToString();
 
         /// <summary>Gets the label of the second line of the unit group: Factor: for a drawing, Size: for a picture.</summary>
-        public string UnitSecondLabel => IsXref ? "Factor:" : "Size:";
+        public string UnitSecondLabel => IsXref ? CadTexts.Get("ui.xref.factor") : CadTexts.Get("ui.xref.size-2");
 
         /// <summary>
         /// Gets the second line of the unit group: the factor of a drawing's unit, 1.0000; of a picture its pixels and what a
@@ -1173,12 +1194,13 @@ namespace OpenCAD2D.Wpf
                 {
                     return Request.PageCount == 0
                         ? string.Empty
-                        : Request.PageWidth(1).ToString("0.####", CultureInfo.InvariantCulture)
-                            + " × "
-                            + Request.PageHeight(1).ToString("0.####", CultureInfo.InvariantCulture)
-                            + " in · "
-                            + Request.PageCount.ToString(CultureInfo.InvariantCulture)
-                            + (Request.PageCount == 1 ? " page" : " pages");
+                        : CadTexts.Plural(
+                            "ui.xref.in-pages",
+                            Request.PageCount,
+                            Request.PageWidth(1).ToString("0.####", CultureInfo.InvariantCulture),
+                            Request.PageHeight(1).ToString("0.####", CultureInfo.InvariantCulture),
+                            Request.PageCount.ToString(CultureInfo.InvariantCulture)
+                        );
                 }
 
                 if (!IsImage)
@@ -1191,18 +1213,19 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
-                string pixels =
-                    Request.PixelWidth.ToString(CultureInfo.InvariantCulture)
-                    + " × "
-                    + Request.PixelHeight.ToString(CultureInfo.InvariantCulture)
-                    + " px";
+                string pixels = CadTexts.Format(
+                    "ui.xref.px",
+                    Request.PixelWidth.ToString(CultureInfo.InvariantCulture),
+                    Request.PixelHeight.ToString(CultureInfo.InvariantCulture)
+                );
                 return Request.HasResolution
-                    ? pixels
-                        + " · 1 px = "
-                        + (Request.BaseWidth / Request.PixelWidth).ToString("0.####", CultureInfo.InvariantCulture)
-                        + " "
-                        + UnitShort(Request.Units)
-                    : pixels + " · width 1 unit";
+                    ? CadTexts.Format(
+                        "ui.xref.1-px",
+                        pixels,
+                        (Request.BaseWidth / Request.PixelWidth).ToString("0.####", CultureInfo.InvariantCulture),
+                        UnitShort(Request.Units)
+                    )
+                    : CadTexts.Format("ui.xref.width-1-unit", pixels);
             }
         }
 
@@ -1280,7 +1303,18 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the units the Unit box offers, as the scale prompt's Unit option does.</summary>
         public IReadOnlyList<string> Units { get; } =
-            new[] { "Unitless", "Millimeter", "Centimeter", "Meter", "Kilometer", "Inch", "Foot", "Yard", "Mile" };
+            new[]
+            {
+                CadTexts.Get("ui.xref.unitless"),
+                CadTexts.Get("ui.xref.millimeter"),
+                CadTexts.Get("ui.xref.centimeter"),
+                CadTexts.Get("ui.xref.meter"),
+                CadTexts.Get("ui.xref.kilometer"),
+                CadTexts.Get("ui.xref.inch"),
+                CadTexts.Get("ui.xref.foot"),
+                CadTexts.Get("ui.xref.yard"),
+                CadTexts.Get("ui.xref.mile"),
+            };
 
         /// <summary>
         /// Gets or sets the unit the PDF page's inches are read as, which sets the scale as the scale prompt's Unit option does:
@@ -1332,7 +1366,11 @@ namespace OpenCAD2D.Wpf
 
                 if ((unread || zero) && !Request.SpecifyScaleOnScreen)
                 {
-                    Refuse(IsXref ? "Invalid scale factor. Please enter non-zero numbers." : "Invalid scale factor.");
+                    Refuse(
+                        IsXref
+                            ? CadTexts.Get("ui.xref.invalid-scale-factor-please-enter-non")
+                            : CadTexts.Get("ui.xref.invalid-scale-factor")
+                    );
                     return false;
                 }
 
@@ -1343,7 +1381,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!pointRead && !Request.SpecifyPointOnScreen)
                 {
-                    Refuse("Invalid insertion point.");
+                    Refuse(CadTexts.Get("ui.xref.invalid-insertion-point"));
                     return false;
                 }
 
@@ -1351,7 +1389,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!angleRead && !Request.SpecifyRotationOnScreen)
                 {
-                    Refuse("Invalid rotation setting.");
+                    Refuse(CadTexts.Get("ui.xref.invalid-rotation-setting"));
                     return false;
                 }
 
@@ -1434,14 +1472,15 @@ namespace OpenCAD2D.Wpf
         public int Number { get; }
 
         /// <summary>Gets the title the list shows: Page 1.</summary>
-        public string Title => "Page " + Number.ToString(CultureInfo.InvariantCulture);
+        public string Title => CadTexts.Format("ui.xref.title.page-2", Number.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Gets the size the list shows under the title, in inches to two places: 2.78 x 1.39 in.</summary>
         public string Size =>
-            _request.PageWidth(Number).ToString("0.##", CultureInfo.InvariantCulture)
-            + " x "
-            + _request.PageHeight(Number).ToString("0.##", CultureInfo.InvariantCulture)
-            + " in";
+            CadTexts.Format(
+                "ui.xref.x-in",
+                _request.PageWidth(Number).ToString("0.##", CultureInfo.InvariantCulture),
+                _request.PageHeight(Number).ToString("0.##", CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the thumbnail of the page, drawn the first time it is asked for.</summary>
         public ImageSource Thumbnail =>
@@ -1470,7 +1509,7 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> Names { get; }
 
         /// <summary>Gets the line under the bind type: "Binding: grid-base", the names parted by commas.</summary>
-        public string NamesText => "Binding: " + string.Join(", ", Names);
+        public string NamesText => CadTexts.Format("ui.xref.binding", string.Join(", ", Names));
 
         /// <summary>
         /// Gets or sets whether the records of each drawing are renamed after it, as BINDTYPE 0 binds: layer WALL of grid-base

@@ -23,8 +23,10 @@ namespace OpenCAD2D.Wpf
             {
                 var dialog = new OpenFileDialog
                 {
-                    Title = "Open Excel File",
-                    Filter = "Excel and comma delimited files (*.xlsx;*.csv)|*.xlsx;*.csv|All files (*.*)|*.*",
+                    Title = CadUiLanguage.Show(CadTexts.Get("ui.excel-data-link.title.open-excel-file")),
+                    Filter = CadUiLanguage.Show(
+                        CadTexts.Get("ui.excel-data-link.excel-and-comma-delimited-files-xlsx")
+                    ),
                 };
                 CadGetFileDialog.ApplyInitialPath(dialog, file);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;

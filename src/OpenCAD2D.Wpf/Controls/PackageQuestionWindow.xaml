@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="560"
     Height="440"
     WindowStyle="None"
@@ -59,11 +59,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnNo"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.package-question.tip.close}"
                     />
                     <TextBlock
                         x:Name="TitleText"
-                        Text="{Binding Title}"
+                        Text="{local:Shown Title}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -85,7 +85,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
-                            Content="{Binding YesLabel}"
+                            Content="{local:Shown YesLabel}"
                             Click="OnYes"
                         />
                         <Button
@@ -93,14 +93,14 @@
                             Style="{StaticResource GhDialogButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="{Binding NoLabel}"
+                            Content="{local:Shown NoLabel}"
                             Click="OnNo"
                             IsCancel="True"
                         />
                     </StackPanel>
                     <TextBlock
                         x:Name="SourceText"
-                        Text="{Binding Source}"
+                        Text="{local:Shown Source}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -116,7 +116,7 @@
 
                 <TextBlock
                     x:Name="LeadText"
-                    Text="{Binding Lead}"
+                    Text="{local:Shown Lead}"
                     Foreground="{StaticResource GhIcon}"
                     TextWrapping="Wrap"
                 />
@@ -136,13 +136,17 @@
                                 <ColumnDefinition Width="110" />
                                 <ColumnDefinition Width="120" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource Head}" Text="Package" />
-                            <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Version" />
+                            <TextBlock Style="{StaticResource Head}" Text="{local:T ui.package-question.package}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Style="{StaticResource Head}"
+                                Text="{local:T ui.package-question.version}"
+                            />
                             <TextBlock
                                 x:Name="ThirdHead"
                                 Grid.Column="2"
                                 Style="{StaticResource Head}"
-                                Text="{Binding ThirdHead}"
+                                Text="{local:Shown ThirdHead}"
                             />
                         </Grid>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -159,21 +163,21 @@
                                                 <TextBlock
                                                     x:Name="Name"
                                                     Style="{StaticResource Cell}"
-                                                    Text="{Binding Name}"
+                                                    Text="{local:Shown Name}"
                                                     Foreground="{StaticResource GhIcon}"
-                                                    ToolTip="{Binding Name}"
+                                                    ToolTip="{local:Shown Name}"
                                                 />
                                                 <TextBlock
                                                     Grid.Column="1"
                                                     Style="{StaticResource Cell}"
-                                                    Text="{Binding Version}"
+                                                    Text="{local:Shown Version}"
                                                     FontFamily="{StaticResource GhMonoFont}"
                                                 />
                                                 <TextBlock
                                                     x:Name="Note"
                                                     Grid.Column="2"
                                                     Style="{StaticResource Cell}"
-                                                    Text="{Binding Note}"
+                                                    Text="{local:Shown Note}"
                                                     Foreground="{StaticResource GhTextMuted}"
                                                 />
                                             </Grid>
@@ -205,7 +209,7 @@
                 <TextBlock
                     x:Name="FootText"
                     Grid.Row="2"
-                    Text="{Binding Foot}"
+                    Text="{local:Shown Foot}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                 />

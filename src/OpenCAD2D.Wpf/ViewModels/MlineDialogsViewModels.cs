@@ -1032,9 +1032,44 @@ namespace OpenCAD2D.Wpf
             _request = request ?? throw new ArgumentNullException(nameof(request));
             Tools = CadMlineEditRequest
                 .Tools.Select(
-                    (t, i) => new MlineEditTool(t.Key, t.Value, System.Windows.Media.Geometry.Parse(Pictures[i]))
+                    (t, i) =>
+                        new MlineEditTool(t.Key, ToolName(t.Value), System.Windows.Media.Geometry.Parse(Pictures[i]))
                 )
                 .ToList();
+        }
+
+        // A tool of MLEDIT by the text shown; the letters stay what the command takes.
+        private static string ToolName(string name)
+        {
+            switch (name)
+            {
+                case "Closed Cross":
+                    return CadTexts.Get("ui.mline-dialogs.tool-closed-cross");
+                case "Closed Tee":
+                    return CadTexts.Get("ui.mline-dialogs.tool-closed-tee");
+                case "Corner Joint":
+                    return CadTexts.Get("ui.mline-dialogs.tool-corner-joint");
+                case "Cut Single":
+                    return CadTexts.Get("ui.mline-dialogs.tool-cut-single");
+                case "Open Cross":
+                    return CadTexts.Get("ui.mline-dialogs.tool-open-cross");
+                case "Open Tee":
+                    return CadTexts.Get("ui.mline-dialogs.tool-open-tee");
+                case "Add Vertex":
+                    return CadTexts.Get("ui.mline-dialogs.tool-add-vertex");
+                case "Cut All":
+                    return CadTexts.Get("ui.mline-dialogs.tool-cut-all");
+                case "Merged Cross":
+                    return CadTexts.Get("ui.mline-dialogs.tool-merged-cross");
+                case "Merged Tee":
+                    return CadTexts.Get("ui.mline-dialogs.tool-merged-tee");
+                case "Delete Vertex":
+                    return CadTexts.Get("ui.mline-dialogs.tool-delete-vertex");
+                case "Weld All":
+                    return CadTexts.Get("ui.mline-dialogs.tool-weld-all");
+                default:
+                    return name;
+            }
         }
 
         /// <summary>Gets the tools, row by row, four to a row.</summary>

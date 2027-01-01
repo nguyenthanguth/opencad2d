@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.AttributeOrderWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="310"
     Height="270"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.attribute-order.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -56,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.attribute-order.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -65,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.attribute-order.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -77,21 +83,21 @@
             <DockPanel Margin="16,12">
                 <TextBlock
                     DockPanel.Dock="Top"
-                    Text="Attribute Definitions"
+                    Text="{local:T ui.attribute-order.attribute-definitions}"
                     Foreground="{StaticResource GhTextMuted}"
                     Margin="0,0,0,3"
                 />
                 <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" Width="96">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Up"
+                        Content="{local:T ui.attribute-order.move-up}"
                         Command="{Binding MoveUpCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Down"
+                        Content="{local:T ui.attribute-order.move-down}"
                         Command="{Binding MoveDownCommand}"
                         Padding="10,5"
                     />
@@ -104,7 +110,7 @@
                         BorderThickness="1,1,1,0"
                         Padding="7,3"
                     >
-                        <TextBlock Text="Tag" FontWeight="SemiBold" />
+                        <TextBlock Text="{local:T ui.attribute-order.tag}" FontWeight="SemiBold" />
                     </Border>
                     <ListBox
                         x:Name="List"
@@ -119,7 +125,7 @@
                         ItemContainerStyle="{StaticResource StyleListItem}"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         PreviewKeyDown="OnListKey"
-                        AutomationProperties.Name="Attribute Definitions"
+                        AutomationProperties.Name="{local:T ui.attribute-order.reader.attribute-definitions}"
                     />
                 </DockPanel>
             </DockPanel>

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.BlockEditWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="640"
     Height="480"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.block-edit.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -56,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.block-edit.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -66,7 +72,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.block-edit.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -85,7 +91,7 @@
                 <DockPanel>
                     <TextBlock
                         DockPanel.Dock="Top"
-                        Text="{Binding NameLabel}"
+                        Text="{local:Shown NameLabel}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,0,0,3"
                     />
@@ -96,7 +102,7 @@
                         BorderBrush="{StaticResource GhAccent}"
                         Margin="0,0,0,6"
                         Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="{Binding NameLabel}"
+                        AutomationProperties.Name="{local:Shown NameLabel}"
                     />
                     <!-- <Current Drawing> first, then the named blocks; a double click is OK. -->
                     <ListBox
@@ -110,14 +116,14 @@
                         ItemContainerStyle="{StaticResource StyleListItem}"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         MouseDoubleClick="OnRowDoubleClick"
-                        AutomationProperties.Name="Blocks in the drawing"
+                        AutomationProperties.Name="{local:T ui.block-edit.reader.blocks-in-the-drawing}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
                                     <TextBlock
                                         DockPanel.Dock="Right"
-                                        Text="{Binding Tag}"
+                                        Text="{local:Shown Tag}"
                                         FontFamily="{StaticResource GhFont}"
                                         FontSize="10"
                                         FontWeight="Medium"
@@ -125,7 +131,7 @@
                                         VerticalAlignment="Center"
                                     />
                                     <TextBlock
-                                        Text="{Binding Name}"
+                                        Text="{local:Shown Name}"
                                         FontFamily="{StaticResource GhMonoFont}"
                                         TextTrimming="CharacterEllipsis"
                                     />
@@ -135,49 +141,60 @@
                     </ListBox>
                 </DockPanel>
 
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="Preview" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,8" />
-                    <Border
-                        Height="160"
-                        Background="Black"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="2"
-                        Margin="0,0,0,8"
-                        AutomationProperties.Name="Block preview"
-                    >
-                        <Image Source="{Binding Preview}" Stretch="Uniform" Margin="10" />
-                    </Border>
-                    <TextBlock Text="Description" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,3" />
-                    <TextBox
-                        Style="{StaticResource BlockBox}"
-                        Height="52"
-                        IsReadOnly="True"
-                        TextWrapping="Wrap"
-                        VerticalContentAlignment="Top"
-                        VerticalScrollBarVisibility="Auto"
-                        Foreground="{StaticResource GhIcon}"
-                        Text="{Binding Description, Mode=OneWay}"
-                        AutomationProperties.Name="Description"
-                        Margin="0,0,0,8"
-                    />
-                    <Border Style="{StaticResource StyleFrame}">
-                        <DockPanel>
-                            <Ellipse
-                                Width="8"
-                                Height="8"
-                                Fill="{StaticResource GhAccent}"
-                                VerticalAlignment="Top"
-                                Margin="0,4,8,0"
-                            />
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextWrapping="Wrap"
-                                Text="&lt;Current Drawing&gt; opens model space itself in the Block Editor; saving writes it back to model space. A name not in the list creates a new, empty block. Xrefs, layouts and anonymous *U, *D, *X blocks are not listed. Double-click a row = OK."
-                            />
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
+                <!-- Scrolled where the words of a language are longer than the room, never cut. -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel>
+                        <TextBlock
+                            Text="{local:T ui.block-edit.preview}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,8"
+                        />
+                        <Border
+                            Height="160"
+                            Background="Black"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Margin="0,0,0,8"
+                            AutomationProperties.Name="{local:T ui.block-edit.reader.block-preview}"
+                        >
+                            <Image Source="{Binding Preview}" Stretch="Uniform" Margin="10" />
+                        </Border>
+                        <TextBlock
+                            Text="{local:T ui.block-edit.description}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,3"
+                        />
+                        <TextBox
+                            Style="{StaticResource BlockBox}"
+                            Height="52"
+                            IsReadOnly="True"
+                            TextWrapping="Wrap"
+                            VerticalContentAlignment="Top"
+                            VerticalScrollBarVisibility="Auto"
+                            Foreground="{StaticResource GhIcon}"
+                            Text="{Binding Description, Mode=OneWay}"
+                            AutomationProperties.Name="{local:T ui.block-edit.reader.description}"
+                            Margin="0,0,0,8"
+                        />
+                        <Border Style="{StaticResource StyleFrame}">
+                            <DockPanel>
+                                <Ellipse
+                                    Width="8"
+                                    Height="8"
+                                    Fill="{StaticResource GhAccent}"
+                                    VerticalAlignment="Top"
+                                    Margin="0,4,8,0"
+                                />
+                                <TextBlock
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    TextWrapping="Wrap"
+                                    Text="{local:T ui.block-edit.current-drawing-opens-model-space}"
+                                />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </DockPanel>
     </Border>

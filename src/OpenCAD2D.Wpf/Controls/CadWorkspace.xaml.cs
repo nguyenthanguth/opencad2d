@@ -1670,7 +1670,7 @@ namespace OpenCAD2D.Wpf
             {
                 // As AutoCAD's Open lists them: a standards file opens as a drawing.
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.workspace.drawing-dwg-dwg-standards-dws-dws")),
-                Title = CadTexts.Get("ui.workspace.title.select-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.select-file")),
                 Multiselect = true,
             };
 
@@ -1696,7 +1696,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new SaveFileDialog
             {
                 Filter = filter,
-                Title = CadTexts.Get("ui.workspace.title.browse-for-plot-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.browse-for-plot-file")),
                 DefaultExt = extension.Length > 0 ? extension : ".pdf",
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
@@ -1727,7 +1727,7 @@ namespace OpenCAD2D.Wpf
             var dialog = new SaveFileDialog
             {
                 Filter = filter,
-                Title = CadTexts.Get("ui.workspace.title.create-raster-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.create-raster-file")),
                 DefaultExt = extension,
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
@@ -1755,7 +1755,7 @@ namespace OpenCAD2D.Wpf
             FileDialog dialog = job.Opens
                 ? new OpenFileDialog { CheckFileExists = true }
                 : (FileDialog)new SaveFileDialog();
-            dialog.Title = job.Title;
+            dialog.Title = CadUiLanguage.Show(job.Title);
             dialog.Filter = string.Join("|", job.FileTypes.Select(Filter));
             dialog.FilterIndex = job.FileTypes.ToList().IndexOf(job.FileType) + 1;
             CadGetFileDialog.ApplyInitialPath(dialog, job.FileName, setDirectory: true);
@@ -3130,7 +3130,7 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = CadTexts.Get("ui.workspace.title.select-file"),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.select-file")),
                 CheckFileExists = true,
                 Filter = CadUiLanguage.Show(CadTexts.Get("ui.workspace.text-files-txt-rtf-txt-rtf")),
             };

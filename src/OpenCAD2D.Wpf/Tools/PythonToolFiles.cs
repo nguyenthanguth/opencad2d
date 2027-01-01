@@ -251,9 +251,7 @@ namespace OpenCAD2D.Wpf
 
             if (folder == null)
             {
-                session.Write(
-                    "Cannot find a Python tool at \"" + path + "\": a Python tool is a folder with requirements.txt."
-                );
+                session.Write(CadTexts.Format("ui.python-tool-files.cannot-find-a-python-tool-at", path));
                 return false;
             }
 
@@ -262,9 +260,7 @@ namespace OpenCAD2D.Wpf
 
             if (!File.Exists(init))
             {
-                session.Write(
-                    name + " has no __init__.py: a Python tool is a folder with requirements.txt and __init__.py."
-                );
+                session.Write(CadTexts.Format("ui.python-tool-files.has-no-init-py-a-python", name));
                 return false;
             }
 
@@ -287,7 +283,9 @@ namespace OpenCAD2D.Wpf
                 }
                 catch (Exception exception) when (exception is FormatException || exception is IOException)
                 {
-                    session.Write(name + " was not loaded: plugin.json: " + exception.Message);
+                    session.Write(
+                        CadTexts.Format("ui.python-tool-files.was-not-loaded-plugin-json", name, exception.Message)
+                    );
                     return false;
                 }
             }
@@ -310,7 +308,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (registries.Any(r => r.Find(entry.Name) != null))
                 {
-                    session.Write("PYLOAD: " + entry.Name + " is a command already; " + name + " did not define it.");
+                    session.Write(
+                        CadTexts.Line("ui.python-tool-files.pyload-is-a-command-already-did", entry.Name, name)
+                    );
                 }
                 else
                 {
@@ -341,7 +341,7 @@ namespace OpenCAD2D.Wpf
                     PluginHostsChanged?.Invoke(this, EventArgs.Empty);
                 }
 
-                session.Write(name + " was not loaded: " + exception.Message);
+                session.Write(CadTexts.Format("ui.python-tool-files.was-not-loaded", name, exception.Message));
                 return false;
             }
 
@@ -372,12 +372,16 @@ namespace OpenCAD2D.Wpf
 
             if (manifest == null || manifest.CommandEntries.Count == 0)
             {
-                session.Write(name + " declares no command in plugin.json.");
+                session.Write(CadTexts.Format("ui.python-tool-files.declares-no-command-in-plugin-json", name));
             }
             else
             {
                 string names = string.Join(", ", declared.Select(e => e.Name).OrderBy(n => n, StringComparer.Ordinal));
-                session.Write(name + " loaded" + (names.Length == 0 ? "." : ": " + names + "."));
+                session.Write(
+                    names.Length == 0
+                        ? CadTexts.Format("ui.python-tool-files.loaded-none", name)
+                        : CadTexts.Format("ui.python-tool-files.loaded-with", name, names)
+                );
             }
 
             if (hadAdditions || !loaded.Host.IsEmpty)
@@ -555,16 +559,20 @@ namespace OpenCAD2D.Wpf
                     {
                         // The host says it as "The snap keyword CT is 2 to 16 letters and digits long."
                         string words = CadPluginSetting.WordsOf(exception);
+                        // not translated: compared with the words of the host's exception
                         string lead = "The snap keyword " + entry.Keyword + " ";
-                        reason =
-                            "the keyword "
-                            + (words.StartsWith(lead, StringComparison.Ordinal) ? words.Substring(lead.Length) : words);
+                        reason = CadTexts.Format(
+                            "ui.python-tool-files.the-keyword",
+                            words.StartsWith(lead, StringComparison.Ordinal) ? words.Substring(lead.Length) : words
+                        );
                     }
                 }
 
                 if (reason != null)
                 {
-                    session.Write(name + ": the snap " + entry.Keyword + " was left out: " + reason);
+                    session.Write(
+                        CadTexts.Line("ui.python-tool-files.the-snap-was-left-out", name, entry.Keyword, reason)
+                    );
                 }
             }
 
@@ -577,7 +585,7 @@ namespace OpenCAD2D.Wpf
             host.ObjectSnaps.Any(s => s.Keyword == keyword)
             || _loaded.Any(t => t.Host.ObjectSnaps.Any(s => s.Keyword == keyword))
             || _snapKeywordsTaken().Contains(keyword)
-                ? "another plugin or tool has that keyword."
+                ? CadTexts.Get("ui.python-tool-files.another-plugin-or-tool-has-that")
                 : null;
 
         private static CadPluginIcon IconOf(string folder, string icon)
@@ -710,7 +718,7 @@ namespace OpenCAD2D.Wpf
                 {
                     return PythonEnvironment.Failed(
                         tool.Folder,
-                        tool.Name + " was not started: its packages need a command to make them ready."
+                        CadTexts.Format("ui.python-tool-files.was-not-started-its-packages-need", tool.Name)
                     );
                 }
 
@@ -768,7 +776,11 @@ namespace OpenCAD2D.Wpf
                     SetState(
                         tool,
                         PythonToolState.InstallFailed(
-                            tool.Name + " was not started: its environment could not be made (" + ex.Message + ")."
+                            CadTexts.Format(
+                                "ui.python-tool-files.was-not-started-its-environment-could",
+                                tool.Name,
+                                ex.Message
+                            )
                         )
                     );
                     throw;
@@ -898,24 +910,27 @@ namespace OpenCAD2D.Wpf
             var question = new CadRemoteToolRun.RunQuestion
             {
                 Kind = "keyword",
-                Message = "Install with pip",
+                Message = CadTexts.Get("ui.python-tool-files.install-with-pip"),
                 Keywords = new[] { "Yes", "No" },
                 Default = "No",
             };
-            var lines = new StringBuilder(tool + " needs these packages from the Python Package Index:");
+            var lines = new List<string>
+            {
+                CadTexts.Format("ui.python-tool-files.needs-these-packages-from-the-index", tool),
+            };
 
             foreach (PythonPackage package in packages)
             {
-                lines
-                    .Append('\n')
-                    .Append("  ")
-                    .Append(package)
-                    .Append(package.IsRequested ? string.Empty : " (needed by another)");
+                lines.Add(
+                    package.IsRequested
+                        ? "  " + package
+                        : CadTexts.Join("  ", CadTexts.Format("ui.python-tool-files.needed-by-another", package))
+                );
             }
 
             _host.Dispatcher.Invoke(() =>
             {
-                foreach (string line in lines.ToString().Split('\n'))
+                foreach (string line in lines)
                 {
                     run.Session.Write(line);
                 }
@@ -956,7 +971,12 @@ namespace OpenCAD2D.Wpf
                 CadUiRequestEventArgs reply = c.Session.Ask(
                     "GETFILED",
                     c.Document,
-                    new CadGetFileRequest("Run Python file", string.Empty, "py", 4)
+                    new CadGetFileRequest(
+                        CadTexts.Get("ui.python-tool-files.title.run-python-file"),
+                        string.Empty,
+                        "py",
+                        4
+                    )
                 );
 
                 if (reply.Handled)
@@ -968,7 +988,7 @@ namespace OpenCAD2D.Wpf
 
             if (!asked)
             {
-                yield return CadPrompt.ForString("Enter Python file name");
+                yield return CadPrompt.ForString(CadTexts.Get("ui.python-tool-files.enter-python-file-name"));
                 name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : null;
             }
 
@@ -995,7 +1015,7 @@ namespace OpenCAD2D.Wpf
                     || exception is PathTooLongException
                 )
             {
-                c.Session.Write("Cannot find Python file \"" + name + "\".");
+                c.Session.Write(CadTexts.Format("ui.python-tool-files.cannot-find-python-file", name));
                 yield break;
             }
 
@@ -1017,7 +1037,7 @@ namespace OpenCAD2D.Wpf
 
             if (session.IsRunning)
             {
-                session.Write("A command is running: finish it or press Esc first.");
+                session.Write(CadTexts.Get("ui.python-tool-files.a-command-is-running-finish-it"));
                 return;
             }
 
@@ -1033,7 +1053,7 @@ namespace OpenCAD2D.Wpf
                     || exception is PathTooLongException
                 )
             {
-                session.Write("Cannot find Python file \"" + path + "\".");
+                session.Write(CadTexts.Format("ui.python-tool-files.cannot-find-python-file", path));
                 return;
             }
 
@@ -1041,7 +1061,7 @@ namespace OpenCAD2D.Wpf
 
             if (refusal == null && !File.Exists(full))
             {
-                refusal = "Cannot find Python file \"" + path + "\".";
+                refusal = CadTexts.Format("ui.python-tool-files.cannot-find-python-file", path);
             }
 
             if (refusal != null)

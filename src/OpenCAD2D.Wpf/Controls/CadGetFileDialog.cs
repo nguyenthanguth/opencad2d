@@ -38,7 +38,7 @@ namespace OpenCAD2D.Wpf
                 open.Multiselect = request.AllowsMultiple;
             }
 
-            dialog.Title = request.Title;
+            dialog.Title = CadUiLanguage.Show(request.Title);
             dialog.Filter = FilterOf(request);
             StartOf(request, out string folder, out string name);
             dialog.FileName = name;
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf
         internal static string FilterOf(CadGetFileRequest request)
         {
             List<string> extensions = ExtensionsOf(request);
-            const string all = "All files (*.*)|*.*";
+            string all = CadUiLanguage.Show(CadTexts.Get("ui.get-file.all-files"));
 
             if (extensions.Count == 0)
             {
@@ -79,7 +79,10 @@ namespace OpenCAD2D.Wpf
             }
 
             string patterns = string.Join(";", extensions.Select(e => "*." + e));
-            string entry = string.Join(", ", extensions) + " files (" + patterns + ")|" + patterns;
+            // Each part is shown on its own: what is joined of two has no source.
+            string entry = CadUiLanguage.Show(
+                CadTexts.Format("ui.get-file.files", string.Join(", ", extensions), patterns, patterns)
+            );
             return (request.Flags & 4) != 0 ? entry + "|" + all : entry;
         }
 

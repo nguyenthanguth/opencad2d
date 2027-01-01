@@ -69,23 +69,23 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The program started and claims the app's launch channel: 0 %, "Starting " and the app's name.</summary>
-        internal void Starting() => Report("Starting " + _appName + "…", 0);
+        internal void Starting() => Report(CadTexts.Format("ui.start-step.starting", _appName), 0);
 
         /// <summary>The view model, the window with its ribbon, palettes and themes: 5 %.</summary>
-        internal void Ribbon() => Report("Building the ribbon and palettes…", 5);
+        internal void Ribbon() => Report(CadTexts.Get("ui.start-step.building-the-ribbon-and-palettes"), 5);
 
         /// <summary>The Global settings are read and applied: 40 %.</summary>
-        internal void Settings() => Report("Reading settings…", 40);
+        internal void Settings() => Report(CadTexts.Get("ui.start-step.reading-settings"), 40);
 
         /// <summary>The plugins of the Plugins folder and the startup list load: 50 %.</summary>
-        internal void Plugins() => Report("Loading plugins…", 50);
+        internal void Plugins() => Report(CadTexts.Get("ui.start-step.loading-plugins"), 50);
 
         /// <summary>A plugin of the start begins to load: its own line at the plugins' place, 50 %.</summary>
         /// <param name="name">The name of its file or folder.</param>
-        internal void Plugin(string name) => Report("Loading " + name + "…", 50);
+        internal void Plugin(string name) => Report(CadTexts.Format("ui.start-step.loading", name), 50);
 
         /// <summary>Python's commands are registered: 75 %.</summary>
-        internal void Python() => Report("Preparing Python…", 75);
+        internal void Python() => Report(CadTexts.Get("ui.start-step.preparing-python"), 75);
 
         /// <summary>A drawing of the command line is opened: 80 %; the file's name only, not its path.</summary>
         /// <param name="file">The path of the drawing.</param>
@@ -93,15 +93,15 @@ namespace OpenCAD2D.Wpf
         {
             if (_report != null)
             {
-                Report("Opening " + NameOf(file) + "…", 80);
+                Report(CadTexts.Format("ui.start-step.opening", NameOf(file)), 80);
             }
         }
 
         /// <summary>The remote server starts: 85 %.</summary>
-        internal void Remote() => Report("Starting Remote…", 85);
+        internal void Remote() => Report(CadTexts.Get("ui.start-step.starting-remote"), 85);
 
         /// <summary>The window is about to run: 95 %.</summary>
-        internal void Window() => Report("Opening the window…", 95);
+        internal void Window() => Report(CadTexts.Get("ui.start-step.opening-the-window"), 95);
 
         /// <summary>
         /// The window has drawn its content, or the start was handed to a running app: 100 %, which closes the start-up window.

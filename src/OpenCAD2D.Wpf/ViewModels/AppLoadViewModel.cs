@@ -159,9 +159,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the badge's words: <c>needs packages</c>, <c>installing…</c> or <c>install failed</c>; empty with none.</summary>
         public string BadgeText =>
-            Badge == AppLoadBadge.NeedsPackages ? "needs packages"
-            : Badge == AppLoadBadge.Installing ? "installing…"
-            : Badge == AppLoadBadge.InstallFailed ? "install failed"
+            Badge == AppLoadBadge.NeedsPackages ? CadTexts.Get("ui.app-load.needs-packages")
+            : Badge == AppLoadBadge.Installing ? CadTexts.Get("ui.app-load.installing")
+            : Badge == AppLoadBadge.InstallFailed ? CadTexts.Get("ui.app-load.install-failed")
             : Badge == AppLoadBadge.Bundle ? BundleName + ": " + BundleState
             : string.Empty;
 
@@ -173,19 +173,19 @@ namespace OpenCAD2D.Wpf
             Badge == AppLoadBadge.NeedsPackages
                 ? (
                     IsPython
-                        ? "Its packages are not installed yet: its next command asks again"
-                        : "Its packages are not downloaded yet: tick it to be asked"
+                        ? CadTexts.Get("ui.app-load.tip.its-packages-are-not-installed-yet")
+                        : CadTexts.Get("ui.app-load.tip.its-packages-are-not-downloaded-yet")
                 )
-            : Badge == AppLoadBadge.Installing ? "pip is installing its packages; the window stays free"
-            : Badge == AppLoadBadge.InstallFailed ? "The install failed; the line below says why"
+            : Badge == AppLoadBadge.Installing ? CadTexts.Get("ui.app-load.tip.pip-is-installing-its-packages-the")
+            : Badge == AppLoadBadge.InstallFailed ? CadTexts.Get("ui.app-load.tip.the-install-failed-the-line-below")
             : Badge == AppLoadBadge.Bundle ? BundleDetail
             : string.Empty;
 
         /// <summary>Gets the tooltip of the On box, which says what a click does to this row: unload it where it is on, load it where it is off.</summary>
         public string OnToolTip =>
-            !CanChangeOn ? "OpenCAD2D does not load it"
-            : _isOn ? "Loaded: untick to unload it"
-            : "Not loaded: tick to load it again";
+            !CanChangeOn ? CadTexts.Get("ui.app-load.tip.opencad2d-does-not-load-it")
+            : _isOn ? CadTexts.Get("ui.app-load.tip.loaded-untick-to-unload-it")
+            : CadTexts.Get("ui.app-load.tip.not-loaded-tick-to-load-it");
 
         internal void ShowAtStart(bool value)
         {
@@ -229,28 +229,36 @@ namespace OpenCAD2D.Wpf
     public sealed class AppLoadViewModel : ObservableObject, IDisposable
     {
         /// <summary>The filter of the file dialog Load… shows: applications (.lsp, the requirements.txt of a Python tool, .dll and .csproj), AutoLISP, Python tools, plugins, C# plugins (the .csproj of a plugin's folder), and all files.</summary>
+        // not translated: the host hands the text of the language files to the dialog
         public const string OpenFilter =
+            // not translated: the host hands the text of the language files to the dialog
             "Applications (*.lsp;requirements.txt;*.dll;*.csproj)|*.lsp;requirements.txt;*.dll;*.csproj|Lisp files (*.lsp)|*.lsp|Python tools (requirements.txt)|requirements.txt|Plugins (*.dll)|*.dll|C# plugin (*.csproj)|*.csproj|All files (*.*)|*.*";
 
         /// <summary>The filter of the file dialog LISPLOAD shows: AutoLISP files.</summary>
+        // not translated: the host hands the text of the language files to the dialog
         public const string LispFilter = "Lisp files (*.lsp)|*.lsp";
 
         /// <summary>The filter of the file dialog PYLOAD shows: the <c>requirements.txt</c> of a Python tool.</summary>
+        // not translated: the host hands the text of the language files to the dialog
         public const string PythonFilter = "Python tools (requirements.txt)|requirements.txt";
 
-        private const string LispKind = "Lisp";
-        private const string PythonKind = "Python";
-        private const string PluginKind = "Plugin";
-        private const string SourceKind = "C# source";
-        private const string BundleKind = "Bundle";
+        private static readonly string LispKind = CadTexts.Get("ui.app-load.kind-lisp");
+        private static readonly string PythonKind = CadTexts.Get("ui.app-load.kind-python");
+        private static readonly string PluginKind = CadTexts.Get("ui.app-load.kind-plugin");
+        private static readonly string SourceKind = CadTexts.Get("ui.app-load.kind-source");
+        private static readonly string BundleKind = CadTexts.Get("ui.app-load.kind-bundle");
+
+        // not translated: compared with the English of the line
         private const string DidNotCompile = " did not compile: ";
+
+        // not translated: compared with the English of the line
         private const string NotInstalled = " was not installed: ";
 
         private readonly MainViewModel _model;
         private IReadOnlyList<AppLoadRow> _all = Array.Empty<AppLoadRow>();
         private IReadOnlyList<AppLoadRow> _rows = Array.Empty<AppLoadRow>();
         private IReadOnlyList<AppLoadRow> _chosen = Array.Empty<AppLoadRow>();
-        private string _filter = "All";
+        private string _filter = CadTexts.Get("ui.app-load.all");
         private string _loadErrorName;
         private string _loadErrorText;
 
@@ -273,7 +281,7 @@ namespace OpenCAD2D.Wpf
             UnloadCommand = new DelegateCommand(_ => Unload(), _ => _chosen.Count > 0);
             RemoveCommand = new DelegateCommand(_ => Remove(), _ => _chosen.Any(r => !r.IsAtStartFixed));
             SettingsCommand = new DelegateCommand(_ => OpenSettings(), _ => SettingsRefusal() == null);
-            FilterCommand = new DelegateCommand(p => Filter = p as string ?? "All");
+            FilterCommand = new DelegateCommand(p => Filter = p as string ?? CadTexts.Get("ui.app-load.all"));
 
             if (model.Plugins != null)
             {
@@ -305,7 +313,7 @@ namespace OpenCAD2D.Wpf
             get => _filter;
             set
             {
-                if (Set(ref _filter, value ?? "All"))
+                if (Set(ref _filter, value ?? CadTexts.Get("ui.app-load.all")))
                 {
                     ApplyFilter();
                 }
@@ -313,22 +321,33 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the chip of every row, with their number: <c>All 4</c>.</summary>
-        public string AllChipText => "All " + _all.Count.ToString(CultureInfo.InvariantCulture);
+        public string AllChipText =>
+            CadTexts.Format("ui.app-load.all-2", _all.Count.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Gets the chip of the AutoLISP files, with their number: <c>Lisp 3</c>.</summary>
         public string LispChipText =>
-            "Lisp " + _all.Count(r => r.Kind == LispKind).ToString(CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.app-load.lisp",
+                _all.Count(r => r.Kind == LispKind).ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the chip of the Python files, with their number: <c>Python 2</c>.</summary>
-        public string PythonChipText => "Python " + _all.Count(r => r.IsPython).ToString(CultureInfo.InvariantCulture);
+        public string PythonChipText =>
+            CadTexts.Format("ui.app-load.python", _all.Count(r => r.IsPython).ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Gets the chip of the plugins built as a .dll, with their number: <c>Plugins 1</c>.</summary>
         public string PluginChipText =>
-            "Plugins " + _all.Count(r => r.Kind == PluginKind).ToString(CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.app-load.plugins",
+                _all.Count(r => r.Kind == PluginKind).ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the chip of the plugins given as C# source, with their number: <c>C# source 1</c>.</summary>
         public string SourceChipText =>
-            "C# source " + _all.Count(r => r.Kind == SourceKind).ToString(CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.app-load.c-source",
+                _all.Count(r => r.Kind == SourceKind).ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the rows chosen, in the order of the table.</summary>
         public IReadOnlyList<AppLoadRow> Chosen => _chosen;
@@ -355,7 +374,7 @@ namespace OpenCAD2D.Wpf
         /// error, as the command line writes them (<c>Plugin Stairs was not loaded: 1 error</c>, then
         /// <c>Stairs.cs(12,9): error CS0103: ...</c>). Empty while the line is hidden.
         /// </summary>
-        public string LoadError => _loadErrorTip ?? LoadErrorName + LoadErrorText;
+        public string LoadError => _loadErrorTip ?? CadTexts.Join(LoadErrorName, LoadErrorText);
 
         /// <summary>
         /// Gets what the line says at its right: <c>Every error is on the command line</c> for a C# source that did not compile,
@@ -363,10 +382,10 @@ namespace OpenCAD2D.Wpf
         /// <c>Shown until the next load</c>.
         /// </summary>
         public string LoadErrorHint =>
-            _loadErrorTip == null ? "Shown until the next load"
+            _loadErrorTip == null ? CadTexts.Get("ui.app-load.shown-until-the-next-load")
             : (_loadErrorText ?? string.Empty).StartsWith(NotInstalled, StringComparison.Ordinal)
-                ? "Every line is on the command line"
-            : "Every error is on the command line";
+                ? CadTexts.Get("ui.app-load.every-line-is-on-the-command")
+            : CadTexts.Get("ui.app-load.every-error-is-on-the-command");
 
         /// <summary>Gets the command of Load….</summary>
         public ICommand LoadCommand { get; }
@@ -389,8 +408,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public string RemoveToolTip =>
             _chosen.Count > 0 && _chosen.All(r => r.IsAtStartFixed)
-                ? "Files in the Lisps, Pythons and Plugins folders load at every start, so they cannot be taken out of the list."
-                : "Unload the chosen files and take them out of the list";
+                ? CadTexts.Get("ui.app-load.tip.files-in-the-lisps-pythons-and")
+                : CadTexts.Get("ui.app-load.tip.unload-the-chosen-files-and-take");
 
         /// <summary>Gets the command of Settings…, which needs one row chosen that is loaded and declares settings.</summary>
         public ICommand SettingsCommand { get; }
@@ -405,34 +424,35 @@ namespace OpenCAD2D.Wpf
         /// Gets the tooltip of Settings…: <c>The settings of Circle marks</c>, or, where it cannot be pressed, why: no row or
         /// several are chosen, the row is not loaded, or it declares no settings.
         /// </summary>
-        public string SettingsToolTip => SettingsRefusal() ?? "The settings of " + _chosen[0].Name;
+        public string SettingsToolTip =>
+            SettingsRefusal() ?? CadTexts.Format("ui.app-load.tip.the-settings-of", _chosen[0].Name);
 
         /// <summary>Why Settings… cannot be pressed; null where it can.</summary>
         private string SettingsRefusal()
         {
             if (_chosen.Count == 0)
             {
-                return "Choose a loaded plugin or tool to change its settings";
+                return CadTexts.Get("ui.app-load.choose-a-loaded-plugin-or-tool");
             }
 
             if (_chosen.Count > 1)
             {
-                return "Choose one row: Settings… shows the settings of one";
+                return CadTexts.Get("ui.app-load.choose-one-row-settings-shows-the");
             }
 
             AppLoadRow row = _chosen[0];
 
             if (!row.IsPlugin && !row.IsPython)
             {
-                return row.Name + " has no settings";
+                return CadTexts.Format("ui.app-load.has-no-settings", row.Name);
             }
 
             if (!row.IsOn)
             {
-                return row.Name + " is not loaded: load it to change its settings";
+                return CadTexts.Format("ui.app-load.is-not-loaded-load-it-to", row.Name);
             }
 
-            return row.HasSettings ? null : row.Name + " declares no settings";
+            return row.HasSettings ? null : CadTexts.Format("ui.app-load.declares-no-settings", row.Name);
         }
 
         /// <summary>
@@ -459,7 +479,9 @@ namespace OpenCAD2D.Wpf
                 new PluginSettingsViewModel(
                     _model,
                     row.IsPython ? row.Name : row.PluginName,
-                    (row.IsPython ? "Python tool" : "C# plugin") + " · " + row.File + " · kept in the settings file",
+                    row.IsPython
+                        ? CadTexts.Format("ui.app-load.python-tool-kept", row.File)
+                        : CadTexts.Format("ui.app-load.csharp-plugin-kept", row.File),
                     settings
                 )
             );
@@ -535,6 +557,7 @@ namespace OpenCAD2D.Wpf
             if (last != null)
             {
                 string folder = Path.GetDirectoryName(last);
+                // not translated: written into a log
                 _model.ChangeSettings(s => s.AppLoadFolder = folder, "APPLOAD loaded files");
             }
         }
@@ -562,7 +585,12 @@ namespace OpenCAD2D.Wpf
 
                 if (refusal != null)
                 {
-                    silent.Add(new KeyValuePair<string, string>(Path.GetFileName(path), " was not loaded. " + refusal));
+                    silent.Add(
+                        new KeyValuePair<string, string>(
+                            Path.GetFileName(path),
+                            CadTexts.Join(" ", CadTexts.Format("ui.app-load.was-not-loaded", refusal))
+                        )
+                    );
                 }
                 else if (File.Exists(path) || IsToolFolder(path))
                 {
@@ -666,6 +694,7 @@ namespace OpenCAD2D.Wpf
                     s.LispStartupSuite = s.LispStartupSuite.Where(f => !lisps.Contains(Normal(f))).ToList();
                     s.PythonStartupSuite = s.PythonStartupSuite.Where(f => !pythons.Contains(Normal(f))).ToList();
                 },
+                // not translated: written into a log
                 "applications were removed from the list"
             );
 
@@ -761,6 +790,7 @@ namespace OpenCAD2D.Wpf
                         s.PythonStartupSuite = value
                             ? s.PythonStartupSuite.Concat(new[] { file }).ToList()
                             : s.PythonStartupSuite.Where(f => !SameFile(f, file)).ToList(),
+                    // not translated: written into a log
                     "the Python Startup Suite was changed"
                 );
             }
@@ -772,6 +802,7 @@ namespace OpenCAD2D.Wpf
                         s.LispStartupSuite = value
                             ? s.LispStartupSuite.Concat(new[] { file }).ToList()
                             : s.LispStartupSuite.Where(f => !SameFile(f, file)).ToList(),
+                    // not translated: written into a log
                     "the Startup Suite was changed"
                 );
             }
@@ -800,7 +831,7 @@ namespace OpenCAD2D.Wpf
                 }
                 catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is IOException)
                 {
-                    _model.Say(path + " is not a valid file name.");
+                    _model.Say(CadTexts.Format("ui.app-load.is-not-a-valid-file-name", path));
                     continue;
                 }
 
@@ -831,7 +862,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                string text = "Open a drawing to load " + Path.GetFileName(path) + ".";
+                string text = CadTexts.Format("ui.app-load.open-a-drawing-to-load", Path.GetFileName(path));
                 _model.Say(text);
                 _failures.Add(new KeyValuePair<string, string>(string.Empty, text));
             }
@@ -873,16 +904,24 @@ namespace OpenCAD2D.Wpf
         private static string PluginFailure(string message)
         {
             string[] lines = message.Split('\n');
+            // not translated: compared with the English of the line
             const string NotLoaded = " was not loaded: ";
             int at = lines[0].IndexOf(NotLoaded, StringComparison.Ordinal);
 
             if (lines.Length > 1 && lines[0].StartsWith("Plugin ", StringComparison.Ordinal) && at > 0)
             {
-                return DidNotCompile + lines[0].Substring(at + NotLoaded.Length) + ". " + lines[1];
+                return CadTexts.Join(
+                    " ",
+                    CadTexts.Format("ui.app-load.did-not-compile", lines[0].Substring(at + NotLoaded.Length), lines[1])
+                );
             }
 
-            return " failed to load: " + message;
+            return CadTexts.Join(" ", CadTexts.Format("ui.app-load.failed-to-load", message));
         }
+
+        // NotInstalled and what stopped the install.
+        private static string NotInstalledBecause(string why) =>
+            CadTexts.Join(" ", CadTexts.Format("ui.app-load.was-not-installed", why));
 
         /// <summary>A load begins: the failures of the one before are forgotten, and the line stays as it was until this one ends.</summary>
         private void BeginLoad()
@@ -909,8 +948,9 @@ namespace OpenCAD2D.Wpf
                 }
 
                 string text =
-                    IsLisp(path) || IsPython(path) ? " failed to load: " + result.Detail
-                    : packages != null ? NotInstalled + packages.Text
+                    IsLisp(path) || IsPython(path)
+                        ? CadTexts.Join(" ", CadTexts.Format("ui.app-load.failed-to-load", result.Detail))
+                    : packages != null ? NotInstalledBecause(packages.Text)
                     : PluginFailure(result.Detail);
                 KeepCompileErrors(result.Name, text, result.Detail);
 
@@ -920,11 +960,15 @@ namespace OpenCAD2D.Wpf
 
                     if (defined.Count > 0)
                     {
-                        text +=
-                            " ("
-                            + string.Join(", ", defined)
-                            + (defined.Count == 1 ? " was" : " were")
-                            + " defined before the error)";
+                        text = CadTexts.Join(
+                            text,
+                            " ",
+                            CadTexts.Plural(
+                                "ui.app-load.were-defined-before-the-error",
+                                defined.Count,
+                                string.Join(", ", defined)
+                            )
+                        );
                     }
                 }
 
@@ -944,7 +988,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                string text = packages != null ? NotInstalled + packages.Text : PluginFailure(result.ToString());
+                string text = packages != null ? NotInstalledBecause(packages.Text) : PluginFailure(result.ToString());
                 KeepCompileErrors(Path.GetFileName(path), text, result.ToString());
                 _failures.Add(new KeyValuePair<string, string>(Path.GetFileName(path), text));
             }
@@ -971,12 +1015,16 @@ namespace OpenCAD2D.Wpf
                 _loadErrorName = last.Key;
                 compiled.TryGetValue(last.Key, out _loadErrorTip);
                 _loadErrorText =
-                    last.Value
-                    + (
-                        failures.Count > 1
-                            ? " (and " + (failures.Count - 1).ToString(CultureInfo.InvariantCulture) + " more)"
-                            : string.Empty
-                    );
+                    failures.Count > 1
+                        ? CadTexts.Join(
+                            last.Value,
+                            " ",
+                            CadTexts.Format(
+                                "ui.app-load.and-more",
+                                (failures.Count - 1).ToString(CultureInfo.InvariantCulture)
+                            )
+                        )
+                        : last.Value;
             }
 
             Raise(nameof(HasLoadError));
@@ -1006,7 +1054,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (row.IsPython ? _model.UnloadPythonFile(row.File) : _model.UnloadLispFile(row.File))
             {
-                _model.Say(row.Name + " unloaded.");
+                _model.Say(CadTexts.Format("ui.app-load.unloaded", row.Name));
             }
         }
 
@@ -1195,8 +1243,12 @@ namespace OpenCAD2D.Wpf
             {
                 Badge = AppLoadBadge.Bundle,
                 BundleName = bundle.Name,
-                BundleState = loaded ? "loaded" : "not loaded",
-                BundleDetail = "The menus and ribbon of " + Path.GetFileName(path) + ", a part of " + bundle.Folder,
+                BundleState = loaded ? CadTexts.Get("ui.app-load.loaded") : CadTexts.Get("ui.app-load.not-loaded"),
+                BundleDetail = CadTexts.Format(
+                    "ui.app-load.the-menus-and-ribbon-of-a",
+                    Path.GetFileName(path),
+                    bundle.Folder
+                ),
             };
         }
 
@@ -1245,13 +1297,14 @@ namespace OpenCAD2D.Wpf
                     row.Badge = AppLoadBadge.Bundle;
                     row.BundleName = bundle.Name;
                     row.BundleState =
-                        row.IsOn ? "loaded"
-                        : waiting ? "loads with its command"
-                        : "not loaded";
-                    row.BundleDetail =
-                        "A part of "
-                        + bundle.Folder
-                        + (waiting ? ": " + string.Join(", ", part.Commands) : string.Empty);
+                        row.IsOn ? CadTexts.Get("ui.app-load.loaded")
+                        : waiting ? CadTexts.Get("ui.app-load.loads-with-its-command")
+                        : CadTexts.Get("ui.app-load.not-loaded");
+                    row.BundleDetail = CadTexts.Format(
+                        "ui.app-load.a-part-of",
+                        bundle.Folder,
+                        (waiting ? ": " + string.Join(", ", part.Commands) : string.Empty)
+                    );
                 }
 
                 foreach (KeyValuePair<string, string> left in bundle.LeftOut)
@@ -1271,8 +1324,8 @@ namespace OpenCAD2D.Wpf
                         {
                             Badge = AppLoadBadge.Bundle,
                             BundleName = bundle.Name,
-                            BundleState = "left out",
-                            BundleDetail = left.Key + " is left out: " + left.Value,
+                            BundleState = CadTexts.Get("ui.app-load.left-out"),
+                            BundleDetail = CadTexts.Format("ui.app-load.is-left-out", left.Key, left.Value),
                         }
                     );
                 }
@@ -1379,7 +1432,7 @@ namespace OpenCAD2D.Wpf
             _loadErrorName = e.Name;
             _loadErrorText = first.StartsWith(own, StringComparison.Ordinal)
                 ? first.Substring(e.Name.Length)
-                : NotInstalled + first;
+                : NotInstalledBecause(first);
             _loadErrorTip = e.State.Lines.Replace("\r", string.Empty);
             Raise(nameof(HasLoadError));
             Raise(nameof(LoadErrorName));

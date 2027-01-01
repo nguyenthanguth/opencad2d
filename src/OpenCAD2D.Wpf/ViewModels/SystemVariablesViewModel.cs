@@ -42,15 +42,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets where it is kept, as the Kept in column says it: Drawing, App or Not saved.</summary>
         public string Kept =>
-            Variable.Storage == CadVariableStorage.Drawing ? "Drawing"
-            : Variable.Storage == CadVariableStorage.App ? "App"
-            : "Not saved";
+            Variable.Storage == CadVariableStorage.Drawing ? CadTexts.Get("ui.system-variables.drawing")
+            : Variable.Storage == CadVariableStorage.App ? CadTexts.Get("ui.system-variables.app")
+            : CadTexts.Get("ui.system-variables.not-saved");
 
         /// <summary>Gets where it is kept in words, as the pane says it: Kept in the drawing, Kept by the app, Not saved.</summary>
         public string KeptText =>
-            Variable.Storage == CadVariableStorage.Drawing ? "Kept in the drawing"
-            : Variable.Storage == CadVariableStorage.App ? "Kept by the app"
-            : "Not saved";
+            Variable.Storage == CadVariableStorage.Drawing ? CadTexts.Get("ui.system-variables.kept-in-the-drawing")
+            : Variable.Storage == CadVariableStorage.App ? CadTexts.Get("ui.system-variables.kept-by-the-app")
+            : CadTexts.Get("ui.system-variables.not-saved");
 
         /// <summary>Gets whether it can only be read, as EXTMIN and DWGNAME.</summary>
         public bool IsReadOnly => Variable.IsReadOnly;
@@ -111,7 +111,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the text on the chip: the name and the count, as "App 129"; the name alone where there is no drawing.</summary>
-        public string Text => ShowsCount ? Name + " " + Count.ToString(CultureInfo.InvariantCulture) : Name;
+        public string Text =>
+            ShowsCount ? CadTexts.Join(Name, " ", Count.ToString(CultureInfo.InvariantCulture)) : Name;
 
         internal bool ShowsCount
         {
@@ -200,11 +201,17 @@ namespace OpenCAD2D.Wpf
             _model = model ?? throw new ArgumentNullException(nameof(model));
             Chips = new[]
             {
-                new SystemVariableChip("All", r => true),
-                new SystemVariableChip("Drawing", r => r.Variable.Storage == CadVariableStorage.Drawing),
-                new SystemVariableChip("App", r => r.Variable.Storage == CadVariableStorage.App),
-                new SystemVariableChip("Not saved", r => r.Variable.Storage == CadVariableStorage.NotSaved),
-                new SystemVariableChip("Read only", r => r.IsReadOnly),
+                new SystemVariableChip(CadTexts.Get("ui.system-variables.all"), r => true),
+                new SystemVariableChip(CadTexts.Get("ui.system-variables.drawing"), r =>
+                    r.Variable.Storage == CadVariableStorage.Drawing
+                ),
+                new SystemVariableChip(CadTexts.Get("ui.system-variables.app"), r =>
+                    r.Variable.Storage == CadVariableStorage.App
+                ),
+                new SystemVariableChip(CadTexts.Get("ui.system-variables.not-saved"), r =>
+                    r.Variable.Storage == CadVariableStorage.NotSaved
+                ),
+                new SystemVariableChip(CadTexts.Get("ui.system-variables.read-only"), r => r.IsReadOnly),
             };
             _chip = Chips[0];
             _chip.IsOn = true;
@@ -234,20 +241,23 @@ namespace OpenCAD2D.Wpf
         /// <summary>Keeps where the window stood as it was closed, in the settings in use and the settings file.</summary>
         /// <param name="placement">Where it stood.</param>
         internal void KeepPlacement(CadWindowPlacement placement) =>
+            // not translated: written into a log
             _model.ChangeSettings(s => s.SystemVariablesWindow = placement, "the System Variables window was closed");
 
         /// <summary>Gets the text of the title bar: "System Variables · plan.dxf", or "System Variables" with no drawing open.</summary>
-        public string Title => HasDrawing ? "System Variables · " + _document.Title : "System Variables";
+        public string Title =>
+            HasDrawing
+                ? CadTexts.Format("ui.system-variables.title.system-variables-2", _document.Title)
+                : CadTexts.Get("ui.system-variables.title.system-variables");
 
         /// <summary>Gets whether a drawing is open, whose variables are listed.</summary>
         public bool HasDrawing => _session != null;
 
         /// <summary>Gets the line of the body with no drawing open.</summary>
-        public string NoDrawingTitle => "No drawing is open";
+        public string NoDrawingTitle => CadTexts.Get("ui.system-variables.title.no-drawing-is-open");
 
         /// <summary>Gets what the body says with no drawing open.</summary>
-        public string NoDrawingText =>
-            "System variables are read through a drawing. Open or start one and the list fills in; the window can stay open meanwhile.";
+        public string NoDrawingText => CadTexts.Get("ui.system-variables.system-variables-are-read-through-a");
 
         /// <summary>Gets the chips, in order: All, Drawing, App, Not saved, Read only.</summary>
         public IReadOnlyList<SystemVariableChip> Chips { get; }
@@ -259,7 +269,7 @@ namespace OpenCAD2D.Wpf
         public bool NoMatch => HasDrawing && _rows.Count == 0;
 
         /// <summary>Gets what the list says when nothing matches: No variable matches "text".</summary>
-        public string NoMatchText => "No variable matches \"" + _search.Trim() + "\".";
+        public string NoMatchText => CadTexts.Format("ui.system-variables.no-variable-matches", _search.Trim());
 
         /// <summary>Gets or sets the text of the search box, which filters as it is typed.</summary>
         public string SearchText
@@ -334,8 +344,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line under the value box: what the variable takes and how to set or put back its value.</summary>
         public string RuleText =>
             _selected == null ? string.Empty
-            : _selected.IsReadOnly ? _selected.Rule + " Ctrl+C copies it."
-            : _selected.Rule + " Enter sets it; Esc puts back " + _selected.Value + ".";
+            : _selected.IsReadOnly ? CadTexts.Format("ui.system-variables.ctrl-c-copies-it", _selected.Rule)
+            : CadTexts.Format("ui.system-variables.enter-sets-it-esc-puts-back", _selected.Rule, _selected.Value);
 
         /// <summary>Gets the last line of the pane: the amber warning while a command runs, else how a value set is kept and undone.</summary>
         public string NoteText
@@ -349,32 +359,30 @@ namespace OpenCAD2D.Wpf
 
                 if (IsLispPending && !_selected.IsReadOnly)
                 {
-                    return "A line of AutoLISP is waiting for its closing parenthesis. Finish it, or press Esc on the command line, to set a value here.";
+                    return CadTexts.Get("ui.system-variables.a-line-of-autolisp-is-waiting");
                 }
 
                 if (IsCommandRunning && !_selected.IsReadOnly)
                 {
-                    return _session.Current.Name
-                        + " is running. Finish it, or press Esc on the command line, to set a value here.";
+                    return CadTexts.Format("ui.system-variables.is-running-finish-it-or-press", _session.Current.Name);
                 }
 
                 if (_selected.IsReadOnly)
                 {
-                    return "The box can still be selected and copied.";
+                    return CadTexts.Get("ui.system-variables.the-box-can-still-be-selected");
                 }
 
                 bool undone = _selected.Variable.IsUndone;
                 return _selected.Variable.Storage == CadVariableStorage.Drawing
-                        ? "In the drawing: setting it is one undo step; U takes it back and the row follows."
+                        ? CadTexts.Get("ui.system-variables.in-the-drawing-setting-it-is")
                     : _selected.Variable.Storage == CadVariableStorage.App
                         ? (
                             undone
-                                ? "Kept by the app and saved in its settings: setting it is one undo step; U takes it back and the row follows."
-                                : "Kept by the app and saved in its settings: set at once, not an undo step."
+                                ? CadTexts.Get("ui.system-variables.kept-by-the-app-and-saved")
+                                : CadTexts.Get("ui.system-variables.kept-by-the-app-and-saved-2")
                         )
-                    : undone
-                        ? "Kept for this session only (not saved): setting it is one undo step; U takes it back and the row follows."
-                    : "Kept for this session only: set at once, not an undo step, and not saved.";
+                    : undone ? CadTexts.Get("ui.system-variables.kept-for-this-session-only-not")
+                    : CadTexts.Get("ui.system-variables.kept-for-this-session-only-set");
             }
         }
 
@@ -393,7 +401,7 @@ namespace OpenCAD2D.Wpf
 
                 if (!HasDrawing)
                 {
-                    return "No drawing";
+                    return CadTexts.Get("ui.system-variables.no-drawing");
                 }
 
                 string search = _search.Trim();
@@ -401,29 +409,30 @@ namespace OpenCAD2D.Wpf
 
                 if (search.Length == 0 && _chip == Chips[0])
                 {
-                    text =
-                        _all.Count.ToString(CultureInfo.InvariantCulture)
-                        + " variables · "
-                        + Chips[1].Count.ToString(CultureInfo.InvariantCulture)
-                        + " in the drawing · "
-                        + Chips[2].Count.ToString(CultureInfo.InvariantCulture)
-                        + " in the app · "
-                        + Chips[3].Count.ToString(CultureInfo.InvariantCulture)
-                        + " not saved · "
-                        + Chips[4].Count.ToString(CultureInfo.InvariantCulture)
-                        + " read only";
+                    text = CadTexts.Format(
+                        "ui.system-variables.variables-in-the-drawing-in-the",
+                        _all.Count.ToString(CultureInfo.InvariantCulture),
+                        Chips[1].Count.ToString(CultureInfo.InvariantCulture),
+                        Chips[2].Count.ToString(CultureInfo.InvariantCulture),
+                        Chips[3].Count.ToString(CultureInfo.InvariantCulture),
+                        Chips[4].Count.ToString(CultureInfo.InvariantCulture)
+                    );
                 }
                 else
                 {
-                    text =
-                        _rows.Count.ToString(CultureInfo.InvariantCulture)
-                        + " of "
-                        + _all.Count.ToString(CultureInfo.InvariantCulture)
-                        + " shown"
-                        + (search.Length > 0 ? " · search " + search : string.Empty);
+                    text = CadTexts.Format(
+                        "ui.system-variables.shown-of",
+                        _rows.Count.ToString(CultureInfo.InvariantCulture),
+                        _all.Count.ToString(CultureInfo.InvariantCulture)
+                    );
+
+                    if (search.Length > 0)
+                    {
+                        text = CadTexts.Join(text, " · ", CadTexts.Format("ui.system-variables.search", search));
+                    }
                 }
 
-                return _changedNote == null ? text : text + " · " + _changedNote;
+                return _changedNote == null ? text : CadTexts.Join(text, " · ", _changedNote);
             }
         }
 
@@ -495,7 +504,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            _problem = refused + " " + row.Name + " stays " + row.Value + ".";
+            _problem = CadTexts.Format("ui.system-variables.stays", refused, row.Name, row.Value);
             RaiseDetail();
             EditRequested?.Invoke(this, EventArgs.Empty);
             return false;
@@ -613,7 +622,7 @@ namespace OpenCAD2D.Wpf
 
             if (changed != null)
             {
-                _changedNote = Join(changed) + " changed outside this window";
+                _changedNote = CadTexts.Format("ui.system-variables.changed-outside-this-window", Join(changed));
                 Flashed?.Invoke(this, EventArgs.Empty);
             }
 
@@ -669,8 +678,12 @@ namespace OpenCAD2D.Wpf
 
         private static string Join(List<string> names) =>
             names.Count == 1 ? names[0]
-            : names.Count == 2 ? names[0] + " and " + names[1]
-            : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
+            : names.Count == 2 ? CadTexts.Format("ui.system-variables.and", names[0], names[1])
+            : CadTexts.Format(
+                "ui.system-variables.and",
+                string.Join(", ", names.Take(names.Count - 1)),
+                names[names.Count - 1]
+            );
 
         private string ValueOf(CadSystemVariable variable) => Read(() => variable.GetValue(_session));
 

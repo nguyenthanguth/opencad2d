@@ -66,15 +66,15 @@ namespace OpenCAD2D.Wpf
             _associativity = settings.MaintainAssociativity;
             Ignored = new[]
             {
-                Box("Color", CadOverkillIgnore.Color),
-                Box("Layer", CadOverkillIgnore.Layer),
-                Box("Linetype", CadOverkillIgnore.Linetype),
-                Box("Linetype scale", CadOverkillIgnore.LinetypeScale),
-                Box("Lineweight", CadOverkillIgnore.Lineweight),
-                Box("Material", CadOverkillIgnore.Material),
-                Box("Plot style", CadOverkillIgnore.PlotStyle),
-                Box("Thickness", CadOverkillIgnore.Thickness),
-                Box("Transparency", CadOverkillIgnore.Transparency),
+                Box(CadTexts.Get("ui.overkill.color"), CadOverkillIgnore.Color),
+                Box(CadTexts.Get("ui.overkill.layer"), CadOverkillIgnore.Layer),
+                Box(CadTexts.Get("ui.overkill.linetype"), CadOverkillIgnore.Linetype),
+                Box(CadTexts.Get("ui.overkill.linetype-scale"), CadOverkillIgnore.LinetypeScale),
+                Box(CadTexts.Get("ui.overkill.lineweight"), CadOverkillIgnore.Lineweight),
+                Box(CadTexts.Get("ui.overkill.material"), CadOverkillIgnore.Material),
+                Box(CadTexts.Get("ui.overkill.plot-style"), CadOverkillIgnore.PlotStyle),
+                Box(CadTexts.Get("ui.overkill.thickness"), CadOverkillIgnore.Thickness),
+                Box(CadTexts.Get("ui.overkill.transparency"), CadOverkillIgnore.Transparency),
             };
 
             OverkillIgnoreViewModel Box(string name, CadOverkillIgnore property) =>
@@ -151,14 +151,17 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line at the foot: "12 objects selected".</summary>
         public string SelectedText =>
-            _request.Selected.ToString(CultureInfo.InvariantCulture)
-            + (_request.Selected == 1 ? " object selected" : " objects selected");
+            CadTexts.Plural(
+                "ui.overkill.objects-selected",
+                _request.Selected,
+                _request.Selected.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets whether the tolerance typed is a number of nought or more, which OK needs.</summary>
         public bool IsValid => TryTolerance(out _);
 
         /// <summary>Gets what is wrong with the dialog, for the foot: the tolerance asked for a number; empty where all is well.</summary>
-        public string Message => IsValid ? string.Empty : "The tolerance must be a number, nought or more.";
+        public string Message => IsValid ? string.Empty : CadTexts.Get("ui.overkill.the-tolerance-must-be-a-number");
 
         /// <summary>Gives the settings the dialog holds to the request, as OK does, and sets its action to OK.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the tolerance is not valid.</exception>

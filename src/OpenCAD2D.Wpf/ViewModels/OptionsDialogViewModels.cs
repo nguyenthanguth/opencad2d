@@ -115,7 +115,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the answer kept for a message that is hidden, as "hidden: always Yes"; empty for a message that is asked and for a group.</summary>
-        public string Detail => IsGroup || _isAsked() ? string.Empty : "hidden: " + _answer();
+        public string Detail =>
+            IsGroup || _isAsked() ? string.Empty : CadTexts.Format("ui.hidden-messages.hidden", _answer());
 
         /// <summary>Gets or sets whether the line is the one chosen; choosing a message shows it in the preview.</summary>
         public bool IsSelected
@@ -162,10 +163,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            bool groupMatches = search.Length == 0 || Title.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
-            _shown = Children
-                .Where(c => groupMatches || c.Title.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
-                .ToList();
+            // The words searched are those read on the screen.
+            bool Has(string title) =>
+                CadUiLanguage.Show(title).IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0;
+            bool groupMatches = search.Length == 0 || Has(Title);
+            _shown = Children.Where(c => groupMatches || Has(c.Title)).ToList();
             Raise(nameof(ShownChildren));
         }
 
@@ -200,60 +202,75 @@ namespace OpenCAD2D.Wpf
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             HiddenMessageNode closeWindow = Message(
-                "Close Window",
+                CadTexts.Get("ui.hidden-messages.close-window"),
                 () => _settings.AskBeforeHidingCommandLine,
                 v => _settings.AskBeforeHidingCommandLine = v,
-                () => "the command line closes without asking",
+                () => CadTexts.Get("ui.hidden-messages.the-command-line-closes-without-asking"),
                 true,
-                "Command Line - Close Window",
-                "Do you want to close the command line?",
-                "To show it again, press Ctrl+9, type COMMANDLINE, or click View tab › Palettes panel › Command Line.",
-                new[] { "Yes", "No" },
-                "Do not show this message again"
+                CadTexts.Get("ui.hidden-messages.command-line-close-window"),
+                CadTexts.Get("ui.hidden-messages.do-you-want-to-close-the"),
+                CadTexts.Get("ui.hidden-messages.to-show-it-again-press-ctrl"),
+                new[] { CadTexts.Get("ui.hidden-messages.yes"), CadTexts.Get("ui.hidden-messages.no") },
+                CadTexts.Get("ui.hidden-messages.do-not-show-this-message-again")
             );
             HiddenMessageNode missingShx = Message(
-                "Missing SHX files / Missing Fonts",
+                CadTexts.Get("ui.hidden-messages.missing-shx-files-missing-fonts"),
                 () => _settings.ShowMissingShxDialog,
                 v => _settings.ShowMissingShxDialog = v,
-                () => "the dialog is not shown on opening a drawing",
+                () => CadTexts.Get("ui.hidden-messages.the-dialog-is-not-shown-on"),
                 true,
-                "Missing SHX files",
-                "Specify a replacement for each SHX file",
-                "Pick a font for each row from the fonts found, or Browse… for a file. The choice holds while the drawing is open.",
-                new[] { "OK", "Cancel" },
-                "Do not show again"
+                CadTexts.Get("ui.hidden-messages.missing-shx-files"),
+                CadTexts.Get("ui.hidden-messages.specify-a-replacement-for-each-shx"),
+                CadTexts.Get("ui.hidden-messages.pick-a-font-for-each-row"),
+                new[] { CadTexts.Get("ui.hidden-messages.ok"), CadTexts.Get("ui.hidden-messages.cancel") },
+                CadTexts.Get("ui.hidden-messages.do-not-show-again")
             );
             HiddenMessageNode unsaved = Message(
-                "Unsaved Changes",
+                CadTexts.Get("ui.hidden-messages.unsaved-changes"),
                 () => _settings.MTextUnsavedChanges == "Ask",
                 v => _settings.MTextUnsavedChanges = "Ask",
-                () => "always " + _settings.MTextUnsavedChanges,
+                () =>
+                    CadTexts.Format(
+                        "ui.hidden-messages.always",
+                        _settings.MTextUnsavedChanges == "Yes" ? CadTexts.Get("ui.hidden-messages.yes")
+                            : _settings.MTextUnsavedChanges == "No" ? CadTexts.Get("ui.hidden-messages.no")
+                            : _settings.MTextUnsavedChanges
+                    ),
                 false,
-                "Multiline Text - Unsaved Changes",
-                "Do you want to save your text changes?",
+                CadTexts.Get("ui.hidden-messages.multiline-text-unsaved-changes"),
+                CadTexts.Get("ui.hidden-messages.do-you-want-to-save-your"),
                 string.Empty,
-                new[] { "Yes", "No", "Cancel" },
-                "Always perform my current choice"
+                new[]
+                {
+                    CadTexts.Get("ui.hidden-messages.yes"),
+                    CadTexts.Get("ui.hidden-messages.no"),
+                    CadTexts.Get("ui.hidden-messages.cancel"),
+                },
+                CadTexts.Get("ui.hidden-messages.always-perform-my-current-choice")
             );
             HiddenMessageNode currentOff = Message(
-                "Current Layer Off",
+                CadTexts.Get("ui.hidden-messages.current-layer-off"),
                 () => _settings.CurrentLayerOff == "Ask",
                 v => _settings.CurrentLayerOff = "Ask",
                 () =>
                     _settings.CurrentLayerOff == "Yes"
-                        ? "always turn the current layer off"
-                        : "always keep the current layer on",
+                        ? CadTexts.Get("ui.hidden-messages.always-turn-the-current-layer-off")
+                        : CadTexts.Get("ui.hidden-messages.always-keep-the-current-layer-on"),
                 false,
-                "Layer - Current Layer Off",
-                "The current layer will be turned off. What do you want to do?",
+                CadTexts.Get("ui.hidden-messages.layer-current-layer-off"),
+                CadTexts.Get("ui.hidden-messages.the-current-layer-will-be-turned"),
                 string.Empty,
-                new[] { "Turn the current layer off", "Keep the current layer on" },
-                "Always perform my current choice"
+                new[]
+                {
+                    CadTexts.Get("ui.hidden-messages.turn-the-current-layer-off"),
+                    CadTexts.Get("ui.hidden-messages.keep-the-current-layer-on"),
+                },
+                CadTexts.Get("ui.hidden-messages.always-perform-my-current-choice")
             );
-            Group("Command Line", closeWindow);
-            Group("Fonts", missingShx);
-            Group("Layer", currentOff);
-            Group("Multiline Text", unsaved);
+            Group(CadTexts.Get("ui.hidden-messages.command-line"), closeWindow);
+            Group(CadTexts.Get("ui.hidden-messages.fonts"), missingShx);
+            Group(CadTexts.Get("ui.hidden-messages.layer"), currentOff);
+            Group(CadTexts.Get("ui.hidden-messages.multiline-text"), unsaved);
             _chosen = Messages.FirstOrDefault(m => m.IsChecked == false) ?? Messages.First();
             _chosen.IsSelected = true;
         }
@@ -406,12 +423,11 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    Error =
-                        "The duration has to be from "
-                        + GlobalSettings.ShortcutMenuDurationLeast.ToString(CultureInfo.InvariantCulture)
-                        + " to "
-                        + GlobalSettings.ShortcutMenuDurationMost.ToString(CultureInfo.InvariantCulture)
-                        + " milliseconds.";
+                    Error = CadTexts.Format(
+                        "ui.right-click.duration-from-to",
+                        GlobalSettings.ShortcutMenuDurationLeast.ToString(CultureInfo.InvariantCulture),
+                        GlobalSettings.ShortcutMenuDurationMost.ToString(CultureInfo.InvariantCulture)
+                    );
                 }
 
                 Raise(nameof(DurationText));
@@ -591,16 +607,11 @@ namespace OpenCAD2D.Wpf
     /// <summary>One of the four colours of Grip Colors: a grip variable (GRIPCOLOR, GRIPHOVER, GRIPHOT or GRIPCONTOUR) kept as an index colour, 1 to 255.</summary>
     public sealed class GripColorItem : ObservableObject
     {
-        private static readonly string[] StandardNames =
-        {
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
-        };
+        // The names Drawing Window Colors lists them by, black aside.
+        private static readonly string[] StandardNames = DrawingWindowColorsViewModel
+            .NamedColors.Skip(1)
+            .Select(c => c.Key)
+            .ToArray();
 
         private readonly GlobalSettings _settings;
         private readonly string _variable;
@@ -668,7 +679,7 @@ namespace OpenCAD2D.Wpf
             get =>
                 Index <= StandardNames.Length
                     ? StandardNames[Index - 1]
-                    : "Color " + Index.ToString(CultureInfo.InvariantCulture);
+                    : CadTexts.Format("ui.grip-colors.color", Index.ToString(CultureInfo.InvariantCulture));
             set
             {
                 if (value == null)
@@ -734,11 +745,29 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(settings));
             }
 
-            Unselected = new GripColorItem("Unselected grip color", "GRIPCOLOR", 150, settings.Grip, settings);
-            Hover = new GripColorItem("Hover grip color", "GRIPHOVER", 11, GripShapes.DefaultHoverRgb, settings);
-            Selected = new GripColorItem("Selected grip color", "GRIPHOT", 12, GripShapes.DefaultHotRgb, settings);
+            Unselected = new GripColorItem(
+                CadTexts.Get("ui.grip-colors.unselected-grip-color"),
+                "GRIPCOLOR",
+                150,
+                settings.Grip,
+                settings
+            );
+            Hover = new GripColorItem(
+                CadTexts.Get("ui.grip-colors.hover-grip-color"),
+                "GRIPHOVER",
+                11,
+                GripShapes.DefaultHoverRgb,
+                settings
+            );
+            Selected = new GripColorItem(
+                CadTexts.Get("ui.grip-colors.selected-grip-color"),
+                "GRIPHOT",
+                12,
+                GripShapes.DefaultHotRgb,
+                settings
+            );
             Contour = new GripColorItem(
-                "Grip contour color",
+                CadTexts.Get("ui.grip-colors.grip-contour-color"),
                 "GRIPCONTOUR",
                 251,
                 GripShapes.DefaultContourRgb,

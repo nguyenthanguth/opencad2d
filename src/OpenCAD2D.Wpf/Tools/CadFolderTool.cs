@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_unloaded)
             {
-                throw new InvalidOperationException("The tool " + Name + " is unloaded.");
+                throw new InvalidOperationException(CadTexts.Format("ui.folder-tool.the-tool-is-unloaded", Name));
             }
 
             run.Ended += (sender, e) =>
@@ -211,7 +211,7 @@ namespace OpenCAD2D.Wpf
                     GeometryHelperLog.Warn("CadFolderTool: the environment of " + Name + " could not be made.", ex);
                     environment = PythonEnvironment.Failed(
                         Folder,
-                        Name + " was not started: its environment could not be made (" + ex.Message + ")."
+                        CadTexts.Format("ui.folder-tool.was-not-started-its-environment-could", Name, ex.Message)
                     );
                 }
 
@@ -316,7 +316,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_unloaded)
                 {
-                    throw new InvalidOperationException("The tool " + Name + " is unloaded.");
+                    throw new InvalidOperationException(CadTexts.Format("ui.folder-tool.the-tool-is-unloaded", Name));
                 }
 
                 return _live ?? Make();
@@ -363,7 +363,10 @@ namespace OpenCAD2D.Wpf
             }
             catch (System.IO.IOException ex)
             {
-                throw new InvalidOperationException("The tool " + Name + " could not be started: " + ex.Message, ex);
+                throw new InvalidOperationException(
+                    CadTexts.Format("ui.folder-tool.the-tool-could-not-be-started", Name, ex.Message),
+                    ex
+                );
             }
 
             _live = live;
@@ -500,7 +503,11 @@ namespace OpenCAD2D.Wpf
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "cancel").Set("run", (long)run.Id)));
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
                 Watch(live, run.Id, () =>
-                    Stop(live, run.Session, run.Name + ": the tool " + Name + " did not stop within 5 s and was ended.")
+                    Stop(
+                        live,
+                        run.Session,
+                        CadTexts.Format("ui.folder-tool.the-tool-did-not-stop-within", run.Name, Name)
+                    )
                 );
                 return;
             }
@@ -512,7 +519,7 @@ namespace OpenCAD2D.Wpf
 
             live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "cancel").Set("run", (long)run.Id)));
             Watch(live, run.Id, () =>
-                Stop(live, run.Session, run.Name + ": the tool " + Name + " did not stop within 5 s and was ended.")
+                Stop(live, run.Session, CadTexts.Format("ui.folder-tool.the-tool-did-not-stop-within", run.Name, Name))
             );
         }
 
@@ -688,12 +695,12 @@ namespace OpenCAD2D.Wpf
                     if (!live.Process.WasKilled)
                     {
                         run.Session.Write(
-                            run.Name
-                                + ": the tool "
-                                + Name
-                                + " ended unexpectedly (exit code "
-                                + code.ToString(CultureInfo.InvariantCulture)
-                                + ")."
+                            CadTexts.Line(
+                                "ui.folder-tool.the-tool-ended-unexpectedly-exit-code",
+                                run.Name,
+                                Name,
+                                code.ToString(CultureInfo.InvariantCulture)
+                            )
                         );
 
                         foreach (string line in LastErrors(live))
@@ -836,12 +843,12 @@ namespace OpenCAD2D.Wpf
                             .OrderBy(c => c, StringComparer.Ordinal)
                     )
                     {
-                        _host.Say(Name + ": the command " + unknown + " is defined with @command but not declared.");
+                        _host.Say(CadTexts.Format("ui.folder-tool.the-command-is-defined-with-command", Name, unknown));
                     }
 
                     foreach (string unknown in snaps.Except(Snaps.Declared).OrderBy(c => c, StringComparer.Ordinal))
                     {
-                        _host.Say(Name + ": the snap " + unknown + " is defined with @snap but not declared.");
+                        _host.Say(CadTexts.Format("ui.folder-tool.the-snap-is-defined-with-snap", Name, unknown));
                     }
 
                     break;
@@ -887,7 +894,9 @@ namespace OpenCAD2D.Wpf
             if (live != null)
             {
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
-                Watch(live, 0, () => Stop(live, null, "The tool " + Name + " did not leave within 5 s and was ended."));
+                Watch(live, 0, () =>
+                    Stop(live, null, CadTexts.Format("ui.folder-tool.the-tool-did-not-leave-within", Name))
+                );
             }
             else
             {

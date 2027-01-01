@@ -122,8 +122,8 @@ namespace OpenCAD2D.Wpf
             if (session.IsGripEditing && name != null)
             {
                 message =
-                    name == "MOVE" ? "Specify second point"
-                    : name == "MIRROR" ? "Specify second point of mirror line"
+                    name == "MOVE" ? CadTexts.Get("ui.ghost.specify-second-point")
+                    : name == "MIRROR" ? CadTexts.Get("ui.ghost.specify-second-point-of-mirror-line")
                     : message;
             }
 

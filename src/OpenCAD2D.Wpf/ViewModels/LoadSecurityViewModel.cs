@@ -26,11 +26,20 @@ namespace OpenCAD2D.Wpf
 
             Rows = new[]
             {
-                new KeyValuePair<string, string>("Name:", Path.GetFileName(path)),
-                new KeyValuePair<string, string>("Publisher:", "Unknown Publisher"),
-                new KeyValuePair<string, string>("Location:", Path.GetDirectoryName(path) ?? string.Empty),
-                new KeyValuePair<string, string>("Issuer:", "None"),
-                new KeyValuePair<string, string>("Date:", DateOf(path)),
+                new KeyValuePair<string, string>(CadTexts.Get("ui.load-security.name"), Path.GetFileName(path)),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("ui.load-security.publisher"),
+                    CadTexts.Get("ui.load-security.unknown-publisher")
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("ui.load-security.location"),
+                    Path.GetDirectoryName(path) ?? string.Empty
+                ),
+                new KeyValuePair<string, string>(
+                    CadTexts.Get("ui.load-security.issuer"),
+                    CadTexts.Get("ui.load-security.none")
+                ),
+                new KeyValuePair<string, string>(CadTexts.Get("ui.load-security.date"), DateOf(path)),
             };
             AlwaysLoadCommand = new DelegateCommand(_ => Give(CadLoadAnswer.AlwaysLoad));
             LoadOnceCommand = new DelegateCommand(_ => Give(CadLoadAnswer.LoadOnce));
@@ -41,30 +50,28 @@ namespace OpenCAD2D.Wpf
         public event EventHandler Answered;
 
         /// <summary>Gets the title of the window: Security - Unsigned Executable File.</summary>
-        public string Title => "Security - Unsigned Executable File";
+        public string Title => CadTexts.Get("ui.load-security.title.security-unsigned-executable-file");
 
         /// <summary>Gets the main instruction under the title, which asks what to do with the file.</summary>
-        public string Instruction =>
-            "The publisher of this executable file could not be verified and the file is not located in a trusted folder. What do you want to do?";
+        public string Instruction => CadTexts.Get("ui.load-security.the-publisher-of-this-executable-file");
 
         /// <summary>Gets the line under the rows: the file must come from a source the user trusts, in a trusted folder.</summary>
-        public string Advice =>
-            "Make sure that this executable file comes from a trusted source and is located in a trusted folder.";
+        public string Advice => CadTexts.Get("ui.load-security.make-sure-that-this-executable-file");
 
         /// <summary>Gets the text of the link under the buttons, which opens the guide's section on trusted folders.</summary>
-        public string FootnoteLink => "How do I decide what files to load?";
+        public string FootnoteLink => CadTexts.Get("ui.load-security.how-do-i-decide-what-files");
 
         /// <summary>Gets the address the link opens: the guide's section "Trusted folders and SECURELOAD".</summary>
         public string FootnoteUrl => LispHelp.TrustedFolders;
 
         /// <summary>Gets the label of the button that loads the file now and whenever its bytes are the same: Always Load.</summary>
-        public string AlwaysLoadText => "Always Load";
+        public string AlwaysLoadText => CadTexts.Get("ui.load-security.always-load");
 
         /// <summary>Gets the label of the button that loads the file this once: Load Once.</summary>
-        public string LoadOnceText => "Load Once";
+        public string LoadOnceText => CadTexts.Get("ui.load-security.load-once");
 
         /// <summary>Gets the label of the button that does not load it: Do Not Load.</summary>
-        public string DoNotLoadText => "Do Not Load";
+        public string DoNotLoadText => CadTexts.Get("ui.load-security.do-not-load");
 
         /// <summary>
         /// Gets the rows under the instruction as label and value: Name (the file with its extension, as

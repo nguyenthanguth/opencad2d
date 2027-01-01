@@ -16,7 +16,10 @@ namespace OpenCAD2D.Wpf
     public sealed class ToolPropertiesViewModel : ObservableObject
     {
         /// <summary>The choice that leaves an override unset: the object takes the drawing's current layer, colour, linetype or lineweight.</summary>
+        // not translated: compared by value; what is listed is the text of the language files.
         public const string Current = "(Current)";
+
+        private static readonly string CurrentText = CadTexts.Get("ui.tool-properties.current");
 
         private static readonly int[] Weights =
         {
@@ -73,8 +76,8 @@ namespace OpenCAD2D.Wpf
         public ToolPropertiesViewModel(CadTool tool, IEnumerable<string> layers, IEnumerable<string> linetypes)
         {
             Tool = tool ?? throw new ArgumentNullException(nameof(tool));
-            Layers = new[] { Current }.Concat(layers ?? Array.Empty<string>()).ToList();
-            Linetypes = new[] { Current, "ByLayer", "ByBlock" }
+            Layers = new[] { CurrentText }.Concat(layers ?? Array.Empty<string>()).ToList();
+            Linetypes = new[] { CurrentText, "ByLayer", "ByBlock" }
                 .Concat(
                     (linetypes ?? Array.Empty<string>()).Where(l =>
                         !string.Equals(l, "ByLayer", StringComparison.OrdinalIgnoreCase)
@@ -98,35 +101,38 @@ namespace OpenCAD2D.Wpf
             Explode = tool.Explode;
             Associative = tool.Associative;
             _hatchType =
-                tool.HatchType == CadHatchType.Solid ? "Solid"
-                : tool.HatchType == CadHatchType.Gradient ? "Gradient"
-                : tool.HatchType == CadHatchType.UserDefined ? "User defined"
-                : "Pattern";
+                tool.HatchType == CadHatchType.Solid ? CadTexts.Get("ui.tool-properties.solid")
+                : tool.HatchType == CadHatchType.Gradient ? CadTexts.Get("ui.tool-properties.gradient")
+                : tool.HatchType == CadHatchType.UserDefined ? CadTexts.Get("ui.tool-properties.user-defined")
+                : CadTexts.Get("ui.tool-properties.pattern");
             _pattern = tool.Pattern;
             _gradient = tool.Gradient;
-            _layer = tool.Layer ?? Current;
-            _color = tool.Color ?? Current;
+            _layer = tool.Layer ?? CurrentText;
+            _color = tool.Color ?? CurrentText;
 
             if (tool.Layer != null && !Layers.Contains(tool.Layer))
             {
                 Layers.Add(tool.Layer);
             }
 
-            _linetype = tool.Linetype ?? Current;
+            _linetype = tool.Linetype ?? CurrentText;
 
             if (tool.Linetype != null && !Linetypes.Contains(tool.Linetype))
             {
                 Linetypes.Add(tool.Linetype);
             }
 
-            _lineWeight = tool.LineWeight.HasValue ? WeightText(tool.LineWeight.Value) : Current;
+            _lineWeight = tool.LineWeight.HasValue ? WeightText(tool.LineWeight.Value) : CurrentText;
         }
 
         /// <summary>Gets the tool the dialog changes when it is applied.</summary>
         public CadTool Tool { get; }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => Tool.Kind == CadToolKind.Text ? "Text Properties" : "Tool Properties";
+        public string Title =>
+            Tool.Kind == CadToolKind.Text
+                ? CadTexts.Get("ui.tool-properties.title.text-properties")
+                : CadTexts.Get("ui.tool-properties.title.tool-properties");
 
         /// <summary>Gets the layers to choose from: <c>(Current)</c>, then the drawing's, in its order.</summary>
         public List<string> Layers { get; }
@@ -136,14 +142,35 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the colours to choose from: <c>(Current)</c>, ByLayer, ByBlock, then the names red to white and the indexes 1 to 255.</summary>
         public IReadOnlyList<string> Colors { get; } =
-            new[] { Current, "ByLayer", "ByBlock", "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+            new[]
+            {
+                CurrentText,
+                "ByLayer",
+                "ByBlock",
+                CadTexts.Get("ui.tool-properties.red"),
+                CadTexts.Get("ui.tool-properties.yellow"),
+                CadTexts.Get("ui.tool-properties.green"),
+                CadTexts.Get("ui.tool-properties.cyan"),
+                CadTexts.Get("ui.tool-properties.blue"),
+                CadTexts.Get("ui.tool-properties.magenta"),
+                CadTexts.Get("ui.tool-properties.white"),
+            };
 
         /// <summary>Gets the lineweights to choose from: <c>(Current)</c>, ByLayer, ByBlock, Default, then 0.00 mm to 2.11 mm.</summary>
         public IReadOnlyList<string> LineWeights { get; } =
-            new[] { Current, "ByLayer", "ByBlock", "Default" }.Concat(Weights.Select(w => WeightText(w))).ToList();
+            new[] { CurrentText, "ByLayer", "ByBlock", CadTexts.Get("ui.tool-properties.default") }
+                .Concat(Weights.Select(w => WeightText(w)))
+                .ToList();
 
         /// <summary>Gets the types of hatch to choose from.</summary>
-        public IReadOnlyList<string> HatchTypes { get; } = new[] { "Pattern", "User defined", "Solid", "Gradient" };
+        public IReadOnlyList<string> HatchTypes { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.tool-properties.pattern"),
+                CadTexts.Get("ui.tool-properties.user-defined"),
+                CadTexts.Get("ui.tool-properties.solid"),
+                CadTexts.Get("ui.tool-properties.gradient"),
+            };
 
         /// <summary>Gets the patterns of the presenter's own set, to choose from; a pattern of a support folder can be typed.</summary>
         public IReadOnlyList<string> Patterns { get; } = CadPatternFile.BuiltIn.Select(p => p.Name).ToList();
@@ -311,17 +338,17 @@ namespace OpenCAD2D.Wpf
             {
                 if (Tool.Kind != CadToolKind.Separator && string.IsNullOrWhiteSpace(_name))
                 {
-                    return "The tool needs a name.";
+                    return CadTexts.Get("ui.tool-properties.the-tool-needs-a-name");
                 }
 
                 if (IsCommand && CadToolRun.Words(_command).Count == 0)
                 {
-                    return "The command line is empty.";
+                    return CadTexts.Get("ui.tool-properties.the-command-line-is-empty");
                 }
 
                 if (IsBlock && string.IsNullOrWhiteSpace(_blockName) && string.IsNullOrWhiteSpace(_file))
                 {
-                    return "A block tool needs a block or a drawing.";
+                    return CadTexts.Get("ui.tool-properties.a-block-tool-needs-a-block");
                 }
 
                 if (
@@ -330,17 +357,19 @@ namespace OpenCAD2D.Wpf
                     && (IsBlock || _hatchType == "Pattern")
                 )
                 {
-                    return "The scale is a number above nought.";
+                    return CadTexts.Get("ui.tool-properties.the-scale-is-a-number-above");
                 }
 
                 if ((IsBlock || ShowsAngle) && !BlockNumbers.TryRead(_angle, _shownAngle, out _))
                 {
-                    return IsBlock ? "The rotation is a number of degrees." : "The angle is a number of degrees.";
+                    return IsBlock
+                        ? CadTexts.Get("ui.tool-properties.the-rotation-is-a-number-of")
+                        : CadTexts.Get("ui.tool-properties.the-angle-is-a-number-of");
                 }
 
                 if (ShowsSpacing && !TryPositive(_spacing, _shownSpacing, out _))
                 {
-                    return "The spacing is a number above nought.";
+                    return CadTexts.Get("ui.tool-properties.the-spacing-is-a-number-above");
                 }
 
                 if (HasOverrides && _color != Current)
@@ -349,7 +378,7 @@ namespace OpenCAD2D.Wpf
 
                     if (refused != null || color.IsByColor)
                     {
-                        return refused ?? "The colour is ByLayer, ByBlock or 1 to 255.";
+                        return refused ?? CadTexts.Get("ui.tool-properties.the-colour-is-bylayer-byblock-or");
                     }
                 }
 
@@ -454,7 +483,7 @@ namespace OpenCAD2D.Wpf
         private static string WeightText(int weight) =>
             weight == -1 ? "ByLayer"
             : weight == -2 ? "ByBlock"
-            : weight == -3 ? "Default"
+            : weight == -3 ? CadTexts.Get("ui.tool-properties.default")
             : (weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
         private static int? WeightOf(string text)

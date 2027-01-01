@@ -142,7 +142,12 @@ namespace OpenCAD2D.Wpf
                 {
                     if (!CadToolNative.AssignProcessToJobObject(job, process))
                     {
-                        throw new IOException("The process could not be put in a job: " + new Win32Exception().Message);
+                        throw new IOException(
+                            CadTexts.Format(
+                                "ui.tool-process.the-process-could-not-be-put",
+                                new Win32Exception().Message
+                            )
+                        );
                     }
                 }
                 catch
@@ -300,6 +305,7 @@ namespace OpenCAD2D.Wpf
 
         private static Thread Background(string name, ThreadStart work)
         {
+            // not translated: a thread's name
             var thread = new Thread(work) { IsBackground = true, Name = "CadToolProcess " + name };
             thread.Start();
             return thread;
@@ -366,7 +372,9 @@ namespace OpenCAD2D.Wpf
 
             if (job == IntPtr.Zero)
             {
-                throw new IOException("A job for the process could not be made: " + new Win32Exception().Message);
+                throw new IOException(
+                    CadTexts.Format("ui.tool-process.a-job-for-the-process-could", new Win32Exception().Message)
+                );
             }
 
             var limits = new CadToolNative.JobExtendedLimitInformation();
@@ -383,7 +391,7 @@ namespace OpenCAD2D.Wpf
             {
                 string why = new Win32Exception().Message;
                 CadToolNative.CloseHandle(job);
-                throw new IOException("The job of the process could not be set to end it with the app: " + why);
+                throw new IOException(CadTexts.Format("ui.tool-process.the-job-of-the-process-could", why));
             }
 
             return job;
@@ -410,7 +418,10 @@ namespace OpenCAD2D.Wpf
                 if (!CadToolNative.InitializeProcThreadAttributeList(list, 1, 0, ref size))
                 {
                     throw new IOException(
-                        "The attributes of the process could not be made: " + new Win32Exception().Message
+                        CadTexts.Format(
+                            "ui.tool-process.the-attributes-of-the-process-could",
+                            new Win32Exception().Message
+                        )
                     );
                 }
 
@@ -435,7 +446,10 @@ namespace OpenCAD2D.Wpf
                 )
                 {
                     throw new IOException(
-                        "The handles of the process could not be set: " + new Win32Exception().Message
+                        CadTexts.Format(
+                            "ui.tool-process.the-handles-of-the-process-could",
+                            new Win32Exception().Message
+                        )
                     );
                 }
 
@@ -466,7 +480,13 @@ namespace OpenCAD2D.Wpf
                     )
                 )
                 {
-                    throw new IOException(start.Program + " could not be started: " + new Win32Exception().Message);
+                    throw new IOException(
+                        CadTexts.Format(
+                            "ui.tool-process.could-not-be-started",
+                            start.Program,
+                            new Win32Exception().Message
+                        )
+                    );
                 }
 
                 return created;

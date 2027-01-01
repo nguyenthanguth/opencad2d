@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.PdfLayersWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="420"
     Height="420"
     WindowStyle="None"
@@ -44,9 +45,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.pdf-layers.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -55,7 +61,7 @@
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="All on"
+                            Content="{local:T ui.pdf-layers.all-on}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -63,7 +69,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="All off"
+                            Content="{local:T ui.pdf-layers.all-off}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnAllOff"
@@ -72,7 +78,7 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.pdf-layers.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -81,7 +87,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.pdf-layers.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -93,7 +99,7 @@
 
             <StackPanel Margin="16,12,16,0">
                 <TextBlock
-                    Text="{Binding Caption}"
+                    Text="{local:Shown Caption}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextTrimming="CharacterEllipsis"
                     Margin="0,0,0,8"
@@ -103,8 +109,12 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="70" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Name" Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Grid.Column="1" Text="State" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Text="{local:T ui.pdf-layers.name}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Text="{local:T ui.pdf-layers.state}"
+                        Foreground="{StaticResource GhTextMuted}"
+                    />
                 </Grid>
                 <ItemsControl ItemsSource="{Binding Rows}" MaxHeight="270">
                     <ItemsControl.Template>
@@ -124,16 +134,16 @@
                                     <ColumnDefinition Width="70" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    Text="{Binding Name}"
+                                    Text="{local:Shown Name}"
                                     TextTrimming="CharacterEllipsis"
                                     VerticalAlignment="Center"
                                 />
                                 <CheckBox
                                     Grid.Column="1"
                                     Style="{StaticResource BlockCheck}"
-                                    Content="{Binding State}"
+                                    Content="{local:Shown State}"
                                     IsChecked="{Binding IsOn, Mode=TwoWay}"
-                                    AutomationProperties.Name="{Binding Name}"
+                                    AutomationProperties.Name="{local:Shown Name}"
                                 />
                             </Grid>
                         </DataTemplate>

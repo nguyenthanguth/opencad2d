@@ -20,8 +20,13 @@ namespace OpenCAD2D.Wpf
             DataContext = model;
             model.ShowExcelLink = dialog => ExcelDataLinkWindow.Show(this, dialog);
             model.Confirm = question =>
-                MessageBox.Show(this, question, "Data Link Manager", MessageBoxButton.YesNo, MessageBoxImage.Question)
-                == MessageBoxResult.Yes;
+                MessageBox.Show(
+                    this,
+                    CadUiLanguage.Show(question),
+                    CadUiLanguage.Show(CadTexts.Get("ui.data-link-manager.data-link-manager")),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question
+                ) == MessageBoxResult.Yes;
             model.AskName = present => DataLinkNameWindow.Ask(this, present);
             model.CloseRequested += (s, ok) =>
             {

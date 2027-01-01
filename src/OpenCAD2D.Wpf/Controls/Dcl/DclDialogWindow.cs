@@ -24,6 +24,7 @@ namespace OpenCAD2D.Wpf
     internal sealed class DclDialogWindow : Window
     {
         // The Segoe UI the boards are drawn in and the layout is measured in, 12 px.
+        // not translated: a font
         private static readonly FontFamily Dialog12 = new FontFamily("Segoe UI");
         private const double Dialog12Size = 12;
         private static readonly Typeface Face = new Typeface(

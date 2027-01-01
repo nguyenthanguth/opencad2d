@@ -51,7 +51,8 @@ namespace OpenCAD2D.Wpf
         public bool IsPath => _array != null && _array.Kind == CadArrayKind.Path;
 
         /// <summary>Gets the title of the first group: Columns for a rectangular array, Items for the others.</summary>
-        public string ItemsTitle => IsRectangular ? "Columns" : "Items";
+        public string ItemsTitle =>
+            IsRectangular ? CadTexts.Get("ui.array-tab.title.columns") : CadTexts.Get("ui.array-tab.title.items");
 
         /// <summary>Gets or sets the columns of a rectangular array, the items of the others.</summary>
         public int Items

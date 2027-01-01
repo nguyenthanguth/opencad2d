@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.SaveWorkspaceWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Save Workspace"
+    Title="{local:T ui.save-workspace.title.save-workspace}"
     Width="340"
     SizeToContent="Height"
     WindowStyle="None"
@@ -39,9 +40,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.save-workspace.tip.close}"
                     />
-                    <TextBlock Text="Save Workspace" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.save-workspace.save-workspace}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -49,7 +55,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Save"
+                        Content="{local:T ui.save-workspace.save}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -59,7 +65,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.save-workspace.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -69,7 +75,7 @@
             </Border>
 
             <StackPanel Margin="12,10">
-                <TextBlock Style="{StaticResource StyleGroup}" FontSize="12" Text="Name" />
+                <TextBlock Style="{StaticResource StyleGroup}" FontSize="12" Text="{local:T ui.save-workspace.name}" />
                 <ComboBox
                     x:Name="NameBox"
                     Style="{StaticResource GhComboBox}"
@@ -77,10 +83,10 @@
                     IsTextSearchEnabled="False"
                     ItemsSource="{Binding Names}"
                     Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Name"
+                    AutomationProperties.Name="{local:T ui.save-workspace.reader.name}"
                 />
                 <TextBlock
-                    Text="{Binding Error}"
+                    Text="{local:Shown Error}"
                     Foreground="{StaticResource GhProblem}"
                     TextWrapping="Wrap"
                     Margin="0,6,0,0"
@@ -96,7 +102,7 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <TextBlock
-                    Text="Picking a name of the list replaces that workspace."
+                    Text="{local:T ui.save-workspace.picking-a-name-of-the-list}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                     Margin="0,8,0,0"

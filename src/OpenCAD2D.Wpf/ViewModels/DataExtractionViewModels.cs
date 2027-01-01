@@ -121,17 +121,17 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] ConditionNames =
         {
-            "No filter",
-            "Greater than >",
-            "Greater than or equal to >",
-            "Less than <",
-            "Less than or equal to <",
-            "Equal to",
-            "Not equal to",
-            "Between",
-            "Outside of",
-            "Contains",
-            "Begins with",
+            CadTexts.Get("ui.data-extraction.no-filter"),
+            CadTexts.Get("ui.data-extraction.greater-than"),
+            CadTexts.Get("ui.data-extraction.greater-than-or-equal-to"),
+            CadTexts.Get("ui.data-extraction.less-than"),
+            CadTexts.Get("ui.data-extraction.less-than-or-equal-to"),
+            CadTexts.Get("ui.data-extraction.equal-to"),
+            CadTexts.Get("ui.data-extraction.not-equal-to"),
+            CadTexts.Get("ui.data-extraction.between"),
+            CadTexts.Get("ui.data-extraction.outside-of"),
+            CadTexts.Get("ui.data-extraction.contains"),
+            CadTexts.Get("ui.data-extraction.begins-with"),
         };
 
         private readonly CadDataExtractionRequest _request;
@@ -214,27 +214,35 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title of the page, as AutoCAD's wizard heads it.</summary>
         public string PageTitle =>
-            _page == DataExtractionPage.Begin ? "Data Extraction - Begin (Page 1 of 8)"
-            : _page == DataExtractionPage.DataSource ? "Data Extraction - Define Data Source (Page 2 of 8)"
-            : _page == DataExtractionPage.SelectObjects ? "Data Extraction - Select Objects (Page 3 of 8)"
-            : _page == DataExtractionPage.SelectProperties ? "Data Extraction - Select Properties (Page 4 of 8)"
-            : _page == DataExtractionPage.RefineData ? "Data Extraction - Refine Data (Page 5 of 8)"
-            : _page == DataExtractionPage.ChooseOutput ? "Data Extraction - Choose Output (Page 6 of 8)"
-            : _page == DataExtractionPage.TableStyle ? "Data Extraction - Table Style (Page 7 of 8)"
-            : "Data Extraction - Finish (Page 8 of 8)";
+            _page == DataExtractionPage.Begin ? CadTexts.Get("ui.data-extraction.title.data-extraction-begin-page-1-of")
+            : _page == DataExtractionPage.DataSource
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-define-data-source-page")
+            : _page == DataExtractionPage.SelectObjects
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-select-objects-page-3")
+            : _page == DataExtractionPage.SelectProperties
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-select-properties-page-4")
+            : _page == DataExtractionPage.RefineData
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-refine-data-page-5")
+            : _page == DataExtractionPage.ChooseOutput
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-choose-output-page-6")
+            : _page == DataExtractionPage.TableStyle
+                ? CadTexts.Get("ui.data-extraction.title.data-extraction-table-style-page-7")
+            : CadTexts.Get("ui.data-extraction.title.data-extraction-finish-page-8-of");
 
         /// <summary>Gets the words under the title of the page, as AutoCAD's wizard words it.</summary>
         public string PageHelp =>
-            _page == DataExtractionPage.Begin
-                ? "The wizard extracts object data from drawings that can be exported to a table or to an external file. Select whether to create a new data extraction, use previously saved settings from a template, or edit an existing extraction."
-            : _page == DataExtractionPage.DataSource ? "Select the objects to extract data from."
-            : _page == DataExtractionPage.SelectObjects ? "Select the objects to extract data from."
-            : _page == DataExtractionPage.SelectProperties ? "Select the properties you want to extract."
-            : _page == DataExtractionPage.RefineData
-                ? "In this view you can reorder and sort columns, filter results, and rename columns."
-            : _page == DataExtractionPage.ChooseOutput ? "Select the output types for this extraction:"
-            : _page == DataExtractionPage.TableStyle ? "Select the table style to use for the inserted table:"
-            : "Click Finish to complete the extraction.";
+            _page == DataExtractionPage.Begin ? CadTexts.Get("ui.data-extraction.the-wizard-extracts-object-data-from")
+            : _page == DataExtractionPage.DataSource
+                ? CadTexts.Get("ui.data-extraction.select-the-objects-to-extract-data")
+            : _page == DataExtractionPage.SelectObjects
+                ? CadTexts.Get("ui.data-extraction.select-the-objects-to-extract-data")
+            : _page == DataExtractionPage.SelectProperties
+                ? CadTexts.Get("ui.data-extraction.select-the-properties-you-want-to")
+            : _page == DataExtractionPage.RefineData ? CadTexts.Get("ui.data-extraction.in-this-view-you-can-reorder")
+            : _page == DataExtractionPage.ChooseOutput
+                ? CadTexts.Get("ui.data-extraction.select-the-output-types-for-this")
+            : _page == DataExtractionPage.TableStyle ? CadTexts.Get("ui.data-extraction.select-the-table-style-to-use")
+            : CadTexts.Get("ui.data-extraction.click-finish-to-complete-the-extraction");
 
         /// <summary>Gets the settings the wizard works on, as the pages have written them so far.</summary>
         public CadExtractionSettings Settings => _settings;
@@ -344,7 +352,10 @@ namespace OpenCAD2D.Wpf
         public string NumberSelected =>
             _settings.SelectedHandles == null
                 ? string.Empty
-                : _settings.SelectedHandles.Count.ToString(CultureInfo.InvariantCulture) + " object(s) selected";
+                : CadTexts.Format(
+                    "ui.data-extraction.object-s-selected",
+                    _settings.SelectedHandles.Count.ToString(CultureInfo.InvariantCulture)
+                );
 
         /// <summary>Gets or sets whether the folders added are searched in their subfolders.</summary>
         public bool IncludeSubfolders
@@ -934,7 +945,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_settings.InsertTable && !(_settings.OutputToFile && !string.IsNullOrWhiteSpace(_settings.OutputFile)))
             {
-                Message = "Choose an output: a table in the drawing, a file, or both.";
+                Message = CadTexts.Get("ui.data-extraction.choose-an-output-a-table-in");
                 return;
             }
 
@@ -1018,8 +1029,11 @@ namespace OpenCAD2D.Wpf
                 {
                     Message =
                         path.Length == 0
-                            ? "Choose a data extraction file (.dxe)."
-                            : "\"" + (CadTrueTypeFonts.SafeFileName(path) ?? path) + "\": Can't find file.";
+                            ? CadTexts.Get("ui.data-extraction.choose-a-data-extraction-file-dxe")
+                            : CadTexts.Format(
+                                "ui.data-extraction.cant-find-file",
+                                (CadTrueTypeFonts.SafeFileName(path) ?? path)
+                            );
                     return false;
                 }
 
@@ -1047,8 +1061,10 @@ namespace OpenCAD2D.Wpf
 
                 if (full == null)
                 {
-                    Message =
-                        "\"" + (CadTrueTypeFonts.SafeFileName(_existingFile) ?? _existingFile) + "\": Can't find file.";
+                    Message = CadTexts.Format(
+                        "ui.data-extraction.cant-find-file",
+                        (CadTrueTypeFonts.SafeFileName(_existingFile) ?? _existingFile)
+                    );
                     return false;
                 }
 
@@ -1201,7 +1217,10 @@ namespace OpenCAD2D.Wpf
             Message =
                 missing.Count == 0
                     ? string.Empty
-                    : "The drawing \"" + Path.GetFileName(missing[0]) + "\" could not be opened.";
+                    : CadTexts.Format(
+                        "ui.data-extraction.the-drawing-could-not-be-opened",
+                        Path.GetFileName(missing[0])
+                    );
         }
 
         private void FillCategories()

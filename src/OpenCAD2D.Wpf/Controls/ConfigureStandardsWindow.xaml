@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Configure Standards"
+    Title="{local:T ui.configure-standards.title.configure-standards}"
     Width="640"
     Height="480"
     WindowStyle="None"
@@ -20,8 +20,8 @@
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="Fact" DataType="{x:Type local:StandardsFactViewModel}">
                 <StackPanel Margin="0,0,0,8">
-                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource GhTextMuted}" />
-                    <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                    <TextBlock Text="{local:Shown Label}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Text="{local:Shown Value}" TextWrapping="Wrap" />
                 </StackPanel>
             </DataTemplate>
         </ResourceDictionary>
@@ -55,11 +55,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.configure-standards.tip.close}"
                         IsTabStop="False"
                     />
                     <TextBlock
-                        Text="Configure Standards"
+                        Text="{local:T ui.configure-standards.configure-standards}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -76,7 +76,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
-                            Content="OK"
+                            Content="{local:T ui.configure-standards.ok}"
                             Command="{Binding OkCommand}"
                             IsDefault="True"
                         />
@@ -85,7 +85,7 @@
                             Style="{StaticResource StandardsFooterButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="Cancel"
+                            Content="{local:T ui.configure-standards.cancel}"
                             Command="{Binding CancelCommand}"
                             IsCancel="True"
                         />
@@ -94,7 +94,7 @@
                             Style="{StaticResource StandardsFooterButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="Help"
+                            Content="{local:T ui.configure-standards.help}"
                             Click="OnHelp"
                         />
                     </StackPanel>
@@ -105,7 +105,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0"
-                            Content="Check Standards…"
+                            Content="{local:T ui.configure-standards.check-standards}"
                             Command="{Binding CheckCommand}"
                         />
                         <Button
@@ -113,7 +113,7 @@
                             Style="{StaticResource StandardsFooterButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="Settings…"
+                            Content="{local:T ui.configure-standards.settings}"
                             Command="{Binding SettingsCommand}"
                         />
                     </StackPanel>
@@ -132,13 +132,13 @@
                         <RadioButton
                             x:Name="StandardsTab"
                             Style="{StaticResource StyleTab}"
-                            Content="Standards"
+                            Content="{local:T ui.configure-standards.standards}"
                             IsChecked="{Binding IsStandardsTab, Mode=TwoWay}"
                         />
                         <RadioButton
                             x:Name="PluginsTab"
                             Style="{StaticResource StyleTab}"
-                            Content="Plug-ins"
+                            Content="{local:T ui.configure-standards.plug-ins}"
                             IsChecked="{Binding IsPluginsTab, Mode=TwoWay}"
                         />
                     </StackPanel>
@@ -153,7 +153,7 @@
                         <DockPanel>
                             <TextBlock
                                 DockPanel.Dock="Top"
-                                Text="Standards files associated with the current drawing:"
+                                Text="{local:T ui.configure-standards.standards-files-associated-with-the-current}"
                                 TextWrapping="Wrap"
                                 Margin="0,0,0,6"
                             />
@@ -163,13 +163,13 @@
                                 ItemContainerStyle="{StaticResource StandardsRow}"
                                 ItemsSource="{Binding Files}"
                                 SelectedIndex="{Binding Selected, Mode=TwoWay}"
-                                AutomationProperties.Name="Standards files"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.standards-files}"
                             >
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:StandardsFileRowViewModel}">
                                         <StackPanel Orientation="Horizontal" Margin="8,5">
                                             <TextBlock
-                                                Text="{Binding Number}"
+                                                Text="{local:Shown Number}"
                                                 Width="20"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                                 FontSize="11"
@@ -183,7 +183,7 @@
                                             />
                                             <TextBlock
                                                 x:Name="Words"
-                                                Text="{Binding Title}"
+                                                Text="{local:Shown Title}"
                                                 TextTrimming="CharacterEllipsis"
                                             />
                                         </StackPanel>
@@ -205,8 +205,8 @@
                                 x:Name="AddButton"
                                 Style="{StaticResource StandardsTool}"
                                 Command="{Binding AddCommand}"
-                                ToolTip="Add Standards File (F3)"
-                                AutomationProperties.Name="Add Standards File"
+                                ToolTip="{local:T ui.configure-standards.tip.add-standards-file-f3}"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.add-standards-file}"
                             >
                                 <local:IconView
                                     Size="14"
@@ -219,8 +219,8 @@
                                 x:Name="RemoveButton"
                                 Style="{StaticResource StandardsTool}"
                                 Command="{Binding RemoveCommand}"
-                                ToolTip="Remove Standards File (Del)"
-                                AutomationProperties.Name="Remove Standards File"
+                                ToolTip="{local:T ui.configure-standards.tip.remove-standards-file-del}"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.remove-standards-file}"
                             >
                                 <local:IconView
                                     Size="14"
@@ -233,8 +233,8 @@
                                 x:Name="UpButton"
                                 Style="{StaticResource StandardsTool}"
                                 Command="{Binding UpCommand}"
-                                ToolTip="Move Up"
-                                AutomationProperties.Name="Move Up"
+                                ToolTip="{local:T ui.configure-standards.tip.move-up}"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.move-up}"
                                 Margin="0,6,0,6"
                             >
                                 <local:IconView
@@ -248,8 +248,8 @@
                                 x:Name="DownButton"
                                 Style="{StaticResource StandardsTool}"
                                 Command="{Binding DownCommand}"
-                                ToolTip="Move Down"
-                                AutomationProperties.Name="Move Down"
+                                ToolTip="{local:T ui.configure-standards.tip.move-down}"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.move-down}"
                             >
                                 <local:IconView
                                     Size="14"
@@ -260,12 +260,16 @@
                             </Button>
                         </StackPanel>
                         <DockPanel Grid.Column="2" Margin="12,0,0,0">
-                            <TextBlock DockPanel.Dock="Top" Text="Description:" Margin="0,0,0,6" />
+                            <TextBlock
+                                DockPanel.Dock="Top"
+                                Text="{local:T ui.configure-standards.description}"
+                                Margin="0,0,0,6"
+                            />
                             <Border Style="{StaticResource StyleFrame}" Padding="10" Background="#1E2228">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
                                         <TextBlock
-                                            Text="{Binding FileTitle}"
+                                            Text="{local:Shown FileTitle}"
                                             FontWeight="SemiBold"
                                             TextWrapping="Wrap"
                                             Margin="0,0,0,8"
@@ -275,7 +279,7 @@
                                             ItemTemplate="{StaticResource Fact}"
                                         />
                                         <TextBlock
-                                            Text="{Binding Message}"
+                                            Text="{local:Shown Message}"
                                             Foreground="{StaticResource GhProblem}"
                                             TextWrapping="Wrap"
                                         />
@@ -287,7 +291,7 @@
                     <DockPanel Visibility="{Binding IsPluginsTab, Converter={StaticResource Shown}}">
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="Plug-ins used when checking standards:"
+                            Text="{local:T ui.configure-standards.plug-ins-used-when-checking-standards}"
                             Margin="0,0,0,6"
                         />
                         <Grid>
@@ -301,13 +305,13 @@
                                 ItemContainerStyle="{StaticResource StandardsRow}"
                                 ItemsSource="{Binding Plugins}"
                                 SelectedItem="{Binding Plugin, Mode=TwoWay}"
-                                AutomationProperties.Name="Plug-ins"
+                                AutomationProperties.Name="{local:T ui.configure-standards.reader.plug-ins}"
                             >
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:StandardsPluginViewModel}">
                                         <CheckBox
                                             Style="{StaticResource StyleCheck}"
-                                            Content="{Binding Name}"
+                                            Content="{local:Shown Name}"
                                             IsChecked="{Binding IsOn, Mode=TwoWay}"
                                             Margin="8,5"
                                         />
@@ -318,7 +322,7 @@
                                 <Border Style="{StaticResource StyleFrame}" Padding="10" Background="#1E2228">
                                     <StackPanel>
                                         <TextBlock
-                                            Text="{Binding Plugin.Name}"
+                                            Text="{local:Shown Plugin.Name}"
                                             FontWeight="SemiBold"
                                             Margin="0,0,0,8"
                                         />

@@ -68,7 +68,9 @@ namespace OpenCAD2D.Wpf
 
             if (!Directory.Exists(library))
             {
-                throw new DirectoryNotFoundException("The library folder " + library + " does not exist.");
+                throw new DirectoryNotFoundException(
+                    CadTexts.Format("ui.tool-host.the-library-folder-does-not-exist", library)
+                );
             }
 
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
@@ -197,7 +199,7 @@ namespace OpenCAD2D.Wpf
 
             if (!File.Exists(file))
             {
-                throw new FileNotFoundException("The script " + file + " does not exist.", file);
+                throw new FileNotFoundException(CadTexts.Format("ui.tool-host.the-script-does-not-exist", file), file);
             }
 
             var tool = new CadFolderTool(
@@ -238,7 +240,9 @@ namespace OpenCAD2D.Wpf
 
             if (!Directory.Exists(folder))
             {
-                throw new DirectoryNotFoundException("The tool's folder " + folder + " does not exist.");
+                throw new DirectoryNotFoundException(
+                    CadTexts.Format("ui.tool-host.the-tools-folder-does-not-exist", folder)
+                );
             }
 
             var tool = new CadFolderTool(this, Path.GetFullPath(folder), python, prepare, false, commands, pythons);

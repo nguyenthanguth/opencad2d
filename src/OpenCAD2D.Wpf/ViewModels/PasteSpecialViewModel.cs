@@ -51,71 +51,72 @@ namespace OpenCAD2D.Wpf
 
             if (autoCad)
             {
-                Source = "AutoCAD entities";
-                SourceDetail = "copied from AutoCAD";
+                Source = CadTexts.Get("ui.paste-special.autocad-entities");
+                SourceDetail = CadTexts.Get("ui.paste-special.copied-from-autocad");
             }
             else if (objects)
             {
-                Source = "OpenCAD2D entities";
-                SourceDetail =
-                    Count(data.Count)
-                    + (data.Count == 1 ? " object" : " objects")
-                    + " copied from "
-                    + (data.SourceName ?? "a drawing")
-                    + (data.SpaceName != null ? " · " + data.SpaceName : string.Empty);
+                Source = CadTexts.Get("ui.paste-special.opencad2d-entities");
+                string copied = CadTexts.Plural(
+                    "ui.paste-special.objects-copied-from",
+                    data.Count,
+                    Count(data.Count),
+                    data.SourceName ?? CadTexts.Get("ui.paste-special.a-drawing")
+                );
+                SourceDetail = data.SpaceName == null ? copied : CadTexts.Join(copied, " · ", data.SpaceName);
             }
             else if (text)
             {
-                Source = "Unicode text";
-                SourceDetail = "copied from another application";
+                Source = CadTexts.Get("ui.paste-special.unicode-text");
+                SourceDetail = CadTexts.Get("ui.paste-special.copied-from-another-application");
             }
             else if (picture)
             {
-                Source = "Picture";
-                SourceDetail = "copied from another application";
+                Source = CadTexts.Get("ui.paste-special.picture");
+                SourceDetail = CadTexts.Get("ui.paste-special.copied-from-another-application");
             }
             else
             {
-                Source = "The Clipboard is empty";
+                Source = CadTexts.Get("ui.paste-special.the-clipboard-is-empty");
                 SourceDetail = string.Empty;
             }
 
             Formats = new List<PasteFormatViewModel>
             {
                 new PasteFormatViewModel(
-                    "Drawing entities (PASTECLIP)",
+                    CadTexts.Get("ui.paste-special.drawing-entities-pasteclip"),
                     "PASTECLIP",
-                    "Inserts the clipboard contents as the objects they were, their layers and styles brought along, at the point you pick: the same as PASTECLIP.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboard-contents-as-the"),
                     objects
                 ),
                 new PasteFormatViewModel(
-                    "Drawing entities as a block (PASTEBLOCK)",
+                    CadTexts.Get("ui.paste-special.drawing-entities-as-a-block-pasteblock"),
                     "PASTEBLOCK",
-                    "Inserts the clipboard contents as one block reference, named A$C followed by a number, at the point you pick: the same as PASTEBLOCK.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboard-contents-as-one"),
                     objects
                 ),
                 new PasteFormatViewModel(
-                    "Drawing entities at original coordinates (PASTEORIG)",
+                    CadTexts.Get("ui.paste-special.drawing-entities-at-original-coordinates-pasteorig"),
                     "PASTEORIG",
-                    "Inserts the clipboard contents where they were in the drawing they were copied from, which is another drawing: the same as PASTEORIG.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboard-contents-where-they"),
                     objects
                 ),
                 new PasteFormatViewModel(
-                    "Multiline text (MTEXT)",
+                    CadTexts.Get("ui.paste-special.multiline-text-mtext"),
                     "TEXT",
-                    "Inserts the clipboard's text as multiline text in the current text style, each line a paragraph, at the point you pick.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboards-text-as-multiline"),
                     text
                 ),
                 new PasteFormatViewModel(
-                    "Unicode text",
+                    CadTexts.Get("ui.paste-special.unicode-text"),
                     "TEXT",
-                    "Inserts the clipboard's text as it reads, as multiline text with no formatting, at the point you pick.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboards-text-as-it"),
                     text
                 ),
                 new PasteFormatViewModel(
-                    "Image (PNG)",
+                    CadTexts.Get("ui.paste-special.image-png"),
                     "PICTURE",
-                    "Inserts the clipboard's picture as an OLE object, a static picture of its own size at the upper left of the view.",
+                    CadTexts.Get("ui.paste-special.inserts-the-clipboards-picture-as-an"),
                     picture
                 ),
             };
@@ -152,7 +153,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets what the way chosen gives, the Result line.</summary>
-        public string Result => _selected?.Result ?? "The Clipboard holds nothing to paste.";
+        public string Result =>
+            _selected?.Result ?? CadTexts.Get("ui.paste-special.the-clipboard-holds-nothing-to-paste");
 
         /// <summary>Gets whether OK pastes anything.</summary>
         public bool CanPaste => _selected != null;

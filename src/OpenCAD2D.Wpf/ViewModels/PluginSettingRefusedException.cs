@@ -12,7 +12,14 @@ namespace OpenCAD2D.Wpf
     internal sealed class PluginSettingRefusedException : ArgumentException
     {
         internal PluginSettingRefusedException(CadPluginSetting setting, Exception refusal)
-            : base("The setting " + setting.Label + " refused its value: " + WordsOf(refusal), refusal)
+            : base(
+                CadTexts.Format(
+                    "ui.plugin-setting-refused-exception.the-setting-refused-its-value",
+                    setting.Label,
+                    WordsOf(refusal)
+                ),
+                refusal
+            )
         {
             Setting = setting;
         }

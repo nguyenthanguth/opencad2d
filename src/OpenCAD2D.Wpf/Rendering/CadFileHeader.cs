@@ -45,7 +45,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the version in words: "AutoCAD 2018 DXF (AC1032)"; "DXF" where it was not found.</summary>
         public string VersionText =>
             Version == null ? "DXF"
+            // not translated: the name of a file format
             : Releases.TryGetValue(Version, out string release) ? release + " DXF (" + Version.ToUpperInvariant() + ")"
+            // not translated: the name of a file format
             : "DXF (" + Version.ToUpperInvariant() + ")";
 
         /// <summary>Gets the preview as the bytes of a whole PNG or BMP file; null where the file has none.</summary>

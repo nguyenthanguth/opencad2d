@@ -55,8 +55,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Load a plugin",
-                Filter = "Plugins (*.dll)|*.dll|C# plugin (*.csproj)|*.csproj|All files (*.*)|*.*",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.app-load.title.load-a-plugin")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.app-load.plugins-dll-dll-c-plugin-csproj")),
             };
 
             if (dialog.ShowDialog(owner) == true)
@@ -67,7 +67,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Load…: an Open dialog for .lsp, .py, .dll and .csproj files, several allowed, opened on the folder of the last Load.</summary>
         private static System.Collections.Generic.IReadOnlyList<string> AskFiles(Window owner, string folder) =>
-            AskFiles(owner, "Load Applications", AppLoadViewModel.OpenFilter, folder);
+            AskFiles(
+                owner,
+                CadTexts.Get("ui.app-load.title.load-applications"),
+                CadTexts.Get("ui.app-load.open-filter"),
+                folder
+            );
 
         /// <summary>LISPLOAD: an Open dialog for AutoLISP files, several allowed, opened on the folder of the last load.</summary>
         /// <param name="owner">The window the dialog belongs to.</param>
@@ -78,7 +83,7 @@ namespace OpenCAD2D.Wpf
             Window owner,
             string filter,
             string folder
-        ) => AskFiles(owner, "Load AutoLISP files", filter, folder);
+        ) => AskFiles(owner, CadTexts.Get("ui.app-load.title.load-autolisp-files"), filter, folder);
 
         /// <summary>PYLOAD: an Open dialog for the requirements.txt of Python tools, several allowed, opened on the folder of the last load.</summary>
         /// <param name="owner">The window the dialog belongs to.</param>
@@ -89,7 +94,7 @@ namespace OpenCAD2D.Wpf
             Window owner,
             string filter,
             string folder
-        ) => AskFiles(owner, "Load Python tools", filter, folder);
+        ) => AskFiles(owner, CadTexts.Get("ui.app-load.title.load-python-tools"), filter, folder);
 
         /// <summary>
         /// Load folder…: a folder dialog for a plugin's folder, opened on the folder of the last Load (the app's .NET 8 build; for
@@ -99,7 +104,12 @@ namespace OpenCAD2D.Wpf
         /// <param name="folder">The folder to start in; empty for the dialog's own.</param>
         /// <returns>The folder chosen; null when the user cancelled.</returns>
         private static string AskFolder(Window owner, string folder) =>
-            CadFolderDialog.Pick(owner, "Load a tool's folder", folder, "Load this folder");
+            CadFolderDialog.Pick(
+                owner,
+                CadTexts.Get("ui.app-load.title.load-a-tools-folder"),
+                folder,
+                CadTexts.Get("ui.app-load.load-this-folder")
+            );
 
         private static System.Collections.Generic.IReadOnlyList<string> AskFiles(
             Window owner,
@@ -110,8 +120,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = title,
-                Filter = filter,
+                Title = CadUiLanguage.Show(title),
+                Filter = CadUiLanguage.Show(filter),
                 FilterIndex = 1,
                 Multiselect = true,
             };

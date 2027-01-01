@@ -19,7 +19,7 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            Title = model.Title;
+            Title = CadUiLanguage.Show(model.Title);
         }
 
         /// <summary>Gets the view model.</summary>
@@ -47,9 +47,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter =
-                    "Drawings (*.dwg;*.dxf)|*.dwg;*.dxf|Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf|All files (*.*)|*.*",
-                Title = "Select source file",
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.tool-properties.drawings-dwg-dxf-dwg-dxf-drawing")),
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.tool-properties.title.select-source-file")),
             };
 
             if (dialog.ShowDialog(this) == true)

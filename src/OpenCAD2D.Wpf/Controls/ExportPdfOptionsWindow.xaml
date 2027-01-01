@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.ExportPdfOptionsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Export to PDF Options"
+    Title="{local:T ui.export-pdf-options.title.export-to-pdf-options}"
     Width="440"
     Height="440"
     WindowStyle="None"
@@ -46,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.export-pdf-options.tip.close}"
                     />
                     <TextBlock
-                        Text="Export to PDF Options"
+                        Text="{local:T ui.export-pdf-options.export-to-pdf-options}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -61,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.export-pdf-options.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -70,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.export-pdf-options.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -80,10 +81,14 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Quality" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.export-pdf-options.quality}"
+                    Margin="0,0,0,10"
+                >
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="Auto" MinWidth="140" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -94,7 +99,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBlock
-                            Text="Vector quality"
+                            Text="{local:T ui.export-pdf-options.vector-quality}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -103,15 +108,15 @@
                             Style="{StaticResource GhComboBox}"
                             IsEnabled="False"
                             SelectedIndex="0"
-                            AutomationProperties.Name="Vector quality"
-                            ToolTip="Lines are written as exact vectors"
+                            AutomationProperties.Name="{local:T ui.export-pdf-options.reader.vector-quality}"
+                            ToolTip="{local:T ui.export-pdf-options.tip.lines-are-written-as-exact-vectors}"
                             ToolTipService.ShowOnDisabled="True"
                         >
-                            <ComboBoxItem Content="Exact vectors" />
+                            <ComboBoxItem Content="{local:T ui.export-pdf-options.exact-vectors}" />
                         </ComboBox>
                         <TextBlock
                             Grid.Row="2"
-                            Text="Raster image quality"
+                            Text="{local:T ui.export-pdf-options.raster-image-quality}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -121,15 +126,15 @@
                             Style="{StaticResource GhComboBox}"
                             IsEnabled="False"
                             SelectedIndex="0"
-                            AutomationProperties.Name="Raster image quality"
-                            ToolTip="Raster images are kept at their own resolution"
+                            AutomationProperties.Name="{local:T ui.export-pdf-options.reader.raster-image-quality}"
+                            ToolTip="{local:T ui.export-pdf-options.tip.raster-images-are-kept-at-their}"
                             ToolTipService.ShowOnDisabled="True"
                         >
-                            <ComboBoxItem Content="As embedded" />
+                            <ComboBoxItem Content="{local:T ui.export-pdf-options.as-embedded}" />
                         </ComboBox>
                         <TextBlock
                             Grid.Row="4"
-                            Text="Merge control"
+                            Text="{local:T ui.export-pdf-options.merge-control}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -139,47 +144,57 @@
                             Style="{StaticResource GhComboBox}"
                             IsEnabled="False"
                             SelectedIndex="0"
-                            AutomationProperties.Name="Merge control"
+                            AutomationProperties.Name="{local:T ui.export-pdf-options.reader.merge-control}"
                         >
-                            <ComboBoxItem Content="Lines overwrite" />
+                            <ComboBoxItem Content="{local:T ui.export-pdf-options.lines-overwrite}" />
                         </ComboBox>
                     </Grid>
                 </HeaderedContentControl>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Data" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.export-pdf-options.data}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel>
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Include layer information"
+                            Content="{local:T ui.export-pdf-options.include-layer-information}"
                             IsEnabled="False"
-                            ToolTip="The PDF writer keeps no layers"
+                            ToolTip="{local:T ui.export-pdf-options.tip.the-pdf-writer-keeps-no-layers}"
                             ToolTipService.ShowOnDisabled="True"
                         />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Include hyperlinks"
+                            Content="{local:T ui.export-pdf-options.include-hyperlinks}"
                             IsChecked="{Binding IncludeHyperlinks, Mode=TwoWay}"
                         />
-                        <CheckBox Style="{StaticResource BlockCheck}" Content="Create bookmarks" IsEnabled="False" />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Capture fonts used in the drawing"
+                            Content="{local:T ui.export-pdf-options.create-bookmarks}"
+                            IsEnabled="False"
+                        />
+                        <CheckBox
+                            Style="{StaticResource BlockCheck}"
+                            Content="{local:T ui.export-pdf-options.capture-fonts-used-in-the-drawing}"
                             IsChecked="True"
                             IsEnabled="False"
-                            ToolTip="TrueType fonts are always embedded"
+                            ToolTip="{local:T ui.export-pdf-options.tip.truetype-fonts-are-always-embedded}"
                             ToolTipService.ShowOnDisabled="True"
                         />
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
-                            Content="Convert all text to geometry"
+                            Content="{local:T ui.export-pdf-options.convert-all-text-to-geometry}"
                             IsEnabled="False"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
 
-                <TextBlock Foreground="{StaticResource GhTextMuted}" TextWrapping="Wrap">
-                    Include hyperlinks makes each hyperlink of an object plotted a link over its box. The greyed rows show what the presenter's PDF writer does always or never.
-                </TextBlock>
+                <TextBlock
+                    Foreground="{StaticResource GhTextMuted}"
+                    TextWrapping="Wrap"
+                    Text="{local:T ui.export-pdf-options.include-hyperlinks-makes-each-hyperlink-of}"
+                />
             </StackPanel>
         </DockPanel>
     </Border>

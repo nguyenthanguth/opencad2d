@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.VisibilityStatesWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="520"
     Height="420"
     WindowStyle="None"
@@ -41,9 +42,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.visibility-states.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -57,7 +63,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.visibility-states.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -65,12 +71,12 @@
                         IsCancel="True"
                     />
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhWarn}"
                         TextWrapping="Wrap"
                         VerticalAlignment="Center"
                         Margin="0,0,12,0"
-                        AutomationProperties.Name="Message"
+                        AutomationProperties.Name="{local:T ui.visibility-states.reader.message}"
                     />
                 </DockPanel>
             </Border>
@@ -85,20 +91,24 @@
                 <DockPanel>
                     <TextBlock
                         DockPanel.Dock="Top"
-                        Text="Visibility states"
+                        Text="{local:T ui.visibility-states.visibility-states}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,0,0,3"
                     />
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                        <TextBlock Text="Name" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,3" />
+                        <TextBlock
+                            Text="{local:T ui.visibility-states.name}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,3"
+                        />
                         <TextBox
                             Style="{StaticResource BlockBox}"
                             Margin="0,0,0,8"
                             Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Name of the state"
+                            AutomationProperties.Name="{local:T ui.visibility-states.reader.name-of-the-state}"
                         />
                         <TextBlock
-                            Text="Visibility options for new states"
+                            Text="{local:T ui.visibility-states.visibility-options-for-new-states}"
                             Foreground="{StaticResource GhTextMuted}"
                             Margin="0,0,0,3"
                         />
@@ -106,7 +116,7 @@
                             Style="{StaticResource GhComboBox}"
                             ItemsSource="{Binding Options}"
                             SelectedItem="{Binding How, Mode=TwoWay}"
-                            AutomationProperties.Name="Visibility options for new states"
+                            AutomationProperties.Name="{local:T ui.visibility-states.reader.visibility-options-for-new-states}"
                         />
                     </StackPanel>
                     <ListBox
@@ -119,56 +129,56 @@
                         Padding="0,2"
                         ItemContainerStyle="{StaticResource StyleListItem}"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        AutomationProperties.Name="Visibility states of the block"
+                        AutomationProperties.Name="{local:T ui.visibility-states.reader.visibility-states-of-the-block}"
                     />
                 </DockPanel>
 
                 <StackPanel Grid.Column="2" Margin="0,20,0,0">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="New"
+                        Content="{local:T ui.visibility-states.new}"
                         Command="{Binding NewCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
-                        ToolTip="A state of the name typed, showing what the option says"
+                        ToolTip="{local:T ui.visibility-states.tip.a-state-of-the-name-typed}"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Rename"
+                        Content="{local:T ui.visibility-states.rename}"
                         Command="{Binding RenameCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Delete"
+                        Content="{local:T ui.visibility-states.delete}"
                         Command="{Binding DeleteCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Up"
+                        Content="{local:T ui.visibility-states.move-up}"
                         Command="{Binding MoveUpCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Move Down"
+                        Content="{local:T ui.visibility-states.move-down}"
                         Command="{Binding MoveDownCommand}"
                         Margin="0,0,0,6"
                         Padding="10,5"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Set Current"
+                        Content="{local:T ui.visibility-states.set-current}"
                         Command="{Binding SetCurrentCommand}"
                         Padding="10,5"
-                        ToolTip="Show the state in the Block Editor"
+                        ToolTip="{local:T ui.visibility-states.tip.show-the-state-in-the-block}"
                     />
                     <TextBlock
-                        Text="{Binding Current, StringFormat=Current: {0}}"
+                        Text="{local:Shown Current, FormatKey=ui.visibility-states.current}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         Margin="0,10,0,0"

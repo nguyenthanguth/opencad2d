@@ -86,10 +86,7 @@ namespace OpenCAD2D.Wpf
                 stem = name;
             }
 
-            return name
-                + " is a lone Python file: a Python tool is a folder with requirements.txt. Put it in Pythons\\"
-                + stem
-                + "\\ as __init__.py (see the Python guide).";
+            return CadTexts.Format("ui.python-tool-folder.is-a-lone-python-file-a", name, stem);
         }
     }
 }

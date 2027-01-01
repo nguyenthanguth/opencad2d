@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Question"
+    Title="{local:T ui.question.title.question}"
     Width="460"
     SizeToContent="Height"
     WindowStyle="None"

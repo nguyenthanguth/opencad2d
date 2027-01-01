@@ -205,7 +205,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the main button of an available update: Download and Install, or Open Download Page where the release has no setup to download here.</summary>
         public string DownloadCaption =>
-            _release != null && !_release.HasSetup ? "Open Download Page" : "Download and Install";
+            _release != null && !_release.HasSetup
+                ? CadTexts.Get("ui.check-for-updates.open-download-page")
+                : CadTexts.Get("ui.check-for-updates.download-and-install");
 
         /// <summary>Gets the version of the running app, as <c>3.1.0</c>.</summary>
         public string InstalledVersion => _model.UpdateCurrentVersion.ToString();
@@ -229,6 +231,7 @@ namespace OpenCAD2D.Wpf
         public string DownloadText =>
             _release == null || !_release.HasSetup
                 ? string.Empty
+                // not translated: a version and a size
                 : _release.SetupFile + ", " + Megabytes(_release.SetupSize) + " MB";
 
         /// <summary>Gets whether the facts show the setup.</summary>
@@ -307,8 +310,8 @@ namespace OpenCAD2D.Wpf
             _release = null;
             _notes = Array.Empty<UpdateNoteRow>();
             Enter(CheckForUpdatesState.Checking);
-            _headline = "Checking for updates...";
-            Line = "Looking up the latest release of OpenCAD2D on GitHub.";
+            _headline = CadTexts.Get("ui.check-for-updates.checking-for-updates");
+            Line = CadTexts.Get("ui.check-for-updates.looking-up-the-latest-release-of");
             SecondLine = string.Empty;
             RaiseAll();
 
@@ -325,7 +328,11 @@ namespace OpenCAD2D.Wpf
             catch (OperationCanceledException) { }
             catch (UpdateException e)
             {
-                Fail(CheckForUpdatesState.NoConnection, "Could not reach the update server.", e);
+                Fail(
+                    CheckForUpdatesState.NoConnection,
+                    CadTexts.Get("ui.check-for-updates.could-not-reach-the-update-server"),
+                    e
+                );
             }
         }
 
@@ -342,20 +349,23 @@ namespace OpenCAD2D.Wpf
                         new UpdateNoteRow(
                             new UpdateNoteLine(
                                 UpdateNoteKind.Paragraph,
-                                "The notes of this release are on the website, opencad2d.com/download."
+                                CadTexts.Get("ui.check-for-updates.the-notes-of-this-release-are")
                             )
                         ),
                     };
                 Enter(CheckForUpdatesState.Available);
-                _headline = "A newer version of OpenCAD2D is available.";
-                Line = "Installing it closes OpenCAD2D and opens it again; your settings are kept.";
+                _headline = CadTexts.Get("ui.check-for-updates.a-newer-version-of-opencad2d-is");
+                Line = CadTexts.Get("ui.check-for-updates.installing-it-closes-opencad2d-and-opens");
                 SecondLine = string.Empty;
             }
             else
             {
                 Enter(CheckForUpdatesState.UpToDate);
-                _headline = "OpenCAD2D " + _model.UpdateCurrentVersion + " is the latest version.";
-                Line = "You have the newest release.";
+                _headline = CadTexts.Format(
+                    "ui.check-for-updates.opencad2d-is-the-latest-version",
+                    _model.UpdateCurrentVersion
+                );
+                Line = CadTexts.Get("ui.check-for-updates.you-have-the-newest-release");
                 SecondLine = _model.LastUpdateCheckText;
             }
 
@@ -382,7 +392,7 @@ namespace OpenCAD2D.Wpf
             _progressText = string.Empty;
             _speedText = string.Empty;
             Enter(CheckForUpdatesState.Downloading);
-            _headline = "Downloading OpenCAD2D " + _release.Version + "...";
+            _headline = CadTexts.Format("ui.check-for-updates.downloading-opencad2d", _release.Version);
             Line = _release.SetupFile;
             SecondLine = string.Empty;
             RaiseAll();
@@ -425,7 +435,11 @@ namespace OpenCAD2D.Wpf
 
                 long total = progress.Total > 0 ? progress.Total : _release.SetupSize;
                 _percent = total > 0 ? Math.Min(100.0, 100.0 * progress.Done / total) : 0;
-                _progressText = Megabytes(progress.Done) + " MB of " + Megabytes(total) + " MB";
+                _progressText = CadTexts.Format(
+                    "ui.check-for-updates.mb-of-mb",
+                    Megabytes(progress.Done),
+                    Megabytes(total)
+                );
                 _speedText = Speed(total - progress.Done);
             }
 
@@ -447,7 +461,10 @@ namespace OpenCAD2D.Wpf
             }
 
             double perSecond = (last.Value - first.Value) / seconds;
-            string speed = (perSecond / Megabyte).ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
+            string speed = CadTexts.Format(
+                "ui.check-for-updates.mb-s",
+                (perSecond / Megabyte).ToString("0.0", CultureInfo.InvariantCulture)
+            );
 
             if (left <= 0)
             {
@@ -455,32 +472,34 @@ namespace OpenCAD2D.Wpf
             }
 
             int remaining = (int)Math.Ceiling(left / perSecond);
-            return speed
-                + ", about "
-                + (
-                    remaining > 90
-                        ? ((remaining + 59) / 60).ToString(CultureInfo.InvariantCulture) + " min"
-                        : remaining.ToString(CultureInfo.InvariantCulture) + " s"
+            return remaining > 90
+                ? CadTexts.Format(
+                    "ui.check-for-updates.about-minutes-left",
+                    speed,
+                    ((remaining + 59) / 60).ToString(CultureInfo.InvariantCulture)
                 )
-                + " left";
+                : CadTexts.Format(
+                    "ui.check-for-updates.about-seconds-left",
+                    speed,
+                    remaining.ToString(CultureInfo.InvariantCulture)
+                );
         }
 
         private void Ready()
         {
             List<string> unsaved = _model.UnsavedDocuments.Select(d => d.Title).ToList();
             UnsavedText =
-                unsaved.Count == 0 ? "No drawing has unsaved changes."
+                unsaved.Count == 0 ? CadTexts.Get("ui.check-for-updates.no-drawing-has-unsaved-changes")
                 : unsaved.Count == 1
-                    ? "1 drawing has unsaved changes: "
-                        + unsaved[0]
-                        + ". You are asked to save it before the setup runs."
-                : unsaved.Count.ToString(CultureInfo.InvariantCulture)
-                    + " drawings have unsaved changes: "
-                    + string.Join(", ", unsaved)
-                    + ". You are asked to save each one before the setup runs.";
+                    ? CadTexts.Format("ui.check-for-updates.1-drawing-has-unsaved-changes-you", unsaved[0])
+                : CadTexts.Format(
+                    "ui.check-for-updates.drawings-have-unsaved-changes-you-are",
+                    unsaved.Count.ToString(CultureInfo.InvariantCulture),
+                    string.Join(", ", unsaved)
+                );
             Enter(CheckForUpdatesState.Ready);
-            _headline = "OpenCAD2D " + _release.Version + " is downloaded and verified.";
-            Line = "The file matches the SHA-256 published with the release.";
+            _headline = CadTexts.Format("ui.check-for-updates.opencad2d-is-downloaded-and-verified", _release.Version);
+            Line = CadTexts.Get("ui.check-for-updates.the-file-matches-the-sha-256");
             SecondLine = string.Empty;
             RaiseAll();
         }
@@ -537,9 +556,12 @@ namespace OpenCAD2D.Wpf
                 {
                     Enter(CheckForUpdatesState.ProgramsOpen);
                     _retry = () => Completion = InstallAsync(false);
-                    _headline = "Close these programs first: " + string.Join(", ", programs);
-                    Line = "OpenCAD2D cannot be updated while they use its files. Close them, then choose Retry.";
-                    SecondLine = "Install Anyway starts the setup now; it asks you itself if files are still in use.";
+                    _headline = CadTexts.Format(
+                        "ui.check-for-updates.close-these-programs-first",
+                        string.Join(", ", programs)
+                    );
+                    Line = CadTexts.Get("ui.check-for-updates.opencad2d-cannot-be-updated-while-they");
+                    SecondLine = CadTexts.Get("ui.check-for-updates.install-anyway-starts-the-setup-now");
                     RaiseAll();
                     return false;
                 }
@@ -547,7 +569,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.IsSaving)
             {
-                _model.Say("A drawing is being saved: choose Install and Restart again when it is done.");
+                _model.Say(CadTexts.Get("ui.check-for-updates.a-drawing-is-being-saved-choose"));
                 return false;
             }
 
@@ -579,9 +601,11 @@ namespace OpenCAD2D.Wpf
                     }
 
                     Enter(CheckForUpdatesState.SetupFailed);
-                    _headline = "The update could not be read: " + e.Message.TrimEnd();
-                    Line =
-                        "The setup file was kept and OpenCAD2D was not changed. Close any program using it, then choose Retry.";
+                    _headline = CadTexts.Format(
+                        "ui.check-for-updates.the-update-could-not-be-read",
+                        e.Message.TrimEnd()
+                    );
+                    Line = CadTexts.Get("ui.check-for-updates.the-setup-file-was-kept-and");
                     SecondLine = string.Empty;
                     RaiseAll();
                     return false;
@@ -621,14 +645,13 @@ namespace OpenCAD2D.Wpf
                 catch (Exception e) when (e is Win32Exception || e is InvalidOperationException || e is IOException)
                 {
                     Enter(CheckForUpdatesState.SetupFailed);
-                    _headline = "The setup could not be started.";
-                    Line = "OpenCAD2D was not changed and is still open.";
-                    SecondLine =
-                        "Details: "
-                        + e.Message
-                        + " (error "
-                        + ErrorCode(e).ToString(CultureInfo.InvariantCulture)
-                        + ")";
+                    _headline = CadTexts.Get("ui.check-for-updates.the-setup-could-not-be-started");
+                    Line = CadTexts.Get("ui.check-for-updates.opencad2d-was-not-changed-and-is");
+                    SecondLine = CadTexts.Format(
+                        "ui.check-for-updates.details-error",
+                        e.Message,
+                        ErrorCode(e).ToString(CultureInfo.InvariantCulture)
+                    );
                     RaiseAll();
                     return false;
                 }
@@ -659,19 +682,31 @@ namespace OpenCAD2D.Wpf
                     Enter(CheckForUpdatesState.DigestMismatch);
                     _expected = string.Empty;
                     _actual = string.Empty;
-                    _headline = "The release has no published SHA-256, so the download was not installed.";
-                    Line = "Nothing was installed. Download the setup from opencad2d.com instead.";
+                    _headline = CadTexts.Get("ui.check-for-updates.the-release-has-no-published-sha");
+                    Line = CadTexts.Get("ui.check-for-updates.nothing-was-installed-download-the-setup");
                     SecondLine = string.Empty;
                     RaiseAll();
                     break;
                 case UpdateFault.Disk:
-                    Fail(CheckForUpdatesState.NoConnection, "The download could not be saved.", e);
+                    Fail(
+                        CheckForUpdatesState.NoConnection,
+                        CadTexts.Get("ui.check-for-updates.the-download-could-not-be-saved"),
+                        e
+                    );
                     break;
                 case UpdateFault.Refused:
-                    Fail(CheckForUpdatesState.NoConnection, "The download was refused.", e);
+                    Fail(
+                        CheckForUpdatesState.NoConnection,
+                        CadTexts.Get("ui.check-for-updates.the-download-was-refused"),
+                        e
+                    );
                     break;
                 default:
-                    Fail(CheckForUpdatesState.NoConnection, "Could not reach the update server.", e);
+                    Fail(
+                        CheckForUpdatesState.NoConnection,
+                        CadTexts.Get("ui.check-for-updates.could-not-reach-the-update-server"),
+                        e
+                    );
                     break;
             }
         }
@@ -681,8 +716,8 @@ namespace OpenCAD2D.Wpf
             Enter(CheckForUpdatesState.DigestMismatch);
             _expected = expected ?? string.Empty;
             _actual = actual ?? string.Empty;
-            _headline = "The download did not match the published file and was deleted.";
-            Line = "Nothing was installed. Try again; if it happens again, download the setup from opencad2d.com.";
+            _headline = CadTexts.Get("ui.check-for-updates.the-download-did-not-match-the");
+            Line = CadTexts.Get("ui.check-for-updates.nothing-was-installed-try-again-if");
             SecondLine = string.Empty;
             RaiseAll();
         }
@@ -701,10 +736,13 @@ namespace OpenCAD2D.Wpf
             _headline = headline;
             Line =
                 e.Fault == UpdateFault.Network
-                    ? "Check the internet connection or the proxy, then try again."
-                    : "Nothing was installed.";
-            SecondLine =
-                "Details: " + cause.Message.TrimEnd() + (e.Host.Length == 0 ? string.Empty : " (" + e.Host + ")");
+                    ? CadTexts.Get("ui.check-for-updates.check-the-internet-connection-or-the")
+                    : CadTexts.Get("ui.check-for-updates.nothing-was-installed");
+            SecondLine = CadTexts.Format(
+                "ui.check-for-updates.details",
+                cause.Message.TrimEnd(),
+                (e.Host.Length == 0 ? string.Empty : " (" + e.Host + ")")
+            );
             RaiseAll();
         }
 

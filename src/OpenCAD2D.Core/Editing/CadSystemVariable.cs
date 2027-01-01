@@ -200,19 +200,19 @@ namespace OpenCAD2D
             {
                 if (_switch)
                 {
-                    return "On/off";
+                    return CadTexts.Get("ui.system-variables.type-on-off");
                 }
 
                 switch (Kind)
                 {
                     case CadVariableKind.Integer:
-                        return "Whole number";
+                        return CadTexts.Get("ui.system-variables.type-whole-number");
                     case CadVariableKind.Real:
-                        return "Real number";
+                        return CadTexts.Get("ui.system-variables.type-real-number");
                     case CadVariableKind.Point:
-                        return "Point";
+                        return CadTexts.Get("ui.system-variables.type-point");
                     default:
-                        return "Text";
+                        return CadTexts.Get("ui.system-variables.type-text");
                 }
             }
         }

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Download from Share"
+    Title="{local:T ui.share-download.title.download-from-share}"
     Width="760"
     SizeToContent="Height"
     WindowStyle="None"
@@ -59,10 +59,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.share-download.tip.close}"
                     />
                     <TextBlock
-                        Text="Download from Share"
+                        Text="{local:T ui.share-download.download-from-share}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -84,7 +84,7 @@
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
-                            Content="{Binding DownloadLabel}"
+                            Content="{local:Shown DownloadLabel}"
                             Command="{Binding DownloadCommand}"
                         />
                         <Button
@@ -92,21 +92,21 @@
                             Style="{StaticResource GhCloseButton}"
                             Padding="14,5"
                             MinWidth="75"
-                            Content="Close"
+                            Content="{local:T ui.share-download.close}"
                             Click="OnClose"
                             IsCancel="True"
                         />
                     </StackPanel>
                     <TextBlock VerticalAlignment="Center">
                         <Hyperlink x:Name="BrowseLink" Command="{Binding BrowseCommand}">
-                            Browse Share in the browser
+                            <Run Text="{local:T ui.share-download.browse-share-in-the-browser}" />
                         </Hyperlink>
                     </TextBlock>
                 </DockPanel>
             </Border>
 
             <StackPanel Margin="16,14">
-                <TextBlock Text="Paste the link of a tool from opencad2d.com/share" />
+                <TextBlock Text="{local:T ui.share-download.paste-the-link-of-a-tool}" />
                 <DockPanel Margin="0,6,0,0">
                     <Button
                         x:Name="FindButton"
@@ -115,7 +115,7 @@
                         Padding="14,5"
                         MinWidth="75"
                         Margin="8,0,0,0"
-                        Content="Find"
+                        Content="{local:T ui.share-download.find}"
                         Command="{Binding FindCommand}"
                     />
                     <Border
@@ -131,7 +131,7 @@
                             FontFamily="{StaticResource GhMonoFont}"
                             Tag="https://opencad2d.com/share/..."
                             Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Link of the tool"
+                            AutomationProperties.Name="{local:T ui.share-download.reader.link-of-the-tool}"
                         >
                             <TextBox.InputBindings>
                                 <KeyBinding Key="Return" Command="{Binding FindCommand}" />
@@ -157,11 +157,11 @@
                                 Margin="0,0,16,0"
                                 Stretch="UniformToFill"
                                 VerticalAlignment="Top"
-                                AutomationProperties.Name="{Binding Title}"
+                                AutomationProperties.Name="{local:Shown Title}"
                             />
                             <StackPanel>
-                                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Summary}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:Shown Title}" FontSize="18" FontWeight="SemiBold" />
+                                <TextBlock Text="{local:Shown Summary}" Margin="0,6,0,0" TextWrapping="Wrap" />
                                 <Grid Margin="0,10,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -179,27 +179,27 @@
                                     <TextBlock
                                         Grid.Row="0"
                                         Style="{StaticResource Key}"
-                                        Text="Type"
+                                        Text="{local:T ui.share-download.type}"
                                         Margin="0,0,14,4"
                                     />
                                     <TextBlock
                                         Grid.Row="0"
                                         Grid.Column="1"
                                         Style="{StaticResource Value}"
-                                        Text="{Binding TypeText}"
+                                        Text="{local:Shown TypeText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
                                         Grid.Row="1"
                                         Style="{StaticResource Key}"
-                                        Text="Version"
+                                        Text="{local:T ui.share-download.version}"
                                         Margin="0,0,14,4"
                                     />
                                     <TextBlock
                                         Grid.Row="1"
                                         Grid.Column="1"
                                         Style="{StaticResource Value}"
-                                        Text="{Binding VersionText}"
+                                        Text="{local:Shown VersionText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
@@ -212,13 +212,13 @@
                                         Grid.Row="2"
                                         Grid.Column="1"
                                         Style="{StaticResource Mono}"
-                                        Text="{Binding ShaText}"
+                                        Text="{local:Shown ShaText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
                                         Grid.Row="3"
                                         Style="{StaticResource Key}"
-                                        Text="On this PC"
+                                        Text="{local:T ui.share-download.on-this-pc}"
                                         Margin="0,0,14,4"
                                     />
                                     <TextBlock
@@ -226,13 +226,13 @@
                                         Grid.Row="3"
                                         Grid.Column="1"
                                         Style="{StaticResource Value}"
-                                        Text="{Binding OnThisPcText}"
+                                        Text="{local:Shown OnThisPcText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
                                         Grid.Row="4"
                                         Style="{StaticResource Key}"
-                                        Text="Review"
+                                        Text="{local:T ui.share-download.review}"
                                         Margin="0,0,14,4"
                                     />
                                     <TextBlock
@@ -240,33 +240,33 @@
                                         Grid.Column="1"
                                         Style="{StaticResource Value}"
                                         Foreground="{StaticResource GhOk}"
-                                        Text="{Binding ReviewText}"
+                                        Text="{local:Shown ReviewText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
                                         Grid.Row="5"
                                         Style="{StaticResource Key}"
-                                        Text="Adds"
+                                        Text="{local:T ui.share-download.adds}"
                                         Margin="0,0,14,4"
                                     />
                                     <TextBlock
                                         Grid.Row="5"
                                         Grid.Column="1"
                                         Style="{StaticResource Mono}"
-                                        Text="{Binding CommandsText}"
+                                        Text="{local:Shown CommandsText}"
                                         Margin="0,0,0,4"
                                     />
                                     <TextBlock
                                         Grid.Row="6"
                                         Style="{StaticResource Key}"
-                                        Text="File"
+                                        Text="{local:T ui.share-download.file}"
                                         Margin="0,0,14,0"
                                     />
                                     <TextBlock
                                         Grid.Row="6"
                                         Grid.Column="1"
                                         Style="{StaticResource Value}"
-                                        Text="{Binding FileText}"
+                                        Text="{local:Shown FileText}"
                                     />
                                 </Grid>
                             </StackPanel>
@@ -282,7 +282,11 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Save to" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock
+                            Text="{local:T ui.share-download.save-to}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,12,0"
+                        />
                         <DockPanel Grid.Column="1">
                             <Button
                                 x:Name="ChooseFolderButton"
@@ -292,8 +296,8 @@
                                 Margin="8,0,0,0"
                                 Content="…"
                                 Command="{Binding ChooseFolderCommand}"
-                                ToolTip="Choose the folder the tool's own folder is made in"
-                                AutomationProperties.Name="Choose the folder"
+                                ToolTip="{local:T ui.share-download.tip.choose-the-folder-the-tools-own}"
+                                AutomationProperties.Name="{local:T ui.share-download.reader.choose-the-folder}"
                             />
                             <Border
                                 Background="{StaticResource GhInput}"
@@ -308,7 +312,7 @@
                                     FontFamily="{StaticResource GhMonoFont}"
                                     IsReadOnly="True"
                                     Text="{Binding SaveTo, Mode=OneWay}"
-                                    AutomationProperties.Name="Save to"
+                                    AutomationProperties.Name="{local:T ui.share-download.reader.save-to}"
                                 />
                             </Border>
                         </DockPanel>
@@ -318,7 +322,7 @@
                             Grid.Column="1"
                             Style="{StaticResource GhCheckBox}"
                             Margin="0,10,0,0"
-                            Content="Load it now, and at every start"
+                            Content="{local:T ui.share-download.load-it-now-and-at-every}"
                             IsChecked="{Binding LoadNow, Mode=TwoWay}"
                         />
                     </Grid>
@@ -343,7 +347,7 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock x:Name="ResultText" Text="{Binding Result}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ResultText" Text="{local:Shown Result}" TextWrapping="Wrap" />
                 </Border>
             </StackPanel>
         </DockPanel>

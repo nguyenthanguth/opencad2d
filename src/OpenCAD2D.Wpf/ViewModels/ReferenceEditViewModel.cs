@@ -26,7 +26,10 @@ namespace OpenCAD2D.Wpf
         public System.Windows.Thickness Indent => new System.Windows.Thickness(Depth * 16, 0, 0, 0);
 
         /// <summary>Gets what kind of reference it is: "Xref" or "Block".</summary>
-        public string Kind => Level.IsExternalReference ? "Xref" : "Block";
+        public string Kind =>
+            Level.IsExternalReference
+                ? CadTexts.Get("ui.reference-edit.xref")
+                : CadTexts.Get("ui.reference-edit.block");
     }
 
     /// <summary>
@@ -84,7 +87,9 @@ namespace OpenCAD2D.Wpf
         /// reference, "not found" where it is gone, and "Block definition" for a block.
         /// </summary>
         public string PathText =>
-            !_picked.Level.IsExternalReference ? "Block definition" : _picked.Level.FileName ?? "Xref file not found";
+            !_picked.Level.IsExternalReference
+                ? CadTexts.Get("ui.reference-edit.block-definition")
+                : _picked.Level.FileName ?? CadTexts.Get("ui.reference-edit.xref-file-not-found");
 
         /// <summary>Gets whether the reference chosen is an external reference, which unique names are for.</summary>
         public bool IsExternal => _picked.Level.IsExternalReference;

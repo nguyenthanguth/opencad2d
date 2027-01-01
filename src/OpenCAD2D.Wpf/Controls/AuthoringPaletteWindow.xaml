@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.AuthoringPaletteWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="270"
     Height="420"
     WindowStyle="None"
@@ -42,40 +43,47 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close, BAUTHORPALETTECLOSE"
+                        ToolTip="{local:T ui.authoring-palette.tip.close-bauthorpaletteclose}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        ToolTip="{local:Shown Title}"
+                        TextTrimming="CharacterEllipsis"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
             <!-- Three tabs, as AutoCAD's palette names them; each a column of tools that start BPARAMETER, BCPARAMETER or BACTION. -->
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,0">
+            <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,0">
                 <RadioButton
                     x:Name="ParametersTab"
                     Style="{StaticResource BlockRadio}"
-                    Content="Parameters"
+                    Content="{local:T ui.authoring-palette.parameters}"
                     IsChecked="True"
                     Checked="OnTab"
                     Margin="0,0,12,0"
-                    AutomationProperties.Name="Parameters tab"
+                    AutomationProperties.Name="{local:T ui.authoring-palette.reader.parameters-tab}"
                 />
                 <RadioButton
                     x:Name="ConstraintsTab"
                     Style="{StaticResource BlockRadio}"
-                    Content="Constraints"
+                    Content="{local:T ui.authoring-palette.constraints}"
                     Checked="OnTab"
                     Margin="0,0,12,0"
-                    AutomationProperties.Name="Constraints tab"
+                    AutomationProperties.Name="{local:T ui.authoring-palette.reader.constraints-tab}"
                 />
                 <RadioButton
                     x:Name="ActionsTab"
                     Style="{StaticResource BlockRadio}"
-                    Content="Actions"
+                    Content="{local:T ui.authoring-palette.actions}"
                     Margin="0"
                     Checked="OnTab"
-                    AutomationProperties.Name="Actions tab"
+                    AutomationProperties.Name="{local:T ui.authoring-palette.reader.actions-tab}"
                 />
-            </StackPanel>
+            </WrapPanel>
 
             <Grid Margin="8">
                 <ItemsControl x:Name="ParametersList" ItemsSource="{Binding Parameters}" Focusable="False">
@@ -83,9 +91,9 @@
                         <DataTemplate>
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="{Binding Name}"
+                                Content="{local:Shown Name}"
                                 Command="{Binding Command}"
-                                ToolTip="{Binding ToolTip}"
+                                ToolTip="{local:Shown ToolTip}"
                                 HorizontalContentAlignment="Left"
                                 Padding="10,4"
                                 Margin="0,0,0,4"
@@ -103,9 +111,9 @@
                         <DataTemplate>
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="{Binding Name}"
+                                Content="{local:Shown Name}"
                                 Command="{Binding Command}"
-                                ToolTip="{Binding ToolTip}"
+                                ToolTip="{local:Shown ToolTip}"
                                 HorizontalContentAlignment="Left"
                                 Padding="10,4"
                                 Margin="0,0,0,4"
@@ -123,9 +131,9 @@
                         <DataTemplate>
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="{Binding Name}"
+                                Content="{local:Shown Name}"
                                 Command="{Binding Command}"
-                                ToolTip="{Binding ToolTip}"
+                                ToolTip="{local:Shown ToolTip}"
                                 HorizontalContentAlignment="Left"
                                 Padding="10,4"
                                 Margin="0,0,0,4"

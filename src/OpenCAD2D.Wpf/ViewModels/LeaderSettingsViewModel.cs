@@ -182,7 +182,7 @@ namespace OpenCAD2D.Wpf
                 }
             };
 
-            foreach (string name in request.Arrows.Concat(new[] { UserArrowEntry }))
+            foreach (string name in request.Arrows.Concat(new[] { UserArrowChooser.UserArrowText }))
             {
                 _choices.Add(new LeaderArrowChoiceViewModel(name, PictureOf));
             }

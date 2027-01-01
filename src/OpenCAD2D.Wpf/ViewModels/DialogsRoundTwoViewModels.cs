@@ -852,10 +852,16 @@ namespace OpenCAD2D.Wpf
     public sealed class BoundaryCreationViewModel : ObservableObject
     {
         /// <summary>The boundary set of every object shown.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string CurrentViewport = "Current viewport";
 
         /// <summary>The boundary set of the objects New picked.</summary>
+        // not translated: compared by value; what is shown is the text of the language files
         public const string ExistingSet = "Existing set";
+
+        private static readonly string CurrentViewportText = CadTexts.Get("ui.dialogs-round-two.current-viewport");
+
+        private static readonly string ExistingSetText = CadTexts.Get("ui.dialogs-round-two.existing-set");
 
         private readonly CadBoundaryRequest _request;
         private bool _islands;
@@ -869,10 +875,15 @@ namespace OpenCAD2D.Wpf
         {
             _request = request ?? throw new ArgumentNullException(nameof(request));
             _islands = request.IslandDetection;
-            _objectType = request.IsRegion ? "Region" : "Polyline";
+            _objectType = request.IsRegion
+                ? CadTexts.Get("ui.dialogs-round-two.region")
+                : CadTexts.Get("ui.dialogs-round-two.polyline");
             BoundarySets =
-                request.ExistingSet != null ? new[] { ExistingSet, CurrentViewport } : new[] { CurrentViewport };
-            _boundarySet = request.UsesExistingSet && request.ExistingSet != null ? ExistingSet : CurrentViewport;
+                request.ExistingSet != null
+                    ? new[] { ExistingSetText, CurrentViewportText }
+                    : new[] { CurrentViewportText };
+            _boundarySet =
+                request.UsesExistingSet && request.ExistingSet != null ? ExistingSetText : CurrentViewportText;
         }
 
         /// <summary>Gets or sets the boundary set picked in the list.</summary>
@@ -901,13 +912,20 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the object types: Polyline and Region.</summary>
-        public IReadOnlyList<string> ObjectTypes { get; } = new[] { "Polyline", "Region" };
+        public IReadOnlyList<string> ObjectTypes { get; } =
+            new[] { CadTexts.Get("ui.dialogs-round-two.polyline"), CadTexts.Get("ui.dialogs-round-two.region") };
 
         /// <summary>Gets or sets the object type.</summary>
         public string ObjectType
         {
             get => _objectType;
-            set => Set(ref _objectType, value == "Region" ? "Region" : "Polyline");
+            set =>
+                Set(
+                    ref _objectType,
+                    value == "Region"
+                        ? CadTexts.Get("ui.dialogs-round-two.region")
+                        : CadTexts.Get("ui.dialogs-round-two.polyline")
+                );
         }
 
         /// <summary>Gets or sets Island detection.</summary>

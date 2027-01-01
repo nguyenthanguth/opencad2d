@@ -19,12 +19,15 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            model.BrowseTemplate = file => Ask(new OpenFileDialog(), file, "Template files (*.txt)|*.txt");
+            model.BrowseTemplate = file =>
+                Ask(new OpenFileDialog(), file, CadTexts.Get("ui.attribute-extraction.template-files-txt-txt"));
             model.BrowseOutput = file =>
                 Ask(
                     new SaveFileDialog(),
                     file,
-                    model.IsDxf ? "DXF extract files (*.dxx)|*.dxx" : "Extract files (*.txt)|*.txt"
+                    model.IsDxf
+                        ? CadTexts.Get("ui.attribute-extraction.dxf-extract-files-dxx-dxx")
+                        : CadTexts.Get("ui.attribute-extraction.extract-files-txt-txt")
                 );
         }
 
@@ -42,7 +45,7 @@ namespace OpenCAD2D.Wpf
 
         private string Ask(FileDialog dialog, string file, string filter)
         {
-            dialog.Filter = filter + "|All files (*.*)|*.*";
+            dialog.Filter = CadUiLanguage.Show(CadTexts.Format("ui.attribute-extraction.all-files", filter));
             CadGetFileDialog.ApplyInitialPath(dialog, file);
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

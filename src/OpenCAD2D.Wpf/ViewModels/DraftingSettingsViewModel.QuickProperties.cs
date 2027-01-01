@@ -83,7 +83,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the Quick Properties cursor-dependent quadrant (<see cref="GlobalSettings.QuickPropertiesQuadrant"/>).</summary>
         public string QuickPropertiesQuadrant
         {
-            get => _quickPropertiesQuadrant;
+            get => Quadrant(_quickPropertiesQuadrant);
             set => Set(ref _quickPropertiesQuadrant, value ?? GlobalSettings.CursorQuadrants[0]);
         }
 

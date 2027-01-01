@@ -246,7 +246,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            IReadOnlyList<string> paths = AskPythonFiles(AppLoadViewModel.PythonFilter, Settings.AppLoadFolder);
+            IReadOnlyList<string> paths = AskPythonFiles(
+                CadTexts.Get("ui.app-load.python-filter"),
+                Settings.AppLoadFolder
+            );
 
             if (paths != null && paths.Count > 0)
             {

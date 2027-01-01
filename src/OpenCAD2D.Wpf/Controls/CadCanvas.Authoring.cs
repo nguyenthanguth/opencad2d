@@ -19,6 +19,8 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush ParameterInk = Solid(0x19B5F0);
         private static readonly Brush ActionInk = Solid(0xFFC83D);
         private static readonly Brush ChosenInk = Solid(0xFFFFFF);
+
+        // not translated: a font
         private static readonly Typeface AuthoringFace = new Typeface("Segoe UI");
 
         // The corners of the bolt, in a box 24 across as the Move icon is drawn, about its middle.

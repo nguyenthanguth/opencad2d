@@ -1,4 +1,5 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.CadSplashWindow"
     x:ClassModifier="internal"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -150,7 +151,7 @@
                     LineHeight="20"
                     LineStackingStrategy="BlockLineHeight"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="Free 2D CAD for Windows"
+                    Text="{local:T ui.splash.free-2d-cad-for-windows}"
                 />
                 <TextBlock
                     x:Name="VersionText"
