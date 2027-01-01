@@ -48,6 +48,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Current = language;
+            CadTexts.Screen = language;
 
             if (Tag(language) != null)
             {

@@ -16,6 +16,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\CadTextRules.cs" Link="CadTextRules.cs" />
+        <Compile Include="..\Shared\CadXamlScan.cs" Link="CadXamlScan.cs" />
+        <Compile Include="..\Shared\CadSource.cs" Link="CadSource.cs" />
         <Compile Include="..\Shared\CuixFiles.cs" Link="CuixFiles.cs" />
         <Compile Include="..\Shared\AutoCadFontsHidden.cs" Link="AutoCadFontsHidden.cs" />
         <Compile Include="..\Shared\FakeShareServer.cs" Link="FakeShareServer.cs" />
