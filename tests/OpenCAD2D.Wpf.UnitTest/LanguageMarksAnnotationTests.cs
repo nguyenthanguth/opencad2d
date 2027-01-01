@@ -77,6 +77,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         // What other bundles word, and what a file or the screenshot's own sample holds, by the dialog that shows it.
         private static readonly (string Dialog, string Pattern)[] Elsewhere =
         {
+            // The mode Find Non-Purgeable Items, which opens in every language: the engine's reasons and the object it names,
+            // of the Purge command, still in the to-do list.
+            ("purge-nonpurgeable", @"^(Layer WALLS|Layer WALLS is the current layer\.|Used by \d+ objects in .*\.)$"),
             // The fields' names and date formats: the engine's fields.
             ("field", @"."),
             // The filter's lines and names: the engine's selection filters.

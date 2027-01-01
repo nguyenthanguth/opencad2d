@@ -52,7 +52,17 @@ namespace OpenCAD2D.Wpf
         public CadPlotArea Area { get; }
 
         /// <summary>Gets its name: Display, Extents, Limits, View, Window, Layout.</summary>
-        public string Name => Area.ToString();
+        public string Name =>
+            Area switch
+            {
+                CadPlotArea.Display => CadTexts.Get("ui.plot-dialog.area-display"),
+                CadPlotArea.Extents => CadTexts.Get("ui.plot-dialog.area-extents"),
+                CadPlotArea.Limits => CadTexts.Get("ui.plot-dialog.area-limits"),
+                CadPlotArea.View => CadTexts.Get("ui.plot-dialog.area-view"),
+                CadPlotArea.Window => CadTexts.Get("ui.plot-dialog.area-window"),
+                CadPlotArea.Layout => CadTexts.Get("ui.plot-dialog.area-layout"),
+                _ => Area.ToString(),
+            };
 
         /// <summary>Gets the hint shown after it.</summary>
         public string Hint { get; }
@@ -74,7 +84,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class PlotDialogViewModel : ObservableObject
     {
-        private const string NoPageSetup = "<None>";
+        private static readonly string NoPageSetup = CadTexts.Get("ui.common.no-page-setup");
         private const string CustomScale = "Custom";
 
         private static readonly NumberFormatInfo Spaced = new NumberFormatInfo
@@ -207,9 +217,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words of the Plot to file box: plain for a printer, which may be ticked, and with its reason for a file writer, where it is always ticked.</summary>
         public string PlotToFileText =>
-            IsPrinter ? "Plot to file"
-            : IsRaster ? "Plot to file (always, for a raster device)"
-            : "Plot to file (always, for PDF)";
+            IsPrinter ? CadTexts.Get("ui.plot-dialog.plot-to-file")
+            : IsRaster ? CadTexts.Get("ui.plot-dialog.plot-to-file-always-for-a")
+            : CadTexts.Get("ui.plot-dialog.plot-to-file-always-for-pdf");
 
         /// <summary>Gets what the dialog says in its footer in place of the drawing and space, for OK that was refused; null for nothing.</summary>
         public string Notice
@@ -240,7 +250,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!IsPageSetup && IsPrinter && _plotToFile)
             {
-                Notice = "Plot to file is not supported for this printer: untick it to print on paper.";
+                Notice = CadTexts.Get("ui.plot-dialog.plot-to-file-is-not-supported");
                 return false;
             }
 
@@ -300,8 +310,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the words under the shaded viewport options.</summary>
         public string ShadeNote =>
             IsRaster
-                ? "Grey for a raster device: the image size is set in pixels, not by DPI."
-                : "2D only: kept grey, as AutoCAD shows them for 2D Wireframe.";
+                ? CadTexts.Get("ui.plot-dialog.grey-for-a-raster-device-the")
+                : CadTexts.Get("ui.plot-dialog.2d-only-kept-grey-as-autocad");
 
         /// <summary>
         /// Gets the words under the plot style table: for a raster device what its image is; else the table's description, or
@@ -314,14 +324,14 @@ namespace OpenCAD2D.Wpf
             {
                 if (IsRaster)
                 {
-                    return "The image is drawn on white, as the paper; colour 7 plots black. None keeps the colours.";
+                    return CadTexts.Get("ui.plot-dialog.the-image-is-drawn-on-white");
                 }
 
                 string name = _settings.StyleSheet;
 
                 if (name.Length == 0)
                 {
-                    return "No table: colours plot as displayed, white turned black on the white sheet.";
+                    return CadTexts.Get("ui.plot-dialog.no-table-colours-plot-as-displayed");
                 }
 
                 string silent = CadPlotStyleFolder.Silent(Document, name);
@@ -332,7 +342,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadPlotStyleSheet sheet = CadPlotStyleFolder.LoadFor(Document, name);
-                return sheet == null ? name + " is not in the plot style folder: colours plot as displayed."
+                return sheet == null ? CadTexts.Format("ui.plot-dialog.is-not-in-the-plot-style", name)
                     : sheet.Description.Length > 0 ? sheet.Description
                     : name;
             }
@@ -408,7 +418,7 @@ namespace OpenCAD2D.Wpf
 
             if (sheet == null)
             {
-                Notice = "The plot style table " + _settings.StyleSheet + " could not be read.";
+                Notice = CadTexts.Format("ui.plot-dialog.the-plot-style-table-could-not", _settings.StyleSheet);
                 return false;
             }
 
@@ -547,7 +557,10 @@ namespace OpenCAD2D.Wpf
         public Func<PageSetupNameViewModel, bool> ShowPageSetupName { get; set; }
 
         /// <summary>Gets the title: "Plot - Model", or "Page Setup - Model" in PAGESETUP's form.</summary>
-        public string Title => (IsPageSetup ? "Page Setup - " : "Plot - ") + Space.Name;
+        public string Title =>
+            IsPageSetup
+                ? CadTexts.Format("ui.plot-dialog.title.page-setup-of", Space.Name)
+                : CadTexts.Format("ui.plot-dialog.title.plot-of", Space.Name);
 
         /// <summary>Gets the words of the footer: the drawing's file and the space, "plan-level2.dxf · Model".</summary>
         public string Footer => Document.Title + " · " + Space.Name;
@@ -665,7 +678,13 @@ namespace OpenCAD2D.Wpf
         /// (<c>USB001</c>, <c>\\office-srv\Office printer</c>), else Printer, or Network printer when it is on the network.
         /// </summary>
         public string WhereText =>
-            IsPrinter ? (SelectedPrinter == null ? "Printer" : PlotDeviceText.Where(SelectedPrinter)) : "File";
+            IsPrinter
+                ? (
+                    SelectedPrinter == null
+                        ? CadTexts.Get("ui.plot-dialog.where-printer")
+                        : PlotDeviceText.Where(SelectedPrinter)
+                )
+                : CadTexts.Get("ui.plot-dialog.where-file");
 
         /// <summary>Gets what it does.</summary>
         public string DescriptionText => PlotDeviceText.Description(_settings.DeviceName, IsPrinter);
@@ -828,15 +847,13 @@ namespace OpenCAD2D.Wpf
                 DisplayBox w = _settings.Window;
                 return w.IsEmpty
                     ? string.Empty
-                    : "From ("
-                        + Spaced0(w.MinX)
-                        + ", "
-                        + Spaced0(w.MinY)
-                        + ") to ("
-                        + Spaced0(w.MaxX)
-                        + ", "
-                        + Spaced0(w.MaxY)
-                        + ")";
+                    : CadTexts.Format(
+                        "ui.plot-dialog.from-to",
+                        Spaced0(w.MinX),
+                        Spaced0(w.MinY),
+                        Spaced0(w.MaxX),
+                        Spaced0(w.MaxY)
+                    );
             }
         }
 
@@ -1241,7 +1258,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>What came of the edit; refused where this form edits the layout's own page setup.</returns>
         public CadEditResult SaveToPageSetup() =>
             PageSetupName == null
-                ? CadEditResult.Refuse("This page setup is the layout's own: it is applied to the layout.")
+                ? CadEditResult.Refuse(CadTexts.Get("ui.plot-dialog.this-page-setup-is-the-layouts"))
                 : _settings.SaveAsPageSetup(Document, PageSetupName, Space.IsModel);
 
         /// <summary>
@@ -1279,7 +1296,10 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            var asked = new PageSetupNameViewModel("Add Page Setup", CadPlotSettings.PageSetupNames(Document));
+            var asked = new PageSetupNameViewModel(
+                CadTexts.Get("ui.plot-dialog.title.add-page-setup"),
+                CadPlotSettings.PageSetupNames(Document)
+            );
 
             if (AskImportFile != null && ShowImport != null)
             {
@@ -1333,11 +1353,11 @@ namespace OpenCAD2D.Wpf
         public CadPlotPage Print()
         {
             IPlotPrinter printer = SelectedPrinter
-                ?? throw new InvalidOperationException("No printer of Windows is chosen.");
+                ?? throw new InvalidOperationException(CadTexts.Get("ui.plot-dialog.no-printer-of-windows-is-chosen"));
 
             if (_plotToFile)
             {
-                throw new InvalidOperationException("Plot to file is not supported for this printer.");
+                throw new InvalidOperationException(CadTexts.Get("ui.plot-dialog.plot-to-file-is-not-supported-2"));
             }
 
             if (_saveChanges)
@@ -1439,9 +1459,24 @@ namespace OpenCAD2D.Wpf
             var devices = new List<PlotDeviceRow>
             {
                 new PlotDeviceRow("None", string.Empty, false, false),
-                new PlotDeviceRow(CadPlotSettings.PdfDevice, "built in, vector", true, false),
-                new PlotDeviceRow(CadPlotSettings.PngDevice, "built in, raster", true, false),
-                new PlotDeviceRow(CadPlotSettings.JpgDevice, "built in, raster", true, false),
+                new PlotDeviceRow(
+                    CadPlotSettings.PdfDevice,
+                    CadTexts.Get("ui.plot-dialog.built-in-vector"),
+                    true,
+                    false
+                ),
+                new PlotDeviceRow(
+                    CadPlotSettings.PngDevice,
+                    CadTexts.Get("ui.plot-dialog.built-in-raster"),
+                    true,
+                    false
+                ),
+                new PlotDeviceRow(
+                    CadPlotSettings.JpgDevice,
+                    CadTexts.Get("ui.plot-dialog.built-in-raster"),
+                    true,
+                    false
+                ),
             };
 
             bool first = true;
@@ -1685,28 +1720,30 @@ namespace OpenCAD2D.Wpf
         {
             var view = new PlotAreaRow(
                 CadPlotArea.View,
-                ViewNames.Count > 0 ? "a named view" : "no named view",
+                ViewNames.Count > 0
+                    ? CadTexts.Get("ui.plot-dialog.a-named-view")
+                    : CadTexts.Get("ui.plot-dialog.no-named-view"),
                 ViewNames.Count > 0
             );
             var list = Space.IsModel
                 ? new List<PlotAreaRow>
                 {
-                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
-                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
-                    new PlotAreaRow(CadPlotArea.Limits, "LIMMIN to LIMMAX"),
+                    new PlotAreaRow(CadPlotArea.Display, CadTexts.Get("ui.plot-dialog.what-the-view-shows")),
+                    new PlotAreaRow(CadPlotArea.Extents, CadTexts.Get("ui.plot-dialog.every-object")),
+                    new PlotAreaRow(CadPlotArea.Limits, CadTexts.Get("ui.plot-dialog.limmin-to-limmax")),
                     view,
                 }
                 : new List<PlotAreaRow>
                 {
-                    new PlotAreaRow(CadPlotArea.Display, "what the view shows"),
-                    new PlotAreaRow(CadPlotArea.Extents, "every object"),
-                    new PlotAreaRow(CadPlotArea.Layout, "the sheet"),
+                    new PlotAreaRow(CadPlotArea.Display, CadTexts.Get("ui.plot-dialog.what-the-view-shows")),
+                    new PlotAreaRow(CadPlotArea.Extents, CadTexts.Get("ui.plot-dialog.every-object")),
+                    new PlotAreaRow(CadPlotArea.Layout, CadTexts.Get("ui.plot-dialog.the-sheet")),
                     view,
                 };
 
             if (CanPickWindow || HasSavedWindow)
             {
-                list.Add(new PlotAreaRow(CadPlotArea.Window, "two points"));
+                list.Add(new PlotAreaRow(CadPlotArea.Window, CadTexts.Get("ui.plot-dialog.two-points")));
             }
 
             return list;

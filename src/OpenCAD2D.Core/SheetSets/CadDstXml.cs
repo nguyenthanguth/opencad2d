@@ -46,7 +46,7 @@ namespace OpenCAD2D.SheetSets
             }
             catch (XmlException e)
             {
-                throw new FormatException("the file is not a sheet set data file (" + e.Message + ")", e);
+                throw new FormatException(CadTexts.Format("cmd.dst-xml.the-file-is-not-a-sheet", e.Message), e);
             }
         }
 
@@ -106,7 +106,7 @@ namespace OpenCAD2D.SheetSets
 
                 if (_inner.Depth > _maxDepth)
                 {
-                    throw new FormatException("the file is not a sheet set data file (the XML is nested too deeply)");
+                    throw new FormatException(CadTexts.Get("cmd.dst-xml.the-file-is-not-a-sheet-2"));
                 }
 
                 return true;

@@ -296,6 +296,7 @@
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
                                     Content="{local:T ui.table-style-modify.general}"
+                                    Tag="{local:En ui.table-style-modify.general}"
                                     IsChecked="{Binding IsGeneral, Mode=OneWay}"
                                     Checked="OnTab"
                                 />
@@ -303,6 +304,7 @@
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
                                     Content="{local:T ui.table-style-modify.text}"
+                                    Tag="{local:En ui.table-style-modify.text}"
                                     IsChecked="{Binding IsText, Mode=OneWay}"
                                     Checked="OnTab"
                                 />
@@ -310,6 +312,7 @@
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
                                     Content="{local:T ui.table-style-modify.borders}"
+                                    Tag="{local:En ui.table-style-modify.borders}"
                                     IsChecked="{Binding IsBorders, Mode=OneWay}"
                                     Checked="OnTab"
                                 />

@@ -101,7 +101,7 @@ namespace OpenCAD2D.SheetSets
             var file = new CadSheetSetFile(IoPath.GetFullPath(path), newGuid);
             if (File.Exists(file.Path))
             {
-                throw new IOException("A file is already at " + file.Path + ".");
+                throw new IOException(CadTexts.Format("cmd.sheet-set-file.a-file-is-already-at", file.Path));
             }
 
             CadSheetSetFile example = Open(examplePath);

@@ -208,7 +208,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="InvalidOperationException">Thrown when there is no row of that label.</exception>
         public SheetSetGridRow Row(string label) =>
             _rows.FirstOrDefault(r => string.Equals(r.Label, label, StringComparison.Ordinal))
-            ?? throw new InvalidOperationException("The grid has no row \"" + label + "\".");
+            ?? throw new InvalidOperationException("The grid has no row \"" + label + "\"."); // not translated: an exception for programmers
 
         /// <summary>Called by a row when its value was edited: checks the values again.</summary>
         /// <param name="row">The row.</param>
@@ -257,11 +257,11 @@ namespace OpenCAD2D.Wpf
                     this,
                     SheetSetRowKind.Choice,
                     label,
-                    value ? "Yes" : "No",
+                    value ? CadTexts.Get("ui.common.yes") : CadTexts.Get("ui.common.no"),
                     description,
                     false,
                     null,
-                    new[] { "Yes", "No" }
+                    new[] { CadTexts.Get("ui.common.yes"), CadTexts.Get("ui.common.no") }
                 )
             );
 

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Modify Transmittal Setup"
+    Title="{local:T ui.etransmit-setup.title.modify-transmittal-setup}"
     Width="640"
     Height="468"
     WindowStyle="None"
@@ -47,11 +47,11 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.etransmit-setup.tip.close}"
                     />
                     <TextBlock
                         x:Name="Heading"
-                        Text="Modify Transmittal Setup"
+                        Text="{local:T ui.etransmit-setup.modify-transmittal-setup}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -62,7 +62,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.etransmit-setup.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnOk"
@@ -71,7 +71,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.etransmit-setup.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -87,26 +87,38 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Transmittal package type" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.transmittal-package-type}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,5"
+                    />
                     <ComboBox
                         Style="{StaticResource GhComboBox}"
                         ItemsSource="{Binding PackageTypes}"
                         SelectedIndex="{Binding PackageTypeIndex}"
-                        AutomationProperties.Name="Transmittal package type"
+                        AutomationProperties.Name="{local:T ui.etransmit-setup.reader.transmittal-package-type}"
                     />
-                    <TextBlock Text="File format" FontWeight="SemiBold" Margin="0,10,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.file-format}"
+                        FontWeight="SemiBold"
+                        Margin="0,10,0,5"
+                    />
                     <ComboBox
                         Style="{StaticResource GhComboBox}"
                         ItemsSource="{Binding Formats}"
                         SelectedIndex="{Binding FormatIndex}"
-                        AutomationProperties.Name="File format"
+                        AutomationProperties.Name="{local:T ui.etransmit-setup.reader.file-format}"
                     />
-                    <TextBlock Text="Transmittal file folder" FontWeight="SemiBold" Margin="0,10,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.transmittal-file-folder}"
+                        FontWeight="SemiBold"
+                        Margin="0,10,0,5"
+                    />
                     <DockPanel>
                         <Button
                             DockPanel.Dock="Right"
                             Style="{StaticResource GhDialogButton}"
-                            Content="Browse..."
+                            Content="{local:T ui.etransmit-setup.browse}"
                             Padding="10,3"
                             Margin="8,0,0,0"
                             Click="OnBrowseFolder"
@@ -114,16 +126,20 @@
                         <TextBox
                             Style="{StaticResource BlockBox}"
                             Text="{Binding Folder, UpdateSourceTrigger=LostFocus}"
-                            ToolTip="{Binding Folder}"
-                            AutomationProperties.Name="Transmittal file folder"
+                            ToolTip="{local:Shown Folder}"
+                            AutomationProperties.Name="{local:T ui.etransmit-setup.reader.transmittal-file-folder}"
                         />
                     </DockPanel>
-                    <TextBlock Text="Transmittal file name" FontWeight="SemiBold" Margin="0,10,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.transmittal-file-name}"
+                        FontWeight="SemiBold"
+                        Margin="0,10,0,5"
+                    />
                     <ComboBox
                         Style="{StaticResource GhComboBox}"
                         ItemsSource="{Binding NameRules}"
                         SelectedIndex="{Binding NameRuleIndex}"
-                        AutomationProperties.Name="Transmittal file name"
+                        AutomationProperties.Name="{local:T ui.etransmit-setup.reader.transmittal-file-name}"
                     />
                     <TextBox
                         Style="{StaticResource BlockBox}"
@@ -132,26 +148,34 @@
                         IsEnabled="False"
                         Margin="0,6,0,0"
                     />
-                    <TextBlock Text="Transmittal setup description" FontWeight="SemiBold" Margin="0,10,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.transmittal-setup-description}"
+                        FontWeight="SemiBold"
+                        Margin="0,10,0,5"
+                    />
                     <TextBox
                         Style="{StaticResource BlockBox}"
                         Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Description"
+                        AutomationProperties.Name="{local:T ui.etransmit-setup.reader.description}"
                     />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                    <TextBlock Text="Path options" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.path-options}"
+                        FontWeight="SemiBold"
+                        Margin="0,0,0,5"
+                    />
                     <RadioButton
                         Style="{StaticResource BlockRadio}"
                         GroupName="EtPaths"
-                        Content="Use organized folder structure"
+                        Content="{local:T ui.etransmit-setup.use-organized-folder-structure}"
                         IsChecked="{Binding IsOrganized}"
                     />
                     <DockPanel Margin="19,0,0,6" IsEnabled="{Binding IsOrganized}">
                         <Button
                             DockPanel.Dock="Right"
                             Style="{StaticResource GhDialogButton}"
-                            Content="Browse..."
+                            Content="{local:T ui.etransmit-setup.browse}"
                             Padding="10,3"
                             Margin="8,0,0,0"
                             Click="OnBrowseRoot"
@@ -159,61 +183,65 @@
                         <TextBox
                             Style="{StaticResource BlockBox}"
                             Text="{Binding RootFolder, UpdateSourceTrigger=LostFocus}"
-                            ToolTip="{Binding RootFolder}"
-                            AutomationProperties.Name="Source root folder"
+                            ToolTip="{local:Shown RootFolder}"
+                            AutomationProperties.Name="{local:T ui.etransmit-setup.reader.source-root-folder}"
                         />
                     </DockPanel>
                     <RadioButton
                         Style="{StaticResource BlockRadio}"
                         GroupName="EtPaths"
-                        Content="Place all files in one folder"
+                        Content="{local:T ui.etransmit-setup.place-all-files-in-one-folder}"
                         IsChecked="{Binding IsOneFolder}"
                     />
                     <RadioButton
                         Style="{StaticResource BlockRadio}"
                         GroupName="EtPaths"
-                        Content="Keep files and folders as is"
+                        Content="{local:T ui.etransmit-setup.keep-files-and-folders-as-is}"
                         IsChecked="{Binding IsAsIs}"
                     />
-                    <TextBlock Text="Actions" FontWeight="SemiBold" Margin="0,8,0,6" />
+                    <TextBlock Text="{local:T ui.etransmit-setup.actions}" FontWeight="SemiBold" Margin="0,8,0,6" />
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Set default plotter to &apos;None&apos;"
+                        Content="{local:T ui.etransmit-setup.set-default-plotter-to-none}"
                         IsChecked="{Binding PlotterNone}"
                     />
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Bind external references"
+                        Content="{local:T ui.etransmit-setup.bind-external-references}"
                         IsChecked="{Binding Bind}"
                     />
                     <StackPanel Margin="19,0,0,0" IsEnabled="{Binding Bind}">
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="EtBind"
-                            Content="Bind"
+                            Content="{local:T ui.etransmit-setup.bind}"
                             IsChecked="{Binding IsBind}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="EtBind"
-                            Content="Insert"
+                            Content="{local:T ui.etransmit-setup.insert}"
                             IsChecked="{Binding IsInsert}"
                         />
                     </StackPanel>
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Purge drawings"
+                        Content="{local:T ui.etransmit-setup.purge-drawings}"
                         IsChecked="{Binding Purge}"
                     />
-                    <TextBlock Text="Include options" FontWeight="SemiBold" Margin="0,8,0,6" />
+                    <TextBlock
+                        Text="{local:T ui.etransmit-setup.include-options}"
+                        FontWeight="SemiBold"
+                        Margin="0,8,0,6"
+                    />
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Include fonts"
+                        Content="{local:T ui.etransmit-setup.include-fonts}"
                         IsChecked="{Binding IncludeFonts}"
                     />
                     <CheckBox
                         Style="{StaticResource BlockCheck}"
-                        Content="Include unloaded file references"
+                        Content="{local:T ui.etransmit-setup.include-unloaded-file-references}"
                         IsChecked="{Binding IncludeUnloaded}"
                     />
                 </StackPanel>

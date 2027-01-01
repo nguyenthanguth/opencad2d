@@ -34,7 +34,7 @@ namespace OpenCAD2D.Wpf
                     ?? (file => SheetSetDialogs.ShowCustomProperties(this, file, set.Options));
                 var edit = new Button
                 {
-                    Content = "Edit Custom Properties...",
+                    Content = CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-properties.edit-custom-properties")),
                     Style = (Style)FindResource("GhDialogButton"),
                     IsEnabled = set.CanEditCustomProperties,
                     HorizontalAlignment = HorizontalAlignment.Left,

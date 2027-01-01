@@ -23,23 +23,23 @@ namespace OpenCAD2D.SheetSets
         public const string FolderName = "SheetSetExamples";
 
         /// <summary>The name of the empty example set, which is also the name of its sheet set.</summary>
-        public const string EmptyName = "New Sheet Set";
+        public const string EmptyName = "New Sheet Set"; // not translated: written into the sheet set and its template
 
         /// <summary>The name of the metric example set, which is also the name of its sheet set.</summary>
-        public const string MetricName = "OpenCAD2D Metric Sheet Set";
+        public const string MetricName = "OpenCAD2D Metric Sheet Set"; // not translated: written into the sheet set and its template
 
         /// <summary>The file name of the drawing template of the metric example.</summary>
         public const string TemplateFileName = "OpenCAD2D-sheets-mm.dwt";
 
         /// <summary>The description the template carries, the text Select Template shows under its name.</summary>
         public const string TemplateDescription =
-            "OpenCAD2D sheet template: millimetres, the layout A1 sheet with a frame and a title block of sheet set fields.";
+            "OpenCAD2D sheet template: millimetres, the layout A1 sheet with a frame and a title block of sheet set fields."; // not translated: written into the sheet set and its template
 
         /// <summary>The name of the layout of <see cref="TemplateFileName"/> the metric example makes its sheets from.</summary>
         public const string TemplateLayout = "A1 sheet";
 
-        private const string BlockName = "OpenCAD2D Title Block";
-        private const string TitleLayer = "Title block";
+        private const string BlockName = "OpenCAD2D Title Block"; // not translated: written into the sheet set and its template
+        private const string TitleLayer = "Title block"; // not translated: written into the sheet set and its template
 
         /// <summary>Gets the folder the examples are shipped in, <c>SheetSetExamples</c> beside OpenCAD2D.Core.dll; null where the dll has no place on disk.</summary>
         public static string ShippedFolder
@@ -117,7 +117,7 @@ namespace OpenCAD2D.SheetSets
             CadSheetSetFile metric = Make(
                 folder,
                 MetricName,
-                "A metric sheet set of A1 sheets with a title block of sheet set fields.",
+                "A metric sheet set of A1 sheets with a title block of sheet set fields.", // not translated: written into the sheet set and its template
                 guids
             );
             metric.Change(set =>
@@ -129,9 +129,9 @@ namespace OpenCAD2D.SheetSets
                 set.AddSubset("Plans");
                 set.AddSubset("Details");
                 set.AddCustomProperty("Client", string.Empty, CadSheetSetPropertyFlags.Set);
-                set.AddCustomProperty("Project Address", string.Empty, CadSheetSetPropertyFlags.Set);
-                set.AddCustomProperty("Drawn By", string.Empty, CadSheetSetPropertyFlags.Sheet);
-                set.AddCustomProperty("Checked By", string.Empty, CadSheetSetPropertyFlags.Sheet);
+                set.AddCustomProperty("Project Address", string.Empty, CadSheetSetPropertyFlags.Set); // not translated: written into the sheet set and its template
+                set.AddCustomProperty("Drawn By", string.Empty, CadSheetSetPropertyFlags.Sheet); // not translated: written into the sheet set and its template
+                set.AddCustomProperty("Checked By", string.Empty, CadSheetSetPropertyFlags.Sheet); // not translated: written into the sheet set and its template
             });
         }
 
@@ -200,12 +200,12 @@ namespace OpenCAD2D.SheetSets
             AddLine(block, 0, 36, 180, 36);
             AddLine(block, 90, 0, 90, 36);
             AddField(block, "PROJECT", "Project", 2, 46);
-            AddField(block, "TITLE", "Sheet title", 2, 28);
-            AddField(block, "NUMBER", "Sheet number", 120, 28);
+            AddField(block, "TITLE", "Sheet title", 2, 28); // not translated: written into the sheet set and its template
+            AddField(block, "NUMBER", "Sheet number", 120, 28); // not translated: written into the sheet set and its template
             AddField(block, "CLIENT", "Client", 2, 10);
             AddField(block, "ADDRESS", "Address", 92, 10);
-            AddField(block, "DRAWNBY", "Drawn by", 2, 2);
-            AddField(block, "CHECKEDBY", "Checked by", 92, 2);
+            AddField(block, "DRAWNBY", "Drawn by", 2, 2); // not translated: written into the sheet set and its template
+            AddField(block, "CHECKEDBY", "Checked by", 92, 2); // not translated: written into the sheet set and its template
             return block;
         }
 
@@ -237,13 +237,13 @@ namespace OpenCAD2D.SheetSets
         /// <summary>The fields of the title block's attributes, by tag.</summary>
         private static readonly KeyValuePair<string, string>[] Codes =
         {
-            new KeyValuePair<string, string>("PROJECT", "%<\\AcSm SheetSet.Name>%"),
-            new KeyValuePair<string, string>("TITLE", "%<\\AcSm Sheet.Title>%"),
-            new KeyValuePair<string, string>("NUMBER", "%<\\AcSm Sheet.Number>%"),
-            new KeyValuePair<string, string>("CLIENT", "%<\\AcSm SheetSet.Client>%"),
-            new KeyValuePair<string, string>("ADDRESS", "%<\\AcSm SheetSet.Project Address>%"),
-            new KeyValuePair<string, string>("DRAWNBY", "%<\\AcSm Sheet.Drawn By>%"),
-            new KeyValuePair<string, string>("CHECKEDBY", "%<\\AcSm Sheet.Checked By>%"),
+            new KeyValuePair<string, string>("PROJECT", "%<\\AcSm SheetSet.Name>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("TITLE", "%<\\AcSm Sheet.Title>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("NUMBER", "%<\\AcSm Sheet.Number>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("CLIENT", "%<\\AcSm SheetSet.Client>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("ADDRESS", "%<\\AcSm SheetSet.Project Address>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("DRAWNBY", "%<\\AcSm Sheet.Drawn By>%"), // not translated: written into the sheet set and its template
+            new KeyValuePair<string, string>("CHECKEDBY", "%<\\AcSm Sheet.Checked By>%"), // not translated: written into the sheet set and its template
         };
 
         /// <summary>Puts the frame and the title block in a layout of a sheet of the given paper size.</summary>

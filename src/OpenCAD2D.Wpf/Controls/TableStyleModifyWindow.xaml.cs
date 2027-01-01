@@ -49,7 +49,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnTab(object sender, RoutedEventArgs e) => Model.Tab = (string)((RadioButton)sender).Content;
+        private void OnTab(object sender, RoutedEventArgs e) => Model.Tab = (string)((RadioButton)sender).Tag;
 
         private void OnOk(object sender, RoutedEventArgs e)
         {

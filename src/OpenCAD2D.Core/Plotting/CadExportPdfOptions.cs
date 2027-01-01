@@ -14,10 +14,10 @@ namespace OpenCAD2D
     public sealed class CadExportPdfOptions
     {
         /// <summary>Export the current layout.</summary>
-        public const string CurrentLayout = "Current layout";
+        public static readonly string CurrentLayout = CadTexts.Get("cmd.export-pdf-options.current-layout");
 
         /// <summary>Export every layout, a page each, in the order of the tabs.</summary>
-        public const string AllLayouts = "All layouts";
+        public static readonly string AllLayouts = CadTexts.Get("cmd.export-pdf-options.all-layouts");
 
         /// <summary>Export what model space shows.</summary>
         public const string Display = "Display";

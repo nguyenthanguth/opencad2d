@@ -17,14 +17,13 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private const string WritersNote =
-            "PNGOUT, JPGOUT and BMPOUT write images, WMFOUT a metafile, PSOUT a PostScript file, WBLOCK a block, ATTEXT an attribute extract, PLOT and -EXPORT a PDF, SAVEAS a DXF.";
+        private static readonly string WritersNote = CadTexts.Get("cmd.export.pngout-jpgout-and-bmpout-write-images");
 
-        private const string EmptyExportArea = "Nothing to export: the plot area is empty.";
+        private static readonly string EmptyExportArea = CadTexts.Get("cmd.export.nothing-to-export-the-plot-area");
 
-        private const string InvalidWindowArea = "Invalid Window Area";
+        private static readonly string InvalidWindowArea = CadTexts.Get("cmd.export.invalid-window-area");
 
-        private const string InvalidWindowSpecification = "Invalid window specification.";
+        private static readonly string InvalidWindowSpecification = CadTexts.Get("cmd.common.invalid-window");
 
         internal static void AddExportTo(CadCommandRegistry registry)
         {
@@ -73,7 +72,7 @@ namespace OpenCAD2D
             int kept = (int)Kept(c.Session, "export.type", types.ToList().IndexOf(CadExportJob.Bitmap));
             string type = types[kept >= 0 && kept < types.Count ? kept : types.ToList().IndexOf(CadExportJob.Bitmap)];
             string offered = ImageFileName(c.Document, CadExportJob.ExtensionsOf(type)[0]);
-            var job = new CadExportJob("Export Data", types, type, offered);
+            var job = new CadExportJob(CadTexts.Get("cmd.export.export-data"), types, type, offered);
             string file;
 
             if (c.Session.FileDialogs && c.Session.Request("EXPORT", c.Document, job))
@@ -90,7 +89,10 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter file name (extension defines export type)", offered);
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.export.enter-file-name-extension-defines-export"),
+                        offered
+                    );
                     file =
                         c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
                             ? c.Input.Text.Trim().Trim('"')
@@ -101,7 +103,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 }
 
                 if (!Path.IsPathRooted(file))
@@ -133,7 +135,7 @@ namespace OpenCAD2D
 
                 if (goingOn == null)
                 {
-                    c.Write(type + " has no writer in the presenter: nothing was exported. " + WritersNote);
+                    c.Write(CadTexts.Format("cmd.export.has-no-writer-in-the-presenter", type, WritersNote));
                     yield break;
                 }
 
@@ -226,7 +228,9 @@ namespace OpenCAD2D
                 kept == 0 ? "Pdf"
                 : kept == 1 ? "Dwf"
                 : "dwfX";
-            yield return CadPrompt.ForKeyword("Enter file format", formats, format).WithoutColon();
+            yield return CadPrompt
+                .ForKeyword(CadTexts.Get("cmd.export.enter-file-format"), formats, format)
+                .WithoutColon();
 
             if (!c.Input.IsNone)
             {
@@ -244,8 +248,7 @@ namespace OpenCAD2D
             if (format != "Pdf")
             {
                 c.Write(
-                    (format == "Dwf" ? "DWF" : "DWFx")
-                        + " files have no writer in the presenter: nothing was exported. Answer Pdf for a PDF."
+                    CadTexts.Format("cmd.export.files-have-no-writer-answer-pdf", format == "Dwf" ? "DWF" : "DWFx")
                 );
                 yield break;
             }
@@ -281,7 +284,7 @@ namespace OpenCAD2D
                     : keptArea == 2 ? "Window"
                     : "Display";
                 yield return CadPrompt.ForKeyword(
-                    "Enter plot area",
+                    CadTexts.Get("cmd.export.enter-plot-area"),
                     new[] { "Display", "Extents", "Window" },
                     defaultArea
                 );
@@ -309,7 +312,7 @@ namespace OpenCAD2D
                 if (settings.Area == CadPlotArea.Window)
                 {
                     DisplayBox earlier = RememberedExportWindow(c.Session, settings);
-                    yield return CadPrompt.ForPoint("Specify first corner");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -317,7 +320,7 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -365,7 +368,7 @@ namespace OpenCAD2D
                 int keptPaper = ReadExportAreaVariable(c.Document.Database, "EXPORTPAPERSPACE", 1);
                 bool keptAll = keptPaper == 1;
                 yield return CadPrompt.ForKeyword(
-                    "Enter plot area",
+                    CadTexts.Get("cmd.export.enter-plot-area"),
                     new[] { "Current layout", "All layouts" },
                     keptAll ? "All layouts" : "Current Layout"
                 );
@@ -383,7 +386,11 @@ namespace OpenCAD2D
 
             if (!all)
             {
-                yield return CadPrompt.ForKeyword("Detailed plot configuration?", PlotYesNo, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.export.detailed-plot-configuration"),
+                    PlotYesNo,
+                    "No"
+                );
                 detailed = c.Input.Is("Yes");
             }
 
@@ -400,13 +407,13 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Enter paper units",
+                    CadTexts.Get("cmd.export.enter-paper-units"),
                     new[] { "Inches", "Millimeters" },
                     "Millimeters"
                 );
                 bool inches = c.Input.Is("Inches");
                 yield return CadPrompt.ForKeyword(
-                    "Enter drawing orientation",
+                    CadTexts.Get("cmd.export.enter-drawing-orientation"),
                     new[] { "Portrait", "Landscape" },
                     settings.Landscape ? "Landscape" : "Portrait"
                 );
@@ -426,7 +433,12 @@ namespace OpenCAD2D
             }
 
             string offered = PlotFileName(c.Document, space);
-            var job = new CadExportJob("Save As PDF", new[] { CadExportJob.Pdf }, CadExportJob.Pdf, offered);
+            var job = new CadExportJob(
+                CadTexts.Get("cmd.export.save-as-pdf"),
+                new[] { CadExportJob.Pdf },
+                CadExportJob.Pdf,
+                offered
+            );
             string file;
 
             if (c.Session.FileDialogs && c.Session.Request(request, c.Document, job))
@@ -442,7 +454,7 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter file name", offered);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"), offered);
                     file =
                         c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
                             ? c.Input.Text.Trim().Trim('"')
@@ -453,7 +465,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Invalid file name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 }
 
                 if (!Path.IsPathRooted(file))
@@ -547,7 +559,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("-PLOT", c.Document, book))
             {
-                c.Write("Exporting a PDF needs the window's PDF writer: nothing was written.");
+                c.Write(CadTexts.Get("cmd.export.exporting-a-pdf-needs-the-windows"));
                 return null;
             }
 
@@ -556,7 +568,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            c.Write("Plot written to " + file + ".");
+            c.Write(CadTexts.Format("cmd.export.plot-written-to", file));
             return file;
         }
 
@@ -791,7 +803,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("-PLOT", c.Document, exportJob))
             {
-                c.Write("Exporting a PDF needs the window's PDF writer: nothing was written.");
+                c.Write(CadTexts.Get("cmd.export.exporting-a-pdf-needs-the-windows"));
                 return null;
             }
 
@@ -800,7 +812,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            c.Write("Plot written to " + file + ".");
+            c.Write(CadTexts.Format("cmd.export.plot-written-to", file));
             return file;
         }
     }

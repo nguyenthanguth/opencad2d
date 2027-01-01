@@ -1695,7 +1695,7 @@ namespace OpenCAD2D.Wpf
                 : CadTexts.Get("ui.workspace.pdf-files-pdf-pdf");
             var dialog = new SaveFileDialog
             {
-                Filter = filter,
+                Filter = CadUiLanguage.Show(filter),
                 Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.browse-for-plot-file")),
                 DefaultExt = extension.Length > 0 ? extension : ".pdf",
             };
@@ -1726,7 +1726,7 @@ namespace OpenCAD2D.Wpf
                 : CadTexts.Get("ui.workspace.png-files-png-png");
             var dialog = new SaveFileDialog
             {
-                Filter = filter,
+                Filter = CadUiLanguage.Show(filter),
                 Title = CadUiLanguage.Show(CadTexts.Get("ui.workspace.title.create-raster-file")),
                 DefaultExt = extension,
             };

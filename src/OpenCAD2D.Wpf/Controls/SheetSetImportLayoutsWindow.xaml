@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Style="{DynamicResource SheetSetWindow}"
     WindowStartupLocation="CenterOwner"
     Width="560"
@@ -19,8 +19,8 @@
     <local:SheetSetDialogFrame
         x:Name="Frame"
         Style="{StaticResource SheetSetFrame}"
-        Title="{Binding Title}"
-        OkText="Import Checked"
+        Title="{local:Shown Title}"
+        OkText="{local:T ui.sheet-set-import-layouts.import-checked}"
         OkEnabled="{Binding CanApply}"
         IsReadOnlyMode="{Binding IsReadOnly}"
     >
@@ -30,12 +30,12 @@
                 Margin="0,0,0,10"
                 Visibility="{Binding IsReadOnly, Converter={StaticResource SheetSetShown}}"
             >
-                <TextBlock Text="{Binding ReadOnlyNotice}" TextWrapping="Wrap" />
+                <TextBlock Text="{local:Shown ReadOnlyNotice}" TextWrapping="Wrap" />
             </Border>
             <Button
                 x:Name="BrowseButton"
                 Style="{StaticResource GhDialogButton}"
-                Content="Browse for Drawings..."
+                Content="{local:T ui.sheet-set-import-layouts.browse-for-drawings}"
                 HorizontalAlignment="Left"
                 Padding="14,6"
                 Margin="0,0,0,10"
@@ -44,7 +44,7 @@
             />
             <TextBlock
                 x:Name="CaptionText"
-                Text="{Binding ListCaption}"
+                Text="{local:Shown ListCaption}"
                 Margin="0,0,0,6"
                 TextTrimming="CharacterEllipsis"
             />
@@ -68,8 +68,16 @@
                                 <ColumnDefinition Width="210" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="1" Text="Drawing Name" Foreground="{StaticResource GhTextMuted}" />
-                            <TextBlock Grid.Column="2" Text="Layout Name" Foreground="{StaticResource GhTextMuted}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Text="{local:T ui.sheet-set-import-layouts.drawing-name}"
+                                Foreground="{StaticResource GhTextMuted}"
+                            />
+                            <TextBlock
+                                Grid.Column="2"
+                                Text="{local:T ui.sheet-set-import-layouts.layout-name}"
+                                Foreground="{StaticResource GhTextMuted}"
+                            />
                         </Grid>
                     </Border>
                     <Grid>
@@ -81,7 +89,7 @@
                             Height="150"
                             BorderThickness="0"
                             Background="Transparent"
-                            AutomationProperties.Name="Layouts"
+                            AutomationProperties.Name="{local:T ui.sheet-set-import-layouts.reader.layouts}"
                         >
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
@@ -100,14 +108,14 @@
                                         <TextBlock
                                             x:Name="DrawingText"
                                             Grid.Column="1"
-                                            Text="{Binding DrawingName}"
+                                            Text="{local:Shown DrawingName}"
                                             TextTrimming="CharacterEllipsis"
                                             Margin="0,0,6,0"
                                         />
                                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                            <TextBlock x:Name="LayoutText" Text="{Binding LayoutName}" />
+                                            <TextBlock x:Name="LayoutText" Text="{local:Shown LayoutName}" />
                                             <TextBlock
-                                                Text="{Binding Note}"
+                                                Text="{local:Shown Note}"
                                                 Margin="6,0,0,0"
                                                 FontSize="11"
                                                 Foreground="{StaticResource GhTextMuted}"
@@ -134,7 +142,7 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <TextBlock
-                            Text="Browse for Drawings... to list their layouts."
+                            Text="{local:T ui.sheet-set-import-layouts.browse-for-drawings-to-list-their}"
                             Foreground="{StaticResource GhTextMuted}"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
@@ -148,19 +156,19 @@
                 Style="{StaticResource SheetSetNoticeBox}"
                 Visibility="{Binding HasNotice, Converter={StaticResource SheetSetShown}}"
             >
-                <TextBlock x:Name="NoticeText" Text="{Binding Notice}" TextWrapping="Wrap" />
+                <TextBlock x:Name="NoticeText" Text="{local:Shown Notice}" TextWrapping="Wrap" />
             </Border>
             <Border
                 Style="{StaticResource SheetSetErrorBox}"
                 Visibility="{Binding HasError, Converter={StaticResource SheetSetShown}}"
             >
-                <TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" />
+                <TextBlock x:Name="ErrorText" Text="{local:Shown Error}" TextWrapping="Wrap" />
             </Border>
             <CheckBox
                 x:Name="PrefixBox"
                 Style="{StaticResource SheetSetCheck}"
                 Margin="0,12,0,0"
-                Content="Prefix sheet titles with file name"
+                Content="{local:T ui.sheet-set-import-layouts.prefix-sheet-titles-with-file-name}"
                 IsChecked="{Binding PrefixTitleWithFileName}"
             />
         </StackPanel>

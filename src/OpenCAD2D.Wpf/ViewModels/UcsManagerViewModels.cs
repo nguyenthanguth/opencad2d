@@ -189,7 +189,7 @@ namespace OpenCAD2D.Wpf
         public string Name => _name;
 
         /// <summary>Gets the line <c>Name:  Org100</c>.</summary>
-        public string NameLine => "Name:  " + _name;
+        public string NameLine => CadTexts.Format("ui.ucs-manager.name-2", _name);
 
         /// <summary>Gets the four groups: Origin, X Axis, Y Axis and ZAxis.</summary>
         public IReadOnlyList<UcsVectorText> Groups => _groups;
@@ -200,10 +200,30 @@ namespace OpenCAD2D.Wpf
             _name = details.Name;
             _groups = new[]
             {
-                new UcsVectorText("Origin", details.Origin.X, details.Origin.Y, details.Origin.Z),
-                new UcsVectorText("X Axis", details.XAxis.X, details.XAxis.Y, details.XAxis.Z),
-                new UcsVectorText("Y Axis", details.YAxis.X, details.YAxis.Y, details.YAxis.Z),
-                new UcsVectorText("ZAxis", details.ZAxis.X, details.ZAxis.Y, details.ZAxis.Z),
+                new UcsVectorText(
+                    CadTexts.Get("ui.ucs-manager.title.origin"),
+                    details.Origin.X,
+                    details.Origin.Y,
+                    details.Origin.Z
+                ),
+                new UcsVectorText(
+                    CadTexts.Get("ui.ucs-manager.title.x-axis"),
+                    details.XAxis.X,
+                    details.XAxis.Y,
+                    details.XAxis.Z
+                ),
+                new UcsVectorText(
+                    CadTexts.Get("ui.ucs-manager.title.y-axis"),
+                    details.YAxis.X,
+                    details.YAxis.Y,
+                    details.YAxis.Z
+                ),
+                new UcsVectorText(
+                    CadTexts.Get("ui.ucs-manager.title.zaxis"),
+                    details.ZAxis.X,
+                    details.ZAxis.Y,
+                    details.ZAxis.Z
+                ),
             };
             Raise(nameof(Name));
             Raise(nameof(NameLine));
@@ -232,7 +252,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the label of the box: <c>Front Depth:</c>.</summary>
-        public string Label => _row.Name + " Depth:";
+        public string Label => CadTexts.Format("ui.ucs-manager.depth-2", _row.Name);
 
         /// <summary>Gets or sets the depth as typed.</summary>
         public string Text
@@ -254,7 +274,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!BlockNumbers.TryRead(_text, _shown, out double depth))
             {
-                Notice = "Enter a number for the depth.";
+                Notice = CadTexts.Get("ui.ucs-manager.enter-a-number-for-the-depth");
                 return false;
             }
 
@@ -320,7 +340,7 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<UcsOrthoRowViewModel> OrthoRows { get; }
 
         /// <summary>Gets the line <c>Current UCS:  Unnamed</c>, which follows Set Current at once.</summary>
-        public string CurrentLine => "Current UCS:  " + Request.CurrentName;
+        public string CurrentLine => CadTexts.Format("ui.ucs-manager.current-ucs-2", Request.CurrentName);
 
         /// <summary>Gets the name of the current system, as the label shows it.</summary>
         public string CurrentName => Request.CurrentName;

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Page Setup Manager"
+    Title="{local:T ui.page-setup-manager.title.page-setup-manager}"
     Width="660"
     Height="580"
     WindowStyle="None"
@@ -52,9 +52,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.page-setup-manager.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -63,7 +68,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhCloseButton}"
-                            Content="Close"
+                            Content="{local:T ui.page-setup-manager.close}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnClose"
@@ -72,7 +77,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Help"
+                            Content="{local:T ui.page-setup-manager.help}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="8,0,0,0"
@@ -80,12 +85,12 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
                         Margin="0,0,12,0"
-                        ToolTip="{Binding Message}"
+                        ToolTip="{local:Shown Message}"
                     />
                 </DockPanel>
             </Border>
@@ -108,14 +113,14 @@
                             VerticalAlignment="Center"
                             Data="M4 5h16v14H4zM4 9h16M9 9v10"
                         />
-                        <TextBlock Text="{Binding LayoutText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="{local:Shown LayoutText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Selected page setup details, a grid under the list; then the box at the foot. -->
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <HeaderedContentControl
                             Style="{StaticResource BlockGroup}"
-                            Header="Selected page setup details"
+                            Header="{local:T ui.page-setup-manager.selected-page-setup-details}"
                         >
                             <Grid DataContext="{Binding SelectedInfo}">
                                 <Grid.ColumnDefinitions>
@@ -131,55 +136,64 @@
                                 </Grid.RowDefinitions>
                                 <TextBlock
                                     Grid.Row="0"
-                                    Text="Device name:"
+                                    Text="{local:T ui.page-setup-manager.device-name}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,0,0,4"
                                 />
                                 <TextBlock
                                     Grid.Row="0"
                                     Grid.Column="1"
-                                    Text="{Binding DeviceName}"
+                                    Text="{local:Shown DeviceName}"
                                     TextTrimming="CharacterEllipsis"
                                     Margin="0,0,0,4"
                                 />
                                 <TextBlock
                                     Grid.Row="1"
-                                    Text="Plotter:"
+                                    Text="{local:T ui.page-setup-manager.plotter}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,0,0,4"
                                 />
                                 <TextBlock
                                     Grid.Row="1"
                                     Grid.Column="1"
-                                    Text="{Binding Plotter}"
+                                    Text="{local:Shown Plotter}"
                                     TextTrimming="CharacterEllipsis"
                                     Margin="0,0,0,4"
                                 />
                                 <TextBlock
                                     Grid.Row="2"
-                                    Text="Plot size:"
+                                    Text="{local:T ui.page-setup-manager.plot-size}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,0,0,4"
                                 />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PlotSize}" Margin="0,0,0,4" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    Text="{local:Shown PlotSize}"
+                                    Margin="0,0,0,4"
+                                />
                                 <TextBlock
                                     Grid.Row="3"
-                                    Text="Where:"
+                                    Text="{local:T ui.page-setup-manager.where}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     Margin="0,0,0,4"
                                 />
                                 <TextBlock
                                     Grid.Row="3"
                                     Grid.Column="1"
-                                    Text="{Binding Where}"
+                                    Text="{local:Shown Where}"
                                     TextTrimming="CharacterEllipsis"
                                     Margin="0,0,0,4"
                                 />
-                                <TextBlock Grid.Row="4" Text="Description:" Foreground="{StaticResource GhTextMuted}" />
+                                <TextBlock
+                                    Grid.Row="4"
+                                    Text="{local:T ui.page-setup-manager.description}"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                />
                                 <TextBlock
                                     Grid.Row="4"
                                     Grid.Column="1"
-                                    Text="{Binding Description}"
+                                    Text="{local:Shown Description}"
                                     TextWrapping="Wrap"
                                     MinHeight="30"
                                 />
@@ -187,7 +201,7 @@
                         </HeaderedContentControl>
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
-                            Content="Display when creating a new layout"
+                            Content="{local:T ui.page-setup-manager.display-when-creating-a-new-layout}"
                             IsChecked="{Binding DisplayWhenCreatingLayout, Mode=TwoWay}"
                             HorizontalAlignment="Left"
                             Margin="0,10,0,0"
@@ -195,11 +209,14 @@
                     </StackPanel>
 
                     <!-- Page setups: the current one, then the layout's own row and the named page setups. -->
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Page setups">
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="{local:T ui.page-setup-manager.page-setups}"
+                    >
                         <DockPanel>
                             <TextBlock
                                 DockPanel.Dock="Top"
-                                Text="{Binding CurrentText}"
+                                Text="{local:Shown CurrentText}"
                                 FontWeight="SemiBold"
                                 Margin="0,0,0,8"
                             />
@@ -213,7 +230,7 @@
                                     ItemContainerStyle="{StaticResource SetupRow}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="Page setups"
+                                    AutomationProperties.Name="{local:T ui.page-setup-manager.reader.page-setups}"
                                     MouseDoubleClick="OnModify"
                                     PreviewMouseRightButtonDown="OnListRightDown"
                                 >
@@ -222,19 +239,19 @@
                                         <ContextMenu Style="{StaticResource GhContextMenu}">
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="Set Current"
+                                                Header="{local:T ui.page-setup-manager.set-current}"
                                                 Click="OnSetCurrent"
                                                 IsEnabled="{Binding CanSetCurrent}"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="Rename"
+                                                Header="{local:T ui.page-setup-manager.rename}"
                                                 Click="OnRename"
                                                 Visibility="{Binding CanRename, Converter={StaticResource ShownWhen}}"
                                             />
                                             <MenuItem
                                                 Style="{StaticResource GhMenuItem}"
-                                                Header="Delete"
+                                                Header="{local:T ui.page-setup-manager.delete}"
                                                 Click="OnDelete"
                                                 Visibility="{Binding CanDelete, Converter={StaticResource ShownWhen}}"
                                             />
@@ -244,7 +261,7 @@
                                         <DataTemplate DataType="{x:Type local:PageSetupRow}">
                                             <Grid>
                                                 <TextBlock
-                                                    Text="{Binding Name}"
+                                                    Text="{local:Shown Name}"
                                                     Padding="8,5"
                                                     FontWeight="SemiBold"
                                                     Foreground="{StaticResource GhText}"
@@ -263,7 +280,7 @@
                                                 <TextBox
                                                     Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
                                                     Margin="4,2"
-                                                    AutomationProperties.Name="Page setup name"
+                                                    AutomationProperties.Name="{local:T ui.page-setup-manager.reader.page-setup-name}"
                                                     PreviewKeyDown="OnEditKey"
                                                     LostKeyboardFocus="OnEditLostFocus"
                                                     IsVisibleChanged="OnEditVisible"
@@ -291,19 +308,27 @@
                 <StackPanel Grid.Column="2" Margin="0,64,0,0">
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Set Current"
+                        Content="{local:T ui.page-setup-manager.set-current}"
                         Click="OnSetCurrent"
                         IsEnabled="{Binding CanSetCurrent}"
                     />
-                    <Button Style="{StaticResource SideButton}" Content="New…" Click="OnNew" />
                     <Button
                         Style="{StaticResource SideButton}"
-                        Content="Modify…"
+                        Content="{local:T ui.page-setup-manager.new}"
+                        Click="OnNew"
+                    />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.page-setup-manager.modify}"
                         Click="OnModify"
                         IsEnabled="{Binding CanModify}"
                     />
                     <Border Height="6" />
-                    <Button Style="{StaticResource SideButton}" Content="Import…" Click="OnImport" />
+                    <Button
+                        Style="{StaticResource SideButton}"
+                        Content="{local:T ui.page-setup-manager.import}"
+                        Click="OnImport"
+                    />
                 </StackPanel>
             </Grid>
         </DockPanel>

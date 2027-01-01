@@ -119,7 +119,7 @@ namespace OpenCAD2D
         /// <summary>A size of an image: its sides in pixels, no margins.</summary>
         private CadPaper(int width, int height, string note)
             : this(
-                width.ToString(CultureInfo.InvariantCulture)
+                width.ToString(CultureInfo.InvariantCulture) // not translated: a paper size's name
                     + " x "
                     + height.ToString(CultureInfo.InvariantCulture)
                     + " Pixels",
@@ -164,10 +164,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets the name as the Paper size list shows it: <c>ISO A3 (420.00 x 297.00 MM)</c>, <c>ARCH full bleed D (36.00 x 24.00 Inches)</c>, or for an image <c>1920 x 1080 Pixels (Full HD)</c>.</summary>
         public string Label =>
-            _custom ? "Custom…"
+            _custom ? CadTexts.Get("cmd.paper.custom")
             : IsPixels ? Name + " (" + _note + ")"
             : _canonicalName != null ? _canonicalName.Replace('_', ' ')
-            : Name + " (" + Mm(Width) + " x " + Mm(Height) + " MM)";
+            : Name + " (" + Mm(Width) + " x " + Mm(Height) + " MM)"; // not translated: a paper size's name
 
         /// <summary>
         /// Gets the name as a DXF keeps it in a layout's group 4, AutoCAD's <c>CanonicalMediaName</c>: the name's spaces as
@@ -191,9 +191,9 @@ namespace OpenCAD2D
                 {
                     new CadPaper(1280, 720, "HD"),
                     new CadPaper(1600, 1200, "UXGA"),
-                    new CadPaper(1920, 1080, "Full HD"),
+                    new CadPaper(1920, 1080, "Full HD"), // not translated: a paper size's name
                     new CadPaper(2560, 1440, "QHD"),
-                    new CadPaper(3840, 2160, "4K UHD"),
+                    new CadPaper(3840, 2160, "4K UHD"), // not translated: a paper size's name
                 }
             );
 
@@ -245,7 +245,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return new CadPaper(width, height, "Custom");
+            return new CadPaper(width, height, "Custom"); // not translated: a paper size's name
         }
 
         /// <summary>

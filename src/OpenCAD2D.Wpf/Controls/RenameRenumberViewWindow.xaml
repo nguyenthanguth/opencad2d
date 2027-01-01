@@ -153,11 +153,11 @@
                 >
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Text" Value="{Binding Info}" />
+                            <Setter Property="Text" Value="{local:Shown Info}" />
                             <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding CanOk}" Value="False">
-                                    <Setter Property="Text" Value="{Binding Error}" />
+                                    <Setter Property="Text" Value="{local:Shown Error}" />
                                     <Setter Property="Foreground" Value="{StaticResource GhProblem}" />
                                 </DataTrigger>
                             </Style.Triggers>

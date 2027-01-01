@@ -142,7 +142,12 @@ namespace OpenCAD2D.Wpf
                     if (step.Skipped != null)
                     {
                         result.Failed++;
-                        result.Say(step.Sheet.Name + ": " + step.Skipped.TrimEnd('.') + ". Not published.");
+                        // A reason that is a sentence keeps its full stop, and with it its source.
+                        result.Say(
+                            step.Skipped.EndsWith(".", StringComparison.Ordinal)
+                                ? CadTexts.Format("ui.publisher.not-published-2", step.Sheet.Name, step.Skipped)
+                                : CadTexts.Format("ui.publisher.not-published", step.Sheet.Name, step.Skipped)
+                        );
                     }
                     else if (step.Printer != null)
                     {
@@ -171,16 +176,19 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                result.Say("The publishing operation was canceled.");
+                result.Say(CadTexts.Get("ui.publisher.the-publishing-operation-was-canceled"));
                 return result;
             }
 
+            string published = CadTexts.Plural("ui.publisher.sheets", result.Written + result.Printed);
             result.Say(
-                "Publish complete: "
-                    + Count(result.Written + result.Printed, "sheet")
-                    + " published"
-                    + (result.Failed == 0 ? string.Empty : ", " + Count(result.Failed, "sheet") + " not published")
-                    + "."
+                result.Failed == 0
+                    ? CadTexts.Format("ui.publisher.publish-complete", published)
+                    : CadTexts.Format(
+                        "ui.publisher.publish-complete-not-published",
+                        published,
+                        CadTexts.Plural("ui.publisher.sheets", result.Failed)
+                    )
             );
 
             if (told != null)
@@ -242,18 +250,15 @@ namespace OpenCAD2D.Wpf
 
             if (resolver.Warning != null)
             {
-                result.Say(step.Sheet.Name + ": " + resolver.Warning);
+                result.Say(CadTexts.Join(step.Sheet.Name, ": ", resolver.Warning));
             }
             else if (resolver.Sheet == null)
             {
-                result.Say(step.Sheet.Name + ": Incompatible or missing plot style (" + name + ").");
+                result.Say(CadTexts.Format("ui.publisher.incompatible-or-missing-plot-style", step.Sheet.Name, name));
             }
         }
 
         private static bool SameFile(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
-        private static string Count(int n, string what) =>
-            n.ToString(CultureInfo.InvariantCulture) + " " + what + (n == 1 ? string.Empty : "s");
 
         private static void WritePdf(
             CadPublishList list,
@@ -280,13 +285,19 @@ namespace OpenCAD2D.Wpf
                 );
                 result.Written += pages.Count;
                 result.Wrote(file);
-                result.Say("Published " + Count(pages.Count, "sheet") + " to " + file + ".");
+                result.Say(
+                    CadTexts.Format(
+                        "ui.publisher.published-to",
+                        CadTexts.Plural("ui.publisher.sheets", pages.Count),
+                        file
+                    )
+                );
             }
             catch (Exception exception) when (IsPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("CadPublisher: " + file + " was not written.", exception);
                 result.Failed += pages.Count;
-                result.Say(file + " was not written: " + exception.Message);
+                result.Say(CadTexts.Format("ui.publisher.was-not-written", file, exception.Message));
             }
         }
 
@@ -296,7 +307,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static List<CadPdfBookmark> Bookmarks(List<CadPublishStep> pages)
         {
-            var root = new CadPdfBookmark("Sheets and Views", -1);
+            var root = new CadPdfBookmark("Sheets and Views", -1); // not translated: written into the PDF
 
             for (int i = 0; i < pages.Count; i++)
             {
@@ -325,7 +336,7 @@ namespace OpenCAD2D.Wpf
 
                 if (document == null || space == null)
                 {
-                    throw new IOException(sheet.DrawingFile + " could not be read again.");
+                    throw new IOException(CadTexts.Format("ui.publisher.could-not-be-read-again", sheet.DrawingFile));
                 }
 
                 IReadOnlyList<CadPaper> papers = printer.GetPapers();
@@ -371,23 +382,21 @@ namespace OpenCAD2D.Wpf
 
                 result.Printed++;
                 result.Say(
-                    "Printed "
-                        + sheet.Name
-                        + " on "
-                        + printer.Name
-                        + (
-                            copies == 1
-                                ? string.Empty
-                                : ", " + copies.ToString(CultureInfo.InvariantCulture) + " copies"
+                    copies == 1
+                        ? CadTexts.Format("ui.publisher.printed-on", sheet.Name, printer.Name)
+                        : CadTexts.Format(
+                            "ui.publisher.printed-on-copies",
+                            sheet.Name,
+                            printer.Name,
+                            CadTexts.Plural("ui.publisher.copies", copies)
                         )
-                        + "."
                 );
             }
             catch (Exception exception) when (IsPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("CadPublisher: " + sheet.Name + " was not printed.", exception);
                 result.Failed++;
-                result.Say(sheet.Name + " was not printed: " + exception.Message);
+                result.Say(CadTexts.Format("ui.publisher.was-not-printed", sheet.Name, exception.Message));
             }
         }
 

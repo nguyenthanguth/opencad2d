@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.PageSetupOverrideWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Page Setup Override"
+    Title="{local:T ui.page-setup-override.title.page-setup-override}"
     Width="440"
     Height="420"
     WindowStyle="None"
@@ -46,10 +47,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.page-setup-override.tip.close}"
                     />
                     <TextBlock
-                        Text="Page Setup Override"
+                        Text="{local:T ui.page-setup-override.page-setup-override}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -62,7 +63,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.page-setup-override.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -71,7 +72,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.page-setup-override.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             IsCancel="True"
@@ -79,7 +80,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -90,7 +91,7 @@
             <StackPanel Margin="16,12">
                 <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" MinWidth="110" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -98,20 +99,29 @@
                         <RowDefinition Height="8" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Paper size" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.page-setup-override.paper-size}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                     <ComboBox
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
-                        AutomationProperties.Name="Paper size"
+                        AutomationProperties.Name="{local:T ui.page-setup-override.reader.paper-size}"
                         ItemsSource="{Binding Papers}"
                         SelectedItem="{Binding Paper, Mode=TwoWay}"
                     />
-                    <TextBlock Grid.Row="2" Text="Plot style table" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Grid.Row="2"
+                        Text="{local:T ui.page-setup-override.plot-style-table}"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                     <ComboBox
                         Grid.Row="2"
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
-                        AutomationProperties.Name="Plot style table"
+                        AutomationProperties.Name="{local:T ui.page-setup-override.reader.plot-style-table}"
                         ItemsSource="{Binding StyleTables}"
                         SelectedItem="{Binding StyleTable, Mode=TwoWay}"
                     />
@@ -119,31 +129,35 @@
 
                 <HeaderedContentControl
                     Style="{StaticResource BlockGroup}"
-                    Header="Drawing orientation"
+                    Header="{local:T ui.page-setup-override.drawing-orientation}"
                     Margin="0,0,0,10"
                 >
                     <StackPanel Orientation="Horizontal">
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             Margin="0,0,16,0"
-                            Content="Portrait"
+                            Content="{local:T ui.page-setup-override.portrait}"
                             GroupName="PsoTurn"
                             IsChecked="{Binding Portrait, Mode=TwoWay}"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
-                            Content="Landscape"
+                            Content="{local:T ui.page-setup-override.landscape}"
                             GroupName="PsoTurn"
                             IsChecked="{Binding Landscape, Mode=TwoWay}"
                         />
                     </StackPanel>
                 </HeaderedContentControl>
 
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Plot scale" Margin="0,0,0,10">
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="{local:T ui.page-setup-override.plot-scale}"
+                    Margin="0,0,0,10"
+                >
                     <StackPanel>
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Fit to paper"
+                            Content="{local:T ui.page-setup-override.fit-to-paper}"
                             IsChecked="{Binding FitToPaper, Mode=TwoWay}"
                         />
                         <Grid Margin="0,0,0,6" IsEnabled="{Binding IsScaleEditable}">
@@ -158,7 +172,7 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock
-                                Text="Scale"
+                                Text="{local:T ui.page-setup-override.scale}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 VerticalAlignment="Center"
                             />
@@ -166,7 +180,7 @@
                                 Grid.Column="1"
                                 Style="{StaticResource BlockBox}"
                                 TextAlignment="Right"
-                                AutomationProperties.Name="Millimetres of paper"
+                                AutomationProperties.Name="{local:T ui.page-setup-override.reader.millimetres-of-paper}"
                                 Text="{Binding PaperUnits, UpdateSourceTrigger=PropertyChanged}"
                             />
                             <TextBlock Grid.Column="2" Text="mm" Margin="8,0,0,0" VerticalAlignment="Center" />
@@ -175,20 +189,20 @@
                                 Grid.Column="1"
                                 Style="{StaticResource BlockBox}"
                                 TextAlignment="Right"
-                                AutomationProperties.Name="Drawing units"
+                                AutomationProperties.Name="{local:T ui.page-setup-override.reader.drawing-units}"
                                 Text="{Binding DrawingUnits, UpdateSourceTrigger=PropertyChanged}"
                             />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="2"
-                                Text="units"
+                                Text="{local:T ui.page-setup-override.units}"
                                 Margin="8,0,0,0"
                                 VerticalAlignment="Center"
                             />
                         </Grid>
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
-                            Content="Scale lineweights"
+                            Content="{local:T ui.page-setup-override.scale-lineweights}"
                             IsChecked="{Binding ScaleLineweights, Mode=TwoWay}"
                         />
                     </StackPanel>

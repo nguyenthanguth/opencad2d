@@ -158,8 +158,8 @@ namespace OpenCAD2D.Wpf
             if (string.IsNullOrEmpty(path))
             {
                 _exampleProblem = _browsedExample
-                    ? "Browse to the sheet set data file to use as an example."
-                    : "There is no example sheet set in " + ExampleFolder + ". Browse to one.";
+                    ? CadTexts.Get("ui.new-sheet-set.browse-to-the-sheet-set-data")
+                    : CadTexts.Format("ui.new-sheet-set.there-is-no-example-sheet-set", ExampleFolder);
             }
             else if (!CadShareProbe.Shared.Answers(path))
             {
@@ -167,7 +167,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (!File.Exists(path))
             {
-                _exampleProblem = "The sheet set data file " + path + " is not there.";
+                _exampleProblem = CadTexts.Format("ui.new-sheet-set.the-sheet-set-data-file-is", path);
             }
             else
             {
@@ -176,19 +176,18 @@ namespace OpenCAD2D.Wpf
                     _example = CadSheetSetFile.Open(path);
                     CadSheetSet set = _example.SheetSet;
                     _exampleTitle = set.Name;
-                    _exampleDetails =
-                        "Title: "
-                        + set.Name
-                        + Environment.NewLine
-                        + "Description: "
-                        + set.Description
-                        + Environment.NewLine
-                        + "Path: "
-                        + _example.Path;
+                    _exampleDetails = CadTexts.Format(
+                        "ui.new-sheet-set.title-description-path",
+                        set.Name,
+                        Environment.NewLine,
+                        set.Description,
+                        Environment.NewLine,
+                        _example.Path
+                    );
                 }
                 catch (Exception ex) when (IsProblem(ex))
                 {
-                    _exampleProblem = path + " is not a sheet set data file. " + ex.Message;
+                    _exampleProblem = CadTexts.Format("ui.new-sheet-set.is-not-a-sheet-set-data", path, ex.Message);
                 }
             }
 
@@ -288,7 +287,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>"New Sheet Set", or "New Sheet Set 1", "New Sheet Set 2" and so on where that .dst is already in the folder.</summary>
         private string FreeName()
         {
-            const string stem = "New Sheet Set";
+            const string stem = "New Sheet Set"; // not translated: the new sheet set's name, written into it
             string name = stem;
 
             for (int n = 1; n < 1000 && TakenIn(_folder, name); n++)
@@ -319,22 +318,22 @@ namespace OpenCAD2D.Wpf
 
             if (name.Length == 0)
             {
-                return "Name the sheet set.";
+                return CadTexts.Get("ui.new-sheet-set.name-the-sheet-set");
             }
 
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                return "The name of a sheet set is the name of its file, so it cannot hold any of \\ / : * ? \" < > |.";
+                return CadTexts.Get("ui.new-sheet-set.the-name-of-a-sheet-set");
             }
 
             if (folder.Length == 0)
             {
-                return "Say where to store the sheet set data file.";
+                return CadTexts.Get("ui.new-sheet-set.say-where-to-store-the-sheet");
             }
 
             if (CadTrueTypeFonts.HasInvalidPathChars(folder) || !Path.IsPathRooted(folder))
             {
-                return "Give the whole path of the folder, as D:\\Projects\\Tower.";
+                return CadTexts.Get("ui.new-sheet-set.give-the-whole-path-of-the");
             }
 
             string full;
@@ -345,7 +344,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                return "\"" + folder + "\" is not the path of a folder.";
+                return CadTexts.Format("ui.new-sheet-set.is-not-the-path-of-a", folder);
             }
 
             if (!CadShareProbe.Shared.Answers(full))
@@ -355,11 +354,11 @@ namespace OpenCAD2D.Wpf
 
             if (File.Exists(full))
             {
-                return full + " is a file, not a folder.";
+                return CadTexts.Format("ui.new-sheet-set.is-a-file-not-a-folder", full);
             }
 
             return TakenIn(full, name)
-                ? name + ".dst already exists in " + full + ". Choose another name or folder."
+                ? CadTexts.Format("ui.new-sheet-set.dst-already-exists-in-choose-another", name, full)
                 : null;
         }
 
@@ -374,7 +373,7 @@ namespace OpenCAD2D.Wpf
         {
             if (AskProperties == null)
             {
-                _notice = "There is no Sheet Set Properties dialog to show here.";
+                _notice = CadTexts.Get("ui.new-sheet-set.there-is-no-sheet-set-properties");
                 RaiseMessage();
                 return;
             }
@@ -391,7 +390,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                _notice = "The properties of the sheet set could not be opened. " + ex.Message;
+                _notice = CadTexts.Format("ui.new-sheet-set.the-properties-of-the-sheet-set", ex.Message);
                 RaiseMessage();
             }
         }
@@ -413,7 +412,7 @@ namespace OpenCAD2D.Wpf
             );
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, "draft.dst");
-            string name = _name.Trim().Length > 0 ? _name.Trim() : "New Sheet Set";
+            string name = _name.Trim().Length > 0 ? _name.Trim() : "New Sheet Set"; // not translated: the new sheet set's name, written into it
             string description = _description.Trim().Length > 0 ? _description.Trim() : null;
             _draft =
                 _fromDrawings || _example == null
@@ -565,7 +564,7 @@ namespace OpenCAD2D.Wpf
 
             if (problem != null || dst == null)
             {
-                _notice = problem ?? "The sheet set data file cannot be named.";
+                _notice = problem ?? CadTexts.Get("ui.new-sheet-set.the-sheet-set-data-file-cannot");
                 RaiseMessage();
                 return false;
             }
@@ -583,7 +582,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                _notice = "The sheet set was not made. " + ex.Message;
+                _notice = CadTexts.Format("ui.new-sheet-set.the-sheet-set-was-not-made", ex.Message);
                 RaiseMessage();
                 return false;
             }
@@ -594,7 +593,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                _main.Say("The sheet set " + dst + " was made, but its properties could not be set: " + ex.Message);
+                _main.Say(CadTexts.Format("ui.new-sheet-set.the-sheet-set-was-made-but", dst, ex.Message));
             }
 
             _finished = true;

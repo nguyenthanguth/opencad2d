@@ -41,7 +41,7 @@ namespace OpenCAD2D.Wpf
             "sheetlist-edit",
         };
 
-        private const string Locked = "The sheet set is locked by h.le on WS-07.";
+        private const string Locked = "The sheet set is locked by h.le on WS-07."; // not translated: sample data of --dialog
 
         /// <summary>Gets whether a <c>--dialog</c> names one of these dialogs.</summary>
         /// <param name="dialogName">The name given to <c>--dialog</c>.</param>
@@ -82,22 +82,22 @@ namespace OpenCAD2D.Wpf
             {
                 case "sheetset":
                     var set = new SheetSetPropertiesViewModel(file);
-                    set.SelectedRow = set.Row("Sheet creation template");
+                    set.SelectedRow = set.Row("Sheet creation template"); // not translated: sample data of --dialog
                     dialog = new SheetSetPropertiesWindow(set);
                     break;
                 case "sheetset-locked":
                     var lockedSet = new SheetSetPropertiesViewModel(file, locked);
-                    lockedSet.SelectedRow = lockedSet.Row("Project number");
+                    lockedSet.SelectedRow = lockedSet.Row("Project number"); // not translated: sample data of --dialog
                     dialog = new SheetSetPropertiesWindow(lockedSet);
                     break;
                 case "subset":
                     var fresh = SheetSetSubsetPropertiesViewModel.New(file, Subset(file, "Architectural"));
-                    fresh.Row("Subset name").Text = "Interiors";
+                    fresh.Row("Subset name").Text = "Interiors"; // not translated: sample data of --dialog
                     dialog = new SheetSetPropertiesWindow(fresh);
                     break;
                 case "subset-refused":
                     var refused = SheetSetSubsetPropertiesViewModel.New(file, Subset(file, "Architectural"));
-                    refused.Row("Subset name").Text = "Details";
+                    refused.Row("Subset name").Text = "Details"; // not translated: sample data of --dialog
                     dialog = new SheetSetPropertiesWindow(refused);
                     break;
                 case "sheet":
@@ -107,7 +107,7 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "sheet-missing":
                     var missing = new SheetSetSheetPropertiesViewModel(file, Sheet(file, "A-202"));
-                    missing.SelectedRow = missing.Row("Expected layout");
+                    missing.SelectedRow = missing.Row("Expected layout"); // not translated: sample data of --dialog
                     dialog = new SheetSetPropertiesWindow(missing);
                     break;
                 case "customprops":
@@ -117,7 +117,7 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "addprop":
                     var add = new SheetSetAddPropertyViewModel(new SheetSetCustomPropertiesViewModel(file));
-                    add.Name = "Approved By";
+                    add.Name = "Approved By"; // not translated: sample data of --dialog
                     add.DefaultValue = "T. Tran";
                     add.Owner = CadSheetSetPropertyFlags.Sheet;
                     dialog = new SheetSetAddPropertyWindow(add);
@@ -130,14 +130,14 @@ namespace OpenCAD2D.Wpf
                 case "newsheet":
                     var sheet = new SheetSetNewSheetViewModel(file, Subset(file, "Architectural"), null);
                     sheet.Number = "A-104";
-                    sheet.SheetTitle = "Roof Terrace Plan";
+                    sheet.SheetTitle = "Roof Terrace Plan"; // not translated: sample data of --dialog
                     dialog = new SheetSetNewSheetWindow(sheet);
                     break;
                 case "newsheet-exists":
                     var exists = new SheetSetNewSheetViewModel(file, Subset(file, "Architectural"), null);
                     exists.Number = "A-104";
-                    exists.SheetTitle = "Roof Terrace Plan";
-                    exists.FileName = "A-103 Roof Plan";
+                    exists.SheetTitle = "Roof Terrace Plan"; // not translated: sample data of --dialog
+                    exists.FileName = "A-103 Roof Plan"; // not translated: sample data of --dialog
                     dialog = new SheetSetNewSheetWindow(exists);
                     break;
                 case "sheettemplate":
@@ -192,19 +192,19 @@ namespace OpenCAD2D.Wpf
         {
             file.Change(set =>
             {
-                set.NewSheet("G-001", "Cover Sheet");
+                set.NewSheet("G-001", "Cover Sheet"); // not translated: sample data of --dialog
                 set.Subsets.Single(s => s.Name == "Architectural")
                     .Subsets.Single(s => s.Name == "Details")
-                    .NewSheet("A-501", "Wall Sections");
-                set.Subsets.Single(s => s.Name == "Structural").NewSheet("S-501", "Typical Details");
+                    .NewSheet("A-501", "Wall Sections"); // not translated: sample data of --dialog
+                set.Subsets.Single(s => s.Name == "Structural").NewSheet("S-501", "Typical Details"); // not translated: sample data of --dialog
             });
-            var settings = new CadSheetListTableSettings { Title = "Sheet List", IncludeSubsetHeaders = true };
+            var settings = new CadSheetListTableSettings { Title = "Sheet List", IncludeSubsetHeaders = true }; // not translated: sample data of --dialog
             settings.Columns.Clear();
-            settings.Columns.Add(CadSheetListColumn.Of(CadSheetListData.SheetNumber, "Sheet No."));
+            settings.Columns.Add(CadSheetListColumn.Of(CadSheetListData.SheetNumber, "Sheet No.")); // not translated: sample data of --dialog
             settings.Columns.Add(CadSheetListColumn.Of(CadSheetListData.SheetTitle));
-            settings.Columns.Add(CadSheetListColumn.Of(CadSheetListData.RevisionNumber, "Rev."));
-            settings.Columns.Add(CadSheetListColumn.Custom("Drawn By", "Drawn"));
-            var document = CadDocument.From(new DxfDatabase("AC1032"), "Example Tower sheets.dwg");
+            settings.Columns.Add(CadSheetListColumn.Of(CadSheetListData.RevisionNumber, "Rev.")); // not translated: sample data of --dialog
+            settings.Columns.Add(CadSheetListColumn.Custom("Drawn By", "Drawn")); // not translated: sample data of --dialog
+            var document = CadDocument.From(new DxfDatabase("AC1032"), "Example Tower sheets.dwg"); // not translated: sample data of --dialog
             var dialog = new SheetListTableViewModel(file, document, kind == "sheetlist-edit" ? settings : null);
 
             if (kind != "sheetlist-edit")
@@ -251,12 +251,12 @@ namespace OpenCAD2D.Wpf
                 "OpenCAD2D-mm.dwt",
                 "A1 sheet",
                 "A3 sheet",
-                "A1 sheet, no title block"
+                "A1 sheet, no title block" // not translated: sample data of --dialog
             );
             CadSheetSetFile file = CadSheetSetFile.Create(
                 Path.Combine(setFolder, "Example Tower.dst"),
-                "Example Tower",
-                "Six-storey residential tower, 48 flats"
+                "Example Tower", // not translated: sample data of --dialog
+                "Six-storey residential tower, 48 flats" // not translated: sample data of --dialog
             );
             file.Change(set =>
             {
@@ -268,21 +268,21 @@ namespace OpenCAD2D.Wpf
                 );
                 set.PromptForTemplate = false;
                 set.ProjectNumber = "ET-2026-014";
-                set.ProjectName = "Example Tower";
-                set.ProjectPhase = "Construction documents";
-                set.ProjectMilestone = "Issued for tender";
-                set.AddCustomProperty("Client", "Northbank Developments", CadSheetSetPropertyFlags.Set);
-                set.AddCustomProperty("Project Address", "12 River Road, Riverside", CadSheetSetPropertyFlags.Set);
-                set.AddCustomProperty("Drawn By", string.Empty, CadSheetSetPropertyFlags.Sheet);
-                set.AddCustomProperty("Checked By", string.Empty, CadSheetSetPropertyFlags.Sheet);
+                set.ProjectName = "Example Tower"; // not translated: sample data of --dialog
+                set.ProjectPhase = "Construction documents"; // not translated: sample data of --dialog
+                set.ProjectMilestone = "Issued for tender"; // not translated: sample data of --dialog
+                set.AddCustomProperty("Client", "Northbank Developments", CadSheetSetPropertyFlags.Set); // not translated: sample data of --dialog
+                set.AddCustomProperty("Project Address", "12 River Road, Riverside", CadSheetSetPropertyFlags.Set); // not translated: sample data of --dialog
+                set.AddCustomProperty("Drawn By", string.Empty, CadSheetSetPropertyFlags.Sheet); // not translated: sample data of --dialog
+                set.AddCustomProperty("Checked By", string.Empty, CadSheetSetPropertyFlags.Sheet); // not translated: sample data of --dialog
                 CadSheetSubset architectural = set.NewSubset("Architectural", null, true);
                 architectural.NewSubset("Details", null, true);
                 CadSheetSubset structural = set.NewSubset("Structural", null, true);
-                architectural.NewSheet("A-101", "Ground Floor Plan");
-                architectural.NewSheet("A-102", "First Floor Plan");
-                architectural.NewSheet("A-103", "Roof Plan");
-                architectural.NewSheet("A-202", "East and West Elevations");
-                structural.NewSheet("S-101", "Foundation Plan");
+                architectural.NewSheet("A-101", "Ground Floor Plan"); // not translated: sample data of --dialog
+                architectural.NewSheet("A-102", "First Floor Plan"); // not translated: sample data of --dialog
+                architectural.NewSheet("A-103", "Roof Plan"); // not translated: sample data of --dialog
+                architectural.NewSheet("A-202", "East and West Elevations"); // not translated: sample data of --dialog
+                structural.NewSheet("S-101", "Foundation Plan"); // not translated: sample data of --dialog
             });
             if (dropElevations)
             {
@@ -292,16 +292,16 @@ namespace OpenCAD2D.Wpf
             string slab = Drawing(
                 Path.Combine(folder, "Drawings"),
                 "S-201 Slab.dwg",
-                "S-201 Slab plan",
-                "Pile layout",
-                "Old issue"
+                "S-201 Slab plan", // not translated: sample data of --dialog
+                "Pile layout", // not translated: sample data of --dialog
+                "Old issue" // not translated: sample data of --dialog
             );
             CadSheetSetFile clinic = CadSheetSetFile.Create(
                 Path.Combine(folder, "Riverside Clinic", "Riverside Clinic.dst").EnsureFolder(),
-                "Riverside Clinic",
+                "Riverside Clinic", // not translated: sample data of --dialog
                 null
             );
-            clinic.Change(set => set.ImportLayouts(slab, new[] { "Old issue" }, false));
+            clinic.Change(set => set.ImportLayouts(slab, new[] { "Old issue" }, false)); // not translated: sample data of --dialog
             return file;
         }
 

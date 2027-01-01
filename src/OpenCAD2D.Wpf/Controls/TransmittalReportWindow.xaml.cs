@@ -21,7 +21,9 @@ namespace OpenCAD2D.Wpf
             }
 
             InitializeComponent();
-            Heading.Text = string.IsNullOrEmpty(title) ? "Transmittal Report" : "Transmittal Report - " + title;
+            Heading.Text = string.IsNullOrEmpty(title)
+                ? CadUiLanguage.Show(CadTexts.Get("ui.transmittal-report.transmittal-report"))
+                : CadUiLanguage.Show(CadTexts.Format("ui.transmittal-report.transmittal-report-2", title));
             Text.Text = report;
         }
 
@@ -42,7 +44,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             var window = new TransmittalReportWindow(null, report) { _saveName = saveName, _refuse = refuse };
-            window.Heading.Text = "View Transmittal Report";
+            window.Heading.Text = CadUiLanguage.Show(CadTexts.Get("ui.transmittal-report.view-transmittal-report"));
             window.SaveAsButton.Visibility = Visibility.Visible;
             window.Text.VerticalAlignment = VerticalAlignment.Stretch;
             return window;
@@ -52,8 +54,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Save Report File As",
-                Filter = "Text file (*.txt)|*.txt",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.transmittal-report.title.save-report-file-as")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.transmittal-report.text-file-txt-txt")),
                 DefaultExt = ".txt",
             };
             CadGetFileDialog.ApplyInitialPath(dialog, _saveName, setDirectory: true);
@@ -71,7 +73,9 @@ namespace OpenCAD2D.Wpf
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 GeometryHelperLog.Warn("ETRANSMIT: the report was not saved.", error);
-                Heading.Text = "View Transmittal Report - not saved: " + error.Message;
+                Heading.Text = CadUiLanguage.Show(
+                    CadTexts.Format("ui.transmittal-report.view-transmittal-report-not-saved", error.Message)
+                );
             }
         }
 

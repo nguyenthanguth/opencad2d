@@ -120,7 +120,7 @@ namespace OpenCAD2D.Wpf
         {
             _owner = owner;
             File = file;
-            Folder = file.IsFound ? Path.GetDirectoryName(file.Source) : "Not found";
+            Folder = file.IsFound ? Path.GetDirectoryName(file.Source) : CadTexts.Get("ui.etransmit.not-found");
             Version = EtransmitViewModel.VersionOf(file.Source);
             Date = file.IsFound
                 ? System
@@ -247,13 +247,17 @@ namespace OpenCAD2D.Wpf
 
                 List<CadTransmittalFile> sent = Files.Where(f => f.IsIncluded).ToList();
                 int missing = Files.Count(f => !f.IsFound);
-                return sent.Count.ToString(CultureInfo.InvariantCulture)
-                    + (sent.Count == 1 ? " file, " : " files, ")
-                    + CadTransmittalFile.SizeOf(sent.Sum(f => f.Size))
-                    + (
-                        missing == 0
-                            ? string.Empty
-                            : ". " + missing.ToString(CultureInfo.InvariantCulture) + " not found"
+                string listed = CadTexts.Plural(
+                    "ui.etransmit.files-size",
+                    sent.Count,
+                    CadTransmittalFile.SizeOf(sent.Sum(f => f.Size))
+                );
+                return missing == 0
+                    ? listed
+                    : CadTexts.Format(
+                        "ui.etransmit.footer-not-found",
+                        listed,
+                        missing.ToString(CultureInfo.InvariantCulture)
                     );
             }
         }
@@ -300,7 +304,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
             {
                 GeometryHelperLog.Warn("ETRANSMIT: the files were not listed.", e);
-                _notice = "The files cannot be listed: " + e.Message;
+                _notice = CadTexts.Format("ui.etransmit.the-files-cannot-be-listed", e.Message);
                 Files = Array.Empty<CadTransmittalFile>();
             }
 
@@ -408,7 +412,12 @@ namespace OpenCAD2D.Wpf
 
             if (drawing != null)
             {
-                _root = new EtransmitNode(this, "Current drawing: " + drawing.Name, 0, drawing);
+                _root = new EtransmitNode(
+                    this,
+                    CadTexts.Format("ui.etransmit.current-drawing", drawing.Name),
+                    0,
+                    drawing
+                );
 
                 void Kind(string heading, CadTransmittalFileKind kind)
                 {
@@ -425,13 +434,13 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
-                Kind("External References", CadTransmittalFileKind.ExternalReference);
-                Kind("Image Attachments", CadTransmittalFileKind.Image);
-                Kind("PDF Underlays", CadTransmittalFileKind.PdfUnderlay);
-                Kind("Data Links", CadTransmittalFileKind.DataLink);
-                Kind("Plot Style Tables", CadTransmittalFileKind.PlotStyleTable);
-                Kind("Fonts", CadTransmittalFileKind.Font);
-                Kind("User Added Files", CadTransmittalFileKind.Other);
+                Kind(CadTexts.Get("ui.etransmit.external-references"), CadTransmittalFileKind.ExternalReference);
+                Kind(CadTexts.Get("ui.etransmit.image-attachments"), CadTransmittalFileKind.Image);
+                Kind(CadTexts.Get("ui.etransmit.pdf-underlays"), CadTransmittalFileKind.PdfUnderlay);
+                Kind(CadTexts.Get("ui.etransmit.data-links"), CadTransmittalFileKind.DataLink);
+                Kind(CadTexts.Get("ui.etransmit.plot-style-tables"), CadTransmittalFileKind.PlotStyleTable);
+                Kind(CadTexts.Get("ui.etransmit.fonts"), CadTransmittalFileKind.Font);
+                Kind(CadTexts.Get("ui.etransmit.user-added-files"), CadTransmittalFileKind.Other);
             }
 
             foreach (CadTransmittalFile file in Files)
@@ -472,12 +481,12 @@ namespace OpenCAD2D.Wpf
     {
         internal static readonly KeyValuePair<string, string>[] Versions =
         {
-            new KeyValuePair<string, string>("AC1032", "AutoCAD 2018/LT 2018 Drawing Format"),
-            new KeyValuePair<string, string>("AC1027", "AutoCAD 2013/LT 2013 Drawing Format"),
-            new KeyValuePair<string, string>("AC1024", "AutoCAD 2010/LT 2010 Drawing Format"),
-            new KeyValuePair<string, string>("AC1021", "AutoCAD 2007/LT 2007 Drawing Format"),
-            new KeyValuePair<string, string>("AC1018", "AutoCAD 2004/LT 2004 Drawing Format"),
-            new KeyValuePair<string, string>("AC1015", "AutoCAD 2000/LT2000 Drawing Format"),
+            new KeyValuePair<string, string>("AC1032", "AutoCAD 2018/LT 2018 Drawing Format"), // not translated: a name of a setup or of a file format
+            new KeyValuePair<string, string>("AC1027", "AutoCAD 2013/LT 2013 Drawing Format"), // not translated: a name of a setup or of a file format
+            new KeyValuePair<string, string>("AC1024", "AutoCAD 2010/LT 2010 Drawing Format"), // not translated: a name of a setup or of a file format
+            new KeyValuePair<string, string>("AC1021", "AutoCAD 2007/LT 2007 Drawing Format"), // not translated: a name of a setup or of a file format
+            new KeyValuePair<string, string>("AC1018", "AutoCAD 2004/LT 2004 Drawing Format"), // not translated: a name of a setup or of a file format
+            new KeyValuePair<string, string>("AC1015", "AutoCAD 2000/LT2000 Drawing Format"), // not translated: a name of a setup or of a file format
         };
 
         /// <summary>Makes the dialog's values from a setup.</summary>
@@ -496,10 +505,11 @@ namespace OpenCAD2D.Wpf
         private string DrawingPath { get; }
 
         /// <summary>Gets the title, naming the setup.</summary>
-        public string Title => "Modify Transmittal Setup: " + Setup.Name;
+        public string Title => CadTexts.Format("ui.etransmit.title.modify-transmittal-setup", Setup.Name);
 
         /// <summary>Gets the package types.</summary>
-        public IReadOnlyList<string> PackageTypes { get; } = new[] { "Zip (*.zip)", "Folder (set of files)" };
+        public IReadOnlyList<string> PackageTypes { get; } =
+            new[] { "Zip (*.zip)", CadTexts.Get("ui.etransmit.folder-set-of-files") };
 
         /// <summary>Gets or sets which package type is chosen.</summary>
         public int PackageTypeIndex
@@ -515,7 +525,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the file formats.</summary>
         public IReadOnlyList<string> Formats { get; } =
-            new[] { "Keep existing drawing file formats" }.Concat(Versions.Select(v => v.Value)).ToList();
+            new[] { CadTexts.Get("ui.etransmit.keep-existing-drawing-file-formats") }
+                .Concat(Versions.Select(v => v.Value))
+                .ToList();
 
         /// <summary>Gets or sets which format is chosen.</summary>
         public int FormatIndex
@@ -551,7 +563,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the ways the package is named.</summary>
         public IReadOnlyList<string> NameRules { get; } =
-            new[] { "Prompt for a filename", "Overwrite if necessary", "Increment file name if necessary" };
+            new[]
+            {
+                CadTexts.Get("ui.etransmit.prompt-for-a-filename"),
+                CadTexts.Get("ui.etransmit.overwrite-if-necessary"),
+                CadTexts.Get("ui.etransmit.increment-file-name-if-necessary"),
+            };
 
         /// <summary>Gets or sets which way is chosen.</summary>
         public int NameRuleIndex
@@ -713,8 +730,8 @@ namespace OpenCAD2D.Wpf
         public void New()
         {
             var ask = new StyleNameViewModel(
-                "New Transmittal Setup",
-                "Copy of " + _selected,
+                CadTexts.Get("ui.etransmit.title.new-transmittal-setup"),
+                "Copy of " + _selected, // not translated: a name of a setup or of a file format
                 name => Setups.Find(name) != null,
                 Names.ToList(),
                 _selected
@@ -747,7 +764,7 @@ namespace OpenCAD2D.Wpf
             }
 
             string old = _selected;
-            var ask = new StyleNameViewModel("Rename Transmittal Setup", old, name =>
+            var ask = new StyleNameViewModel(CadTexts.Get("ui.etransmit.title.rename-transmittal-setup"), old, name =>
                 !string.Equals(name, old, StringComparison.OrdinalIgnoreCase) && Setups.Find(name) != null
             );
             string typed = AskName?.Invoke(ask);

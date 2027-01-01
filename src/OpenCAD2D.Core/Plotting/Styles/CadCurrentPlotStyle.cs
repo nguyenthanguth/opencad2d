@@ -226,12 +226,12 @@ namespace OpenCAD2D
 
             if (database.PlotStyleMode)
             {
-                return CadEditResult.Refuse("Plot style is ByColor in a color-dependent drawing.");
+                return CadEditResult.Refuse(CadTexts.Get("error.current-plot-style.plot-style-is-bycolor-in-a"));
             }
 
             if (!Find(document, typed, out string name))
             {
-                return CadEditResult.Refuse("Unknown plot style.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.unknown-plot-style"));
             }
 
             return document.ApplyEdit("Properties", new[] { Record(database, name) }, s => Write(s.Database, name));

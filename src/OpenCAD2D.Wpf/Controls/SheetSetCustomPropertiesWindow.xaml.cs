@@ -34,11 +34,11 @@ namespace OpenCAD2D.Wpf
         private bool Confirm(string name)
         {
             var question = new CadQuestionWindow(
-                "Delete the custom property " + name + "?",
-                "Delete the custom property " + name + "?",
-                "Delete: takes the property out of the sheet set and out of every sheet when OK is chosen.\nKeep: leaves it.",
-                "Delete",
-                "Keep"
+                CadUiLanguage.Show(CadTexts.Format("ui.sheet-set-custom-properties.delete-the-custom-property", name)),
+                CadUiLanguage.Show(CadTexts.Format("ui.sheet-set-custom-properties.delete-the-custom-property", name)),
+                CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-custom-properties.delete-takes-the-property-out-of")),
+                CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-custom-properties.delete")),
+                CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-custom-properties.keep"))
             )
             {
                 Owner = this,

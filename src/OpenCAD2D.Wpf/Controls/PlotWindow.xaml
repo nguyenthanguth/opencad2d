@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="1040"
     Height="760"
     WindowStyle="None"
@@ -119,7 +119,7 @@
 
             <Style x:Key="DeviceRow" TargetType="ComboBoxItem" BasedOn="{StaticResource GreyableRow}">
                 <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
-                <Setter Property="ToolTip" Value="Plots nowhere: choose OpenCAD2D PDF or a printer." />
+                <Setter Property="ToolTip" Value="{local:T ui.plot.tip.plots-nowhere-choose-opencad2d-pdf-or}" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsEnabled}" Value="True">
                         <Setter Property="ToolTip" Value="{x:Null}" />
@@ -130,7 +130,7 @@
             <!-- What to plot: View is greyed where the drawing has no named view. -->
             <Style x:Key="AreaRow" TargetType="ComboBoxItem" BasedOn="{StaticResource GreyableRow}">
                 <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
-                <Setter Property="ToolTip" Value="The drawing has no named view: save one with VIEW first." />
+                <Setter Property="ToolTip" Value="{local:T ui.plot.tip.the-drawing-has-no-named-view}" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsEnabled}" Value="True">
                         <Setter Property="ToolTip" Value="{x:Null}" />
@@ -182,9 +182,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.plot.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -200,7 +205,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Preview…"
+                        Content="{local:T ui.plot.preview}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -210,7 +215,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Apply to Layout"
+                        Content="{local:T ui.plot.apply-to-layout}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -220,7 +225,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.plot.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -230,7 +235,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.plot.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -239,7 +244,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Help"
+                            Content="{local:T ui.plot.help}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -251,11 +256,11 @@
                             Width="28"
                             Padding="0,5"
                             IsEnabled="False"
-                            AutomationProperties.Name="Fewer options"
-                            ToolTip="The shorter form of the dialog is not built: the dialog stays expanded."
+                            AutomationProperties.Name="{local:T ui.plot.reader.fewer-options}"
+                            ToolTip="{local:T ui.plot.tip.the-shorter-form-of-the-dialog}"
                         />
                     </StackPanel>
-                    <TextBlock Text="{Binding FooterText}" TextTrimming="CharacterEllipsis">
+                    <TextBlock Text="{local:Shown FooterText}" TextTrimming="CharacterEllipsis">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
                                 <Style.Triggers>
@@ -285,29 +290,33 @@
 
                     <StackPanel Grid.Column="0">
                         <!-- Page setup: the name, and Add… -->
-                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Page setup" Margin="0,0,0,10">
+                        <HeaderedContentControl
+                            Style="{StaticResource Fieldset}"
+                            Header="{local:T ui.plot.page-setup}"
+                            Margin="0,0,0,10"
+                        >
                             <DockPanel>
                                 <TextBlock
                                     DockPanel.Dock="Left"
-                                    Text="Name:"
-                                    Width="44"
+                                    Text="{local:T ui.plot.name}"
+                                    MinWidth="44"
                                     Style="{StaticResource MutedText}"
                                     Margin="0,0,8,0"
                                 />
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Add…"
+                                    Content="{local:T ui.plot.add}"
                                     Margin="8,0,0,0"
                                     Click="OnAdd"
                                     IsEnabled="{Binding CanAddPageSetup}"
-                                    ToolTip="Keep this page setup under a name of its own"
+                                    ToolTip="{local:T ui.plot.tip.keep-this-page-setup-under-a}"
                                 />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     ItemsSource="{Binding PageSetups}"
                                     SelectedItem="{Binding PageSetup, Mode=TwoWay}"
-                                    AutomationProperties.Name="Page setup name"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.page-setup-name}"
                                 />
                             </DockPanel>
                         </HeaderedContentControl>
@@ -315,7 +324,7 @@
                         <!-- Printer/plotter: the plotter, what it is, Plot to file, and the sheet's small picture. -->
                         <HeaderedContentControl
                             Style="{StaticResource Fieldset}"
-                            Header="Printer/plotter"
+                            Header="{local:T ui.plot.printer-plotter}"
                             Margin="0,0,0,10"
                         >
                             <Grid>
@@ -328,19 +337,19 @@
                                     <DockPanel Margin="0,0,0,6">
                                         <TextBlock
                                             DockPanel.Dock="Left"
-                                            Text="Name:"
-                                            Width="70"
+                                            Text="{local:T ui.plot.name}"
+                                            MinWidth="70"
                                             Style="{StaticResource MutedText}"
                                             Margin="0,0,8,0"
                                         />
                                         <Button
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource GhDialogButton}"
-                                            Content="Properties…"
+                                            Content="{local:T ui.plot.properties}"
                                             Padding="10,4"
                                             Margin="8,0,0,0"
                                             IsEnabled="False"
-                                            ToolTip="The presenter's plotters have no properties to set."
+                                            ToolTip="{local:T ui.plot.tip.the-presenters-plotters-have-no-properties}"
                                         />
                                         <ComboBox
                                             x:Name="Devices"
@@ -348,7 +357,7 @@
                                             ItemsSource="{Binding Devices}"
                                             SelectedItem="{Binding Device, Mode=TwoWay}"
                                             ItemContainerStyle="{StaticResource DeviceRow}"
-                                            AutomationProperties.Name="Printer or plotter"
+                                            AutomationProperties.Name="{local:T ui.plot.reader.printer-or-plotter}"
                                         >
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type local:PlotDeviceRow}">
@@ -373,11 +382,14 @@
                                                         />
                                                         <TextBlock
                                                             DockPanel.Dock="Right"
-                                                            Text="{Binding Kind}"
+                                                            Text="{local:Shown Kind}"
                                                             Style="{StaticResource InListOnly}"
                                                             Margin="12,0,0,0"
                                                         />
-                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                        <TextBlock
+                                                            Text="{local:Shown Name}"
+                                                            VerticalAlignment="Center"
+                                                        />
                                                     </DockPanel>
                                                     <DataTemplate.Triggers>
                                                         <DataTrigger Binding="{Binding StartsGroup}" Value="True">
@@ -413,7 +425,7 @@
                                     </DockPanel>
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="Auto" MinWidth="70" />
                                             <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
@@ -424,46 +436,46 @@
                                         </Grid.RowDefinitions>
                                         <TextBlock
                                             Grid.Row="0"
-                                            Text="Plotter:"
+                                            Text="{local:T ui.plot.plotter}"
                                             Style="{StaticResource MutedText}"
                                             Margin="0,0,0,3"
                                         />
                                         <TextBlock
                                             Grid.Row="0"
                                             Grid.Column="2"
-                                            Text="{Binding PlotterText}"
+                                            Text="{local:Shown PlotterText}"
                                             Foreground="{StaticResource GhIcon}"
                                             Margin="0,0,0,3"
                                         />
                                         <TextBlock
                                             Grid.Row="1"
-                                            Text="Where:"
+                                            Text="{local:T ui.plot.where}"
                                             Style="{StaticResource MutedText}"
                                             Margin="0,0,0,3"
                                         />
                                         <TextBlock
                                             Grid.Row="1"
                                             Grid.Column="2"
-                                            Text="{Binding WhereText}"
+                                            Text="{local:Shown WhereText}"
                                             Foreground="{StaticResource GhIcon}"
                                             Margin="0,0,0,3"
                                         />
                                         <TextBlock
                                             Grid.Row="2"
-                                            Text="Description:"
+                                            Text="{local:T ui.plot.description}"
                                             Style="{StaticResource MutedText}"
                                         />
                                         <TextBlock
                                             Grid.Row="2"
                                             Grid.Column="2"
-                                            Text="{Binding DescriptionText}"
+                                            Text="{local:Shown DescriptionText}"
                                             Foreground="{StaticResource GhIcon}"
                                             TextWrapping="Wrap"
                                         />
                                     </Grid>
                                     <CheckBox
                                         Style="{StaticResource StyleCheck}"
-                                        Content="{Binding PlotToFileText}"
+                                        Content="{local:Shown PlotToFileText}"
                                         IsChecked="{Binding PlotsToFile, Mode=TwoWay}"
                                         IsEnabled="{Binding IsPlotToFileEnabled}"
                                         Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
@@ -476,10 +488,10 @@
                                     VerticalAlignment="Center"
                                     TextElement.FontFamily="{StaticResource GhMonoFont}"
                                     TextElement.FontSize="10"
-                                    AutomationProperties.Name="Paper preview, printable area shaded"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.paper-preview-printable-area-shaded}"
                                 >
                                     <TextBlock
-                                        Text="{Binding SheetWidthText}"
+                                        Text="{local:Shown SheetWidthText}"
                                         Foreground="{StaticResource GhTextMuted}"
                                         HorizontalAlignment="Center"
                                         Margin="0,0,0,4"
@@ -499,7 +511,7 @@
                                             />
                                         </Border>
                                         <TextBlock
-                                            Text="{Binding SheetHeightText}"
+                                            Text="{local:Shown SheetHeightText}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             VerticalAlignment="Center"
                                             Margin="4,0,0,0"
@@ -519,21 +531,31 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Paper size">
+                            <HeaderedContentControl
+                                Style="{StaticResource Fieldset}"
+                                Header="{local:T ui.plot.paper-size}"
+                            >
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
                                     ItemsSource="{Binding Papers}"
                                     SelectedItem="{Binding Paper, Mode=TwoWay}"
-                                    DisplayMemberPath="Label"
-                                    AutomationProperties.Name="Paper size"
-                                />
+                                    TextSearch.TextPath="Label"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.paper-size}"
+                                >
+                                    <!-- The one choice that is a word of the app is shown in the language chosen. -->
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{local:Shown Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </HeaderedContentControl>
                             <HeaderedContentControl
                                 Grid.Column="1"
-                                Width="150"
+                                MinWidth="150"
                                 Margin="10,0,0,0"
                                 Style="{StaticResource Fieldset}"
-                                Header="Number of copies"
+                                Header="{local:T ui.plot.number-of-copies}"
                                 Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                             >
                                 <TextBox
@@ -542,9 +564,9 @@
                                     Width="60"
                                     HorizontalAlignment="Left"
                                     IsEnabled="{Binding IsCopiesEnabled}"
-                                    ToolTip="1 to 999 for a printer; 1 for a file"
+                                    ToolTip="{local:T ui.plot.tip.1-to-999-for-a-printer}"
                                     ToolTipService.ShowOnDisabled="True"
-                                    AutomationProperties.Name="Number of copies, 1 for a file"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.number-of-copies-1-for-a}"
                                 />
                             </HeaderedContentControl>
                         </Grid>
@@ -554,12 +576,15 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MinWidth="322" />
                             </Grid.ColumnDefinitions>
-                            <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Plot area">
+                            <HeaderedContentControl
+                                Style="{StaticResource Fieldset}"
+                                Header="{local:T ui.plot.plot-area}"
+                            >
                                 <StackPanel>
                                     <TextBlock
-                                        Text="What to plot:"
+                                        Text="{local:T ui.plot.what-to-plot}"
                                         Style="{StaticResource MutedText}"
                                         Margin="0,0,0,6"
                                     />
@@ -567,50 +592,57 @@
                                         <Button
                                             DockPanel.Dock="Right"
                                             Style="{StaticResource GhDialogButton}"
-                                            Content="Window&lt;"
+                                            Content="{local:T ui.plot.window}"
                                             Padding="10,3"
                                             Margin="6,0,0,0"
                                             Click="OnPickWindow"
                                             IsEnabled="{Binding CanPickWindow}"
                                             Visibility="{Binding IsWindow, Converter={StaticResource Shown}}"
-                                            ToolTip="Pick the window's two corners on the drawing"
+                                            ToolTip="{local:T ui.plot.tip.pick-the-windows-two-corners-on}"
                                         />
                                         <ComboBox
                                             Style="{StaticResource GhComboBox}"
                                             ItemsSource="{Binding Areas}"
                                             SelectedItem="{Binding Area, Mode=TwoWay}"
                                             ItemContainerStyle="{StaticResource AreaRow}"
-                                            AutomationProperties.Name="What to plot"
+                                            AutomationProperties.Name="{local:T ui.plot.reader.what-to-plot}"
                                         >
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type local:PlotAreaRow}">
                                                     <DockPanel MinWidth="170">
                                                         <TextBlock
                                                             DockPanel.Dock="Right"
-                                                            Text="{Binding Hint}"
+                                                            Text="{local:Shown Hint}"
                                                             Style="{StaticResource InListOnly}"
                                                             Margin="12,0,0,0"
                                                         />
-                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                        <TextBlock
+                                                            Text="{local:Shown Name}"
+                                                            VerticalAlignment="Center"
+                                                        />
                                                     </DockPanel>
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </DockPanel>
                                     <TextBlock
-                                        Text="{Binding WindowText}"
+                                        Text="{local:Shown WindowText}"
                                         Style="{StaticResource MutedText}"
                                         Visibility="{Binding IsWindow, Converter={StaticResource Shown}}"
                                     />
                                     <!-- The named view plotted, listed where View is chosen. -->
                                     <StackPanel Visibility="{Binding IsView, Converter={StaticResource Shown}}">
-                                        <TextBlock Text="View:" Style="{StaticResource MutedText}" Margin="0,0,0,6" />
+                                        <TextBlock
+                                            Text="{local:T ui.plot.view}"
+                                            Style="{StaticResource MutedText}"
+                                            Margin="0,0,0,6"
+                                        />
                                         <ComboBox
                                             Style="{StaticResource GhComboBox}"
                                             ItemsSource="{Binding ViewNames}"
                                             SelectedItem="{Binding ViewName, Mode=TwoWay}"
                                             ItemContainerStyle="{StaticResource GreyableRow}"
-                                            AutomationProperties.Name="View to plot"
+                                            AutomationProperties.Name="{local:T ui.plot.reader.view-to-plot}"
                                         />
                                     </StackPanel>
                                 </StackPanel>
@@ -618,7 +650,7 @@
                             <HeaderedContentControl
                                 Grid.Column="2"
                                 Style="{StaticResource Fieldset}"
-                                Header="Plot offset (origin set to printable area)"
+                                Header="{local:T ui.plot.plot-offset-origin-set-to-printable}"
                             >
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -638,11 +670,11 @@
                                         Text="{Binding OffsetXText, UpdateSourceTrigger=PropertyChanged}"
                                         IsEnabled="{Binding IsOffsetEnabled}"
                                         Margin="0,0,6,6"
-                                        AutomationProperties.Name="Plot offset X"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.plot-offset-x}"
                                     />
                                     <TextBlock
                                         Grid.Column="2"
-                                        Text="{Binding OffsetUnit}"
+                                        Text="{local:Shown OffsetUnit}"
                                         Style="{StaticResource MutedText}"
                                         Margin="0,0,0,6"
                                     />
@@ -654,12 +686,12 @@
                                         Text="{Binding OffsetYText, UpdateSourceTrigger=PropertyChanged}"
                                         IsEnabled="{Binding IsOffsetEnabled}"
                                         Margin="0,0,6,6"
-                                        AutomationProperties.Name="Plot offset Y"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.plot-offset-y}"
                                     />
                                     <TextBlock
                                         Grid.Row="1"
                                         Grid.Column="2"
-                                        Text="{Binding OffsetUnit}"
+                                        Text="{local:Shown OffsetUnit}"
                                         Style="{StaticResource MutedText}"
                                         Margin="0,0,0,6"
                                     />
@@ -669,7 +701,7 @@
                                         Style="{StaticResource StyleCheck}"
                                         IsChecked="{Binding Centered, Mode=TwoWay}"
                                         IsEnabled="{Binding IsCenterEnabled}"
-                                        Content="Center the plot"
+                                        Content="{local:T ui.plot.center-the-plot}"
                                         HorizontalAlignment="Left"
                                     />
                                 </Grid>
@@ -677,7 +709,7 @@
                         </Grid>
 
                         <!-- Plot scale: Fit to paper, the scale, its two units, Scale lineweights. -->
-                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Plot scale">
+                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="{local:T ui.plot.plot-scale}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -692,14 +724,14 @@
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
                                     IsChecked="{Binding FitToPaper, Mode=TwoWay}"
-                                    Content="Fit to paper"
+                                    Content="{local:T ui.plot.fit-to-paper}"
                                     HorizontalAlignment="Left"
                                     Margin="0,0,0,6"
                                 />
                                 <DockPanel Grid.Column="2" Margin="0,0,0,6">
                                     <TextBlock
                                         DockPanel.Dock="Left"
-                                        Text="Scale:"
+                                        Text="{local:T ui.plot.scale}"
                                         Width="40"
                                         Style="{StaticResource MutedText}"
                                         Margin="0,0,8,0"
@@ -709,7 +741,7 @@
                                         ItemsSource="{Binding ScaleNames}"
                                         SelectedItem="{Binding ScaleName, Mode=TwoWay}"
                                         IsEnabled="{Binding IsScaleEnabled}"
-                                        AutomationProperties.Name="Scale"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.scale}"
                                     />
                                 </DockPanel>
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
@@ -718,10 +750,10 @@
                                         Width="70"
                                         Text="{Binding PaperUnitsText, UpdateSourceTrigger=PropertyChanged}"
                                         IsEnabled="{Binding IsScaleEnabled}"
-                                        AutomationProperties.Name="Paper millimetres"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.paper-millimetres}"
                                     />
                                     <TextBlock
-                                        Text="{Binding ScaleUnit}"
+                                        Text="{local:Shown ScaleUnit}"
                                         Style="{StaticResource MutedText}"
                                         Margin="6,0,0,0"
                                     />
@@ -732,21 +764,25 @@
                                         Width="70"
                                         Text="{Binding DrawingUnitsText, UpdateSourceTrigger=PropertyChanged}"
                                         IsEnabled="{Binding IsScaleEnabled}"
-                                        AutomationProperties.Name="Drawing units"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.drawing-units}"
                                     />
-                                    <TextBlock Text="units" Style="{StaticResource MutedText}" Margin="6,0,0,0" />
+                                    <TextBlock
+                                        Text="{local:T ui.plot.units}"
+                                        Style="{StaticResource MutedText}"
+                                        Margin="6,0,0,0"
+                                    />
                                 </StackPanel>
                                 <CheckBox
                                     Grid.Row="2"
                                     Style="{StaticResource StyleCheck}"
                                     IsChecked="{Binding ScaleLineweights, Mode=TwoWay}"
-                                    Content="Scale lineweights"
+                                    Content="{local:T ui.plot.scale-lineweights}"
                                     HorizontalAlignment="Left"
                                 />
                                 <TextBlock
                                     Grid.Row="2"
                                     Grid.Column="2"
-                                    Text="Scale list: 1:1 to 1:1000 and the drawing's own."
+                                    Text="{local:T ui.plot.scale-list-1-1-to-1}"
                                     Style="{StaticResource MutedText}"
                                 />
                             </Grid>
@@ -757,7 +793,7 @@
                         <!-- Plot style table: the table and the edit button, with what each does. -->
                         <HeaderedContentControl
                             Style="{StaticResource Fieldset}"
-                            Header="Plot style table (pen assignments)"
+                            Header="{local:T ui.plot.plot-style-table-pen-assignments}"
                             Margin="0,0,0,10"
                         >
                             <StackPanel>
@@ -767,32 +803,32 @@
                                         Style="{StaticResource GhDialogButton}"
                                         Padding="12,3"
                                         Margin="6,0,0,0"
-                                        Content="New…"
+                                        Content="{local:T ui.plot.new}"
                                         Click="OnNewStyleSheet"
                                         IsEnabled="{Binding CanNewStyleSheet}"
-                                        AutomationProperties.Name="New plot style table"
-                                        ToolTip="Make a plot style table in the plot style folder."
+                                        AutomationProperties.Name="{local:T ui.plot.reader.new-plot-style-table}"
+                                        ToolTip="{local:T ui.plot.tip.make-a-plot-style-table-in}"
                                     />
                                     <Button
                                         DockPanel.Dock="Right"
                                         Style="{StaticResource GhDialogButton}"
                                         Padding="12,3"
                                         Margin="6,0,0,0"
-                                        Content="Edit…"
+                                        Content="{local:T ui.plot.edit}"
                                         Click="OnEditStyleSheet"
                                         IsEnabled="{Binding CanEditStyleSheet}"
-                                        AutomationProperties.Name="Edit plot style table"
-                                        ToolTip="Open the Plot Style Table Editor on the table chosen."
+                                        AutomationProperties.Name="{local:T ui.plot.reader.edit-plot-style-table}"
+                                        ToolTip="{local:T ui.plot.tip.open-the-plot-style-table-editor}"
                                     />
                                     <ComboBox
                                         Style="{StaticResource GhComboBox}"
                                         ItemsSource="{Binding StyleSheets}"
                                         SelectedItem="{Binding StyleSheet, Mode=TwoWay}"
-                                        AutomationProperties.Name="Plot style table"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.plot-style-table}"
                                     />
                                 </DockPanel>
                                 <TextBlock
-                                    Text="{Binding StyleNote}"
+                                    Text="{local:Shown StyleNote}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                 />
@@ -802,7 +838,7 @@
                         <!-- Shaded viewport options: greyed, a 2D plot being as displayed. -->
                         <HeaderedContentControl
                             Style="{StaticResource Fieldset}"
-                            Header="Shaded viewport options"
+                            Header="{local:T ui.plot.shaded-viewport-options}"
                             Margin="0,0,0,10"
                         >
                             <Grid TextElement.Foreground="{StaticResource GhTextMuted}">
@@ -817,18 +853,22 @@
                                     <RowDefinition />
                                     <RowDefinition />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="Shade plot" Style="{StaticResource MutedText}" />
+                                <TextBlock Text="{local:T ui.plot.shade-plot}" Style="{StaticResource MutedText}" />
                                 <ComboBox
                                     Grid.Column="2"
                                     Style="{StaticResource GhComboBox}"
                                     IsEnabled="False"
                                     SelectedIndex="0"
                                     Margin="0,0,0,6"
-                                    AutomationProperties.Name="Shade plot"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.shade-plot}"
                                 >
-                                    <ComboBoxItem Content="As displayed" />
+                                    <ComboBoxItem Content="{local:T ui.plot.as-displayed}" />
                                 </ComboBox>
-                                <TextBlock Grid.Row="1" Text="Quality" Style="{StaticResource MutedText}" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="{local:T ui.plot.quality}"
+                                    Style="{StaticResource MutedText}"
+                                />
                                 <ComboBox
                                     Grid.Row="1"
                                     Grid.Column="2"
@@ -836,9 +876,9 @@
                                     IsEnabled="False"
                                     SelectedIndex="0"
                                     Margin="0,0,0,6"
-                                    AutomationProperties.Name="Quality"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.quality}"
                                 >
-                                    <ComboBoxItem Content="Normal" />
+                                    <ComboBoxItem Content="{local:T ui.plot.normal}" />
                                 </ComboBox>
                                 <TextBlock Grid.Row="2" Text="DPI" Style="{StaticResource MutedText}" />
                                 <TextBox
@@ -853,7 +893,7 @@
                                 <TextBlock
                                     Grid.Row="3"
                                     Grid.ColumnSpan="3"
-                                    Text="{Binding ShadeNote}"
+                                    Text="{local:Shown ShadeNote}"
                                     FontSize="11"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
@@ -864,13 +904,13 @@
                         <!-- Plot options. -->
                         <HeaderedContentControl
                             Style="{StaticResource Fieldset}"
-                            Header="Plot options"
+                            Header="{local:T ui.plot.plot-options}"
                             Margin="0,0,0,10"
                         >
                             <StackPanel>
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Plot in background"
+                                    Content="{local:T ui.plot.plot-in-background}"
                                     IsChecked="False"
                                     IsEnabled="False"
                                     Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
@@ -879,28 +919,28 @@
                                 />
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Plot object lineweights"
+                                    Content="{local:T ui.plot.plot-object-lineweights}"
                                     IsChecked="{Binding PlotLineweights, Mode=TwoWay}"
                                     HorizontalAlignment="Left"
                                     Margin="0,0,0,5"
                                 />
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Plot transparency"
+                                    Content="{local:T ui.plot.plot-transparency}"
                                     IsChecked="{Binding PlotTransparency, Mode=TwoWay}"
                                     HorizontalAlignment="Left"
                                     Margin="0,0,0,5"
                                 />
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Plot with plot styles"
+                                    Content="{local:T ui.plot.plot-with-plot-styles}"
                                     IsChecked="{Binding PlotWithPlotStyles, Mode=TwoWay}"
                                     HorizontalAlignment="Left"
                                     Margin="0,0,0,5"
                                 />
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Plot paperspace last"
+                                    Content="{local:T ui.plot.plot-paperspace-last}"
                                     IsChecked="False"
                                     IsEnabled="False"
                                     HorizontalAlignment="Left"
@@ -908,7 +948,7 @@
                                 />
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Hide paperspace objects"
+                                    Content="{local:T ui.plot.hide-paperspace-objects}"
                                     IsChecked="False"
                                     IsEnabled="False"
                                     HorizontalAlignment="Left"
@@ -921,7 +961,7 @@
                                 >
                                     <CheckBox
                                         Style="{StaticResource StyleCheck}"
-                                        Content="Plot stamp on"
+                                        Content="{local:T ui.plot.plot-stamp-on}"
                                         IsChecked="{Binding PlotStampOn, Mode=TwoWay}"
                                         VerticalAlignment="Center"
                                     />
@@ -930,14 +970,14 @@
                                         Content="…"
                                         Padding="6,0"
                                         Margin="8,0,0,0"
-                                        ToolTip="Plot Stamp Settings"
-                                        AutomationProperties.Name="Plot Stamp Settings"
+                                        ToolTip="{local:T ui.plot.tip.plot-stamp-settings}"
+                                        AutomationProperties.Name="{local:T ui.plot.reader.plot-stamp-settings}"
                                         Click="OnPlotStampSettings"
                                     />
                                 </StackPanel>
                                 <CheckBox
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Save changes to layout"
+                                    Content="{local:T ui.plot.save-changes-to-layout}"
                                     IsChecked="{Binding SaveChangesToLayout, Mode=TwoWay}"
                                     Visibility="{Binding IsPageSetup, Converter={StaticResource Hidden}}"
                                     HorizontalAlignment="Left"
@@ -946,7 +986,10 @@
                         </HeaderedContentControl>
 
                         <!-- Drawing orientation: Portrait, Landscape, upside-down, and the letter A turned as the sheet. -->
-                        <HeaderedContentControl Style="{StaticResource Fieldset}" Header="Drawing orientation">
+                        <HeaderedContentControl
+                            Style="{StaticResource Fieldset}"
+                            Header="{local:T ui.plot.drawing-orientation}"
+                        >
                             <DockPanel>
                                 <Border
                                     DockPanel.Dock="Right"
@@ -956,7 +999,7 @@
                                     BorderThickness="1"
                                     Margin="12,0,0,0"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="Orientation"
+                                    AutomationProperties.Name="{local:T ui.plot.reader.orientation}"
                                 >
                                     <Border.LayoutTransform>
                                         <RotateTransform Angle="{Binding OrientationAngle}" />
@@ -974,20 +1017,20 @@
                                     <RadioButton
                                         Style="{StaticResource PlainRadio}"
                                         GroupName="Orientation"
-                                        Content="Portrait"
+                                        Content="{local:T ui.plot.portrait}"
                                         IsChecked="{Binding Portrait, Mode=TwoWay}"
                                         Margin="0,0,0,5"
                                     />
                                     <RadioButton
                                         Style="{StaticResource PlainRadio}"
                                         GroupName="Orientation"
-                                        Content="Landscape"
+                                        Content="{local:T ui.plot.landscape}"
                                         IsChecked="{Binding Landscape, Mode=TwoWay}"
                                         Margin="0,0,0,5"
                                     />
                                     <CheckBox
                                         Style="{StaticResource StyleCheck}"
-                                        Content="Plot upside-down"
+                                        Content="{local:T ui.plot.plot-upside-down}"
                                         IsChecked="{Binding UpsideDown, Mode=TwoWay}"
                                         HorizontalAlignment="Left"
                                     />

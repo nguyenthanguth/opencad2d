@@ -87,7 +87,7 @@ namespace OpenCAD2D.Wpf
 
                 string sheet = Settings.EffectiveStyleSheet;
                 string table =
-                    sheet.Length == 0 ? "No plot styles"
+                    sheet.Length == 0 ? CadTexts.Get("ui.plot-preview.no-plot-styles")
                     : string.Equals(sheet, "monochrome.ctb", StringComparison.OrdinalIgnoreCase)
                         ? CadPlotStyleTable.Monochrome.ToString()
                     : string.Equals(sheet, "grayscale.ctb", StringComparison.OrdinalIgnoreCase)
@@ -110,15 +110,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what the status bar says of the sheet: "Paper 420 × 297 mm · printable area dashed", or "px" for a raster image.</summary>
         public string PaperText =>
-            "Paper "
-            + Mm(Page.SheetWidth)
-            + " × "
-            + Mm(Page.SheetHeight)
-            + (Settings.IsRaster || Settings.Paper.IsPixels ? " px" : " mm")
-            + " · printable area dashed";
+            CadTexts.Format(
+                "ui.plot-preview.paper-printable-area-dashed",
+                Mm(Page.SheetWidth),
+                Mm(Page.SheetHeight),
+                (Settings.IsRaster || Settings.Paper.IsPixels ? " px" : " mm")
+            );
 
         /// <summary>Gets the words of the status bar: how to leave the preview.</summary>
-        public string HelpText => "Press ESC or ENTER to exit, or right-click to display shortcut menu.";
+        public string HelpText => CadTexts.Get("ui.plot-preview.press-esc-or-enter-to-exit");
 
         /// <summary>Gets or sets what a drag does: Pan until another is chosen.</summary>
         public PlotPreviewMode Mode

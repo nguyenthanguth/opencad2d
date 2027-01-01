@@ -216,7 +216,9 @@ namespace OpenCAD2D.SheetSets
                     || (alias && CadPaths.CompareFiles(source, target) != CadFileComparison.Different)
                 )
                 {
-                    throw new IOException("The package would overwrite a file it is made of: " + source);
+                    throw new IOException(
+                        CadTexts.Format("cmd.transmittal.the-package-would-overwrite-a-file", source)
+                    );
                 }
             }
         }
@@ -264,8 +266,8 @@ namespace OpenCAD2D.SheetSets
             }
 
             return IoFile.Exists(CadSettingsFile.LongIfNeeded(_drawingPath))
-                ? "The drawing itself is not ticked: " + _drawingPath
-                : "Not found: " + _drawingPath;
+                ? CadTexts.Format("cmd.transmittal.the-drawing-itself-is-not-ticked", _drawingPath)
+                : CadTexts.Format("cmd.transmittal.not-found", _drawingPath);
         }
 
         /// <summary>Adds a file of the sender's to what <see cref="Gather"/> lists (Add File...).</summary>
@@ -424,7 +426,7 @@ namespace OpenCAD2D.SheetSets
 
             if (locked != null)
             {
-                throw new IOException("The file is read-only and is not replaced: " + locked.Path);
+                throw new IOException(CadTexts.Format("cmd.transmittal.the-file-is-read-only-and", locked.Path));
             }
 
             string work = IoPath.Combine(WorkFolder, "OpenCAD2D-transmittal-" + Guid.NewGuid().ToString("N"));
@@ -448,12 +450,12 @@ namespace OpenCAD2D.SheetSets
                     )
                     {
                         prepared.Files.Remove(item);
-                        prepared.Changes.Add(item.Key.Name + ": not written, the file already there was kept.");
+                        prepared.Changes.Add(item.Key.Name + ": not written, the file already there was kept."); // not translated: written into the transmittal report
                     }
 
                     if (Kept.Contains(IoPath.Combine(full, reportName)))
                     {
-                        prepared.Changes.Add(reportName + ": not written, the file already there was kept.");
+                        prepared.Changes.Add(reportName + ": not written, the file already there was kept."); // not translated: written into the transmittal report
                         reportName = null;
                     }
                 }
@@ -654,7 +656,7 @@ namespace OpenCAD2D.SheetSets
                 )
                 {
                     document.UpdateFields(CadFieldContexts.Etransmit);
-                    done.Add("its fields were updated");
+                    done.Add("its fields were updated"); // not translated: written into the transmittal report
                 }
 
                 // Where the references of the drawing are looked for from: its folder, then those of what was bound into it.
@@ -700,7 +702,7 @@ namespace OpenCAD2D.SheetSets
 
                     if (layouts.Count > 0)
                     {
-                        done.Add("the default plotter is None");
+                        done.Add("the default plotter is None"); // not translated: written into the transmittal report
                     }
                 }
 
@@ -739,12 +741,12 @@ namespace OpenCAD2D.SheetSets
                     try
                     {
                         document.SaveAs(copy, Setup.FileVersion, null);
-                        done.Add("saved in the version " + Setup.FileVersion);
+                        done.Add("saved in the version " + Setup.FileVersion); // not translated: written into the transmittal report
                     }
                     catch (Exception e) when (e is NotSupportedException || e is ArgumentException)
                     {
                         changes.Add(
-                            file.Name + ": not saved in the version " + Setup.FileVersion + " (" + e.Message + ")."
+                            file.Name + ": not saved in the version " + Setup.FileVersion + " (" + e.Message + ")." // not translated: written into the transmittal report
                         );
                         versioned = false;
 
@@ -768,24 +770,24 @@ namespace OpenCAD2D.SheetSets
                     }
                     else
                     {
-                        changes.Add(file.Name + ": left as it is, its version cannot be written.");
+                        changes.Add(file.Name + ": left as it is, its version cannot be written."); // not translated: written into the transmittal report
                         return file.Source;
                     }
                 }
 
                 left = document.LeftOutOfDwg;
-                done.AddRange(repoints.Select(r => "the path " + r.Reference.Text + " is now " + r.Path));
+                done.AddRange(repoints.Select(r => "the path " + r.Reference.Text + " is now " + r.Path)); // not translated: written into the transmittal report
             }
             catch (Exception e) when (CadTransmittalScan.IsReadFailure(e))
             {
                 GeometryHelperLog.Warn("CadTransmittal: " + file.Source + " was not written again.", e);
-                changes.Add(file.Name + ": left as it is, it could not be changed (" + e.Message + ").");
+                changes.Add(file.Name + ": left as it is, it could not be changed (" + e.Message + ")."); // not translated: written into the transmittal report
                 return file.Source;
             }
 
             if (!string.IsNullOrEmpty(left))
             {
-                changes.Add(file.Name + ": left as it is, a changed copy would have lost " + left + ".");
+                changes.Add(file.Name + ": left as it is, a changed copy would have lost " + left + "."); // not translated: written into the transmittal report
                 return file.Source;
             }
 
@@ -877,12 +879,12 @@ namespace OpenCAD2D.SheetSets
 
                 if (table.Has(name) && table[name].IsFromExternalReference)
                 {
-                    done.Add("the external reference " + name + " could not be bound");
+                    done.Add("the external reference " + name + " could not be bound"); // not translated: written into the transmittal report
                 }
                 else
                 {
                     any = true;
-                    done.Add("the external reference " + name + " was bound");
+                    done.Add("the external reference " + name + " was bound"); // not translated: written into the transmittal report
                 }
             }
 
@@ -1040,7 +1042,7 @@ namespace OpenCAD2D.SheetSets
             return Finds(told)
                 ? IoPath.Combine(
                     folder,
-                    IoPath.GetFileNameWithoutExtension(full) + " (not sent)" + IoPath.GetExtension(full)
+                    IoPath.GetFileNameWithoutExtension(full) + " (not sent)" + IoPath.GetExtension(full) // not translated: written into the transmittal report
                 )
                 : told;
         }
@@ -1192,7 +1194,10 @@ namespace OpenCAD2D.SheetSets
             // A sharing violation: another run holds the file. Anything else says what it is itself.
             catch (IOException e) when ((e.HResult & 0xFFFF) == 0x20)
             {
-                throw new IOException("Another transmittal is being written into " + full + ".", e);
+                throw new IOException(
+                    CadTexts.Format("cmd.transmittal.another-transmittal-is-being-written-into", full),
+                    e
+                );
             }
         }
 
@@ -1343,7 +1348,7 @@ namespace OpenCAD2D.SheetSets
                 if (keepOld)
                 {
                     throw new IOException(
-                        e.Message + " Not every file that was there could be put back; they are kept in " + old + ".",
+                        CadTexts.Format("cmd.transmittal.not-every-file-that-was-there", e.Message, old),
                         e
                     );
                 }
@@ -1365,14 +1370,14 @@ namespace OpenCAD2D.SheetSets
             var text = new StringBuilder();
             void Line(string line = "") => text.Append(line).Append("\r\n");
 
-            Line("Transmittal Report:");
+            Line("Transmittal Report:"); // not translated: written into the transmittal report
             Line(IoPath.GetFileName(path));
-            Line("Date: " + now.ToLocalTime().ToString("MMMM dd',' yyyy", CultureInfo.InvariantCulture));
+            Line("Date: " + now.ToLocalTime().ToString("MMMM dd',' yyyy", CultureInfo.InvariantCulture)); // not translated: written into the transmittal report
             Line();
-            Line("Created by OpenCAD2D eTransmit.");
+            Line("Created by OpenCAD2D eTransmit."); // not translated: written into the transmittal report
             Line();
             Line("Drawing:");
-            Line("This is a transmittal based on " + IoPath.GetFileName(_drawingPath) + ".");
+            Line("This is a transmittal based on " + IoPath.GetFileName(_drawingPath) + "."); // not translated: written into the transmittal report
             Line();
 
             if (!string.IsNullOrWhiteSpace(Notes))
@@ -1415,33 +1420,33 @@ namespace OpenCAD2D.SheetSets
 
             Line("Files:");
             Line();
-            Sent("Root Drawing:", IsRoot);
-            Sent("OpenCAD2D Drawing (External) References:", f =>
+            Sent("Root Drawing:", IsRoot); // not translated: written into the transmittal report
+            Sent("OpenCAD2D Drawing (External) References:", f => // not translated: written into the transmittal report
                 f.Kind == CadTransmittalFileKind.ExternalReference && !IsRoot(f)
             );
-            Sent("Raster image files:", f => f.Kind == CadTransmittalFileKind.Image);
-            Sent("PDF Underlay files:", f => f.Kind == CadTransmittalFileKind.PdfUnderlay);
-            Sent("Data link files:", f => f.Kind == CadTransmittalFileKind.DataLink);
-            Sent(".SHX fonts:", IsShx);
-            Sent(".TTF fonts:", f => IsFont(f) && !IsShx(f));
-            Sent(".CTB/.STB plot style tables:", f => f.Kind == CadTransmittalFileKind.PlotStyleTable);
-            Sent("The transmitter added the following files:", f => f.Kind == CadTransmittalFileKind.Other);
+            Sent("Raster image files:", f => f.Kind == CadTransmittalFileKind.Image); // not translated: written into the transmittal report
+            Sent("PDF Underlay files:", f => f.Kind == CadTransmittalFileKind.PdfUnderlay); // not translated: written into the transmittal report
+            Sent("Data link files:", f => f.Kind == CadTransmittalFileKind.DataLink); // not translated: written into the transmittal report
+            Sent(".SHX fonts:", IsShx); // not translated: written into the transmittal report
+            Sent(".TTF fonts:", f => IsFont(f) && !IsShx(f)); // not translated: written into the transmittal report
+            Sent(".CTB/.STB plot style tables:", f => f.Kind == CadTransmittalFileKind.PlotStyleTable); // not translated: written into the transmittal report
+            Sent("The transmitter added the following files:", f => f.Kind == CadTransmittalFileKind.Other); // not translated: written into the transmittal report
             Section(
-                "The following files were excluded from the transmittal:",
+                "The following files were excluded from the transmittal:", // not translated: written into the transmittal report
                 files.Where(f => f.IsFound && !f.IsIncluded),
                 f => f.Source
             );
-            Section("The following files could not be located:", files.Where(f => !f.IsFound), f => f.Reference);
+            Section("The following files could not be located:", files.Where(f => !f.IsFound), f => f.Reference); // not translated: written into the transmittal report
 
             if (_supplied.Count > 0)
             {
-                Line("Not sent, supplied with AutoCAD: " + string.Join(", ", _supplied.OrderBy(n => n, ByEntry)));
+                Line("Not sent, supplied with AutoCAD: " + string.Join(", ", _supplied.OrderBy(n => n, ByEntry))); // not translated: written into the transmittal report
                 Line();
             }
 
             if (changes != null && changes.Count > 0)
             {
-                Line("Changes made in the copies:");
+                Line("Changes made in the copies:"); // not translated: written into the transmittal report
 
                 foreach (string change in changes)
                 {
@@ -1451,13 +1456,13 @@ namespace OpenCAD2D.SheetSets
                 Line();
             }
 
-            Line("Notes for distribution:");
+            Line("Notes for distribution:"); // not translated: written into the transmittal report
             Line();
 
             if (_overlayOmitted)
             {
                 Line(
-                    "eTransmit does not include files required by xrefs unless they are also required by the root"
+                    "eTransmit does not include files required by xrefs unless they are also required by the root" // not translated: written into the transmittal report
                         + " drawing.  In particular, plot style tables and overlay xrefs that are not used by the root"
                         + " drawing are omitted"
                 );
@@ -1477,30 +1482,30 @@ namespace OpenCAD2D.SheetSets
 
             Paths(
                 CadTransmittalFileKind.ExternalReference,
-                "External reference (xref) paths were removed, so all xref paths must be placed on the OpenCAD2D search"
+                "External reference (xref) paths were removed, so all xref paths must be placed on the OpenCAD2D search" // not translated: written into the transmittal report
                     + " path, a project search path or in the same directory as the root drawing.",
-                "External reference (xref) paths may be present.  Make sure these paths work or that the root drawing"
+                "External reference (xref) paths may be present.  Make sure these paths work or that the root drawing" // not translated: written into the transmittal report
                     + " is using the correct references."
             );
             Paths(
                 CadTransmittalFileKind.Image,
-                "Image paths were removed, so all image files must be placed on the OpenCAD2D search path, a project"
+                "Image paths were removed, so all image files must be placed on the OpenCAD2D search path, a project" // not translated: written into the transmittal report
                     + " search path or in the same directory as the root drawing.",
-                "Paths may be present on references to raster images.  Make sure these paths work or that the root"
+                "Paths may be present on references to raster images.  Make sure these paths work or that the root" // not translated: written into the transmittal report
                     + " drawing is using the correct references."
             );
             Paths(
                 CadTransmittalFileKind.PdfUnderlay,
-                "PDF Underlay paths were removed, so all underlay files must be placed on the OpenCAD2D search path or"
+                "PDF Underlay paths were removed, so all underlay files must be placed on the OpenCAD2D search path or" // not translated: written into the transmittal report
                     + " in the same directory as the root drawing.",
-                "Paths may be present on references to PDF underlay files.  Make sure these paths work or that the root"
+                "Paths may be present on references to PDF underlay files.  Make sure these paths work or that the root" // not translated: written into the transmittal report
                     + " drawing is using the correct references."
             );
 
             if (sent.Any(IsShx))
             {
                 Line(
-                    "Please copy these fonts to the OpenCAD2D Fonts directory and check with the font manufacturer about"
+                    "Please copy these fonts to the OpenCAD2D Fonts directory and check with the font manufacturer about" // not translated: written into the transmittal report
                         + " distribution rights."
                 );
                 Line();
@@ -1508,16 +1513,16 @@ namespace OpenCAD2D.SheetSets
 
             if (sent.Any(f => IsFont(f) && !IsShx(f)))
             {
-                Line("TTF fonts must be registered with the Operating System.  To register,");
-                Line("On Windows:");
-                Line("Copy these files to the system fonts folder or use the fonts application in the Control Panel.");
-                Line("Check with the font manufacturer about distribution rights.");
+                Line("TTF fonts must be registered with the Operating System.  To register,"); // not translated: written into the transmittal report
+                Line("On Windows:"); // not translated: written into the transmittal report
+                Line("Copy these files to the system fonts folder or use the fonts application in the Control Panel."); // not translated: written into the transmittal report
+                Line("Check with the font manufacturer about distribution rights."); // not translated: written into the transmittal report
                 Line();
             }
 
             if (sent.Any(f => f.Kind == CadTransmittalFileKind.PlotStyleTable))
             {
-                Line("Please copy these files to the OpenCAD2D Plot Style Table Search Path directory.");
+                Line("Please copy these files to the OpenCAD2D Plot Style Table Search Path directory."); // not translated: written into the transmittal report
             }
 
             return text.ToString();

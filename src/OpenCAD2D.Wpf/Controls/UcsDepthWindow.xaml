@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.UcsDepthWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Orthographic UCS depth"
+    Title="{local:T ui.ucs-depth.title.orthographic-ucs-depth}"
     Width="436"
     SizeToContent="Height"
     WindowStyle="None"
@@ -40,12 +41,12 @@
                 Padding="12,8"
                 MouseLeftButtonDown="OnHeaderDown"
             >
-                <TextBlock Text="Orthographic UCS depth" FontWeight="SemiBold" />
+                <TextBlock Text="{local:T ui.ucs-depth.orthographic-ucs-depth}" FontWeight="SemiBold" />
             </Border>
 
             <TextBlock
                 DockPanel.Dock="Bottom"
-                Text="{Binding Notice}"
+                Text="{local:Shown Notice}"
                 Foreground="{StaticResource GhWarn}"
                 FontSize="11"
                 Margin="12,0,12,8"
@@ -70,7 +71,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
-                    Text="{Binding Label}"
+                    Text="{local:Shown Label}"
                     Foreground="{StaticResource GhIcon}"
                     VerticalAlignment="Center"
                     Margin="0,0,8,0"
@@ -80,7 +81,7 @@
                     Grid.Column="1"
                     Style="{StaticResource BlockNumber}"
                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="Depth"
+                    AutomationProperties.Name="{local:T ui.ucs-depth.reader.depth}"
                 />
                 <Button
                     Grid.Column="2"
@@ -88,8 +89,8 @@
                     Padding="5"
                     Margin="8,0,0,0"
                     Click="OnPick"
-                    ToolTip="Select new origin"
-                    AutomationProperties.Name="Select new origin"
+                    ToolTip="{local:T ui.ucs-depth.tip.select-new-origin}"
+                    AutomationProperties.Name="{local:T ui.ucs-depth.reader.select-new-origin}"
                 >
                     <Path
                         Data="M4 4l7 17 2-7 7-2z"
@@ -104,7 +105,7 @@
                 <Button
                     Grid.Column="3"
                     Style="{StaticResource StylePrimaryButton}"
-                    Content="OK"
+                    Content="{local:T ui.ucs-depth.ok}"
                     Padding="14,5"
                     MinWidth="75"
                     Margin="8,0,0,0"
@@ -114,7 +115,7 @@
                 <Button
                     Grid.Column="4"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Cancel"
+                    Content="{local:T ui.ucs-depth.cancel}"
                     Padding="14,5"
                     MinWidth="75"
                     Margin="8,0,0,0"

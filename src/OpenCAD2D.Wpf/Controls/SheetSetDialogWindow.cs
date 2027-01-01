@@ -83,8 +83,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Title = title,
-                Filter = filter,
+                Title = CadUiLanguage.Show(title),
+                Filter = CadUiLanguage.Show(filter),
                 CheckFileExists = true,
             };
             if (!string.IsNullOrWhiteSpace(current))
@@ -96,6 +96,11 @@ namespace OpenCAD2D.Wpf
         }
 
         private string AskFolder(string current) =>
-            CadFolderDialog.Pick(this, "Choose a folder", current, "Use this folder");
+            CadFolderDialog.Pick(
+                this,
+                CadTexts.Get("ui.sheet-set-dialog.title.choose-a-folder"),
+                current,
+                CadTexts.Get("ui.sheet-set-dialog.use-this-folder")
+            );
     }
 }

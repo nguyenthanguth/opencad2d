@@ -242,7 +242,7 @@
                                         Content="{local:T ui.group-manager.find-name}"
                                         Margin="0,0,6,0"
                                         Click="OnPick"
-                                        Tag="{local:T ui.group-manager.find-name-2}"
+                                        Tag="{local:En ui.group-manager.find-name-2}"
                                     />
                                     <Button
                                         Style="{StaticResource SmallButton}"

@@ -557,7 +557,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 .Descendants()
                 .Single(e =>
                     e.Name.LocalName == "TextBox"
-                    && ((string)e.Attribute("ToolTip") ?? string.Empty).Contains("1 to 999 for a printer")
+                    && DialogXaml
+                        .English((string)e.Attribute("ToolTip") ?? string.Empty)
+                        .Contains("1 to 999 for a printer")
                 );
             Assert.Equal("True", (string)copiesXaml.Attribute("ToolTipService.ShowOnDisabled"));
         }

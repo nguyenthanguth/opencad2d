@@ -777,8 +777,8 @@ namespace OpenCAD2D
             }
 
             return isModel
-                ? "Cannot use paper space setup in model space."
-                : "Cannot use model tab setup in paper space.";
+                ? CadTexts.Get("cmd.plot-settings.cannot-use-paper-space-setup-in")
+                : CadTexts.Get("cmd.plot-settings.cannot-use-model-tab-setup-in");
         }
 
         /// <summary>
@@ -873,7 +873,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="name">The name typed.</param>
         /// <returns>The reason, in a sentence; null where the name is a good one.</returns>
-        public static string CheckPageSetupName(string name) => CadPlotStyleSheet.CheckSymbolName(name, "page setup");
+        public static string CheckPageSetupName(string name) => CadPlotStyleSheet.CheckSymbolName(name, true);
 
         /// <summary>
         /// Writes the settings as a named page setup of a layout, as <see cref="SaveAsPageSetup(CadDocument, string, bool)"/>
@@ -955,12 +955,16 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return CadEditResult.Refuse("The drawing has no page setup named " + name.Trim() + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-drawing-has-no-page-setup", name.Trim())
+                );
             }
 
             if (LayoutOf(document, space) == null)
             {
-                return CadEditResult.Refuse("The space " + space.Name + " has no LAYOUT to keep its page setup in.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-space-has-no-layout-to", space.Name)
+                );
             }
 
             string kind = PageSetupRefusedIn(found.Value.Value.ModelType, space.IsModel);
@@ -977,9 +981,13 @@ namespace OpenCAD2D
             {
                 CadSpace target = SpaceIn(scope.Document, spaceName, isModel);
                 DxfLayout layout = LayoutOf(scope.Document, target)
-                    ?? throw new InvalidOperationException("The space " + spaceName + " has no LAYOUT.");
+                    ?? throw new InvalidOperationException(
+                        CadTexts.Format("cmd.plot-settings.the-space-has-no-layout", spaceName)
+                    );
                 DxfPlotSettings setup = PageSetupNamed(scope.Document.Database, key)?.Value
-                    ?? throw new InvalidOperationException("The drawing has no page setup named " + key + ".");
+                    ?? throw new InvalidOperationException(
+                        CadTexts.Format("cmd.plot-settings.the-drawing-has-no-page-setup", key)
+                    );
                 layout.CopyFrom(setup);
                 CopyTransparency(setup, layout);
                 layout.PlotSettingsName = key;
@@ -1045,7 +1053,7 @@ namespace OpenCAD2D
 
             if (wanted.Count == 0)
             {
-                return CadEditResult.Refuse("The drawing has none of the page setups asked for.");
+                return CadEditResult.Refuse(CadTexts.Get("error.plot-settings.the-drawing-has-none-of-the"));
             }
 
             return document.ApplyEdit("PAGESETUP", PlannedPageSetup(wanted[0].Key), scope =>
@@ -1105,7 +1113,9 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return CadEditResult.Refuse("The drawing has no page setup named " + name.Trim() + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-drawing-has-no-page-setup", name.Trim())
+                );
             }
 
             string refused = CheckPageSetupName(newName);
@@ -1121,7 +1131,9 @@ namespace OpenCAD2D
 
             if (other != null && !string.Equals(other.Value.Key, old, StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The drawing has a page setup named " + other.Value.Key + " already.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-drawing-has-a-page-setup", other.Value.Key)
+                );
             }
 
             return document.ApplyEdit("PAGESETUP", PlannedPageSetup(key), scope =>
@@ -1172,7 +1184,9 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                return CadEditResult.Refuse("The drawing has no page setup named " + name.Trim() + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-drawing-has-no-page-setup", name.Trim())
+                );
             }
 
             string key = found.Value.Key;
@@ -1241,7 +1255,7 @@ namespace OpenCAD2D
 
         /// <summary>The change a page setup written by name plans: a setting of the drawing, named by the page setup.</summary>
         private static IReadOnlyList<CadEditRecord> PlannedPageSetup(string name) =>
-            new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, name) };
+            new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, name) }; // not translated: an edit's name, read by programs
 
         /// <summary>The drawing's dictionary of page setups, made where it has none.</summary>
         private static DxfDBDictionary PageSetupDictionary(DxfDatabase database)
@@ -1323,7 +1337,7 @@ namespace OpenCAD2D
 
         /// <summary>The settings of plot settings that stand in no list of the drawing, as a tool's override does.</summary>
         internal static CadPlotSettings Of(DxfDatabase database, DxfPlotSettings settings, bool isModel) =>
-            From(database, settings, isModel, "a tool's page setup");
+            From(database, settings, isModel, "a tool's page setup"); // not translated: for the log
 
         /// <summary>Settings read from plot settings: a layout's or a page setup's; the defaults of the space where there are none.</summary>
         private static CadPlotSettings From(DxfDatabase database, DxfPlotSettings layout, bool isModel, string what)
@@ -1516,7 +1530,9 @@ namespace OpenCAD2D
 
             if (LayoutOf(document, space) == null)
             {
-                return CadEditResult.Refuse("The space " + space.Name + " has no LAYOUT to keep its page setup in.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.plot-settings.the-space-has-no-layout-to", space.Name)
+                );
             }
 
             return document.ApplyEdit("PLOT", Planned(space), EditOf(space));
@@ -1524,7 +1540,7 @@ namespace OpenCAD2D
 
         /// <summary>The change a page setup written to a space plans: a setting of the drawing, named by the space.</summary>
         internal static IReadOnlyList<CadEditRecord> Planned(CadSpace space) =>
-            new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, space.Name) };
+            new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, space.Name) }; // not translated: an edit's name, read by programs
 
         /// <summary>The edit that writes a copy of the settings as they are now into a space's LAYOUT, found again by name in the drawing the edit sees.</summary>
         internal Action<CadEditScope> EditOf(CadSpace space) => EditOf(space, DisplayBox.Empty, false);
@@ -1554,7 +1570,9 @@ namespace OpenCAD2D
                 }
 
                 DxfLayout layout = LayoutOf(scope.Document, target)
-                    ?? throw new InvalidOperationException("The space " + name + " has no LAYOUT.");
+                    ?? throw new InvalidOperationException(
+                        CadTexts.Format("cmd.plot-settings.the-space-has-no-layout", name)
+                    );
 
                 if (computeFitAndCenter)
                 {
@@ -2206,7 +2224,7 @@ namespace OpenCAD2D
                 "1"
             ),
             new VisualStylePreset(
-                "Shades of Gray",
+                "Shades of Gray", // not translated: the name of a visual style
                 23,
                 "2",
                 "2",
@@ -2266,7 +2284,7 @@ namespace OpenCAD2D
                 "13"
             ),
             new VisualStylePreset(
-                "Shaded with edges",
+                "Shaded with edges", // not translated: the name of a visual style
                 26,
                 "2",
                 "2",
@@ -2599,8 +2617,8 @@ namespace OpenCAD2D
             Array.AsReadOnly(
                 new[]
                 {
-                    NoneInch("Letter", 8.5, 11.0, 6.35, 6.35, "8.50", "11.00"),
-                    NoneInch("Legal", 8.5, 14.0, 6.35, 6.35, "8.50", "14.0"),
+                    NoneInch("Letter", 8.5, 11.0, 6.35, 6.35, "8.50", "11.00"), // not translated: a paper size's name
+                    NoneInch("Legal", 8.5, 14.0, 6.35, 6.35, "8.50", "14.0"), // not translated: a paper size's name
                     NoneInch("ANSI A", 8.5, 11.0, 6.35, 19.05, "8.50", "11.00"),
                     NoneInch("ANSI A", 11.0, 8.5, 6.35, 19.05, "11.00", "8.50"),
                     NoneInch("ANSI B", 11.0, 17.0, 6.35, 19.05, "11.00", "17.00"),
@@ -2617,8 +2635,8 @@ namespace OpenCAD2D
                     NoneInch("ARCH D", 36.0, 24.0, 6.35, 19.05, "36.00", "24.00"),
                     NoneInch("ARCH E", 36.0, 48.0, 6.35, 19.05, "36.00", "48.00"),
                     NoneInch("ARCH E", 48.0, 36.0, 6.35, 19.05, "48.00", "36.00"),
-                    NoneInch("ARCH E1", 30.0, 42.0, 6.35, 19.05, "30.00", "42.00"),
-                    NoneInch("ARCH E1", 42.0, 30.0, 6.35, 19.05, "42.00", "30.00"),
+                    NoneInch("ARCH E1", 30.0, 42.0, 6.35, 19.05, "30.00", "42.00"), // not translated: a paper size's name
+                    NoneInch("ARCH E1", 42.0, 30.0, 6.35, 19.05, "42.00", "30.00"), // not translated: a paper size's name
                     NoneMm("ISO A4", 210.0, 297.0),
                     NoneMm("ISO A4", 297.0, 210.0),
                     NoneMm("ISO A3", 297.0, 420.0),
@@ -2640,11 +2658,11 @@ namespace OpenCAD2D
                     NoneMm("ISO C5", 229.0, 162.0),
                     NoneMm("700mm", 700.0, 1000.0),
                     NonePixels("VGA", 480, 640),
-                    NonePixels("Super VGA", 600, 800),
+                    NonePixels("Super VGA", 600, 800), // not translated: a paper size's name
                     NonePixels("XGA", 768, 1024),
-                    NonePixels("Sun Standard", 900, 1152),
-                    NonePixels("XGA Hi-Res", 1200, 1600),
-                    NonePixels("Sun Hi-Res", 1280, 1600),
+                    NonePixels("Sun Standard", 900, 1152), // not translated: a paper size's name
+                    NonePixels("XGA Hi-Res", 1200, 1600), // not translated: a paper size's name
+                    NonePixels("Sun Hi-Res", 1280, 1600), // not translated: a paper size's name
                 }
             );
 
@@ -2716,7 +2734,7 @@ namespace OpenCAD2D
                 sideMargin,
                 topBottomMargin
             );
-            string label = name + " (" + widthText + " x " + heightText + " Inches)";
+            string label = name + " (" + widthText + " x " + heightText + " Inches)"; // not translated: a paper size's name
             string canonical = name.Replace(' ', '_') + "_(" + widthText + "_x_" + heightText + "_Inches)";
             return new NoneMediaEntry(paper, label, canonical, false);
         }
@@ -2732,7 +2750,7 @@ namespace OpenCAD2D
             var paper = new CadPaper(name, width, height, 0.0, 0.0, 0.0, 0.0);
             string w = width.ToString("0.00", CultureInfo.InvariantCulture);
             string h = height.ToString("0.00", CultureInfo.InvariantCulture);
-            string label = name + " (" + w + " x " + h + " Pixels)";
+            string label = name + " (" + w + " x " + h + " Pixels)"; // not translated: a paper size's name
             string canonical = name.Replace(' ', '_') + "_(" + w + "_x_" + h + "_Pixels)";
             return new NoneMediaEntry(paper, label, canonical, true);
         }

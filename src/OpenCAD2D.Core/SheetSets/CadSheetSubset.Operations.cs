@@ -114,7 +114,7 @@ namespace OpenCAD2D.SheetSets
             if (source == null)
             {
                 throw new InvalidOperationException(
-                    "There is no sheet creation template for a new sheet: set one for the sheet set or the subset."
+                    CadTexts.Get("cmd.sheet-subset.there-is-no-sheet-creation-template")
                 );
             }
 
@@ -124,16 +124,17 @@ namespace OpenCAD2D.SheetSets
             string path = IoPath.GetFullPath(IoPath.Combine(folder, name));
             if (IoFile.Exists(path))
             {
-                throw new IOException("The file " + path + " is there already.");
+                throw new IOException(CadTexts.Format("cmd.sheet-subset.the-file-is-there-already", path));
             }
 
             string dwt = source.File.Resolve(File.Folder);
             if (dwt == null)
             {
                 throw new FileNotFoundException(
-                    "The sheet creation template "
-                        + (source.File.FileName ?? source.File.RelativeFileName)
-                        + " is not there."
+                    CadTexts.Format(
+                        "cmd.sheet-subset.the-sheet-creation-template-is-not",
+                        (source.File.FileName ?? source.File.RelativeFileName)
+                    )
                 );
             }
 
@@ -142,7 +143,7 @@ namespace OpenCAD2D.SheetSets
             if (chosen == null)
             {
                 throw new FileNotFoundException(
-                    "The sheet creation template " + dwt + " has no layout \"" + source.Name + "\".",
+                    CadTexts.Format("cmd.sheet-subset.the-sheet-creation-template-has-no", dwt, source.Name),
                     dwt
                 );
             }
@@ -221,12 +222,15 @@ namespace OpenCAD2D.SheetSets
             string path = CadSheetSetDrawings.Full(drawingFile);
             if (!IoFile.Exists(path))
             {
-                throw new FileNotFoundException("The drawing " + path + " is not there.", path);
+                throw new FileNotFoundException(
+                    CadTexts.Format("cmd.sheet-subset.the-drawing-is-not-there", path),
+                    path
+                );
             }
 
             if (!CadDrawingFile.IsDwgName(path))
             {
-                throw new InvalidOperationException("Only a layout of a DWG can be a sheet, not one of " + path + ".");
+                throw new InvalidOperationException(CadTexts.Format("cmd.sheet-subset.only-a-layout-of-a-dwg", path));
             }
 
             DxfDatabase database = CadDrawingFile.Open(path);
@@ -238,7 +242,7 @@ namespace OpenCAD2D.SheetSets
                 if (layout == null)
                 {
                     throw new InvalidOperationException(
-                        "The drawing " + path + " has no layout \"" + layoutName + "\"."
+                        CadTexts.Format("cmd.sheet-subset.the-drawing-has-no-layout", path, layoutName)
                     );
                 }
 

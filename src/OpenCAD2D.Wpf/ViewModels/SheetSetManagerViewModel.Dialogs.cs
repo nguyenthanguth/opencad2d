@@ -46,7 +46,10 @@ namespace OpenCAD2D.Wpf
 
                     if (!done)
                     {
-                        throw refusal ?? new InvalidOperationException("The sheet set could not be changed.");
+                        throw refusal
+                            ?? new InvalidOperationException(
+                                CadTexts.Get("ui.sheet-set-manager.the-sheet-set-could-not-be")
+                            );
                     }
                 },
             };
@@ -62,8 +65,8 @@ namespace OpenCAD2D.Wpf
             {
                 _main.Say(
                     _current?.SheetSet.Find(sheetId) == null
-                        ? "The sheet is no longer in the sheet set."
-                        : "The sheet is no longer in the sheet set: refresh the palette."
+                        ? CadTexts.Get("ui.sheet-set-manager.the-sheet-is-no-longer-in")
+                        : CadTexts.Get("ui.sheet-set-manager.the-sheet-is-no-longer-in-2")
                 );
                 return false;
             }

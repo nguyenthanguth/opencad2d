@@ -39,8 +39,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Publish to PDF",
-                Filter = "PDF files (*.pdf)|*.pdf",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-publish-options.title.publish-to-pdf")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.sheet-set-publish-options.pdf-files-pdf-pdf")),
                 DefaultExt = ".pdf",
                 OverwritePrompt = true,
             };
@@ -59,7 +59,11 @@ namespace OpenCAD2D.Wpf
         }
 
         private static string AskFolder(Window owner, string folder) =>
-            CadFolderDialog.Pick(owner, "Select a Folder for the PDF Files", folder);
+            CadFolderDialog.Pick(
+                owner,
+                CadTexts.Get("ui.sheet-set-publish-options.title.select-a-folder-for-the-pdf"),
+                folder
+            );
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

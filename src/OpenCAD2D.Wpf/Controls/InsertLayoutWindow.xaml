@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.InsertLayoutWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Insert Layout(s)"
+    Title="{local:T ui.insert-layout.title.insert-layout-s}"
     Width="340"
     Height="400"
     WindowStyle="None"
@@ -45,9 +46,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.insert-layout.tip.close}"
                     />
-                    <TextBlock Text="Insert Layout(s)" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.insert-layout.insert-layout-s}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -55,7 +61,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.insert-layout.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -64,7 +70,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.insert-layout.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         IsCancel="True"
@@ -76,18 +82,23 @@
             <DockPanel Margin="16,12">
                 <TextBlock
                     DockPanel.Dock="Top"
-                    Text="{Binding FileName}"
-                    ToolTip="{Binding FileName}"
+                    Text="{local:Shown FileName}"
+                    ToolTip="{local:Shown FileName}"
                     FontFamily="{StaticResource GhMonoFont}"
                     FontSize="11"
                     Foreground="{StaticResource GhTextMuted}"
                     TextTrimming="CharacterEllipsis"
                     Margin="0,0,0,6"
                 />
-                <TextBlock DockPanel.Dock="Top" Text="Layout name(s):" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock
+                    DockPanel.Dock="Top"
+                    Text="{local:T ui.insert-layout.layout-name-s}"
+                    FontWeight="SemiBold"
+                    Margin="0,0,0,6"
+                />
                 <TextBlock
                     DockPanel.Dock="Bottom"
-                    Text="Ctrl or Shift picks several; OK brings each in after the drawing's last tab."
+                    Text="{local:T ui.insert-layout.ctrl-or-shift-picks-several-ok}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                     Margin="0,6,0,0"
@@ -97,7 +108,7 @@
                     BorderBrush="{StaticResource GhBorder}"
                     Foreground="{StaticResource GhText}"
                     SelectionMode="Extended"
-                    AutomationProperties.Name="Layout name(s)"
+                    AutomationProperties.Name="{local:T ui.insert-layout.reader.layout-name-s}"
                     ItemsSource="{Binding Layouts}"
                     MouseDoubleClick="OnOk"
                 >
@@ -108,7 +119,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Text="{local:Shown Name}" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

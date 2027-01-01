@@ -15,8 +15,9 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class SheetSetPropertiesViewModel : SheetSetGridViewModel
     {
-        private const string TemplateFilter =
-            "Drawing templates (*.dwt)|*.dwt|Drawings (*.dwg)|*.dwg|All files (*.*)|*.*";
+        private static readonly string TemplateFilter = CadTexts.Get(
+            "ui.sheet-set-properties.drawing-templates-dwt-dwt-drawings-dwg"
+        );
 
         private readonly List<KeyValuePair<SheetSetGridRow, CadSheetSetPropertyFlags>> _custom =
             new List<KeyValuePair<SheetSetGridRow, CadSheetSetPropertyFlags>>();
@@ -36,79 +37,96 @@ namespace OpenCAD2D.Wpf
             CadSheetSet set = File.SheetSet;
             _template = set.Template;
             _labelBlock = set.LabelBlock;
-            AddSection("Sheet Set");
+            AddSection(CadTexts.Get("ui.sheet-set-properties.sheet-set"));
             AddText(
-                "Name",
+                CadTexts.Get("ui.sheet-set-properties.name"),
                 set.Name,
-                "The name of the sheet set, shown at the top of the Sheet List and in the title of its dialogs.",
+                CadTexts.Get("ui.sheet-set-properties.the-name-of-the-sheet-set"),
                 options != null && options.NameReadOnly
             );
             AddText(
-                "Sheet set data file",
+                CadTexts.Get("ui.sheet-set-properties.sheet-set-data-file"),
                 File.Path,
-                "The .dst file that holds the sheet set. It is shown here and cannot be changed.",
+                CadTexts.Get("ui.sheet-set-properties.the-dst-file-that-holds-the"),
                 true
             );
             AddText(
-                "Description",
+                CadTexts.Get("ui.sheet-set-properties.description"),
                 set.Description,
-                "Free text kept in the .dst. A field reads it: SheetSet > Description."
+                CadTexts.Get("ui.sheet-set-properties.free-text-kept-in-the-dst")
             );
             AddPath(
-                "Model view",
+                CadTexts.Get("ui.sheet-set-properties.model-view"),
                 string.Join("; ", set.ResourceLocations.Select(l => PathText(l, File.Folder))),
-                "The folders the Model Views tab lists drawings from. Several folders are separated by a semicolon; the ... button adds one.",
+                CadTexts.Get("ui.sheet-set-properties.the-folders-the-model-views-tab"),
                 BrowseModelFolder
             );
             AddPath(
-                "Label block for views",
+                CadTexts.Get("ui.sheet-set-properties.label-block-for-views"),
                 DrawingText(_labelBlock, File.Folder),
-                "The block placed with a view that is put on a sheet from the Model Views tab: a drawing, then a block in it.",
+                CadTexts.Get("ui.sheet-set-properties.the-block-placed-with-a-view"),
                 PickLabel,
                 true
             );
             AddText(
-                "Callout blocks",
-                "(kept; not used by OpenCAD2D)",
-                "Callout blocks are not used by OpenCAD2D. The list is kept as it is when the sheet set is saved, so AutoCAD still has it.",
+                CadTexts.Get("ui.sheet-set-properties.callout-blocks"),
+                CadTexts.Get("ui.sheet-set-properties.kept-not-used-by-opencad2d"),
+                CadTexts.Get("ui.sheet-set-properties.callout-blocks-are-not-used-by"),
                 true
             );
             AddPath(
-                "Page setup overrides file",
+                CadTexts.Get("ui.sheet-set-properties.page-setup-overrides-file"),
                 PathText(set.PageSetupOverrides, File.Folder),
-                "A drawing template whose page setups Publish Using Page Setup Override can apply to every sheet in place of its own.",
+                CadTexts.Get("ui.sheet-set-properties.a-drawing-template-whose-page-setups"),
                 BrowseOverrides
             );
-            AddSection("Project Control");
-            AddText("Project number", set.ProjectNumber, Project("ProjectNumber", "Project number"));
-            AddText("Project name", set.ProjectName, Project("ProjectName", "Project name"));
-            AddText("Project phase", set.ProjectPhase, Project("ProjectPhase", "Project phase"));
-            AddText("Project milestone", set.ProjectMilestone, Project("ProjectMilestone", "Project milestone"));
-            AddSection("Sheet Creation");
+            AddSection(CadTexts.Get("ui.sheet-set-properties.project-control"));
+            AddText(
+                CadTexts.Get("ui.sheet-set-properties.project-number"),
+                set.ProjectNumber,
+                Project("ProjectNumber", CadTexts.Get("ui.sheet-set-properties.project-number"))
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-properties.project-name"),
+                set.ProjectName,
+                Project("ProjectName", CadTexts.Get("ui.sheet-set-properties.project-name"))
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-properties.project-phase"),
+                set.ProjectPhase,
+                Project("ProjectPhase", CadTexts.Get("ui.sheet-set-properties.project-phase"))
+            );
+            AddText(
+                CadTexts.Get("ui.sheet-set-properties.project-milestone"),
+                set.ProjectMilestone,
+                Project("ProjectMilestone", CadTexts.Get("ui.sheet-set-properties.project-milestone"))
+            );
+            AddSection(CadTexts.Get("ui.sheet-set-properties.sheet-creation"));
             AddPath(
-                "Sheet storage location",
+                CadTexts.Get("ui.sheet-set-properties.sheet-storage-location"),
                 PathText(set.NewSheetLocation, File.Folder),
-                "The folder a new sheet's drawing is saved in. A subset can name a folder of its own.",
+                CadTexts.Get("ui.sheet-set-properties.the-folder-a-new-sheets-drawing"),
                 BrowseLocation
             );
             AddPath(
-                "Sheet creation template",
+                CadTexts.Get("ui.sheet-set-properties.sheet-creation-template"),
                 DrawingText(_template, File.Folder),
-                "The template layout new sheets are made from: a layout name and its DWT or DWG. The ... button opens Select Layout as Sheet Template.",
+                CadTexts.Get("ui.sheet-set-properties.the-template-layout-new-sheets-are"),
                 PickSheetTemplate,
                 true
             );
             AddYesNo(
-                "Prompt for template",
+                CadTexts.Get("ui.sheet-set-properties.prompt-for-template"),
                 set.PromptForTemplate,
-                "Yes asks which template layout to use each time a sheet is made. No always uses the sheet creation template."
+                CadTexts.Get("ui.sheet-set-properties.yes-asks-which-template-layout-to")
             );
             BuildCustomRows();
             SelectedRow = Row("Name");
         }
 
         /// <summary>Gets the dialog's title: "Sheet Set Properties - Tower".</summary>
-        public override string Title => Titled("Sheet Set Properties - " + File.SheetSet.Name);
+        public override string Title =>
+            Titled(CadTexts.Format("ui.sheet-set-properties.sheet-set-properties", File.SheetSet.Name));
 
         /// <summary>Gets or sets what the "..." button of Label block for views asks: given the block now named (or null), it returns the block chosen or null. The window sets it to a block picker.</summary>
         public Func<CadDrawingReference, CadDrawingReference> PickLabelBlock { get; set; }
@@ -136,7 +154,7 @@ namespace OpenCAD2D.Wpf
             SheetSetGridRow name = Row("Name");
             bool empty = name.Text.Trim().Length == 0;
             name.HasError = empty;
-            return empty ? "A sheet set needs a name." : null;
+            return empty ? CadTexts.Get("ui.sheet-set-properties.a-sheet-set-needs-a-name") : null;
         }
 
         /// <inheritdoc />
@@ -144,17 +162,17 @@ namespace OpenCAD2D.Wpf
         {
             string name = Row("Name").Text.Trim();
             SheetSetGridRow description = Row("Description");
-            SheetSetGridRow model = Row("Model view");
-            SheetSetGridRow overrides = Row("Page setup overrides file");
-            SheetSetGridRow location = Row("Sheet storage location");
-            SheetSetGridRow prompt = Row("Prompt for template");
+            SheetSetGridRow model = Row(CadTexts.Get("ui.sheet-set-properties.model-view"));
+            SheetSetGridRow overrides = Row(CadTexts.Get("ui.sheet-set-properties.page-setup-overrides-file"));
+            SheetSetGridRow location = Row(CadTexts.Get("ui.sheet-set-properties.sheet-storage-location"));
+            SheetSetGridRow prompt = Row(CadTexts.Get("ui.sheet-set-properties.prompt-for-template"));
             List<string> folders = model.Text.Split(';').Select(f => f.Trim()).Where(f => f.Length > 0).ToList();
             List<KeyValuePair<string, string>> projects = new[]
             {
-                "Project number",
-                "Project name",
-                "Project phase",
-                "Project milestone",
+                CadTexts.Get("ui.sheet-set-properties.project-number"),
+                CadTexts.Get("ui.sheet-set-properties.project-name"),
+                CadTexts.Get("ui.sheet-set-properties.project-phase"),
+                CadTexts.Get("ui.sheet-set-properties.project-milestone"),
             }
                 .Where(label => Row(label).IsEdited)
                 .Select(label => new KeyValuePair<string, string>(label, Row(label).Text))
@@ -240,13 +258,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private static string Project(string field, string label) =>
-            "A free text kept in the .dst ("
-            + field
-            + "). A field reads it: SheetSet > "
-            + label
-            + ", or CurrentSheetSet"
-            + field
-            + ".";
+            CadTexts.Format("ui.sheet-set-properties.a-free-text-kept-in-the", field, label, field);
 
         /// <summary>Makes the rows of the custom properties again from the set, keeping what was typed in a value that is still there.</summary>
         private void BuildCustomRows()
@@ -267,14 +279,14 @@ namespace OpenCAD2D.Wpf
 
             _custom.Clear();
             IReadOnlyList<CadSheetSetProperty> properties = File.SheetSet.CustomProperties;
-            AddSection("Sheet Set Custom Properties");
+            AddSection(CadTexts.Get("ui.sheet-set-properties.sheet-set-custom-properties"));
             _firstCustom = Rows[Rows.Count - 1];
             foreach (CadSheetSetProperty property in properties.Where(p => p.IsSetProperty))
             {
                 SheetSetGridRow row = AddText(
                     property.Name,
                     property.Value,
-                    "A custom property of the sheet set. A field reads it: SheetSet > " + property.Name + "."
+                    CadTexts.Format("ui.sheet-set-properties.a-custom-property-of-the-sheet", property.Name)
                 );
                 _custom.Add(new KeyValuePair<SheetSetGridRow, CadSheetSetPropertyFlags>(row, property.Flags));
                 if (typed.TryGetValue(property.Name, out string text))
@@ -283,13 +295,13 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            AddSection("Sheet Custom Properties");
+            AddSection(CadTexts.Get("ui.sheet-set-properties.sheet-custom-properties"));
             foreach (CadSheetSetProperty property in properties.Where(p => p.IsSheetProperty && !p.IsSetProperty))
             {
                 AddText(
                     property.Name,
                     property.Value,
-                    "A custom property of every sheet; this is its default value. A sheet's own value is set in its Sheet Properties.",
+                    CadTexts.Get("ui.sheet-set-properties.a-custom-property-of-every-sheet"),
                     true
                 );
             }
@@ -299,7 +311,7 @@ namespace OpenCAD2D.Wpf
 
         private bool BrowseModelFolder()
         {
-            SheetSetGridRow row = Row("Model view");
+            SheetSetGridRow row = Row(CadTexts.Get("ui.sheet-set-properties.model-view"));
             string last = row.Text.Split(';').Select(f => f.Trim()).LastOrDefault(f => f.Length > 0);
             string folder = AskFolder(last);
             if (folder == null)
@@ -313,8 +325,12 @@ namespace OpenCAD2D.Wpf
 
         private bool BrowseOverrides()
         {
-            SheetSetGridRow row = Row("Page setup overrides file");
-            string file = AskFile("Page setup overrides file", TemplateFilter, row.Text);
+            SheetSetGridRow row = Row(CadTexts.Get("ui.sheet-set-properties.page-setup-overrides-file"));
+            string file = AskFile(
+                CadTexts.Get("ui.sheet-set-properties.page-setup-overrides-file"),
+                TemplateFilter,
+                row.Text
+            );
             if (file == null)
             {
                 return false;
@@ -326,7 +342,7 @@ namespace OpenCAD2D.Wpf
 
         private bool BrowseLocation()
         {
-            SheetSetGridRow row = Row("Sheet storage location");
+            SheetSetGridRow row = Row(CadTexts.Get("ui.sheet-set-properties.sheet-storage-location"));
             string folder = AskFolder(row.Text);
             if (folder == null)
             {
@@ -347,7 +363,10 @@ namespace OpenCAD2D.Wpf
 
             _template = chosen;
             _templateChanged = true;
-            Row("Sheet creation template").Text = DrawingText(chosen, File.Folder);
+            Row(CadTexts.Get("ui.sheet-set-properties.sheet-creation-template")).Text = DrawingText(
+                chosen,
+                File.Folder
+            );
             return true;
         }
 
@@ -361,7 +380,7 @@ namespace OpenCAD2D.Wpf
 
             _labelBlock = chosen;
             _labelChanged = true;
-            Row("Label block for views").Text = DrawingText(chosen, File.Folder);
+            Row(CadTexts.Get("ui.sheet-set-properties.label-block-for-views")).Text = DrawingText(chosen, File.Folder);
             return true;
         }
     }

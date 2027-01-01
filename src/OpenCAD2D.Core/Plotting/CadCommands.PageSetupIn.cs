@@ -45,18 +45,18 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter file name").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name")).AllowingSpaces();
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
                 {
-                    c.Write("Filename cannot be blank");
+                    c.Write(CadTexts.Get("cmd.page-setup-in.filename-cannot-be-blank"));
                     continue;
                 }
 
                 if (!IsUsablePathText(typed))
                 {
-                    c.Write("\"" + typed + "\": Invalid file name.");
+                    c.Write(CadTexts.Line("cmd.page-setup-in.invalid-file-name", typed));
                     yield break;
                 }
 
@@ -65,7 +65,7 @@ namespace OpenCAD2D
                 if (file == null)
                 {
                     string leaf = SafeLeafName(WithDefaultExtension(typed, ".dwg", ".dwg", ".dwt", ".dxf"));
-                    c.Write("\"" + leaf + "\": Can't find file.");
+                    c.Write(CadTexts.Line("cmd.common.file-not-found", leaf));
                     yield break;
                 }
 
@@ -85,7 +85,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot read " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-read", file, exception.Message));
                 yield break;
             }
 
@@ -94,7 +94,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter user defined page setup(s) to import or [?]").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Prompt("cmd.page-setup-in.enter-user-defined-page-setup-s", "[?]", null))
+                    .AllowingSpaces();
                 string names = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (names.Length == 0)
@@ -104,7 +106,7 @@ namespace OpenCAD2D
 
                 if (names == "?")
                 {
-                    c.Write("User defined page setup(s) in drawing:");
+                    c.Write(CadTexts.Get("cmd.page-setup-in.user-defined-page-setup-s-in"));
 
                     foreach (string name in available)
                     {
@@ -121,7 +123,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("The specified page setup(s) were not found in " + file + ".");
+                c.Write(CadTexts.Line("cmd.page-setup-in.the-specified-page-setup-s-were", file));
             }
 
             var existing = new HashSet<string>(
@@ -135,8 +137,12 @@ namespace OpenCAD2D
                 if (existing.Contains(name))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Page setup \"" + name + "\" already exists. Redefine it?", PlotYesNo, "N")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(
+                            CadTexts.Format("cmd.page-setup-in.page-setup-already-exists-redefine-it", name),
+                            PlotYesNo,
+                            "N"
+                        )
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                     if (!c.Input.Is("Yes"))
                     {

@@ -35,7 +35,12 @@ namespace OpenCAD2D.Wpf
             if (model.AskSheetFiles == null)
             {
                 model.AskSheetFiles = () =>
-                    AskFiles(this, "Select Drawings", "Drawings (*.dwg;*.dxf)|*.dwg;*.dxf|All files (*.*)|*.*", true);
+                    AskFiles(
+                        this,
+                        CadTexts.Get("ui.publish.title.select-drawings"),
+                        CadTexts.Get("ui.publish.drawings-dwg-dxf-dwg-dxf-all"),
+                        true
+                    );
             }
 
             if (model.AskLoadList == null)
@@ -44,8 +49,8 @@ namespace OpenCAD2D.Wpf
                 {
                     var files = AskFiles(
                         this,
-                        "Load List of Sheets",
-                        "Drawing Set Descriptions (*.dsd)|*.dsd|All files (*.*)|*.*",
+                        CadTexts.Get("ui.publish.title.load-list-of-sheets"),
+                        CadTexts.Get("ui.publish.drawing-set-descriptions-dsd-dsd-all"),
                         false
                     );
                     return files == null || files.Count == 0 ? null : files[0];
@@ -100,8 +105,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = title,
-                Filter = filter,
+                Title = CadUiLanguage.Show(title),
+                Filter = CadUiLanguage.Show(filter),
                 Multiselect = many,
                 CheckFileExists = true,
             };
@@ -112,8 +117,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "Save List As",
-                Filter = "Drawing Set Descriptions (*.dsd)|*.dsd",
+                Title = CadUiLanguage.Show(CadTexts.Get("ui.publish.title.save-list-as")),
+                Filter = CadUiLanguage.Show(CadTexts.Get("ui.publish.drawing-set-descriptions-dsd-dsd")),
             };
             CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
             return dialog;
@@ -129,8 +134,8 @@ namespace OpenCAD2D.Wpf
         {
             MessageBoxResult answer = MessageBox.Show(
                 owner,
-                "Replace the sheets in the list with those of the file?\n\nYes replaces them, No adds the file's sheets after them.",
-                "Load Sheet List",
+                CadUiLanguage.Show(CadTexts.Get("ui.publish.replace-the-sheets-in-the-list")),
+                CadUiLanguage.Show(CadTexts.Get("ui.publish.load-sheet-list")),
                 MessageBoxButton.YesNoCancel,
                 MessageBoxImage.Question
             );
@@ -138,7 +143,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private static string AskFolder(Window owner, string folder) =>
-            CadFolderDialog.Pick(owner, "Select a Folder for Generated Files", folder);
+            CadFolderDialog.Pick(owner, CadTexts.Get("ui.publish.title.select-a-folder-for-generated-files"), folder);
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

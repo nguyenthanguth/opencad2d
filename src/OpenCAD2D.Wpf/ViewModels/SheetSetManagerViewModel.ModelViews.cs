@@ -58,7 +58,7 @@ namespace OpenCAD2D.Wpf
         internal const string GuideModelViews =
             "https://nguyenthanguth.github.io/opencad2d/guides/presenter/sheet-sets.html#the-model-views-tab";
 
-        private const string ModelViewsTab = "Model Views";
+        private static readonly string ModelViewsTab = CadTexts.Get("ui.sheet-set-manager.model-views");
 
         private readonly SheetSetTabTree _modelTree = new SheetSetTabTree(true);
         private readonly Dictionary<string, ViewsCache> _modelViewsCache = new Dictionary<string, ViewsCache>(
@@ -198,7 +198,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsFileProblem(ex))
             {
-                _main.Say("Cannot read the views of " + drawing + ": " + ex.Message);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.cannot-read-the-views-of", drawing, ex.Message));
                 return Array.Empty<CadModelView>();
             }
         }
@@ -228,25 +228,40 @@ namespace OpenCAD2D.Wpf
             {
                 if (!CadShareProbe.Shared.Answers(row.Path))
                 {
-                    Details.Add(new SheetSetDetailRow("Folder", row.Path));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.folder"), row.Path));
                     Details.Add(
-                        new SheetSetDetailRow("Status", CadShareProbe.Shared.NotAnswered(row.Path), SheetSetTone.Warn)
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.status"),
+                            CadShareProbe.Shared.NotAnswered(row.Path),
+                            SheetSetTone.Warn
+                        )
                     );
                     return;
                 }
 
                 bool there = Directory.Exists(row.Path);
-                Details.Add(new SheetSetDetailRow("Folder", row.Path));
+                Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.folder"), row.Path));
                 Details.Add(
                     there
-                        ? new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
-                        : new SheetSetDetailRow("Status", "Not found: the folder does not exist.", SheetSetTone.Error)
+                        ? new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.status"),
+                            CadTexts.Get("ui.sheet-set-manager.available"),
+                            SheetSetTone.Ok
+                        )
+                        : new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.status"),
+                            CadTexts.Get("ui.sheet-set-manager.not-found-the-folder-does-not"),
+                            SheetSetTone.Error
+                        )
                 );
 
                 if (there)
                 {
                     Details.Add(
-                        new SheetSetDetailRow("Drawings", row.Children.Count.ToString(CultureInfo.InvariantCulture))
+                        new SheetSetDetailRow(
+                            CadTexts.Get("ui.sheet-set-manager.drawings"),
+                            row.Children.Count.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                 }
 
@@ -258,16 +273,22 @@ namespace OpenCAD2D.Wpf
 
             if (row.Kind == SheetSetTabRowKind.ModelView)
             {
-                Details.Add(new SheetSetDetailRow("View", row.Text));
+                Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.view"), row.Text));
             }
 
-            Details.Add(new SheetSetDetailRow("Drawing", Path.GetFileName(row.Path)));
-            Details.Add(new SheetSetDetailRow("Folder", folder));
+            Details.Add(
+                new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.drawing"), Path.GetFileName(row.Path))
+            );
+            Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.folder"), folder));
 
             if (!CadShareProbe.Shared.Answers(row.Path))
             {
                 Details.Add(
-                    new SheetSetDetailRow("Status", CadShareProbe.Shared.NotAnswered(row.Path), SheetSetTone.Warn)
+                    new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadShareProbe.Shared.NotAnswered(row.Path),
+                        SheetSetTone.Warn
+                    )
                 );
                 return;
             }
@@ -275,7 +296,11 @@ namespace OpenCAD2D.Wpf
             if (!file.Exists)
             {
                 Details.Add(
-                    new SheetSetDetailRow("Status", "Not found: the drawing does not exist.", SheetSetTone.Error)
+                    new SheetSetDetailRow(
+                        CadTexts.Get("ui.sheet-set-manager.status"),
+                        CadTexts.Get("ui.sheet-set-manager.not-found-the-drawing-does-not"),
+                        SheetSetTone.Error
+                    )
                 );
                 return;
             }
@@ -286,17 +311,17 @@ namespace OpenCAD2D.Wpf
 
                 if (view != null)
                 {
-                    Details.Add(new SheetSetDetailRow("Size", SizeOfView(view)));
+                    Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.size"), SizeOfView(view)));
                 }
             }
             else
             {
-                Details.Add(new SheetSetDetailRow("Size", SizeOf(file.Length)));
+                Details.Add(new SheetSetDetailRow(CadTexts.Get("ui.sheet-set-manager.size"), SizeOf(file.Length)));
             }
 
             Details.Add(
                 new SheetSetDetailRow(
-                    "Last saved",
+                    CadTexts.Get("ui.sheet-set-manager.last-saved"),
                     file.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                 )
             );
@@ -355,7 +380,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsFileProblem(ex))
             {
-                _main.Say("Cannot add the location " + folder + ": " + ex.Message);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.cannot-add-the-location", folder, ex.Message));
                 return false;
             }
 
@@ -366,13 +391,13 @@ namespace OpenCAD2D.Wpf
 
             if (!Directory.Exists(full))
             {
-                _main.Say("The folder " + full + " is not there.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-folder-is-not-there", full));
                 return false;
             }
 
             if (_current.SheetSet.ResourceLocations.Any(l => SamePath(l.Locate(_current.Folder), full)))
             {
-                _main.Say("The folder " + full + " is a resource location of the sheet set already.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-folder-is-a-resource-location", full));
                 return false;
             }
 
@@ -391,7 +416,7 @@ namespace OpenCAD2D.Wpf
 
             if (AskFolder == null)
             {
-                _main.Say("The folder dialog is shown by the window.");
+                _main.Say(CadTexts.Get("ui.sheet-set-manager.the-folder-dialog-is-shown-by"));
                 return false;
             }
 
@@ -424,7 +449,7 @@ namespace OpenCAD2D.Wpf
                 if (at < 0)
                 {
                     throw new InvalidOperationException(
-                        "The location " + location.Path + " is no longer in the sheet set: refresh the palette."
+                        CadTexts.Format("ui.sheet-set-manager.the-location-is-no-longer-in", location.Path)
                     );
                 }
 
@@ -474,7 +499,7 @@ namespace OpenCAD2D.Wpf
 
             if (!File.Exists(row.Path))
             {
-                _main.Say("The drawing " + row.Path + " is not found.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-drawing-is-not-found", row.Path));
                 return false;
             }
 
@@ -514,7 +539,7 @@ namespace OpenCAD2D.Wpf
 
             if (!File.Exists(row.Path))
             {
-                _main.Say("The drawing " + row.Path + " is not found.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-drawing-is-not-found", row.Path));
                 return false;
             }
 
@@ -546,7 +571,14 @@ namespace OpenCAD2D.Wpf
                         && Directory.Exists(folder)
                             ? offered
                             : Path.Combine(Path.GetDirectoryName(row.Path), Path.GetFileName(offered));
-                    zipPath = _main.AskGetFile(new CadGetFileRequest("Specify Zip File", start, "zip", 1));
+                    zipPath = _main.AskGetFile(
+                        new CadGetFileRequest(
+                            CadTexts.Get("ui.sheet-set-manager.title.specify-zip-file"),
+                            start,
+                            "zip",
+                            1
+                        )
+                    );
                 }
                 else
                 {
@@ -555,7 +587,7 @@ namespace OpenCAD2D.Wpf
 
                 if (string.IsNullOrWhiteSpace(zipPath))
                 {
-                    _main.Say("The transmittal was canceled.");
+                    _main.Say(CadTexts.Get("ui.sheet-set-manager.the-transmittal-was-canceled"));
                     return false;
                 }
 
@@ -567,7 +599,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (IsFileProblem(ex))
             {
                 GeometryHelperLog.Warn("SheetSetManagerViewModel: the model drawing transmittal was not made.", ex);
-                _main.Say("The transmittal failed: " + ex.Message);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-transmittal-failed", ex.Message));
                 return false;
             }
         }
@@ -695,7 +727,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsLocked)
             {
-                _main.Say("The sheet set is read-only and cannot be changed. " + _lockReason);
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-sheet-set-is-read-only", _lockReason));
                 return false;
             }
 
@@ -703,9 +735,7 @@ namespace OpenCAD2D.Wpf
 
             if (sheet == null)
             {
-                _main.Say(
-                    "Place on Sheet needs the layout current to be a sheet of the sheet set: show a sheet first."
-                );
+                _main.Say(CadTexts.Get("ui.sheet-set-manager.place-on-sheet-needs-the-layout"));
                 return false;
             }
 
@@ -716,7 +746,7 @@ namespace OpenCAD2D.Wpf
 
             if (!File.Exists(row.Path))
             {
-                _main.Say("The drawing " + row.Path + " is not found.");
+                _main.Say(CadTexts.Format("ui.sheet-set-manager.the-drawing-is-not-found", row.Path));
                 return false;
             }
 
@@ -750,7 +780,7 @@ namespace OpenCAD2D.Wpf
                 var sheet =
                     set.Find(sheetId) as CadSheetSetSheet
                     ?? throw new InvalidOperationException(
-                        "The sheet is no longer in the sheet set: refresh the palette."
+                        CadTexts.Get("ui.sheet-set-manager.the-sheet-is-no-longer-in-2")
                     );
                 number = NextViewNumber(sheet);
                 var named = new CadDrawingReference(
@@ -764,7 +794,9 @@ namespace OpenCAD2D.Wpf
 
             if (made)
             {
-                _main.Say("Sheet view " + number + " - " + result.Title + " recorded in the sheet set.");
+                _main.Say(
+                    CadTexts.Format("ui.sheet-set-manager.sheet-view-recorded-in-the-sheet", number, result.Title)
+                );
             }
         }
 
@@ -808,12 +840,16 @@ namespace OpenCAD2D.Wpf
 
             bool change = !IsLocked;
             CadMenuItemViewModel pane = Item(
-                "Preview/Details Pane",
+                CadTexts.Get("ui.sheet-set-manager.preview-details-pane"),
                 () => PaneShown = !PaneShown,
                 true,
                 isChecked: PaneShown
             );
-            CadMenuItemViewModel add = Item("Add New Location…", () => AddLocationDialog(), change);
+            CadMenuItemViewModel add = Item(
+                CadTexts.Get("ui.sheet-set-manager.add-new-location"),
+                () => AddLocationDialog(),
+                change
+            );
 
             if (row == null)
             {
@@ -823,8 +859,8 @@ namespace OpenCAD2D.Wpf
             var expand = new List<CadMenuItemViewModel>
             {
                 pane,
-                Item("Expand", ExpandModelRows),
-                Item("Collapse", CollapseModelRows),
+                Item(CadTexts.Get("ui.sheet-set-manager.expand"), ExpandModelRows),
+                Item(CadTexts.Get("ui.sheet-set-manager.collapse"), CollapseModelRows),
             };
 
             if (row.Kind == SheetSetTabRowKind.Location)
@@ -832,7 +868,7 @@ namespace OpenCAD2D.Wpf
                 var items = new List<CadMenuItemViewModel>
                 {
                     add,
-                    Item("Remove Location", () => RemoveLocation(row), change),
+                    Item(CadTexts.Get("ui.sheet-set-manager.remove-location"), () => RemoveLocation(row), change),
                     CadMenuItemViewModel.Separator(),
                 };
                 items.AddRange(expand);
@@ -841,15 +877,20 @@ namespace OpenCAD2D.Wpf
 
             var menu = new List<CadMenuItemViewModel>
             {
-                Item("Place on Sheet", () => PlaceOnSheet(row), CanPlaceOnSheet, isDefault: true),
+                Item(
+                    CadTexts.Get("ui.sheet-set-manager.place-on-sheet"),
+                    () => PlaceOnSheet(row),
+                    CanPlaceOnSheet,
+                    isDefault: true
+                ),
                 CadMenuItemViewModel.Separator(),
-                Item("Open", () => OpenModelDrawing(row, false)),
-                Item("Open Read-Only", () => OpenModelDrawing(row, true)),
+                Item(CadTexts.Get("ui.sheet-set-manager.open-2"), () => OpenModelDrawing(row, false)),
+                Item(CadTexts.Get("ui.sheet-set-manager.open-read-only"), () => OpenModelDrawing(row, true)),
             };
 
             if (row.Kind == SheetSetTabRowKind.Drawing)
             {
-                menu.Add(Item("See Model Space Views", () => row.IsExpanded = true));
+                menu.Add(Item(CadTexts.Get("ui.sheet-set-manager.see-model-space-views"), () => row.IsExpanded = true));
             }
 
             menu.Add(CadMenuItemViewModel.Separator());

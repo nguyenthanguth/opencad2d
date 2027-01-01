@@ -619,7 +619,7 @@
 
     <!--
     An item of the Viewport Configuration list: the picture of its tiles, 24 square, then its name, 28 high as the design's
-    board draws it; the colours and the hover are those of GhMenuItem. The picture is found by the item's header.
+    board draws it; the colours and the hover are those of GhMenuItem. The picture is found by the item's command line.
     -->
     <Style x:Key="GhPictureMenuItem" TargetType="MenuItem">
         <Setter Property="Foreground" Value="{StaticResource GhText}" />
@@ -634,7 +634,7 @@
                                 Width="24"
                                 Height="24"
                                 Margin="0,0,8,0"
-                                Source="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource GhViewportPicture}}"
+                                Source="{Binding CommandParameter, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource GhViewportPicture}}"
                             />
                             <ContentPresenter
                                 ContentSource="Header"

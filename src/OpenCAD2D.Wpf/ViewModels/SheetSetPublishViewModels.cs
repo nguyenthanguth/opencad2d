@@ -171,13 +171,13 @@ namespace OpenCAD2D.Wpf
 
             if (full.Length == 0)
             {
-                Message = "Enter the folder the PDF files are saved in.";
+                Message = CadTexts.Get("ui.sheet-set-publish.enter-the-folder-the-pdf-files");
                 return false;
             }
 
             if (IsFileNameEnabled && (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             {
-                Message = "Enter a file name that holds none of " + "< > / \\ \" : ? * |.";
+                Message = CadTexts.Get("ui.sheet-set-publish.enter-a-file-name-that-holds");
                 return false;
             }
 
@@ -239,7 +239,7 @@ namespace OpenCAD2D.Wpf
     public sealed class SheetSetPublishProgressViewModel : ObservableObject
     {
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
-        private string _status = "Preparing the sheets";
+        private string _status = CadTexts.Get("ui.sheet-set-publish.preparing-the-sheets");
         private double _percent;
         private bool _canceling;
 
@@ -257,10 +257,10 @@ namespace OpenCAD2D.Wpf
         public string SetName { get; }
 
         /// <summary>Gets the window's title, <c>Publish - Example Tower</c>.</summary>
-        public string Title => "Publish - " + SetName;
+        public string Title => CadTexts.Format("ui.sheet-set-publish.title.publish", SetName);
 
         /// <summary>Gets the heading, <c>Publishing Example Tower to PDF</c>.</summary>
-        public string Heading => "Publishing " + SetName + " to PDF";
+        public string Heading => CadTexts.Format("ui.sheet-set-publish.publishing-to-pdf", SetName);
 
         /// <summary>Gets what is written: the PDF's path, or the folder of the files.</summary>
         public string Target { get; }
@@ -312,13 +312,12 @@ namespace OpenCAD2D.Wpf
 
             if (!_canceling)
             {
-                Status =
-                    "Sheet "
-                    + progress.Sheet.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + " of "
-                    + progress.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + ": "
-                    + progress.Name;
+                Status = CadTexts.Format(
+                    "ui.sheet-set-publish.sheet-of",
+                    progress.Sheet.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    progress.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    progress.Name
+                );
             }
         }
 
@@ -328,7 +327,7 @@ namespace OpenCAD2D.Wpf
             _canceling = true;
             Raise(nameof(IsCanceling));
             Raise(nameof(IsCancelEnabled));
-            Status = "Canceling after the sheet being drawn";
+            Status = CadTexts.Get("ui.sheet-set-publish.canceling-after-the-sheet-being-drawn");
             _cancel.Cancel();
         }
     }
