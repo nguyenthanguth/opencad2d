@@ -29,6 +29,13 @@ namespace OpenCAD2D
     /// A counted text has the keys <c>key.one</c>, <c>key.few</c>, <c>key.many</c> and <c>key.other</c>, as its language needs.
     /// </para>
     /// <para>
+    /// What is remembered lives by what it is for: a weak table of every line cost a command four times its time (40 000
+    /// plain commands took 709 ms for 178). A text of <c>cmd.*</c> or <c>error.*</c>, and a <see cref="Join"/> of such, is
+    /// noted in a small table of the newest; the session claims the lines of its history (<see cref="Keep"/>), and the
+    /// last <see cref="LinesHeld"/> claimed are held; a prompt holds what its words came from (<see cref="SourceOf"/>). The other keys
+    /// (<c>ui.*</c>, <c>prop.*</c>), and any other text the screen asks for, are in a weak table as long as the string lives.
+    /// </para>
+    /// <para>
     /// The instance carries the source, not the value: a copy made by <c>+</c>, <c>Replace</c> or <c>Substring</c> has none,
     /// so the screen's language is asked for before the string is cut or joined, and <see cref="Join"/> joins two.
     /// </para>
@@ -38,12 +45,41 @@ namespace OpenCAD2D
         private const string Options = "{options}";
         private const string Default = "{default}";
 
+        // What lives as long as its string: the texts of a window, and what the screen was shown.
         private static readonly ConditionalWeakTable<string, Source> Sources =
             new ConditionalWeakTable<string, Source>();
+
+        // The newest texts of the command line, whether anyone holds them or not: four to a set, the set by the string's own
+        // instance, the newest over the oldest of its set. One is lost only where some hundreds were made after it.
+        private const int Ways = 4;
+        private static readonly Source[] Newest = new Source[256 * Ways];
+
+        // The lines claimed for a history, the last _order.Length of them: claim number n stands at n % Length. A claim is one
+        // store and no more: the index by instance is brought up to date when a screen asks. No more are held than a window
+        // shows twice over: what is held this long the collector moves up, and 4 096 cost a command 9 % where 1 024 cost nothing.
+        private static Source[] _order = new Source[1024];
+        private static long _claims;
+
+        // The index of the claimed lines, what stands in it for each place of the ring, and the claims it has seen. Under the
+        // lock of Held.
+        private static readonly Dictionary<string, Source> Held = new Dictionary<string, Source>(new SameInstance());
+        private static Source[] _indexed = new Source[1024];
+        private static long _seen;
+
+        // The texts of Get, one for each key, kept for ever.
+        private static readonly ConcurrentDictionary<string, Source> Got = new ConcurrentDictionary<string, Source>(
+            new SameInstance()
+        );
 
         // One instance of its own for each key, so that two keys of one English text stay two.
         private static readonly ConcurrentDictionary<string, string> Fixed = new ConcurrentDictionary<string, string>(
             StringComparer.Ordinal
+        );
+
+        // The same, found by the key's own instance: comparing the characters of a long key for every prompt was a share of
+        // what a command costs.
+        private static readonly ConcurrentDictionary<string, string> Quick = new ConcurrentDictionary<string, string>(
+            new SameInstance()
         );
 
         // Lazy, so that a file being read on another thread (Preload) is waited for and not read twice.
@@ -69,8 +105,19 @@ namespace OpenCAD2D
             public int GetHashCode(string text) => RuntimeHelpers.GetHashCode(text);
         }
 
-        // What made a string, kept as long as the string is: one for every line written, so each kind holds its own alone.
-        private abstract class Source { }
+        // What made a string. A part of a text (an argument, a part of a Join) is the Source itself where it has one, so that
+        // the sentence does not depend on its parts still being found.
+        private abstract class Source
+        {
+            public string Text;
+
+            // Whether the text is one a window holds for hours: any key but those of the command line.
+            public bool Lasting;
+
+            // Whether a history claimed it, and whether a holder took it (SourceOf): neither needs the weak table.
+            public bool Claimed;
+            public bool Owned;
+        }
 
         private class Keyed : Source
         {
@@ -78,6 +125,10 @@ namespace OpenCAD2D
             {
                 Key = key;
                 Args = args;
+                Lasting = !(
+                    key.StartsWith("cmd.", StringComparison.Ordinal)
+                    || key.StartsWith("error.", StringComparison.Ordinal)
+                );
             }
 
             public readonly string Key;
@@ -101,22 +152,27 @@ namespace OpenCAD2D
 
         private sealed class Asked : Keyed
         {
-            public Asked(string key, object[] args, string options, string defaultValue)
+            public Asked(string key, object[] args, object options, object defaultValue)
                 : base(key, args)
             {
                 Options = options;
                 Default = defaultValue;
             }
 
-            public readonly string Options;
-            public readonly string Default;
+            public readonly object Options;
+            public readonly object Default;
         }
 
-        // The parts of a Join: a string, or, for a part that was a Join itself, its Joined, so that a line joined on to again and
-        // again holds no earlier copy of itself and is not walked by a call for each.
         private sealed class Joined : Source
         {
-            public Joined(object first, object second, object third)
+            public Parts Parts;
+        }
+
+        // The parts of a Join: a string, a Keyed, or, for a part that was a Join itself, its Parts and not the Joined, so that
+        // a line joined on to again and again holds no earlier copy of itself and is not walked by a call for each.
+        private sealed class Parts
+        {
+            public Parts(object first, object second, object third)
             {
                 First = first;
                 Second = second;
@@ -137,13 +193,29 @@ namespace OpenCAD2D
         public static void Preload(CadLanguage language) => Table(language.Tag);
 
         /// <summary>Gets the English text of a key, the same instance every time.</summary>
-        public static string Get(string key) => Fixed.GetOrAdd(key, k =>
+        public static string Get(string key)
+        {
+            if (Quick.TryGetValue(key, out string text))
+            {
+                return text;
+            }
+
+            text = Fixed.GetOrAdd(key, k =>
             {
                 // A copy of its own: the parser of the file may give one instance to two keys, and a literal is shared.
-                string text = new string(English(k).ToCharArray());
-                Remember(text, new AsItIs(k));
-                return text;
+                string made = new string(English(k).ToCharArray());
+                Got[made] = new AsItIs(k) { Text = made };
+                return made;
             });
+
+            // A key made at run time is not kept: it would never be found again.
+            if (ReferenceEquals(string.IsInterned(key), key))
+            {
+                Quick[key] = text;
+            }
+
+            return text;
+        }
 
         /// <summary>Gets the English text of a key with its arguments in place, numbers with a point.</summary>
         public static string Format(string key, params object[] args) => Made(new Keyed(key, Kept(args)));
@@ -281,7 +353,7 @@ namespace OpenCAD2D
         /// default with its angle brackets.
         /// </summary>
         public static string Prompt(string key, string options, string defaultValue, params object[] args) =>
-            Made(new Asked(key, Kept(args), options ?? string.Empty, defaultValue ?? string.Empty));
+            Made(new Asked(key, Kept(args), Part(options ?? string.Empty), Part(defaultValue ?? string.Empty)));
 
         /// <summary>
         /// Puts strings together, as a prompt and the answer typed at it, keeping where each came from; where none has a
@@ -304,33 +376,227 @@ namespace OpenCAD2D
             }
 
             string joined = string.Concat(first, second, third);
+            Source a = FindPart(first);
+            Source b = FindPart(second);
+            Source c = FindPart(third);
 
-            bool sourced = false;
-            object a = Part(first, ref sourced);
-            object b = Part(second, ref sourced);
-            object c = Part(third, ref sourced);
-
-            if (sourced && !ReferenceEquals(joined, third))
+            if ((a != null || b != null || c != null) && !ReferenceEquals(joined, third))
             {
-                Remember(joined, new Joined(a, b, c));
+                var source = new Joined
+                {
+                    Parts = new Parts(Inner(a, first), Inner(b, second), Inner(c, third)),
+                    Lasting = a?.Lasting == true || b?.Lasting == true || c?.Lasting == true,
+                };
+                Remember(joined, source);
             }
 
             return joined;
         }
 
-        private static object Part(string text, ref bool sourced)
+        private static object Inner(Source source, string text) =>
+            source == null ? text
+            : source is Joined joined ? joined.Parts
+            : (object)source;
+
+        // A string as the part of another text: its source where it has one.
+        private static object Part(string text) => Inner(FindPart(text), text);
+
+        // Where a part of another text came from, or null: among the newest, the texts of Get, the
+        // lines claimed last (a line a routine left open is made longer) and those of a window. Not among all the lines held:
+        // a word typed is found nowhere, and each would pay for the index. A space and nothing have no source.
+        private static Source FindPart(string text)
         {
-            if (!Sources.TryGetValue(text, out Source source))
+            if (text.Length == 0 || ReferenceEquals(text, " "))
             {
-                return text;
+                return null;
             }
 
-            sourced = true;
-            return source is Joined joined ? joined : (object)text;
+            Source source = FindNewest(text);
+
+            if (source != null || Got.TryGetValue(text, out source))
+            {
+                return source;
+            }
+
+            Source[] order = _order;
+
+            for (long n = _claims - 1; n >= 0 && n >= _claims - 8; n--)
+            {
+                Source claimed = order[n % order.Length];
+
+                if (claimed != null && ReferenceEquals(claimed.Text, text))
+                {
+                    return claimed;
+                }
+            }
+
+            return Sources.TryGetValue(text, out source) ? source : null;
         }
 
-        /// <summary>Tells whether the string is one these methods made from a key.</summary>
-        public static bool HasSource(string text) => text != null && Sources.TryGetValue(text, out _);
+        // Where a string came from, or null, wherever it is remembered: what a screen asks.
+        private static Source Find(string text)
+        {
+            Source source = FindPart(text);
+
+            if (source != null)
+            {
+                return source;
+            }
+
+            lock (Held)
+            {
+                Index();
+                return Held.TryGetValue(text, out source) ? source : null;
+            }
+        }
+
+        // The claims made since the last asking go into the index, and what they pushed out of the ring goes out of it.
+        private static void Index()
+        {
+            long claims = _claims;
+
+            for (long n = Math.Max(_seen, claims - _order.Length); n < claims; n++)
+            {
+                int at = (int)(n % _order.Length);
+                Source source = _order[at];
+
+                if (_indexed[at] != null)
+                {
+                    Held.Remove(_indexed[at].Text);
+                }
+
+                _indexed[at] = source;
+
+                if (source != null)
+                {
+                    Held[source.Text] = source;
+                }
+            }
+
+            _seen = claims;
+        }
+
+        private static int Set(string text) => (RuntimeHelpers.GetHashCode(text) & (Newest.Length / Ways - 1)) * Ways;
+
+        private static Source FindNewest(string text)
+        {
+            int set = Set(text);
+
+            for (int i = set; i < set + Ways; i++)
+            {
+                Source newest = Newest[i];
+
+                if (newest != null && ReferenceEquals(newest.Text, text))
+                {
+                    return newest;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Claims a line written in a history: where its words came from is held while it is one of the last
+        /// <see cref="LinesHeld"/> claimed, however many texts are made meanwhile. Gives the line itself back.
+        /// </summary>
+        public static string Keep(string line)
+        {
+            if (!string.IsNullOrEmpty(line))
+            {
+                Claim(FindNewest(line));
+            }
+
+            return line;
+        }
+
+        /// <summary>
+        /// Gets what a text put together just now came from, for one that keeps the text, or puts others together from it, long
+        /// after: a prompt holds it and gives it to <see cref="Recall"/>. Null where the string is not among the newest.
+        /// </summary>
+        public static object SourceOf(string text)
+        {
+            Source source = string.IsNullOrEmpty(text) ? null : FindNewest(text);
+
+            if (source != null)
+            {
+                source.Owned = true;
+            }
+
+            return source;
+        }
+
+        /// <summary>Puts what <see cref="SourceOf"/> gave back among the newest, so that the string is found again.</summary>
+        public static void Recall(object words)
+        {
+            if (words is Source source && FindNewest(source.Text) == null)
+            {
+                Note(source);
+            }
+        }
+
+        /// <summary>
+        /// Keeps where a string came from as long as the string itself, for a text of the command line held in a field or a
+        /// cache. Gives the string back.
+        /// </summary>
+        public static string Lasting(string text)
+        {
+            Source source = SourceOf(text) as Source;
+
+            if (source != null)
+            {
+                Sources.GetValue(text, _ => source);
+            }
+
+            return text;
+        }
+
+        // No lock, as for the newest: a race can lose a line, never mix two. Once claimed, a line is not claimed again.
+        private static void Claim(Source source)
+        {
+            if (source != null && !source.Claimed)
+            {
+                source.Claimed = true;
+                Source[] order = _order;
+                order[_claims % order.Length] = source;
+                _claims++;
+            }
+        }
+
+        /// <summary>
+        /// How many claimed lines are held: 1 024, and more where the window keeps more than half as many lines of history.
+        /// It only grows.
+        /// </summary>
+        public static int LinesHeld
+        {
+            get => _order.Length;
+            set
+            {
+                lock (Held)
+                {
+                    if (value <= _order.Length)
+                    {
+                        return;
+                    }
+
+                    var longer = new Source[value];
+                    long first = Math.Max(0, _claims - _order.Length);
+
+                    for (long n = first; n < _claims; n++)
+                    {
+                        longer[n % value] = _order[n % _order.Length];
+                    }
+
+                    // The index is made again at the next asking.
+                    Held.Clear();
+                    _indexed = new Source[value];
+                    _seen = first;
+                    _order = longer;
+                }
+            }
+        }
+
+        /// <summary>Tells whether the string is one these methods made from a key and whose key is still known.</summary>
+        public static bool HasSource(string text) => text != null && Find(text) != null;
 
         /// <summary>
         /// Gets the text in a language: the sentence made again from its key, its arguments that have a source translated
@@ -338,27 +604,49 @@ namespace OpenCAD2D
         /// </summary>
         public static string In(string text, CadLanguage language)
         {
-            if (
-                text == null
-                || language == null
-                || language == CadLanguage.English
-                || !Sources.TryGetValue(text, out Source source)
-            )
+            if (text == null || language == null)
             {
                 return text;
             }
 
-            if (source is Joined joined)
+            Source source = Find(text);
+
+            if (source == null)
             {
-                return InParts(joined, language);
+                return text;
             }
 
-            var keyed = (Keyed)source;
+            // What is shown may be held for hours, by a label of a view model as by a line: one that no history claimed is
+            // kept as long as the string from now on, in English too.
+            if (!source.Lasting)
+            {
+                Pin(source);
+            }
+
+            if (language == CadLanguage.English)
+            {
+                return text;
+            }
+
+            return source is Joined joined ? InParts(joined.Parts, language) : Say((Keyed)source, language);
+        }
+
+        // A line claimed is held already, and a text a prompt holds is asked of the prompt again.
+        private static void Pin(Source source)
+        {
+            if (!source.Claimed && !source.Owned && !Got.ContainsKey(source.Text))
+            {
+                Sources.GetValue(source.Text, _ => source);
+            }
+        }
+
+        private static string Say(Keyed keyed, CadLanguage language)
+        {
             string template = Template(keyed, language);
 
             if (template == null)
             {
-                return text;
+                return keyed.Text;
             }
 
             if (keyed is AsItIs)
@@ -373,22 +661,28 @@ namespace OpenCAD2D
             catch (FormatException)
             {
                 // A format of the translation the value does not take, as {0:Q} of a number.
-                return text;
+                return keyed.Text;
             }
         }
 
+        // A part of a text: in English (a null language) as it was, else in the language.
+        private static object Said(object part, CadLanguage language) =>
+            part is Keyed keyed ? (language == null ? keyed.Text : Say(keyed, language))
+            : part is Parts parts ? InParts(parts, language)
+            : part;
+
         // The parts of a Join in the language, left to right.
-        private static string InParts(Joined joined, CadLanguage language)
+        private static string InParts(Parts whole, CadLanguage language)
         {
             var text = new StringBuilder();
             var parts = new Stack<object>();
-            parts.Push(joined);
+            parts.Push(whole);
 
             while (parts.Count > 0)
             {
                 object part = parts.Pop();
 
-                if (part is Joined inner)
+                if (part is Parts inner)
                 {
                     parts.Push(inner.Third);
                     parts.Push(inner.Second);
@@ -396,7 +690,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    text.Append(In((string)part, language));
+                    text.Append((string)Said(part, language));
                 }
             }
 
@@ -595,7 +889,7 @@ namespace OpenCAD2D
 
         private static string Made(Keyed source)
         {
-            string template = English(source);
+            string template = source is Counted ? English(source) : LineTemplate(source.Key);
             string text;
 
             try
@@ -618,7 +912,8 @@ namespace OpenCAD2D
 
             for (int i = 0; !shared && source.Args != null && i < source.Args.Length; i++)
             {
-                shared = ReferenceEquals(source.Args[i], text);
+                object arg = source.Args[i];
+                shared = ReferenceEquals(arg is Keyed part ? part.Text : arg, text);
             }
 
             if (shared)
@@ -634,9 +929,14 @@ namespace OpenCAD2D
         {
             object[] args = source.Args ?? Array.Empty<object>();
 
-            if (language != null && args.Any(a => a is string s && HasSource(s)))
+            for (int i = 0; i < args.Length; i++)
             {
-                args = args.Select(a => a is string s ? In(s, language) : a).ToArray();
+                if (args[i] is Keyed || args[i] is Parts)
+                {
+                    // A copy: the source keeps the sources.
+                    args = ReferenceEquals(args, source.Args) ? (object[])args.Clone() : args;
+                    args[i] = Said(args[i], language);
+                }
             }
 
             // The keywords and the default of a prompt go in after the format, so that a brace in them is no placeholder.
@@ -647,15 +947,15 @@ namespace OpenCAD2D
                     .Replace(Default, "{" + (args.Length + 1) + "}");
                 object[] more = new object[args.Length + 2];
                 args.CopyTo(more, 0);
-                more[args.Length] = language == null ? asked.Options : In(asked.Options, language);
-                more[args.Length + 1] = language == null ? asked.Default : In(asked.Default, language);
+                more[args.Length] = Said(asked.Options, language);
+                more[args.Length + 1] = Said(asked.Default, language);
                 args = more;
             }
 
             return string.Format(CultureInfo.InvariantCulture, template, args);
         }
 
-        // The arguments as they are now: a string and a value stay as they are; anything that may change later, or hold a
+        // The arguments as they are now: a string (its source where it has one) and a value stay as they are; anything that may change later, or hold a
         // drawing, is written out at once.
         private static object[] Kept(object[] args)
         {
@@ -670,14 +970,38 @@ namespace OpenCAD2D
             {
                 object arg = args[i];
                 kept[i] =
-                    arg == null || arg is string || arg is ValueType
-                        ? arg
-                        : Convert.ToString(arg, CultureInfo.InvariantCulture);
+                    arg is string text ? Part(text)
+                    : arg == null || arg is ValueType ? arg
+                    : Part(Convert.ToString(arg, CultureInfo.InvariantCulture) ?? string.Empty);
             }
 
             return kept;
         }
 
-        private static void Remember(string text, Source source) => Sources.Add(text, source);
+        private static void Remember(string text, Source source)
+        {
+            source.Text = text;
+
+            if (source.Lasting)
+            {
+                Sources.Add(text, source);
+                return;
+            }
+
+            Note(source);
+        }
+
+        // No lock: a slot holds one reference, and a source names its own text, so a race can lose one, never mix two.
+        private static void Note(Source source)
+        {
+            int set = Set(source.Text);
+
+            for (int i = set + Ways - 1; i > set; i--)
+            {
+                Newest[i] = Newest[i - 1];
+            }
+
+            Newest[set] = source;
+        }
     }
 }

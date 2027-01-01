@@ -207,7 +207,7 @@ namespace OpenCAD2D
                     // A refused argument ends the line of the call, and its words come under it.
                     if (muted && fed == LispFeed.Refused)
                     {
-                        _history.Add(CadTexts.Join(tail, MutedEcho(argument, false)));
+                        _history.Add(CadTexts.Keep(CadTexts.Join(tail, MutedEcho(argument, false))));
                     }
 
                     if (keepLast)
@@ -464,7 +464,7 @@ namespace OpenCAD2D
             }
             else if (open)
             {
-                _history[mark - 1] = CadTexts.Join(_history[mark - 1], rest);
+                _history[mark - 1] = CadTexts.Keep(CadTexts.Join(_history[mark - 1], rest));
                 _extendedFrom = Math.Min(_extendedFrom, mark - 1);
             }
             else

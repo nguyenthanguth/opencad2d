@@ -122,7 +122,7 @@ namespace OpenCAD2D
 
             RememberPoint(corner);
             _windowCorner = corner;
-            _windowAfter = Prompt.Text;
+            _windowAfter = CadTexts.Lasting(Prompt.Text);
             _windowInSelection = true;
             _windowWritten = false;
             _windowFirst = (
