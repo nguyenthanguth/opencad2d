@@ -84,6 +84,13 @@ namespace OpenCAD2D
             public readonly object[] Args;
         }
 
+        // A text of Get: nothing is put into it, so its braces stay as the files write them.
+        private sealed class AsItIs : Keyed
+        {
+            public AsItIs(string key)
+                : base(key, null) { }
+        }
+
         private sealed class Counted : Keyed
         {
             public Counted(string key, object[] args, long count)
@@ -105,18 +112,20 @@ namespace OpenCAD2D
             public readonly string Default;
         }
 
+        // The parts of a Join: a string, or, for a part that was a Join itself, its Joined, so that a line joined on to again and
+        // again holds no earlier copy of itself and is not walked by a call for each.
         private sealed class Joined : Source
         {
-            public Joined(string first, string second, string third)
+            public Joined(object first, object second, object third)
             {
                 First = first;
                 Second = second;
                 Third = third;
             }
 
-            public readonly string First;
-            public readonly string Second;
-            public readonly string Third;
+            public readonly object First;
+            public readonly object Second;
+            public readonly object Third;
         }
 
         // The English words, which every Get and Format reads.
@@ -132,7 +141,7 @@ namespace OpenCAD2D
             {
                 // A copy of its own: the parser of the file may give one instance to two keys, and a literal is shared.
                 string text = new string(English(k).ToCharArray());
-                Remember(text, new Keyed(k, null));
+                Remember(text, new AsItIs(k));
                 return text;
             });
 
@@ -296,12 +305,28 @@ namespace OpenCAD2D
 
             string joined = string.Concat(first, second, third);
 
-            if (!ReferenceEquals(joined, third) && (HasSource(first) || HasSource(second) || HasSource(third)))
+            bool sourced = false;
+            object a = Part(first, ref sourced);
+            object b = Part(second, ref sourced);
+            object c = Part(third, ref sourced);
+
+            if (sourced && !ReferenceEquals(joined, third))
             {
-                Remember(joined, new Joined(first, second, third));
+                Remember(joined, new Joined(a, b, c));
             }
 
             return joined;
+        }
+
+        private static object Part(string text, ref bool sourced)
+        {
+            if (!Sources.TryGetValue(text, out Source source))
+            {
+                return text;
+            }
+
+            sourced = true;
+            return source is Joined joined ? joined : (object)text;
         }
 
         /// <summary>Tells whether the string is one these methods made from a key.</summary>
@@ -325,11 +350,7 @@ namespace OpenCAD2D
 
             if (source is Joined joined)
             {
-                return string.Concat(
-                    In(joined.First, language),
-                    In(joined.Second, language),
-                    In(joined.Third, language)
-                );
+                return InParts(joined, language);
             }
 
             var keyed = (Keyed)source;
@@ -338,6 +359,11 @@ namespace OpenCAD2D
             if (template == null)
             {
                 return text;
+            }
+
+            if (keyed is AsItIs)
+            {
+                return template;
             }
 
             try
@@ -349,6 +375,32 @@ namespace OpenCAD2D
                 // A format of the translation the value does not take, as {0:Q} of a number.
                 return text;
             }
+        }
+
+        // The parts of a Join in the language, left to right.
+        private static string InParts(Joined joined, CadLanguage language)
+        {
+            var text = new StringBuilder();
+            var parts = new Stack<object>();
+            parts.Push(joined);
+
+            while (parts.Count > 0)
+            {
+                object part = parts.Pop();
+
+                if (part is Joined inner)
+                {
+                    parts.Push(inner.Third);
+                    parts.Push(inner.Second);
+                    parts.Push(inner.First);
+                }
+                else
+                {
+                    text.Append(In((string)part, language));
+                }
+            }
+
+            return text.ToString();
         }
 
         /// <summary>

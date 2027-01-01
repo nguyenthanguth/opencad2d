@@ -30,7 +30,8 @@ namespace OpenCAD2D.UnitTest
                             + "\"test.found.one\":\"One object found on {1}\",\"test.found.other\":\"{0} objects found on {1}\","
                             + "\"test.next\":\"Specify next point or {options}\","
                             + "\"test.zoom\":\"Enter a scale factor or {options} {default}\","
-                            + "\"test.first\":\"Specify first point\",\"test.brace\":\"Type {{ to start\"}"
+                            + "\"test.first\":\"Specify first point\",\"test.brace\":\"Type {{ to start\","
+                            + "\"test.code\":\"Type {0} or { to start\"}"
                     )
                 );
                 CadTexts.Add(
@@ -42,7 +43,8 @@ namespace OpenCAD2D.UnitTest
                             + "\"test.found.other\":\"Thấy {0} đối tượng trên {1}\","
                             + "\"test.next\":\"Chỉ điểm tiếp theo hoặc {options}\","
                             + "\"test.zoom\":\"Nhập hệ số tỉ lệ hoặc {options} {default}\","
-                            + "\"test.first\":\"Chỉ điểm đầu\"}"
+                            + "\"test.first\":\"Chỉ điểm đầu\",\"test.brace\":\"Gõ {{ để bắt đầu\","
+                            + "\"test.code\":\"Gõ {0} hoặc { để bắt đầu\"}"
                     )
                 );
                 CadTexts.Add(
