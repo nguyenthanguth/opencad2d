@@ -312,7 +312,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheOpenCAD2DTab_HoldsItsElevenSettings()
+        public void TheOpenCAD2DTab_HoldsTheLanguageAndItsElevenSettings()
         {
             GlobalSettingsViewModel dialog = Model().CreateGlobalSettings("OpenCAD2D");
             OptionsTab tab = dialog.SelectedTab;
@@ -321,6 +321,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(
                 new[]
                 {
+                    "Display language",
+                    "Command names and their options stay in English. The change is made at once; no restart.",
                     "UI font",
                     "Visible lines on dark",
                     "Table indicator",
@@ -329,8 +331,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Reverse the wheel",
                     "Allow other programs to connect",
                     "Now",
-                    "Check for updates when OpenCAD2D starts",
-                    "Check Now",
                     "Units are millimetres throughout; these change how values are shown.",
                     "Coordinate decimals",
                     "Thousands separator",
@@ -339,14 +339,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Example",
                     "F3 toggles snaps",
                     "Command history kept",
+                    "Check for updates when OpenCAD2D starts",
+                    "Check Now",
                 },
                 labels
             );
             Assert.Equal(
-                new[] { "Interface", "Colours", "Start-up", "Zoom and pan", "Other programs", "Updates" },
+                new[] { "Language", "Interface", "Colours", "Start-up", "Zoom and pan", "Other programs" },
                 tab.Left.Select(g => g.Title).ToArray()
             );
-            Assert.Equal(new[] { "Numbers shown", "Command line and keys" }, tab.Right.Select(g => g.Title).ToArray());
+            Assert.Equal(
+                new[] { "Numbers shown", "Command line and keys", "Updates" },
+                tab.Right.Select(g => g.Title).ToArray()
+            );
         }
 
         [Fact]
