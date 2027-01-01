@@ -23,13 +23,13 @@ namespace OpenCAD2D.Wpf
         internal static readonly Size InsetSize = new Size(132.0, 100.0);
 
         private static readonly Typeface Mono = new Typeface(
-            new FontFamily("JetBrains Mono, Cascadia Mono, Consolas"),
+            new FontFamily("JetBrains Mono, Cascadia Mono, Consolas"), // not translated: a font
             FontStyles.Normal,
             FontWeights.Normal,
             FontStretches.Normal
         );
 
-        private static readonly Typeface Words = new Typeface("Segoe UI");
+        private static readonly Typeface Words = new Typeface("Segoe UI"); // not translated: a font
 
         /// <summary>The colour a lit part and its callout are drawn in on a ground.</summary>
         internal static Color Lit(StylePreviewGround ground) =>
@@ -175,16 +175,11 @@ namespace OpenCAD2D.Wpf
             Point pointer,
             Rect within,
             double pixelsPerDip,
-            string click = "edit"
+            string click
         )
         {
             var formatted = new FormattedText(
-                text.Replace(" · click to " + click, string.Empty)
-                    + (
-                        text.EndsWith("click to " + click, StringComparison.Ordinal)
-                            ? "\nClick to " + click
-                            : string.Empty
-                    ),
+                click == null ? CadUiLanguage.Show(text) : CadUiLanguage.Show(text) + "\n" + CadUiLanguage.Show(click),
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
                 Mono,

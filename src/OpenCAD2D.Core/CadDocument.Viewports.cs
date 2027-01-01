@@ -279,15 +279,15 @@ namespace OpenCAD2D
         {
             if (!(FindEntity(handle) is DxfViewport viewport))
             {
-                return "The drawing has no viewport " + handle + ".";
+                return CadTexts.Format("error.document.the-drawing-has-no-viewport", handle);
             }
 
             if (!viewCenter.IsValid || !(viewHeight > 0.0) || double.IsInfinity(viewHeight))
             {
-                return "A view needs a centre of finite numbers and a height above nought.";
+                return CadTexts.Get("error.document.a-view-needs-a-centre-of");
             }
 
-            return IsViewLocked(viewport) ? "The viewport's display is locked." : null;
+            return IsViewLocked(viewport) ? CadTexts.Get("error.document.the-viewports-display-is-locked") : null;
         }
 
         /// <summary>
@@ -305,7 +305,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     handle,
-                    "View",
+                    "View", // not translated: what an edit record names, which plugins read
                     CadCommands.Values(wasCenter.X, wasCenter.Y, wasHeight),
                     CadCommands.Values(viewCenter.X, viewCenter.Y, viewHeight)
                 )
@@ -380,8 +380,9 @@ namespace OpenCAD2D
         private static readonly string[] Scales = BuildScales();
 
         /// <summary>The line the command line gives where a viewport cannot be worked through because its view is not a plan from above.</summary>
-        internal const string ThreeDViewRefusal =
-            "Cannot work in model space through a viewport whose view is not a plan from above (the presenter is 2D).";
+        internal static readonly string ThreeDViewRefusal = CadTexts.Get(
+            "error.document.cannot-work-in-model-space-through"
+        );
 
         /// <summary>
         /// Gets the standard scales a viewport is set to, as the status bar and the Properties' Standard scale offer them: 1:1,

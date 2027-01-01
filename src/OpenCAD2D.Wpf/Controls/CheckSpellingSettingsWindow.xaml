@@ -1,10 +1,13 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.CheckSpellingSettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Check Spelling Settings"
+    Title="{local:T ui.check-spelling-settings.title.check-spelling-settings}"
     Width="400"
     Height="430"
+    MinHeight="430"
+    SizeToContent="Height"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -55,10 +58,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.check-spelling-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Check Spelling Settings"
+                        Text="{local:T ui.check-spelling-settings.check-spelling-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -70,7 +73,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.check-spelling-settings.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -79,7 +82,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.check-spelling-settings.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -91,61 +94,91 @@
             <StackPanel Margin="16,12">
                 <Border Style="{StaticResource Group}">
                     <StackPanel>
-                        <TextBlock Text="Include" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock
+                            Text="{local:T ui.check-spelling-settings.include}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,8"
+                        />
                         <CheckBox
                             Style="{StaticResource Box}"
-                            Content="Dimension Text"
                             IsEnabled="{Binding CanCheckDimensionText}"
                             IsChecked="{Binding DimensionText, Mode=TwoWay}"
-                        />
+                        >
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.dimension-text}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding BlockAttributes, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.block-attributes}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
                         <CheckBox
                             Style="{StaticResource Box}"
-                            Content="Block Attributes"
-                            IsChecked="{Binding BlockAttributes, Mode=TwoWay}"
-                        />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="External References"
                             IsEnabled="{Binding CanCheckExternalReferences}"
                             IsChecked="{Binding ExternalReferences, Mode=TwoWay}"
-                        />
+                        >
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.external-references}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Group}">
                     <StackPanel>
-                        <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,0,0,8" />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="Ignore capitalized words (Autocad)"
-                            IsChecked="{Binding IgnoreCapitalized, Mode=TwoWay}"
+                        <TextBlock
+                            Text="{local:T ui.check-spelling-settings.options}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,8"
                         />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="Ignore words with mixed cases (MicroStation)"
-                            IsChecked="{Binding IgnoreMixedCase, Mode=TwoWay}"
-                        />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="Ignore words in uppercase (AUTODESK)"
-                            IsChecked="{Binding IgnoreUppercase, Mode=TwoWay}"
-                        />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="Ignore words with numbers (Gr8)"
-                            IsChecked="{Binding IgnoreWithNumbers, Mode=TwoWay}"
-                        />
-                        <CheckBox
-                            Style="{StaticResource Box}"
-                            Content="Ignore words containing punctuation (don't)"
-                            IsChecked="{Binding IgnorePunctuation, Mode=TwoWay}"
-                        />
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding IgnoreCapitalized, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.ignore-capitalized-words-autocad}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding IgnoreMixedCase, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.ignore-words-with-mixed-cases-microstation}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding IgnoreUppercase, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.ignore-words-in-uppercase-autodesk}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding IgnoreWithNumbers, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.ignore-words-with-numbers-gr8}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
+                        <CheckBox Style="{StaticResource Box}" IsChecked="{Binding IgnorePunctuation, Mode=TwoWay}">
+                            <TextBlock
+                                Text="{local:T ui.check-spelling-settings.ignore-words-containing-punctuation-dont}"
+                                TextWrapping="Wrap"
+                                MaxWidth="330"
+                            />
+                        </CheckBox>
                     </StackPanel>
                 </Border>
                 <TextBlock
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhTextMuted}"
                     FontSize="11"
-                    Text="Dimension Text and External References are greyed: the presenter checks text, multiline text and attributes of the drawing's own objects. The settings count from the next Start."
+                    Text="{local:T ui.check-spelling-settings.dimension-text-and-external-references-are}"
                 />
             </StackPanel>
         </DockPanel>

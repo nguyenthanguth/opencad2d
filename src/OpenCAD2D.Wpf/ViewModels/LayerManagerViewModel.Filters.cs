@@ -292,7 +292,7 @@ namespace OpenCAD2D.Wpf
 
             if (group == null || !group.IsGroup)
             {
-                Say("Layers are added to a group filter: choose one.");
+                Say(CadTexts.Get("ui.layer-manager.layers-are-added-to-a-group"));
                 return false;
             }
 
@@ -315,7 +315,7 @@ namespace OpenCAD2D.Wpf
 
             if (group == null || !group.IsGroup)
             {
-                Say("Layers are added to a group filter: choose one.");
+                Say(CadTexts.Get("ui.layer-manager.layers-are-added-to-a-group"));
                 return false;
             }
 
@@ -333,7 +333,7 @@ namespace OpenCAD2D.Wpf
 
             if (layers.Count == 0)
             {
-                Say("No objects are selected: select objects in the drawing, then open the Layer manager.");
+                Say(CadTexts.Get("ui.layer-manager.no-objects-are-selected-select-objects"));
                 return false;
             }
 
@@ -350,7 +350,7 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<string> parent = ParentOfNew();
-            string name = FreeFilterName(parent, "Group Filter");
+            string name = FreeFilterName(parent, "Group Filter"); // not translated: a name written into the drawing
 
             if (!Done(CadLayerFilters.AddGroup(Document, parent, name, null)))
             {
@@ -562,7 +562,12 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                var root = new LayerFilterNodeViewModel(LayerFilterNodeKind.All, "All", Array.Empty<string>(), null);
+                var root = new LayerFilterNodeViewModel(
+                    LayerFilterNodeKind.All,
+                    CadTexts.Get("ui.layer-manager.all"),
+                    Array.Empty<string>(),
+                    null
+                );
 
                 foreach (CadLayerFilter filter in CadLayerFilters.Read(Document.Database))
                 {
@@ -622,14 +627,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>The line under the tree: the filter's name, "(inverted)" where it is, and how many of the layers are listed.</summary>
         private string StatusOf(int shown, int total)
         {
-            string name = _selectedFilter?.Name ?? "All";
-            return name
-                + (Document.InvertLayerFilter ? " (inverted)" : string.Empty)
-                + ": displaying "
-                + MainViewModel.Count(shown)
-                + " of "
-                + MainViewModel.Count(total)
-                + (total == 1 ? " layer" : " layers");
+            string name = _selectedFilter?.Name ?? CadTexts.Get("ui.layer-manager.all");
+            return Document.InvertLayerFilter
+                ? CadTexts.Plural(
+                    "ui.layer-manager.displaying-inverted",
+                    total,
+                    name,
+                    MainViewModel.Count(shown),
+                    MainViewModel.Count(total)
+                )
+                : CadTexts.Plural(
+                    "ui.layer-manager.displaying",
+                    total,
+                    name,
+                    MainViewModel.Count(shown),
+                    MainViewModel.Count(total)
+                );
         }
     }
 }

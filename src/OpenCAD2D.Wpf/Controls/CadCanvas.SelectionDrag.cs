@@ -361,11 +361,14 @@ namespace OpenCAD2D.Wpf
             return CadMenus.Make(
                 new[]
                 {
-                    new CadMenuItemViewModel("Move Here", Carry(CadDragAction.Move)),
-                    new CadMenuItemViewModel("Copy Here", Carry(CadDragAction.Copy)),
-                    new CadMenuItemViewModel("Paste as Block", Carry(CadDragAction.PasteAsBlock)),
+                    new CadMenuItemViewModel(CadTexts.Get("ui.canvas.move-here"), Carry(CadDragAction.Move)),
+                    new CadMenuItemViewModel(CadTexts.Get("ui.canvas.copy-here"), Carry(CadDragAction.Copy)),
+                    new CadMenuItemViewModel(
+                        CadTexts.Get("ui.canvas.paste-as-block"),
+                        Carry(CadDragAction.PasteAsBlock)
+                    ),
                     CadMenuItemViewModel.Separator(),
-                    new CadMenuItemViewModel("Cancel", DropSelectionDrag),
+                    new CadMenuItemViewModel(CadTexts.Get("ui.canvas.cancel"), DropSelectionDrag),
                 }
             );
         }

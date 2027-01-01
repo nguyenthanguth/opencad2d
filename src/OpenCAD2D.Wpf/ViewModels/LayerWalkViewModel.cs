@@ -87,11 +87,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line under the list: how many layers are listed and how many are walked.</summary>
         public string Summary =>
-            Rows.Count.ToString(CultureInfo.InvariantCulture)
-            + (Rows.Count == 1 ? " layer" : " layers")
-            + ", "
-            + Request.Selected.Count.ToString(CultureInfo.InvariantCulture)
-            + " selected";
+            CadTexts.Plural(
+                "ui.layer-walk.layers-selected",
+                Rows.Count,
+                Request.Selected.Count.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the names of the layers walked, which the window selects again when it is shown after Select Objects.</summary>
         public IReadOnlyList<string> Selected => Request.Selected;
@@ -118,9 +118,9 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<string> purged = Request.Purge(names);
             Refill();
             Message =
-                purged.Count == 0 ? "No unused layer is selected."
-                : purged.Count == 1 ? "1 layer purged."
-                : purged.Count.ToString(CultureInfo.InvariantCulture) + " layers purged.";
+                purged.Count == 0 ? CadTexts.Get("ui.layer-walk.no-unused-layer-is-selected")
+                : purged.Count == 1 ? CadTexts.Get("ui.layer-walk.1-layer-purged")
+                : CadTexts.Format("ui.layer-walk.layers-purged", purged.Count.ToString(CultureInfo.InvariantCulture));
             return purged.Count;
         }
 

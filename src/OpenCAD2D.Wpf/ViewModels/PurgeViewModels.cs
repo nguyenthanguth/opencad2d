@@ -114,7 +114,7 @@ namespace OpenCAD2D.Wpf
         private readonly ObservableCollection<PurgeNodeViewModel> _shown =
             new ObservableCollection<PurgeNodeViewModel>();
         private BlockPictures _pictures;
-        private string _mode = "Purgeable Items";
+        private string _mode = CadTexts.Get("ui.purge.purgeable-items");
         private PurgeNodeViewModel _root;
         private PurgeNodeViewModel _selected;
 
@@ -131,10 +131,11 @@ namespace OpenCAD2D.Wpf
         public CadPurgeRequest Request { get; }
 
         /// <summary>Gets the title, "Purge - plan-level2.dxf".</summary>
-        public string Title => "Purge - " + Request.Document.Title;
+        public string Title => CadTexts.Format("ui.purge.title.purge", Request.Document.Title);
 
         /// <summary>Gets the modes.</summary>
-        public IReadOnlyList<string> Modes { get; } = new[] { "Purgeable Items", "Find Non-Purgeable Items" };
+        public IReadOnlyList<string> Modes { get; } =
+            new[] { CadTexts.Get("ui.purge.purgeable-items"), CadTexts.Get("ui.purge.find-non-purgeable-items") };
 
         /// <summary>Gets or sets the mode shown.</summary>
         public string Mode
@@ -160,7 +161,10 @@ namespace OpenCAD2D.Wpf
         public bool IsNonPurgeable => !IsPurgeable;
 
         /// <summary>Gets the title of the tree: Named items not used, or Named items in use.</summary>
-        public string TreeTitle => IsPurgeable ? "Named items not used" : "Named items in use";
+        public string TreeTitle =>
+            IsPurgeable
+                ? CadTexts.Get("ui.purge.title.named-items-not-used")
+                : CadTexts.Get("ui.purge.title.named-items-in-use");
 
         /// <summary>Gets the rows of the tree shown, those under a row closed left out.</summary>
         public ObservableCollection<PurgeNodeViewModel> Nodes => _shown;
@@ -229,20 +233,27 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets "Purge zero-length geometry (2)".</summary>
         public string ZeroLengthText =>
-            "Purge zero-length geometry (" + Request.ZeroLength.ToString(CultureInfo.InvariantCulture) + ")";
+            CadTexts.Format(
+                "ui.purge.purge-zero-length-geometry",
+                Request.ZeroLength.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets "Purge empty text objects (1)".</summary>
         public string EmptyTextText =>
-            "Purge empty text objects (" + Request.EmptyText.ToString(CultureInfo.InvariantCulture) + ")";
+            CadTexts.Format(
+                "ui.purge.purge-empty-text-objects",
+                Request.EmptyText.ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets the line beside Close: how many objects can be purged, or how to see why one cannot.</summary>
         public string FootNote =>
             IsPurgeable
-                ? Request.Purgeable.Sum(k => k.Items.Count).ToString(CultureInfo.InvariantCulture)
-                    + " named items · "
-                    + (Request.ZeroLength + Request.EmptyText).ToString(CultureInfo.InvariantCulture)
-                    + " unnamed objects can be purged"
-                : "Pick an item to see why it cannot be purged";
+                ? CadTexts.Format(
+                    "ui.purge.named-items-unnamed-objects-can-be",
+                    Request.Purgeable.Sum(k => k.Items.Count).ToString(CultureInfo.InvariantCulture),
+                    (Request.ZeroLength + Request.EmptyText).ToString(CultureInfo.InvariantCulture)
+                )
+                : CadTexts.Get("ui.purge.pick-an-item-to-see-why");
 
         /// <summary>
         /// Gets the picture of the object chosen in Purgeable Items, white on black: a block, a text style, a dimension style
@@ -336,8 +347,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line under the preview: "Block DOOR_OLD · not used anywhere.", or what to pick.</summary>
         public string PreviewNote =>
             _selected?.Item == null
-                ? "Pick an item to see it. Blocks and dimension, multileader, table and text styles show a preview; the other kinds show their name only."
-                : Singular(_selected.Item.Kind) + " " + _selected.Item.Name + " · not used anywhere.";
+                ? CadTexts.Get("ui.purge.pick-an-item-to-see-it")
+                : CadTexts.Format("ui.purge.not-used-anywhere", Singular(_selected.Item.Kind), _selected.Item.Name);
 
         /// <summary>Gets the heading of the reasons: "Layer WALLS"; empty where no object in use is chosen.</summary>
         public string ReasonsTitle =>
@@ -418,7 +429,7 @@ namespace OpenCAD2D.Wpf
                 kinds.Add(new PurgeNodeViewModel(this, category.Name, 1, null, items, true));
             }
 
-            _root = new PurgeNodeViewModel(this, "All Items", 0, null, kinds, IsPurgeable);
+            _root = new PurgeNodeViewModel(this, CadTexts.Get("ui.purge.all-items"), 0, null, kinds, IsPurgeable);
             _selected = null;
             ShowNodes();
             Selected = _root.Leaves.FirstOrDefault(l => _shown.Contains(l));

@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Property Settings"
+    Title="{local:T ui.match-prop-settings.title.property-settings}"
     Width="600"
     Height="480"
     WindowStyle="None"
@@ -66,7 +66,7 @@
                     <TextBlock
                         x:Name="Words"
                         DockPanel.Dock="Left"
-                        Text="{Binding Name}"
+                        Text="{local:Shown Name}"
                         Width="110"
                         VerticalAlignment="Center"
                     />
@@ -81,7 +81,7 @@
                         Background="{Binding SwatchRgb, Converter={StaticResource RgbBrush}}"
                     />
                     <TextBlock
-                        Text="{Binding Value}"
+                        Text="{local:Shown Value}"
                         Foreground="{StaticResource GhTextMuted}"
                         FontFamily="{StaticResource GhMonoFont}"
                         VerticalAlignment="Center"
@@ -106,7 +106,7 @@
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
                         Margin="0,0,8,0"
                     />
-                    <TextBlock x:Name="Words" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="Words" Text="{local:Shown Name}" VerticalAlignment="Center" />
                 </StackPanel>
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsEnabled}" Value="False">
@@ -142,10 +142,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.match-prop-settings.tip.close}"
                     />
                     <TextBlock
-                        Text="Property Settings"
+                        Text="{local:T ui.match-prop-settings.property-settings}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -159,7 +159,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.match-prop-settings.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -168,7 +168,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.match-prop-settings.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -176,7 +176,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding PromptText}"
+                        Text="{local:Shown PromptText}"
                         Foreground="{StaticResource GhTextMuted}"
                         FontFamily="{StaticResource GhMonoFont}"
                         FontSize="11"
@@ -186,7 +186,7 @@
             </Border>
 
             <StackPanel Margin="16,12">
-                <GroupBox Style="{StaticResource Group}" Header="Basic Properties">
+                <GroupBox Style="{StaticResource Group}" Header="{local:T ui.match-prop-settings.basic-properties}">
                     <ItemsControl
                         ItemsSource="{Binding Basic}"
                         ItemTemplate="{StaticResource BasicBox}"
@@ -204,7 +204,11 @@
                         </ItemsControl.ItemContainerStyle>
                     </ItemsControl>
                 </GroupBox>
-                <GroupBox Style="{StaticResource Group}" Header="Special Properties" Margin="0,10,0,0">
+                <GroupBox
+                    Style="{StaticResource Group}"
+                    Header="{local:T ui.match-prop-settings.special-properties}"
+                    Margin="0,10,0,0"
+                >
                     <ItemsControl
                         ItemsSource="{Binding Special}"
                         ItemTemplate="{StaticResource SpecialBox}"
@@ -218,7 +222,7 @@
                     </ItemsControl>
                 </GroupBox>
                 <TextBlock
-                    Text="{Binding SourceText}"
+                    Text="{local:Shown SourceText}"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
                     Margin="0,10,0,0"

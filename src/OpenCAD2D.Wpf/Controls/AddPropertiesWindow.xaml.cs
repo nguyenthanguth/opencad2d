@@ -32,7 +32,7 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             ActionLine.Visibility = Visibility.Collapsed;
             KindPanel.Visibility = Visibility.Collapsed;
-            ThirdHeading.Text = "Value";
+            ThirdHeading.Text = CadUiLanguage.Show(CadTexts.Get("ui.add-properties.value"));
             List.ItemTemplate = (DataTemplate)Root.FindResource("BlockTableProperty");
             Fill();
         }

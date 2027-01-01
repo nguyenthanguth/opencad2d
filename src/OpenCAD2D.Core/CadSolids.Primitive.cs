@@ -36,14 +36,49 @@ namespace OpenCAD2D
         /// <summary>The sizes of a primitive, in the order of the rows.</summary>
         internal static readonly Size[] Sizes =
         {
-            new Size("Length", "Length", p => p.Length, (p, v) => p.Length = v),
-            new Size("Width", "Width", p => p.Width, (p, v) => p.Width = v),
-            new Size("Radius", "Radius", p => p.Radius, (p, v) => p.Radius = v),
-            new Size("BaseRadius", "Base radius", p => p.BaseRadius, (p, v) => p.BaseRadius = v),
-            new Size("TopRadius", "Top radius", p => p.TopRadius, (p, v) => p.TopRadius = v),
-            new Size("Height", "Height", p => p.Height, (p, v) => p.Height = v),
-            new Size("TorusRadius", "Torus radius", p => p.TorusRadius, (p, v) => p.TorusRadius = v),
-            new Size("TubeRadius", "Tube radius", p => p.TubeRadius, (p, v) => p.TubeRadius = v),
+            new Size(
+                CadTexts.Get("cmd.solids.length"),
+                CadTexts.Get("cmd.solids.length"),
+                p => p.Length,
+                (p, v) => p.Length = v
+            ),
+            new Size(
+                CadTexts.Get("cmd.solids.width"),
+                CadTexts.Get("cmd.solids.width"),
+                p => p.Width,
+                (p, v) => p.Width = v
+            ),
+            new Size(
+                CadTexts.Get("cmd.solids.radius"),
+                CadTexts.Get("cmd.solids.radius"),
+                p => p.Radius,
+                (p, v) => p.Radius = v
+            ),
+            new Size(
+                "BaseRadius",
+                CadTexts.Get("cmd.solids.base-radius"),
+                p => p.BaseRadius,
+                (p, v) => p.BaseRadius = v
+            ),
+            new Size("TopRadius", CadTexts.Get("cmd.solids.top-radius"), p => p.TopRadius, (p, v) => p.TopRadius = v),
+            new Size(
+                CadTexts.Get("cmd.solids.height"),
+                CadTexts.Get("cmd.solids.height"),
+                p => p.Height,
+                (p, v) => p.Height = v
+            ),
+            new Size(
+                "TorusRadius",
+                CadTexts.Get("cmd.solids.torus-radius"),
+                p => p.TorusRadius,
+                (p, v) => p.TorusRadius = v
+            ),
+            new Size(
+                "TubeRadius",
+                CadTexts.Get("cmd.solids.tube-radius"),
+                p => p.TubeRadius,
+                (p, v) => p.TubeRadius = v
+            ),
         };
 
         /// <summary>The primitive of a 3DSOLID; null for any other body, or one whose history cannot be read.</summary>
@@ -63,7 +98,7 @@ namespace OpenCAD2D
         internal static void ChangePrimitive(DxfUnknownEntity body, Action<DxfSolidPrimitive> change)
         {
             DxfSolidPrimitive primitive = body.GetSolidPrimitive()
-                ?? throw new InvalidOperationException("The solid is no primitive.");
+                ?? throw new InvalidOperationException("The solid is no primitive."); // not translated: for programmers (D9)
             change(primitive);
             body.SetSolidPrimitive(primitive);
         }
@@ -90,7 +125,7 @@ namespace OpenCAD2D
                 error =
                     yes || string.Equals(text, CadPropertyRow.NoText, StringComparison.OrdinalIgnoreCase)
                         ? null
-                        : label + " is Yes or No.";
+                        : CadTexts.Format("error.solids.is-yes-or-no", label);
                 return label == "Show History" ? p => p.ShowHistory = yes : p => p.RecordHistory = yes;
             }
 
@@ -109,7 +144,10 @@ namespace OpenCAD2D
             }
             else if (label == "Sides" && primitive.Sides > 0)
             {
-                error = number && v == Math.Floor(v) && v >= 3 && v <= 64 ? null : "Value must be between 3 and 64.";
+                error =
+                    number && v == Math.Floor(v) && v >= 3 && v <= 64
+                        ? null
+                        : CadTexts.Get("error.solids.value-must-be-between-3-and");
                 return p => p.Sides = (int)v;
             }
             else
@@ -126,7 +164,7 @@ namespace OpenCAD2D
 
             if (!number)
             {
-                error = label + " is a number.";
+                error = CadTexts.Format("error.solids.is-a-number", label);
                 return change;
             }
 
@@ -137,7 +175,10 @@ namespace OpenCAD2D
             }
             catch (ArgumentOutOfRangeException)
             {
-                error = label == "Height" ? "Value must be nonzero." : "Value must be positive and nonzero.";
+                error =
+                    label == "Height"
+                        ? CadTexts.Get("error.solids.value-must-be-nonzero")
+                        : CadTexts.Get("error.solids.value-must-be-positive-and-nonzero");
             }
 
             return change;

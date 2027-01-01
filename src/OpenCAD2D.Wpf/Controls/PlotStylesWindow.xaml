@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Plot Styles"
+    Title="{local:T ui.plot-styles.title.plot-styles}"
     Width="760"
     Height="480"
     WindowStyle="None"
@@ -34,7 +34,7 @@
                         <ColumnDefinition Width="130" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Grid.Column="1" Text="{local:Shown Kind}" Foreground="{StaticResource GhTextMuted}" />
                     <TextBlock
                         Grid.Column="2"
                         Text="{Binding Description}"
@@ -43,7 +43,7 @@
                     />
                     <TextBlock
                         Grid.Column="3"
-                        Text="{Binding ModifiedText}"
+                        Text="{local:Shown ModifiedText}"
                         Foreground="{StaticResource GhTextMuted}"
                         FontFamily="{StaticResource GhMonoFont}"
                     />
@@ -77,9 +77,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.plot-styles.tip.close}"
                     />
-                    <TextBlock Text="Plot Styles" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.plot-styles.plot-styles}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -89,7 +94,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.plot-styles.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -103,7 +108,7 @@
                         Foreground="{StaticResource GhTextMuted}"
                         FontFamily="{StaticResource GhMonoFont}"
                         FontSize="11"
-                        Text="{Binding Summary}"
+                        Text="{local:Shown Summary}"
                     />
                 </DockPanel>
             </Border>
@@ -111,43 +116,43 @@
             <StackPanel DockPanel.Dock="Right" Width="120" Margin="0,12,16,12">
                 <Button
                     Style="{StaticResource GhDialogButton}"
-                    Content="Edit…"
+                    Content="{local:T ui.plot-styles.edit}"
                     Padding="12,5"
                     Margin="0,0,0,8"
                     Click="OnEdit"
                     IsEnabled="{Binding CanEdit}"
-                    AutomationProperties.Name="Edit plot style table"
+                    AutomationProperties.Name="{local:T ui.plot-styles.reader.edit-plot-style-table}"
                 />
                 <Button
                     Style="{StaticResource GhDialogButton}"
-                    Content="New…"
+                    Content="{local:T ui.plot-styles.new}"
                     Padding="12,5"
                     Margin="0,0,0,8"
                     Click="OnNew"
-                    AutomationProperties.Name="New plot style table"
+                    AutomationProperties.Name="{local:T ui.plot-styles.reader.new-plot-style-table}"
                 />
                 <Button
                     Style="{StaticResource GhDialogButton}"
-                    Content="Delete"
+                    Content="{local:T ui.plot-styles.delete}"
                     Padding="12,5"
                     Margin="0,0,0,8"
                     Click="OnDelete"
                     IsEnabled="{Binding CanEdit}"
-                    AutomationProperties.Name="Delete plot style table"
+                    AutomationProperties.Name="{local:T ui.plot-styles.reader.delete-plot-style-table}"
                 />
                 <Button
                     Style="{StaticResource GhDialogButton}"
-                    Content="Open Folder"
+                    Content="{local:T ui.plot-styles.open-folder}"
                     Padding="12,5"
                     Click="OnOpenFolder"
-                    AutomationProperties.Name="Open Folder"
+                    AutomationProperties.Name="{local:T ui.plot-styles.reader.open-folder}"
                 />
             </StackPanel>
 
             <DockPanel Margin="16,12,12,12">
                 <TextBlock
                     DockPanel.Dock="Bottom"
-                    Text="{Binding Message}"
+                    Text="{local:Shown Message}"
                     Foreground="{StaticResource GhProblem}"
                     TextWrapping="Wrap"
                     Margin="0,8,0,0"
@@ -159,10 +164,18 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="130" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource HeadText}" Text="Name" />
-                    <TextBlock Grid.Column="1" Style="{StaticResource HeadText}" Text="Kind" />
-                    <TextBlock Grid.Column="2" Style="{StaticResource HeadText}" Text="Description" />
-                    <TextBlock Grid.Column="3" Style="{StaticResource HeadText}" Text="Modified" />
+                    <TextBlock Style="{StaticResource HeadText}" Text="{local:T ui.plot-styles.name}" />
+                    <TextBlock Grid.Column="1" Style="{StaticResource HeadText}" Text="{local:T ui.plot-styles.kind}" />
+                    <TextBlock
+                        Grid.Column="2"
+                        Style="{StaticResource HeadText}"
+                        Text="{local:T ui.plot-styles.description}"
+                    />
+                    <TextBlock
+                        Grid.Column="3"
+                        Style="{StaticResource HeadText}"
+                        Text="{local:T ui.plot-styles.modified}"
+                    />
                 </Grid>
                 <ListBox
                     ItemsSource="{Binding Items}"
@@ -171,7 +184,7 @@
                     ItemContainerStyle="{StaticResource StyleListItem}"
                     Background="{StaticResource GhInput}"
                     BorderBrush="{StaticResource GhBorder}"
-                    AutomationProperties.Name="Plot style tables"
+                    AutomationProperties.Name="{local:T ui.plot-styles.reader.plot-style-tables}"
                 />
             </DockPanel>
         </DockPanel>

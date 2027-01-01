@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Layer Translator"
+    Title="{local:T ui.layer-translator.title.layer-translator}"
     Width="920"
     Height="680"
     WindowStyle="None"
@@ -51,6 +51,8 @@
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                <!-- A narrow column cuts a long word: the whole of it is read in the tooltip. -->
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </Style>
 
             <Style x:Key="Cell" TargetType="TextBlock">
@@ -74,7 +76,7 @@
                     <TextBlock Text="{Binding Name}" Style="{StaticResource Cell}" FontWeight="SemiBold" />
                     <TextBlock
                         Grid.Column="1"
-                        Text="{Binding Use}"
+                        Text="{local:Shown Use}"
                         Style="{StaticResource Cell}"
                         Foreground="{StaticResource GhTextMuted}"
                     />
@@ -106,8 +108,8 @@
                         BorderThickness="1"
                         Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
                     />
-                    <TextBlock Grid.Column="2" Text="{Binding Linetype}" Style="{StaticResource Cell}" />
-                    <TextBlock Grid.Column="3" Text="{Binding LineWeight}" Style="{StaticResource Cell}" />
+                    <TextBlock Grid.Column="2" Text="{local:Shown Linetype}" Style="{StaticResource Cell}" />
+                    <TextBlock Grid.Column="3" Text="{local:Shown LineWeight}" Style="{StaticResource Cell}" />
                 </Grid>
             </DataTemplate>
         </ResourceDictionary>
@@ -137,9 +139,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.layer-translator.tip.close}"
                     />
-                    <TextBlock Text="Layer Translator" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.layer-translator.layer-translator}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -154,7 +161,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Settings…"
+                        Content="{local:T ui.layer-translator.settings}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnSettings"
@@ -162,7 +169,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Translate"
+                            Content="{local:T ui.layer-translator.translate}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -172,7 +179,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.layer-translator.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Background="{StaticResource GhClose}"
@@ -188,7 +195,7 @@
                         VerticalAlignment="Center"
                         Foreground="{StaticResource GhProblem}"
                         TextTrimming="CharacterEllipsis"
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                     />
                 </DockPanel>
             </Border>
@@ -212,20 +219,25 @@
                     </Grid.ColumnDefinitions>
 
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Translate From" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="{local:T ui.layer-translator.translate-from}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,6"
+                        />
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <DockPanel Margin="0,0,0,8">
                                 <Button
                                     DockPanel.Dock="Right"
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Select"
+                                    Content="{local:T ui.layer-translator.select}"
                                     Padding="10,3"
                                     Margin="6,0,0,0"
                                     Click="OnSelectByFilter"
                                 />
                                 <TextBlock
                                     DockPanel.Dock="Left"
-                                    Text="Selection Filter:"
+                                    Text="{local:T ui.layer-translator.selection-filter}"
                                     VerticalAlignment="Center"
                                     Margin="0,0,8,0"
                                     Foreground="{StaticResource GhTextMuted}"
@@ -234,24 +246,24 @@
                                     Style="{StaticResource StyleBox}"
                                     Tag="*"
                                     Text="{Binding SelectFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Selection filter"
+                                    AutomationProperties.Name="{local:T ui.layer-translator.reader.selection-filter}"
                                 />
                             </DockPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Map"
+                                    Content="{local:T ui.layer-translator.map}"
                                     Padding="16,4"
                                     Margin="0,0,8,0"
                                     Click="OnMap"
-                                    ToolTip="Map the layers selected on the left to the layer selected on the right"
+                                    ToolTip="{local:T ui.layer-translator.tip.map-the-layers-selected-on-the}"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Map same"
+                                    Content="{local:T ui.layer-translator.map-same}"
                                     Padding="12,4"
                                     Click="OnMapSame"
-                                    ToolTip="Map every layer to the layer of the same name"
+                                    ToolTip="{local:T ui.layer-translator.tip.map-every-layer-to-the-layer}"
                                 />
                             </StackPanel>
                         </StackPanel>
@@ -263,9 +275,20 @@
                                         <ColumnDefinition Width="56" />
                                         <ColumnDefinition Width="44" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Name" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="1" Text="Use" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="2" Text="Color" Style="{StaticResource ColumnHead}" />
+                                    <TextBlock
+                                        Text="{local:T ui.layer-translator.name}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{local:T ui.layer-translator.use}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Text="{local:T ui.layer-translator.color}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
                                 </Grid>
                                 <ListBox
                                     x:Name="FromList"
@@ -278,26 +301,31 @@
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     HorizontalContentAlignment="Stretch"
                                     SelectionChanged="OnFromSelectionChanged"
-                                    AutomationProperties.Name="Translate From"
+                                    AutomationProperties.Name="{local:T ui.layer-translator.reader.translate-from}"
                                 />
                             </DockPanel>
                         </Border>
                     </DockPanel>
 
                     <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="Translate To" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="{local:T ui.layer-translator.translate-to}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,6"
+                        />
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Load…"
+                                Content="{local:T ui.layer-translator.load}"
                                 Padding="14,4"
                                 Margin="0,0,8,0"
                                 Click="OnLoad"
-                                ToolTip="Load the layers of a standards file: .dwg, .dws, .dwt or .dxf"
+                                ToolTip="{local:T ui.layer-translator.tip.load-the-layers-of-a-standards}"
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="New…"
+                                Content="{local:T ui.layer-translator.new}"
                                 Padding="14,4"
                                 Click="OnNew"
                             />
@@ -311,10 +339,25 @@
                                         <ColumnDefinition Width="90" />
                                         <ColumnDefinition Width="72" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Name" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="1" Text="Color" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="2" Text="Linetype" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="3" Text="Lineweight" Style="{StaticResource ColumnHead}" />
+                                    <TextBlock
+                                        Text="{local:T ui.layer-translator.name}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{local:T ui.layer-translator.color}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Text="{local:T ui.layer-translator.linetype}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        Text="{local:T ui.layer-translator.lineweight}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
                                 </Grid>
                                 <ListBox
                                     x:Name="ToList"
@@ -326,7 +369,7 @@
                                     ItemTemplate="{StaticResource ToTemplate}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="Translate To"
+                                    AutomationProperties.Name="{local:T ui.layer-translator.reader.translate-to}"
                                 />
                             </DockPanel>
                         </Border>
@@ -335,19 +378,27 @@
                     <DockPanel Grid.Row="2" Grid.ColumnSpan="3">
                         <TextBlock
                             DockPanel.Dock="Top"
-                            Text="Layer Translation Mappings"
+                            Text="{local:T ui.layer-translator.layer-translation-mappings}"
                             FontWeight="SemiBold"
                             Margin="0,0,0,6"
                         />
                         <StackPanel DockPanel.Dock="Right" Margin="14,0,0,0" Width="100">
                             <Button
                                 Style="{StaticResource SideButton}"
-                                Content="Edit…"
+                                Content="{local:T ui.layer-translator.edit}"
                                 Click="OnEdit"
-                                ToolTip="Change the colour, linetype, lineweight, transparency and plot style the mappings selected give"
+                                ToolTip="{local:T ui.layer-translator.tip.change-the-colour-linetype-lineweight-transparency}"
                             />
-                            <Button Style="{StaticResource SideButton}" Content="Remove" Click="OnRemove" />
-                            <Button Style="{StaticResource SideButton}" Content="Save…" Click="OnSave" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="{local:T ui.layer-translator.remove}"
+                                Click="OnRemove"
+                            />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="{local:T ui.layer-translator.save}"
+                                Click="OnSave"
+                            />
                         </StackPanel>
                         <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
                             <DockPanel>
@@ -361,17 +412,40 @@
                                         <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="90" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Old" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="1" Text="New" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="2" Text="Linetype" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="3" Text="Color" Style="{StaticResource ColumnHead}" />
-                                    <TextBlock Grid.Column="4" Text="Lineweight" Style="{StaticResource ColumnHead}" />
                                     <TextBlock
-                                        Grid.Column="5"
-                                        Text="Transparency"
+                                        Text="{local:T ui.layer-translator.old}"
                                         Style="{StaticResource ColumnHead}"
                                     />
-                                    <TextBlock Grid.Column="6" Text="Plot Style" Style="{StaticResource ColumnHead}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{local:T ui.layer-translator.new-2}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Text="{local:T ui.layer-translator.linetype}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        Text="{local:T ui.layer-translator.color}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="4"
+                                        Text="{local:T ui.layer-translator.lineweight}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="5"
+                                        Text="{local:T ui.layer-translator.transparency}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="6"
+                                        Text="{local:T ui.layer-translator.plot-style}"
+                                        Style="{StaticResource ColumnHead}"
+                                    />
                                 </Grid>
                                 <ListBox
                                     x:Name="MappingList"
@@ -382,7 +456,7 @@
                                     ItemContainerStyle="{StaticResource TranslateRow}"
                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                     HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="Layer Translation Mappings"
+                                    AutomationProperties.Name="{local:T ui.layer-translator.reader.layer-translation-mappings}"
                                 >
                                     <ListBox.ItemTemplate>
                                         <DataTemplate DataType="{x:Type local:TranslateMappingRowViewModel}">
@@ -405,7 +479,7 @@
                                                 />
                                                 <TextBlock
                                                     Grid.Column="2"
-                                                    Text="{Binding Linetype}"
+                                                    Text="{local:Shown Linetype}"
                                                     Style="{StaticResource Cell}"
                                                 />
                                                 <Border
@@ -418,17 +492,17 @@
                                                 />
                                                 <TextBlock
                                                     Grid.Column="4"
-                                                    Text="{Binding LineWeight}"
+                                                    Text="{local:Shown LineWeight}"
                                                     Style="{StaticResource Cell}"
                                                 />
                                                 <TextBlock
                                                     Grid.Column="5"
-                                                    Text="{Binding Transparency}"
+                                                    Text="{local:Shown Transparency}"
                                                     Style="{StaticResource Cell}"
                                                 />
                                                 <TextBlock
                                                     Grid.Column="6"
-                                                    Text="{Binding PlotStyle}"
+                                                    Text="{local:Shown PlotStyle}"
                                                     Style="{StaticResource Cell}"
                                                 />
                                             </Grid>

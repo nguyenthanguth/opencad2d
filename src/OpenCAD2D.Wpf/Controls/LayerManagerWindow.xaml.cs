@@ -266,13 +266,13 @@ namespace OpenCAD2D.Wpf
                 bool isChecked = false
             ) => PaletteMenuItem(itemStyle, header, click, enabled, checkable, isChecked);
 
-            menu.Items.Add(Item("Move", onMove, enabled: !isDocked && onMove != null));
-            menu.Items.Add(Item("Size", onSize, enabled: !isDocked && onSize != null));
-            menu.Items.Add(Item("Close", onClose));
+            menu.Items.Add(Item(CadTexts.Get("ui.layer-manager.move"), onMove, enabled: !isDocked && onMove != null));
+            menu.Items.Add(Item(CadTexts.Get("ui.layer-manager.size"), onSize, enabled: !isDocked && onSize != null));
+            menu.Items.Add(Item(CadTexts.Get("ui.layer-manager.close"), onClose));
             menu.Items.Add(new Separator { Style = sepStyle });
             menu.Items.Add(
                 Item(
-                    "Allow Docking",
+                    CadTexts.Get("ui.layer-manager.allow-docking"),
                     () => onAllowDocking?.Invoke(!allowDocking),
                     checkable: true,
                     isChecked: allowDocking
@@ -280,28 +280,32 @@ namespace OpenCAD2D.Wpf
             );
             menu.Items.Add(
                 Item(
-                    "Dock Left",
-                    () => onDock?.Invoke("Left"),
+                    CadTexts.Get("ui.layer-manager.dock-left"),
+                    () => onDock?.Invoke(CadTexts.Get("ui.layer-manager.left")),
                     enabled: allowDocking && !string.Equals(currentDock, "Left", StringComparison.OrdinalIgnoreCase)
                 )
             );
             menu.Items.Add(
                 Item(
-                    "Dock Right",
-                    () => onDock?.Invoke("Right"),
+                    CadTexts.Get("ui.layer-manager.dock-right"),
+                    () => onDock?.Invoke(CadTexts.Get("ui.layer-manager.right")),
                     enabled: allowDocking && !string.Equals(currentDock, "Right", StringComparison.OrdinalIgnoreCase)
                 )
             );
 
             if (isDocked)
             {
-                menu.Items.Add(Item("Float", () => onDock?.Invoke("Float")));
+                menu.Items.Add(
+                    Item(CadTexts.Get("ui.layer-manager.float"), () =>
+                        onDock?.Invoke(CadTexts.Get("ui.layer-manager.float"))
+                    )
+                );
             }
 
             menu.Items.Add(new Separator { Style = sepStyle });
             menu.Items.Add(
                 Item(
-                    "Remember position",
+                    CadTexts.Get("ui.layer-manager.remember-position"),
                     () => onRememberPosition?.Invoke(!rememberPosition),
                     checkable: true,
                     isChecked: rememberPosition
@@ -535,7 +539,7 @@ namespace OpenCAD2D.Wpf
             ContextMenu menu = BuildPaletteMenu(
                 this,
                 isDocked: false,
-                currentDock: "Float",
+                currentDock: CadTexts.Get("ui.layer-manager.float"),
                 allowDocking: _allowDocking,
                 rememberPosition: _rememberPosition,
                 onMove: () => SendSysCommand(this, ScMove),

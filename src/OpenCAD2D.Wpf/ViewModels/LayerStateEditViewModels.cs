@@ -194,7 +194,7 @@ namespace OpenCAD2D.Wpf
         {
             get =>
                 Layer.LineWeight == DxfLineWeight.ByLineWeightDefault
-                    ? "Default"
+                    ? CadTexts.Get("ui.layer-state-edit.default")
                     : ((int)Layer.LineWeight / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             set
             {
@@ -305,17 +305,17 @@ namespace OpenCAD2D.Wpf
             Properties = new ReadOnlyCollection<EditLayerStatePropertyViewModel>(
                 new[]
                 {
-                    Property("On/Off", 0x1, false),
-                    Property("Frozen/Thawed", 0x2, false),
-                    Property("Visibility in current viewport", 0x200, true),
-                    Property("Locked/Unlocked", 0x4, false),
-                    Property("Plot/No Plot", 0x8, false),
-                    Property("Color", 0x20, false),
-                    Property("Linetype", 0x40, false),
-                    Property("Lineweight", 0x80, false),
-                    Property("Transparency", 0x400, false),
-                    Property("Plot style", 0x100, true),
-                    Property("New VP freeze", 0x10, true),
+                    Property(CadTexts.Get("ui.layer-states.on-off"), 0x1, false),
+                    Property(CadTexts.Get("ui.layer-states.frozen-thawed"), 0x2, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.visibility-in-current-viewport"), 0x200, true),
+                    Property(CadTexts.Get("ui.layer-states.locked-unlocked"), 0x4, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.plot-no-plot"), 0x8, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.color"), 0x20, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.linetype"), 0x40, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.lineweight"), 0x80, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.transparency"), 0x400, false),
+                    Property(CadTexts.Get("ui.layer-state-edit.plot-style"), 0x100, true),
+                    Property(CadTexts.Get("ui.layer-state-edit.new-vp-freeze"), 0x10, true),
                 }
             );
             Rows = new ObservableCollection<EditLayerStateRowViewModel>(
@@ -327,14 +327,15 @@ namespace OpenCAD2D.Wpf
         public CadLayerStateEdit Edit { get; }
 
         /// <summary>Gets the title: "Edit Layer State - Plan - no dims".</summary>
-        public string Title => "Edit Layer State - " + Edit.Name;
+        public string Title => CadTexts.Format("ui.layer-state-edit.title.edit-layer-state", Edit.Name);
 
         /// <summary>Gets the line over the table: "8 of 11 layers of the drawing".</summary>
         public string Summary =>
-            MainViewModel.Count(Rows.Count(r => !r.IsMissing))
-            + " of "
-            + MainViewModel.Count(_document.Database.LayerTable.Count(l => !l.IsDependent))
-            + " layers of the drawing";
+            CadTexts.Format(
+                "ui.layer-state-edit.of-layers-of-the-drawing",
+                MainViewModel.Count(Rows.Count(r => !r.IsMissing)),
+                MainViewModel.Count(_document.Database.LayerTable.Count(l => !l.IsDependent))
+            );
 
         /// <summary>Gets the layers of the state, by name.</summary>
         public ObservableCollection<EditLayerStateRowViewModel> Rows { get; }

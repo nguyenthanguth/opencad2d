@@ -103,7 +103,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the colour of the mask in words: "Index color: 30", "Red, Green, Blue: 10,20,30", "ByLayer" for none, "Drawing background" while that is used.</summary>
         public string ColorText =>
-            _useDrawingBackground ? "Drawing background"
+            _useDrawingBackground ? CadTexts.Get("ui.mtext-mask.drawing-background")
             : _color == null ? "ByLayer"
             : Swatch().ColorText;
 
@@ -139,9 +139,9 @@ namespace OpenCAD2D.Wpf
 
                 if (!number || !(factor >= 1.0 && factor <= 5.0))
                 {
-                    Notice = "The border offset factor must be a number from 1.0 to 5.0.";
+                    Notice = CadTexts.Get("ui.mtext-mask.the-border-offset-factor-must-be");
                     FaultBox = string.Empty;
-                    FaultBox = "Offset";
+                    FaultBox = CadTexts.Get("ui.mtext-mask.offset");
                     return false;
                 }
             }

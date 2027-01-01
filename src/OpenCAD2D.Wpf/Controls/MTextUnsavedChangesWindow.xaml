@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MTextUnsavedChangesWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Multiline Text - Unsaved Changes"
+    Title="{local:T ui.mtext-unsaved-changes.title.multiline-text-unsaved-changes}"
     Width="480"
     SizeToContent="Height"
     WindowStyle="None"
@@ -45,10 +46,10 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close, same as Cancel"
+                        ToolTip="{local:T ui.mtext-unsaved-changes.tip.close-same-as-cancel}"
                     />
                     <TextBlock
-                        Text="Multiline Text - Unsaved Changes"
+                        Text="{local:T ui.mtext-unsaved-changes.multiline-text-unsaved-changes}"
                         FontSize="13"
                         FontWeight="SemiBold"
                         VerticalAlignment="Center"
@@ -71,7 +72,7 @@
                     Margin="0,0,10,0"
                 />
                 <TextBlock
-                    Text="Do you want to save your text changes?"
+                    Text="{local:T ui.mtext-unsaved-changes.do-you-want-to-save-your}"
                     FontSize="15"
                     FontWeight="SemiBold"
                     Foreground="{StaticResource GhAccent}"
@@ -87,7 +88,7 @@
                         <Button
                             x:Name="YesButton"
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Yes"
+                            Content="{local:T ui.mtext-unsaved-changes.yes}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -96,7 +97,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="No"
+                            Content="{local:T ui.mtext-unsaved-changes.no}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -104,28 +105,29 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.mtext-unsaved-changes.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
                             IsCancel="True"
                         />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <DockPanel VerticalAlignment="Center">
                         <CheckBox
                             x:Name="AlwaysBox"
-                            AutomationProperties.Name="Always perform my current choice"
+                            AutomationProperties.Name="{local:T ui.mtext-unsaved-changes.reader.always-perform-my-current-choice}"
                             Style="{StaticResource GhCheckBox}"
                             IsChecked="{Binding AlwaysPerform, Mode=TwoWay}"
                             VerticalAlignment="Center"
                             Margin="0,0,6,0"
                         />
                         <TextBlock
-                            Text="Always perform my current choice"
+                            TextWrapping="Wrap"
+                            Text="{local:T ui.mtext-unsaved-changes.always-perform-my-current-choice}"
                             VerticalAlignment="Center"
                             MouseLeftButtonDown="OnAlwaysText"
                         />
-                    </StackPanel>
+                    </DockPanel>
                 </DockPanel>
             </Border>
         </StackPanel>

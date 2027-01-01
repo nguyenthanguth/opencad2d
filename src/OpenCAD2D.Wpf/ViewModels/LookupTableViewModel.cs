@@ -23,7 +23,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Property Lookup Table";
+        public string Title => CadTexts.Get("ui.lookup-table.title.property-lookup-table");
 
         /// <summary>Gets the name of the lookup action.</summary>
         public string ActionName => _request.ActionName;
@@ -55,7 +55,8 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            return ConfirmClose != null && ConfirmClose(Status + "\nThe table is not saved. Close dialog anyway?");
+            return ConfirmClose != null
+                && ConfirmClose(CadTexts.Format("ui.lookup-table.the-table-is-not-saved-close", Status));
         }
 
         /// <summary>Puts properties into the table.</summary>
@@ -109,7 +110,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the title of the dialog.</summary>
-        public string Title => "Insertion Cycling Order";
+        public string Title => CadTexts.Get("ui.lookup-table.title.insertion-cycling-order");
 
         /// <summary>Gets the grips, in the order Ctrl goes through them.</summary>
         public IReadOnlyList<CadCycleOrderRow> Rows => _rows;

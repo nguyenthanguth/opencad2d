@@ -24,7 +24,7 @@ namespace OpenCAD2D
         /// The filter of the file dialogs that pick a drawing, DWG first as in AutoCAD 2021's Select File: Drawing (*.dwg),
         /// DXF (*.dxf), All files (*.*).
         /// </summary>
-        public const string OpenFilter = "Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf|All files (*.*)|*.*";
+        public const string OpenFilter = "Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf|All files (*.*)|*.*"; // not translated: the words of a public const; the windows of references have their own
 
         /// <summary>Gets whether a file's name ends in .dwg or .dxf, of either case: plan.dwg and PLAN.DXF, not plan.dwt.</summary>
         /// <param name="path">The name or path of the file; null is none.</param>
@@ -373,11 +373,7 @@ namespace OpenCAD2D
             if (version != null && !IsDwgVersion(version))
             {
                 throw new NotSupportedException(
-                    "A DWG is written as AutoCAD 2018 ("
-                        + DwgWriter.DefaultVersion
-                        + "), 2013 (AC1027), 2010 (AC1024), 2007 (AC1021), 2004 (AC1018) or 2000 (AC1015) only, not as "
-                        + version
-                        + "."
+                    CadTexts.Format("cmd.drawing-file.a-dwg-is-written-as-autocad", DwgWriter.DefaultVersion, version)
                 );
             }
 
@@ -418,7 +414,7 @@ namespace OpenCAD2D
             {
                 GeometryHelperLog.Warn("CadDrawingFile: the drawing could not be written as a DWG.", exception);
                 throw new NotSupportedException(
-                    "The drawing cannot be written as a DWG: " + exception.Message,
+                    CadTexts.Format("cmd.drawing-file.the-drawing-cannot-be-written-as", exception.Message),
                     exception
                 );
             }
@@ -1082,7 +1078,9 @@ namespace OpenCAD2D
             if (existed && CadSettingsFile.IsReadOnly(target))
             {
                 // Refuse a write-protected target before writing a temporary file or touching the .bak, matching AutoCAD.
-                throw new UnauthorizedAccessException("Access to the path '" + target + "' is denied.");
+                throw new UnauthorizedAccessException(
+                    CadTexts.Format("cmd.drawing-file.access-to-the-path-is-denied", target)
+                );
             }
 
             try
@@ -1120,7 +1118,7 @@ namespace OpenCAD2D
             {
                 keepTemporary = true;
                 throw new IOException(
-                    exception.Message + " The old file is gone and the finished one is kept as " + temporary + ".",
+                    CadTexts.Format("cmd.drawing-file.the-old-file-is-gone-and", exception.Message, temporary),
                     exception
                 );
             }
@@ -1241,7 +1239,11 @@ namespace OpenCAD2D
                     // The copy-over damaged or removed the target before failing: keep the staged copy so the old version survives.
                     keepStagedBackup = true;
                     throw new IOException(
-                        exception.Message + " The previous file is kept as " + stagedBackup + ".",
+                        CadTexts.Format(
+                            "cmd.drawing-file.the-previous-file-is-kept-as",
+                            exception.Message,
+                            stagedBackup
+                        ),
                         exception
                     );
                 }
@@ -1264,10 +1266,11 @@ namespace OpenCAD2D
 
                     keepTemporary = true;
                     throw new IOException(
-                        exception.Message
-                            + " The target file may be damaged and the finished save is kept as "
-                            + temporary
-                            + ".",
+                        CadTexts.Format(
+                            "cmd.drawing-file.the-target-file-may-be-damaged",
+                            exception.Message,
+                            temporary
+                        ),
                         exception
                     );
                 }

@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MlineStyleWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Multiline Style"
+    Title="{local:T ui.mline-style.title.multiline-style}"
     Width="640"
     Height="520"
     WindowStyle="None"
@@ -50,9 +51,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mline-style.tip.close}"
                     />
-                    <TextBlock Text="Multiline Style" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.mline-style.multiline-style}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -61,7 +67,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.mline-style.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -69,7 +75,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.mline-style.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -77,7 +83,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -94,10 +100,17 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock>
-                        <Run Text="Current multiline style: " Foreground="{StaticResource GhTextMuted}" />
+                        <Run
+                            Text="{local:T ui.mline-style.current-multiline-style}"
+                            Foreground="{StaticResource GhTextMuted}"
+                        />
                         <Run Text="{Binding CurrentName, Mode=OneWay}" FontWeight="SemiBold" />
                     </TextBlock>
-                    <TextBlock Text="Styles:" Foreground="{StaticResource GhTextMuted}" Margin="0,8,0,4" />
+                    <TextBlock
+                        Text="{local:T ui.mline-style.styles}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,8,0,4"
+                    />
                     <Grid Height="120">
                         <ListBox
                             x:Name="StyleList"
@@ -105,7 +118,7 @@
                             BorderBrush="{StaticResource GhBorder}"
                             Foreground="{StaticResource GhText}"
                             ItemContainerStyle="{StaticResource StyleListItem}"
-                            AutomationProperties.Name="Styles"
+                            AutomationProperties.Name="{local:T ui.mline-style.reader.styles}"
                             ItemsSource="{Binding Names}"
                             SelectedItem="{Binding Selected, Mode=TwoWay}"
                             MouseDoubleClick="OnStyleDoubleClick"
@@ -115,23 +128,27 @@
                             Style="{StaticResource StyleBox}"
                             VerticalAlignment="Top"
                             Margin="2"
-                            AutomationProperties.Name="New name"
+                            AutomationProperties.Name="{local:T ui.mline-style.reader.new-name}"
                             Text="{Binding RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             Visibility="{Binding IsRenaming, Converter={StaticResource Visible}}"
                             KeyDown="OnRenameKey"
                         />
                     </Grid>
-                    <TextBlock Text="Description:" Foreground="{StaticResource GhTextMuted}" Margin="0,8,0,4" />
+                    <TextBlock
+                        Text="{local:T ui.mline-style.description}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,8,0,4"
+                    />
                     <Border
                         BorderBrush="{StaticResource GhBorder}"
                         BorderThickness="1"
                         Background="{StaticResource GhInput}"
                         Padding="8,4"
                     >
-                        <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{local:Shown Description}" TextTrimming="CharacterEllipsis" />
                     </Border>
                     <TextBlock
-                        Text="{Binding PreviewCaption}"
+                        Text="{local:Shown PreviewCaption}"
                         Foreground="{StaticResource GhTextMuted}"
                         Margin="0,8,0,4"
                     />
@@ -140,28 +157,32 @@
                     </Border>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="0,38,0,0">
-                    <Button Style="{StaticResource Side}" Content="Set Current" Click="OnSetCurrent" />
-                    <Button Style="{StaticResource Side}" Content="New…" Click="OnNew" />
-                    <Button Style="{StaticResource Side}" Content="Modify…" Click="OnModify" />
                     <Button
                         Style="{StaticResource Side}"
-                        Content="Rename"
+                        Content="{local:T ui.mline-style.set-current}"
+                        Click="OnSetCurrent"
+                    />
+                    <Button Style="{StaticResource Side}" Content="{local:T ui.mline-style.new}" Click="OnNew" />
+                    <Button Style="{StaticResource Side}" Content="{local:T ui.mline-style.modify}" Click="OnModify" />
+                    <Button
+                        Style="{StaticResource Side}"
+                        Content="{local:T ui.mline-style.rename}"
                         Click="OnRename"
                         IsEnabled="{Binding CanRename}"
                     />
                     <Button
                         Style="{StaticResource Side}"
-                        Content="Delete"
+                        Content="{local:T ui.mline-style.delete}"
                         Click="OnDelete"
                         IsEnabled="{Binding CanDelete}"
                     />
-                    <Button Style="{StaticResource Side}" Content="Load…" Click="OnLoad" />
-                    <Button Style="{StaticResource Side}" Content="Save…" Click="OnSave" />
+                    <Button Style="{StaticResource Side}" Content="{local:T ui.mline-style.load}" Click="OnLoad" />
+                    <Button Style="{StaticResource Side}" Content="{local:T ui.mline-style.save}" Click="OnSave" />
                     <TextBlock
                         TextWrapping="Wrap"
                         FontSize="11"
                         Foreground="{StaticResource GhTextMuted}"
-                        Text="STANDARD is not renamed or deleted; the current style and one a multiline is drawn by are not deleted."
+                        Text="{local:T ui.mline-style.standard-is-not-renamed-or-deleted}"
                     />
                 </StackPanel>
             </Grid>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
@@ -122,6 +123,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             (element.Name.LocalName == "Button" || element.Name.LocalName == "ToggleButton")
             && !Attribute(element, "Style").Contains("GhTitleClose");
 
+        /// <summary>The words of a <c>{local:T key}</c> or <c>{local:En key}</c> read from XAML, as en.json has them.</summary>
+        public static string English(string value) =>
+            value != null && Regex.Match(value, @"^\{\w+:(?:T|En) ([^}]+)\}$") is { Success: true } key
+                ? CadTexts.Get(key.Groups[1].Value)
+                : value;
+
         /// <summary>A button's words: its Content, else the first Text inside it, else "?" and its x:Name.</summary>
         public static string LabelOf(XElement button)
         {
@@ -140,7 +147,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 content = "?" + (string)button.Attribute(Xaml + "Name");
             }
 
-            return content.Replace("_", string.Empty);
+            return English(content).Replace("_", string.Empty);
         }
 
         private static List<XElement> LayoutChildren(XElement element)
