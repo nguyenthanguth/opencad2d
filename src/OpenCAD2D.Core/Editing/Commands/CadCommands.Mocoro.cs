@@ -34,7 +34,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Base point").RefusingEmpty();
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mocoro.base-point")).RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -48,11 +48,15 @@ namespace OpenCAD2D
             while (true)
             {
                 // eXit is the default and so not in the list shown, and is typed as well: X or eXit.
-                yield return CadPrompt.ForKeywordOrText("Enter an option", MocoroOptions, "eXit");
+                yield return CadPrompt.ForKeywordOrText(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    MocoroOptions,
+                    "eXit"
+                );
 
                 if (c.Input.Kind == CadInputKind.Text && !IsExitWord(c.Input.Text))
                 {
-                    c.Write("Invalid option keyword.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-option"));
                     continue;
                 }
 
@@ -65,14 +69,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Base"))
                 {
-                    yield return CadPrompt.ForPoint("Base point", from);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mocoro.base-point"), from);
                     from = c.Input.IsPoint ? c.Input.Point : from;
                 }
                 else if (c.Input.Is("Undo"))
                 {
                     if (steps.Count == 0)
                     {
-                        c.Write("Nothing to undo.");
+                        c.Write(CadTexts.Get("cmd.common.nothing-to-undo"));
                         continue;
                     }
 
@@ -87,7 +91,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Move"))
                 {
                     yield return CadPrompt
-                        .ForPoint("Second point of displacement", from)
+                        .ForPoint(CadTexts.Get("cmd.mocoro.second-point-of-displacement"), from)
                         .Previewing(
                             CadPreview.MovingOne(
                                 c,
@@ -111,7 +115,12 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForPoint("Second point of displacement", at, new[] { "Undo", "eXit" }, "eXit")
+                            .ForPoint(
+                                CadTexts.Get("cmd.mocoro.second-point-of-displacement"),
+                                at,
+                                new[] { "Undo", "eXit" },
+                                "eXit"
+                            )
                             .Previewing(
                                 CadPreview.MovingOne(
                                     c,
@@ -147,7 +156,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Rotate"))
                 {
                     yield return CadPrompt
-                        .ForAngle("Second Point or Rotation angle", at)
+                        .ForAngle(CadTexts.Get("cmd.mocoro.second-point-or-rotation-angle"), at)
                         .Turning()
                         .Previewing(
                             CadPreview.MovingOne(
@@ -171,7 +180,7 @@ namespace OpenCAD2D
                     Affine2? Scaled(double by) =>
                         by > 0.0 ? CadPreview.Flat(GeoTransform3.Scaling(P3(at), by)) : (Affine2?)null;
                     yield return CadPrompt
-                        .ForDistance("Second Point or Scale factor", at)
+                        .ForDistance(CadTexts.Get("cmd.mocoro.second-point-or-scale-factor"), at)
                         .PositiveOnly()
                         .Previewing(CadPreview.MovingOne(c, c.Selected, input => Scaled(input.Number), true, true));
 

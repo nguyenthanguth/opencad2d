@@ -119,7 +119,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("** " + GripModes[mode] + (copy ? " (multiple)" : string.Empty) + " **");
+                c.Write(
+                    copy
+                        ? CadTexts.Format("cmd.grip-menu.header-multiple", GripModes[mode])
+                        : CadTexts.Format("cmd.grip-menu.header", GripModes[mode])
+                );
                 CadPrompt asked = GripPrompt(mode, basePoint);
                 yield return mode == 0 && reshaped != null ? asked.Previewing(reshaped) : asked;
                 CadInput input = c.Input;
@@ -184,7 +188,7 @@ namespace OpenCAD2D
                     }
                     else if (input.Is("Base point"))
                     {
-                        yield return CadPrompt.ForPoint("Specify base point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                         if (c.Input.IsPoint)
                         {
@@ -496,7 +500,7 @@ namespace OpenCAD2D
                 case 2:
                     return CadPrompt
                         .ForAngle(
-                            "Specify rotation angle",
+                            CadTexts.Get("cmd.common.specify-rotation-angle"),
                             basePoint,
                             new[] { "Base point", "Copy", "Undo", "Reference", "eXit" }
                         )
@@ -505,16 +509,16 @@ namespace OpenCAD2D
                 case 3:
                     return CadPrompt
                         .ForDistance(
-                            "Specify scale factor",
+                            CadTexts.Get("cmd.common.specify-scale-factor"),
                             basePoint,
                             new[] { "Base point", "Copy", "Undo", "Reference", "eXit" }
                         )
                         .Hiding(GripModeWords);
                 default:
                     string message =
-                        mode == 0 ? "Specify stretch point"
-                        : mode == 1 ? "Specify move point"
-                        : "Specify second point";
+                        mode == 0 ? CadTexts.Get("cmd.grip-edit.specify-stretch-point")
+                        : mode == 1 ? CadTexts.Get("cmd.grip-edit.specify-move-point")
+                        : CadTexts.Get("cmd.common.specify-second-point");
                     return CadPrompt
                         .ForPoint(message, basePoint, new[] { "Base point", "Copy", "Undo", "eXit" })
                         .Hiding(GripModeWords);
@@ -545,7 +549,9 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in Measured(
                     c,
-                    angle ? "Specify reference angle" : "Specify reference length",
+                    angle
+                        ? CadTexts.Get("cmd.grip-edit.specify-reference-angle")
+                        : CadTexts.Get("cmd.grip-edit.specify-reference-length"),
                     angle ? Counted(c, 0.0) : Length(c, 1.0),
                     angle,
                     reference
@@ -567,9 +573,19 @@ namespace OpenCAD2D
                     : GripScaled(basePoint, value / from);
             yield return (
                 angle
-                    ? CadPrompt.ForAngle("Specify new angle", basePoint, new[] { "Points" }, Counted(c, 0.0))
+                    ? CadPrompt.ForAngle(
+                        CadTexts.Get("cmd.grip-edit.specify-new-angle"),
+                        basePoint,
+                        new[] { "Points" },
+                        Counted(c, 0.0)
+                    )
                     : CadPrompt
-                        .ForDistance("Specify new length", basePoint, new[] { "Points" }, Length(c, 1.0))
+                        .ForDistance(
+                            CadTexts.Get("cmd.grip-edit.specify-new-length"),
+                            basePoint,
+                            new[] { "Points" },
+                            Length(c, 1.0)
+                        )
                         .PositiveOnly()
             ).Previewing(CadPreview.MovingOne(c, objects, input => moved(input.Number), true));
             var target = new Ref<double?>();
@@ -644,7 +660,7 @@ namespace OpenCAD2D
                 case 3:
                     if (!(number > 0.0) || double.IsInfinity(number))
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         return false;
                     }
 
@@ -663,8 +679,8 @@ namespace OpenCAD2D
                     {
                         c.Write(
                             way.Length > c.Session.Tolerance.EqualPoint
-                                ? "Invalid point: the mirror line is too short."
-                                : "Invalid point: the mirror line needs two points apart."
+                                ? CadTexts.Get("cmd.grip-edit.invalid-point-the-mirror-line-is")
+                                : CadTexts.Get("cmd.grip-edit.invalid-point-the-mirror-line-needs")
                         );
                         return false;
                     }

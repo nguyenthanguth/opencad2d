@@ -25,11 +25,14 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LinetypeTyped(CadCommandContext c)
         {
-            c.Write("Current line type:  \"" + c.Database.Celtype + "\"");
+            c.Write(CadTexts.Format("cmd.linetype.current-line-type", c.Database.Celtype));
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "?", "Create", "Load", "Set" });
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    new[] { "?", "Create", "Load", "Set" }
+                );
                 IEnumerable<CadPrompt> option;
 
                 if (c.Input.Is("?"))
@@ -46,7 +49,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Set"))
                 {
-                    option = LinetypeSet(c, "Specify linetype name or [?]", fromCommand: true);
+                    option = LinetypeSet(
+                        c,
+                        CadTexts.Prompt("cmd.linetype.specify-linetype-name-or", "[?]", null),
+                        fromCommand: true
+                    );
                 }
                 else
                 {
@@ -64,7 +71,10 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LinetypeList(CadCommandContext c)
         {
             string offered = CadSupportFiles.DefaultLinetypeFile(c.Document);
-            yield return CadPrompt.ForString("Enter name of linetype file to list", Path.GetFileName(offered));
+            yield return CadPrompt.ForString(
+                CadTexts.Get("cmd.linetype.enter-name-of-linetype-file-to"),
+                Path.GetFileName(offered)
+            );
             IReadOnlyList<CadLinetypeDefinition> linetypes = LinetypeFile(
                 c,
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text : offered,
@@ -76,9 +86,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Linetypes defined in file " + path + ":");
+            c.Write(CadTexts.Format("cmd.linetype.linetypes-defined-in-file", path));
             c.Write(string.Empty);
-            c.Write("      Name          Description");
+            c.Write(CadTexts.Format("cmd.linetype.name-description", new string(' ', 6)));
             c.Write("---------------- -------------------");
 
             foreach (CadLinetypeDefinition linetype in linetypes)
@@ -99,14 +109,14 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter name of linetype to create");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.linetype.enter-name-of-linetype-to-create"));
                 string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (name.Length == 0 || name.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) >= 0)
                 {
                     if (name.Length > 0)
                     {
-                        c.Write("Invalid linetype name.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-linetype-name"));
                     }
 
                     yield break;
@@ -114,7 +124,10 @@ namespace OpenCAD2D
 
                 string folder = c.Document.DrawingFolder;
                 string offered = folder == null ? null : Path.Combine(folder, "user.lin");
-                yield return CadPrompt.ForString("Enter linetype file name for new linetype definition", offered);
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.linetype.enter-linetype-file-name-for-new"),
+                    offered
+                );
                 string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : offered;
 
                 if (string.IsNullOrEmpty(file))
@@ -124,7 +137,7 @@ namespace OpenCAD2D
 
                 if (!IsUsablePathText(file))
                 {
-                    c.Write("Cannot read linetype file \"" + file + "\": Invalid file name.");
+                    c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
                     yield break;
                 }
 
@@ -133,7 +146,7 @@ namespace OpenCAD2D
 
                 if (resolved == null || !TryFullPath(resolved, out _))
                 {
-                    c.Write("Cannot read linetype file \"" + file + "\": Invalid file name.");
+                    c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
                     yield break;
                 }
 
@@ -149,7 +162,7 @@ namespace OpenCAD2D
 
                 if (!exists)
                 {
-                    c.Write("Creating new file");
+                    c.Write(CadTexts.Get("cmd.linetype.creating-new-file"));
                 }
                 else
                 {
@@ -157,7 +170,7 @@ namespace OpenCAD2D
 
                     if (!expertOverwrite)
                     {
-                        c.Write("Wait, checking if linetype already defined...");
+                        c.Write(CadTexts.Get("cmd.linetype.wait-checking-if-linetype-already-defined"));
                     }
 
                     IReadOnlyList<CadLinetypeDefinition> there = null;
@@ -173,7 +186,7 @@ namespace OpenCAD2D
                             || e is NotSupportedException
                         )
                     {
-                        c.Write("Cannot read linetype file \"" + file + "\": " + e.Message);
+                        c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file", file, e.Message));
                     }
 
                     if (there == null)
@@ -189,18 +202,18 @@ namespace OpenCAD2D
                     {
                         if (expertOverwrite)
                         {
-                            c.Write("Overwriting existing definition.");
+                            c.Write(CadTexts.Get("cmd.linetype.overwriting-existing-definition"));
                         }
                         else
                         {
-                            c.Write("\"" + existing.Name + "\" already exists in this file.  Current definition is:");
+                            c.Write(CadTexts.Line("cmd.linetype.already-exists-in-this-file-current", existing.Name));
 
                             foreach (string line in existing.ToString().Split('\n'))
                             {
                                 c.Write("   " + line.TrimEnd('\r'));
                             }
 
-                            yield return ConfirmYesNo("Overwrite?", "N");
+                            yield return ConfirmYesNo(CadTexts.Get("cmd.linetype.overwrite"), "N");
 
                             if (!c.Input.Is("Yes"))
                             {
@@ -212,9 +225,11 @@ namespace OpenCAD2D
                     }
                 }
 
-                yield return CadPrompt.ForString("Descriptive text").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.linetype.descriptive-text")).AllowingSpaces();
                 string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-                yield return CadPrompt.ForString("Enter linetype pattern (on next line)", "A,").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.linetype.enter-linetype-pattern-on-next-line"), "A,")
+                    .AllowingSpaces();
                 CadLinetypeDefinition linetype = CadLinetypeFile.ParsePattern(
                     name,
                     description,
@@ -260,12 +275,12 @@ namespace OpenCAD2D
                         || e is NotSupportedException
                     )
                 {
-                    c.Write("Cannot write linetype file \"" + file + "\": " + e.Message);
+                    c.Write(CadTexts.Line("cmd.linetype.cannot-write-linetype-file", file, e.Message));
                 }
 
                 if (written != null)
                 {
-                    c.Write("New linetype definition saved to file.");
+                    c.Write(CadTexts.Get("cmd.linetype.new-linetype-definition-saved-to-file"));
                 }
 
                 yield break;
@@ -336,7 +351,7 @@ namespace OpenCAD2D
         /// <summary>-LINETYPE Load: names (parted by commas, wildcards taken) loaded or reloaded from a file as one undo step, each said.</summary>
         private static IEnumerable<CadPrompt> LinetypeLoad(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter linetype(s) to load");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.linetype.enter-linetype-s-to-load"));
             string names = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
             if (names.Length == 0)
@@ -345,7 +360,10 @@ namespace OpenCAD2D
             }
 
             string offered = CadSupportFiles.DefaultLinetypeFile(c.Document);
-            yield return CadPrompt.ForString("Enter name of linetype file to search", Path.GetFileName(offered));
+            yield return CadPrompt.ForString(
+                CadTexts.Get("cmd.linetype.enter-name-of-linetype-file-to-2"),
+                Path.GetFileName(offered)
+            );
             IReadOnlyList<CadLinetypeDefinition> linetypes = LinetypeFile(
                 c,
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text : offered,
@@ -364,7 +382,7 @@ namespace OpenCAD2D
 
             if (wanted.Count == 0)
             {
-                c.Write("No matching linetypes found in file " + path + ".");
+                c.Write(CadTexts.Format("cmd.linetype.no-matching-linetypes-found-in-file", path));
                 yield break;
             }
 
@@ -383,7 +401,7 @@ namespace OpenCAD2D
                     else
                     {
                         yield return ConfirmYesNo(
-                            "Linetype \"" + linetype.Name + "\" is already loaded.  Reload it?",
+                            CadTexts.Format("cmd.linetype.linetype-is-already-loaded-reload-it", linetype.Name),
                             "Y"
                         );
 
@@ -440,16 +458,21 @@ namespace OpenCAD2D
                 {
                     if (!fromCommand)
                     {
-                        c.Write("Loaded linetypes: " + string.Join(", ", CadLinetypes.Names(c.Database)) + ".");
+                        c.Write(
+                            CadTexts.Line(
+                                "cmd.linetype.loaded-linetypes",
+                                string.Join(", ", CadLinetypes.Names(c.Database))
+                            )
+                        );
                         continue;
                     }
 
-                    yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.linetype.enter-linetype-name-s-to-list"), "*");
                     string pattern =
                         c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-                    c.Write("ByLayer, ByBlock, or one of these loaded linetypes:");
+                    c.Write(CadTexts.Get("cmd.linetype.bylayer-byblock-or-one-of-these"));
                     c.Write(string.Empty);
-                    c.Write("      Name          Description");
+                    c.Write(CadTexts.Format("cmd.linetype.name-description", new string(' ', 6)));
                     c.Write("---------------- ------------------");
 
                     foreach (
@@ -466,7 +489,7 @@ namespace OpenCAD2D
                         string description =
                             string.IsNullOrEmpty(record.Comments)
                             && string.Equals(record.Name, "Continuous", StringComparison.OrdinalIgnoreCase)
-                                ? "Solid line"
+                                ? CadTexts.Get("cmd.linetype.solid-line")
                                 : (record.Comments ?? string.Empty);
                         WriteLinetypeTableRow(c, record.Name, description);
                     }
@@ -492,7 +515,11 @@ namespace OpenCAD2D
 
                 if (refused)
                 {
-                    c.Write(fromCommand ? "Invalid linetype name." : "Cannot set CELTYPE to that value.");
+                    c.Write(
+                        fromCommand
+                            ? CadTexts.Get("cmd.common.invalid-linetype-name")
+                            : CadTexts.Get("cmd.linetype.cannot-set-celtype-to-that-value")
+                    );
                     yield break;
                 }
 
@@ -507,12 +534,12 @@ namespace OpenCAD2D
                     if (fromCommand)
                     {
                         string file = Path.GetFileName(CadSupportFiles.DefaultLinetypeFile(c.Document));
-                        c.Write("Linetype \"" + typed + "\" not found in " + file + ".");
-                        c.Write("You can use the \"Load\" option to load it from another file.");
+                        c.Write(CadTexts.Line("cmd.linetype.linetype-not-found-in", typed, file));
+                        c.Write(CadTexts.Get("cmd.linetype.you-can-use-the-load-option"));
                     }
                     else
                     {
-                        c.Write("Linetype " + typed + " not found. Use the Load option to load it.");
+                        c.Write(CadTexts.Line("cmd.linetype.linetype-not-found-use-the-load", typed));
                     }
 
                     yield break;
@@ -526,7 +553,7 @@ namespace OpenCAD2D
 
         /// <summary>CELTYPE: the linetype new objects take, asked as AutoCAD asks a variable.</summary>
         private static IEnumerable<CadPrompt> CurrentLinetype(CadCommandContext c) =>
-            LinetypeSet(c, "Enter new value for CELTYPE");
+            LinetypeSet(c, CadTexts.Get("cmd.linetype.enter-new-value-for-celtype"));
 
         /// <summary>LTSCALE: the scale of every linetype of the drawing ($LTSCALE), above nought; re-asks on invalid input; every space drawn again.</summary>
         private static IEnumerable<CadPrompt> LinetypeScale(CadCommandContext c)
@@ -536,8 +563,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForDistance("Enter new linetype scale factor", null, null, Length(old))
-                    .Refusing("Requires numeric value.");
+                    .ForDistance(CadTexts.Get("cmd.linetype.enter-new-linetype-scale-factor"), null, null, Length(old))
+                    .Refusing(CadTexts.Get("cmd.common.requires-numeric-value"));
 
                 if (c.Input.IsNone)
                 {
@@ -569,7 +596,7 @@ namespace OpenCAD2D
 
                     if (result.Succeeded)
                     {
-                        c.Write("Regenerating model.");
+                        c.Write(CadTexts.Get("cmd.common.regenerating"));
                     }
                 }
 
@@ -602,7 +629,7 @@ namespace OpenCAD2D
 
             if (!(c.Input.Number > 0.0) || double.IsInfinity(c.Input.Number))
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 return false;
             }
 
@@ -632,7 +659,7 @@ namespace OpenCAD2D
 
             if (!IsUsablePathText(name))
             {
-                c.Write("\"" + name + "\": Can't find file.");
+                c.Write(CadTexts.Format("cmd.common.file-not-found", name));
                 return null;
             }
 
@@ -644,7 +671,7 @@ namespace OpenCAD2D
 
                 if (standIn == null)
                 {
-                    c.Write("\"" + name + "\": Can't find file.");
+                    c.Write(CadTexts.Format("cmd.common.file-not-found", name));
                     string silent = CadShareProbe.Shared.Silence(
                         new[] { name }.Concat(c.Document.SupportFolders).Where(Path.IsPathRooted).ToArray()
                     );
@@ -664,7 +691,7 @@ namespace OpenCAD2D
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                c.Write("Cannot read linetype file \"" + path + "\": " + e.Message);
+                c.Write(CadTexts.Format("cmd.linetype.cannot-read-linetype-file", path, e.Message));
                 return null;
             }
         }
@@ -674,20 +701,20 @@ namespace OpenCAD2D
         {
             foreach (string name in load.Loaded)
             {
-                c.Write("Linetype \"" + name + "\" loaded.");
+                c.Write(CadTexts.Line("cmd.linetype.linetype-loaded", name));
             }
 
             if (reloaded != null)
             {
                 foreach (string name in reloaded)
                 {
-                    c.Write("Linetype \"" + name + "\" reloaded.");
+                    c.Write(CadTexts.Line("cmd.linetype.linetype-reloaded", name));
                 }
             }
 
             foreach (string name in load.Present)
             {
-                c.Write("Linetype \"" + name + "\" is already loaded.");
+                c.Write(CadTexts.Line("cmd.linetype.linetype-is-already-loaded", name));
             }
 
             foreach (string fault in load.Refused)

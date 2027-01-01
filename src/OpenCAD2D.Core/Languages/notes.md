@@ -46,3 +46,10 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `cmd.draw-arc.hold-ctrl` | stands at the end of an arc prompt, where `{0}` is | short |
 | `cmd.array.by-the-maxarray-setting`, `.this-would-create-approximately-objects`, `.exceeding-the-limit-of-objects-imposed`, `cmd.change-space.appearance`, `.objects-were-scaled-by-a-factor` | lines that carry one sentence on from one to the next | translate them together |
 | `cmd.draw-circle.to`, `cmd.point-modifiers.of`, `cmd.typed-snap.and` | one word asking for the next point: "tangent to", "midpoint of", INT's "and" | one word |
+| `cmd.inquiry.*` with `{0}` first | a line of LIST: `{0}` is the indentation (spaces) that sets the label at AutoCAD's column; keep it first | the numbers stand under one another where the labels are about as long |
+| `cmd.inquiry.image-*` | label, colon and spaces up to the 25th place, then the value: keep the values in one column | 24 places for the label |
+| `cmd.inquiry.mode` | AREA's mode before a prompt: `(ADD mode) Select objects` | |
+| `cmd.grip-menu.header`, `.header-multiple` | the title of a grip action between stars, `{0}` its name (`cmd.grip-menu.add-vertex` and its like, or STRETCH) | one line |
+| `cmd.layer-copy.objects-changed.one`, `.objects-changed-to-current.one` | "One object": a language whose "one" form also serves 21 writes `{0}` instead | |
+| `cmd.edit.exploded*` | after EXPLODE with options; the form is "one object" or "several" | |
+| `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |

@@ -65,7 +65,7 @@ namespace OpenCAD2D
                     asked = LayerReconcile(c);
                     break;
                 default:
-                    c.Write("-LAYER " + option + " is not available here: the Layer manager does it.");
+                    c.Write(CadTexts.Format("cmd.layer-options.layer-is-not-available-here-the", option));
                     yield break;
             }
 
@@ -557,7 +557,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> AskLayerList(CadCommandContext c, Ref<List<string>> matched)
         {
-            yield return CadPrompt.ForString("Enter layer name(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-options.enter-layer-name-s-to-list"), "*");
 
             if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
             {
@@ -591,11 +591,13 @@ namespace OpenCAD2D
 
             if (matched.Value.Count == 0)
             {
-                c.Write("No matching layer names found.");
+                c.Write(CadTexts.Get("cmd.layer-options.no-matching-layer-names-found"));
                 yield break;
             }
 
-            c.Write("    Layer name        State          Color         Linetype     Lineweight");
+            c.Write(
+                CadTexts.Format("cmd.layer-options.layer-name-state-color-linetype-lineweight", new string(' ', 4))
+            );
             c.Write("------------------ ----------- ------------------ ------------ ------------");
 
             bool inches = LineweightsInInches(c.Session);
@@ -606,7 +608,7 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            c.Write("Current layer: \"" + c.Database.Clayer + "\"");
+            c.Write(CadTexts.Format("cmd.layer-options.current-layer", c.Database.Clayer));
         }
 
         private static string FormatLayerRow(DxfLayerTableRecord layer, bool inches)
@@ -644,7 +646,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter old layer name");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-options.enter-old-layer-name"));
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -658,12 +660,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadLayerEditor.IsLayerName(old) ? "Cannot find layer \"" + old + "\"." : "Invalid layer name.");
+                c.Write(
+                    CadLayerEditor.IsLayerName(old)
+                        ? CadTexts.Line("cmd.common.layer-not-found", old)
+                        : CadTexts.Get("cmd.common.invalid-layer-name")
+                );
             }
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter new layer name");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-options.enter-new-layer-name"));
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -709,7 +715,10 @@ namespace OpenCAD2D
             DxfLineWeight weight = chosen.Value.Value;
 
             string words = LineweightLayerPromptLabel(weight, LineweightsInInches(c.Session));
-            yield return CadPrompt.ForString("Enter name list of layers(s) for lineweight " + words, c.Database.Clayer);
+            yield return CadPrompt.ForString(
+                CadTexts.Format("cmd.layer-options.enter-name-list-of-layers-s", words),
+                c.Database.Clayer
+            );
             string names =
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text
                 : c.Input.IsNone ? EscapedLayerName(c.Database.Clayer)
@@ -734,7 +743,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter name for new layer (becomes the current layer)", current);
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.layer-options.enter-name-for-new-layer-becomes"),
+                    current
+                );
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -752,7 +764,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid layer name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
             }
 
             c.OpenUndoStep();
@@ -790,7 +802,9 @@ namespace OpenCAD2D
 
             while (layer == null)
             {
-                yield return CadPrompt.ForString("Enter layer name to make current or <select object>");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.layer-options.enter-layer-name-to-make-current", null, "<select object>")
+                );
 
                 if (c.Input.Kind == CadInputKind.Text)
                 {
@@ -801,8 +815,8 @@ namespace OpenCAD2D
                         // Set takes one name, not a list: a name that holds a character no layer name may hold is not valid.
                         c.Write(
                             CadLayerEditor.IsLayerName(name)
-                                ? "Cannot find layer \"" + name + "\"."
-                                : "Invalid layer name."
+                                ? CadTexts.Line("cmd.common.layer-not-found", name)
+                                : CadTexts.Get("cmd.common.invalid-layer-name")
                         );
                         continue;
                     }
@@ -812,7 +826,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.IsNone)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                     if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                     {
@@ -840,7 +854,7 @@ namespace OpenCAD2D
                 !c.Database.LayerTable.Has(layer)
                 || c.Database.LayerTable[layer].IsDependent
                 || (typed && IsOfReference(layer))
-                    ? CadEditResult.Refuse("Invalid layer name.")
+                    ? CadEditResult.Refuse(CadTexts.Get("cmd.common.invalid-layer-name"))
                     : CadLayerEditor.SetCurrent(c.Document, layer);
 
             if (!result.Succeeded)
@@ -861,7 +875,11 @@ namespace OpenCAD2D
             while (colour == null)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("New color", new[] { "Truecolor", "COlorbook" }, null)
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.layer-options.new-color"),
+                        new[] { "Truecolor", "COlorbook" },
+                        null
+                    )
                     .WithSpaceBeforeColon();
 
                 if (c.Input.IsNone)
@@ -873,7 +891,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("COlorbook"))
                 {
-                    c.Write("Color books are not available here.");
+                    c.Write(CadTexts.Get("cmd.layer-options.color-books-are-not-available-here"));
                     yield break;
                 }
 
@@ -907,7 +925,7 @@ namespace OpenCAD2D
                 {
                     if (index < 1 || index > 255)
                     {
-                        c.Write("Invalid color number.");
+                        c.Write(CadTexts.Get("cmd.layer-options.invalid-color-number"));
                         continue;
                     }
 
@@ -922,7 +940,7 @@ namespace OpenCAD2D
                     || named.ColorIndex > 7
                 )
                 {
-                    c.Write("A color number or standard color name is required.");
+                    c.Write(CadTexts.Get("cmd.common.color-number-required"));
                     continue;
                 }
 
@@ -935,7 +953,7 @@ namespace OpenCAD2D
                 words += " (" + CadPropertyEditor.ColorName(colour).ToLowerInvariant() + ")";
             }
 
-            string asked = "Enter name list of layer(s) for color " + words;
+            string asked = CadTexts.Format("cmd.layer-options.enter-name-list-of-layer-s", words);
             yield return CadPrompt.ForString(asked, c.Database.Clayer);
             string names =
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text
@@ -957,7 +975,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Red,Green,Blue");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-options.red-green-blue"));
 
                 if (c.Input.Kind == CadInputKind.Text)
                 {
@@ -974,14 +992,14 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Invalid color.  Type three comma separated values from 0 to 255.");
+                c.Write(CadTexts.Get("cmd.layer-options.invalid-color-type-three-comma-separated"));
             }
         }
 
         /// <summary>Lists the loaded linetypes matching a wildcard pattern, as AutoCAD 2021's -LAYER / VPLAYER Ltype ? does.</summary>
         private static IEnumerable<CadPrompt> ListLoadedLinetypes(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-options.enter-linetype-name-s-to-list"), "*");
 
             if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
             {
@@ -1005,13 +1023,13 @@ namespace OpenCAD2D
             }
 
             listed.Sort((a, b) => CompareListedNames(a.Name, b.Name));
-            c.Write("Loaded linetypes:");
+            c.Write(CadTexts.Get("cmd.layer-options.loaded-linetypes"));
             c.Write(string.Empty);
-            c.Write("      Name          Description");
+            c.Write(CadTexts.Format("cmd.layer-options.name-description", new string(' ', 6)));
 
             if (listed.Count == 0)
             {
-                c.Write("---------------- ------------------  No matching linetype names found.");
+                c.Write(CadTexts.Get("cmd.layer-options.no-matching-linetype-names-found"));
                 yield break;
             }
 
@@ -1030,7 +1048,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayerLinetype(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter loaded linetype name or [?]", "Continuous");
+            yield return CadPrompt.ForString(
+                CadTexts.Prompt("cmd.layer-options.enter-loaded-linetype-name-or", "[?]", null),
+                "Continuous"
+            );
             string typed =
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"')
                 : c.Input.IsNone ? "Continuous"
@@ -1060,7 +1081,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForString(
-                "Enter name list of layer(s) for linetype \"" + linetype.ToUpperInvariant() + "\"",
+                CadTexts.Format("cmd.layer-options.enter-name-list-of-layer-s-2", linetype.ToUpperInvariant()),
                 c.Database.Clayer
             );
             string names =
@@ -1088,7 +1109,7 @@ namespace OpenCAD2D
 
             if (IsOfReference(typed))
             {
-                c.Write("Invalid linetype name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-linetype-name"));
                 return null;
             }
 
@@ -1105,7 +1126,7 @@ namespace OpenCAD2D
             {
                 if (reportMissing)
                 {
-                    c.Write("Linetype \"" + typed + "\" not found.  Use LINETYPE command to load it.");
+                    c.Write(CadTexts.Format("cmd.layer-options.linetype-not-found-use-linetype-command", typed));
                 }
 
                 return null;
@@ -1149,7 +1170,7 @@ namespace OpenCAD2D
 
             if (layers.Count == 0)
             {
-                c.Write("No matching layer names found.");
+                c.Write(CadTexts.Get("cmd.layer-options.no-matching-layer-names-found"));
             }
         }
 
@@ -1163,7 +1184,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter material name or [?]", "Global");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.layer-options.enter-material-name-or", "[?]", null),
+                    "Global"
+                );
                 string typed =
                     c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"')
                     : c.Input.IsNone ? "Global"
@@ -1176,7 +1200,10 @@ namespace OpenCAD2D
 
                 if (typed == "?")
                 {
-                    yield return CadPrompt.ForString("Enter material name(s) to list", "*");
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.layer-options.enter-material-name-s-to-list"),
+                        "*"
+                    );
 
                     if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
                     {
@@ -1188,13 +1215,13 @@ namespace OpenCAD2D
                     List<MaterialEntry> matched = entries
                         .Where(m => CadWildcard.IsMatch(m.Name, pattern, true))
                         .ToList();
-                    c.Write("Material names:");
+                    c.Write(CadTexts.Get("cmd.layer-options.material-names"));
                     c.Write(string.Empty);
-                    c.Write("      Name          Description");
+                    c.Write(CadTexts.Format("cmd.layer-options.name-description", new string(' ', 6)));
 
                     if (matched.Count == 0)
                     {
-                        c.Write("---------------- ------------------  No matching material names found.");
+                        c.Write(CadTexts.Get("cmd.layer-options.no-matching-material-names-found"));
                         yield break;
                     }
 
@@ -1218,12 +1245,12 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Cannot find material \"" + typed + "\".");
+                    c.Write(CadTexts.Line("cmd.layer-options.cannot-find-material", typed));
                     continue;
                 }
 
                 yield return CadPrompt.ForString(
-                    "Enter name list of layer(s) for material \"" + found.Name + "\"",
+                    CadTexts.Format("cmd.layer-options.enter-name-list-of-layer-s-3", found.Name),
                     c.Database.Clayer
                 );
                 string names =
@@ -1315,12 +1342,12 @@ namespace OpenCAD2D
 
             if (unreconciled.Count == 0)
             {
-                c.Write("No unreconciled layers in drawing.");
+                c.Write(CadTexts.Get("cmd.layer-options.no-unreconciled-layers-in-drawing"));
                 yield break;
             }
 
             yield return CadPrompt.ForString(
-                "Enter name list of layer(s) to turn reconcile or <select objects> or [?]"
+                CadTexts.Prompt("cmd.layer-options.enter-name-list-of-layer-s-4", "[?]", "<select objects>")
             );
             string names = null;
 
@@ -1345,7 +1372,7 @@ namespace OpenCAD2D
 
                 if (typed == "?")
                 {
-                    c.Write("Unreconciled Layers");
+                    c.Write(CadTexts.Get("cmd.layer-options.unreconciled-layers"));
                     c.Write("--------------------------");
 
                     foreach (DxfLayerTableRecord layer in unreconciled)

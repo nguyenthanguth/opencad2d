@@ -286,19 +286,15 @@ namespace OpenCAD2D
         {
             string text = CadTexts.Join(_lispPrefix, Lisp.TakeOutput());
             _lispPrefix = null;
-            int cut = text.LastIndexOf('\n');
+            // A prompt held here may have a line break: each line keeps saying where it came from.
+            string[] lines = CadTexts.SplitLines(text);
 
-            if (cut < 0)
+            for (int i = 0; i < lines.Length - 1; i++)
             {
-                return text;
+                Write(lines[i]);
             }
 
-            foreach (string line in text.Substring(0, cut).Split('\n'))
-            {
-                Write(line);
-            }
-
-            return text.Substring(cut + 1);
+            return lines[lines.Length - 1];
         }
 
         /// <summary>Writes what the routine wrote before this call of <c>command</c>, so that it comes before the lines the call makes; the text left on the last line stays where the routine wrote nothing.</summary>

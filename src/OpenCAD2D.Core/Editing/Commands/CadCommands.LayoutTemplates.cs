@@ -17,7 +17,7 @@ namespace OpenCAD2D
         /// <summary>The types of LAYOUT Template's Select Template From File dialog, as AutoCAD 2021 lists them.</summary>
         private static readonly string[] TemplateOpenTypes =
         {
-            "Drawing Template (*.dwt)",
+            CadTexts.Get("cmd.layout-templates.drawing-template-dwt"),
             "Drawing (*.dwg)",
             "DXF (*.dxf)",
         };
@@ -50,7 +50,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LayoutTemplate(CadCommandContext c)
         {
             var job = new CadExportJob(
-                "Select Template From File",
+                CadTexts.Get("cmd.layout-templates.select-template-from-file"),
                 TemplateOpenTypes,
                 TemplateOpenTypes[0],
                 c.Document.HasFile ? c.Document.DrawingFolder + Path.DirectorySeparatorChar : null
@@ -72,7 +72,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter file name");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"));
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
@@ -85,7 +85,7 @@ namespace OpenCAD2D
                 if (file == null)
                 {
                     string leaf = SafeLeafName(WithDefaultExtension(typed, ".dwt", ".dwt", ".dwg", ".dxf"));
-                    c.Write("\"" + leaf + "\": Can't find file.");
+                    c.Write(CadTexts.Format("cmd.common.file-not-found", leaf));
                     yield break;
                 }
             }
@@ -103,7 +103,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot read " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-read", file, exception.Message));
                 yield break;
             }
 
@@ -130,7 +130,9 @@ namespace OpenCAD2D
 
             while (chosen == null)
             {
-                yield return CadPrompt.ForString("Enter layout name(s) or [?]");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.layout-templates.enter-layout-name-s-or", "[?]", null)
+                );
                 string names = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (names.Length == 0)
@@ -140,7 +142,7 @@ namespace OpenCAD2D
 
                 if (names == "?")
                 {
-                    c.Write("Layout(s) in drawing:");
+                    c.Write(CadTexts.Get("cmd.layout-templates.layout-s-in-drawing"));
 
                     foreach (DxfLayout sheet in sheets)
                     {
@@ -158,7 +160,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("The specified layout(s) were not found in " + file + ".");
+                c.Write(CadTexts.Line("cmd.layout-templates.the-specified-layout-s-were-not", file));
             }
 
             var leftOut = new List<string>();
@@ -168,7 +170,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Layout template",
+                        "Layout template", // not translated: the name of an edit, read by programs
                         null,
                         string.Join(",", chosen.Select(l => l.LayoutName))
                     ),
@@ -489,19 +491,26 @@ namespace OpenCAD2D
             }
 
             string offered = OfferedLayout(c);
-            yield return CadPrompt.ForString("Enter layout to save to template", offered);
+            yield return CadPrompt.ForString(
+                CadTexts.Get("cmd.layout-templates.enter-layout-to-save-to-template"),
+                offered
+            );
             string typed = Typed(c, offered);
             CadSpace space = FindLayout(c, typed);
 
             if (space == null || space.IsModel)
             {
-                c.Write(space == null ? "Layout \"" + typed + "\" does not exist." : "May not save Model tab.");
+                c.Write(
+                    space == null
+                        ? CadTexts.Format("cmd.layout-templates.layout-does-not-exist", typed)
+                        : CadTexts.Get("cmd.layout-templates.may-not-save-model-tab")
+                );
                 yield break;
             }
 
             var choice = new SaveChoice { Version = DxfDefault(c.Document.SaveVersion ?? c.Document.Database.Version) };
             var job = new CadExportJob(
-                "Create Drawing File",
+                CadTexts.Get("cmd.layout-templates.create-drawing-file"),
                 TemplateSaveTypes,
                 TemplateSaveTypes[0],
                 Path.Combine(c.Document.HasFile ? c.Document.DrawingFolder : string.Empty, space.Name + ".dwt")
@@ -521,7 +530,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter name of output file");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.layout-templates.enter-name-of-output-file"));
                 file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (file.Length == 0)
@@ -532,7 +541,7 @@ namespace OpenCAD2D
 
             if (!IsUsablePathText(file))
             {
-                c.Write("Cannot write " + file + ": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.layout-templates.cannot-write-invalid-file-name", file));
                 yield break;
             }
 
@@ -544,7 +553,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                c.Write("Cannot write " + file + ": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.layout-templates.cannot-write-invalid-file-name", file));
                 yield break;
             }
 
@@ -562,7 +571,7 @@ namespace OpenCAD2D
                 && !string.Equals(extension, ".dwg", StringComparison.OrdinalIgnoreCase)
             )
             {
-                c.Write("A template is saved as .dwt, .dwg or .dxf, not " + extension + ".");
+                c.Write(CadTexts.Format("cmd.layout-templates.a-template-is-saved-as-dwt", extension));
                 yield break;
             }
 
@@ -583,7 +592,7 @@ namespace OpenCAD2D
 
             if (resolved == null || !TryFullPath(resolved, out _))
             {
-                c.Write("Cannot write " + file + ": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.layout-templates.cannot-write-invalid-file-name", file));
                 yield break;
             }
 
@@ -640,13 +649,14 @@ namespace OpenCAD2D
                     if (left.Count > 0)
                     {
                         c.Write(
-                            "Left out of the DWG: "
-                                + string.Join(
+                            CadTexts.Format(
+                                "cmd.layout-templates.left-out-of-the-dwg",
+                                string.Join(
                                     ", ",
                                     left.OrderBy(p => p.Key, StringComparer.Ordinal)
                                         .Select(p => p.Key + " " + p.Value.ToString(CultureInfo.InvariantCulture))
                                 )
-                                + "."
+                            )
                         );
                     }
                 }
@@ -658,7 +668,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot save " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-save", file, exception.Message));
             }
         }
 

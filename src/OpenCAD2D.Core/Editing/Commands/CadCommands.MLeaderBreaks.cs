@@ -484,16 +484,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, mleader.Handle, "Multileader break");
+            var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, mleader.Handle, "Multileader break"); // not translated: the name of an edit, read by programs
 
             if (!c.Document.EditGate.Allows(c.Document, mleader, record, out string reason))
             {
-                c.Write(reason ?? "The multileader " + mleader.Handle + " may not be changed.");
+                c.Write(
+                    reason ?? CadTexts.Format("cmd.mleader-breaks.the-multileader-may-not-be-changed", mleader.Handle)
+                );
                 yield break;
             }
 
             yield return CadPrompt.ForEntity(
-                "Select object to break dimension",
+                CadTexts.Get("cmd.mleader-breaks.select-object-to-break-dimension"),
                 new[] { "Auto", "Manual", "Remove" },
                 "Auto"
             );
@@ -512,7 +514,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Manual"))
             {
-                yield return CadPrompt.ForPoint("Specify first break point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mleader-breaks.specify-first-break-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -520,7 +522,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second break point", first);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mleader-breaks.specify-second-break-point"), first);
 
                 if (!c.Input.IsPoint)
                 {
@@ -537,7 +539,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object to break dimension");
+                    yield return CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.mleader-breaks.select-object-to-break-dimension")
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -557,7 +561,7 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.PropertyChanged, mleader.Handle, "Multileader break", null, value),
+                new CadEditRecord(CadEditRecordKind.PropertyChanged, mleader.Handle, "Multileader break", null, value), // not translated: the name of an edit, read by programs
             };
             CadEditResult done = c.Apply(planned, s =>
             {
@@ -582,7 +586,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> DimBreakMany(CadCommandContext c)
         {
             yield return CadPrompt
-                .ForSelection("Select dimensions")
+                .ForSelection(CadTexts.Get("cmd.mleader-breaks.select-dimensions"))
                 .Filtering(e => e is DxfDimension || e is DxfMLeader, gather: true)
                 .WhenFound(c.ReportLocked)
                 .LeavingOutLocked();
@@ -611,7 +615,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select object to break dimensions", new[] { "Auto", "Remove" }, "Auto");
+            yield return CadPrompt.ForEntity(
+                CadTexts.Get("cmd.mleader-breaks.select-object-to-break-dimensions"),
+                new[] { "Auto", "Remove" },
+                "Auto"
+            );
             bool remove = c.Input.Is("Remove");
             List<string> picked = null;
 
@@ -621,7 +629,9 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object to break dimensions");
+                    yield return CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.mleader-breaks.select-object-to-break-dimensions")
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -636,7 +646,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<DxfDimension> dimensions = Changeable(c, handles, "Dimension break", d => true);
+            List<DxfDimension> dimensions = Changeable(c, handles, "Dimension break", d => true); // not translated: the name of an edit, read by programs
             var leaders = new List<DxfMLeader>();
 
             foreach (string handle in handles)
@@ -646,7 +656,7 @@ namespace OpenCAD2D
                     var record = new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         leader.Handle,
-                        "Multileader break"
+                        "Multileader break" // not translated: the name of an edit, read by programs
                     );
 
                     if (c.Document.EditGate.Allows(c.Document, leader, record, out string reason))
@@ -655,7 +665,10 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write(reason ?? "The multileader " + leader.Handle + " may not be changed.");
+                        c.Write(
+                            reason
+                                ?? CadTexts.Line("cmd.mleader-breaks.the-multileader-may-not-be-changed", leader.Handle)
+                        );
                     }
                 }
             }
@@ -678,7 +691,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         dimension.Handle,
-                        "Dimension break",
+                        "Dimension break", // not translated: the name of an edit, read by programs
                         null,
                         value
                     )
@@ -691,7 +704,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         leader.Handle,
-                        "Multileader break",
+                        "Multileader break", // not translated: the name of an edit, read by programs
                         null,
                         value
                     )

@@ -36,7 +36,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                foreach (CadPrompt asked in c.SelectFirst(CadPrompt.ForSelection("Select multileaders")))
+                foreach (
+                    CadPrompt asked in c.SelectFirst(
+                        CadPrompt.ForSelection(CadTexts.Get("cmd.mleader-collect.select-multileaders"))
+                    )
+                )
                 {
                     yield return asked;
                 }
@@ -79,20 +83,12 @@ namespace OpenCAD2D
 
                 if (others > 0)
                 {
-                    c.Write(
-                        others.ToString(CultureInfo.InvariantCulture)
-                            + (others == 1 ? " was" : " were")
-                            + " filtered out"
-                    );
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", others));
                 }
 
                 if (locked > 0)
                 {
-                    c.Write(
-                        locked.ToString(CultureInfo.InvariantCulture)
-                            + (locked == 1 ? " was" : " were")
-                            + " on a locked layer."
-                    );
+                    c.Write(CadCommandContext.LockedLine(locked));
                 }
 
                 // Nothing to collect: it asks again, as AutoCAD does.
@@ -108,7 +104,7 @@ namespace OpenCAD2D
             {
                 int mode = (int)c.Remembered("mleadercollect.mode", 0.0);
                 yield return CadPrompt.ForPoint(
-                    "Specify collected multileader location",
+                    CadTexts.Get("cmd.mleader-collect.specify-collected-multileader-location"),
                     null,
                     MLeaderCollectWords,
                     MLeaderCollectModes[mode]
@@ -165,7 +161,7 @@ namespace OpenCAD2D
         {
             yield return CadPrompt
                 .ForDistance(
-                    "Specify wrap width",
+                    CadTexts.Get("cmd.mleader-collect.specify-wrap-width"),
                     null,
                     new[] { "Number" },
                     c.Remembered("mleadercollect.width", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
@@ -178,11 +174,11 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForInteger(
-                            "Specify number per row",
+                            CadTexts.Get("cmd.mleader-collect.specify-number-per-row"),
                             null,
                             ((int)c.Remembered("mleadercollect.number", 1.0)).ToString(CultureInfo.InvariantCulture)
                         )
-                        .Refusing("Requires a positive nonzero integer.");
+                        .Refusing(CadTexts.Get("error.mleader-collect.requires-a-positive-nonzero-integer"));
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
@@ -191,7 +187,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Number < 1.0)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
@@ -318,7 +314,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         members[i].Handle,
-                        "Content position",
+                        "Content position", // not translated: the name of an edit, read by programs
                         null,
                         Values(moves[i].X, moves[i].Y)
                     )

@@ -20,7 +20,7 @@ namespace OpenCAD2D
             while (name == null)
             {
                 yield return CadPrompt
-                    .ForEntity("Select group", new[] { "Name" })
+                    .ForEntity(CadTexts.Get("cmd.group-edit.select-group"), new[] { "Name" })
                     .Hiding("Previous")
                     .Expecting("Previous");
 
@@ -28,7 +28,11 @@ namespace OpenCAD2D
                 {
                     DxfGroup chosen = null;
 
-                    foreach (CadPrompt prompt in AskGroup(c, "Enter a group name or", g => chosen = g))
+                    foreach (
+                        CadPrompt prompt in AskGroup(c, CadTexts.Get("cmd.group-edit.enter-a-group-name-or"), g =>
+                            chosen = g
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -51,7 +55,7 @@ namespace OpenCAD2D
                     {
                         if (!fromPrevious)
                         {
-                            c.Write("Object is not a member of a group.");
+                            c.Write(CadTexts.Get("cmd.group-edit.object-is-not-a-member-of"));
                         }
 
                         continue;
@@ -89,7 +93,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add objects", "Remove objects", "REName" });
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "Add objects", "Remove objects", "REName" }
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {

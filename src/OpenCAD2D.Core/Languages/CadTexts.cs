@@ -128,6 +128,21 @@ namespace OpenCAD2D
             public readonly object Third;
         }
 
+        // One line of a text of several lines: the whole is what has the source.
+        private sealed class LineOf : Source
+        {
+            public LineOf(string whole, int index, int count)
+            {
+                Whole = whole;
+                Index = index;
+                Count = count;
+            }
+
+            public readonly string Whole;
+            public readonly int Index;
+            public readonly int Count;
+        }
+
         // The English words, which every Get and Format reads.
         private static ConcurrentDictionary<string, string> _english;
 
@@ -318,6 +333,30 @@ namespace OpenCAD2D
             return joined;
         }
 
+        /// <summary>
+        /// Gets the lines of a text, split at "\n", each keeping where it came from: a prompt with its keywords on a line of
+        /// their own, "Specify endpoint of arc or\n [Angle/CEnter]:", written as two lines of the history, is shown as the
+        /// two lines of the translation. A translation of another number of lines leaves them English.
+        /// </summary>
+        public static string[] SplitLines(string text)
+        {
+            string[] lines = text.Split('\n');
+
+            if (lines.Length > 1 && Sources.TryGetValue(text, out _))
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    // The empty string is shared by all.
+                    if (lines[i].Length > 0)
+                    {
+                        Remember(lines[i], new LineOf(text, i, lines.Length));
+                    }
+                }
+            }
+
+            return lines;
+        }
+
         private static object Part(string text, ref bool sourced)
         {
             if (!Sources.TryGetValue(text, out Source source))
@@ -351,6 +390,12 @@ namespace OpenCAD2D
             if (source is Joined joined)
             {
                 return InParts(joined, language);
+            }
+
+            if (source is LineOf line)
+            {
+                string[] lines = In(line.Whole, language).Split('\n');
+                return lines.Length == line.Count ? lines[line.Index] : text;
             }
 
             var keyed = (Keyed)source;

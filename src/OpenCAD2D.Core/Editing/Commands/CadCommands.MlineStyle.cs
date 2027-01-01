@@ -25,9 +25,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                c.Write("Current multiline style: " + CurrentMlineStyleName(c.Database));
+                c.Write(CadTexts.Line("cmd.mline-style.current-multiline-style", CurrentMlineStyleName(c.Database)));
                 yield return CadPrompt.ForKeyword(
-                    "Enter an option",
+                    CadTexts.Get("cmd.common.enter-an-option"),
                     new[] { "?", "Current", "New", "Modify", "Rename", "Delete", "Load", "Save" },
                     "exit"
                 );
@@ -59,7 +59,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Current"))
                 {
                     yield return CadPrompt.ForString(
-                        "Enter name of the style to make current",
+                        CadTexts.Get("cmd.mline-style.enter-name-of-the-style-to"),
                         CurrentMlineStyleName(c.Database)
                     );
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
@@ -67,7 +67,7 @@ namespace OpenCAD2D
 
                     if (typed.Length > 0 && found == null)
                     {
-                        c.Write("Cannot find multiline style \"" + typed + "\".");
+                        c.Write(CadTexts.Line("cmd.mline-style.cannot-find-multiline-style", typed));
                     }
                     else if (found != null)
                     {
@@ -76,7 +76,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("New"))
                 {
-                    yield return CadPrompt.ForString("Enter name of new multiline style");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.mline-style.enter-name-of-new-multiline-style"));
                     string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                     if (name.Length == 0)
@@ -110,7 +110,7 @@ namespace OpenCAD2D
                     c.Apply(
                         WithStandardMlineStyleRecord(
                             c.Database,
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name)
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, name) // not translated: the name of an edit, read by programs
                             {
                                 DrawsNothing = !MlineNames(c.Database, name),
                             }
@@ -125,7 +125,7 @@ namespace OpenCAD2D
                 else
                 {
                     yield return CadPrompt.ForString(
-                        "Enter name of the style to modify",
+                        CadTexts.Get("cmd.mline-style.enter-name-of-the-style-to-2"),
                         CurrentMlineStyleName(c.Database)
                     );
                     DxfMlineStyle style = TypedMlineStyle(c, CurrentMlineStyleName(c.Database));
@@ -142,11 +142,7 @@ namespace OpenCAD2D
 
                     if (locked)
                     {
-                        c.Write(
-                            "The elements and caps of "
-                                + style.Name
-                                + " cannot be changed, as it is STANDARD or a multiline is drawn by it: only its description can."
-                        );
+                        c.Write(CadTexts.Line("cmd.mline-style.the-elements-and-caps-of-cannot", style.Name));
                     }
 
                     foreach (CadPrompt prompt in MlineStyleOptions(c, settings, locked))
@@ -158,7 +154,7 @@ namespace OpenCAD2D
                     c.Apply(
                         WithStandardMlineStyleRecord(
                             c.Database,
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target)
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Multiline styles", null, target) // not translated: the name of an edit, read by programs
                         ),
                         s =>
                         {
@@ -183,7 +179,7 @@ namespace OpenCAD2D
             }
 
             return FindOrApartMlineStyle(database, name) != null
-                ? "Multiline style " + name + " already exists."
+                ? CadTexts.Format("error.mline-style.multiline-style-already-exists", name)
                 : null;
         }
 
@@ -254,7 +250,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter style option",
+                    CadTexts.Get("cmd.mline-style.enter-style-option"),
                     descriptionOnly
                         ? new[] { "Description", "Done" }
                         : new[] { "Description", "Elements", "Caps", "Fill", "Joints", "Angles", "Done" },
@@ -268,7 +264,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Description"))
                 {
-                    yield return CadPrompt.ForString("Enter description", settings.Description).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.mline-style.enter-description"), settings.Description)
+                        .AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text)
                     {
@@ -292,7 +290,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Fill"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter fill option",
+                        CadTexts.Get("cmd.mline-style.enter-fill-option"),
                         new[] { "Off", "Color" },
                         settings.Filled ? "Color" : "Off"
                     );
@@ -303,7 +301,10 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.Is("Color"))
                     {
-                        yield return CadPrompt.ForString("Enter fill color", ColorText(settings.FillColor));
+                        yield return CadPrompt.ForString(
+                            CadTexts.Get("cmd.mline-style.enter-fill-color"),
+                            ColorText(settings.FillColor)
+                        );
                         DxfColor color = c.Input.Kind == CadInputKind.Text ? ElementColor(c, c.Input.Text) : null;
 
                         if (color != null)
@@ -320,7 +321,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Joints"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Display joints",
+                        CadTexts.Get("cmd.mline-style.display-joints"),
                         new[] { "Yes", "No" },
                         settings.ShowMiters ? "Yes" : "No"
                     );
@@ -352,7 +353,7 @@ namespace OpenCAD2D
 
             if (error == null && color.IsByColor)
             {
-                error = "A multiline style keeps a colour as an index: by layer, by block or 1 to 255.";
+                error = CadTexts.Get("error.mline-style.a-multiline-style-keeps-a-colour");
             }
 
             if (error != null)
@@ -385,7 +386,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                c.Write("Linetype " + name + " not found. Use LINETYPE to load it.");
+                c.Write(CadTexts.Format("cmd.mline-style.linetype-not-found-use-linetype-to", name));
             }
 
             return found;
@@ -418,19 +419,19 @@ namespace OpenCAD2D
                 {
                     DxfMlineStyleElement element = settings.Elements[i];
                     c.Write(
-                        "  "
-                            + (i + 1).ToString(CultureInfo.InvariantCulture)
-                            + "  Offset "
-                            + element.Offset.ToString("0.####", CultureInfo.InvariantCulture)
-                            + "  Color "
-                            + ColorText(element.Color)
-                            + "  Linetype "
-                            + element.Linetype
+                        CadTexts.Line(
+                            "cmd.mline-style.offset-color-linetype",
+                            new string(' ', 2),
+                            (i + 1).ToString(CultureInfo.InvariantCulture),
+                            element.Offset.ToString("0.####", CultureInfo.InvariantCulture),
+                            ColorText(element.Color),
+                            element.Linetype
+                        )
                     );
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Enter element option",
+                    CadTexts.Get("cmd.mline-style.enter-element-option"),
                     new[] { "Add", "Delete", "Change", "Done" },
                     "Done"
                 );
@@ -447,14 +448,16 @@ namespace OpenCAD2D
                 {
                     if (settings.Elements.Count >= DxfMlineStyleSettings.MostElements)
                     {
-                        c.Write("A multiline style has at most 16 elements.");
+                        c.Write(CadTexts.Get("cmd.mline-style.a-multiline-style-has-at-most"));
                         continue;
                     }
                 }
                 else
                 {
                     yield return CadPrompt.ForInteger(
-                        deleting ? "Enter number of the element to delete" : "Enter number of the element to change"
+                        deleting
+                            ? CadTexts.Get("cmd.mline-style.enter-number-of-the-element-to")
+                            : CadTexts.Get("cmd.mline-style.enter-number-of-the-element-to-2")
                     );
 
                     at = c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number - 1 : -1;
@@ -469,7 +472,7 @@ namespace OpenCAD2D
                 {
                     if (settings.Elements.Count == 1)
                     {
-                        c.Write("A multiline style has at least one element.");
+                        c.Write(CadTexts.Get("cmd.mline-style.a-multiline-style-has-at-least"));
                     }
                     else
                     {
@@ -481,7 +484,7 @@ namespace OpenCAD2D
 
                 DxfMlineStyleElement kept = at >= 0 ? settings.Elements[at] : null;
                 yield return CadPrompt.ForDistance(
-                    "Specify offset of the element",
+                    CadTexts.Get("cmd.mline-style.specify-offset-of-the-element"),
                     null,
                     null,
                     kept == null ? null : kept.Offset.ToString("0.####", CultureInfo.InvariantCulture)
@@ -494,7 +497,7 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForString(
-                    "Enter color (1 to 255, BYLAYER or BYBLOCK)",
+                    CadTexts.Get("cmd.mline-style.enter-color-1-to-255-bylayer"),
                     kept == null ? "BYLAYER" : ColorText(kept.Color)
                 );
                 DxfColor color =
@@ -505,7 +508,10 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                yield return CadPrompt.ForString("Enter linetype name", kept == null ? "BYLAYER" : kept.Linetype);
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.mline-style.enter-linetype-name"),
+                    kept == null ? "BYLAYER" : kept.Linetype
+                );
                 string linetype =
                     c.Input.Kind == CadInputKind.Text ? ElementLinetype(c, c.Input.Text) : kept?.Linetype ?? "BYLAYER";
 
@@ -532,7 +538,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter cap to change",
+                    CadTexts.Get("cmd.mline-style.enter-cap-to-change"),
                     new[] { "StartLine", "StartOuter", "StartInner", "EndLine", "EndOuter", "EndInner", "Done" },
                     "Done"
                 );
@@ -570,7 +576,7 @@ namespace OpenCAD2D
                     on = settings.EndInnerArcs = !settings.EndInnerArcs;
                 }
 
-                c.Write(cap + ": " + (on ? "On" : "Off"));
+                c.Write(cap + ": " + (on ? "On" : "Off")); // not translated: a keyword and its value
             }
         }
 
@@ -580,7 +586,9 @@ namespace OpenCAD2D
             {
                 double degrees = (start ? settings.StartAngle : settings.EndAngle) * 180.0 / Math.PI;
                 yield return CadPrompt.ForDistance(
-                    start ? "Enter angle of the start" : "Enter angle of the end",
+                    start
+                        ? CadTexts.Get("cmd.mline-style.enter-angle-of-the-start")
+                        : CadTexts.Get("cmd.mline-style.enter-angle-of-the-end"),
                     null,
                     null,
                     Math.Round(degrees, 4).ToString("0.####", CultureInfo.InvariantCulture)
@@ -593,7 +601,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Number < 10.0 || c.Input.Number > 170.0)
                 {
-                    c.Write("An angle is from 10 to 170 degrees.");
+                    c.Write(CadTexts.Get("cmd.mline-style.an-angle-is-from-10-to"));
                     continue;
                 }
 

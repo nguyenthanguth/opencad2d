@@ -36,18 +36,18 @@ namespace OpenCAD2D
         private static readonly string[] MLeaderAlignModes =
         {
             "Distribute",
-            "make leader segments Parallel",
-            "specify Spacing",
-            "Use current spacing",
+            "make leader segments Parallel", // not translated: keywords
+            "specify Spacing", // not translated: keywords
+            "Use current spacing", // not translated: keywords
         };
 
         // What the option prompt shows as the default: not the words of the keywords, AutoCAD's own.
         private static readonly string[] MLeaderAlignDefaults =
         {
             "Distribute",
-            "make segments Parallel",
-            "specify Spacing",
-            "Use current spacing",
+            "make segments Parallel", // not translated: keywords
+            "specify Spacing", // not translated: keywords
+            "Use current spacing", // not translated: keywords
         };
 
         private static IEnumerable<CadPrompt> MLeaderAlign(CadCommandContext c)
@@ -58,7 +58,11 @@ namespace OpenCAD2D
             {
                 bool fromPreSelection = c.HasPreSelection;
 
-                foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select multileaders")))
+                foreach (
+                    CadPrompt prompt in c.SelectFirst(
+                        CadPrompt.ForSelection(CadTexts.Get("cmd.mleader-align.select-multileaders"))
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -97,20 +101,12 @@ namespace OpenCAD2D
 
                 if (others > 0)
                 {
-                    c.Write(
-                        others.ToString(CultureInfo.InvariantCulture)
-                            + (others == 1 ? " was" : " were")
-                            + " filtered out"
-                    );
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", others));
                 }
 
                 if (locked > 0)
                 {
-                    c.Write(
-                        locked.ToString(CultureInfo.InvariantCulture)
-                            + (locked == 1 ? " was" : " were")
-                            + " on a locked layer."
-                    );
+                    c.Write(CadCommandContext.LockedLine(locked));
                 }
 
                 if (members.Count > 0)
@@ -137,11 +133,18 @@ namespace OpenCAD2D
 
                 if (mode == 0)
                 {
-                    yield return CadPrompt.ForPoint("Specify first point", null, new[] { "Options" });
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.common.specify-first-point"),
+                        null,
+                        new[] { "Options" }
+                    );
                 }
                 else
                 {
-                    yield return CadPrompt.ForEntity("Select multileader to align to", new[] { "Options" });
+                    yield return CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.mleader-align.select-multileader-to-align-to"),
+                        new[] { "Options" }
+                    );
                 }
 
                 if (c.Input.Is("Options"))
@@ -162,7 +165,7 @@ namespace OpenCAD2D
                     }
 
                     first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify second point", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-second-point"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -199,7 +202,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForPoint("Specify direction", box.Anchor);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mleader-align.specify-direction"), box.Anchor);
 
                 if (!c.Input.IsPoint)
                 {
@@ -210,7 +213,7 @@ namespace OpenCAD2D
 
                 if (direction.Length < 1E-9)
                 {
-                    c.Write("The direction needs a second point apart from the first.");
+                    c.Write(CadTexts.Get("cmd.mleader-align.the-direction-needs-a-second-point"));
                     yield break;
                 }
 
@@ -485,7 +488,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MLeaderAlignChooseMode(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter an option",
+                CadTexts.Get("cmd.common.enter-an-option"),
                 MLeaderAlignModes,
                 MLeaderAlignDefaults[(int)c.Remembered("mleaderalign.mode", 3.0)]
             );
@@ -503,13 +506,13 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForDistance(
-                        "Specify spacing",
+                        CadTexts.Get("cmd.mleader-align.specify-spacing"),
                         null,
                         null,
                         c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
                     )
                     .WithoutPoints()
-                    .Refusing("Requires numeric value or option keyword.");
+                    .Refusing(CadTexts.Get("error.mleader-align.requires-numeric-value-or-option-keyword"));
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
@@ -523,14 +526,16 @@ namespace OpenCAD2D
             switch ((int)c.Remembered("mleaderalign.mode", 3.0))
             {
                 case 0:
-                    return "Current mode: Distribute";
+                    return CadTexts.Get("cmd.mleader-align.current-mode-distribute");
                 case 1:
-                    return "Current mode: Make leader lines parallel";
+                    return CadTexts.Get("cmd.mleader-align.current-mode-make-leader-lines-parallel");
                 case 2:
-                    return "Current mode: Spacing: "
-                        + c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture);
+                    return CadTexts.Format(
+                        "cmd.mleader-align.current-mode-spacing",
+                        c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
+                    );
                 default:
-                    return "Current mode: Use current spacing";
+                    return CadTexts.Get("cmd.mleader-align.current-mode-use-current-spacing");
             }
         }
 
@@ -799,7 +804,7 @@ namespace OpenCAD2D
                 .Select(p => new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     p.Key.Handle,
-                    "Leader end",
+                    "Leader end", // not translated: the name of an edit, read by programs
                     null,
                     Values(p.Value.X, p.Value.Y)
                 ))
@@ -1006,7 +1011,7 @@ namespace OpenCAD2D
                 .Select(h => new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     h,
-                    "Content position",
+                    "Content position", // not translated: the name of an edit, read by programs
                     null,
                     moves.TryGetValue(h, out GeoVector2 by) ? Values(by.X, by.Y) : Values(0.0, 0.0)
                 ))

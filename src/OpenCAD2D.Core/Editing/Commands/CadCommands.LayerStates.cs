@@ -115,12 +115,12 @@ namespace OpenCAD2D
 
                     if (!CadLayerStates.IsName(name))
                     {
-                        return "Invalid layer state name.";
+                        return CadTexts.Get("cmd.layer-states.invalid-layer-state-name");
                     }
 
                     if (CadLayerStates.Find(c.Database, name) != null)
                     {
-                        return "A layer state named " + name + " already exists.";
+                        return CadTexts.Format("cmd.layer-states.a-layer-state-named-already-exists", name);
                     }
 
                     SaveLayerState(c, name, (texts.Length > 1 ? texts[1] : null) ?? string.Empty, CadLayerStates.All);
@@ -131,7 +131,7 @@ namespace OpenCAD2D
 
                     if (replaced == null)
                     {
-                        return "Unknown layer state name.";
+                        return CadTexts.Get("cmd.layer-states.unknown-layer-state-name");
                     }
 
                     int kept =
@@ -147,7 +147,7 @@ namespace OpenCAD2D
 
             if (chosen == null)
             {
-                return "Choose a layer state in the list first.";
+                return CadTexts.Get("cmd.layer-states.choose-a-layer-state-in-the");
             }
 
             switch (what)
@@ -162,21 +162,21 @@ namespace OpenCAD2D
 
                     if (!CadLayerStates.IsName(typed))
                     {
-                        return "Invalid layer state name.";
+                        return CadTexts.Get("cmd.layer-states.invalid-layer-state-name");
                     }
 
                     string other = CadLayerStates.NameOf(c.Database, typed);
 
                     if (other != null && !string.Equals(other, chosen, StringComparison.Ordinal))
                     {
-                        return "A layer state named " + typed + " already exists.";
+                        return CadTexts.Format("cmd.layer-states.a-layer-state-named-already-exists", typed);
                     }
 
                     c.OpenUndoStep();
                     c.Apply(
                         new[]
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, typed)
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, typed) // not translated: the name of an edit, read by programs
                             {
                                 IsLayerLook = true,
                                 IsViewOrState = true,
@@ -191,7 +191,7 @@ namespace OpenCAD2D
                     c.Apply(
                         new[]
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, null)
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, null) // not translated: the name of an edit, read by programs
                             {
                                 IsLayerLook = true,
                                 IsViewOrState = true,
@@ -215,7 +215,7 @@ namespace OpenCAD2D
                                 new CadEditRecord(
                                     CadEditRecordKind.TableChanged,
                                     null,
-                                    "Layer state mask",
+                                    "Layer state mask", // not translated: the name of an edit, read by programs
                                     chosen,
                                     Values(written)
                                 )
@@ -244,7 +244,7 @@ namespace OpenCAD2D
 
             if (record == null)
             {
-                return "Unknown layer state name.";
+                return CadTexts.Get("cmd.layer-states.unknown-layer-state-name");
             }
 
             List<DxfTypedValue> data = edit.Data(record);
@@ -262,7 +262,7 @@ namespace OpenCAD2D
             c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Edit layer state", name, name)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Edit layer state", name, name) // not translated: the name of an edit, read by programs
                     {
                         IsLayerLook = true,
                         IsViewOrState = true,
@@ -291,7 +291,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", LayerStateOptions);
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), LayerStateOptions);
 
                 if (!c.Input.Is("?") && c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -310,7 +310,7 @@ namespace OpenCAD2D
 
                     while (name == null)
                     {
-                        yield return CadPrompt.ForString("Enter new layer state name");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-states.enter-new-layer-state-name"));
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -323,7 +323,7 @@ namespace OpenCAD2D
                         {
                             if (typed.Length > 0)
                             {
-                                c.Write("Invalid layer state name.");
+                                c.Write(CadTexts.Get("cmd.layer-states.invalid-layer-state-name"));
                             }
 
                             break;
@@ -331,7 +331,12 @@ namespace OpenCAD2D
 
                         if (CadLayerStates.Find(c.Database, typed) != null)
                         {
-                            c.Write("Layer state \"" + CadLayerStates.NameOf(c.Database, typed) + "\" already exists.");
+                            c.Write(
+                                CadTexts.Line(
+                                    "cmd.layer-states.layer-state-already-exists",
+                                    CadLayerStates.NameOf(c.Database, typed)
+                                )
+                            );
                             continue;
                         }
 
@@ -359,7 +364,7 @@ namespace OpenCAD2D
                 if (option == "Import")
                 {
                     yield return CadPrompt.ForString(
-                        "Enter file name to import",
+                        CadTexts.Get("cmd.layer-states.enter-file-name-to-import"),
                         Path.GetFileNameWithoutExtension(c.Document.FileName ?? "Drawing1")
                     );
                     string file =
@@ -376,15 +381,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string verb =
-                    option == "Restore" ? "restore"
-                    : option == "Edit" ? "edit"
-                    : option == "Name" ? "rename"
-                    : option == "Delete" ? "delete"
-                    : "export";
+                string asked =
+                    option == "Restore" ? CadTexts.Get("cmd.layer-states.enter-name-of-layer-state-to-restore")
+                    : option == "Edit" ? CadTexts.Get("cmd.layer-states.enter-name-of-layer-state-to-edit")
+                    : option == "Name" ? CadTexts.Get("cmd.layer-states.enter-name-of-layer-state-to-rename")
+                    : option == "Delete" ? CadTexts.Get("cmd.layer-states.enter-name-of-layer-state-to-delete")
+                    : CadTexts.Get("cmd.layer-states.enter-name-of-layer-state-to-export");
                 var chosen = new Ref<string>();
 
-                foreach (CadPrompt prompt in AskLayerState(c, "Enter name of layer state to " + verb + " or", chosen))
+                foreach (CadPrompt prompt in AskLayerState(c, asked, chosen))
                 {
                     yield return prompt;
                 }
@@ -420,7 +425,7 @@ namespace OpenCAD2D
                                     new CadEditRecord(
                                         CadEditRecordKind.TableChanged,
                                         null,
-                                        "Layer state mask",
+                                        "Layer state mask", // not translated: the name of an edit, read by programs
                                         state,
                                         Values(edited.Value)
                                     )
@@ -435,17 +440,17 @@ namespace OpenCAD2D
 
                         break;
                     case "Name":
-                        yield return CadPrompt.ForString("Enter new layer state name");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-states.enter-new-layer-state-name"));
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
                         string taken = CadLayerStates.NameOf(c.Database, typed);
 
                         if (!CadLayerStates.IsName(typed))
                         {
-                            c.Write("Invalid layer state name.");
+                            c.Write(CadTexts.Get("cmd.layer-states.invalid-layer-state-name"));
                         }
                         else if (taken != null && !string.Equals(taken, state, StringComparison.Ordinal))
                         {
-                            c.Write("A layer state named " + typed + " already exists.");
+                            c.Write(CadTexts.Line("cmd.layer-states.a-layer-state-named-already-exists", typed));
                         }
                         else
                         {
@@ -458,7 +463,7 @@ namespace OpenCAD2D
                                         new CadEditRecord(
                                             CadEditRecordKind.TableChanged,
                                             null,
-                                            "Layer state",
+                                            "Layer state", // not translated: the name of an edit, read by programs
                                             state,
                                             typed
                                         )
@@ -478,7 +483,7 @@ namespace OpenCAD2D
                         c.Apply(
                             new[]
                             {
-                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", state, null)
+                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", state, null) // not translated: the name of an edit, read by programs
                                 {
                                     IsLayerLook = true,
                                     IsViewOrState = true,
@@ -488,7 +493,10 @@ namespace OpenCAD2D
                         );
                         break;
                     default:
-                        yield return CadPrompt.ForString("Export state to file name", state);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Get("cmd.layer-states.export-state-to-file-name"),
+                            state
+                        );
                         string path = c.Input.Kind == CadInputKind.Text ? c.Input.Text : state;
                         string said = ExportLayerState(c, state, path);
 
@@ -530,7 +538,7 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Unknown layer state name.");
+                    c.Write(CadTexts.Get("cmd.layer-states.unknown-layer-state-name"));
                     continue;
                 }
 
@@ -558,14 +566,14 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("States");
+                c.Write(CadTexts.Get("cmd.layer-states.states"));
 
                 foreach (KeyValuePair<string, int> property in CadLayerStates.Properties)
                 {
-                    c.Write(property.Key.PadRight(20) + ((mask.Value & property.Value) != 0 ? "Yes" : "No"));
+                    c.Write(property.Key.PadRight(20) + ((mask.Value & property.Value) != 0 ? "Yes" : "No")); // not translated: a keyword of the command and Yes or No
                 }
 
-                yield return CadPrompt.ForKeyword("Enter states to change", keywords);
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.layer-states.enter-states-to-change"), keywords);
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -580,7 +588,7 @@ namespace OpenCAD2D
         /// <summary>-LAYER State ?: the states, hidden ones left out, under AutoCAD's heading.</summary>
         private static void ListLayerStates(CadCommandContext c)
         {
-            c.Write("Layer state");
+            c.Write(CadTexts.Get("cmd.layer-states.layer-state"));
             c.Write("-----------------------------");
 
             foreach (CadLayerStateRow row in CadLayerStates.Rows(c.Database, true))
@@ -600,7 +608,7 @@ namespace OpenCAD2D
             c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", null, name)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", null, name) // not translated: the name of an edit, read by programs
                     {
                         IsLayerLook = true,
                         IsViewOrState = true,
@@ -622,7 +630,7 @@ namespace OpenCAD2D
         {
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, name)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state", null, name) // not translated: the name of an edit, read by programs
                 {
                     IsLayerLook = true,
                     IsViewOrState = true,
@@ -646,8 +654,8 @@ namespace OpenCAD2D
             string handle = viewport.Handle;
             var planned = new List<CadEditRecord>
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state in " + handle, null, name),
-                new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "VP Freeze", null, name),
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Restore layer state in " + handle, null, name), // not translated: the name of an edit, read by programs
+                new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "VP Freeze", null, name), // not translated: the name of an edit, read by programs
             };
             c.OpenUndoStep();
             c.Apply(planned, s =>
@@ -684,21 +692,21 @@ namespace OpenCAD2D
                 GeometryHelperLog.Debug(
                     "CadCommands: the layer states file " + path + " could not be read: " + exception.Message
                 );
-                return "Cannot find file \"" + path + "\".";
+                return CadTexts.Format("cmd.layer-states.cannot-find-file", path);
             }
 
             List<string> names = null;
             c.OpenUndoStep();
             CadGroupMark mark = c.Document.MarkGroup();
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Import layer states", null, path) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Import layer states", null, path) }, // not translated: the name of an edit, read by programs
                 s => names = CadLayerStates.Import(s.Database, text)
             );
 
             if (names == null)
             {
                 c.Document.BackTo(mark);
-                return "The file \"" + path + "\" is not a layer states file.";
+                return CadTexts.Format("cmd.layer-states.the-file-is-not-a-layer", path);
             }
 
             read = names;
@@ -737,7 +745,7 @@ namespace OpenCAD2D
                     "CadCommands: the layer state " + name + " could not be written to " + path + ".",
                     exception
                 );
-                return "Cannot write file \"" + path + "\".";
+                return CadTexts.Format("cmd.layer-states.cannot-write-file", path);
             }
         }
     }

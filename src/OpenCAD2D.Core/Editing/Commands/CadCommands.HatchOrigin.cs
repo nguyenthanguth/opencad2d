@@ -20,7 +20,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchSetOrigin(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select hatch objects", e => e is DxfHatch))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.hatch-origin.select-hatch-objects"), e =>
+                    e is DxfHatch
+                )
+            )
             {
                 yield return prompt;
             }
@@ -30,7 +34,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Select new hatch origin");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hatch-origin.select-new-hatch-origin"));
 
             if (!c.Input.IsPoint)
             {
@@ -42,7 +46,7 @@ namespace OpenCAD2D
 
             foreach (string handle in c.Selected)
             {
-                var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch origin");
+                var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch origin"); // not translated: the name of an edit, read by programs
 
                 if (c.Document.EditGate.Allows(c.Document, c.Document.FindEntity(handle), record, out string reason))
                 {
@@ -50,7 +54,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                    c.Write(reason ?? CadTexts.Line("cmd.hatch-origin.the-hatch-may-not-be-changed", handle));
                 }
             }
 

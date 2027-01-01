@@ -108,7 +108,7 @@ namespace OpenCAD2D
 
             if (entity == null || !work.Take(entity.Handle))
             {
-                c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
+                c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-select-a-line-circle"));
                 return false;
             }
 
@@ -126,7 +126,7 @@ namespace OpenCAD2D
                 // An arc segment is taken by the commands that constrain an arc.
                 if (!arcs && shape.IsArc(segment))
                 {
-                    c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
+                    c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-select-a-line-circle"));
                     return false;
                 }
 
@@ -157,7 +157,7 @@ namespace OpenCAD2D
 
             if (shape.IsArc(segment) && (ofMiddle || ((!nearVertex || !StraightAt(shape, ref reference)) && !arcs)))
             {
-                c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
+                c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-select-a-line-circle"));
                 return false;
             }
 
@@ -191,7 +191,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("Object is on a locked layer and cannot be constrained.");
+            c.Write(CadTexts.Get("cmd.geometric-constraints.object-is-on-a-locked-layer"));
             return true;
         }
 
@@ -311,10 +311,14 @@ namespace OpenCAD2D
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Arc
             );
 
-        private static readonly string[] LineWords = { "Select a line segment or polyline segment." };
+        private static readonly string[] LineWords =
+        {
+            CadTexts.Get("cmd.geometric-constraints.select-a-line-segment-or-polyline"),
+        };
 
-        private const string OverConstrains =
-            "The constraint would over-constrain the objects: the others already hold them so.";
+        private static readonly string OverConstrains = CadTexts.Get(
+            "cmd.geometric-constraints.the-constraint-would-over-constrain-the"
+        );
 
         // Of a straight and an arc segment of one polyline with a vertex between them, whether the radius at it stands square
         // to the straight one; null for any other two.
@@ -1454,7 +1458,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>What AutoCAD writes where a constraint is there already on the same objects or points.</summary>
-        private const string AlreadyExists = "The constraint already exists on the selected objects.";
+        private static readonly string AlreadyExists = CadTexts.Get(
+            "cmd.geometric-constraints.the-constraint-already-exists-on-the"
+        );
 
         // The same objects or points, in any order.
         private static bool SameRefs(IReadOnlyList<CadRef> a, IReadOnlyList<CadRef> b) =>
@@ -1552,7 +1558,7 @@ namespace OpenCAD2D
                     type = DxfGeometricConstraintType.Equal;
                     break;
                 case CadGeoKind.Smooth:
-                    c.Write("A smooth constraint cannot be written in a block with parameters.");
+                    c.Write(CadTexts.Get("cmd.geometric-constraints.a-smooth-constraint-cannot-be-written"));
                     return false;
                 default:
                     type = (DxfGeometricConstraintType)
@@ -1561,7 +1567,7 @@ namespace OpenCAD2D
             }
 
             string blockName = c.Document.BlockEditor?.Name;
-            CadEditResult applied = ChangeBlock(c, blockName, type + " constraint", block =>
+            CadEditResult applied = ChangeBlock(c, blockName, type + " constraint", block => // not translated: the name of an edit, read by programs
             {
                 try
                 {
@@ -1819,7 +1825,11 @@ namespace OpenCAD2D
 
             yield return Asking(
                 work,
-                CadPrompt.ForEntity("Select first point", new[] { "Object", "Autoconstrain" }, "Object")
+                CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.geometric-constraints.select-first-point"),
+                    new[] { "Object", "Autoconstrain" },
+                    "Object"
+                )
             );
 
             if (c.Input.Is("Autoconstrain"))
@@ -1838,7 +1848,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return Asking(work, CadPrompt.ForEntity("Select object"));
+                    yield return Asking(work, CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object")));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -1856,8 +1866,14 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return multiple
-                        ? Asking(work, CadPrompt.ForEntity("Select Point"))
-                        : Asking(work, CadPrompt.ForEntity("Select point", new[] { "Multiple" }));
+                        ? Asking(work, CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-point")))
+                        : Asking(
+                            work,
+                            CadPrompt.ForEntity(
+                                CadTexts.Get("cmd.geometric-constraints.select-point-2"),
+                                new[] { "Multiple" }
+                            )
+                        );
 
                     if (!multiple && c.Input.Is("Multiple"))
                     {
@@ -1905,13 +1921,20 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select second point", new[] { "Object" }, "Object"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.geometric-constraints.select-second-point"),
+                        new[] { "Object" },
+                        "Object"
+                    )
+                );
 
                 if (c.Input.Is("Object") || c.Input.IsNone)
                 {
                     while (true)
                     {
-                        yield return Asking(work, CadPrompt.ForEntity("Select object"));
+                        yield return Asking(work, CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object")));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -1943,7 +1966,7 @@ namespace OpenCAD2D
                 {
                     if (first.Equals(second))
                     {
-                        c.Write("Invalid selection. Select a second point.");
+                        c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-select-a-second-point"));
                         continue;
                     }
 
@@ -1975,7 +1998,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select first object"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-first-object"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1992,12 +2018,15 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid selection for " + name + ". " + rule);
+                c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, rule));
             }
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select second object"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-second-object"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2013,14 +2042,16 @@ namespace OpenCAD2D
                 {
                     // After a straight first object GCTANGENT asks for a curve, as AutoCAD 2021 writes.
                     string wanted =
-                        kind == CadGeoKind.Tangent && IsLine(work, first) ? "Select a circle, arc or ellipse." : rule;
-                    c.Write("Invalid selection for " + name + ". " + wanted);
+                        kind == CadGeoKind.Tangent && IsLine(work, first)
+                            ? CadTexts.Get("cmd.geometric-constraints.select-a-circle-arc-or-ellipse")
+                            : rule;
+                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, wanted));
                     continue;
                 }
 
                 if (first.SameObject(second))
                 {
-                    c.Write("Invalid selection for " + name + ". Select a second object.");
+                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-second", name));
                     continue;
                 }
 
@@ -2028,7 +2059,7 @@ namespace OpenCAD2D
 
                 if (bothRefused != null)
                 {
-                    c.Write("Invalid selection for " + name + ". " + bothRefused);
+                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, bothRefused));
                     continue;
                 }
 
@@ -2049,31 +2080,40 @@ namespace OpenCAD2D
             Pair(
                 c,
                 CadGeoKind.Parallel,
-                "Parallel",
+                "Parallel", // not translated: the keyword of the constraint
                 IsAxis,
-                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+                CadTexts.Get("cmd.geometric-constraints.select-a-line-segment-polyline-segment")
             );
 
         private static IEnumerable<CadPrompt> GcPerpendicular(CadCommandContext c) =>
             Pair(
                 c,
                 CadGeoKind.Perpendicular,
-                "Perpendicular",
+                "Perpendicular", // not translated: the keyword of the constraint
                 IsAxis,
-                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+                CadTexts.Get("cmd.geometric-constraints.select-a-line-segment-polyline-segment")
             );
 
         private static IEnumerable<CadPrompt> GcConcentric(CadCommandContext c) =>
-            Pair(c, CadGeoKind.Concentric, "Concentric", IsCenterable, "Select a circle, arc or ellipse.");
+            Pair(
+                c,
+                CadGeoKind.Concentric,
+                "Concentric",
+                IsCenterable,
+                CadTexts.Get("cmd.geometric-constraints.select-a-circle-arc-or-ellipse")
+            );
 
         private static IEnumerable<CadPrompt> GcTangent(CadCommandContext c) =>
             Pair(
                 c,
                 CadGeoKind.Tangent,
-                "Tangent",
+                "Tangent", // not translated: the keyword of the constraint
                 (w, r) => IsLine(w, r) || IsCenterable(w, r),
-                "Select a line, polyline segment, circle, arc or ellipse.",
-                (w, a, b) => IsLine(w, a) && IsLine(w, b) ? "Select a circle, arc or ellipse." : null
+                CadTexts.Get("cmd.geometric-constraints.select-a-line-polyline-segment-circle"),
+                (w, a, b) =>
+                    IsLine(w, a) && IsLine(w, b)
+                        ? CadTexts.Get("cmd.geometric-constraints.select-a-circle-arc-or-ellipse")
+                        : null
             );
 
         private static IEnumerable<CadPrompt> GcSmooth(CadCommandContext c)
@@ -2089,7 +2129,10 @@ namespace OpenCAD2D
 
             while (first == null)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select first spline curve"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-first-spline-curve"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2103,7 +2146,7 @@ namespace OpenCAD2D
 
                 if (work.Shapes[picked.Handle].Kind != CadShapeKind.Spline)
                 {
-                    c.Write("Invalid selection for Smooth. Select a spline.");
+                    c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-for-smooth-select-a"));
                     continue;
                 }
 
@@ -2114,7 +2157,10 @@ namespace OpenCAD2D
 
             while (second == null)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select second curve"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-second-curve"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2128,7 +2174,7 @@ namespace OpenCAD2D
 
                 if (!IsSmoothCurve(work, picked) || picked.SameObject(first))
                 {
-                    c.Write("Invalid selection for Smooth. Select a spline, arc, line or polyline segment.");
+                    c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-for-smooth-select-a-2"));
                     continue;
                 }
 
@@ -2183,9 +2229,9 @@ namespace OpenCAD2D
             Multi(
                 c,
                 CadGeoKind.Collinear,
-                "Collinear",
+                "Collinear", // not translated: the keyword of the constraint
                 IsAxis,
-                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+                CadTexts.Get("cmd.geometric-constraints.select-a-line-segment-polyline-segment")
             );
 
         private static IEnumerable<CadPrompt> GcEqual(CadCommandContext c)
@@ -2202,9 +2248,9 @@ namespace OpenCAD2D
                     c,
                     work,
                     null,
-                    "Equal",
+                    "Equal", // not translated: the keyword of the constraint
                     (w, r) => IsLine(w, r) || IsRound(w, r),
-                    "Select a line, circle or arc."
+                    CadTexts.Get("cmd.geometric-constraints.select-a-line-circle-or-arc")
                 )
             )
             {
@@ -2253,7 +2299,10 @@ namespace OpenCAD2D
             {
                 yield return Asking(
                     work,
-                    CadPrompt.ForEntity("Select first object", multiple ? null : new[] { "Multiple" })
+                    CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.geometric-constraints.select-first-object"),
+                        multiple ? null : new[] { "Multiple" }
+                    )
                 );
 
                 if (c.Input.Is("Multiple"))
@@ -2274,7 +2323,7 @@ namespace OpenCAD2D
 
                 if (!fits(work, picked))
                 {
-                    c.Write("Invalid selection for " + name + ". " + rule);
+                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, rule));
                     continue;
                 }
 
@@ -2284,18 +2333,23 @@ namespace OpenCAD2D
             bool anyLengthEqual = false;
             string multiPrompt =
                 kind == CadGeoKind.Collinear
-                    ? "Select object to make collinear to first"
-                    : "Select object to make equal to first";
+                    ? CadTexts.Get("cmd.geometric-constraints.select-object-to-make-collinear-to")
+                    : CadTexts.Get("cmd.geometric-constraints.select-object-to-make-equal-to");
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity(multiple ? multiPrompt : "Select second object"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(
+                        multiple ? multiPrompt : CadTexts.Get("cmd.geometric-constraints.select-second-object")
+                    )
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
                     if (multiple && anyLengthEqual)
                     {
-                        c.Write("Length of objects made equal");
+                        c.Write(CadTexts.Get("cmd.geometric-constraints.length-of-objects-made-equal"));
                     }
 
                     yield break;
@@ -2309,10 +2363,9 @@ namespace OpenCAD2D
                 if (!fits(work, second) || first.SameObject(second))
                 {
                     c.Write(
-                        "Invalid selection for "
-                            + name
-                            + ". "
-                            + (first.SameObject(second) ? "Select a second object." : rule)
+                        first.SameObject(second)
+                            ? CadTexts.Format("cmd.geometric-constraints.invalid-selection-for-select-a-second", name)
+                            : CadTexts.Format("cmd.geometric-constraints.invalid-selection-for", name, rule)
                     );
                     continue;
                 }
@@ -2321,7 +2374,7 @@ namespace OpenCAD2D
 
                 if ((made == CadGeoKind.EqualRadius) != IsRound(work, second) && kind == null)
                 {
-                    c.Write("Invalid selection for " + name + ". Select an object of the kind of the first.");
+                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-an-object", name));
                     continue;
                 }
 
@@ -2345,7 +2398,7 @@ namespace OpenCAD2D
                 {
                     if (anyLengthEqual)
                     {
-                        c.Write("Length of objects made equal");
+                        c.Write(CadTexts.Get("cmd.geometric-constraints.length-of-objects-made-equal"));
                     }
 
                     yield break;
@@ -2362,13 +2415,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return Asking(work, CadPrompt.ForEntity("Select point", new[] { "Object" }, "Object"));
+            yield return Asking(
+                work,
+                CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.geometric-constraints.select-point-2"),
+                    new[] { "Object" },
+                    "Object"
+                )
+            );
 
             if (c.Input.IsNone || c.Input.Is("Object"))
             {
                 while (true)
                 {
-                    yield return Asking(work, CadPrompt.ForEntity("Select object"));
+                    yield return Asking(work, CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object")));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -2413,7 +2473,14 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select an object", new[] { "2Points" }, "2Points"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.geometric-constraints.select-an-object"),
+                        new[] { "2Points" },
+                        "2Points"
+                    )
+                );
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -2424,11 +2491,7 @@ namespace OpenCAD2D
 
                     if (!IsAxis(work, line))
                     {
-                        c.Write(
-                            "Invalid selection for "
-                                + name
-                                + ". Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
-                        );
+                        c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-line", name));
                         continue;
                     }
 
@@ -2452,7 +2515,10 @@ namespace OpenCAD2D
 
             while (first == null)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select first point"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-first-point"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2464,7 +2530,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select second point"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-second-point"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2475,7 +2544,9 @@ namespace OpenCAD2D
                 {
                     if (first.Equals(second))
                     {
-                        c.Write("Invalid selection for " + name + ". Select a second point.");
+                        c.Write(
+                            CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-second-2", name)
+                        );
                         continue;
                     }
 
@@ -2494,7 +2565,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return Asking(work, CadPrompt.ForEntity("Select first object", new[] { "2Points" }, "2Points"));
+            yield return Asking(
+                work,
+                CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.geometric-constraints.select-first-object"),
+                    new[] { "2Points" },
+                    "2Points"
+                )
+            );
 
             CadRef first = null;
             CadRef second = null;
@@ -2508,7 +2586,10 @@ namespace OpenCAD2D
 
                 while (second == null)
                 {
-                    yield return Asking(work, CadPrompt.ForEntity("Select second object"));
+                    yield return Asking(
+                        work,
+                        CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-second-object"))
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -2519,9 +2600,7 @@ namespace OpenCAD2D
                     {
                         if (picked.SameObject(first) || (IsLine(work, first) != IsLine(work, picked)))
                         {
-                            c.Write(
-                                "Invalid selection for Symmetric. Select a second object of the kind of the first."
-                            );
+                            c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-for-symmetric-select-a"));
                             continue;
                         }
 
@@ -2533,7 +2612,10 @@ namespace OpenCAD2D
             {
                 while (first == null)
                 {
-                    yield return Asking(work, CadPrompt.ForEntity("Select first point"));
+                    yield return Asking(
+                        work,
+                        CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-first-point"))
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -2545,7 +2627,10 @@ namespace OpenCAD2D
 
                 while (second == null)
                 {
-                    yield return Asking(work, CadPrompt.ForEntity("Select second point"));
+                    yield return Asking(
+                        work,
+                        CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-second-point"))
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -2565,7 +2650,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return Asking(work, CadPrompt.ForEntity("Select symmetry line"));
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.geometric-constraints.select-symmetry-line"))
+                );
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -2579,7 +2667,7 @@ namespace OpenCAD2D
 
                 if (!IsLine(work, axis) || axis.SameObject(first) || axis.SameObject(second))
                 {
-                    c.Write("Invalid selection for Symmetric. Select a line segment as the symmetry line.");
+                    c.Write(CadTexts.Get("cmd.geometric-constraints.invalid-selection-for-symmetric-select-a-2"));
                     continue;
                 }
 
@@ -2591,7 +2679,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> GeomConstraint(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter constraint type",
+                CadTexts.Get("cmd.geometric-constraints.enter-constraint-type"),
                 new[]
                 {
                     "Horizontal",

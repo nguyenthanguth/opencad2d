@@ -26,16 +26,20 @@ namespace OpenCAD2D
 
             bool trim = c.Remembered("trimmode", 1.0) != 0.0;
             c.Write(
-                "Current settings: Mode = "
-                    + (trim ? "TRIM" : "NOTRIM")
-                    + ", Radius = "
-                    + Length(c, c.Database.Filletrad)
+                CadTexts.Format(
+                    "cmd.fillet.current-settings-mode-radius",
+                    (trim ? "TRIM" : "NOTRIM"),
+                    Length(c, c.Database.Filletrad)
+                )
             );
 
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select first object", new[] { "Undo", "Polyline", "Radius", "Trim", "Multiple" })
+                    .ForEntity(
+                        CadTexts.Get("cmd.fillet.select-first-object"),
+                        new[] { "Undo", "Polyline", "Radius", "Trim", "Multiple" }
+                    )
                     .Expecting("Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/Undo/Polyline/Radius/Trim");
 
                 if (c.Input.Is("Undo"))
@@ -75,7 +79,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForEntity("Select 2D polyline", new[] { "Radius" })
+                            .ForEntity(CadTexts.Get("cmd.fillet.select-2d-polyline"), new[] { "Radius" })
                             .Expecting(PolylineWords + "Radius]:");
 
                         if (c.Input.Is("Radius"))
@@ -136,7 +140,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForEntity("Select second object or shift-select to apply corner", new[] { "Radius" })
+                        .ForEntity(CadTexts.Get("cmd.fillet.select-second-object-or-shift-select"), new[] { "Radius" })
                         .Expecting("Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/Radius")
                         .Previewing(
                             CadPreview
@@ -210,20 +214,20 @@ namespace OpenCAD2D
 
             bool trim = c.Remembered("trimmode", 1.0) != 0.0;
             bool byAngle = ChamferByAngle(c);
+            string trimMode = trim ? "TRIM" : "NOTRIM";
             c.Write(
-                "("
-                    + (trim ? "TRIM" : "NOTRIM")
-                    + " mode) Current chamfer "
-                    + (
-                        byAngle
-                            ? "Length = "
-                                + Length(c, c.Database.Chamferc)
-                                + ", Angle = "
-                                + Number(c.Database.Chamferd * 180.0 / Math.PI)
-                            : "Dist1 = "
-                                + Length(c, c.Database.Chamfera)
-                                + ", Dist2 = "
-                                + Length(c, c.Database.Chamferb)
+                byAngle
+                    ? CadTexts.Format(
+                        "cmd.fillet.current-chamfer-length-angle",
+                        trimMode,
+                        Length(c, c.Database.Chamferc),
+                        Number(c.Database.Chamferd * 180.0 / Math.PI)
+                    )
+                    : CadTexts.Format(
+                        "cmd.fillet.current-chamfer-distances",
+                        trimMode,
+                        Length(c, c.Database.Chamfera),
+                        Length(c, c.Database.Chamferb)
                     )
             );
 
@@ -231,7 +235,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForEntity(
-                        "Select first line",
+                        CadTexts.Get("cmd.common.select-first-line"),
                         new[] { "Undo", "Polyline", "Distance", "Angle", "Trim", "mEthod", "Multiple" }
                     )
                     .Expecting(
@@ -275,7 +279,10 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForEntity("Select 2D polyline", new[] { "Distance", "Angle", "Method" })
+                            .ForEntity(
+                                CadTexts.Get("cmd.fillet.select-2d-polyline"),
+                                new[] { "Distance", "Angle", "Method" }
+                            )
                             .Expecting(PolylineWords + "Distance/Angle");
 
                         if (c.Input.Is("Distance") || c.Input.Is("Angle") || c.Input.Is("Method"))
@@ -339,7 +346,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForEntity(
-                            "Select second line or shift-select to apply corner",
+                            CadTexts.Get("cmd.fillet.select-second-line-or-shift-select"),
                             new[] { "Distance", "Angle", "Method" }
                         )
                         .Expecting("Window/Last/Crossing/BOX/Fence/WPolygon/CPolygon/Distance/Angle/Method")
@@ -558,7 +565,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify fillet radius",
+                    CadTexts.Get("cmd.fillet.specify-fillet-radius"),
                     null,
                     null,
                     Length(c, c.Database.Filletrad)
@@ -575,7 +582,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive.");
+                c.Write(CadTexts.Get("cmd.common.value-positive"));
             }
 
             double radius = c.Input.Number;
@@ -586,7 +593,7 @@ namespace OpenCAD2D
         {
             bool trim = c.Remembered("trimmode", 1.0) != 0.0;
             yield return CadPrompt.ForKeyword(
-                "Enter Trim mode option",
+                CadTexts.Get("cmd.fillet.enter-trim-mode-option"),
                 new[] { "Trim", "No trim" },
                 trim ? "Trim" : "No trim"
             );
@@ -608,7 +615,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify first chamfer distance",
+                        CadTexts.Get("cmd.fillet.specify-first-chamfer-distance"),
                         null,
                         null,
                         Length(c, c.Database.Chamfera)
@@ -620,14 +627,19 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                 }
 
                 double second;
 
                 while (true)
                 {
-                    yield return CadPrompt.ForDistance("Specify second chamfer distance", null, null, Length(c, first));
+                    yield return CadPrompt.ForDistance(
+                        CadTexts.Get("cmd.fillet.specify-second-chamfer-distance"),
+                        null,
+                        null,
+                        Length(c, first)
+                    );
                     second = c.Input.Kind == CadInputKind.Number ? c.Input.Number : first;
 
                     if (second >= 0.0)
@@ -635,7 +647,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                 }
 
                 SetHeader(c, "$CHAMFERA", c.Database.Chamfera, first, d => d.Chamfera = first);
@@ -649,7 +661,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify chamfer length on the first line",
+                        CadTexts.Get("cmd.fillet.specify-chamfer-length-on-the-first"),
                         null,
                         null,
                         Length(c, c.Database.Chamferc)
@@ -661,12 +673,12 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Value must be positive.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive"));
                 }
 
                 yield return CadPrompt
                     .ForAngle(
-                        "Specify chamfer angle from the first line",
+                        CadTexts.Get("cmd.fillet.specify-chamfer-angle-from-the-first"),
                         null,
                         null,
                         Number(c.Database.Chamferd * 180.0 / Math.PI)
@@ -682,7 +694,7 @@ namespace OpenCAD2D
             else
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter trim method",
+                    CadTexts.Get("cmd.fillet.enter-trim-method"),
                     new[] { "Distance", "Angle" },
                     ChamferByAngle(c) ? "Angle" : "Distance"
                 );
@@ -777,7 +789,11 @@ namespace OpenCAD2D
             if (entity is DxfHelix)
             {
                 // AutoCAD 2021's words for a helix.
-                c.Write(fillet ? "Unable to fillet curves." : "Cannot chamfer between these two entities.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.unable-to-fillet-curves")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-between-these-two-entities")
+                );
                 return false;
             }
 
@@ -790,43 +806,52 @@ namespace OpenCAD2D
             if (!kind && !fillet && (entity is DxfArc || entity is DxfCircle))
             {
                 // AutoCAD 2021's exact wording when picking an arc or circle in CHAMFER.
-                c.Write("Chamfer requires 2 lines (not arc segments).");
+                c.Write(CadTexts.Get("cmd.fillet.chamfer-requires-2-lines-not-arc"));
                 return false;
             }
 
             if (!kind && CadMlineEdit.IsMline(entity))
             {
                 // AutoCAD 2021's own words for a multiline.
-                c.Write(fillet ? "Fillet requires 2 lines, arcs, or circles." : "Chamfer requires 2 lines.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.fillet-requires-2-lines-arcs-or")
+                        : CadTexts.Get("cmd.fillet.chamfer-requires-2-lines")
+                );
                 return false;
             }
 
             if (!kind)
             {
-                c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-that-object")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-that-object")
+                );
                 return false;
             }
 
             if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
-                c.Write("Object is on a locked layer.");
+                c.Write(CadTexts.Get("cmd.fillet.object-is-on-a-locked-layer"));
                 return false;
             }
 
             if (!Flat(entity))
             {
-                c.Write("The object does not lie in the plan.");
+                c.Write(CadTexts.Get("cmd.fillet.the-object-does-not-lie-in"));
                 return false;
             }
 
             if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
             {
                 c.Write(
-                    "This "
-                        + CadOwnerEditGate.Describe(entity)
-                        + " belongs to the model and cannot be "
-                        + (fillet ? "filleted" : "chamfered")
-                        + " here."
+                    fillet
+                        ? CadTexts.Format("cmd.fillet.belongs-to-the-model-filleted", CadOwnerEditGate.Describe(entity))
+                        : CadTexts.Format(
+                            "cmd.fillet.belongs-to-the-model-chamfered",
+                            CadOwnerEditGate.Describe(entity)
+                        )
                 );
                 return false;
             }
@@ -927,12 +952,16 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                c.Write("Lines are non coplanar.");
+                c.Write(CadTexts.Get("cmd.fillet.lines-are-non-coplanar"));
                 return true;
             }
 
             bool lineAndPolyline = (a is DxfLine && IsPolyline2d(b)) || (b is DxfLine && IsPolyline2d(a));
-            c.Write(lineAndPolyline ? "Line and polyline are non coplanar." : "Two entities are non coplanar.");
+            c.Write(
+                lineAndPolyline
+                    ? CadTexts.Get("cmd.fillet.line-and-polyline-are-non-coplanar")
+                    : CadTexts.Get("cmd.fillet.two-entities-are-non-coplanar")
+            );
             return true;
         }
 
@@ -976,7 +1005,7 @@ namespace OpenCAD2D
 
             if (string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("Cannot fillet an entity with itself.");
+                c.Write(CadTexts.Get("cmd.fillet.cannot-fillet-an-entity-with-itself"));
                 return false;
             }
 
@@ -1022,7 +1051,7 @@ namespace OpenCAD2D
 
                 if (!KeepsRoom(lineA, corner, u1, along, c) || !KeepsRoom(lineB, corner, u2, along, c))
                 {
-                    c.Write("Fillet radius is too large");
+                    c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                     return false;
                 }
 
@@ -1038,7 +1067,7 @@ namespace OpenCAD2D
 
                 if (one == null || two == null)
                 {
-                    c.Write("A line of no length cannot be filleted.");
+                    c.Write(CadTexts.Get("cmd.fillet.a-line-of-no-length-cannot"));
                     return false;
                 }
 
@@ -1046,7 +1075,11 @@ namespace OpenCAD2D
                     !Tangent(one, firstPick, two, secondPick, radius, c.Session.Tolerance, out centre, out from, out to)
                 )
                 {
-                    c.Write(radius > 0.0 ? "Fillet radius is too large" : "The objects do not meet.");
+                    c.Write(
+                        radius > 0.0
+                            ? CadTexts.Get("cmd.fillet.fillet-radius-is-too-large")
+                            : CadTexts.Get("cmd.fillet.the-objects-do-not-meet")
+                    );
                     return false;
                 }
 
@@ -1055,7 +1088,7 @@ namespace OpenCAD2D
 
                 if (endA == null || endB == null)
                 {
-                    c.Write("Fillet radius is too large");
+                    c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                     return false;
                 }
 
@@ -1143,7 +1176,7 @@ namespace OpenCAD2D
 
             if (string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("Cannot chamfer an entity with itself.");
+                c.Write(CadTexts.Get("cmd.fillet.cannot-chamfer-an-entity-with-itself"));
                 return false;
             }
 
@@ -1182,7 +1215,7 @@ namespace OpenCAD2D
 
                 if (!TryChamferSecondDistance(d1, angle, between, out along2))
                 {
-                    c.Write("Invalid chamfer angle.");
+                    c.Write(CadTexts.Get("cmd.fillet.invalid-chamfer-angle"));
                     return false;
                 }
             }
@@ -1192,7 +1225,7 @@ namespace OpenCAD2D
 
             if (!KeepsRoom(lineA, corner, u1, d1, c) || !KeepsRoom(lineB, corner, u2, along2, c))
             {
-                c.Write("Distance is too large.");
+                c.Write(CadTexts.Get("cmd.fillet.distance-is-too-large"));
                 return false;
             }
 
@@ -1252,7 +1285,7 @@ namespace OpenCAD2D
             if (da.Length <= c.Session.Tolerance.EqualPoint || db.Length <= c.Session.Tolerance.EqualPoint)
             {
                 parallel = false;
-                c.Write("A line of no length cannot be filleted.");
+                c.Write(CadTexts.Get("cmd.fillet.a-line-of-no-length-cannot"));
                 return false;
             }
 
@@ -1324,7 +1357,7 @@ namespace OpenCAD2D
 
             if (width <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("Collinear lines connot be filleted.");
+                c.Write(CadTexts.Get("cmd.fillet.collinear-lines-connot-be-filleted"));
                 return false;
             }
 
@@ -1605,12 +1638,12 @@ namespace OpenCAD2D
 
                 if (width <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("Collinear lines connot be chamfered.");
+                    c.Write(CadTexts.Get("cmd.fillet.collinear-lines-connot-be-chamfered"));
                     return;
                 }
             }
 
-            c.Write("Lines are parallel");
+            c.Write(CadTexts.Get("cmd.fillet.lines-are-parallel"));
             c.Write("*Invalid*");
         }
 
@@ -1763,13 +1796,21 @@ namespace OpenCAD2D
 
             if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
             {
-                c.Write(fillet ? "Cannot fillet polyline arc segments." : "Cannot chamfer polyline arc segments.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-polyline-arc-segments")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-polyline-arc-segments")
+                );
                 return false;
             }
 
             if (!TryAsLightweight(entity, out DxfPolyline polyline))
             {
-                c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-that-object")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-that-object")
+                );
                 return false;
             }
 
@@ -1781,7 +1822,11 @@ namespace OpenCAD2D
 
             if (i == j)
             {
-                c.Write(fillet ? "Cannot fillet an entity with itself." : "Cannot chamfer an entity with itself.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-an-entity-with-itself")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-an-entity-with-itself")
+                );
                 return false;
             }
 
@@ -1838,20 +1883,20 @@ namespace OpenCAD2D
                 // line and an arc segment it does not fillet.
                 if (SegmentsParallel(polyline, i, j))
                 {
-                    return NoCorner(c, "Lines are parallel");
+                    return NoCorner(c, CadTexts.Get("cmd.fillet.lines-are-parallel"));
                 }
 
                 c.Write(
                     fillet
-                        ? "Cannot fillet between these two entities."
-                        : "Only two straight segments of a polyline next to each other are chamfered here."
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                        : CadTexts.Get("cmd.fillet.only-two-straight-segments-of-a")
                 );
                 return false;
             }
 
             if (corner.InvalidAngle)
             {
-                c.Write("Invalid chamfer angle.");
+                c.Write(CadTexts.Get("cmd.fillet.invalid-chamfer-angle"));
                 return false;
             }
 
@@ -1860,7 +1905,11 @@ namespace OpenCAD2D
                 || corner.Along2 > corner.Length2 + c.Session.Tolerance.EqualPoint
             )
             {
-                c.Write(fillet ? "Fillet radius is too large" : "Distance is too large.");
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.fillet-radius-is-too-large")
+                        : CadTexts.Get("cmd.fillet.distance-is-too-large")
+                );
                 return false;
             }
 
@@ -1952,7 +2001,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-between-these-two-entities")
                 );
                 return false;
             }
@@ -1970,14 +2021,14 @@ namespace OpenCAD2D
                 return NoCorner(
                     c,
                     closed
-                        ? "Lines belonging to polylines must be consecutive or separated by one segment"
-                        : "Lines diverge"
+                        ? CadTexts.Get("cmd.fillet.lines-belonging-to-polylines-must-be")
+                        : CadTexts.Get("cmd.fillet.lines-diverge")
                 );
             }
 
             if (SegmentsParallel(polyline, segFirst, segSecond))
             {
-                return NoCorner(c, "Lines are parallel");
+                return NoCorner(c, CadTexts.Get("cmd.fillet.lines-are-parallel"));
             }
 
             DxfLine lineFirst = SegmentLineWorld(polyline, segFirst);
@@ -2011,7 +2062,7 @@ namespace OpenCAD2D
 
             if (isParallel)
             {
-                return NoCorner(c, "Lines are parallel");
+                return NoCorner(c, CadTexts.Get("cmd.fillet.lines-are-parallel"));
             }
 
             // The segment between goes on the side that runs from the one segment, past its end, round to the other's
@@ -2035,7 +2086,7 @@ namespace OpenCAD2D
 
             if (!firstLow && !secondLow)
             {
-                return NoCorner(c, "Lines diverge");
+                return NoCorner(c, CadTexts.Get("cmd.fillet.lines-diverge"));
             }
 
             if (!trim)
@@ -2148,7 +2199,9 @@ namespace OpenCAD2D
             if (!(aIsPoly || a is DxfLine) || !(bIsPoly || b is DxfLine))
             {
                 c.Write(
-                    fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                        : CadTexts.Get("cmd.fillet.cannot-chamfer-between-these-two-entities")
                 );
                 return false;
             }
@@ -2159,16 +2212,16 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         fillet
-                            ? "Cannot fillet a line with a splined or curved polyline."
-                            : "Cannot chamfer a line with a splined or curved polyline."
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-a-line-with-a")
+                            : CadTexts.Get("cmd.fillet.cannot-chamfer-a-line-with-a")
                     );
                 }
                 else
                 {
                     c.Write(
                         fillet
-                            ? "Cannot fillet between these two entities."
-                            : "Cannot chamfer between these two entities."
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                            : CadTexts.Get("cmd.fillet.cannot-chamfer-between-these-two-entities")
                     );
                 }
 
@@ -2186,7 +2239,11 @@ namespace OpenCAD2D
             {
                 if (!TryAsLightweight(a, out polyA))
                 {
-                    c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                    c.Write(
+                        fillet
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-that-object")
+                            : CadTexts.Get("cmd.fillet.cannot-chamfer-that-object")
+                    );
                     return false;
                 }
 
@@ -2196,8 +2253,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         fillet
-                            ? "Cannot fillet between these two entities."
-                            : "Chamfer requires 2 lines (not arc segments)."
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                            : CadTexts.Get("cmd.fillet.chamfer-requires-2-lines-not-arc")
                     );
                     return false;
                 }
@@ -2213,7 +2270,11 @@ namespace OpenCAD2D
             {
                 if (!TryAsLightweight(b, out polyB))
                 {
-                    c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                    c.Write(
+                        fillet
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-that-object")
+                            : CadTexts.Get("cmd.fillet.cannot-chamfer-that-object")
+                    );
                     return false;
                 }
 
@@ -2223,8 +2284,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         fillet
-                            ? "Cannot fillet between these two entities."
-                            : "Chamfer requires 2 lines (not arc segments)."
+                            ? CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities")
+                            : CadTexts.Get("cmd.fillet.chamfer-requires-2-lines-not-arc")
                     );
                     return false;
                 }
@@ -2435,7 +2496,7 @@ namespace OpenCAD2D
 
                 if (width <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("Collinear lines connot be filleted.");
+                    c.Write(CadTexts.Get("cmd.fillet.collinear-lines-connot-be-filleted"));
                     return false;
                 }
 
@@ -2463,7 +2524,7 @@ namespace OpenCAD2D
 
                 if (!KeepsRoom(lineA, corner, u1, along, c) || !KeepsRoom(lineB, corner, u2, along, c))
                 {
-                    c.Write("Fillet radius is too large");
+                    c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                     return false;
                 }
 
@@ -2481,7 +2542,7 @@ namespace OpenCAD2D
 
                 if (!TryChamferSecondDistance(d1, angle, between, out along2))
                 {
-                    c.Write("Invalid chamfer angle.");
+                    c.Write(CadTexts.Get("cmd.fillet.invalid-chamfer-angle"));
                     return false;
                 }
             }
@@ -2491,7 +2552,7 @@ namespace OpenCAD2D
 
             if (!KeepsRoom(lineA, corner, u1, d1, c) || !KeepsRoom(lineB, corner, u2, along2, c))
             {
-                c.Write("Distance is too large.");
+                c.Write(CadTexts.Get("cmd.fillet.distance-is-too-large"));
                 return false;
             }
 
@@ -2817,7 +2878,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("Object selected is not a 2D polyline");
+            c.Write(CadTexts.Get("cmd.fillet.object-selected-is-not-a-2d"));
             return true;
         }
 
@@ -2840,7 +2901,7 @@ namespace OpenCAD2D
 
             if (!IsPolyline2d(entity))
             {
-                c.Write("Object is not a polyline.");
+                c.Write(CadTexts.Get("cmd.fillet.object-is-not-a-polyline"));
                 return false;
             }
 
@@ -2851,20 +2912,24 @@ namespace OpenCAD2D
 
             if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
             {
-                c.Write("0 lines were " + (fillet ? "filleted" : "chamfered"));
+                c.Write(
+                    fillet
+                        ? CadTexts.Get("cmd.fillet.0-lines-were-filleted")
+                        : CadTexts.Get("cmd.fillet.0-lines-were-chamfered")
+                );
                 return false;
             }
 
             if (!TryAsLightweight(entity, out DxfPolyline polyline))
             {
-                c.Write("Object is not a polyline.");
+                c.Write(CadTexts.Get("cmd.fillet.object-is-not-a-polyline"));
                 return false;
             }
 
             if (!fillet && !double.IsNaN(angle) && !IsValidChamferAngle(angle))
             {
-                c.Write("Invalid chamfer angle.");
-                c.Write("0 lines were chamfered");
+                c.Write(CadTexts.Get("cmd.fillet.invalid-chamfer-angle"));
+                c.Write(CadTexts.Get("cmd.fillet.0-lines-were-chamfered"));
                 return false;
             }
 
@@ -2979,22 +3044,30 @@ namespace OpenCAD2D
         private static void WritePolylineCounts(CadCommandContext c, bool fillet, int done, int tooShort, int parallel)
         {
             c.Write(
-                done.ToString(CultureInfo.InvariantCulture)
-                    + (done == 1 ? " line was " : " lines were ")
-                    + (fillet ? "filleted" : "chamfered")
+                fillet
+                    ? CadTexts.Plural("cmd.fillet.lines-were-filleted", done)
+                    : CadTexts.Plural("cmd.fillet.lines-were-chamfered", done)
             );
 
             if (tooShort > 0)
             {
                 c.Write(
-                    tooShort.ToString(CultureInfo.InvariantCulture) + (tooShort == 1 ? " was" : " were") + " too short"
+                    CadTexts.Plural(
+                        "cmd.fillet.were-too-short",
+                        tooShort,
+                        tooShort.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
             if (parallel > 0)
             {
                 c.Write(
-                    parallel.ToString(CultureInfo.InvariantCulture) + (parallel == 1 ? " was" : " were") + " parallel"
+                    CadTexts.Plural(
+                        "cmd.fillet.were-parallel",
+                        parallel,
+                        parallel.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
         }
@@ -3799,7 +3872,7 @@ namespace OpenCAD2D
 
             if (!(other is DxfLine || other is DxfArc || other is DxfCircle))
             {
-                c.Write("Cannot fillet between these two entities.");
+                c.Write(CadTexts.Get("cmd.fillet.cannot-fillet-between-these-two-entities"));
                 return false;
             }
 
@@ -3807,7 +3880,7 @@ namespace OpenCAD2D
 
             if (otherShape == null)
             {
-                c.Write("A line of no length cannot be filleted.");
+                c.Write(CadTexts.Get("cmd.fillet.a-line-of-no-length-cannot"));
                 return false;
             }
 
@@ -3901,7 +3974,7 @@ namespace OpenCAD2D
 
                 if (!found)
                 {
-                    c.Write("The objects do not meet.");
+                    c.Write(CadTexts.Get("cmd.fillet.the-objects-do-not-meet"));
                     return false;
                 }
             }
@@ -4066,7 +4139,7 @@ namespace OpenCAD2D
 
                 if (!found)
                 {
-                    c.Write("Fillet radius is too large");
+                    c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                     return false;
                 }
             }
@@ -4124,7 +4197,7 @@ namespace OpenCAD2D
 
             if (endOther == null)
             {
-                c.Write("Fillet radius is too large");
+                c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                 return false;
             }
 
@@ -4132,7 +4205,7 @@ namespace OpenCAD2D
 
             if (updatedSpline == null)
             {
-                c.Write("Fillet radius is too large");
+                c.Write(CadTexts.Get("cmd.fillet.fillet-radius-is-too-large"));
                 return false;
             }
 

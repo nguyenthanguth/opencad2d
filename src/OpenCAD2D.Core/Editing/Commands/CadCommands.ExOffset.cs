@@ -42,7 +42,7 @@ namespace OpenCAD2D
             {
                 foreach (
                     CadPrompt prompt in c.SelectObjectsOf(
-                        "Select object(s) to offset",
+                        CadTexts.Get("cmd.ex-offset.select-object-s-to-offset"),
                         CadEdits.CanOffset,
                         new[] { "Options", "Undo" }
                     )
@@ -74,7 +74,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write(sources.Count + " object(s) found.");
+                c.Write(CadTexts.Plural("cmd.ex-offset.object-s-found", sources.Count));
 
                 foreach (string picked in sources)
                 {
@@ -103,11 +103,14 @@ namespace OpenCAD2D
             while (true)
             {
                 double distance = c.Remembered(ExOffsetDistanceKey, -1.0);
-                string ask = distance < 0.0 ? "Specify through point" : "Side to offset";
+                string ask =
+                    distance < 0.0
+                        ? CadTexts.Get("cmd.common.specify-through-point")
+                        : CadTexts.Get("cmd.ex-offset.side-to-offset");
                 c.Write(
                     multiple
-                        ? "Enter ends the multiple offsets; a side picked with Ctrl erases the object offset."
-                        : "Hold Shift at the side to offset on from the copy, Ctrl to erase the object offset."
+                        ? CadTexts.Get("cmd.ex-offset.enter-ends-the-multiple-offsets-a")
+                        : CadTexts.Get("cmd.ex-offset.hold-shift-at-the-side-to")
                 );
                 yield return CadPrompt.ForPoint(
                     ask,
@@ -326,7 +329,7 @@ namespace OpenCAD2D
 
             if (count > 0)
             {
-                c.Write(count.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted.");
+                c.Write(CadTexts.Plural("cmd.ex-offset.duplicate-s-deleted", count));
             }
         }
 
@@ -334,7 +337,7 @@ namespace OpenCAD2D
         {
             if (marks.Count == 0)
             {
-                c.Write("Command has been completely undone.");
+                c.Write(CadTexts.Get("cmd.common.completely-undone"));
                 return;
             }
 
@@ -355,12 +358,12 @@ namespace OpenCAD2D
         {
             double distance = c.Remembered(ExOffsetDistanceKey, -1.0);
             c.Write(
-                "Settings: Distance = "
-                    + (distance < 0.0 ? "Through" : Length(c, distance))
-                    + ",  Layer = "
-                    + ExOffsetLayers[(int)c.Remembered(ExOffsetLayerKey, 0.0)].ToUpperInvariant()
-                    + ", Gaptype = "
-                    + GapTypes[(int)Kept(c.Session, OffsetGapTypeKey, 0.0)]
+                CadTexts.Format(
+                    "cmd.ex-offset.settings-distance-layer-gaptype",
+                    distance < 0.0 ? "Through" : Length(c, distance),
+                    ExOffsetLayers[(int)c.Remembered(ExOffsetLayerKey, 0.0)].ToUpperInvariant(),
+                    GapTypes[(int)Kept(c.Session, OffsetGapTypeKey, 0.0)]
+                )
             );
         }
 
@@ -371,7 +374,7 @@ namespace OpenCAD2D
             {
                 double distance = c.Remembered(ExOffsetDistanceKey, -1.0);
                 yield return CadPrompt.ForDistance(
-                    "Specify offset distance",
+                    CadTexts.Get("cmd.common.specify-offset-distance"),
                     keywords: new[] { "Through" },
                     defaultValue: distance < 0.0 ? "Through" : Length(c, distance)
                 );
@@ -398,7 +401,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
         }
 
@@ -408,7 +411,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Specify an option to set", new[] { "Distance", "Layer", "Gaptype" });
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.ex-offset.specify-an-option-to-set"),
+                    new[] { "Distance", "Layer", "Gaptype" }
+                );
 
                 if (c.Input.Is("Distance"))
                 {
@@ -421,7 +427,7 @@ namespace OpenCAD2D
                 {
                     int layer = (int)c.Remembered(ExOffsetLayerKey, 0.0);
                     yield return CadPrompt.ForKeyword(
-                        "Specify layer for new objects",
+                        CadTexts.Get("cmd.ex-offset.specify-layer-for-new-objects"),
                         ExOffsetLayers,
                         ExOffsetLayers[layer]
                     );
@@ -435,7 +441,11 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Gaptype"))
                 {
                     int gap = (int)Kept(c.Session, OffsetGapTypeKey, 0.0);
-                    yield return CadPrompt.ForKeyword("Specify gap type", GapTypes, GapTypes[gap]);
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.ex-offset.specify-gap-type"),
+                        GapTypes,
+                        GapTypes[gap]
+                    );
                     gap = Chosen(c, GapTypes, gap);
 
                     if (gap >= 0)
