@@ -59,7 +59,12 @@ namespace OpenCAD2D
                         false,
                         later
                             ? Array.Empty<string>()
-                            : new[] { CadTexts.Format("cmd.r12.the-drawing-stays-of-r12-as", exception.Message) }
+                            : new[]
+                            {
+                                CadTexts.Lasting(
+                                    CadTexts.Format("cmd.r12.the-drawing-stays-of-r12-as", exception.Message)
+                                ),
+                            }
                     )
                 );
                 return database;

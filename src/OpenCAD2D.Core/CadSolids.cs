@@ -484,7 +484,11 @@ namespace OpenCAD2D
                 ", ",
                 lost.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
             );
-            return new[] { CadTexts.Plural("cmd.solids.solids-or-surfaces-of-this-drawing", partly, kinds) };
+            // The drawing holds the sentence for as long as it is open.
+            return new[]
+            {
+                CadTexts.Lasting(CadTexts.Plural("cmd.solids.solids-or-surfaces-of-this-drawing", partly, kinds)),
+            };
         }
     }
 }

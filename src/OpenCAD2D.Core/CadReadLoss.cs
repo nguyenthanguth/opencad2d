@@ -161,10 +161,13 @@ namespace OpenCAD2D
                 }
 
                 string listed = kinds.Count == 0 ? string.Empty : kinds.Aggregate((a, b) => CadTexts.Join(a, ", ", b));
+                // The drawing holds the sentences (CadDocument.ReadLosses) for as long as it is open.
                 said.Add(
-                    other != null
-                        ? CadTexts.Plural("error.read-loss.objects-of-could-not-be-read", count, drawing, listed)
-                        : CadTexts.Plural("error.read-loss.objects-lost-on-save", count, drawing, listed)
+                    CadTexts.Lasting(
+                        other != null
+                            ? CadTexts.Plural("error.read-loss.objects-of-could-not-be-read", count, drawing, listed)
+                            : CadTexts.Plural("error.read-loss.objects-lost-on-save", count, drawing, listed)
+                    )
                 );
             }
 
@@ -173,7 +176,7 @@ namespace OpenCAD2D
                 said.Add(
                     other == null
                         ? CadTexts.Get("error.read-loss.the-solids-of-this-drawing")
-                        : CadTexts.Format("error.read-loss.the-solids-of", other)
+                        : CadTexts.Lasting(CadTexts.Format("error.read-loss.the-solids-of", other))
                 );
             }
 

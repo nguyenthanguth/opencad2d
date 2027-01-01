@@ -60,6 +60,7 @@ namespace OpenCAD2D
         {
             Kind = kind;
             Message = message ?? throw new ArgumentNullException(nameof(message));
+            _words = CadTexts.SourceOf(message);
             _keywords = keywords ?? Array.Empty<string>();
             Default = defaultValue;
             BasePoint = basePoint;
@@ -73,6 +74,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the message before the keywords: "Specify base point".</summary>
         public string Message { get; }
+
+        // What the words of the message, of the later message and of the text put together last came from. The prompt holds
+        // them: its text is put together whenever it is asked for, however long after it was made.
+        private readonly object _words;
+        private object _laterWords;
+        private object _lastWords;
 
         private readonly IReadOnlyList<string> _keywords;
 
@@ -800,7 +807,7 @@ namespace OpenCAD2D
             new ConditionalWeakTable<string, string>();
 
         private static readonly ConditionalWeakTable<string, string>.CreateValueCallback Or = message =>
-            CadTexts.Join(CadTexts.Join(message, " "), CadTexts.Get("cmd.common.or"));
+            CadTexts.Lasting(CadTexts.Join(CadTexts.Join(message, " "), CadTexts.Get("cmd.common.or")));
 
         /// <summary>
         /// Gets the whole text the command line shows: <c>Specify base point or [Displacement] &lt;Displacement&gt;:</c>; after
@@ -810,6 +817,9 @@ namespace OpenCAD2D
         {
             get
             {
+                CadTexts.Recall(_words);
+                CadTexts.Recall(_laterWords);
+
                 // Put together by CadTexts.Join, so that a message of the language files keeps saying where it came from.
                 string lead = _transparent ? ">>" : string.Empty;
 
@@ -889,11 +899,13 @@ namespace OpenCAD2D
             )
             {
                 _lastText = CadTexts.Join(lead, said, tail);
+                _lastWords = CadTexts.SourceOf(_lastText);
                 _lastSaid = said;
                 _lastLead = lead;
                 _lastTail = tail;
             }
 
+            CadTexts.Recall(_lastWords);
             return _lastText;
         }
 
@@ -1232,6 +1244,7 @@ namespace OpenCAD2D
         internal CadPrompt ThenAsking(string message)
         {
             _laterMessage = message;
+            _laterWords = CadTexts.SourceOf(message);
             return this;
         }
 

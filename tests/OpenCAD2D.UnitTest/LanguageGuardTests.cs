@@ -195,6 +195,29 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // A text of the command line held in a static field or made once with ??= is forgotten after some hundreds of others,
+        // unless it goes through CadTexts.Lasting. A Get is held for ever, and so is a text of a window (ui.*, prop.*).
+        private static readonly Regex Held = new Regex(
+            "(\\bstatic\\s+(readonly\\s+)?string(\\[\\])?\\s+\\w+\\s*=|\\?\\?=)\\s*(new[^;{]*\\{[^;]*?)?"
+                + "CadTexts\\s*\\.\\s*(Join\\(|(Format|Plural|Prompt)\\(\\s*\"(cmd|error)\\.)",
+            RegexOptions.CultureInvariant
+        );
+
+        [Fact]
+        public void NoTextOfTheCommandLineIsHeldWithoutBeingMadeLasting() =>
+            Assert.Empty(CadSource.Files(".cs").Where(file => Held.IsMatch(file.Value)).Select(file => file.Key));
+
+        [Fact]
+        public void ATextOfTheCommandLineHeldWithoutBeingMadeLastingIsFound()
+        {
+            Assert.Matches(Held, "static readonly string A = CadTexts.Format(\"cmd.a\", 1);");
+            Assert.Matches(Held, "static string[] A = new[] { CadTexts.Plural(\n \"error.a\", 1) };");
+            Assert.Matches(Held, "_a ??= CadTexts.Join(b, c);");
+            Assert.DoesNotMatch(Held, "static readonly string A = CadTexts.Lasting(CadTexts.Format(\"cmd.a\", 1));");
+            Assert.DoesNotMatch(Held, "static readonly string A = CadTexts.Format(\"ui.a\", 1);");
+            Assert.DoesNotMatch(Held, "static readonly string A = CadTexts.Get(\"cmd.a\");");
+        }
+
         [Fact]
         public void NoTextStandsTwiceInEnglishUnderOneArea() => Assert.Empty(Twice(English()));
 

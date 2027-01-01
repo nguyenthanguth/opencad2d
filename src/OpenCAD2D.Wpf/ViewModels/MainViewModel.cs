@@ -769,7 +769,12 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<string> History => _history;
 
         /// <summary>Takes the oldest lines off the history that are past the number the settings keep.</summary>
-        private void TrimHistory() => _history.RemoveFirst(_history.Count - _settings.CommandHistoryLinesKept);
+        private void TrimHistory()
+        {
+            // Twice the lines kept, for those of other drawings written meanwhile: a change of language shows them all.
+            CadTexts.LinesHeld = 2 * _settings.CommandHistoryLinesKept;
+            _history.RemoveFirst(_history.Count - _settings.CommandHistoryLinesKept);
+        }
 
         /// <summary>
         /// Gets how many lines have been added to <see cref="History"/> since the view model was made, those taken off the top
@@ -3072,7 +3077,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                _saidWithNone.Add(line);
+                _saidWithNone.Add(CadTexts.Keep(line));
                 History.Add(line);
                 Log(new[] { line });
                 HistoryAdded++;

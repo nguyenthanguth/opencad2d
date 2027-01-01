@@ -107,7 +107,7 @@ namespace OpenCAD2D
         // (D1), and remembering its key, so that the screen shows it in its language.
         private static readonly string CommandWord = CadTexts.Get("cmd.common.command");
 
-        private static readonly string CommandLead = CadTexts.Join(CommandWord, " ");
+        private static readonly string CommandLead = CadTexts.Lasting(CadTexts.Join(CommandWord, " "));
 
         private readonly List<string> _history = new List<string>();
         private CadPlotStamp _plotStamp = new CadPlotStamp();
@@ -2690,7 +2690,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            _history.Add(line ?? string.Empty);
+            _history.Add(CadTexts.Keep(line ?? string.Empty));
         }
 
         /// <summary>Whether lines written are dropped, as they are while a preview runs the command's code at the cursor.</summary>

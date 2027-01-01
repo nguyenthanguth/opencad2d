@@ -928,7 +928,9 @@ namespace OpenCAD2D
                 return rows;
             }
 
-            rows.Add(new CadSelectionKind(null, CadTexts.Format("cmd.properties.all", total), all));
+            // A list holds the row until it is dropped down.
+            string whole = CadTexts.Lasting(CadTexts.Format("cmd.properties.all", total));
+            rows.Add(new CadSelectionKind(null, whole, all));
 
             foreach (KeyValuePair<string, List<string>> kind in byKind)
             {
