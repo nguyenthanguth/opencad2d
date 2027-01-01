@@ -1,9 +1,9 @@
 # Third-party notices
 
 OpenCAD2D holds, or its setup and packages carry, code and data of other projects: a word list, SkiaSharp with Skia and
-HarfBuzz, the Roslyn compiler, the NuGet client, the MCP SDK, the .NET runtime, four Python wheels, a Python runtime, the code of
-others inside GeometryHelper and the scripts of the help pages. Their notices follow. The setup installs this file beside
-`OpenCAD2D.exe`, and ABOUT shows it.
+HarfBuzz, the Roslyn compiler, the NuGet client, the MCP SDK, the .NET runtime, four Python wheels, a Python runtime, the
+code of others inside GeometryHelper, the scripts of the help pages and the Chinese messages of the setup. Their notices
+follow. The setup installs this file beside `OpenCAD2D.exe`, and ABOUT shows it.
 
 ## English word list (SCOWL / ESDB)
 
@@ -6175,6 +6175,38 @@ taken as derived from it:
 MIT License
 
 Copyright (c) 2021 Albert Domenech
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Chinese (Simplified) messages of the setup
+
+The Windows setup shows its messages in Chinese (Simplified) with `ChineseSimplified.isl` of
+https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation (commit 1ff90ac), maintained by Zhenghan Yang (Kira);
+Inno Setup 7 brings it as its official Chinese (Simplified) translation. It is compiled into the setup and is not a file
+of the installed app. The repository keeps it, with its header, as `tools/installer/languages/ChineseSimplified.isl`. It
+is used unchanged and is licensed under the MIT licence:
+
+```
+MIT License
+
+Copyright (c) 2019 - 2020 kirakira
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
