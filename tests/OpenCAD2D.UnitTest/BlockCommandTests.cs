@@ -530,6 +530,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheEnhancedAttributeEditor_RefusesATextStyleThatIsNotThere_InWordsOfTheLanguageFiles()
+        {
+            CadDocument document = WithGridBubble();
+            Start(document, "-I", "GB", P(0, 0), Enter, Enter, Enter, "C");
+            CadCommandSession session = Session(document);
+            Answer<CadAttributeEditRequest>(session, "EATTEDIT", r =>
+            {
+                CadAttributeRow row = Assert.Single(r.Rows);
+                string style = row.TextStyle;
+                row.TextStyle = "NOSUCH";
+                r.Apply();
+                row.TextStyle = style;
+                r.Action = CadDialogAction.Cancel;
+            });
+
+            Run(session, "EATTEDIT");
+            Run(session, P(0, 40));
+
+            string said = Assert.Single(session.History, line => line.Contains("NOSUCH"));
+            Assert.Equal("Cannot find text style \"NOSUCH\".", said);
+            Assert.True(CadTexts.HasSource(said));
+        }
+
+        [Fact]
         public void TheEnhancedAttributeEditor_AppliesTheValueAndTextOptionsChanged_AndOkEndsIt_AsOneUndoStep()
         {
             CadDocument document = WithGridBubble();

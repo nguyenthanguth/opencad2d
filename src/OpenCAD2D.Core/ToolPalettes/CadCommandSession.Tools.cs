@@ -67,7 +67,7 @@ namespace OpenCAD2D
                             {
                                 string upper = words[0].ToUpperInvariant();
                                 RaiseUnknownCommand(upper);
-                                Write(string.Format(System.Globalization.CultureInfo.InvariantCulture, Unknown, upper));
+                                Write(CadTexts.Format("cmd.common.unknown-command", upper));
                             }
 
                             Changed();

@@ -15,9 +15,7 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Extrim(CadCommandContext c)
         {
-            CadPrompt ask = CadPrompt.ForEntity(
-                "Pick a POLYLINE, LINE, CIRCLE, ARC, ELLIPSE, IMAGE or TEXT for cutting edge..."
-            );
+            CadPrompt ask = CadPrompt.ForEntity(CadTexts.Get("cmd.extrim.pick-a-polyline-line-circle-arc"));
             DxfEntity picked = null;
             DxfCurve edge = null;
 
@@ -38,12 +36,12 @@ namespace OpenCAD2D
 
             if (sides.IsEmpty)
             {
-                c.Write("The cutting edge has no length.");
+                c.Write(CadTexts.Get("cmd.extrim.the-cutting-edge-has-no-length"));
                 yield break;
             }
 
-            c.Write("1 found");
-            yield return CadPrompt.ForPoint("Specify the side to trim on");
+            c.Write(CadCommandContext.Found(1));
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.extrim.specify-the-side-to-trim-on"));
 
             if (!c.Input.IsPoint)
             {

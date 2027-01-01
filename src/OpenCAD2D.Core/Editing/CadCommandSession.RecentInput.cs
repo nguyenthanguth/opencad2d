@@ -99,26 +99,26 @@ namespace OpenCAD2D
         // The prefixes a command or an AutoLISP get function writes when it refuses the answer it was given.
         private static readonly string[] RefusalPrefixes =
         {
-            "Value must be ",
+            "Value must be ", // not translated: how a refusal starts, which the engine looks for
             "Requires ",
             "Invalid ",
             "Invalid.",
             "*Invalid",
-            "**Outside limits",
-            "Cannot set ",
-            "Point or option keyword required.",
-            "Tag cannot be null",
-            "2D point or option keyword required.",
-            "The two points coincide.",
-            "The 1st and 2nd point coincide.",
-            "The direction needs a second point apart from the first.",
-            "The reference length must be above nought.",
-            "The window has no size.",
-            "The source and destination points of a pair cannot be one point.",
-            "Boundaries with zero area are not acceptable.",
-            "Radius is too large.",
-            "Distance is too large.",
-            "Circle does not exist.",
+            "**Outside limits", // not translated: how a refusal starts, which the engine looks for
+            "Cannot set ", // not translated: how a refusal starts, which the engine looks for
+            "Point or option keyword required.", // not translated: how a refusal starts, which the engine looks for
+            "Tag cannot be null", // not translated: how a refusal starts, which the engine looks for
+            "2D point or option keyword required.", // not translated: how a refusal starts, which the engine looks for
+            "The two points coincide.", // not translated: how a refusal starts, which the engine looks for
+            "The 1st and 2nd point coincide.", // not translated: how a refusal starts, which the engine looks for
+            "The direction needs a second point apart from the first.", // not translated: how a refusal starts, which the engine looks for
+            "The reference length must be above nought.", // not translated: how a refusal starts, which the engine looks for
+            "The window has no size.", // not translated: how a refusal starts, which the engine looks for
+            "The source and destination points of a pair cannot be one point.", // not translated: how a refusal starts, which the engine looks for
+            "Boundaries with zero area are not acceptable.", // not translated: how a refusal starts, which the engine looks for
+            "Radius is too large.", // not translated: how a refusal starts, which the engine looks for
+            "Distance is too large.", // not translated: how a refusal starts, which the engine looks for
+            "Circle does not exist.", // not translated: how a refusal starts, which the engine looks for
         };
 
         /// <summary>

@@ -86,7 +86,7 @@ namespace OpenCAD2D
         {
             if (DimStyle(c, null) == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -115,11 +115,15 @@ namespace OpenCAD2D
             {
                 if (chain == null)
                 {
-                    c.Write("Dimension must be linear, ordinate, or angular.");
+                    c.Write(CadTexts.Get("cmd.dimension-chain.dimension-must-be-linear-ordinate-or"));
                     yield break;
                 }
 
-                c.Write(baseline ? "** BASELINE DIMENSION **" : "** CONTINUE DIMENSION **");
+                c.Write(
+                    baseline
+                        ? CadTexts.Get("cmd.dimension-chain.baseline-dimension")
+                        : CadTexts.Get("cmd.dimension-chain.continue-dimension")
+                );
             }
 
             var made = new List<IReadOnlyList<string>>();
@@ -134,11 +138,15 @@ namespace OpenCAD2D
                     yield return fromDim
                         ? CadPrompt.ForEntity(
                             baseline
-                                ? "Select extension line origin as baseline"
-                                : "Select extension line origin to continue",
+                                ? CadTexts.Get("cmd.dimension-chain.select-extension-line-origin-as-baseline")
+                                : CadTexts.Get("cmd.dimension-chain.select-extension-line-origin-to-continue"),
                             new[] { baseline ? "Continue" : "Baseline" }
                         )
-                        : CadPrompt.ForEntity(baseline ? "Select base dimension" : "Select continued dimension");
+                        : CadPrompt.ForEntity(
+                            baseline
+                                ? CadTexts.Get("cmd.dimension-chain.select-base-dimension")
+                                : CadTexts.Get("cmd.dimension-chain.select-continued-dimension")
+                        );
 
                     if (fromDim && (c.Input.Is("Baseline") || c.Input.Is("Continue")))
                     {
@@ -164,7 +172,7 @@ namespace OpenCAD2D
 
                     if (chain == null)
                     {
-                        c.Write("Dimension must be linear, ordinate, or angular.");
+                        c.Write(CadTexts.Get("cmd.dimension-chain.dimension-must-be-linear-ordinate-or"));
                     }
 
                     KeepOrigins(c, chain?.Base);
@@ -237,18 +245,26 @@ namespace OpenCAD2D
                     chain.Ordinate
                         ? (
                             seed != null
-                                ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo" })
+                                ? CadPrompt.ForPoint(
+                                    CadTexts.Get("cmd.dimension-chain.specify-feature-location"),
+                                    null,
+                                    new[] { "Undo" }
+                                )
                                 : CadPrompt.ForPoint(
-                                    "Specify feature location",
+                                    CadTexts.Get("cmd.dimension-chain.specify-feature-location"),
                                     null,
                                     new[] { "Undo", "Select" },
                                     "Select"
                                 )
                         )
                     : seed != null
-                        ? CadPrompt.ForPoint("Specify endpoint of dimension line", chain.Origin, new[] { "Undo" })
+                        ? CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.dimension-chain.specify-endpoint-of-dimension-line"),
+                            chain.Origin,
+                            new[] { "Undo" }
+                        )
                     : CadPrompt.ForPoint(
-                        "Specify second extension line origin",
+                        CadTexts.Get("cmd.dimension-chain.specify-second-extension-line-origin"),
                         chain.Origin,
                         fromDim && baseline ? new[] { "Select", "Offset", "Undo" } : new[] { "Select", "Undo" },
                         "Select"
@@ -404,7 +420,7 @@ namespace OpenCAD2D
                 {
                     if (made.Count == 0)
                     {
-                        c.Write("Nothing to undo.");
+                        c.Write(CadTexts.Get("cmd.common.nothing-to-undo"));
                         continue;
                     }
 
@@ -415,7 +431,7 @@ namespace OpenCAD2D
                 }
                 else if (fromDim && baseline && c.Input.Is("Offset"))
                 {
-                    yield return CadPrompt.ForDistance("Specify offset distance");
+                    yield return CadPrompt.ForDistance(CadTexts.Get("cmd.common.specify-offset-distance"));
 
                     if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
                     {
@@ -714,7 +730,7 @@ namespace OpenCAD2D
             {
                 if (echo)
                 {
-                    c.Write("*Invalid* The dimension measures nothing.");
+                    c.Write(CadTexts.Get("cmd.dimension-chain.invalid-the-dimension-measures-nothing"));
                 }
 
                 return null;
@@ -722,7 +738,7 @@ namespace OpenCAD2D
 
             if (echo && !(allowExplode && IsExplodedDim(c)))
             {
-                c.Write("Dimension text = " + words);
+                c.Write(CadTexts.Format("cmd.common.dimension-text", words));
             }
 
             CadEditResult placed = Place(
@@ -807,7 +823,7 @@ namespace OpenCAD2D
             {
                 if (echo)
                 {
-                    c.Write("*Invalid* The angle measures nothing.");
+                    c.Write(CadTexts.Get("cmd.dimension-chain.invalid-the-angle-measures-nothing"));
                 }
 
                 return null;
@@ -815,7 +831,7 @@ namespace OpenCAD2D
 
             if (echo && !(allowExplode && IsExplodedDim(c)))
             {
-                c.Write("Dimension text = " + words);
+                c.Write(CadTexts.Format("cmd.common.dimension-text", words));
             }
 
             CadEditResult placed = Place(
@@ -896,19 +912,21 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
             string priority = c.Remembered("qdim.priority", 0.0) >= 0.5 ? "Intersection" : "Endpoint";
-            c.Write("Associative dimension priority = " + priority);
-            yield return CadPrompt.ForSelection("Select geometry to dimension").ReturningOnEscape();
+            c.Write(CadTexts.Format("cmd.dimension-chain.associative-dimension-priority", priority));
+            yield return CadPrompt
+                .ForSelection(CadTexts.Get("cmd.dimension-chain.select-geometry-to-dimension"))
+                .ReturningOnEscape();
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
                 if (c.Input.IsEscape)
                 {
-                    c.Write("No objects found to dimension.");
+                    c.Write(CadTexts.Get("cmd.dimension-chain.no-objects-found-to-dimension"));
                 }
 
                 yield break;
@@ -990,7 +1008,11 @@ namespace OpenCAD2D
 
             if (points.Count == 0)
             {
-                c.Write(sawDimension ? "Invalid number of dimension points found." : "No objects found to dimension.");
+                c.Write(
+                    sawDimension
+                        ? CadTexts.Get("cmd.dimension-chain.invalid-number-of-dimension-points-found")
+                        : CadTexts.Get("cmd.dimension-chain.no-objects-found-to-dimension")
+                );
                 yield break;
             }
 
@@ -1054,7 +1076,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify dimension line position,", null, keywords, mode)
+                    .ForPoint(CadTexts.Get("cmd.dimension-chain.specify-dimension-line-position"), null, keywords, mode)
                     .Previewing(DimPreview(c, Shown(), input =>
                         {
                             var preview = new List<DxfEntity>();
@@ -1079,7 +1101,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("datumPoint"))
                 {
-                    yield return CadPrompt.ForPoint("Select new datum point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-chain.select-new-datum-point"));
 
                     if (c.Input.IsPoint)
                     {
@@ -1094,13 +1116,13 @@ namespace OpenCAD2D
                     {
                         yield return removing
                             ? CadPrompt.ForPoint(
-                                "Indicate dimension point to remove,",
+                                CadTexts.Get("cmd.dimension-chain.indicate-dimension-point-to-remove"),
                                 null,
                                 new[] { "Add", "eXit" },
                                 "eXit"
                             )
                             : CadPrompt.ForPoint(
-                                "Indicate dimension point to add,",
+                                CadTexts.Get("cmd.dimension-chain.indicate-dimension-point-to-add"),
                                 null,
                                 new[] { "Remove", "eXit" },
                                 "eXit"
@@ -1118,17 +1140,17 @@ namespace OpenCAD2D
                             {
                                 GeoPoint2 gone = points[nearest];
                                 points.RemoveAll(p => (p - gone).Length <= c.Session.Tolerance.EqualPoint);
-                                c.Write("One dimension point removed");
+                                c.Write(CadTexts.Get("cmd.dimension-chain.one-dimension-point-removed"));
                             }
                             else
                             {
-                                c.Write("No dimension point there.");
+                                c.Write(CadTexts.Get("cmd.dimension-chain.no-dimension-point-there"));
                             }
                         }
                         else if (c.Input.IsPoint)
                         {
                             points.Add(c.Input.Point);
-                            c.Write("One dimension point added.");
+                            c.Write(CadTexts.Get("cmd.dimension-chain.one-dimension-point-added"));
                         }
                         else if (c.Input.Is("Add") || c.Input.Is("Remove"))
                         {
@@ -1143,7 +1165,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("seTtings"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Associative dimension priority",
+                        CadTexts.Get("cmd.dimension-chain.associative-dimension-priority-2"),
                         new[] { "Endpoint", "Intersection" },
                         priority
                     );
@@ -1172,7 +1194,7 @@ namespace OpenCAD2D
 
             if (madeCount == 0)
             {
-                c.Write("No dimensions made: the geometry selected has nothing to dimension that way.");
+                c.Write(CadTexts.Get("cmd.dimension-chain.no-dimensions-made-the-geometry-selected"));
                 yield break;
             }
 

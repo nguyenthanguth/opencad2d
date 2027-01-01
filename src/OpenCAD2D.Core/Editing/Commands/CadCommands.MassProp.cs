@@ -28,7 +28,7 @@ namespace OpenCAD2D
 
             if (c.Input.Handles.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 yield break;
             }
 
@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
             if (shapes.Count == 0)
             {
-                c.Write("No solids or regions selected.");
+                c.Write(CadTexts.Get("cmd.mass-prop.no-solids-or-regions-selected"));
                 yield break;
             }
 
@@ -70,14 +70,14 @@ namespace OpenCAD2D
 
             if (ignored > 0)
             {
-                c.Write(Count(ignored, "region", "regions") + " ignored.");
+                c.Write(CadTexts.Plural("cmd.mass-prop.regions-ignored", ignored));
             }
 
             CadMassProperties found = CadMassProperties.Of(coplanar, c.Session.Tolerance);
 
             if (found == null)
             {
-                c.Write("The regions have no area.");
+                c.Write(CadTexts.Get("cmd.mass-prop.the-regions-have-no-area"));
                 yield break;
             }
 
@@ -86,7 +86,11 @@ namespace OpenCAD2D
                 c.Write(line);
             }
 
-            yield return CadPrompt.ForKeyword("Write analysis to a file?", new[] { "Yes", "No" }, "N");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.mass-prop.write-analysis-to-a-file"),
+                new[] { "Yes", "No" },
+                "N"
+            );
 
             if (!c.Input.Is("Yes"))
             {
@@ -116,13 +120,13 @@ namespace OpenCAD2D
                 fallback = Path.Combine(Environment.CurrentDirectory, "drawing.mpr");
             }
 
-            yield return CadPrompt.ForString("Enter file name", fallback);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.common.enter-file-name"), fallback);
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             string path = typed.Length > 0 ? typed : fallback;
 
             if (!IsUsablePathText(path))
             {
-                c.Write("Cannot write the file " + path + ": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.mass-prop.cannot-write-the-file-invalid-file", path));
                 yield break;
             }
 
@@ -130,7 +134,7 @@ namespace OpenCAD2D
 
             if (!TryFullPath(resolved, out _))
             {
-                c.Write("Cannot write the file " + path + ": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.mass-prop.cannot-write-the-file-invalid-file", path));
                 yield break;
             }
 
@@ -151,7 +155,7 @@ namespace OpenCAD2D
                     || e is NotSupportedException
                 )
             {
-                c.Write("Cannot write the file " + path + ": " + e.Message);
+                c.Write(CadTexts.Format("cmd.mass-prop.cannot-write-the-file", path, e.Message));
             }
         }
     }

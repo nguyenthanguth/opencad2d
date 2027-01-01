@@ -20,7 +20,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> DimEx(CadCommandContext c)
         {
             string offered = c.Document.HasFile ? Path.ChangeExtension(c.Document.FileName, ".dim") : "dimstyles.dim";
-            yield return CadPrompt.ForString("Enter export file name", offered).AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.dim-ex.enter-export-file-name"), offered)
+                .AllowingSpaces();
             string file = DimFileOf(c, offered);
 
             if (file == null)
@@ -28,19 +30,25 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter dimension style names to export", "*").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.dim-ex.enter-dimension-style-names-to-export"), "*")
+                .AllowingSpaces();
             string typed = c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text : "*";
             List<DxfDimStyleTableRecord> styles = DimStylesNamed(c.Database, typed);
 
             if (styles.Count == 0)
             {
-                c.Write("No matching dimension styles.");
+                c.Write(CadTexts.Get("cmd.dim-ex.no-matching-dimension-styles"));
                 yield break;
             }
 
             if (File.Exists(file))
             {
-                yield return CadPrompt.ForKeyword(file + " exists. Overwrite it?", new[] { "Yes", "No" }, "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Format("cmd.dim-ex.exists-overwrite-it", file),
+                    new[] { "Yes", "No" },
+                    "No"
+                );
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -59,7 +67,7 @@ namespace OpenCAD2D
                 failed = e.Message;
             }
 
-            c.Write(failed ?? styles.Count + " dimension style(s) exported to " + file + ".");
+            c.Write(failed ?? CadTexts.Plural("cmd.dim-ex.dimension-style-s-exported-to", styles.Count, file));
         }
 
         /// <summary>
@@ -68,7 +76,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimIm(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter import file name").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.dim-ex.enter-import-file-name")).AllowingSpaces();
             string file = DimFileOf(c, null);
 
             if (file == null)
@@ -77,7 +85,9 @@ namespace OpenCAD2D
             }
 
             List<KeyValuePair<string, List<KeyValuePair<int, string>>>> records = null;
-            string failed = File.Exists(file) ? "Not a dimension style file of OpenCAD2D." : "File not found: " + file;
+            string failed = File.Exists(file)
+                ? CadTexts.Get("cmd.dim-ex.not-a-dimension-style-file-of")
+                : CadTexts.Format("cmd.dim-ex.file-not-found", file);
 
             try
             {
@@ -99,7 +109,7 @@ namespace OpenCAD2D
             if (records.Any(r => r.Key == "DIMSTYLE" && c.Database.DimStyleTable.Has(DimName(r.Value))))
             {
                 yield return CadPrompt.ForKeyword(
-                    "Dimension styles of the file are in the drawing already",
+                    CadTexts.Get("cmd.dim-ex.dimension-styles-of-the-file-are"),
                     new[] { "Keep", "Overwrite" },
                     "Keep"
                 );
@@ -140,7 +150,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(imported + " dimension style(s) imported.");
+            c.Write(CadTexts.Plural("cmd.dim-ex.dimension-style-s-imported", imported));
         }
 
         // What a file that cannot be read or written throws: a*b is not a name, a file may be held or refused.
@@ -164,7 +174,7 @@ namespace OpenCAD2D
 
             if (typed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
             {
-                c.Write("Invalid file name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 return null;
             }
 
@@ -320,7 +330,7 @@ namespace OpenCAD2D
                     .Select(s => new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "New text style",
+                        "New text style", // not translated: the name of an edit, read by programs
                         null,
                         DimName(s)
                     ))

@@ -32,7 +32,7 @@ namespace OpenCAD2D
 
             if (handle == null)
             {
-                yield return CadPrompt.ForEntity("Select object whose layer will become current");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.layer-copy.select-object-whose-layer-will-become"));
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
@@ -51,7 +51,11 @@ namespace OpenCAD2D
 
             c.OpenUndoStep();
             CadEditResult result = CadLayerEditor.SetCurrent(c.Document, entity.Layer);
-            c.Write(result.Succeeded ? entity.Layer + " is now the current layer." : result.Message);
+            c.Write(
+                result.Succeeded
+                    ? CadTexts.Format("cmd.layer-copy.is-now-the-current-layer", entity.Layer)
+                    : result.Message
+            );
             c.ClearsSelection = true;
         }
 
@@ -61,7 +65,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MatchLayer(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects to be changed", e => true))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.layer-copy.select-objects-to-be-changed"), e =>
+                    true
+                )
+            )
             {
                 yield return prompt;
             }
@@ -77,7 +85,7 @@ namespace OpenCAD2D
             while (dest == null)
             {
                 yield return CadPrompt
-                    .ForEntity("Select object on destination layer", new[] { "Name" })
+                    .ForEntity(CadTexts.Get("cmd.layer-copy.select-object-on-destination-layer"), new[] { "Name" })
                     .Expecting("Last/Name");
 
                 if (c.Input.IsNone)
@@ -87,7 +95,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Name"))
                 {
-                    yield return CadPrompt.ForString("Enter layer name");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.layer-copy.enter-layer-name"));
 
                     if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                     {
@@ -107,7 +115,7 @@ namespace OpenCAD2D
 
                         if (existing.IsDependent)
                         {
-                            c.Write("Invalid layer name.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
                             continue;
                         }
 
@@ -116,14 +124,14 @@ namespace OpenCAD2D
                     else
                     {
                         yield return CadPrompt.ForKeyword(
-                            "Layer does not exist. Would you like to create it?",
+                            CadTexts.Get("cmd.layer-copy.layer-does-not-exist-would-you"),
                             new[] { "Yes", "No" },
                             "Yes"
                         );
 
                         if (!c.Input.Is("Yes"))
                         {
-                            c.Write("Error in executing the command.");
+                            c.Write(CadTexts.Get("cmd.layer-copy.error-in-executing-the-command"));
                             yield break;
                         }
 
@@ -142,7 +150,7 @@ namespace OpenCAD2D
 
                     if (c.Database.LayerTable.Has(picked) && c.Database.LayerTable[picked].IsDependent)
                     {
-                        c.Write("Invalid layer name.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
                         continue;
                     }
 
@@ -163,7 +171,7 @@ namespace OpenCAD2D
                 }
             }
 
-            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", dest);
+            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", dest); // not translated: a property's name
 
             if (!result.Succeeded)
             {
@@ -171,21 +179,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                c.Selected.Count == 1
-                    ? "One object changed to layer \"" + dest + "\""
-                    : c.Selected.Count.ToString(CultureInfo.InvariantCulture)
-                        + " objects changed to layer \""
-                        + dest
-                        + "\""
-            );
+            c.Write(CadTexts.Plural("cmd.layer-copy.objects-changed", c.Selected.Count, dest));
         }
 
         /// <summary>LAYCUR: "Select objects to be changed to the current layer:", then "2 objects changed to layer "B" (the current layer)."</summary>
         private static IEnumerable<CadPrompt> LayerToCurrent(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectObjectsOf("Select objects to be changed to the current layer", e => true)
+                CadPrompt prompt in c.SelectObjectsOf(
+                    CadTexts.Get("cmd.layer-copy.select-objects-to-be-changed-to"),
+                    e => true
+                )
             )
             {
                 yield return prompt;
@@ -198,7 +202,7 @@ namespace OpenCAD2D
 
             string layer = c.Database.Clayer;
             c.OpenUndoStep();
-            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", layer);
+            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", layer); // not translated: a property's name
 
             if (!result.Succeeded)
             {
@@ -207,19 +211,14 @@ namespace OpenCAD2D
             }
 
             // AutoCAD 2021 words one object differently: no quotes round the layer.
-            c.Write(
-                c.Selected.Count == 1
-                    ? "One object changed to layer " + layer + " (the current layer)."
-                    : c.Selected.Count.ToString(CultureInfo.InvariantCulture)
-                        + " objects changed to layer \""
-                        + layer
-                        + "\" (the current layer)."
-            );
+            c.Write(CadTexts.Plural("cmd.layer-copy.objects-changed-to-current", c.Selected.Count, layer));
         }
 
         private static IEnumerable<CadPrompt> CopyToLayer(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects to copy", e => true))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.layer-copy.select-objects-to-copy"), e => true)
+            )
             {
                 yield return prompt;
             }
@@ -235,8 +234,12 @@ namespace OpenCAD2D
             while (layer == null)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Specify the destination layer name or", new[] { "?", "=" }, c.Database.Clayer)
-                    .WithKeywordNote(" (select object)");
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.layer-copy.specify-the-destination-layer-name-or"),
+                        new[] { "?", "=" },
+                        c.Database.Clayer
+                    )
+                    .WithKeywordNote(" (select object)"); // not translated: inside the brackets of the keywords
 
                 if (c.Input.IsNone)
                 {
@@ -251,7 +254,9 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("="))
                 {
-                    yield return CadPrompt.ForEntity("Select an object with the desired layer name").Expecting("Last");
+                    yield return CadPrompt
+                        .ForEntity(CadTexts.Get("cmd.layer-copy.select-an-object-with-the-desired"))
+                        .Expecting("Last");
                     string picked = LayerOf(c);
 
                     if (
@@ -260,7 +265,7 @@ namespace OpenCAD2D
                         && c.Database.LayerTable[picked].IsDependent
                     )
                     {
-                        c.Write("Invalid Layer name.");
+                        c.Write(CadTexts.Get("cmd.layer-copy.invalid-layer-name"));
                     }
                     else
                     {
@@ -273,16 +278,16 @@ namespace OpenCAD2D
 
                     if (!CadLayerEditor.IsLayerName(typed))
                     {
-                        c.Write("Invalid characters in layer name.");
+                        c.Write(CadTexts.Get("cmd.layer-copy.invalid-characters-in-layer-name"));
                         c.Write(string.Empty);
-                        c.Write("The following characters are not valid in layer names:");
+                        c.Write(CadTexts.Get("cmd.layer-copy.the-following-characters-are-not-valid"));
                         c.Write("        <>/\\\"\":;?*|,=`");
                     }
                     else if (c.Database.LayerTable.Has(typed))
                     {
                         if (c.Database.LayerTable[typed].IsDependent)
                         {
-                            c.Write("Invalid Layer name.");
+                            c.Write(CadTexts.Get("cmd.layer-copy.invalid-layer-name"));
                         }
                         else
                         {
@@ -292,7 +297,7 @@ namespace OpenCAD2D
                     else
                     {
                         yield return CadPrompt.ForKeyword(
-                            "The layer '" + typed + "' does not exist. Do you want to create it?",
+                            CadTexts.Format("cmd.layer-copy.the-layer-does-not-exist-do", typed),
                             new[] { "Yes", "No" }
                         );
 
@@ -328,7 +333,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadEditResult placed = CadPropertyEditor.Set(c.Document, copies, "Layer", layer);
+            CadEditResult placed = CadPropertyEditor.Set(c.Document, copies, "Layer", layer); // not translated: a property's name
 
             if (!placed.Succeeded)
             {
@@ -338,13 +343,13 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            c.Write(
-                copies.Count.ToString(CultureInfo.InvariantCulture)
-                    + " object(s) copied and placed on layer \""
-                    + layer
-                    + "\"."
+            c.Write(CadTexts.Plural("cmd.layer-copy.object-s-copied-and-placed-on", copies.Count, layer));
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.common.specify-base-point"),
+                null,
+                new[] { "Displacement", "eXit" },
+                "eXit"
             );
-            yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Displacement", "eXit" }, "eXit");
             GeoVector3? move = null;
 
             if (c.Input.IsPoint)
@@ -352,7 +357,7 @@ namespace OpenCAD2D
                 GeoPoint3 from = InputPoint3(c);
                 var from2 = new GeoPoint2(from.X, from.Y);
                 yield return CadPrompt.ForPoint(
-                    "Specify second point of displacement or",
+                    CadTexts.Get("cmd.layer-copy.specify-second-point-of-displacement-or"),
                     from2,
                     null,
                     "use first point as displacement"
@@ -362,7 +367,7 @@ namespace OpenCAD2D
             else if (c.Input.Is("Displacement"))
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify displacement",
+                    CadTexts.Get("cmd.layer-copy.specify-displacement"),
                     null,
                     null,
                     Length(c, 0.0) + ", " + Length(c, 0.0) + ", " + Length(c, 0.0)

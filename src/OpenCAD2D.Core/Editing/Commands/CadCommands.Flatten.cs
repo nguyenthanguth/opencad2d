@@ -19,7 +19,7 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Flatten(CadCommandContext c)
         {
-            c.Write("Select objects to convert to 2d...");
+            c.Write(CadTexts.Get("cmd.flatten.select-objects-to-convert-to-2d"));
 
             foreach (CadPrompt prompt in c.SelectObjects())
             {
@@ -31,11 +31,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Remove hidden lines?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.flatten.remove-hidden-lines"),
+                new[] { "Yes", "No" },
+                "No"
+            );
 
             if (c.Input.Is("Yes"))
             {
-                c.Write("Hidden lines are not removed: a flat drawing has none.");
+                c.Write(CadTexts.Get("cmd.flatten.hidden-lines-are-not-removed-a"));
             }
 
             var flattening = new Flattening(c.Document, c.Session.Tolerance.EqualPoint);
@@ -63,7 +67,7 @@ namespace OpenCAD2D
 
             if (flattening.Left > 0)
             {
-                c.Write(flattening.Left.ToString(CultureInfo.InvariantCulture) + " object(s) could not be flattened.");
+                c.Write(CadTexts.Plural("cmd.flatten.object-s-could-not-be-flattened", flattening.Left));
             }
         }
 
@@ -461,7 +465,7 @@ namespace OpenCAD2D
 
                     if (lost != null)
                     {
-                        Notes.Add(lost + ": the block reference is left as it is.");
+                        Notes.Add(CadTexts.Format("cmd.flatten.the-block-reference-is-left-as", lost));
                         Left++;
                         return;
                     }

@@ -46,7 +46,7 @@ namespace OpenCAD2D
             List<string> made
         )
         {
-            const string refused = "Requires an integer between 2 and 32767.";
+            string refused = CadTexts.Get("cmd.copy-modes.requires-an-integer-between-2-and");
             int last = (int)c.Remembered(CopyArrayKey, 0.0);
             int count;
 
@@ -54,7 +54,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForInteger(
-                        "Enter number of items to array",
+                        CadTexts.Get("cmd.copy-modes.enter-number-of-items-to-array"),
                         null,
                         last >= 2 ? last.ToString(CultureInfo.InvariantCulture) : null
                     )
@@ -88,7 +88,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify second point", from2, new[] { fit ? "Array" : "Fit" })
+                    .ForPoint(CadTexts.Get("cmd.common.specify-second-point"), from2, new[] { fit ? "Array" : "Fit" })
                     .FromZ(from.Z);
 
                 if (c.Input.Is("Fit") || c.Input.Is("Array"))

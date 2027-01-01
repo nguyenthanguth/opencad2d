@@ -33,7 +33,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -52,11 +52,15 @@ namespace OpenCAD2D
                     last = c.Session.LastPoint;
                     yield return (
                         fromDim
-                            ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo" })
-                            : CadPrompt.ForPoint("Specify feature location")
+                            ? CadPrompt.ForPoint(
+                                CadTexts.Get("cmd.dimension-ordinate.specify-feature-location"),
+                                null,
+                                new[] { "Undo" }
+                            )
+                            : CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-ordinate.specify-feature-location"))
                     )
                         .SnappingFrom(last.Value)
-                        .Refusing("Invalid point input.");
+                        .Refusing(CadTexts.Get("error.dimension-ordinate.invalid-point-input"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -83,7 +87,7 @@ namespace OpenCAD2D
 
                 if (!fromDim && c.Database.DimAssoc == 2 && tied == null)
                 {
-                    c.Write("Non-associative dimension created.");
+                    c.Write(CadTexts.Get("cmd.dimension-ordinate.non-associative-dimension-created"));
                 }
 
                 bool? xDatum = null;
@@ -101,8 +105,12 @@ namespace OpenCAD2D
                     bool? chosen = xDatum;
                     double? turned = turn;
                     yield return CadPrompt
-                        .ForPoint("Specify leader endpoint", feature, leaderKeywords)
-                        .Refusing("Invalid point input.")
+                        .ForPoint(
+                            CadTexts.Get("cmd.dimension-ordinate.specify-leader-endpoint"),
+                            feature,
+                            leaderKeywords
+                        )
+                        .Refusing(CadTexts.Get("error.dimension-ordinate.invalid-point-input"))
                         .Previewing(DimPreview(c, effectiveStyle, input =>
                             {
                                 CadUcs system = c.Session.Ucs;
@@ -154,7 +162,12 @@ namespace OpenCAD2D
                         var askedAngle = new Ref<double?>();
 
                         foreach (
-                            CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle)
+                            CadPrompt prompt in AskDimAngle(
+                                c,
+                                CadTexts.Get("cmd.dimension-ordinate.specify-angle-of-dimension-text"),
+                                null,
+                                askedAngle
+                            )
                         )
                         {
                             yield return prompt;
@@ -254,7 +267,7 @@ namespace OpenCAD2D
             {
                 if (echo)
                 {
-                    c.Write("*Invalid* The leader has no length.");
+                    c.Write(CadTexts.Get("cmd.dimension-ordinate.invalid-the-leader-has-no-length"));
                 }
 
                 return null;
@@ -262,7 +275,7 @@ namespace OpenCAD2D
 
             if (echo && !(allowExplode && IsExplodedDim(c)))
             {
-                c.Write("Dimension text = " + words);
+                c.Write(CadTexts.Format("cmd.common.dimension-text", words));
             }
 
             CadEditResult placed = Place(

@@ -38,12 +38,12 @@ namespace OpenCAD2D
         {
             if (IsRunning)
             {
-                return Current.Name + " is running.";
+                return CadTexts.Format("cmd.set-variable.is-running", Current.Name);
             }
 
             if (_lispText != null)
             {
-                return "A line of AutoLISP is waiting for its closing parenthesis.";
+                return CadTexts.Get("cmd.set-variable.a-line-of-autolisp-is-waiting");
             }
 
             if (string.IsNullOrWhiteSpace(text) && !variable.IsReadOnly)
@@ -71,7 +71,7 @@ namespace OpenCAD2D
                     // Asked again after a refusal, or refused where the prompt stays: SETVAR's sentence is the last refusal line it wrote.
                     if (IsRunning)
                     {
-                        refused = LastRefusalLine(lines) ?? "Cannot set " + variable.Name + " to that value.";
+                        refused = LastRefusalLine(lines) ?? CadTexts.Format("cmd.common.cannot-set", variable.Name);
                         EndCommands(CadEndReason.Cancel);
                         return refused;
                     }

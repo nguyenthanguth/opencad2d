@@ -19,7 +19,11 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Burst(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfBlockReference))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), e =>
+                    e is DxfBlockReference
+                )
+            )
             {
                 yield return prompt;
             }

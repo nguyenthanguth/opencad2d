@@ -38,7 +38,7 @@ namespace OpenCAD2D
 
             if (document.RefEdit != null)
             {
-                c.Write("Please finish reference editing before using eTransmit.");
+                c.Write(CadTexts.Get("cmd.etransmit.please-finish-reference-editing-before-using"));
                 yield break;
             }
 
@@ -47,10 +47,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForKeyword(
                     document.HasFile
-                        ? "You must save changes before continuing with eTransmit.  Save changes to "
-                            + document.FileName
-                            + "?"
-                        : "You must save as a DWG file before continuing with eTransmit.  Save?",
+                        ? CadTexts.Format("cmd.etransmit.you-must-save-changes-before-continuing", document.FileName)
+                        : CadTexts.Get("cmd.etransmit.you-must-save-as-a-dwg"),
                     new[] { "Yes", "No" },
                     "Yes"
                 );
@@ -81,12 +79,12 @@ namespace OpenCAD2D
             }
 
             CadTransmittalSetups setups = c.Session.TransmittalSetups;
-            c.Write("Current transmittal setup: " + setups.Current.Name);
-            var options = new[] { "Create transmittal package", "Report only", "CUrrent setup", "CHoose setup" };
+            c.Write(CadTexts.Format("cmd.etransmit.current-transmittal-setup", setups.Current.Name));
+            var options = new[] { "Create transmittal package", "Report only", "CUrrent setup", "CHoose setup" }; // not translated: keywords
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", options, "Report only");
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), options, "Report only");
 
                 if (c.Input.Kind != CadInputKind.Keyword && c.Input.Kind != CadInputKind.None)
                 {
@@ -95,7 +93,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Keyword && c.Input.Is("CUrrent setup"))
                 {
-                    c.Write("Current transmittal setup: " + setups.Current.Name);
+                    c.Write(CadTexts.Format("cmd.etransmit.current-transmittal-setup", setups.Current.Name));
                     continue;
                 }
 
@@ -103,7 +101,10 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Choose Transmittal Setup or [?]", setups.Current.Name);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Prompt("cmd.etransmit.choose-transmittal-setup-or", "[?]", null),
+                            setups.Current.Name
+                        );
 
                         if (c.Input.Kind != CadInputKind.Text && c.Input.Kind != CadInputKind.None)
                         {
@@ -136,7 +137,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Transmittal setup not found.");
+                        c.Write(CadTexts.Get("cmd.etransmit.transmittal-setup-not-found"));
                     }
 
                     continue;
@@ -151,7 +152,7 @@ namespace OpenCAD2D
 
             if (!TryTransmittal(c, () =>
                 {
-                    using (c.Progress.Start("Gathering files ..."))
+                    using (c.Progress.Start(CadTexts.Get("cmd.etransmit.gathering-files")))
                     {
                         files = transmittal.Gather(null);
                     }
@@ -174,7 +175,9 @@ namespace OpenCAD2D
             while (ask)
             {
                 yield return CadPrompt.ForString(
-                    report ? "Report name and location:" : "Transmittal name and location:",
+                    report
+                        ? CadTexts.Get("cmd.etransmit.report-name-and-location")
+                        : CadTexts.Get("cmd.etransmit.transmittal-name-and-location"),
                     offered
                 );
 
@@ -193,7 +196,7 @@ namespace OpenCAD2D
                 catch (Exception e)
                     when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
                 {
-                    c.Write("Invalid path: " + path);
+                    c.Write(CadTexts.Format("cmd.etransmit.invalid-path", path));
                     continue;
                 }
 
@@ -218,7 +221,9 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Overwrite existing " + (report ? "report" : "transmittal") + " file, " + path + "?",
+                    report
+                        ? CadTexts.Format("cmd.etransmit.overwrite-existing-report-file", path)
+                        : CadTexts.Format("cmd.etransmit.overwrite-existing-transmittal-file", path),
                     new[] { "Yes", "No" },
                     "Yes"
                 );
@@ -266,13 +271,17 @@ namespace OpenCAD2D
 
                 yield return CadPrompt
                     .ForKeyword(
-                        "Overwrite "
-                            + (target.IsReadOnly ? "read-only " : string.Empty)
-                            + "file "
-                            + target.Path
-                            + " with file "
-                            + (target.Source ?? Path.GetFileName(target.Path))
-                            + "?",
+                        target.IsReadOnly
+                            ? CadTexts.Format(
+                                "cmd.etransmit.overwrite-read-only-file-with-file",
+                                target.Path,
+                                target.Source ?? Path.GetFileName(target.Path)
+                            )
+                            : CadTexts.Format(
+                                "cmd.etransmit.overwrite-file-with-file",
+                                target.Path,
+                                target.Source ?? Path.GetFileName(target.Path)
+                            ),
                         new[] { "Yes", "No", "yes to All", "Cancel" },
                         "Yes"
                     )
@@ -285,7 +294,7 @@ namespace OpenCAD2D
                     || zip && c.Input.Is("No")
                 )
                 {
-                    c.Write("The transmittal was canceled.");
+                    c.Write(CadTexts.Get("cmd.etransmit.the-transmittal-was-canceled"));
                     yield break;
                 }
 
@@ -305,13 +314,19 @@ namespace OpenCAD2D
 
             TryTransmittal(c, () =>
             {
-                using (CadProgressMeter meter = c.Progress.Start(report ? "Creating the report" : "Creating " + path))
+                using (
+                    CadProgressMeter meter = c.Progress.Start(
+                        report
+                            ? CadTexts.Get("cmd.etransmit.creating-the-report")
+                            : CadTexts.Format("cmd.etransmit.creating", path)
+                    )
+                )
                 {
                     if (report)
                     {
                         string text = transmittal.Report(files, path);
                         CadSettingsFile.Replacing(path, temporary => File.WriteAllText(temporary, text));
-                        c.Write("Report created: " + path + ".");
+                        c.Write(CadTexts.Format("cmd.etransmit.report-created", path));
                         return;
                     }
 
@@ -330,7 +345,7 @@ namespace OpenCAD2D
 
                     foreach (CadTransmittalFile file in files.Where(f => !f.IsFound))
                     {
-                        c.Write("Not found: " + file.Reference);
+                        c.Write(CadTexts.Line("cmd.etransmit.not-found", file.Reference));
                     }
 
                     foreach (string change in result.Changes)
@@ -338,7 +353,7 @@ namespace OpenCAD2D
                         c.Write(change);
                     }
 
-                    c.Write("Transmittal created: " + result.ZipPath + ".");
+                    c.Write(CadTexts.Format("cmd.etransmit.transmittal-created", result.ZipPath));
                 }
             });
         }
@@ -353,7 +368,7 @@ namespace OpenCAD2D
             }
             catch (OperationCanceledException)
             {
-                c.Write("The transmittal was canceled.");
+                c.Write(CadTexts.Get("cmd.etransmit.the-transmittal-was-canceled"));
                 c.Session.LeaveNoStep();
                 return false;
             }
@@ -367,7 +382,7 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Warn("ETRANSMIT: the transmittal was not made.", e);
-                c.Write("Transmittal creation failed. " + e.Message);
+                c.Write(CadTexts.Format("cmd.etransmit.transmittal-creation-failed", e.Message));
                 return false;
             }
         }

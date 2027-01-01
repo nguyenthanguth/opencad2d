@@ -20,9 +20,13 @@ namespace OpenCAD2D
             while (true)
             {
                 CadLimits.Of(c.Document, out GeoPoint2 min, out GeoPoint2 max);
-                c.Write("Reset " + (model ? "Model" : "Paper") + " space limits:");
+                c.Write(
+                    model
+                        ? CadTexts.Get("cmd.limits.reset-model-space-limits")
+                        : CadTexts.Get("cmd.limits.reset-paper-space-limits")
+                );
                 yield return CadPrompt.ForPoint(
-                    "Specify lower left corner",
+                    CadTexts.Get("cmd.limits.specify-lower-left-corner"),
                     null,
                     new[] { "ON", "OFF" },
                     Length(c, min.X) + "," + Length(c, min.Y)
@@ -52,12 +56,12 @@ namespace OpenCAD2D
 
                 if (!model)
                 {
-                    c.Write("The limits of a layout are those of its sheet: PAGESETUP sets them.");
+                    c.Write(CadTexts.Get("cmd.limits.the-limits-of-a-layout-are"));
                     yield break;
                 }
 
                 yield return CadPrompt.ForPoint(
-                    "Specify upper right corner",
+                    CadTexts.Get("cmd.limits.specify-upper-right-corner"),
                     lower,
                     null,
                     Length(c, max.X) + "," + Length(c, max.Y)
@@ -80,7 +84,7 @@ namespace OpenCAD2D
 
                 if (!(upper.X > lower.X) || !(upper.Y > lower.Y))
                 {
-                    c.Write("Invalid limits.");
+                    c.Write(CadTexts.Get("cmd.limits.invalid-limits"));
                     continue;
                 }
 

@@ -26,7 +26,7 @@ namespace OpenCAD2D
         {
             var chosen = new List<string>();
 
-            foreach (CadPrompt prompt in SelectLayers(c, "merge", chosen))
+            foreach (CadPrompt prompt in SelectLayers(c, deleting: false, chosen))
             {
                 yield return prompt;
             }
@@ -41,7 +41,7 @@ namespace OpenCAD2D
             while (target == null)
             {
                 yield return CadPrompt
-                    .ForEntity("Select object on target layer", new[] { "Name" })
+                    .ForEntity(CadTexts.Get("cmd.layer-merge.select-object-on-target-layer"), new[] { "Name" })
                     .Expecting("Last/Name");
 
                 if (c.Input.IsNone)
@@ -74,11 +74,11 @@ namespace OpenCAD2D
 
                 if (c.Database.LayerTable[picked].IsDependent)
                 {
-                    c.Write("Invalid Layer name.");
+                    c.Write(CadTexts.Get("cmd.layer-merge.invalid-layer-name"));
                 }
                 else if (chosen.Contains(picked, StringComparer.OrdinalIgnoreCase))
                 {
-                    c.Write("Cannot merge a layer with itself. Layer " + picked + " is already selected.");
+                    c.Write(CadTexts.Format("cmd.layer-merge.cannot-merge-a-layer-with-itself", picked));
                 }
                 else
                 {
@@ -87,24 +87,24 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            c.Write("******** WARNING ********");
+            c.Write(CadTexts.Get("cmd.layer-merge.warning"));
             WriteBlockWarning(c, chosen, target);
             c.Write(string.Empty);
             c.Write(
                 chosen.Count == 1
-                    ? "You are about to merge layer \"" + chosen[0] + "\" into layer \"" + target + "\"."
-                    : "You are about to merge "
-                        + chosen.Count.ToString(CultureInfo.InvariantCulture)
-                        + " layers into layer \""
-                        + target
-                        + "\"."
+                    ? CadTexts.Format("cmd.layer-merge.you-are-about-to-merge-layer", chosen[0], target)
+                    : CadTexts.Plural("cmd.layer-merge.you-are-about-to-merge-layers", chosen.Count, target)
             );
             c.Write(string.Empty);
-            yield return CadPrompt.ForKeyword("Do you wish to continue?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.layer-merge.do-you-wish-to-continue"),
+                new[] { "Yes", "No" },
+                "No"
+            );
 
             if (!c.Input.Is("Yes"))
             {
-                c.Write("Operation aborted.");
+                c.Write(CadTexts.Get("cmd.layer-merge.operation-aborted"));
                 yield break;
             }
 
@@ -125,7 +125,7 @@ namespace OpenCAD2D
         {
             var chosen = new List<string>();
 
-            foreach (CadPrompt prompt in SelectLayers(c, "delete", chosen))
+            foreach (CadPrompt prompt in SelectLayers(c, deleting: true, chosen))
             {
                 yield return prompt;
             }
@@ -136,17 +136,17 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            c.Write("******** WARNING ********");
+            c.Write(CadTexts.Get("cmd.layer-merge.warning"));
             WriteBlockWarning(c, chosen, null);
 
             if (chosen.Count == 1)
             {
                 c.Write(string.Empty);
-                c.Write("You are about to delete layer \"" + chosen[0] + "\" from this drawing.");
+                c.Write(CadTexts.Format("cmd.layer-merge.you-are-about-to-delete-layer", chosen[0]));
             }
             else
             {
-                c.Write("You are about to delete the following layers from this drawing.");
+                c.Write(CadTexts.Get("cmd.layer-merge.you-are-about-to-delete-the"));
 
                 foreach (string name in chosen)
                 {
@@ -155,11 +155,15 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            yield return CadPrompt.ForKeyword("Do you wish to continue?", new[] { "Yes", "No" }, "No");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.layer-merge.do-you-wish-to-continue"),
+                new[] { "Yes", "No" },
+                "No"
+            );
 
             if (!c.Input.Is("Yes"))
             {
-                c.Write("Operation aborted.");
+                c.Write(CadTexts.Get("cmd.layer-merge.operation-aborted"));
                 yield break;
             }
 
@@ -182,13 +186,15 @@ namespace OpenCAD2D
         /// "Everything has been undone." when Undo empties the list). Locked layers, the current layer, layer 0 and a layer of
         /// an external reference are refused where they are picked.
         /// </summary>
-        private static IEnumerable<CadPrompt> SelectLayers(CadCommandContext c, string verb, List<string> chosen)
+        private static IEnumerable<CadPrompt> SelectLayers(CadCommandContext c, bool deleting, List<string> chosen)
         {
             while (true)
             {
                 yield return CadPrompt
                     .ForEntity(
-                        "Select object on layer to " + verb,
+                        deleting
+                            ? CadTexts.Get("cmd.layer-merge.select-object-on-layer-to-delete")
+                            : CadTexts.Get("cmd.layer-merge.select-object-on-layer-to-merge"),
                         chosen.Count == 0 ? new[] { "Name" } : new[] { "Name", "Undo" }
                     )
                     .Expecting("Last/Name");
@@ -207,8 +213,8 @@ namespace OpenCAD2D
 
                     c.Write(
                         chosen.Count == 0
-                            ? "Everything has been undone."
-                            : "Selected layers: " + string.Join(",", chosen) + "."
+                            ? CadTexts.Get("cmd.layer-merge.everything-has-been-undone")
+                            : CadTexts.Format("cmd.layer-merge.selected-layers", string.Join(",", chosen))
                     );
                     continue;
                 }
@@ -236,7 +242,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string refusal = LayerRefusal(c.Database, picked, verb);
+                string refusal = LayerRefusal(c.Database, picked, deleting);
 
                 if (refusal != null)
                 {
@@ -249,31 +255,42 @@ namespace OpenCAD2D
                     chosen.Add(picked);
                 }
 
-                c.Write("Selected layers: " + string.Join(",", chosen) + ".");
+                c.Write(CadTexts.Format("cmd.layer-merge.selected-layers", string.Join(",", chosen)));
             }
         }
 
         /// <summary>Why a layer cannot be merged or deleted, in AutoCAD 2021's words ("Layer \"A\" is locked and cannot be deleted.", "Cannot delete current layer."); null where it can.</summary>
-        private static string LayerRefusal(DxfDatabase database, string name, string verb)
+        private static string LayerRefusal(DxfDatabase database, string name, bool deleting)
         {
             DxfLayerTableRecord layer = database.LayerTable[name];
 
             if (layer.IsDependent)
             {
-                return "Invalid Layer name.";
+                return CadTexts.Get("error.layer-merge.invalid-layer-name");
             }
 
             if (layer.IsLocked)
             {
-                return "Layer \"" + layer.Name + "\" is locked and cannot be " + verb + "d.";
+                return deleting
+                    ? CadTexts.Format("error.layer-merge.layer-is-locked-and-cannot-be-deleted", layer.Name)
+                    : CadTexts.Format("error.layer-merge.layer-is-locked-and-cannot-be-merged", layer.Name);
             }
 
             if (string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase))
             {
-                return "Cannot " + verb + " current layer.";
+                return deleting
+                    ? CadTexts.Get("error.layer-merge.cannot-delete-current-layer")
+                    : CadTexts.Get("error.layer-merge.cannot-merge-current-layer");
             }
 
-            return layer.Name == "0" ? "Cannot " + verb + " layer \"" + layer.Name + "\"." : null;
+            if (layer.Name != "0")
+            {
+                return null;
+            }
+
+            return deleting
+                ? CadTexts.Format("error.layer-merge.cannot-delete-layer", layer.Name)
+                : CadTexts.Format("error.layer-merge.cannot-merge-layer", layer.Name);
         }
 
         /// <summary>
@@ -291,16 +308,15 @@ namespace OpenCAD2D
 
             c.Write(string.Empty);
             c.Write(
-                "There are "
-                    + blocks.ToString(CultureInfo.InvariantCulture)
-                    + " block definition(s) which reference the layer(s) you are "
-                    + (target == null ? "deleting." : "merging.")
+                target == null
+                    ? CadTexts.Plural("cmd.layer-merge.blocks-reference-the-layers-deleting", blocks)
+                    : CadTexts.Plural("cmd.layer-merge.blocks-reference-the-layers-merging", blocks)
             );
-            c.Write("The block(s) will be redefined and the entities referencing the layer(s)");
+            c.Write(CadTexts.Get("cmd.layer-merge.the-block-s-will-be-redefined"));
             c.Write(
                 target == null
-                    ? "will be removed from the block definition(s)."
-                    : "will be changed to reference layer \"" + target + "\"."
+                    ? CadTexts.Get("cmd.layer-merge.will-be-removed-from-the-block")
+                    : CadTexts.Format("cmd.layer-merge.will-be-changed-to-reference-layer", target)
             );
         }
 
@@ -313,7 +329,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter layer name or", new[] { "?" }, null)
+                    .ForKeywordOrText(CadTexts.Get("cmd.layer-merge.enter-layer-name-or"), new[] { "?" }, null)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -339,7 +355,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Invalid Layer name.");
+                c.Write(CadTexts.Get("cmd.layer-merge.invalid-layer-name"));
             }
         }
 
@@ -360,7 +376,7 @@ namespace OpenCAD2D
 
             if (matched.Value.Count == 0)
             {
-                c.Write("No matching names found.");
+                c.Write(CadTexts.Get("cmd.layer-merge.no-matching-names-found"));
                 yield break;
             }
 
@@ -386,14 +402,10 @@ namespace OpenCAD2D
             foreach (string name in names)
             {
                 c.Write(string.Empty);
-                c.Write("Deleting layer \"" + name + "\".");
+                c.Write(CadTexts.Line("cmd.layer-merge.deleting-layer", name));
             }
 
-            c.Write(
-                names.Count == 1
-                    ? "1 layer deleted."
-                    : names.Count.ToString(CultureInfo.InvariantCulture) + " layers deleted."
-            );
+            c.Write(CadTexts.Plural("cmd.layer-merge.deleted", names.Count));
         }
     }
 }

@@ -33,16 +33,16 @@ namespace OpenCAD2D
             {
                 if (!again)
                 {
-                    c.Write("Continuity = " + (BlendSmooth(c) ? "Smooth" : "Tangent"));
+                    c.Write(CadTexts.Format("cmd.blend.continuity", BlendSmooth(c) ? "Smooth" : "Tangent"));
                 }
 
                 again = true;
-                yield return CadPrompt.ForEntity("Select first object", new[] { "CONtinuity" });
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.blend.select-first-object"), new[] { "CONtinuity" });
 
                 if (c.Input.Is("CONtinuity"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter continuity",
+                        CadTexts.Get("cmd.blend.enter-continuity"),
                         new[] { "Tangent", "Smooth" },
                         BlendSmooth(c) ? "Smooth" : "Tangent"
                     );
@@ -64,7 +64,7 @@ namespace OpenCAD2D
 
                 if (first == null)
                 {
-                    c.Write("Cannot BLEND this object.");
+                    c.Write(CadTexts.Get("cmd.blend.cannot-blend-this-object"));
                 }
             }
 
@@ -74,7 +74,7 @@ namespace OpenCAD2D
             {
                 BlendEnd from = first;
                 yield return CadPrompt
-                    .ForEntity("Select second object")
+                    .ForEntity(CadTexts.Get("cmd.blend.select-second-object"))
                     .Previewing(
                         CadPreview
                             .MakingOne(c, input =>
@@ -97,11 +97,11 @@ namespace OpenCAD2D
 
                 if (second == null)
                 {
-                    c.Write("Cannot BLEND this object.");
+                    c.Write(CadTexts.Get("cmd.blend.cannot-blend-this-object"));
                 }
                 else if (string.Equals(second.Handle, first.Handle, StringComparison.OrdinalIgnoreCase))
                 {
-                    c.Write("Cannot blend an entity with itself at the specified location.");
+                    c.Write(CadTexts.Get("cmd.blend.cannot-blend-an-entity-with-itself"));
                     second = null;
                 }
             }
@@ -110,7 +110,7 @@ namespace OpenCAD2D
 
             if (blend == null)
             {
-                c.Write("*Invalid* The ends of the two objects are one point.");
+                c.Write(CadTexts.Get("cmd.blend.invalid-the-ends-of-the-two"));
                 yield break;
             }
 

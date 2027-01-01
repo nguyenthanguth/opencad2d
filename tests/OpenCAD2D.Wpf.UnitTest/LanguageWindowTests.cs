@@ -417,7 +417,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.RefreshHistory();
                 string[] history = model.History.ToArray();
                 string[] session = model.Session.History.ToArray();
-                string prompt = model.Prompt;
+                string prompt = model.Session.PromptText;
                 object command = model.Session.Prompt;
                 int entities = model.Session.Document.Database.ModelSpace.Cast<DxfEntity>().Count();
 
@@ -431,7 +431,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(model.IsCommandRunning);
                 Assert.Same(command, model.Session.Prompt);
-                Assert.Equal(prompt, model.Prompt);
+                // A program reads the English; the window says the prompt in the language chosen.
+                Assert.Equal(prompt, model.Session.PromptText);
+                Assert.Equal(CadTexts.In(prompt, Vi), model.Prompt);
                 Assert.Equal(history, model.History);
                 Assert.Equal(session, model.Session.History);
                 Assert.Equal(entities, model.Session.Document.Database.ModelSpace.Cast<DxfEntity>().Count());

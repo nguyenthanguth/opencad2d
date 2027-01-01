@@ -162,22 +162,26 @@ namespace OpenCAD2D
 
             if (action == CadGripAction.ConvertToLine)
             {
-                c.Write("** CONVERT TO LINE **");
-                yield return CadPrompt.ForPoint("Pick to convert to line segment");
+                c.Write(CadTexts.Get("cmd.grip-menu.convert-to-line"));
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.grip-menu.pick-to-convert-to-line-segment"));
             }
             else if (action == CadGripAction.RefineVertices)
             {
-                c.Write("** REFINE CONTROL VERTICES **");
-                yield return CadPrompt.ForPoint("Pick to refine vertices");
+                c.Write(CadTexts.Get("cmd.grip-menu.refine-control-vertices"));
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.grip-menu.pick-to-refine-vertices"));
             }
             else
             {
                 c.Write(
-                    fit ? "** REMOVE FIT POINT **"
-                    : spline != null ? "** REMOVE CONTROL VERTEX **"
-                    : "** REMOVE VERTEX **"
+                    fit ? CadTexts.Get("cmd.grip-menu.remove-fit-point")
+                    : spline != null ? CadTexts.Get("cmd.grip-menu.remove-control-vertex")
+                    : CadTexts.Get("cmd.grip-menu.remove-vertex")
                 );
-                yield return CadPrompt.ForPoint(fit ? "Pick to remove fit point" : "Pick to remove vertex");
+                yield return CadPrompt.ForPoint(
+                    fit
+                        ? CadTexts.Get("cmd.grip-menu.pick-to-remove-fit-point")
+                        : CadTexts.Get("cmd.grip-menu.pick-to-remove-vertex")
+                );
             }
 
             if (!c.Input.IsPoint)
@@ -235,8 +239,8 @@ namespace OpenCAD2D
                 c,
                 handle,
                 gripIndex,
-                "** TANGENT DIRECTION **",
-                "Specify tangent direction",
+                CadTexts.Get("cmd.grip-menu.tangent-direction"),
+                CadTexts.Get("cmd.grip-menu.specify-tangent-direction"),
                 CadGrips.Of(spline)[gripIndex].Point,
                 (e, target) => CadGrips.SplineTangentAt(e, gripIndex, target),
                 (edited, target) => CadGrips.SetSplineTangent(c.Document, edited, gripIndex, target),
@@ -267,9 +271,18 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("** ADD VERTEX" + (multiple ? " (multiple)" : string.Empty) + " **");
+                string added = CadTexts.Get("cmd.grip-menu.add-vertex");
+                c.Write(
+                    multiple
+                        ? CadTexts.Format("cmd.grip-menu.header-multiple", added)
+                        : CadTexts.Format("cmd.grip-menu.header", added)
+                );
                 yield return CadPrompt
-                    .ForPoint("Specify new vertex point", basePoint, new[] { "Base point", "Copy", "Undo", "eXit" })
+                    .ForPoint(
+                        CadTexts.Get("cmd.grip-menu.specify-new-vertex-point"),
+                        basePoint,
+                        new[] { "Base point", "Copy", "Undo", "eXit" }
+                    )
                     .Hiding(GripModeWords)
                     .Previewing(preview);
                 CadInput input = c.Input;
@@ -325,7 +338,7 @@ namespace OpenCAD2D
                     }
                     else if (input.Is("Base point"))
                     {
-                        yield return CadPrompt.ForPoint("Specify base point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                         if (c.Input.IsPoint)
                         {
@@ -395,8 +408,10 @@ namespace OpenCAD2D
                 c,
                 handle,
                 gripIndex,
-                fit ? "** ADD FIT POINT **" : "** ADD CONTROL VERTEX **",
-                fit ? "Specify new fit point" : "Specify new vertex point",
+                fit ? CadTexts.Get("cmd.grip-menu.add-fit-point") : CadTexts.Get("cmd.grip-menu.add-control-vertex"),
+                fit
+                    ? CadTexts.Get("cmd.grip-menu.specify-new-fit-point")
+                    : CadTexts.Get("cmd.grip-menu.specify-new-vertex-point"),
                 CadGrips.Of(spline)[gripIndex].Point,
                 (e, target) => CadGrips.SplineAddAt(e, gripIndex, target),
                 (edited, target) => CadGrips.AddVertex(c.Document, edited, gripIndex, target),
@@ -436,7 +451,7 @@ namespace OpenCAD2D
             "ROtate",
             "SCale",
             "MIrror",
-            "Base point",
+            "Base point", // not translated: keywords
             "Copy",
             "Undo",
             "eXit",
@@ -474,21 +489,21 @@ namespace OpenCAD2D
                     : CadGrips.HatchOriginAt(e, centre + way, pattern);
             });
             string header =
-                scale ? "** HATCH SCALE **"
-                : spacing ? "** HATCH SPACING **"
-                : angle ? "** HATCH ANGLE **"
-                : "** HATCH ORIGIN **";
+                scale ? CadTexts.Get("cmd.grip-menu.hatch-scale")
+                : spacing ? CadTexts.Get("cmd.grip-menu.hatch-spacing")
+                : angle ? CadTexts.Get("cmd.grip-menu.hatch-angle")
+                : CadTexts.Get("cmd.grip-menu.hatch-origin");
             var undoStack = new List<GripUndoStep>();
             bool copy = false;
-            c.Write(header);
+            c.Write(CadTexts.Format("cmd.grip-menu.header", header));
 
             while (true)
             {
                 CadPrompt asked =
-                    scale ? CadPrompt.ForDistance("Specify hatch scale", basePoint)
-                    : spacing ? CadPrompt.ForDistance("Specify hatch spacing", basePoint)
-                    : angle ? CadPrompt.ForAngle("Specify hatch angle", basePoint)
-                    : CadPrompt.ForPoint("Specify origin point", basePoint);
+                    scale ? CadPrompt.ForDistance(CadTexts.Get("cmd.grip-menu.specify-hatch-scale"), basePoint)
+                    : spacing ? CadPrompt.ForDistance(CadTexts.Get("cmd.grip-menu.specify-hatch-spacing"), basePoint)
+                    : angle ? CadPrompt.ForAngle(CadTexts.Get("cmd.grip-menu.specify-hatch-angle"), basePoint)
+                    : CadPrompt.ForPoint(CadTexts.Get("cmd.grip-menu.specify-origin-point"), basePoint);
                 yield return asked.Hiding(GripMenuHiddenWords).Previewing(preview);
                 CadInput input = c.Input;
 
@@ -524,7 +539,7 @@ namespace OpenCAD2D
 
                     if (input.Is("Base point"))
                     {
-                        yield return CadPrompt.ForPoint("Specify base point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                         if (c.Input.IsPoint)
                         {
@@ -541,7 +556,7 @@ namespace OpenCAD2D
                             copy = true;
                         }
 
-                        c.Write(header.Substring(0, header.Length - 3) + " (multiple) **");
+                        c.Write(CadTexts.Format("cmd.grip-menu.header-multiple", header));
                     }
                     else if (input.Is("Undo") && undoStack.Count > 0)
                     {
@@ -556,7 +571,7 @@ namespace OpenCAD2D
                                 break;
                             case GripUndoKind.Copy:
                                 copy = last.PreviousCopy;
-                                c.Write(header);
+                                c.Write(CadTexts.Format("cmd.grip-menu.header", header));
                                 break;
                             case GripUndoKind.Placed:
                                 c.Document.BackTo(last.Mark);
@@ -637,15 +652,15 @@ namespace OpenCAD2D
         {
             DxfEntity entity = c.Document.FindEntity(handle);
             string message =
-                radius ? "Specify radius"
-                : entity is DxfArc ? "Specify end point of arc"
-                : "Specify end point";
+                radius ? CadTexts.Get("cmd.grip-menu.specify-radius")
+                : entity is DxfArc ? CadTexts.Get("cmd.grip-menu.specify-end-point-of-arc")
+                : CadTexts.Get("cmd.grip-menu.specify-end-point");
 
             return GripAskPoint(
                 c,
                 handle,
                 gripIndex,
-                radius ? "** RADIUS **" : "** LENGTHEN **",
+                radius ? CadTexts.Get("cmd.grip-menu.radius") : CadTexts.Get("cmd.grip-menu.lengthen"),
                 message,
                 CadGrips.Of(entity)[gripIndex].Point,
                 (e, target) => radius ? CadGrips.RadiusAt(e, target) : CadGrips.LengthenAt(e, gripIndex, target),
@@ -692,12 +707,12 @@ namespace OpenCAD2D
             CadPreview shown = CadPreview.Reshaping(c, handle, (e, point) => preview(e, origin + (point - basePoint)));
             string[] visible =
                 !showKeywords ? null
-                : copying ? new[] { "Base point", "Copy", "Undo", "eXit" }
-                : new[] { "Base point", "eXit" };
+                : copying ? new[] { "Base point", "Copy", "Undo", "eXit" } // not translated: keywords
+                : new[] { "Base point", "eXit" }; // not translated: keywords
             string[] hidden = showKeywords ? GripModeWords : GripMenuHiddenWords;
             var undoStack = new List<GripUndoStep>();
             bool copy = false;
-            c.Write(header);
+            c.Write(CadTexts.Format("cmd.grip-menu.header", header));
 
             while (true)
             {
@@ -744,7 +759,7 @@ namespace OpenCAD2D
 
                     if (input.Is("Base point"))
                     {
-                        yield return CadPrompt.ForPoint("Specify base point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                         if (c.Input.IsPoint)
                         {
@@ -761,7 +776,7 @@ namespace OpenCAD2D
                             copy = true;
                         }
 
-                        c.Write(header.Substring(0, header.Length - 3) + " (multiple) **");
+                        c.Write(CadTexts.Format("cmd.grip-menu.header-multiple", header));
                     }
                     else if (copying && input.Is("Undo") && undoStack.Count > 0)
                     {
@@ -776,7 +791,7 @@ namespace OpenCAD2D
                                 break;
                             case GripUndoKind.Copy:
                                 copy = last.PreviousCopy;
-                                c.Write(header);
+                                c.Write(CadTexts.Format("cmd.grip-menu.header", header));
                                 break;
                             case GripUndoKind.Placed:
                                 c.Document.BackTo(last.Mark);
@@ -870,8 +885,8 @@ namespace OpenCAD2D
                 c,
                 handle,
                 gripIndex,
-                "** CONVERT TO ARC **",
-                "Specify midpoint of arc segment",
+                CadTexts.Get("cmd.grip-menu.convert-to-arc"),
+                CadTexts.Get("cmd.grip-menu.specify-midpoint-of-arc-segment"),
                 grip.Point,
                 (entity, target) => CadGrips.BendIntoAt(c.Document, entity, segment, target),
                 (edited, target) => CadGrips.ConvertToArc(c.Document, edited, gripIndex, target),
@@ -918,8 +933,8 @@ namespace OpenCAD2D
                         c,
                         handle,
                         gripIndex,
-                        "** ADD VERTEX **",
-                        "Specify new vertex point",
+                        CadTexts.Get("cmd.grip-menu.add-vertex"),
+                        CadTexts.Get("cmd.grip-menu.specify-new-vertex-point"),
                         new GeoPoint2(grip.Point.X, grip.Point.Y),
                         (e, target) => CadGrips.AddMLeaderVertexAt(e, gripIndex, target),
                         (edited, target) => CadGrips.AddVertex(c.Document, edited, gripIndex, target),
@@ -940,8 +955,8 @@ namespace OpenCAD2D
                         c,
                         handle,
                         gripIndex,
-                        "** LENGTHEN LEADER LANDING **",
-                        "Specify leader landing endpoint",
+                        CadTexts.Get("cmd.grip-menu.lengthen-leader-landing"),
+                        CadTexts.Get("cmd.grip-menu.specify-leader-landing-endpoint"),
                         new GeoPoint2(grip.Point.X, grip.Point.Y),
                         (e, target) => CadGrips.LengthenLandingAt(e, gripIndex, target),
                         (edited, target) => CadGrips.LengthenLanding(c.Document, edited, gripIndex, target),
@@ -962,11 +977,14 @@ namespace OpenCAD2D
                         ? mleader.GetVertex(grip.Line, mleader.VerticesCount(grip.Line) - 1)
                         : grip.Point;
                 var landing = new GeoPoint2(landing3.X, landing3.Y);
-                c.Write("** ADD LEADER **");
+                c.Write(CadTexts.Get("cmd.grip-menu.add-leader"));
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Specify leader arrowhead location", landing);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.grip-menu.specify-leader-arrowhead-location"),
+                        landing
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -975,7 +993,7 @@ namespace OpenCAD2D
 
                     GeoPoint2 point = c.Input.Point;
                     c.OpenUndoStep();
-                    ChangeLeaderLines(c, handle, "Leader line added", point, m => m.AddLeaderLine(P3(point)), true);
+                    ChangeLeaderLines(c, handle, "Leader line added", point, m => m.AddLeaderLine(P3(point)), true); // not translated: the name of an edit, read by programs
                 }
             }
 
@@ -985,22 +1003,22 @@ namespace OpenCAD2D
             {
                 if (mleader.LeaderLineCount <= 1)
                 {
-                    c.Write("A multileader keeps at least one leader line.");
+                    c.Write(CadTexts.Get("cmd.grip-menu.a-multileader-keeps-at-least-one"));
                     yield break;
                 }
 
                 c.OpenUndoStep();
-                ChangeLeaderLines(c, handle, "Leader line removed", new GeoPoint2(grip.Point.X, grip.Point.Y), m =>
+                ChangeLeaderLines(c, handle, "Leader line removed", new GeoPoint2(grip.Point.X, grip.Point.Y), m => // not translated: the name of an edit, read by programs
                     m.RemoveLeaderLine(grip.Line)
                 );
                 yield break;
             }
 
-            c.Write("** REMOVE LEADER **");
+            c.Write(CadTexts.Get("cmd.grip-menu.remove-leader"));
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Pick to remove leader");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.grip-menu.pick-to-remove-leader"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -1011,7 +1029,7 @@ namespace OpenCAD2D
 
                 if (current == null || current.LeaderLineCount <= 1)
                 {
-                    c.Write("A multileader keeps at least one leader line.");
+                    c.Write(CadTexts.Get("cmd.grip-menu.a-multileader-keeps-at-least-one"));
                     yield break;
                 }
 
@@ -1031,12 +1049,12 @@ namespace OpenCAD2D
 
                 if (line < 0)
                 {
-                    c.Write("No leader line there.");
+                    c.Write(CadTexts.Get("cmd.grip-menu.no-leader-line-there"));
                     continue;
                 }
 
                 c.OpenUndoStep();
-                ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line));
+                ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line)); // not translated: the name of an edit, read by programs
                 yield break;
             }
         }

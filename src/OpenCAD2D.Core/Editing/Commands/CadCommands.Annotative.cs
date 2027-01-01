@@ -69,7 +69,7 @@ namespace OpenCAD2D
             }
         }
 
-        private const string ModelSpaceOnly = "** Command only valid in Model space **";
+        private static readonly string ModelSpaceOnly = CadTexts.Get("cmd.common.model-space-only");
 
         private static readonly DxfTypedValue[] AnnotativeOffXData =
         {
@@ -215,7 +215,10 @@ namespace OpenCAD2D
             {
                 if (!CanMakeAnnotative(entity))
                 {
-                    return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+                    return CadTexts.Format(
+                        "cmd.annotative.a-is-not-made-annotative-here",
+                        CadDocument.KindName(entity)
+                    );
                 }
 
                 if (entity is DxfDBText words && IsSpanned(words))
@@ -230,7 +233,7 @@ namespace OpenCAD2D
 
                 if (CurrentScale(database, isModel) == null)
                 {
-                    return "The drawing has no annotation scale to make it annotative at.";
+                    return CadTexts.Get("cmd.annotative.the-drawing-has-no-annotation-scale");
                 }
 
                 if (entity is DxfDimension dimension)
@@ -322,7 +325,7 @@ namespace OpenCAD2D
         {
             if (!CanMakeAnnotative(entity))
             {
-                return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+                return CadTexts.Format("cmd.annotative.a-is-not-made-annotative-here", CadDocument.KindName(entity));
             }
 
             if (!annotative)
@@ -431,9 +434,6 @@ namespace OpenCAD2D
             return TryScaleRatio(current, out double currentRatio) ? currentRatio : 1.0;
         }
 
-        private static string Objects(int count, string rest) =>
-            count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " object " : " objects ") + rest;
-
         /// <summary>The annotative objects among the handles, as AutoCAD's "Select annotative objects" takes them.</summary>
         private static List<string> AnnotativeAmong(CadCommandContext c, IReadOnlyList<string> handles)
         {
@@ -497,7 +497,7 @@ namespace OpenCAD2D
 
             if (picked.Count == 0)
             {
-                yield return CadPrompt.ForSelection("Select annotative objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.annotative.select-annotative-objects"));
                 picked = c.Input.Handles ?? Array.Empty<string>();
             }
 
@@ -558,7 +558,7 @@ namespace OpenCAD2D
             var adding = request.ToAdd.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var deleting = request.ToDelete.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var planned = handles
-                .Select(h => new CadEditRecord(CadEditRecordKind.PropertyChanged, h, "Annotation scale", null, null))
+                .Select(h => new CadEditRecord(CadEditRecordKind.PropertyChanged, h, "Annotation scale", null, null)) // not translated: the name of an edit, read by programs
                 .ToList();
             string reason = null;
 
@@ -610,7 +610,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add", "Delete", "?" }, "Add");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    new[] { "Add", "Delete", "?" },
+                    "Add"
+                );
 
                 if (c.Input.Is("?"))
                 {
@@ -640,7 +644,9 @@ namespace OpenCAD2D
                 string offered = first ? ScaleOffered(c) : null;
                 yield return CadPrompt
                     .ForKeywordOrText(
-                        "Enter named scale to " + (add ? "add" : "delete") + " or",
+                        add
+                            ? CadTexts.Get("cmd.annotative.scale-to-add")
+                            : CadTexts.Get("cmd.annotative.scale-to-delete"),
                         new[] { "?" },
                         offered
                     )
@@ -665,10 +671,10 @@ namespace OpenCAD2D
                 {
                     if (add && typed.Length > MaxScaleNameLength)
                     {
-                        c.Write("Scale name too long.");
+                        c.Write(CadTexts.Get("cmd.annotative.scale-name-too-long"));
                     }
 
-                    c.Write("Scale " + typed + " not found.");
+                    c.Write(CadTexts.Line("cmd.annotative.scale-not-found", typed));
                     c.Write(string.Empty);
                     continue;
                 }
@@ -712,7 +718,7 @@ namespace OpenCAD2D
 
             if (scale == null)
             {
-                c.Write("The drawing has no annotation scale.");
+                c.Write(CadTexts.Get("cmd.annotative.the-drawing-has-no-annotation-scale-2"));
                 yield break;
             }
 
@@ -829,7 +835,7 @@ namespace OpenCAD2D
                 .Select(h => new CadEditRecord(
                     CadEditRecordKind.PropertyChanged,
                     h,
-                    "Annotation scale",
+                    "Annotation scale", // not translated: the name of an edit, read by programs
                     null,
                     scale.Name
                 ))
@@ -843,8 +849,8 @@ namespace OpenCAD2D
             {
                 c.Write(
                     add
-                        ? Objects(0, "updated to support annotation scale <" + name + ">.")
-                        : Objects(0, "scale removed.")
+                        ? CadTexts.Plural("cmd.annotative.updated-to-support-scale", 0, name)
+                        : CadTexts.Plural("cmd.annotative.scale-removed", 0)
                 );
                 return;
             }
@@ -892,22 +898,22 @@ namespace OpenCAD2D
 
             if (add)
             {
-                c.Write(Objects(done, "updated to support annotation scale <" + name + ">."));
+                c.Write(CadTexts.Plural("cmd.annotative.updated-to-support-scale", done, name));
 
                 if (refused > 0)
                 {
-                    c.Write(Objects(refused, "cannot be updated: " + reason));
+                    c.Write(CadTexts.Plural("cmd.annotative.cannot-be-updated", refused, reason));
                 }
 
                 return;
             }
 
-            c.Write(Objects(done, "scale removed."));
+            c.Write(CadTexts.Plural("cmd.annotative.scale-removed", done));
 
             if (refused > 0)
             {
-                c.Write(Objects(refused, "doesn't support annotation scale <" + name + ">."));
-                c.Write(refused.ToString(CultureInfo.InvariantCulture) + " objects cannot remove scale.");
+                c.Write(CadTexts.Plural("cmd.annotative.does-not-support-scale", refused, name));
+                c.Write(CadTexts.Plural("cmd.annotative.objects-cannot-remove-scale", refused));
             }
         }
 
@@ -923,12 +929,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Reset alternate scale representations to current position");
+            c.Write(CadTexts.Get("cmd.annotative.reset-alternate-scale-representations-to-current"));
             IReadOnlyList<string> picked = c.TakePreSelection(null, false);
 
             if (picked.Count == 0)
             {
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
                 picked = c.Input.Handles ?? Array.Empty<string>();
             }
 
@@ -1009,15 +1015,17 @@ namespace OpenCAD2D
 
             if (skipped == 0)
             {
-                c.Write(total.ToString(CultureInfo.InvariantCulture) + " found");
+                c.Write(CadCommandContext.Found(total));
             }
             else
             {
                 c.Write(
-                    total.ToString(CultureInfo.InvariantCulture)
-                        + " found, "
-                        + skipped.ToString(CultureInfo.InvariantCulture)
-                        + (skipped == 1 ? " was not annotative" : " were not annotative")
+                    CadTexts.Plural(
+                        "cmd.annotative.found-were-not-annotative",
+                        skipped,
+                        total.ToString(CultureInfo.InvariantCulture),
+                        skipped.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
         }
@@ -1560,7 +1568,7 @@ namespace OpenCAD2D
 
             if (picked.Count == 0)
             {
-                yield return CadPrompt.ForSelection("Select objects");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
                 picked = c.Input.Handles ?? Array.Empty<string>();
             }
 
@@ -1610,10 +1618,12 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                picked.Count.ToString(CultureInfo.InvariantCulture)
-                    + " found "
-                    + updated.ToString(CultureInfo.InvariantCulture)
-                    + (updated == 1 ? " was updated" : " were updated")
+                CadTexts.Plural(
+                    "cmd.annotative.found-were-updated",
+                    updated,
+                    picked.Count.ToString(CultureInfo.InvariantCulture),
+                    updated.ToString(CultureInfo.InvariantCulture)
+                )
             );
         }
 

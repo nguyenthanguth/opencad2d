@@ -22,7 +22,11 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> DimInspect(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select dimensions", e => e is DxfDimension))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.dim-inspect.select-dimensions"), e =>
+                    e is DxfDimension
+                )
+            )
             {
                 yield return prompt;
             }
@@ -31,7 +35,7 @@ namespace OpenCAD2D
 
             if (dimensions.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 yield break;
             }
 
@@ -39,7 +43,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("DIMINSPECT", c.Document, request))
             {
-                c.Write("DIMINSPECT is shown by the window: -DIMINSPECT asks its questions on the command line.");
+                c.Write(CadTexts.Get("cmd.dim-inspect.diminspect-is-shown-by-the-window"));
                 yield break;
             }
 
@@ -65,7 +69,9 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DimInspectTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Add inspection data or", new[] { "Remove" }, "Add").Hiding("Add");
+            yield return CadPrompt
+                .ForKeyword(CadTexts.Get("cmd.dim-inspect.add-inspection-data-or"), new[] { "Remove" }, "Add")
+                .Hiding("Add");
 
             bool remove = c.Input.Is("Remove");
 
@@ -74,7 +80,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select dimensions", e => e is DxfDimension))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.dim-inspect.select-dimensions"), e =>
+                    e is DxfDimension
+                )
+            )
             {
                 yield return prompt;
             }
@@ -92,16 +102,22 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter shape option", new[] { "Round", "Angular", "None" }, "Round");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.dim-inspect.enter-shape-option"),
+                new[] { "Round", "Angular", "None" },
+                "Round"
+            );
             CadInspectionShape shape =
                 c.Input.Is("Angular") ? CadInspectionShape.Angular
                 : c.Input.Is("None") ? CadInspectionShape.None
                 : CadInspectionShape.Round;
 
-            yield return CadPrompt.ForString("Enter label data or", "None").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.dim-inspect.enter-label-data-or"), "None")
+                .AllowingSpaces();
             string label = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
             bool shown = label.Length > 0;
-            yield return CadPrompt.ForString("Enter inspection rate", "100%");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.dim-inspect.enter-inspection-rate"), "100%");
             string rate =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "100%";
 
@@ -160,7 +176,7 @@ namespace OpenCAD2D
                     removed++;
                 }
             });
-            c.Write(removed.ToString(CultureInfo.InvariantCulture) + " of inspection removed");
+            c.Write(CadTexts.Plural("cmd.dim-inspect.of-inspection-removed", removed));
         }
 
         /// <summary>

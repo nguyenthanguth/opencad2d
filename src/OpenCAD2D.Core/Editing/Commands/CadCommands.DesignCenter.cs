@@ -20,8 +20,9 @@ namespace OpenCAD2D
             if (!c.Session.Request(request, c.Document))
             {
                 c.Write(
-                    "DesignCenter is a palette of the window; there is none to "
-                        + (request == "ADCENTER" ? "show." : "close.")
+                    request == "ADCENTER"
+                        ? CadTexts.Get("cmd.design-center.none-to-show")
+                        : CadTexts.Get("cmd.design-center.none-to-close")
                 );
             }
 

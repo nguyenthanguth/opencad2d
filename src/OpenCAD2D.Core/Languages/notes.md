@@ -57,3 +57,31 @@ a space at the start or end of a text is kept.
 | `ui.ucs-manager.details-button` | the button Details of the UCS dialog; `_` stands before the letter Alt reaches it by | 90 px |
 | `ui.layout-wizard.step-*`, `.next`, `ui.new-sheet-set.page-*` | the steps of a wizard, listed at its left, and its button | short |
 | `ui.page-setup-manager.size-*`, `ui.common.no-page-setup`, `ui.new-view.none-choice` | `<None>` keeps its angle brackets | short |
+
+## The command line
+
+Prompts end with their keywords, default and colon, which the code adds. Keywords in brackets, and keyword words given as a
+value (`Yes`, `No`, `On`, `Off`, `Smooth`, `Diameter`, a justification, a snap's name such as `Endpoint`), stay English.
+Two spaces after a full stop are AutoCAD's and may stay.
+
+| Key | What it is | Room |
+|---|---|---|
+| `cmd.common.command` | the words before a command typed: `Command: LINE` | one short word and the colon |
+| `cmd.common.cancel` | written after a prompt when Esc ends it | |
+| `cmd.common.or` | the "or" of `Specify next point or [Close/Undo]:` | one word |
+| `cmd.common.found`, `.total`, `.removed`, `.selected`, `.groups`, `.duplicate`, `.unable-to-remove`, `.filtered-out` | parts of the line after a selection, put together with commas: `2 found (1 duplicate), 5 total` | short |
+| `cmd.common.locked`, `cmd.common.not-in-current-space` | how many of the objects picked were left out, and why | |
+| `cmd.command-context.*` | an area or volume in imperial units: `144.00 square in. (1.0000 square ft.)` | |
+| `cmd.typed-snap.and` | asked after INT over one object: the second object | one word |
+| `cmd.draw-arc.hold-ctrl` | stands at the end of an arc prompt, where `{0}` is | short |
+| `cmd.array.by-the-maxarray-setting`, `.this-would-create-approximately-objects`, `.exceeding-the-limit-of-objects-imposed`, `cmd.change-space.appearance`, `.objects-were-scaled-by-a-factor` | lines that carry one sentence on from one to the next | translate them together |
+| `cmd.draw-circle.to`, `cmd.point-modifiers.of`, `cmd.typed-snap.and` | one word asking for the next point: "tangent to", "midpoint of", INT's "and" | one word |
+| `cmd.inquiry.*` with `{0}` first | a line of LIST: `{0}` is the indentation (spaces) that sets the label at AutoCAD's column; keep it first | the numbers stand under one another where the labels are about as long |
+| `cmd.inquiry.image-*` | label, colon and spaces up to the 25th place, then the value: keep the values in one column | 24 places for the label |
+| `cmd.inquiry.mode` | AREA's mode before a prompt: `(ADD mode) Select objects` | |
+| `cmd.grip-menu.header`, `.header-multiple` | the title of a grip action between stars, `{0}` its name (`cmd.grip-menu.add-vertex` and its like, or STRETCH) | one line |
+| `cmd.layer-copy.objects-changed.one`, `.objects-changed-to-current.one` | "One object": a language whose "one" form also serves 21 writes `{0}` instead | |
+| `cmd.edit.exploded*` | after EXPLODE with options; the form is "one object" or "several" | |
+| `cmd.common.kind-dimension`, and `{0}` of "This {0} belongs to the model ..." and "This {0} cannot be ..." | the kind of the object picked, put into the sentence | phrase so that its gender and case do not matter, as "This object ({0}) ..." |
+| `cmd.layer-options.layer-name-state-color-linetype-lineweight`, `cmd.*.name-description` | the heading over columns that are not translated; `{0}` is the indentation | each word starts where the English one starts, shortened if need be |
+| `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |

@@ -12,7 +12,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.ShowHelp())
             {
-                c.Write("The guide is at " + c.Session.HelpAddress() + ".");
+                c.Write(CadTexts.Format("cmd.help.the-guide-is-at", c.Session.HelpAddress()));
             }
 
             yield break;

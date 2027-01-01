@@ -26,7 +26,7 @@ namespace OpenCAD2D
 
                     if (!c.Session.Request("LAYWALK", c.Document, request))
                     {
-                        c.Write("LAYWALK is the LayerWalk dialog of the window; it has no command line form.");
+                        c.Write(CadTexts.Get("cmd.layer-walk.laywalk-is-the-layerwalk-dialog-of"));
                         yield break;
                     }
 
@@ -35,7 +35,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    yield return CadPrompt.ForSelection("Select objects on the layers to walk");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.layer-walk.select-objects-on-the-layers-to"));
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {

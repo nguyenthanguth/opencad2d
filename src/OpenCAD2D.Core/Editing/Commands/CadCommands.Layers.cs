@@ -37,10 +37,11 @@ namespace OpenCAD2D
         private static void WriteLayerSettings(CadCommandContext c, string key)
         {
             c.Write(
-                "Current settings: Viewports="
-                    + (c.Remembered(key + ".viewports", 0.0) > 0.5 ? "Off" : "Vpfreeze")
-                    + ", Block nesting level="
-                    + BlockNesting[(int)c.Remembered(key + ".block", 0.0)]
+                CadTexts.Format(
+                    "cmd.layers.current-settings-viewports-block-nesting",
+                    c.Remembered(key + ".viewports", 0.0) > 0.5 ? "Off" : "Vpfreeze",
+                    BlockNesting[(int)c.Remembered(key + ".block", 0.0)]
+                )
             );
         }
 
@@ -52,13 +53,16 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayerSettings(CadCommandContext c, string key, string offWord)
         {
-            yield return CadPrompt.ForKeyword("Enter setting type for", new[] { "Viewports", "Block selection" });
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.layers.enter-setting-type-for"),
+                new[] { "Viewports", "Block selection" }
+            );
 
             if (c.Input.Is("Viewports"))
             {
                 double now = c.Remembered(key + ".viewports", 0.0);
                 yield return CadPrompt.ForKeyword(
-                    "In paper space viewport use",
+                    CadTexts.Get("cmd.layers.in-paper-space-viewport-use"),
                     offWord == "Off" ? new[] { "Vpfreeze", "Off" } : new[] { offWord, "Vpfreeze" },
                     now > 0.5 ? offWord : "Vpfreeze"
                 );
@@ -72,7 +76,7 @@ namespace OpenCAD2D
             {
                 int now = (int)c.Remembered(key + ".block", 0.0);
                 yield return CadPrompt.ForKeyword(
-                    "Enter Block Selection nesting level",
+                    CadTexts.Get("cmd.layers.enter-block-selection-nesting-level"),
                     BlockNesting,
                     BlockNesting[now]
                 );
@@ -93,9 +97,9 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select an object on the layer to be turned off", new[] { "Settings", "Undo" })
+                    .ForEntity(CadTexts.Get("cmd.layers.select-an-object-on-the-layer"), new[] { "Settings", "Undo" })
                     .Expecting("Settings")
-                    .MissingWith("Nothing Selected.");
+                    .MissingWith(CadTexts.Get("cmd.layers.nothing-selected"));
 
                 if (c.Input.Is("Settings"))
                 {
@@ -126,11 +130,9 @@ namespace OpenCAD2D
                 if (string.Equals(name, c.Database.Clayer, StringComparison.OrdinalIgnoreCase))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Layer \""
-                            + name
-                            + "\" is current, do you want to "
-                            + (viewport != null ? "Vpfreeze it" : "turn it off")
-                            + "?",
+                        viewport != null
+                            ? CadTexts.Format("cmd.layers.layer-is-current-vpfreeze", name)
+                            : CadTexts.Format("cmd.layers.layer-is-current-turn-off", name),
                         new[] { "Yes", "No" },
                         "No"
                     );
@@ -147,7 +149,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                ChangeLayer(c, done, name, CadLayerEditor.SetOn(c.Document, name, false), "turned off");
+                ChangeLayer(c, done, name, CadLayerEditor.SetOn(c.Document, name, false), n =>
+                    CadTexts.Format("cmd.layers.layer-has-been-turned-off", n)
+                );
             }
         }
 
@@ -160,9 +164,9 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select an object on the layer to be frozen", new[] { "Settings", "Undo" })
+                    .ForEntity(CadTexts.Get("cmd.layers.select-an-object-on-the-layer-2"), new[] { "Settings", "Undo" })
                     .Expecting("Settings")
-                    .MissingWith("Nothing Selected.");
+                    .MissingWith(CadTexts.Get("cmd.layers.nothing-selected"));
 
                 if (c.Input.Is("Settings"))
                 {
@@ -193,7 +197,7 @@ namespace OpenCAD2D
                 if (current && viewport != null)
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Layer \"" + name + "\" is current, do you want to Vpfreeze it?",
+                        CadTexts.Format("cmd.layers.layer-is-current-vpfreeze", name),
                         new[] { "Yes", "No" },
                         "No"
                     );
@@ -206,7 +210,7 @@ namespace OpenCAD2D
                 else if (current)
                 {
                     // LAYFRZ words it with one space after the full stop, where -LAYER and the Layer manager have two.
-                    c.Write("Cannot freeze layer \"" + name + "\". It is the CURRENT layer.");
+                    c.Write(CadTexts.Format("cmd.layers.cannot-freeze-layer-it-is-the", name));
                     continue;
                 }
 
@@ -216,7 +220,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                ChangeLayer(c, done, name, CadLayerEditor.SetFrozen(c.Document, name, true), "frozen");
+                ChangeLayer(c, done, name, CadLayerEditor.SetFrozen(c.Document, name, true), n =>
+                    CadTexts.Format("cmd.layers.layer-has-been-frozen", n)
+                );
             }
         }
 
@@ -248,7 +254,7 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 done.Add(new LayerChanged(name, viewport.Handle));
-                c.Write("Layer \"" + name + "\" has been frozen in this viewport.");
+                c.Write(CadTexts.Format("cmd.layers.layer-has-been-frozen-in-this", name));
             }
             else
             {
@@ -266,11 +272,11 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForEntity(
                         locked
-                            ? "Select an object on the layer to be locked"
-                            : "Select an object on the layer to be unlocked"
+                            ? CadTexts.Get("cmd.layers.select-an-object-on-the-layer-3")
+                            : CadTexts.Get("cmd.layers.select-an-object-on-the-layer-4")
                     )
                     .Expecting("Last")
-                    .MissingWith("Nothing Selected.");
+                    .MissingWith(CadTexts.Get("cmd.layers.nothing-selected"));
                 name = LayerOf(c);
 
                 if (name != null || !c.Input.IsNone)
@@ -278,18 +284,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
             }
 
             if (name != null)
             {
                 c.OpenUndoStep();
-                ChangeLayer(
-                    c,
-                    new List<LayerChanged>(),
-                    name,
-                    CadLayerEditor.SetLocked(c.Document, name, locked),
-                    locked ? "locked" : "unlocked"
+                ChangeLayer(c, new List<LayerChanged>(), name, CadLayerEditor.SetLocked(c.Document, name, locked), n =>
+                    locked
+                        ? CadTexts.Format("cmd.layers.layer-has-been-locked", n)
+                        : CadTexts.Format("cmd.layers.layer-has-been-unlocked", n)
                 );
             }
         }
@@ -320,7 +324,11 @@ namespace OpenCAD2D
                 c.Write(result.Message);
             }
 
-            c.Write(thaw ? "All layers have been thawed." : "All layers have been turned on.");
+            c.Write(
+                thaw
+                    ? CadTexts.Get("cmd.layers.all-layers-have-been-thawed")
+                    : CadTexts.Get("cmd.layers.all-layers-have-been-turned-on")
+            );
             yield break;
         }
 
@@ -339,16 +347,21 @@ namespace OpenCAD2D
             bool vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
             c.Write(
                 lockMode
-                    ? "Current setting: Lock layers, Fade="
-                        + Math.Abs(c.Document.LayerLockFadeControl).ToString(CultureInfo.InvariantCulture)
-                    : "Current setting: Hide layers, Viewports=" + (vpOff ? "Off" : "Vpfreeze")
+                    ? CadTexts.Format(
+                        "cmd.layers.current-setting-lock-layers",
+                        Math.Abs(c.Document.LayerLockFadeControl)
+                    )
+                    : CadTexts.Format("cmd.layers.current-setting-hide-layers", vpOff ? "Off" : "Vpfreeze")
             );
 
             while (true)
             {
                 foreach (
                     CadPrompt prompt in c.SelectFirst(
-                        CadPrompt.ForSelection("Select objects on the layer(s) to be isolated", new[] { "Settings" })
+                        CadPrompt.ForSelection(
+                            CadTexts.Get("cmd.layers.select-objects-on-the-layer-s"),
+                            new[] { "Settings" }
+                        )
                     )
                 )
                 {
@@ -499,7 +512,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Layer isolation",
+                            "Layer isolation", // not translated: the name of an edit, read by programs
                             CadLayerStates.IsolationName,
                             CadLayerStates.IsolationName
                         )
@@ -519,11 +532,12 @@ namespace OpenCAD2D
             c.ClearsSelection = true;
             c.Write(
                 keptOrder.Count == 1
-                    ? "Layer " + keptOrder[0] + " has been isolated."
-                    : keptOrder.Count.ToString(CultureInfo.InvariantCulture)
-                        + " layers have been isolated. Layer "
-                        + c.Database.Clayer
-                        + " is current."
+                    ? CadTexts.Format("cmd.layers.layer-has-been-isolated", keptOrder[0])
+                    : CadTexts.Plural(
+                        "cmd.layers.layers-have-been-isolated-layer-is",
+                        keptOrder.Count,
+                        c.Database.Clayer
+                    )
             );
         }
 
@@ -532,7 +546,7 @@ namespace OpenCAD2D
         {
             bool lockMode = c.Remembered(LayerIsolateModeKey, 0.0) > 0.5;
             yield return CadPrompt.ForKeyword(
-                "Enter setting for layers not isolated",
+                CadTexts.Get("cmd.layers.enter-setting-for-layers-not-isolated"),
                 new[] { "Off", "Lock and fade" },
                 lockMode ? "Lock and fade" : "Off"
             );
@@ -542,7 +556,7 @@ namespace OpenCAD2D
                 c.Remember(LayerIsolateModeKey, 0.0);
                 bool vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
                 yield return CadPrompt.ForKeyword(
-                    "In paper space viewport use",
+                    CadTexts.Get("cmd.layers.in-paper-space-viewport-use"),
                     new[] { "Vpfreeze", "Off" },
                     vpOff ? "Off" : "Vpfreeze"
                 );
@@ -560,8 +574,12 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForInteger("Enter fade value (0-90)", null, currentFade.ToString(CultureInfo.InvariantCulture))
-                        .Refusing("Requires an integer between 0 and 90.");
+                        .ForInteger(
+                            CadTexts.Get("cmd.layers.enter-fade-value-0-90"),
+                            null,
+                            currentFade.ToString(CultureInfo.InvariantCulture)
+                        )
+                        .Refusing(CadTexts.Get("error.layers.requires-an-integer-between-0-and"));
 
                     if (c.Input.IsNone)
                     {
@@ -582,7 +600,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write("Requires an integer between 0 and 90.");
+                    c.Write(CadTexts.Get("cmd.layers.requires-an-integer-between-0-and"));
                 }
             }
         }
@@ -626,7 +644,7 @@ namespace OpenCAD2D
 
             if ((isolation == null && held == null) || (layout != "0" && given == null))
             {
-                c.Write("No layers to restore from LAYISO command.");
+                c.Write(CadTexts.Get("cmd.layers.no-layers-to-restore-from-layiso"));
                 yield break;
             }
 
@@ -696,7 +714,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Layer isolation",
+                            "Layer isolation", // not translated: the name of an edit, read by programs
                             CadLayerStates.IsolationName,
                             null
                         )
@@ -763,7 +781,7 @@ namespace OpenCAD2D
                 c.Document.ShowSpace(back, "LAYUNISO");
             }
 
-            c.Write("Layers isolated by LAYISO command have been restored.");
+            c.Write(CadTexts.Get("cmd.layers.layers-isolated-by-layiso-command-have"));
         }
 
         /// <summary>
@@ -780,7 +798,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Restored previous layer status.");
+            c.Write(CadTexts.Get("cmd.layers.restored-previous-layer-status"));
 
             foreach (string note in notes)
             {
@@ -792,7 +810,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LayerPreviousMode(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter LAYERP mode",
+                CadTexts.Get("cmd.layers.enter-layerp-mode"),
                 new[] { "ON", "OFF" },
                 c.Document.LayerPreviousMode ? "ON" : "OFF"
             );
@@ -842,9 +860,7 @@ namespace OpenCAD2D
 
                 if (c.Database.LayerTable.Has(instead))
                 {
-                    c.Write(
-                        "Layer \"" + layer + "\" is not in the drawing: the layer of the external reference is used."
-                    );
+                    c.Write(CadTexts.Format("cmd.layers.layer-is-not-in-the-drawing", layer));
                     layer = instead;
                 }
             }
@@ -857,13 +873,13 @@ namespace OpenCAD2D
             List<LayerChanged> done,
             string name,
             CadEditResult result,
-            string what
+            Func<string, string> said
         )
         {
             if (result.Succeeded)
             {
                 done.Add(new LayerChanged(name, null));
-                c.Write("Layer \"" + name + "\" has been " + what + ".");
+                c.Write(said(name));
             }
             else
             {
@@ -875,7 +891,7 @@ namespace OpenCAD2D
         {
             if (done.Count == 0)
             {
-                c.Write("Everything has been undone.");
+                c.Write(CadTexts.Get("cmd.layers.everything-has-been-undone"));
                 return;
             }
 

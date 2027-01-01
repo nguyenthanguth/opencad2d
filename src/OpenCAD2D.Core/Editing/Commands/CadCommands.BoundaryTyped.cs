@@ -51,8 +51,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return typed
-                    ? CadPrompt.ForPoint("Specify internal point", null, new[] { "Advanced options" })
-                    : CadPrompt.ForPoint("Pick internal point");
+                    ? CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.boundary-typed.specify-internal-point"),
+                        null,
+                        new[] { "Advanced options" }
+                    )
+                    : CadPrompt.ForPoint(CadTexts.Get("cmd.boundary-typed.pick-internal-point"));
 
                 if (typed && c.Input.Is("Advanced options"))
                 {
@@ -73,16 +77,16 @@ namespace OpenCAD2D
                 {
                     if (run.Candidates == null)
                     {
-                        c.Write("Selecting everything visible...");
+                        c.Write(CadTexts.Get("cmd.boundary-typed.selecting-everything-visible"));
                     }
 
-                    c.Write("Analyzing the selected data...");
-                    c.Write("Analyzing internal islands...");
+                    c.Write(CadTexts.Get("cmd.boundary-typed.analyzing-the-selected-data"));
+                    c.Write(CadTexts.Get("cmd.boundary-typed.analyzing-internal-islands"));
                 }
 
                 IReadOnlyList<CadBoundaryLoop> found;
 
-                using (c.LongWork("Finding the boundary"))
+                using (c.LongWork(CadTexts.Get("cmd.boundary-typed.finding-the-boundary")))
                 {
                     found = CadBoundaryFinder.Find(
                         c.Document,
@@ -100,13 +104,13 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Valid hatch boundary not found.");
+                    c.Write(CadTexts.Get("cmd.boundary-typed.valid-hatch-boundary-not-found"));
                     continue;
                 }
 
                 if (typed && Specified(picked, found[0], c.Session.Tolerance))
                 {
-                    c.Write("This area has already been specified.");
+                    c.Write(CadTexts.Get("cmd.boundary-typed.this-area-has-already-been-specified"));
                     continue;
                 }
 
@@ -167,7 +171,7 @@ namespace OpenCAD2D
 
                     if (unsupported)
                     {
-                        c.Write("Spline or ellipse detected. Cannot create boundary.");
+                        c.Write(CadTexts.Get("cmd.boundary-typed.spline-or-ellipse-detected-cannot-create"));
                         continue;
                     }
 
@@ -179,7 +183,11 @@ namespace OpenCAD2D
                     }
 
                     int made = MakeRegions(c, regionCurves, shaped: shaped);
-                    c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
+                    c.Write(
+                        made > 0
+                            ? CadTexts.Plural("cmd.boundary-typed.created-regions", made)
+                            : CadTexts.Get("cmd.boundary-typed.no-region-was-made")
+                    );
                     continue;
                 }
 
@@ -193,7 +201,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("Spline or ellipse detected. Cannot create boundary.");
+                    c.Write(CadTexts.Get("cmd.boundary-typed.spline-or-ellipse-detected-cannot-create"));
                     continue;
                 }
 
@@ -211,7 +219,11 @@ namespace OpenCAD2D
             if (pendingRegions.Count > 0)
             {
                 int made = MakeRegions(c, pendingRegions, shaped: shaped);
-                c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
+                c.Write(
+                    made > 0
+                        ? CadTexts.Plural("cmd.boundary-typed.created-regions", made)
+                        : CadTexts.Get("cmd.boundary-typed.no-region-was-made")
+                );
             }
 
             if (pendingLoops.Count > 0)
@@ -240,7 +252,7 @@ namespace OpenCAD2D
 
             if (touched.HasValue && (new GeoPoint2(touched.Value.X, touched.Value.Y) - point).Length <= 1E-6)
             {
-                session.Write("Point is directly on an object.");
+                session.Write(CadTexts.Get("cmd.boundary-typed.point-is-directly-on-an-object"));
                 return none;
             }
 
@@ -260,7 +272,7 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                session.Write("Point is outside of boundary.");
+                session.Write(CadTexts.Get("cmd.boundary-typed.point-is-outside-of-boundary"));
                 return none;
             }
 
@@ -274,7 +286,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                session.Write("Spline or ellipse detected. Cannot create boundary.");
+                session.Write(CadTexts.Get("cmd.boundary-typed.spline-or-ellipse-detected-cannot-create"));
                 return none;
             }
 
@@ -325,7 +337,7 @@ namespace OpenCAD2D
             });
 
             c.Write(
-                result.Succeeded ? "BOUNDARY created " + Count(loops.Count, "polyline", "polylines") : result.Message
+                result.Succeeded ? CadTexts.Plural("cmd.boundary-typed.created-polylines", loops.Count) : result.Message
             );
         }
 
@@ -445,7 +457,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter an option",
+                    CadTexts.Get("cmd.common.enter-an-option"),
                     new[] { "Boundary set", "Island detection", "Object type" }
                 );
 
@@ -458,7 +470,14 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Island detection"))
                 {
-                    foreach (CadPrompt prompt in YesNoKept(c, "Do you want island detection?", HatchIslandsKey, 1.0))
+                    foreach (
+                        CadPrompt prompt in YesNoKept(
+                            c,
+                            CadTexts.Get("cmd.boundary-typed.do-you-want-island-detection"),
+                            HatchIslandsKey,
+                            1.0
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -467,7 +486,7 @@ namespace OpenCAD2D
                 {
                     bool region = IsBoundaryRegion(c);
                     yield return CadPrompt.ForKeyword(
-                        "Enter type of boundary object",
+                        CadTexts.Get("cmd.boundary-typed.enter-type-of-boundary-object"),
                         new[] { "Region", "Polyline" },
                         region ? "Region" : "Polyline"
                     );

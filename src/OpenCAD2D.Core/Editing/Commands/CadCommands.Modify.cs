@@ -34,12 +34,12 @@ namespace OpenCAD2D
             string[] projections = { "None", "UCS", "View" };
             bool startQuick = c.Remembered(ModeKey, 1.0) != 0.0;
             c.Write(
-                "Current settings: Projection="
-                    + projections[(int)c.Remembered(ProjectionKey, 1.0)]
-                    + ", Edge="
-                    + (!startQuick && c.Remembered(EdgeKey, 0.0) != 0.0 ? "Extend" : "None")
-                    + ", Mode="
-                    + (startQuick ? "Quick" : "Standard")
+                CadTexts.Format(
+                    "cmd.modify.current-settings-projection-edge-mode",
+                    projections[(int)c.Remembered(ProjectionKey, 1.0)],
+                    !startQuick && c.Remembered(EdgeKey, 0.0) != 0.0 ? "Extend" : "None",
+                    startQuick ? "Quick" : "Standard"
+                )
             );
             c.OpenUndoStep();
             var edges = new Ref<IReadOnlyList<string>>();
@@ -84,14 +84,14 @@ namespace OpenCAD2D
                 CadPrompt asked = CadPrompt
                     .ForEntity(
                         extend
-                            ? "Select object to extend or shift-select to trim"
-                            : "Select object to trim or shift-select to extend",
+                            ? CadTexts.Get("cmd.modify.select-object-to-extend-or-shift")
+                            : CadTexts.Get("cmd.modify.select-object-to-trim-or-shift"),
                         keywords
                     )
                     .Expecting(
                         extend
-                            ? "Fence/Boundary edges/Crossing/mOde/Project"
-                            : "Fence/cuTting edges/Crossing/mOde/Project/Edge"
+                            ? "Fence/Boundary edges/Crossing/mOde/Project" // not translated: keywords
+                            : "Fence/cuTting edges/Crossing/mOde/Project/Edge" // not translated: keywords
                     )
                     .WrappingBeforeKeywords();
 
@@ -241,7 +241,7 @@ namespace OpenCAD2D
                         {
                             if (cannotTrim.Add(handle))
                             {
-                                c.Write("Cannot TRIM this object.");
+                                c.Write(CadTexts.Get("cmd.modify.cannot-trim-this-object"));
                             }
 
                             continue;
@@ -281,7 +281,9 @@ namespace OpenCAD2D
                 else if (c.Input.Is("mOde"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        extend ? "Enter an extend mode option" : "Enter a trim mode option",
+                        extend
+                            ? CadTexts.Get("cmd.modify.enter-an-extend-mode-option")
+                            : CadTexts.Get("cmd.modify.enter-a-trim-mode-option"),
                         new[] { "Quick", "Standard" },
                         quick ? "Quick" : "Standard"
                     );
@@ -306,7 +308,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Project"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter a projection option",
+                        CadTexts.Get("cmd.modify.enter-a-projection-option"),
                         new[] { "None", "Ucs", "View" },
                         new[] { "None", "Ucs", "View" }[(int)c.Remembered(ProjectionKey, 1.0)]
                     );
@@ -324,7 +326,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Edge"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter an implied edge extension mode",
+                        CadTexts.Get("cmd.modify.enter-an-implied-edge-extension-mode"),
                         new[] { "Extend", "No extend" },
                         c.Remembered(EdgeKey, 0.0) != 0.0 ? "Extend" : "No extend"
                     );
@@ -337,7 +339,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("eRase"))
                 {
                     yield return CadPrompt
-                        .ForSelection("Select objects to erase or <exit>")
+                        .ForSelection(CadTexts.Prompt("cmd.modify.select-objects-to-erase-or", null, "<exit>"))
                         .WhenFound(c.ReportLocked)
                         .LeavingOutLocked();
                     var erased = new List<string>();
@@ -380,7 +382,11 @@ namespace OpenCAD2D
             bool offersMode = false
         )
         {
-            c.Write(extend ? "Select boundary edges ..." : "Select cutting edges ...");
+            c.Write(
+                extend
+                    ? CadTexts.Get("cmd.modify.select-boundary-edges")
+                    : CadTexts.Get("cmd.modify.select-cutting-edges")
+            );
 
             // Objects selected before the command are the edges, as AutoCAD takes them in Standard mode: "Select cutting edges ...3 found".
             IReadOnlyList<string> before = c.TakePreSelection();
@@ -395,15 +401,19 @@ namespace OpenCAD2D
             {
                 yield return offersMode
                     ? CadPrompt
-                        .ForSelection("Select objects or", new[] { "mOde" }, "select all")
+                        .ForSelection(CadTexts.Get("cmd.modify.select-objects-or"), new[] { "mOde" }, "select all")
                         .WithoutOr()
-                        .ThenAsking("Select objects")
-                    : CadPrompt.ForSelection("Select objects or <select all>").ThenAsking("Select objects");
+                        .ThenAsking(CadTexts.Get("cmd.common.select-objects"))
+                    : CadPrompt
+                        .ForSelection(CadTexts.Prompt("cmd.modify.select-objects-or-2", null, "<select all>"))
+                        .ThenAsking(CadTexts.Get("cmd.common.select-objects"));
 
                 if (offersMode && c.Input.Is("mOde"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        extend ? "Enter an extend mode option" : "Enter a trim mode option",
+                        extend
+                            ? CadTexts.Get("cmd.modify.enter-an-extend-mode-option")
+                            : CadTexts.Get("cmd.modify.enter-a-trim-mode-option"),
                         new[] { "Quick", "Standard" },
                         "Standard"
                     );
@@ -435,7 +445,7 @@ namespace OpenCAD2D
 
             if (marks.Count == 0)
             {
-                c.Write("Command has been completely undone.");
+                c.Write(CadTexts.Get("cmd.common.completely-undone"));
             }
         }
 
@@ -463,8 +473,8 @@ namespace OpenCAD2D
                 if (points.Count == 0)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify first fence point or pick/drag cursor")
-                        .Refusing("Invalid response.");
+                        .ForPoint(CadTexts.Get("cmd.modify.specify-first-fence-point-or-pick"))
+                        .Refusing(CadTexts.Get("error.modify.invalid-response"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -476,9 +486,13 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt
-                    .ForPoint("Specify next fence point", points[points.Count - 1], new[] { "Undo" })
+                    .ForPoint(
+                        CadTexts.Get("cmd.modify.specify-next-fence-point"),
+                        points[points.Count - 1],
+                        new[] { "Undo" }
+                    )
                     .Banding(CadSelectionBandKind.Fence, points)
-                    .Refusing("Invalid response.")
+                    .Refusing(CadTexts.Get("error.modify.invalid-response"))
                     .Previewing(FencePreview(c, extend, input =>
                         {
                             var picked = new List<KeyValuePair<string, GeoPoint2>>();
@@ -681,7 +695,7 @@ namespace OpenCAD2D
             Func<List<KeyValuePair<string, GeoPoint2>>, IEnumerable<DxfEntity>> cutBy
         )
         {
-            yield return CadPrompt.ForPoint("Specify first corner");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
             if (!c.Input.IsPoint)
             {
@@ -690,7 +704,7 @@ namespace OpenCAD2D
 
             GeoPoint2 first = c.Input.Point;
             yield return CadPrompt
-                .ForPoint("Specify opposite corner", first)
+                .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first)
                 .Banding(CadSelectionBandKind.Crossing, new[] { first })
                 .Previewing(FencePreview(c, extend, input =>
                     {
@@ -1125,7 +1139,7 @@ namespace OpenCAD2D
                     return EraseAll(c, new[] { handle });
                 }
 
-                c.Write("Does not intersect with the cutting edge.");
+                c.Write(CadTexts.Get("cmd.modify.does-not-intersect-with-the-cutting"));
                 return false;
             }
 
@@ -1897,7 +1911,7 @@ namespace OpenCAD2D
 
             if (curve.Closed && (curve is DxfPolyline2d || curve is DxfPolyline3d))
             {
-                c.Write("Cannot extend a closed polyline.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-extend-a-closed-polyline"));
                 return false;
             }
 
@@ -1915,7 +1929,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                c.Write("Cannot EXTEND this object.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-extend-this-object"));
                 return false;
             }
 
@@ -1933,7 +1947,7 @@ namespace OpenCAD2D
 
                 if (run == null)
                 {
-                    c.Write("Object does not intersect an edge.");
+                    c.Write(CadTexts.Get("cmd.modify.object-does-not-intersect-an-edge"));
                     return false;
                 }
 
@@ -1992,8 +2006,8 @@ namespace OpenCAD2D
                 // segment above) write "Object does not intersect an edge.".
                 c.Write(
                     curve is DxfEllipse || curve is DxfRay || curve is DxfSpline
-                        ? "Object does not intersect an edge."
-                        : "Path does not intersect with the bounding edge."
+                        ? CadTexts.Get("cmd.modify.object-does-not-intersect-an-edge")
+                        : CadTexts.Get("cmd.modify.path-does-not-intersect-with-the")
                 );
                 return false;
             }
@@ -2009,7 +2023,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot EXTEND this object.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-extend-this-object"));
                 return false;
             }
 
@@ -2182,7 +2196,7 @@ namespace OpenCAD2D
 
                 if (frame3d.Count < 2)
                 {
-                    throw new InvalidOperationException("Polyline has fewer than two control vertices.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.modify.polyline-has-fewer-than-two-control"));
                 }
 
                 if (atStart)
@@ -2214,7 +2228,7 @@ namespace OpenCAD2D
 
                 if (index < 0)
                 {
-                    throw new InvalidOperationException("Polyline has no end segment to extend.");
+                    throw new InvalidOperationException(CadTexts.Get("cmd.modify.polyline-has-no-end-segment-to"));
                 }
 
                 DxfVertex2d startVertex = drawn[index];
@@ -2256,7 +2270,7 @@ namespace OpenCAD2D
 
             if (frame.Count < 2)
             {
-                throw new InvalidOperationException("Polyline has fewer than two control vertices.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.modify.polyline-has-fewer-than-two-control"));
             }
 
             GeoPoint3 local = heavy.Ecs.Inverse().Transform(to);
@@ -2507,7 +2521,10 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Break(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select object").Expecting(BreakExpects).MissingWith("No object found");
+            yield return CadPrompt
+                .ForEntity(CadTexts.Get("cmd.common.select-object"))
+                .Expecting(BreakExpects)
+                .MissingWith(CadTexts.Get("cmd.modify.no-object-found"));
 
             // AutoCAD 2021 says so of a multiline and asks again.
             while (
@@ -2515,11 +2532,11 @@ namespace OpenCAD2D
                 && CadMlineEdit.IsMline(c.Document.FindEntity(c.Input.Handles[0]))
             )
             {
-                c.Write("Object can't be broken");
+                c.Write(CadTexts.Get("cmd.modify.object-cant-be-broken"));
                 yield return CadPrompt
-                    .ForEntity("Select object")
+                    .ForEntity(CadTexts.Get("cmd.common.select-object"))
                     .Expecting(BreakExpects)
-                    .MissingWith("No object found");
+                    .MissingWith(CadTexts.Get("cmd.modify.no-object-found"));
             }
 
             if (c.Input.Kind != CadInputKind.Selection)
@@ -2552,13 +2569,13 @@ namespace OpenCAD2D
             if (picked)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify second break point", null, new[] { "First point" })
+                    .ForPoint(CadTexts.Get("cmd.modify.specify-second-break-point"), null, new[] { "First point" })
                     .Previewing(Gap(first));
             }
 
             if (!picked || c.Input.Is("First point"))
             {
-                yield return CadPrompt.ForPoint("Specify first break point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.modify.specify-first-break-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -2566,7 +2583,9 @@ namespace OpenCAD2D
                 }
 
                 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify second break point", first).Previewing(Gap(first));
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.modify.specify-second-break-point"), first)
+                    .Previewing(Gap(first));
             }
 
             if (c.Input.IsPoint)
@@ -2578,7 +2597,7 @@ namespace OpenCAD2D
         /// <summary>BREAKATPOINT: an object broken in two at a point, as BREAK with @ for its second point.</summary>
         private static IEnumerable<CadPrompt> BreakAtPoint(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select object");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -2592,7 +2611,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify break point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.modify.specify-break-point"));
 
             if (c.Input.IsPoint)
             {
@@ -2668,9 +2687,10 @@ namespace OpenCAD2D
                         if (gone == null)
                         {
                             c.Write(
-                                curve is DxfCircle || curve is DxfEllipse ? "Arc cannot be full 360 degrees."
-                                : curve is DxfSpline ? "Cannot break a closed, periodic curve at only one point."
-                                : "A closed object is not broken at one point."
+                                curve is DxfCircle || curve is DxfEllipse
+                                    ? CadTexts.Get("cmd.modify.arc-cannot-be-full-360-degrees")
+                                : curve is DxfSpline ? CadTexts.Get("cmd.modify.cannot-break-a-closed-periodic-curve")
+                                : CadTexts.Get("cmd.modify.a-closed-object-is-not-broken")
                             );
                         }
 
@@ -2788,17 +2808,17 @@ namespace OpenCAD2D
             // kind: (command "_.JOIN" line helix "") joins nothing, a line source taking lines only.
             if (c.Session.RunsForLisp)
             {
-                yield return CadPrompt.ForEntity("Select source object");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.modify.select-source-object"));
             }
             else
             {
                 foreach (
                     CadPrompt prompt in c.SelectFirst(
                         CadPrompt
-                            .ForSelection("Select source object or multiple objects to join at once")
+                            .ForSelection(CadTexts.Get("cmd.modify.select-source-object-or-multiple-objects"))
                             .WhenFound(c.ReportLocked)
                             .LeavingOutLocked()
-                            .ThenAsking("Select objects to join")
+                            .ThenAsking(CadTexts.Get("cmd.modify.select-objects-to-join"))
                     )
                 )
                 {
@@ -2829,12 +2849,10 @@ namespace OpenCAD2D
                 {
                     if (sourceEntity is DxfLine speck && !CanTakeOthers(speck))
                     {
-                        c.Write("Source line has zero length.");
+                        c.Write(CadTexts.Get("cmd.modify.source-line-has-zero-length"));
                     }
 
-                    yield return CadPrompt.ForEntity(
-                        "Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object"
-                    );
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.modify.line-open-polyline-arc-elliptical-arc"));
 
                     if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                     {
@@ -2853,7 +2871,7 @@ namespace OpenCAD2D
                 if (sourceEntity is DxfArc)
                 {
                     yield return CadPrompt
-                        .ForSelection("Select arcs to join to source", new[] { "cLose" })
+                        .ForSelection(CadTexts.Get("cmd.modify.select-arcs-to-join-to-source"), new[] { "cLose" })
                         .Filtering(e => e is DxfArc);
 
                     if (c.Input.Is("cLose"))
@@ -2867,14 +2885,14 @@ namespace OpenCAD2D
                             arc.Erase();
                             s.Append(space, circle);
                         });
-                        c.Write("Arc converted to a circle.");
+                        c.Write(CadTexts.Get("cmd.modify.arc-converted-to-a-circle"));
                         yield break;
                     }
                 }
                 else if (sourceEntity is DxfEllipse)
                 {
                     yield return CadPrompt
-                        .ForSelection("Select elliptical arcs to join to source", new[] { "cLose" })
+                        .ForSelection(CadTexts.Get("cmd.modify.select-elliptical-arcs-to-join-to"), new[] { "cLose" })
                         .Filtering(e => e is DxfEllipse);
 
                     if (c.Input.Is("cLose"))
@@ -2884,21 +2902,21 @@ namespace OpenCAD2D
                             var ellipse = (DxfEllipse)s.Document.FindEntity(source);
                             ellipse.EndParam = ellipse.StartParam + 2.0 * Math.PI;
                         });
-                        c.Write("Ellipse successfully closed.");
+                        c.Write(CadTexts.Get("cmd.modify.ellipse-successfully-closed"));
                         yield break;
                     }
                 }
                 else if (sourceEntity is DxfLine)
                 {
-                    yield return CadPrompt.ForSelection("Select lines to join to source");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.modify.select-lines-to-join-to-source"));
                 }
                 else if (sourceEntity is DxfSpline || sourceEntity is DxfHelix)
                 {
-                    yield return CadPrompt.ForSelection("Select any open curves to join to source");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.modify.select-any-open-curves-to-join"));
                 }
                 else
                 {
-                    yield return CadPrompt.ForSelection("Select objects to join to source");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.modify.select-objects-to-join-to-source"));
                 }
 
                 // AutoCAD 2021 exits quietly when Enter ends the single-source prompt with nothing selected.
@@ -2957,7 +2975,7 @@ namespace OpenCAD2D
                 else
                 {
                     discarded += usable.Count;
-                    c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                    c.Write(CadTexts.Format("cmd.modify.0-objects-joined", DiscardedObjectsLine(discarded)));
                 }
 
                 yield break;
@@ -2975,7 +2993,7 @@ namespace OpenCAD2D
 
             if (source != null || oneCurve)
             {
-                using (c.LongWork("Joining objects"))
+                using (c.LongWork(CadTexts.Get("cmd.modify.joining-objects")))
                 {
                     fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
                 }
@@ -2987,7 +3005,7 @@ namespace OpenCAD2D
             foreach (List<string> group in fullCircleArcs)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Combined arc segments form a circle.  Convert to circle?",
+                    CadTexts.Get("cmd.modify.combined-arc-segments-form-a-circle"),
                     new[] { "Yes", "No" },
                     "Yes"
                 );
@@ -3009,7 +3027,7 @@ namespace OpenCAD2D
             }
 
             // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
-            using CadProgressMeter meter = c.LongWork("Joining objects");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.modify.joining-objects"));
             var remainingUsable = usable.Where(h => !handledArcs.Contains(h)).ToList();
             string remainingSource =
                 source != null
@@ -3054,7 +3072,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                c.Write(CadTexts.Format("cmd.modify.0-objects-joined", DiscardedObjectsLine(discarded)));
                 yield break;
             }
 
@@ -3090,9 +3108,7 @@ namespace OpenCAD2D
                         Gone(s, arc, joinedAll);
                     }
 
-                    said.Add(
-                        arcs.Count.ToString(CultureInfo.InvariantCulture) + " arcs joined and converted to circle"
-                    );
+                    said.Add(CadTexts.Plural("cmd.modify.arcs-joined-and-converted-to-circle", arcs.Count));
                 }
 
                 if (alive.Left < 2)
@@ -3161,8 +3177,11 @@ namespace OpenCAD2D
                         if (seed is DxfPolyline2d && said.Count > told)
                         {
                             string last = said[said.Count - 1];
-                            said[said.Count - 1] =
-                                last.Substring(0, last.IndexOf(' ')) + " objects converted to 1 polyline";
+                            // The line starts with the count, in the engine's English.
+                            said[said.Count - 1] = CadTexts.Plural(
+                                "cmd.modify.objects-converted-to-1-polyline",
+                                int.Parse(last.Substring(0, last.IndexOf(' ')), CultureInfo.InvariantCulture)
+                            );
                         }
                     }
                     else if (CanTakeOthers(seed))
@@ -3197,11 +3216,16 @@ namespace OpenCAD2D
                             Gone(s, (DxfCurve)others[i], joinedAll);
                         }
 
+                        // AutoCAD 2021 says a helix and what meets it are joined, an elliptical arc converted.
+                        int met = taken.Count + 1;
                         said.Add(
-                            (taken.Count + 1).ToString(CultureInfo.InvariantCulture)
-                                // AutoCAD 2021 says a helix and what meets it are joined, an elliptical arc converted.
-                                + (seed is DxfHelix ? " objects joined into 1 " : " objects converted to 1 ")
-                                + (spline ? "spline" : "polyline")
+                            seed is DxfHelix
+                                ? spline
+                                    ? CadTexts.Plural("cmd.modify.objects-joined-into-1-spline", met)
+                                    : CadTexts.Plural("cmd.modify.objects-joined-into-1-polyline", met)
+                                : spline
+                                    ? CadTexts.Plural("cmd.modify.objects-converted-to-1-spline", met)
+                                    : CadTexts.Plural("cmd.modify.objects-converted-to-1-polyline", met)
                         );
                     }
                 }
@@ -3232,14 +3256,14 @@ namespace OpenCAD2D
             {
                 if (!declinedAnyCircle || discarded > 0)
                 {
-                    c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                    c.Write(CadTexts.Format("cmd.modify.0-objects-joined", DiscardedObjectsLine(discarded)));
                 }
             }
             else
             {
                 if (discarded > 0)
                 {
-                    said[said.Count - 1] += ", " + DiscardedObjectsLine(discarded);
+                    said[said.Count - 1] = CadTexts.Join(said[said.Count - 1], ", ", DiscardedObjectsLine(discarded));
                 }
 
                 foreach (string line in said)
@@ -3253,36 +3277,19 @@ namespace OpenCAD2D
         {
             if (sourceEntity is DxfPolyline || sourceEntity is DxfPolyline2d)
             {
-                return joined.ToString(CultureInfo.InvariantCulture) + " segments added to polyline";
+                return CadTexts.Plural("cmd.modify.segments-added-to-polyline", joined);
             }
 
-            string noun;
-
-            if (sourceEntity is DxfLine)
-            {
-                noun = joined == 1 ? "line" : "lines";
-            }
-            else if (sourceEntity is DxfArc)
-            {
-                noun = joined == 1 ? "arc" : "arcs";
-            }
-            else if (sourceEntity is DxfEllipse)
-            {
-                noun = joined == 1 ? "elliptical arc" : "elliptical arcs";
-            }
-            else
-            {
-                noun = joined == 1 ? "object" : "objects";
-            }
-
-            string summary = joined.ToString(CultureInfo.InvariantCulture) + " " + noun + " joined to source";
-            return discarded > 0 ? summary + ", " + DiscardedObjectsLine(discarded) : summary;
+            string summary =
+                sourceEntity is DxfLine ? CadTexts.Plural("cmd.modify.lines-joined-to-source", joined)
+                : sourceEntity is DxfArc ? CadTexts.Plural("cmd.modify.arcs-joined-to-source", joined)
+                : sourceEntity is DxfEllipse ? CadTexts.Plural("cmd.modify.elliptical-arcs-joined-to-source", joined)
+                : CadTexts.Plural("cmd.modify.objects-joined-to-source", joined);
+            return discarded > 0 ? CadTexts.Join(summary, ", ", DiscardedObjectsLine(discarded)) : summary;
         }
 
         private static string DiscardedObjectsLine(int discarded) =>
-            discarded.ToString(CultureInfo.InvariantCulture)
-            + (discarded == 1 ? " object" : " objects")
-            + " discarded from the operation";
+            CadTexts.Plural("cmd.modify.objects-discarded-from-the-operation", discarded);
 
         /// <summary>
         /// Finds groups of two or more coplanar, concentric, equal-radius arcs in <paramref name="usable"/> that AutoCAD
@@ -3554,10 +3561,8 @@ namespace OpenCAD2D
                 Gone(s, (DxfCurve)others[i], joinedAll);
             }
 
-            string name = KindWord(seed);
-            string into = seed is DxfEllipse ? "arc" : name;
-            string count = (taken.Count + 1).ToString(CultureInfo.InvariantCulture);
-            said.Add(same ? count + " " + name + "s joined into 1 " + into : count + " objects joined into 1 " + into);
+            int count = taken.Count + 1;
+            said.Add(same ? JoinedAlike(seed, count) : JoinedObjects(seed, count));
 
             // The seed stays to join again end to end, as a line joined to a collinear one may still meet an arc.
             if (!(seed is DxfSpline))
@@ -3917,20 +3922,38 @@ namespace OpenCAD2D
             }
         }
 
-        private static string KindWord(DxfCurve curve)
+        // What JOIN says of objects of one kind, as the seed is; several elliptical arcs make one arc.
+        private static string JoinedAlike(DxfCurve seed, int count)
         {
-            switch (curve)
+            switch (seed)
             {
                 case DxfLine _:
-                    return "line";
+                    return CadTexts.Plural("cmd.modify.lines-joined-into-1", count);
                 case DxfArc _:
-                    return "arc";
+                    return CadTexts.Plural("cmd.modify.arcs-joined-into-1", count);
                 case DxfEllipse _:
-                    return "elliptical arc";
+                    return CadTexts.Plural("cmd.modify.elliptical-arcs-joined-into-1", count);
                 case DxfSpline _:
-                    return "spline";
+                    return CadTexts.Plural("cmd.modify.splines-joined-into-1", count);
                 default:
-                    return "polyline";
+                    return CadTexts.Plural("cmd.modify.polylines-joined-into-1", count);
+            }
+        }
+
+        // The same of objects of several kinds, said by what the seed is.
+        private static string JoinedObjects(DxfCurve seed, int count)
+        {
+            switch (seed)
+            {
+                case DxfLine _:
+                    return CadTexts.Plural("cmd.modify.objects-joined-into-1-line", count);
+                case DxfArc _:
+                case DxfEllipse _:
+                    return CadTexts.Plural("cmd.modify.objects-joined-into-1-arc", count);
+                case DxfSpline _:
+                    return CadTexts.Plural("cmd.modify.objects-joined-into-1-spline", count);
+                default:
+                    return CadTexts.Plural("cmd.modify.objects-joined-into-1-polyline", count);
             }
         }
 
@@ -3996,7 +4019,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForEntity("Select an object to measure", modes, modes[(int)c.Remembered("lengthen.mode", 2.0)])
+                    .ForEntity(
+                        CadTexts.Get("cmd.modify.select-an-object-to-measure"),
+                        modes,
+                        modes[(int)c.Remembered("lengthen.mode", 2.0)]
+                    )
                     .Expecting("Last/Fence/DElta/Percent/Total");
 
                 if (c.Input.Kind == CadInputKind.Selection)
@@ -4009,13 +4036,13 @@ namespace OpenCAD2D
                     {
                         Span(measured, out _, out double length);
                         c.Write(
-                            "Current length: "
-                                + Length(c, length)
-                                + (
-                                    measured is DxfArc arc
-                                        ? ", included angle: " + Number(arc.TotalAngle * 180.0 / Math.PI)
-                                        : string.Empty
+                            measured is DxfArc arc
+                                ? CadTexts.Format(
+                                    "cmd.modify.current-length-included-angle",
+                                    Length(c, length),
+                                    Number(arc.TotalAngle * 180.0 / Math.PI)
                                 )
+                                : CadTexts.Format("cmd.modify.current-length", Length(c, length))
                         );
                     }
 
@@ -4034,7 +4061,7 @@ namespace OpenCAD2D
                 if (mode == 0)
                 {
                     yield return CadPrompt.ForDistance(
-                        "Enter delta length",
+                        CadTexts.Get("cmd.modify.enter-delta-length"),
                         null,
                         new[] { "Angle" },
                         Length(c, c.Remembered("lengthen.delta", 0.0))
@@ -4044,7 +4071,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForAngle(
-                                "Enter delta angle",
+                                CadTexts.Get("cmd.modify.enter-delta-angle"),
                                 null,
                                 null,
                                 CadUnits.SignedAngle(
@@ -4073,13 +4100,13 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance(
-                                "Enter percentage length",
+                                CadTexts.Get("cmd.modify.enter-percentage-length"),
                                 null,
                                 null,
                                 // A percentage: decimals to LUPREC places whatever LUNITS is.
                                 CadUnits.Length(c.Remembered("lengthen.percent", 100.0), 2, c.Database.Luprec)
                             )
-                            .Refusing("Requires numeric value.");
+                            .Refusing(CadTexts.Get("cmd.common.requires-numeric-value"));
 
                         if (NotPositive(c))
                         {
@@ -4099,7 +4126,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify total length",
+                            CadTexts.Get("cmd.modify.specify-total-length"),
                             null,
                             new[] { "Angle" },
                             Length(c, c.Remembered("lengthen.total", 1.0))
@@ -4113,7 +4140,7 @@ namespace OpenCAD2D
                             {
                                 yield return CadPrompt
                                     .ForAngle(
-                                        "Specify total angle",
+                                        CadTexts.Get("cmd.modify.specify-total-angle"),
                                         null,
                                         null,
                                         CadUnits.Angle(
@@ -4129,7 +4156,7 @@ namespace OpenCAD2D
                                     // Tolerance.EqualAngleRad defaults to 1 degree, too wide for valid small angles like 0.5 degrees.
                                     if (!(c.Input.Number > 1E-12 && c.Input.Number < 2.0 * Math.PI - 1E-12))
                                     {
-                                        c.Write("Value must be greater than 0 and less than 360.");
+                                        c.Write(CadTexts.Get("cmd.modify.value-must-be-greater-than-0"));
                                         continue;
                                     }
 
@@ -4157,7 +4184,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     CadPrompt change = CadPrompt
-                        .ForEntity("Select an object to change", new[] { "Undo" })
+                        .ForEntity(CadTexts.Get("cmd.modify.select-an-object-to-change"), new[] { "Undo" })
                         .Expecting("Fence/Undo]:");
 
                     // DElta, Percent and Total preview the object as the pick will leave it, hovered; DYnamic asks its point next.
@@ -4206,7 +4233,7 @@ namespace OpenCAD2D
                     // spline are refused with these words and the next object is asked.
                     if (mode == 3 && !(curve is DxfLine || curve is DxfArc || curve is DxfEllipse))
                     {
-                        c.Write("Cannot LENGTHEN this object by dynamic point.");
+                        c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object-by-dynamic"));
                         continue;
                     }
 
@@ -4219,7 +4246,7 @@ namespace OpenCAD2D
                         GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
                         DxfCurve dragged = curve;
                         yield return CadPrompt
-                            .ForPoint("Specify new end point", new GeoPoint2(end.X, end.Y))
+                            .ForPoint(CadTexts.Get("cmd.modify.specify-new-end-point"), new GeoPoint2(end.X, end.Y))
                             .Previewing(CadPreview.Making(c, input =>
                                 {
                                     var preview = new List<DxfEntity>();
@@ -4260,7 +4287,7 @@ namespace OpenCAD2D
 
             if (picked != null && (CadMlineEdit.IsMline(picked) || picked is DxfHelix || !(picked is DxfCurve)))
             {
-                c.Write("Cannot LENGTHEN this object.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object"));
                 return null;
             }
 
@@ -4284,7 +4311,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                c.Write("Cannot LENGTHEN this object.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object"));
                 return null;
             }
 
@@ -4320,7 +4347,7 @@ namespace OpenCAD2D
             {
                 if (!(curve is DxfArc arc))
                 {
-                    c.Write("The angle changes arcs only.");
+                    c.Write(CadTexts.Get("cmd.modify.the-angle-changes-arcs-only"));
                     return false;
                 }
 
@@ -4361,7 +4388,7 @@ namespace OpenCAD2D
 
             if (!(target > eps))
             {
-                c.Write("The object would be shortened to nothing.");
+                c.Write(CadTexts.Get("cmd.modify.the-object-would-be-shortened-to"));
                 return false;
             }
 
@@ -4404,7 +4431,7 @@ namespace OpenCAD2D
 
                     if (segments < 1)
                     {
-                        c.Write("Cannot lengthen this object: its end segment has no length.");
+                        c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object-its-end"));
                         return false;
                     }
 
@@ -4413,7 +4440,7 @@ namespace OpenCAD2D
 
                     if (!(run > eps))
                     {
-                        c.Write("Cannot lengthen this object: its end segment has no length.");
+                        c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object-its-end"));
                         return false;
                     }
 
@@ -4423,7 +4450,7 @@ namespace OpenCAD2D
                     parameter = EllipseReach(ellipse, atStart, more);
                     break;
                 default:
-                    c.Write("Cannot LENGTHEN this object.");
+                    c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object"));
                     return false;
             }
 
@@ -4439,7 +4466,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot lengthen this object: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.modify.cannot-lengthen-this-object-2", exception.Message));
                 return false;
             }
 
@@ -4521,7 +4548,7 @@ namespace OpenCAD2D
 
             if (run == null)
             {
-                c.Write("Cannot lengthen this object: its end segment has no length.");
+                c.Write(CadTexts.Get("cmd.modify.cannot-lengthen-this-object-its-end"));
                 return false;
             }
 
@@ -4550,7 +4577,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                c.Write("Cannot lengthen this object: " + exception.Message);
+                c.Write(CadTexts.Format("cmd.modify.cannot-lengthen-this-object-2", exception.Message));
                 return false;
             }
 
@@ -4728,7 +4755,7 @@ namespace OpenCAD2D
                 c.Write(
                     done == "extended" || done == "trimmed"
                         ? CadCommandContext.LockedLine(1)
-                        : "Object is on a locked layer."
+                        : CadTexts.Get("cmd.modify.object-is-on-a-locked-layer")
                 );
                 return false;
             }
@@ -4742,13 +4769,11 @@ namespace OpenCAD2D
 
             if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
             {
-                c.Write(
-                    "This "
-                        + (entity is DxfDimension ? "dimension" : CadOwnerEditGate.Describe(entity))
-                        + " belongs to the model and cannot be "
-                        + done
-                        + " here."
-                );
+                string kind =
+                    entity is DxfDimension
+                        ? CadTexts.Get("cmd.common.kind-dimension")
+                        : CadOwnerEditGate.Describe(entity);
+                c.Write(BelongsToModel(done, kind));
                 return false;
             }
 
@@ -4759,9 +4784,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    done == "extended" ? "Cannot EXTEND this object."
-                    : done == "trimmed" ? "Cannot TRIM this object."
-                    : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                    done == "extended" ? CadTexts.Get("cmd.modify.cannot-extend-this-object")
+                    : done == "trimmed" ? CadTexts.Get("cmd.modify.cannot-trim-this-object")
+                    : CannotBe(done, CadOwnerEditGate.Describe(entity))
                 );
                 return false;
             }
@@ -4774,9 +4799,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    done == "extended" ? "Cannot EXTEND this object."
-                    : done == "trimmed" ? "Cannot TRIM this object."
-                    : "This helix cannot be broken."
+                    done == "extended" ? CadTexts.Get("cmd.modify.cannot-extend-this-object")
+                    : done == "trimmed" ? CadTexts.Get("cmd.modify.cannot-trim-this-object")
+                    : CadTexts.Get("cmd.modify.this-helix-cannot-be-broken")
                 );
                 return false;
             }
@@ -4791,9 +4816,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    done == "extended" ? "Cannot EXTEND this object."
-                    : done == "trimmed" ? "Cannot TRIM this object."
-                    : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                    done == "extended" ? CadTexts.Get("cmd.modify.cannot-extend-this-object")
+                    : done == "trimmed" ? CadTexts.Get("cmd.modify.cannot-trim-this-object")
+                    : CannotBe(done, CadOwnerEditGate.Describe(entity))
                 );
                 return false;
             }
@@ -4840,7 +4865,7 @@ namespace OpenCAD2D
 
             if (!(span.Length > eps))
             {
-                c.Write("Path does not intersect with the bounding edge.");
+                c.Write(CadTexts.Get("cmd.modify.path-does-not-intersect-with-the"));
                 return false;
             }
 
@@ -4856,7 +4881,11 @@ namespace OpenCAD2D
             if (!NearestRayHit(c, end, way, handle, edges, extendEdges, eps, out GeoPoint3 to))
             {
                 bool edgeBehind = NearestRayHit(c, other, way.Negate(), handle, edges, extendEdges, eps, out _);
-                c.Write(edgeBehind ? "No edge in that direction." : "Path does not intersect with the bounding edge.");
+                c.Write(
+                    edgeBehind
+                        ? CadTexts.Get("cmd.modify.no-edge-in-that-direction")
+                        : CadTexts.Get("cmd.modify.path-does-not-intersect-with-the")
+                );
                 return false;
             }
 
@@ -4971,13 +5000,13 @@ namespace OpenCAD2D
                     return EraseAll(c, new[] { handle });
                 }
 
-                c.Write("Does not intersect with the cutting edge.");
+                c.Write(CadTexts.Get("cmd.modify.does-not-intersect-with-the-cutting"));
                 return false;
             }
 
             if (low != null && high != null)
             {
-                c.Write("Dimensions may not be split");
+                c.Write(CadTexts.Get("cmd.modify.dimensions-may-not-be-split"));
                 return false;
             }
 
@@ -5001,7 +5030,7 @@ namespace OpenCAD2D
 
             if (!measures)
             {
-                c.Write("Does not intersect with the cutting edge.");
+                c.Write(CadTexts.Get("cmd.modify.does-not-intersect-with-the-cutting"));
                 return false;
             }
 
@@ -6778,8 +6807,68 @@ namespace OpenCAD2D
             catch (Exception exception)
                 when (exception is NotSupportedException || exception is InvalidOperationException)
             {
-                c.Write("This object cannot be " + done + ".");
+                c.Write(CannotBeCut(done));
                 return false;
+            }
+        }
+
+        // The refusals of CanChange and Splits, a whole sentence for each thing that was to be done.
+        private static string BelongsToModel(string done, string kind)
+        {
+            switch (done)
+            {
+                case "erased":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-erased", kind);
+                case "extended":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-extended", kind);
+                case "trimmed":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-trimmed", kind);
+                case "broken":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-broken", kind);
+                case "joined":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-joined", kind);
+                case "lengthened":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-lengthened", kind);
+                case "edited":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-edited", kind);
+                case "modified":
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-modified", kind);
+                default:
+                    return CadTexts.Format("cmd.modify.belongs-to-the-model-converted", kind);
+            }
+        }
+
+        private static string CannotBe(string done, string kind)
+        {
+            switch (done)
+            {
+                case "broken":
+                    return CadTexts.Format("cmd.modify.this-cannot-be-broken", kind);
+                case "joined":
+                    return CadTexts.Format("cmd.modify.this-cannot-be-joined", kind);
+                case "lengthened":
+                    return CadTexts.Format("cmd.modify.this-cannot-be-lengthened", kind);
+                case "edited":
+                    return CadTexts.Format("cmd.modify.this-cannot-be-edited", kind);
+                case "modified":
+                    return CadTexts.Format("cmd.modify.this-cannot-be-modified", kind);
+                default:
+                    return CadTexts.Format("cmd.modify.this-cannot-be-converted", kind);
+            }
+        }
+
+        private static string CannotBeCut(string done)
+        {
+            switch (done)
+            {
+                case "trimmed":
+                    return CadTexts.Get("cmd.modify.this-object-cannot-be-trimmed");
+                case "extended":
+                    return CadTexts.Get("cmd.modify.this-object-cannot-be-extended");
+                case "broken":
+                    return CadTexts.Get("cmd.modify.this-object-cannot-be-broken");
+                default:
+                    return CadTexts.Get("cmd.modify.this-object-cannot-be-lengthened");
             }
         }
 

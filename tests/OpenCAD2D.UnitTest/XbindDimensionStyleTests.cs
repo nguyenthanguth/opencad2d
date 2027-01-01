@@ -109,6 +109,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Xbind_TheDialog_SaysWhatItBoundInASentenceOfItsOwn()
+        {
+            Host(out CadCommandSession session);
+
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "XBIND")
+                {
+                    var asked = (CadXbindRequest)e.Payload;
+                    asked.ToBind.Add(new System.Collections.Generic.KeyValuePair<string, string>("Block", "grid|TAG"));
+                    asked.IsAccepted = true;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "XBIND");
+
+            Assert.Equal("1 Block(s) bound.", session.History.Last());
+            Assert.DoesNotContain("Block", LanguageCommandTests.Values(session.History.Last()));
+        }
+
+        [Fact]
         public void MinusXbind_Block_BindsTheDimensionStyleItsDimensionUses_WithTheTextStyleThatStyleUses()
         {
             CadDocument document = Host(out CadCommandSession session);

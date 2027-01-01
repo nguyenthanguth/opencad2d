@@ -91,7 +91,7 @@ namespace OpenCAD2D
 
                 if (reach == null)
                 {
-                    c.Write("Object does not intersect an edge.");
+                    c.Write(CadTexts.Get("cmd.mline-trim.object-does-not-intersect-an-edge"));
                     return false;
                 }
 
@@ -154,7 +154,7 @@ namespace OpenCAD2D
                     return true;
                 }
 
-                c.Write("Does not intersect with the cutting edge.");
+                c.Write(CadTexts.Get("cmd.mline-trim.does-not-intersect-with-the-cutting"));
                 return false;
             }
 

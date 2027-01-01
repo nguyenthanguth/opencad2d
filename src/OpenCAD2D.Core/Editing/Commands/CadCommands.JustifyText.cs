@@ -45,7 +45,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter a justification option",
+                CadTexts.Get("cmd.justify-text.enter-a-justification-option"),
                 JustifyTextOptions,
                 JustifyTextOptions[(int)c.Remembered("justifytext.option", 0.0)]
             );
@@ -72,7 +72,7 @@ namespace OpenCAD2D
             var moves = new List<KeyValuePair<string, Action<DxfEntity>>>();
 
             // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
-            using CadProgressMeter meter = c.LongWork("Justifying text");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.justify-text.justifying-text"));
             meter.SetLimit(texts.Count);
 
             // Every box is measured before any text moves.

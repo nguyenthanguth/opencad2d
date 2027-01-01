@@ -44,7 +44,11 @@ namespace OpenCAD2D
             }
 
             int last = (int)c.Remembered("BCPARAMETER.kind", 0.0);
-            yield return CadPrompt.ForKeyword("Enter an option", ConstraintKinds, ConstraintKinds[last]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                ConstraintKinds,
+                ConstraintKinds[last]
+            );
 
             string kind =
                 c.Input.IsNone ? ConstraintKinds[last]
@@ -111,7 +115,9 @@ namespace OpenCAD2D
             if (work.Set.Dimensional.Exists(d => d.DimensionHandle != null))
             {
                 yield return CadPrompt
-                    .ForSelection("Select dimensional constraints to convert")
+                    .ForSelection(
+                        CadTexts.Get("cmd.block-constraint-parameters.select-dimensional-constraints-to-convert")
+                    )
                     .Filtering(e => e is DxfDimension);
 
                 if (c.Input.Kind != CadInputKind.Selection)
@@ -137,7 +143,7 @@ namespace OpenCAD2D
 
             if (names.Count > 0)
             {
-                CadEditResult result = ChangeBlock(c, editor.Name, "Convert constraint parameter", block =>
+                CadEditResult result = ChangeBlock(c, editor.Name, "Convert constraint parameter", block => // not translated: the name of an edit, read by programs
                 {
                     foreach (string name in names)
                     {
@@ -166,7 +172,7 @@ namespace OpenCAD2D
                 c.Write(why);
             }
 
-            c.Write(converted.ToString(CultureInfo.InvariantCulture) + " dimensional constraints converted.");
+            c.Write(CadTexts.Plural("cmd.block-constraint-parameters.dimensional-constraints-converted", converted));
         }
 
         private static IEnumerable<CadPrompt> DistanceParameter(
@@ -182,14 +188,14 @@ namespace OpenCAD2D
             GeoPoint2 q = default;
 
             yield return CadPrompt.ForEntity(
-                "Specify first constraint point",
+                CadTexts.Get("cmd.block-constraint-parameters.specify-first-constraint-point"),
                 kind == "Aligned" ? new[] { "Object", "Point & line", "2Lines" } : new[] { "Object" },
                 "Object"
             );
 
             if (c.Input.Is("Point & line") || c.Input.Is("2Lines"))
             {
-                c.Write("A constraint parameter between a point and a line or two lines cannot be written yet.");
+                c.Write(CadTexts.Get("cmd.block-constraint-parameters.a-constraint-parameter-between-a-point"));
                 yield break;
             }
 
@@ -197,7 +203,7 @@ namespace OpenCAD2D
             {
                 while (first == null)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -217,7 +223,12 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write("Invalid selection for " + kind + ". Select a line, arc or polyline segment.");
+                            c.Write(
+                                CadTexts.Line(
+                                    "cmd.block-constraint-parameters.invalid-selection-for-select-a-line",
+                                    kind
+                                )
+                            );
                         }
                     }
                 }
@@ -226,7 +237,9 @@ namespace OpenCAD2D
             {
                 while (second == null)
                 {
-                    yield return CadPrompt.ForEntity("Specify second constraint point");
+                    yield return CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.block-constraint-parameters.specify-second-constraint-point")
+                    );
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -237,7 +250,9 @@ namespace OpenCAD2D
                     {
                         if (picked.Equals(first))
                         {
-                            c.Write("Invalid selection. Select a second point.");
+                            c.Write(
+                                CadTexts.Get("cmd.block-constraint-parameters.invalid-selection-select-a-second-point")
+                            );
                             continue;
                         }
 
@@ -251,7 +266,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify dimension line location");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.block-constraint-parameters.specify-dimension-line-location")
+            );
 
             if (!c.Input.IsPoint)
             {
@@ -272,7 +289,9 @@ namespace OpenCAD2D
 
             if (measured <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("***Zero distance between constraint parameter points is not allowed.***");
+                c.Write(
+                    CadTexts.Get("cmd.block-constraint-parameters.zero-distance-between-constraint-parameter-points")
+                );
                 yield break;
             }
 
@@ -405,7 +424,7 @@ namespace OpenCAD2D
 
             while (round == null)
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-arc-or-circle"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -423,13 +442,18 @@ namespace OpenCAD2D
                     else
                     {
                         c.Write(
-                            "Invalid selection for " + (diameter ? "Diameter" : "Radius") + ". Select a circle or arc."
+                            CadTexts.Format(
+                                "cmd.block-constraint-parameters.invalid-selection-for",
+                                diameter ? "Diameter" : "Radius"
+                            )
                         );
                     }
                 }
             }
 
-            yield return CadPrompt.ForPoint("Specify dimension line location");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.block-constraint-parameters.specify-dimension-line-location")
+            );
 
             if (!c.Input.IsPoint)
             {
@@ -463,7 +487,11 @@ namespace OpenCAD2D
             CadConstraints.Work work
         )
         {
-            yield return CadPrompt.ForEntity("Select first line or arc", new[] { "3Point" }, "3Point");
+            yield return CadPrompt.ForEntity(
+                CadTexts.Get("cmd.block-constraint-parameters.select-first-line-or-arc"),
+                new[] { "3Point" },
+                "3Point"
+            );
 
             List<CadRef> refs = null;
             GeoPoint2 at;
@@ -473,9 +501,9 @@ namespace OpenCAD2D
                 var points = new CadRef[3];
                 string[] asked =
                 {
-                    "Specify angle vertex",
-                    "Specify first angle constraint point",
-                    "Specify second angle constraint point",
+                    CadTexts.Get("cmd.common.specify-angle-vertex"),
+                    CadTexts.Get("cmd.block-constraint-parameters.specify-first-angle-constraint-point"),
+                    CadTexts.Get("cmd.block-constraint-parameters.specify-second-angle-constraint-point"),
                 };
 
                 for (int i = 0; i < points.Length; i++)
@@ -493,7 +521,11 @@ namespace OpenCAD2D
                         {
                             if (Array.IndexOf(points, picked) >= 0)
                             {
-                                c.Write("Invalid selection. Select a different point.");
+                                c.Write(
+                                    CadTexts.Get(
+                                        "cmd.block-constraint-parameters.invalid-selection-select-a-different-point"
+                                    )
+                                );
                                 continue;
                             }
 
@@ -502,7 +534,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                yield return CadPrompt.ForPoint("Specify dimension line location");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.block-constraint-parameters.specify-dimension-line-location")
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -525,13 +559,13 @@ namespace OpenCAD2D
                 {
                     if (!IsLine(work, first))
                     {
-                        c.Write("Invalid selection for Angular. Select a line segment, polyline segment or arc.");
+                        c.Write(CadTexts.Get("cmd.block-constraint-parameters.invalid-selection-for-angular-select-a"));
                         yield break;
                     }
 
                     while (second == null)
                     {
-                        yield return CadPrompt.ForEntity("Select second line");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-second-line"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -543,7 +577,9 @@ namespace OpenCAD2D
                             if (!IsLine(work, picked) || picked.SameObject(first))
                             {
                                 c.Write(
-                                    "Invalid selection for Angular. Select another line segment or polyline segment."
+                                    CadTexts.Get(
+                                        "cmd.block-constraint-parameters.invalid-selection-for-angular-select-another"
+                                    )
                                 );
                                 continue;
                             }
@@ -553,7 +589,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                yield return CadPrompt.ForPoint("Specify dimension line location");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.block-constraint-parameters.specify-dimension-line-location")
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -578,7 +616,7 @@ namespace OpenCAD2D
 
                     if (refs == null)
                     {
-                        c.Write("The lines do not meet at an end of each: give the angle by 3Point.");
+                        c.Write(CadTexts.Get("cmd.block-constraint-parameters.the-lines-do-not-meet-at"));
                         yield break;
                     }
                 }
@@ -646,7 +684,11 @@ namespace OpenCAD2D
             double measured
         )
         {
-            yield return CadPrompt.ForKeyword("Enter number of grips", new[] { "0", "1", "2" }, "1");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.block-constraint-parameters.enter-number-of-grips"),
+                new[] { "0", "1", "2" },
+                "1"
+            );
 
             if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Keyword)
             {
@@ -668,7 +710,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter value or name and value", name + "=" + value).AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(
+                        CadTexts.Get("cmd.block-constraint-parameters.enter-value-or-name-and-value"),
+                        name + "=" + value
+                    )
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
                 {
@@ -682,7 +729,7 @@ namespace OpenCAD2D
                     out string typedName,
                     out string typed
                 );
-                CadEditResult made = ChangeBlock(c, blockName, type + " constraint parameter", block =>
+                CadEditResult made = ChangeBlock(c, blockName, type + " constraint parameter", block => // not translated: the name of an edit, read by programs
                 {
                     try
                     {

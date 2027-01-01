@@ -15,13 +15,13 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private const string HoldCtrl = " (hold Ctrl to switch direction)";
+        private static readonly string HoldCtrl = CadTexts.Get("cmd.draw-arc.hold-ctrl");
 
         private static IEnumerable<CadPrompt> Arc(CadCommandContext c)
         {
             // TAN and PER at the start are measured from the last point at once, as PLINE's are.
             yield return CadPrompt
-                .ForPoint("Specify start point of arc", null, new[] { "Center" })
+                .ForPoint(CadTexts.Get("cmd.draw-arc.specify-start-point-of-arc"), null, new[] { "Center" })
                 .SnappingFrom(c.Session.LastPoint);
 
             if (c.Input.IsNone)
@@ -31,7 +31,7 @@ namespace OpenCAD2D
 
                 if (going == null)
                 {
-                    c.Write("No line or arc to continue.");
+                    c.Write(CadTexts.Get("cmd.draw-arc.no-line-or-arc-to-continue"));
                     c.Write("*Invalid*");
                     yield break;
                 }
@@ -40,7 +40,7 @@ namespace OpenCAD2D
                 double fromZ = c.Remembered("draw.last.z", DrawingElevation(c));
                 GeoVector2 way = going.Value;
                 yield return CadPrompt
-                    .ForPoint("Specify end point of arc" + HoldCtrl, from)
+                    .ForPoint(CadTexts.Format("cmd.draw-arc.specify-end-point-of-arc", HoldCtrl), from)
                     .Previewing(CadPreview.MakingOne(c, input => ArcLeavingOf(c, from, way, input.Point, fromZ)));
 
                 if (c.Input.IsPoint)
@@ -57,7 +57,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Center"))
             {
-                yield return CadPrompt.ForPoint("Specify center point of arc");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw-arc.specify-center-point-of-arc"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -66,7 +66,7 @@ namespace OpenCAD2D
 
                 center = c.Input.Point;
                 elevation = PointElevation(c);
-                yield return CadPrompt.ForPoint("Specify start point of arc", center);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw-arc.specify-start-point-of-arc"), center);
 
                 if (!c.Input.IsPoint)
                 {
@@ -79,7 +79,11 @@ namespace OpenCAD2D
             {
                 start = c.Input.Point;
                 elevation = PointElevation(c);
-                yield return CadPrompt.ForPoint("Specify second point of arc", start, new[] { "Center", "End" });
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.draw-arc.specify-second-point-of-arc"),
+                    start,
+                    new[] { "Center", "End" }
+                );
 
                 if (c.Input.Is("End"))
                 {
@@ -97,7 +101,7 @@ namespace OpenCAD2D
                     GeoPoint2 first = start;
 
                     yield return CadPrompt
-                        .ForPoint("Specify end point of arc", second)
+                        .ForPoint(CadTexts.Get("cmd.draw-arc.specify-end-point-of-arc-2"), second)
                         .Previewing(
                             CadPreview.MakingOne(c, input => ArcThrough(c, first, second, input.Point, elevation))
                         );
@@ -143,7 +147,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForPoint("Specify center point of arc", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw-arc.specify-center-point-of-arc"), start);
 
                 if (!c.Input.IsPoint)
                 {
@@ -201,8 +205,12 @@ namespace OpenCAD2D
 
             double a0 = Math.Atan2(start.Y - center.Y, start.X - center.X);
             yield return CadPrompt
-                .ForPoint("Specify end point of arc" + HoldCtrl, center, new[] { "Angle", "chord Length" })
-                .Refusing("2D point or option keyword required.")
+                .ForPoint(
+                    CadTexts.Format("cmd.draw-arc.specify-end-point-of-arc", HoldCtrl),
+                    center,
+                    new[] { "Angle", "chord Length" }
+                )
+                .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"))
                 .Previewing(
                     CadPreview.MakingOne(
                         c,
@@ -224,7 +232,7 @@ namespace OpenCAD2D
             else if (c.Input.Is("Angle"))
             {
                 yield return CadPrompt
-                    .ForAngle("Specify included angle" + HoldCtrl, center)
+                    .ForAngle(CadTexts.Format("cmd.draw-arc.specify-included-angle", HoldCtrl), center)
                     .Turning()
                     .Previewing(
                         CadPreview.MakingOne(
@@ -242,8 +250,8 @@ namespace OpenCAD2D
             else if (c.Input.Is("chord Length"))
             {
                 yield return CadPrompt
-                    .ForDistance("Specify length of chord" + HoldCtrl, start)
-                    .Refusing("Requires numeric distance or second point.")
+                    .ForDistance(CadTexts.Format("cmd.draw-arc.specify-length-of-chord", HoldCtrl), start)
+                    .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"))
                     .RefusingNumbers(2)
                     .Previewing(
                         CadPreview.MakingOne(
@@ -344,7 +352,7 @@ namespace OpenCAD2D
         /// <summary>The arc of a start and an end known: about a centre picked, through an included angle, leaving the start a way, or of a radius.</summary>
         private static IEnumerable<CadPrompt> ArcByEnds(CadCommandContext c, GeoPoint2 start, double elevation)
         {
-            yield return CadPrompt.ForPoint("Specify end point of arc", start);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.draw-arc.specify-end-point-of-arc-2"), start);
 
             if (!c.Input.IsPoint)
             {
@@ -362,7 +370,11 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForPoint("Specify center point of arc" + HoldCtrl, end, new[] { "Angle", "Direction", "Radius" })
+                .ForPoint(
+                    CadTexts.Format("cmd.draw-arc.specify-center-point-of-arc-2", HoldCtrl),
+                    end,
+                    new[] { "Angle", "Direction", "Radius" }
+                )
                 .Previewing(
                     CadPreview.MakingOne(c, input => ArcAbout(c, start, end, input.Point, false, elevation), true)
                 );
@@ -388,7 +400,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Angle"))
             {
                 yield return CadPrompt
-                    .ForAngle("Specify included angle" + HoldCtrl, start)
+                    .ForAngle(CadTexts.Format("cmd.draw-arc.specify-included-angle", HoldCtrl), start)
                     .Turning()
                     .Previewing(
                         CadPreview.MakingOne(
@@ -406,7 +418,7 @@ namespace OpenCAD2D
             else if (c.Input.Is("Direction"))
             {
                 yield return CadPrompt
-                    .ForAngle("Specify tangent direction for the start point of arc" + HoldCtrl, start)
+                    .ForAngle(CadTexts.Format("cmd.draw-arc.specify-tangent-direction-for-the-start", HoldCtrl), start)
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
@@ -426,8 +438,8 @@ namespace OpenCAD2D
             else if (c.Input.Is("Radius"))
             {
                 yield return CadPrompt
-                    .ForDistance("Specify radius of arc" + HoldCtrl, end)
-                    .Refusing("Requires numeric distance or second point.")
+                    .ForDistance(CadTexts.Format("cmd.draw-arc.specify-radius-of-arc", HoldCtrl), end)
+                    .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"))
                     .RefusingNumbers(2)
                     .Previewing(
                         CadPreview.MakingOne(

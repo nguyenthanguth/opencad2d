@@ -160,7 +160,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -179,7 +179,14 @@ namespace OpenCAD2D
             {
                 var asked = new Ref<double?>();
 
-                foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension line", Number(0.0), asked))
+                foreach (
+                    CadPrompt prompt in AskDimAngle(
+                        c,
+                        CadTexts.Get("cmd.dimension.specify-angle-of-dimension-line"),
+                        Number(0.0),
+                        asked
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -197,8 +204,13 @@ namespace OpenCAD2D
             else
             {
                 yield return CadPrompt
-                    .ForPoint("Specify first extension line origin or", null, null, "select object")
-                    .Refusing("Invalid point input.")
+                    .ForPoint(
+                        CadTexts.Get("cmd.dimension.specify-first-extension-line-origin-or"),
+                        null,
+                        null,
+                        "select object"
+                    )
+                    .Refusing(CadTexts.Get("error.dimension.invalid-point-input"))
                     .SnappingFrom(last);
 
                 if (c.Input.IsPoint)
@@ -206,8 +218,8 @@ namespace OpenCAD2D
                     p1 = c.Input.Point;
                     tied[0] = CadDimAssociation.FromSnap(c.Document, 0, c.Input.Snap, last);
                     yield return CadPrompt
-                        .ForPoint("Specify second extension line origin", p1)
-                        .Refusing("Invalid point input.");
+                        .ForPoint(CadTexts.Get("cmd.dimension.specify-second-extension-line-origin"), p1)
+                        .Refusing(CadTexts.Get("error.dimension.invalid-point-input"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -220,14 +232,16 @@ namespace OpenCAD2D
                     // Points that hold on to no object make a dimension nothing follows, as AutoCAD 2021 says before it asks the place.
                     if (c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
                     {
-                        c.Write("Non-associative dimension created.");
+                        c.Write(CadTexts.Get("cmd.dimension.non-associative-dimension-created"));
                     }
                 }
                 else
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select object to dimension").ThroughViewports();
+                        yield return CadPrompt
+                            .ForEntity(CadTexts.Get("cmd.dimension.select-object-to-dimension"))
+                            .ThroughViewports();
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -260,14 +274,14 @@ namespace OpenCAD2D
                         c.Write(
                             scaled && picked is DxfBlockReference
                                 ? CadDimAssociation.NotPermitted
-                                : "Object selected is not a line, arc or circle."
+                                : CadTexts.Get("cmd.dimension.object-selected-is-not-a-line")
                         );
                     }
                 }
 
                 if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("*Invalid* The two origins are one point.");
+                    c.Write(CadTexts.Get("cmd.dimension.invalid-the-two-origins-are-one"));
                     yield break;
                 }
             }
@@ -282,7 +296,11 @@ namespace OpenCAD2D
                 if (needSecond)
                 {
                     // AutoCAD 2021's DIM asks the second origin with [Undo]; Undo returns to DIM's main prompt.
-                    yield return CadPrompt.ForPoint("Specify second extension line origin", p1, new[] { "Undo" });
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.dimension.specify-second-extension-line-origin"),
+                        p1,
+                        new[] { "Undo" }
+                    );
 
                     if (c.Input.Is("Undo") || !c.Input.IsPoint)
                     {
@@ -294,7 +312,7 @@ namespace OpenCAD2D
 
                     if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
                     {
-                        c.Write("*Invalid* The two origins are one point.");
+                        c.Write(CadTexts.Get("cmd.dimension.invalid-the-two-origins-are-one"));
                         yield break;
                     }
 
@@ -309,7 +327,7 @@ namespace OpenCAD2D
                     // and refuses unrecognised text silently by re-asking with no message.
                     location = CadPrompt
                         .ForPoint(
-                            "Specify dimension line location or second line for angle",
+                            CadTexts.Get("cmd.dimension.specify-dimension-line-location-or-second"),
                             p2,
                             DimLineLocationKeywords
                         )
@@ -327,8 +345,8 @@ namespace OpenCAD2D
                             ? DimTextAngleKeywords
                             : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
                     location = CadPrompt
-                        .ForPoint("Specify dimension line location", p2, keywords)
-                        .Refusing("Invalid point input.");
+                        .ForPoint(CadTexts.Get("cmd.dimension.specify-dimension-line-location"), p2, keywords)
+                        .Refusing(CadTexts.Get("error.dimension.invalid-point-input"));
 
                     if (!fixedByHV && !askAngle)
                     {
@@ -381,7 +399,14 @@ namespace OpenCAD2D
                 {
                     var askedAngle = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            CadTexts.Get("cmd.dimension.specify-angle-of-dimension-text"),
+                            null,
+                            askedAngle
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -423,7 +448,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskDimAngle(
                             c,
-                            "Specify angle of dimension line",
+                            CadTexts.Get("cmd.dimension.specify-angle-of-dimension-line"),
                             Number(0.0),
                             askedLineAngle
                         )
@@ -449,7 +474,7 @@ namespace OpenCAD2D
 
             if (fromDim && c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
             {
-                c.Write("Non-associative dimension created.");
+                c.Write(CadTexts.Get("cmd.dimension.non-associative-dimension-created"));
             }
 
             if (pickedCircle != null)
@@ -770,13 +795,13 @@ namespace OpenCAD2D
 
             if (picture == null)
             {
-                c.Write("*Invalid* The dimension measures nothing.");
+                c.Write(CadTexts.Get("cmd.dimension.invalid-the-dimension-measures-nothing"));
                 return null;
             }
 
             if (!IsExplodedDim(c))
             {
-                c.Write("Dimension text = " + words);
+                c.Write(CadTexts.Format("cmd.common.dimension-text", words));
             }
 
             return AddedHandle(Place(c, style, TextHeight(c, style), made, picture));
@@ -1091,7 +1116,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                CadPrompt prompt = CadPrompt.ForEntity("Select arc or circle");
+                CadPrompt prompt = CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-arc-or-circle"));
 
                 if (onViewport != null)
                 {
@@ -1149,7 +1174,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Object selected is not a circle or arc.");
+                c.Write(CadTexts.Get("cmd.dimension.object-selected-is-not-a-circle"));
             }
         }
 
@@ -1159,7 +1184,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -1210,7 +1235,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Dimension text = " + DimTextDefault(c, style, measured, false));
+                c.Write(CadTexts.Format("cmd.common.dimension-text", DimTextDefault(c, style, measured, false)));
             }
 
             while (true)
@@ -1218,8 +1243,12 @@ namespace OpenCAD2D
                 string words = text;
                 double? turned = textAngle;
                 yield return CadPrompt
-                    .ForPoint("Specify dimension line location", center, DimTextAngleKeywords)
-                    .Refusing("Invalid point input.")
+                    .ForPoint(
+                        CadTexts.Get("cmd.dimension.specify-dimension-line-location"),
+                        center,
+                        DimTextAngleKeywords
+                    )
+                    .Refusing(CadTexts.Get("error.dimension.invalid-point-input"))
                     .Previewing(
                         DimPreview(c, style, input =>
                             RadialMade(c, style, center, radius, diameter, input.Point, words, turned, pickedAt, out _)
@@ -1237,7 +1266,14 @@ namespace OpenCAD2D
                 {
                     var askedAngle = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            CadTexts.Get("cmd.dimension.specify-angle-of-dimension-text"),
+                            null,
+                            askedAngle
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -1460,7 +1496,7 @@ namespace OpenCAD2D
 
             if (style == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -1490,7 +1526,7 @@ namespace OpenCAD2D
             while (picked == null)
             {
                 yield return CadPrompt
-                    .ForEntity("Select arc, circle, line, or", null, "specify vertex")
+                    .ForEntity(CadTexts.Get("cmd.dimension.select-arc-circle-line-or"), null, "specify vertex")
                     .ThroughViewports();
 
                 if (c.Input.Kind == CadInputKind.Selection)
@@ -1511,7 +1547,7 @@ namespace OpenCAD2D
                     c.Write(
                         scaled && candidate is DxfBlockReference
                             ? CadDimAssociation.NotPermitted
-                            : "Object selected is not a line, arc or circle."
+                            : CadTexts.Get("cmd.dimension.object-selected-is-not-a-line")
                     );
                     continue;
                 }
@@ -1523,7 +1559,7 @@ namespace OpenCAD2D
             {
                 if (!IsAngularObject(picked))
                 {
-                    c.Write("Object selected is not a line, arc or circle.");
+                    c.Write(CadTexts.Get("cmd.dimension.object-selected-is-not-a-line"));
                     yield break;
                 }
 
@@ -1556,7 +1592,10 @@ namespace OpenCAD2D
                             : new GeoPoint2(circle.Center.X, circle.Center.Y);
                     GeoPoint2 pickedAt = c.Input.IsPickedAt ? c.Input.Point : vertex;
                     points[0] = OnCircle(vertex, circle.Radius * scale, pickedAt);
-                    yield return CadPrompt.ForPoint("Specify second angle endpoint", vertex);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.dimension.specify-second-angle-endpoint"),
+                        vertex
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -1592,7 +1631,9 @@ namespace OpenCAD2D
 
                     while (other == null)
                     {
-                        yield return CadPrompt.ForEntity("Select second line").ThroughViewports();
+                        yield return CadPrompt
+                            .ForEntity(CadTexts.Get("cmd.common.select-second-line"))
+                            .ThroughViewports();
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -1610,7 +1651,7 @@ namespace OpenCAD2D
                         // while other non-line objects (arc, circle, ...) write "Object selected is not a line." and re-prompt.
                         if (other == null && !(secondPicked is DxfDBPoint))
                         {
-                            c.Write("Object selected is not a line.");
+                            c.Write(CadTexts.Get("cmd.dimension.object-selected-is-not-a-line-2"));
                         }
                         else if (other != null)
                         {
@@ -1652,13 +1693,13 @@ namespace OpenCAD2D
                         || !TryAlong(secondGeom, c.Session.Tolerance.EqualPoint, out _)
                     )
                     {
-                        c.Write("Zero length line.");
+                        c.Write(CadTexts.Get("cmd.dimension.zero-length-line"));
                         yield break;
                     }
 
                     if (ReferenceEquals(other, line) || !Meet(firstGeom, secondGeom, c.Session.Tolerance, out vertex))
                     {
-                        c.Write("Lines are parallel.");
+                        c.Write(CadTexts.Get("cmd.dimension.lines-are-parallel"));
                         yield break;
                     }
                 }
@@ -1669,8 +1710,8 @@ namespace OpenCAD2D
                 // tied with the point it was drawn from, as AutoCAD 2021 ties them.
                 GeoPoint2 last = c.Session.LastPoint;
                 yield return CadPrompt
-                    .ForPoint("Specify angle vertex")
-                    .Refusing("Invalid point input.")
+                    .ForPoint(CadTexts.Get("cmd.common.specify-angle-vertex"))
+                    .Refusing(CadTexts.Get("error.dimension.invalid-point-input"))
                     .SnappingFrom(last);
 
                 if (!c.Input.IsPoint)
@@ -1684,8 +1725,13 @@ namespace OpenCAD2D
                 for (int i = 0; i < 2; i++)
                 {
                     yield return CadPrompt
-                        .ForPoint(i == 0 ? "Specify first angle endpoint" : "Specify second angle endpoint", vertex)
-                        .Refusing("Invalid point input.");
+                        .ForPoint(
+                            i == 0
+                                ? CadTexts.Get("cmd.dimension.specify-first-angle-endpoint")
+                                : CadTexts.Get("cmd.dimension.specify-second-angle-endpoint"),
+                            vertex
+                        )
+                        .Refusing(CadTexts.Get("error.dimension.invalid-point-input"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -1701,13 +1747,13 @@ namespace OpenCAD2D
                     || (points[1] - vertex).Length <= c.Session.Tolerance.EqualPoint
                 )
                 {
-                    c.Write("Arc endpoints equal.");
+                    c.Write(CadTexts.Get("cmd.dimension.arc-endpoints-equal"));
                     yield break;
                 }
 
                 if (c.Database.DimAssoc == 2 && snapped[0] == null && snapped[1] == null && snapped[2] == null)
                 {
-                    c.Write("Non-associative dimension created.");
+                    c.Write(CadTexts.Get("cmd.dimension.non-associative-dimension-created"));
                 }
             }
             else
@@ -1889,14 +1935,23 @@ namespace OpenCAD2D
                 CadPrompt ask =
                     back != null
                         ? CadPrompt.ForPoint(
-                            "Specify angular dimension location",
+                            CadTexts.Get("cmd.dimension.specify-angular-dimension-location"),
                             vertex,
                             new[] { "Radius", "Diameter", "Mtext", "Text", "text aNgle", "Undo" }
                         )
-                    : fromDim ? CadPrompt.ForPoint("Specify dimension arc line location", vertex, new[] { "Text" })
+                    : fromDim
+                        ? CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.dimension.specify-dimension-arc-line-location"),
+                            vertex,
+                            new[] { "Text" }
+                        )
                     : CadPrompt
-                        .ForPoint("Specify dimension arc line location", vertex, DimAngularLocationKeywords)
-                        .Refusing("Invalid point input.");
+                        .ForPoint(
+                            CadTexts.Get("cmd.dimension.specify-dimension-arc-line-location"),
+                            vertex,
+                            DimAngularLocationKeywords
+                        )
+                        .Refusing(CadTexts.Get("error.dimension.invalid-point-input"));
                 yield return ask.Previewing(
                     DimPreview(c, style, input => AngularMade(input.Point, shown, lockedQuadrant, turned, out _, out _))
                 );
@@ -1914,7 +1969,14 @@ namespace OpenCAD2D
                 {
                     var askedAngle = new Ref<double?>();
 
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            CadTexts.Get("cmd.dimension.specify-angle-of-dimension-text"),
+                            null,
+                            askedAngle
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -1932,7 +1994,9 @@ namespace OpenCAD2D
                     // AutoCAD 2021 silently re-asks "Specify quadrant:" on invalid text or Enter until a point is given.
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify quadrant", vertex).Refusing(string.Empty);
+                        yield return CadPrompt
+                            .ForPoint(CadTexts.Get("cmd.dimension.specify-quadrant"), vertex)
+                            .Refusing(string.Empty);
 
                         if (c.Input.IsPoint)
                         {
@@ -1979,7 +2043,7 @@ namespace OpenCAD2D
 
             if (picture == null)
             {
-                c.Write("*Invalid* The angle measures nothing.");
+                c.Write(CadTexts.Get("cmd.dimension.invalid-the-angle-measures-nothing"));
                 yield break;
             }
 
@@ -1991,7 +2055,7 @@ namespace OpenCAD2D
                     ReadDimText(c, ref text);
                 }
 
-                yield return CadPrompt.ForPoint("Enter text location (or press ENTER)");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension.enter-text-location-or-press-enter"));
 
                 if (c.Input.IsPoint)
                 {
@@ -2006,13 +2070,13 @@ namespace OpenCAD2D
 
                 if (picture == null)
                 {
-                    c.Write("*Invalid* The angle measures nothing.");
+                    c.Write(CadTexts.Get("cmd.dimension.invalid-the-angle-measures-nothing"));
                     yield break;
                 }
             }
             else if (!IsExplodedDim(c))
             {
-                c.Write("Dimension text = " + words);
+                c.Write(CadTexts.Format("cmd.common.dimension-text", words));
             }
 
             string handle = AddedHandle(Place(c, style, TextHeight(c, style), made, picture));
@@ -2353,7 +2417,10 @@ namespace OpenCAD2D
         /// (<c>Enter dimension text &lt;100.0000&gt;:</c>).
         /// </summary>
         private static CadPrompt DimTextPrompt(string defaultText) =>
-            CadPrompt.ForString("Enter dimension text", defaultText).AllowingSpaces().KeepingWhitespaceOnly();
+            CadPrompt
+                .ForString(CadTexts.Get("cmd.dimension.enter-dimension-text"), defaultText)
+                .AllowingSpaces()
+                .KeepingWhitespaceOnly();
 
         /// <summary>
         /// Prompts for a dimension's text override, offering the measured value formatted as AutoCAD 2021 offers it
@@ -2371,7 +2438,7 @@ namespace OpenCAD2D
         {
             string defaultText = DimTextDefault(c, style, measured, angular);
             return c.Input.Is("Mtext")
-                ? DimMTextPrompt(c, style, "Enter dimension text <" + defaultText + ">")
+                ? DimMTextPrompt(c, style, CadTexts.Format("cmd.dimension.enter-dimension-text-2", defaultText))
                 : DimTextPrompt(defaultText);
         }
 
@@ -2406,7 +2473,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
-        private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
+        private static CadPrompt DimTextAnglePrompt() =>
+            CadPrompt.ForAngle(CadTexts.Get("cmd.dimension.specify-angle-of-dimension-text"));
 
         /// <summary>
         /// Asks a dimension angle prompt (text angle or rotated dimension-line angle), refusing non-numeric text with
@@ -2425,7 +2493,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Text)
                 {
-                    c.Write("Invalid Input.");
+                    c.Write(CadTexts.Get("cmd.dimension.invalid-input"));
                     continue;
                 }
 

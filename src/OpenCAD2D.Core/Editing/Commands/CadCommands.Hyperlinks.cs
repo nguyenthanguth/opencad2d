@@ -34,7 +34,7 @@ namespace OpenCAD2D
 
             if (c.Selected.Count == 0)
             {
-                c.Write("No object selected.");
+                c.Write(CadTexts.Get("cmd.hyperlinks.no-object-selected"));
                 yield break;
             }
 
@@ -42,7 +42,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("HYPERLINK", c.Document, request))
             {
-                c.Write("HYPERLINK is shown by the window: -HYPERLINK asks its questions on the command line.");
+                c.Write(CadTexts.Get("cmd.hyperlinks.hyperlink-is-shown-by-the-window"));
                 yield break;
             }
 
@@ -54,7 +54,7 @@ namespace OpenCAD2D
             if (request.Remove)
             {
                 int removed = RemoveHyperlinks(c, c.Selected, null);
-                c.Write(removed == 0 ? "No hyperlinks deleted." : DeletedText(removed));
+                c.Write(removed == 0 ? CadTexts.Get("cmd.hyperlinks.no-hyperlinks-deleted") : DeletedText(removed));
                 yield break;
             }
 
@@ -70,7 +70,11 @@ namespace OpenCAD2D
         /// <summary>-HYPERLINK: Remove or Insert, each in AutoCAD's questions.</summary>
         private static IEnumerable<CadPrompt> HyperlinkTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Remove", "Insert" }, "Insert");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "Remove", "Insert" },
+                "Insert"
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -98,7 +102,7 @@ namespace OpenCAD2D
 
             if (c.Selected.Count == 0)
             {
-                c.Write("No object selected.");
+                c.Write(CadTexts.Get("cmd.hyperlinks.no-object-selected"));
                 yield break;
             }
 
@@ -106,7 +110,7 @@ namespace OpenCAD2D
 
             if (linked.Count == 0)
             {
-                c.Write("No hyperlink to remove.");
+                c.Write(CadTexts.Get("cmd.hyperlinks.no-hyperlink-to-remove"));
                 yield break;
             }
 
@@ -114,7 +118,7 @@ namespace OpenCAD2D
 
             if (linked.Count == 1 && linked[0].Hyperlinks.Count > 1)
             {
-                c.Write("Hyperlinks");
+                c.Write(CadTexts.Get("cmd.hyperlinks.hyperlinks"));
                 int number = 1;
 
                 foreach (DxfHyperLink each in linked[0].Hyperlinks)
@@ -124,7 +128,9 @@ namespace OpenCAD2D
                     number++;
                 }
 
-                yield return CadPrompt.ForString("Enter number, hyperlink, or * for all").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.hyperlinks.enter-number-hyperlink-or-for-all"))
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -135,13 +141,17 @@ namespace OpenCAD2D
             }
 
             int removed = RemoveHyperlinks(c, c.Selected, which == "*" ? null : which);
-            c.Write(removed == 0 ? "No hyperlinks deleted." : DeletedText(removed));
+            c.Write(removed == 0 ? CadTexts.Get("cmd.hyperlinks.no-hyperlinks-deleted") : DeletedText(removed));
         }
 
         /// <summary>-HYPERLINK Insert: by Object (the objects selected) or by Area (a rectangle on URLLAYER), then the hyperlink's three questions.</summary>
         private static IEnumerable<CadPrompt> HyperlinkInsertTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter hyperlink insert option", new[] { "Area", "Object" }, "Object");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.hyperlinks.enter-hyperlink-insert-option"),
+                new[] { "Area", "Object" },
+                "Object"
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -160,7 +170,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForPoint("First corner");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hyperlinks.first-corner"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -168,7 +178,7 @@ namespace OpenCAD2D
                 }
 
                 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Other corner", first);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hyperlinks.other-corner"), first);
 
                 if (!c.Input.IsPoint)
                 {
@@ -186,7 +196,7 @@ namespace OpenCAD2D
 
                 if (c.Selected.Count == 0)
                 {
-                    c.Write("No object selected.");
+                    c.Write(CadTexts.Get("cmd.hyperlinks.no-object-selected"));
                     yield break;
                 }
             }
@@ -195,22 +205,30 @@ namespace OpenCAD2D
 
             if (!area && CadHyperlinks.WithLinks(c.Document, c.Selected).Count > 0)
             {
-                yield return CadPrompt.ForKeyword("Overwrite existing hyperlinks?", new[] { "Yes", "No" }, "Yes");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.hyperlinks.overwrite-existing-hyperlinks"),
+                    new[] { "Yes", "No" },
+                    "Yes"
+                );
                 overwrite = !c.Input.Is("No");
             }
 
-            yield return CadPrompt.ForString("Enter hyperlink", "current drawing").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.hyperlinks.enter-hyperlink"), "current drawing")
+                .AllowingSpaces();
             string address = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-            yield return CadPrompt.ForString("Enter named location", "none").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.hyperlinks.enter-named-location"), "none")
+                .AllowingSpaces();
             string place = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-            yield return CadPrompt.ForString("Enter description", "none").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.hyperlinks.enter-description"), "none").AllowingSpaces();
             string text = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
             DxfHyperLink link = CadHyperlinks.Make(address, place, text);
 
             // The current drawing with no place named is a link to nothing.
             if (link.Name.Length == 0 && link.SubLocation.Length == 0)
             {
-                c.Write("No hyperlinks added.");
+                c.Write(CadTexts.Get("cmd.hyperlinks.no-hyperlinks-added"));
                 yield break;
             }
 
@@ -218,7 +236,7 @@ namespace OpenCAD2D
 
             if (tooLong != null)
             {
-                c.Write("*** Failed, string length exceeds 255 characters. ***");
+                c.Write(CadTexts.Get("cmd.hyperlinks.failed-string-length-exceeds-255-characters"));
                 yield break;
             }
 
@@ -241,8 +259,8 @@ namespace OpenCAD2D
             }
 
             DxfLayerTableRecord layer = c.Database.LayerTable[UrlLayer];
-            return layer.IsFrozen ? "URLLAYER is frozen.  Thaw URLLAYER to use Insert by Area."
-                : layer.IsLocked ? "URLLAYER is locked. Unlock URLLAYER to use Insert by Area."
+            return layer.IsFrozen ? CadTexts.Get("error.hyperlinks.urllayer-is-frozen-thaw-urllayer-to")
+                : layer.IsLocked ? CadTexts.Get("error.hyperlinks.urllayer-is-locked-unlock-urllayer-to")
                 : null;
         }
 
@@ -415,7 +433,6 @@ namespace OpenCAD2D
             return result.Succeeded ? removed : 0;
         }
 
-        private static string DeletedText(int count) =>
-            count == 1 ? "1 hyperlink deleted." : count.ToString(CultureInfo.InvariantCulture) + " hyperlinks deleted.";
+        private static string DeletedText(int count) => CadTexts.Plural("cmd.hyperlinks.deleted", count);
     }
 }

@@ -23,7 +23,7 @@ namespace OpenCAD2D
 
             if (!asked)
             {
-                c.Write("LAYTRANS is the Layer Translator dialog of the window; it has no command line form.");
+                c.Write(CadTexts.Get("cmd.layer-translate.laytrans-is-the-layer-translator-dialog"));
                 yield break;
             }
 
@@ -41,15 +41,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(
-                mapped == 1
-                    ? "1 layer translated."
-                    : mapped.ToString(CultureInfo.InvariantCulture) + " layers translated."
-            );
+            c.Write(CadTexts.Plural("cmd.layer-translate.translated", mapped));
 
             if (request.LogFile != null)
             {
-                c.Write("Transaction log: " + request.LogFile);
+                c.Write(CadTexts.Format("cmd.layer-translate.transaction-log", request.LogFile));
             }
         }
     }

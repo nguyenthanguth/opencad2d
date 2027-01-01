@@ -18,7 +18,11 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> XLine(CadCommandContext c)
         {
             yield return CadPrompt
-                .ForPoint("Specify a point", null, new[] { "Hor", "Ver", "Ang", "Bisect", "Offset" })
+                .ForPoint(
+                    CadTexts.Get("cmd.construction.specify-a-point"),
+                    null,
+                    new[] { "Hor", "Ver", "Ang", "Bisect", "Offset" }
+                )
                 .WithoutSnapFromLastPoint();
             GeoPoint3? from = null;
             GeoVector2 way = new GeoVector2(1.0, 0.0);
@@ -35,7 +39,7 @@ namespace OpenCAD2D
             else if (c.Input.Is("Ang"))
             {
                 yield return CadPrompt.ForAngle(
-                    "Enter angle of xline (" + Counted(c, 0.0) + ")",
+                    CadTexts.Format("cmd.construction.enter-angle-of-xline", Counted(c, 0.0)),
                     null,
                     new[] { "Reference" }
                 );
@@ -55,7 +59,9 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    yield return CadPrompt.ForAngle("Enter angle of xline", null, null, Counted(c, 0.0)).Turning();
+                    yield return CadPrompt
+                        .ForAngle(CadTexts.Get("cmd.construction.enter-angle-of-xline-2"), null, null, Counted(c, 0.0))
+                        .Turning();
                     double start = Math.Atan2(reference.Way.Value.Way.Y, reference.Way.Value.Way.X);
                     double turn = 0.0;
 
@@ -91,7 +97,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Bisect"))
             {
-                yield return CadPrompt.ForPoint("Specify angle vertex point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.construction.specify-angle-vertex-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -100,13 +106,17 @@ namespace OpenCAD2D
 
                 GeoPoint3 vertex = InputPoint3(c);
                 GeoPoint2 vertex2 = P2(vertex);
-                yield return CadPrompt.ForPoint("Specify angle start point", vertex2).FromZ(vertex.Z);
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.construction.specify-angle-start-point"), vertex2)
+                    .FromZ(vertex.Z);
 
                 // A start point so far from the vertex that the distance is no number (-1e308,0 from 1e308,0) is asked for again.
                 while (c.Input.IsPoint && !Guard.IsFinite((c.Input.Point - vertex2).Length))
                 {
-                    c.Write("Invalid point.");
-                    yield return CadPrompt.ForPoint("Specify angle start point", vertex2).FromZ(vertex.Z);
+                    c.Write(CadTexts.Get("cmd.common.invalid-point"));
+                    yield return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.construction.specify-angle-start-point"), vertex2)
+                        .FromZ(vertex.Z);
                 }
 
                 if (!c.Input.IsPoint || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
@@ -129,7 +139,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify angle end point", vertex2)
+                        .ForPoint(CadTexts.Get("cmd.construction.specify-angle-end-point"), vertex2)
                         .FromZ(vertex.Z)
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
@@ -185,7 +195,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify through point", from2)
+                    .ForPoint(CadTexts.Get("cmd.common.specify-through-point"), from2)
                     .FromZ(from?.Z)
                     .Previewing(CadPreview.MakingOne(c, Previewed));
 
@@ -210,7 +220,7 @@ namespace OpenCAD2D
         /// <summary>RAY from a start point through each point given, until Enter.</summary>
         private static IEnumerable<CadPrompt> Ray(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify start point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-start-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -223,7 +233,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify through point", from2)
+                    .ForPoint(CadTexts.Get("cmd.common.specify-through-point"), from2)
                     .FromZ(from.Z)
                     .Previewing(CadPreview.MakingOne(c, input =>
                         {
@@ -289,8 +299,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForInteger("Enter number of sides", null, sides.ToString(CultureInfo.InvariantCulture))
-                    .Refusing("Requires an integer between 3 and 1024.");
+                    .ForInteger(
+                        CadTexts.Get("cmd.construction.enter-number-of-sides"),
+                        null,
+                        sides.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing(CadTexts.Get("error.construction.requires-an-integer-between-3-and"));
 
                 if (c.Input.IsNone)
                 {
@@ -308,18 +322,22 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires an integer between 3 and 1024.");
+                c.Write(CadTexts.Get("cmd.construction.requires-an-integer-between-3-and"));
             }
 
             c.Remember("polygon.sides", sides);
-            yield return CadPrompt.ForPoint("Specify center of polygon", null, new[] { "Edge" }).RefusingEmpty();
+            yield return CadPrompt
+                .ForPoint(CadTexts.Get("cmd.construction.specify-center-of-polygon"), null, new[] { "Edge" })
+                .RefusingEmpty();
             var corners = new GeoPoint2[sides];
             double step = 2.0 * Math.PI / sides;
             double elevation;
 
             if (c.Input.Is("Edge"))
             {
-                yield return CadPrompt.ForPoint("Specify first endpoint of edge").RefusingEmpty();
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.construction.specify-first-endpoint-of-edge"))
+                    .RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {
@@ -329,8 +347,8 @@ namespace OpenCAD2D
                 GeoPoint2 first = c.Input.Point;
                 elevation = PointElevation(c);
                 yield return CadPrompt
-                    .ForPoint("Specify second endpoint of edge", first)
-                    .Refusing("Invalid 2D point.")
+                    .ForPoint(CadTexts.Get("cmd.construction.specify-second-endpoint-of-edge"), first)
+                    .Refusing(CadTexts.Get("cmd.common.invalid-2d-point"))
                     .RefusingEmpty()
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
@@ -353,7 +371,7 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 string offered = c.Remembered("polygon.circumscribed", 0.0) != 0.0 ? "C" : "I";
                 yield return CadPrompt.ForKeyword(
-                    "Enter an option",
+                    CadTexts.Get("cmd.common.enter-an-option"),
                     new[] { "Inscribed in circle", "Circumscribed about circle" },
                     offered
                 );
@@ -401,7 +419,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify radius of circle", center)
+                        .ForDistance(CadTexts.Get("cmd.construction.specify-radius-of-circle"), center)
                         .RefusingEmpty()
                         .Previewing(
                             CadPreview.MakingOne(
@@ -422,7 +440,7 @@ namespace OpenCAD2D
 
                     if (!(c.Input.Number > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(c.Input.Number))
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
@@ -503,14 +521,19 @@ namespace OpenCAD2D
             // 2021 asks them ("Value must be positive." and "Value must be positive and nonzero.").
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify inside diameter of donut", null, null, Length(c, inside));
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.construction.specify-inside-diameter-of-donut"),
+                    null,
+                    null,
+                    Length(c, inside)
+                );
 
                 if (c.Input.Kind != CadInputKind.Number || c.Input.Number >= 0.0)
                 {
                     break;
                 }
 
-                c.Write("Value must be positive.");
+                c.Write(CadTexts.Get("cmd.common.value-positive"));
             }
 
             if (c.Input.Kind == CadInputKind.Number)
@@ -524,7 +547,12 @@ namespace OpenCAD2D
 
             do
             {
-                yield return CadPrompt.ForDistance("Specify outside diameter of donut", null, null, Length(c, outside));
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.construction.specify-outside-diameter-of-donut"),
+                    null,
+                    null,
+                    Length(c, outside)
+                );
             } while (NotPositive(c));
 
             if (c.Input.Kind == CadInputKind.Number)
@@ -538,7 +566,7 @@ namespace OpenCAD2D
 
             if (Math.Max(inside, outside) <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* The donut has no size.");
+                c.Write(CadTexts.Get("cmd.construction.invalid-the-donut-has-no-size"));
                 yield break;
             }
 
@@ -595,7 +623,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify center of donut or <exit>")
+                    .ForPoint(CadTexts.Prompt("cmd.construction.specify-center-of-donut-or", null, "<exit>"))
                     .Previewing(CadPreview.MakingOne(c, input => Make(input.Point, PointElevation(c, input))));
 
                 if (!c.Input.IsPoint)
