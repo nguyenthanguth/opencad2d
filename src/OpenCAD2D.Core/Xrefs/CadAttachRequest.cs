@@ -202,8 +202,14 @@ namespace OpenCAD2D
         /// <summary>Gets the drawing read for an external reference, to preview it; null for an image or a file that cannot be read.</summary>
         public DxfDatabase Drawing { get; private set; }
 
+        private string _errorText;
+
         /// <summary>Gets why the file chosen cannot be attached, in AutoCAD's words; null where it can.</summary>
-        public string Error { get; private set; }
+        public string Error
+        {
+            get => _errorText;
+            private set => _errorText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets the PDF read for a PDFATTACH, to draw the thumbnails of its pages; null for any other attach or a file that cannot be read.</summary>
         internal PdfDocument Pdf { get; private set; }

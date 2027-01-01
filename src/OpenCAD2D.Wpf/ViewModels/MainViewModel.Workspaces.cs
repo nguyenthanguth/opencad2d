@@ -189,7 +189,7 @@ namespace OpenCAD2D.Wpf
             items.Add(new CadMenuItemViewModel(CadTexts.Get("ui.main.workspace-settings"), AskWorkspaceSettings));
             items.Add(
                 new CadMenuItemViewModel(CadTexts.Get("ui.main.customize"), () =>
-                    RequestSettings(CadTexts.Get("ui.main.shortcuts"))
+                    RequestSettings("Shortcuts") // not translated: the name of a page of Options
                 )
             );
             items.Add(CadMenuItemViewModel.Separator());
@@ -601,7 +601,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (c.Session.FileDialogs)
                 {
-                    _afterCommand = () => RequestSettings(CadTexts.Get("ui.main.shortcuts"));
+                    _afterCommand = () => RequestSettings("Shortcuts"); // not translated: the name of a page of Options
                 }
                 else
                 {

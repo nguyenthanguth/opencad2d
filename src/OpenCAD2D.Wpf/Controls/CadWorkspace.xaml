@@ -24,6 +24,7 @@
             <local:BoolToVisibilityConverter x:Key="Shown" />
             <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
             <local:LayoutOverflowLabelConverter x:Key="LayoutOverflowLabel" />
+            <local:CadVariesConverter x:Key="Varies" />
             <local:RgbBrushConverter x:Key="RgbBrush" />
 
             <!-- The stripes of the command line's grip: 1 px of #5A6472 every 4 px on #2E343D. -->
@@ -11087,7 +11088,7 @@ widths are those of the content: no panel has a floor of its own.
                                                                                 Style="{StaticResource GhTextBox}"
                                                                                 Visibility="Collapsed"
                                                                                 Padding="0"
-                                                                                Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                                                                Text="{Binding Value, UpdateSourceTrigger=LostFocus, Converter={StaticResource Varies}}"
                                                                                 KeyDown="OnValueKeyDown"
                                                                             />
                                                                             <!-- The pick-point button of a coordinate of a point, shown while the row is edited, as AutoCAD 2021 shows it on the row being edited. -->

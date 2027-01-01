@@ -246,15 +246,15 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case CadDwsKind.MultileaderStyle:
-                    return "Multileader Style"; // not translated: the name AutoCAD's messages call the kind, as the four below
+                    return CadTexts.Get("cmd.dws-types.kind-multileader-style"); // the name AutoCAD calls the kind
                 case CadDwsKind.Layer:
-                    return "Layer";
+                    return CadTexts.Get("cmd.dws-types.kind-layer"); // the name AutoCAD calls the kind
                 case CadDwsKind.Linetype:
-                    return "Linetype";
+                    return CadTexts.Get("cmd.dws-types.kind-linetype"); // the name AutoCAD calls the kind
                 case CadDwsKind.TextStyle:
-                    return "Textstyle";
+                    return CadTexts.Get("cmd.dws-types.kind-textstyle"); // the name AutoCAD calls the kind
                 default:
-                    return "Dimstyle";
+                    return CadTexts.Get("cmd.dws-types.kind-dimstyle"); // the name AutoCAD calls the kind
             }
         }
 

@@ -178,7 +178,7 @@ namespace OpenCAD2D
 
                         if (named == null)
                         {
-                            c.Write(CadTexts.Line("cmd.data-links.data-link-does-not-exist", typed));
+                            c.Write(CadTexts.Format("cmd.data-links.data-link-does-not-exist", typed));
                         }
                     }
 
@@ -565,7 +565,7 @@ namespace OpenCAD2D
 
                 if (!FileThere(c, path))
                 {
-                    c.Write(CadTexts.Line("cmd.common.file-not-found", Path.GetFileName(path)));
+                    c.Write(CadTexts.Format("cmd.common.file-not-found", Path.GetFileName(path)));
                     continue;
                 }
 
@@ -580,7 +580,7 @@ namespace OpenCAD2D
                         || exception is UnauthorizedAccessException
                     )
                 {
-                    c.Write(CadTexts.Line("cmd.data-links.cannot-read", path, exception.Message));
+                    c.Write(CadTexts.Format("cmd.data-links.cannot-read", path, exception.Message));
                     continue;
                 }
 
@@ -653,7 +653,7 @@ namespace OpenCAD2D
 
                 if (unknown != null)
                 {
-                    c.Write(CadTexts.Line("cmd.data-links.object-type-not-found", unknown));
+                    c.Write(CadTexts.Format("cmd.data-links.object-type-not-found", unknown));
                     continue;
                 }
 
@@ -715,7 +715,7 @@ namespace OpenCAD2D
 
                 if (unknown != null)
                 {
-                    c.Write(CadTexts.Line("cmd.data-links.property-not-found", unknown));
+                    c.Write(CadTexts.Format("cmd.data-links.property-not-found", unknown));
                     continue;
                 }
 
@@ -769,7 +769,7 @@ namespace OpenCAD2D
 
                 if (key == null)
                 {
-                    c.Write(CadTexts.Line("cmd.data-links.column-not-found", word));
+                    c.Write(CadTexts.Format("cmd.data-links.column-not-found", word));
                     continue;
                 }
 
@@ -878,7 +878,7 @@ namespace OpenCAD2D
 
             foreach (string missing in result.MissingFiles)
             {
-                c.Write(CadTexts.Line("cmd.data-links.the-drawing-could-not-be-opened", missing));
+                c.Write(CadTexts.Format("cmd.data-links.the-drawing-could-not-be-opened", missing));
             }
 
             c.Write(CadTexts.Plural("cmd.data-links.objects-extracted", result.Objects));

@@ -556,7 +556,7 @@ namespace OpenCAD2D
 
             if (made == null)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -697,7 +697,7 @@ namespace OpenCAD2D
 
             if (made == null)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 

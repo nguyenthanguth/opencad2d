@@ -59,11 +59,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             ("page-setup-name", @"^<None>$"),
             // A package type, by the extension of its file.
             ("etransmit", @"^Zip \(\*\.zip\)$"),
-            // The names of the engine's coordinate systems and of its viewport arrangements: other bundles' words.
-            ("ucs-", @"^(Previous|Top|Bottom|Front|Back|Left|Right)$"),
-            ("d-viewports", @"^(Single|(Two|Three|Four): \w+)$"),
-            // The corner and the turn of a plot stamp: a view model of another bundle.
-            ("d-plotstamp-advanced", @"^(Bottom Left|Horizontal)$"),
         };
 
         private static void Lay(FrameworkElement element, double width, double height)

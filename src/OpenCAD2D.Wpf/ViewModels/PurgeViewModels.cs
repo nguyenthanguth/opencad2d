@@ -348,13 +348,10 @@ namespace OpenCAD2D.Wpf
         public string PreviewNote =>
             _selected?.Item == null
                 ? CadTexts.Get("ui.purge.pick-an-item-to-see-it")
-                : CadTexts.Format("ui.purge.not-used-anywhere", Singular(_selected.Item.Kind), _selected.Item.Name);
+                : CadTexts.Format("ui.purge.heading-not-used", Named(_selected.Item));
 
         /// <summary>Gets the heading of the reasons: "Layer WALLS"; empty where no object in use is chosen.</summary>
-        public string ReasonsTitle =>
-            _selected?.Item == null || IsPurgeable
-                ? string.Empty
-                : Singular(_selected.Item.Kind) + " " + _selected.Item.Name;
+        public string ReasonsTitle => _selected?.Item == null || IsPurgeable ? string.Empty : Named(_selected.Item);
 
         /// <summary>Gets the reasons the object chosen cannot be purged.</summary>
         public IReadOnlyList<string> Reasons =>
@@ -435,12 +432,38 @@ namespace OpenCAD2D.Wpf
             Selected = _root.Leaves.FirstOrDefault(l => _shown.Contains(l));
         }
 
-        private static string Singular(string kind)
+        // A name with its kind before it, a sentence for each kind by -PURGE's keyword.
+        private static string Named(CadPurgeItem item)
         {
-            string name = kind.EndsWith("ies", StringComparison.Ordinal)
-                ? kind.Substring(0, kind.Length - 3) + "y"
-                : kind.TrimEnd('s');
-            return name.Length > 0 ? name.Substring(0, 1) + name.Substring(1).ToLowerInvariant() : name;
+            switch (item.Keyword)
+            {
+                case "Blocks":
+                    return CadTexts.Format("ui.purge.block-named", item.Name);
+                case "Dimstyles":
+                    return CadTexts.Format("ui.purge.dimension-style-named", item.Name);
+                case "Groups":
+                    return CadTexts.Format("ui.purge.group-named", item.Name);
+                case "LAyers":
+                    return CadTexts.Format("ui.purge.layer-named", item.Name);
+                case "LTypes":
+                    return CadTexts.Format("ui.purge.linetype-named", item.Name);
+                case "Mlinestyles":
+                    return CadTexts.Format("ui.purge.heading-multiline-style", item.Name);
+                case "MUltileaderstyles":
+                    return CadTexts.Format("ui.purge.multileader-style-named", item.Name);
+                case "Plotstyles":
+                    return CadTexts.Format("ui.purge.heading-plot-style", item.Name);
+                case "SHapes":
+                    return CadTexts.Format("ui.purge.heading-shape", item.Name);
+                case "Tablestyles":
+                    return CadTexts.Format("ui.purge.table-style-named", item.Name);
+                case "textSTyles":
+                    return CadTexts.Format("ui.purge.text-style-named", item.Name);
+                case "Visualstyles":
+                    return CadTexts.Format("ui.purge.visual-style-named", item.Name);
+                default:
+                    return CadTexts.Format("ui.purge.registered-application-named", item.Name);
+            }
         }
     }
 }

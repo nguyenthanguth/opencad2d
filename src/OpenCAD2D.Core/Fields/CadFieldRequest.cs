@@ -133,14 +133,14 @@ namespace OpenCAD2D
         /// <summary>The categories in the order AutoCAD lists them.</summary>
         internal static readonly string[] CategoryNames =
         {
-            "All",
-            "Date & Time",
-            "Document",
-            "Linked",
-            "Objects",
-            "Other",
-            "Plot",
-            "SheetSet",
+            CadTexts.Get("cmd.field-request.category-all"),
+            CadTexts.Get("cmd.field-request.category-date-time"),
+            CadTexts.Get("cmd.field-request.category-document"),
+            CadTexts.Get("cmd.field-request.category-linked"),
+            CadTexts.Get("cmd.field-request.category-objects"),
+            CadTexts.Get("cmd.field-request.category-other"),
+            CadTexts.Get("cmd.field-request.category-plot"),
+            CadTexts.Get("cmd.field-request.category-sheetset"),
         };
 
         private static readonly CadFieldName[] Names =

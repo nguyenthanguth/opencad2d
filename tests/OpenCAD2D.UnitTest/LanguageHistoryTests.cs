@@ -10,6 +10,8 @@ namespace OpenCAD2D.UnitTest
     /// The history of a command line whose prompts have words of the language files: a program reads English to the byte, and
     /// each line still says where its words came from.
     /// </summary>
+    // Alone: it asks where the words of a history line came from, which a thousand lines of another test push out.
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LanguageHistoryTests
     {
         public LanguageHistoryTests() => LanguageTables.Add();

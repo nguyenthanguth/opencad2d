@@ -434,24 +434,30 @@ namespace OpenCAD2D
                     case Kind.Group:
                         return info.Name;
                     case Kind.Vector:
-                        return info.Name.PadRight(21)
-                            + "X "
-                            + _operators[0]
-                            + " "
-                            + Number(_numbers[0])
-                            + "  Y "
-                            + _operators[1]
-                            + " "
-                            + Number(_numbers[1])
-                            + "  Z "
-                            + _operators[2]
-                            + " "
-                            + Number(_numbers[2]);
+                        return Said(
+                            info.Name,
+                            "X "
+                                + _operators[0]
+                                + " "
+                                + Number(_numbers[0])
+                                + "  Y "
+                                + _operators[1]
+                                + " "
+                                + Number(_numbers[1])
+                                + "  Z "
+                                + _operators[2]
+                                + " "
+                                + Number(_numbers[2])
+                        );
                     default:
-                        return info.Name.PadRight(21) + _operators[0] + " " + Value;
+                        return Said(info.Name, _operators[0] + " " + Value);
                 }
             }
         }
+
+        // The name padded to the column of the operator and the rest joined on, so that the name keeps its key.
+        private static string Said(string name, string rest) =>
+            CadTexts.Join(name, new string(' ', Math.Max(0, 21 - name.Length)) + rest);
 
         /// <summary>Gets whether an entity passes the line; the begin or end of a group is no test.</summary>
         /// <param name="entity">The entity.</param>

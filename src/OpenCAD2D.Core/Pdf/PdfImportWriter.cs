@@ -50,8 +50,14 @@ namespace OpenCAD2D
         /// <summary>Gets what there is to say of what was made, each line once.</summary>
         public IReadOnlyList<string> Notes => _notes;
 
+        private string _summaryText;
+
         /// <summary>Gets what was made, such as "412 polylines, 38 hatches, 86 texts on 5 layers".</summary>
-        public string Summary { get; private set; }
+        public string Summary
+        {
+            get => _summaryText;
+            private set => _summaryText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Measures the words and writes the pictures' files: what is done before the drawing is changed.</summary>
         public void Prepare(List<PdfImportThing> things)

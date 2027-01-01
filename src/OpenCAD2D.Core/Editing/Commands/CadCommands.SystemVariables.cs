@@ -136,11 +136,19 @@ namespace OpenCAD2D
                     SetMLeaderScale,
                     check: v =>
                         v < 0.0
-                            ? CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"), "\n*Invalid*")
+                            ? CadTexts.Join(
+                                CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"),
+                                "\n",
+                                CadTexts.Get("cmd.common.invalid-mark")
+                            )
                             : null,
                     sessionCheck: (s, v) =>
                         v != 0.0 && CadMLeaderStyleEditor.CurrentIsAnnotative(s.Document.Database)
-                            ? CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"), "\n*Invalid*")
+                            ? CadTexts.Join(
+                                CadTexts.Format("cmd.common.cannot-set", "MLEADERSCALE"),
+                                "\n",
+                                CadTexts.Get("cmd.common.invalid-mark")
+                            )
                             : null
                 )
             );
@@ -1362,7 +1370,11 @@ namespace OpenCAD2D
 
             if (trimmed.Length > 0 && c.Database.LayerTable.Has(trimmed) && c.Database.LayerTable[trimmed].IsFrozen)
             {
-                return CadTexts.Join(CadTexts.Format("cmd.common.cannot-set", "CLAYER"), "\n*Invalid*");
+                return CadTexts.Join(
+                    CadTexts.Format("cmd.common.cannot-set", "CLAYER"),
+                    "\n",
+                    CadTexts.Get("cmd.common.invalid-mark")
+                );
             }
 
             c.OpenUndoStep();
@@ -1468,7 +1480,7 @@ namespace OpenCAD2D
                 c.Write(CadTexts.Format("cmd.common.cannot-set", name));
             }
 
-            return "*Invalid*";
+            return CadTexts.Get("cmd.common.invalid-mark");
         }
 
         /// <summary>

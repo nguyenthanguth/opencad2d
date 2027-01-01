@@ -1968,7 +1968,7 @@ namespace OpenCAD2D
 
                         if (invalid)
                         {
-                            c.Write("*Invalid*");
+                            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                             continue;
                         }
 

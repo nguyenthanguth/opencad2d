@@ -1051,7 +1051,7 @@ namespace OpenCAD2D
 
                 if (CadZoom.IsFlat(box))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 

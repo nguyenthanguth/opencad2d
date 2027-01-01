@@ -1214,7 +1214,9 @@ namespace OpenCAD2D.Plugins
 
             if (!_loader.CanUnload && FirstBuildKept(assemblies, copies))
             {
-                warnings.Add(CadTexts.Format("cmd.plugin-manager.the-build-of-loaded-first-in", name));
+                warnings.Add(
+                    CadTexts.Lasting(CadTexts.Format("cmd.plugin-manager.the-build-of-loaded-first-in", name))
+                );
             }
 
             // A part of a bundle loaded some other way, as by NETLOAD, waits no more: its commands take their names.

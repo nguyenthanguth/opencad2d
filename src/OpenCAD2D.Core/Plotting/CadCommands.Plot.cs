@@ -50,7 +50,7 @@ namespace OpenCAD2D
                 {
                     if (name != "PLOT")
                     {
-                        c.Write(CadTexts.Line("cmd.plot.is-shown-by-the-window", name));
+                        c.Write(CadTexts.Format("cmd.plot.is-shown-by-the-window", name));
                         yield break;
                     }
 
@@ -244,7 +244,7 @@ namespace OpenCAD2D
 
                     if (named == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-found", c.Input.Text.Trim()));
+                        c.Write(CadTexts.Format("cmd.plot.not-found", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -296,7 +296,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write(CadTexts.Line("cmd.plot.not-found", typedSetup));
+                    c.Write(CadTexts.Format("cmd.plot.not-found", typedSetup));
                 }
             }
 
@@ -366,7 +366,7 @@ namespace OpenCAD2D
 
                     if (!builtIn && printer == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-found", typed));
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -828,7 +828,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-found", typed));
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -915,7 +915,7 @@ namespace OpenCAD2D
                         || !Guard.IsFinite(y * unit)
                     )
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-a-valid-offset", c.Input.Text.Trim()));
+                        c.Write(CadTexts.Format("cmd.plot.not-a-valid-offset", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -1040,7 +1040,7 @@ namespace OpenCAD2D
 
                         if (noneEntry == null)
                         {
-                            c.Write(CadTexts.Line("cmd.plot.not-found", typed));
+                            c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                             continue;
                         }
 
@@ -1056,7 +1056,7 @@ namespace OpenCAD2D
 
                     if (paper == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-found", typed));
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -1116,7 +1116,7 @@ namespace OpenCAD2D
                         || !Guard.IsFinite(paper * unit / drawing)
                     )
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-a-valid-scale", c.Input.Text.Trim()));
+                        c.Write(CadTexts.Format("cmd.plot.not-a-valid-scale", c.Input.Text.Trim()));
                         continue;
                     }
 
@@ -1200,7 +1200,7 @@ namespace OpenCAD2D
 
                     if (chosen == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.not-found", typed));
+                        c.Write(CadTexts.Format("cmd.plot.not-found", typed));
                         continue;
                     }
 
@@ -1447,7 +1447,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write(CadTexts.Line("cmd.plot.the-visual-style-does-not-exist", typed));
+                        c.Write(CadTexts.Format("cmd.plot.the-visual-style-does-not-exist", typed));
                         continue;
                     }
 

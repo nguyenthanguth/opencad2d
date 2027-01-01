@@ -158,7 +158,7 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write(CadTexts.Line("cmd.xrefs.cannot-be-found", block.PathName));
+                    c.Write(CadTexts.Format("cmd.xrefs.cannot-be-found", block.PathName));
                 }
                 else if (!c.Session.Request("XOPEN", c.Document, found))
                 {
@@ -1526,7 +1526,7 @@ namespace OpenCAD2D
 
                 if (c.Document.Xrefs.Locate(typed) == null)
                 {
-                    c.Write(CadTexts.Line("cmd.xrefs.cant-find-file-in-search-path", typed));
+                    c.Write(CadTexts.Format("cmd.xrefs.cant-find-file-in-search-path", typed));
                     continue;
                 }
 
@@ -2567,7 +2567,7 @@ namespace OpenCAD2D
 
                 if (name != null && !IsBlockName(name))
                 {
-                    c.Write(CadTexts.Line("cmd.xrefs.invalid-image-name", name));
+                    c.Write(CadTexts.Format("cmd.xrefs.invalid-image-name", name));
                     yield break;
                 }
 
@@ -2613,7 +2613,7 @@ namespace OpenCAD2D
                     if (!sameExisting)
                     {
                         c.Write(CadTexts.Line("cmd.xrefs.warning-the-image-name-is-already", targetName));
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
                 }

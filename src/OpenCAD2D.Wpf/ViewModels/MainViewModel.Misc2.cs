@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     StartCommand("-VIEW");
-                    Execute(CadTexts.Get("ui.main.restore"));
+                    Execute("Restore"); // not translated: a keyword of the command
                     FeedPromptAnswer(target.View);
                     return true;
                 case CadHyperlinkTargetKind.File:

@@ -1644,7 +1644,7 @@ namespace OpenCAD2D
             }
 
             c.Write(CadTexts.Get("cmd.fillet.lines-are-parallel"));
-            c.Write("*Invalid*");
+            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
         }
 
         /// <summary>Whether an entity is a 2D lightweight or heavy polyline.</summary>
@@ -1948,7 +1948,7 @@ namespace OpenCAD2D
         private static bool NoCorner(CadCommandContext c, string why)
         {
             c.Write(why);
-            c.Write("*Invalid*");
+            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
             return false;
         }
 

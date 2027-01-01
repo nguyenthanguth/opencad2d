@@ -470,7 +470,6 @@ namespace OpenCAD2D
 
         private sealed class Parser
         {
-            private const string Short = "Use ";
             private const string GetVarForm = "GETVAR(AutoCAD_system_variable)";
             private const string RotForm = "ROT(p,origin,angle) or ROT(p,p1ax,p2ax,angle)"; // not translated: the syntax of a function
             private const string AngForm = "ANG(v), ANG(p1,p2), ANG(apex,p1,p2), ANG(apex,p1,p2,p)";
@@ -1513,12 +1512,12 @@ namespace OpenCAD2D
 
                         if (upper == "GETVAR")
                         {
-                            throw new CadCalcException(Short + GetVarForm);
+                            throw new CadCalcException(CadTexts.Format("cmd.calculator.use", GetVarForm));
                         }
 
                         if (upper == "ROT")
                         {
-                            throw new CadCalcException(Short + RotForm);
+                            throw new CadCalcException(CadTexts.Format("cmd.calculator.use", RotForm));
                         }
 
                         if (VectorFunctions.TryGetValue(upper, out string spelled))
@@ -1530,7 +1529,7 @@ namespace OpenCAD2D
 
                         if (PointForm(upper) is string pointForm)
                         {
-                            throw new CadCalcException(Short + pointForm);
+                            throw new CadCalcException(CadTexts.Format("cmd.calculator.use", pointForm));
                         }
 
                         if (RealFunctions.Contains(upper))
@@ -1633,7 +1632,7 @@ namespace OpenCAD2D
                     || VectorFunctions.ContainsKey(upper)
                 )
                 {
-                    throw new CadCalcException(Short + GetVarForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", GetVarForm));
                 }
 
                 if (!Take(')'))
@@ -1800,21 +1799,21 @@ namespace OpenCAD2D
 
                 if (!Take(','))
                 {
-                    throw new CadCalcException(Short + CvUnitForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", CvUnitForm));
                 }
 
                 string from = Word();
 
                 if (!Take(','))
                 {
-                    throw new CadCalcException(Short + CvUnitForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", CvUnitForm));
                 }
 
                 string to = Word();
 
                 if (!Take(')'))
                 {
-                    throw new CadCalcException(Short + CvUnitForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", CvUnitForm));
                 }
 
                 ValidateUnitWord(from);
@@ -1851,14 +1850,14 @@ namespace OpenCAD2D
             {
                 if (unit.Length == 0)
                 {
-                    throw new CadCalcException(Short + CvUnitForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", CvUnitForm));
                 }
 
                 string upper = unit.ToUpperInvariant();
 
                 if (IsKnownFunction(upper) || IsReservedConstantOrDirection(upper))
                 {
-                    throw new CadCalcException(Short + CvUnitForm);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", CvUnitForm));
                 }
 
                 if (
@@ -1975,7 +1974,7 @@ namespace OpenCAD2D
             {
                 if (wrong)
                 {
-                    throw new CadCalcException(Short + form);
+                    throw new CadCalcException(CadTexts.Format("cmd.calculator.use", form));
                 }
             }
 

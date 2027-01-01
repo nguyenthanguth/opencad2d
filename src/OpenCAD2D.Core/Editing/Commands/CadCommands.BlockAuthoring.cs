@@ -2183,7 +2183,7 @@ namespace OpenCAD2D
                     if (named == null)
                     {
                         c.Write(
-                            CadTexts.Line("cmd.block-authoring.the-block-has-no-attribute", tag.ToUpperInvariant())
+                            CadTexts.Format("cmd.block-authoring.the-block-has-no-attribute", tag.ToUpperInvariant())
                         );
                         yield break;
                     }
@@ -2315,7 +2315,7 @@ namespace OpenCAD2D
                     if (c.Input.Is("?"))
                     {
                         c.Write(
-                            CadTexts.Line(
+                            CadTexts.Format(
                                 "cmd.block-authoring.current-visibility-state",
                                 (editor.VisibilityState ?? string.Empty)
                             )

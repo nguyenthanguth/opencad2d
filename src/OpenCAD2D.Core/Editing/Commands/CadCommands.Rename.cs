@@ -521,7 +521,7 @@ namespace OpenCAD2D
                 if ((kind == "LAyer" && old == "0") || (kind == "LType" && IsContinuous(old)))
                 {
                     c.Write(RenameRefused(kind, old));
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -577,7 +577,7 @@ namespace OpenCAD2D
 
                     if (kind != "Material" && kind != "dEtailviewstyle" && kind != "seCtionviewstyle")
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     }
 
                     yield break;
@@ -594,7 +594,7 @@ namespace OpenCAD2D
 
                 if (!refused.StartsWith("Invalid ", StringComparison.Ordinal))
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
             }

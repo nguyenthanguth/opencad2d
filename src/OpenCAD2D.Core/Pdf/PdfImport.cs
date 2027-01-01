@@ -295,7 +295,7 @@ namespace OpenCAD2D
             {
                 if (reason != PdfInterpreter.NoUnicodeMap)
                 {
-                    Notes.Add(CadTexts.Format("cmd.pdf-import.not-imported", reason));
+                    Notes.Add(CadTexts.Lasting(CadTexts.Format("cmd.pdf-import.not-imported", reason)));
                 }
             }
 
@@ -318,7 +318,7 @@ namespace OpenCAD2D
                 Notes.Add(
                     _tooSmall == 1
                         ? CadTexts.Get("cmd.pdf-import.1-area-too-small-to-fill")
-                        : CadTexts.Plural("cmd.pdf-import.areas-too-small-to-fill-were", _tooSmall)
+                        : CadTexts.Lasting(CadTexts.Plural("cmd.pdf-import.areas-too-small-to-fill-were", _tooSmall))
                 );
             }
 

@@ -177,7 +177,7 @@ namespace OpenCAD2D
 
                 if (path == null || !FileThere(c, path))
                 {
-                    c.Write(CadTexts.Line("cmd.pdf-import.file-does-not-exist", (path ?? name)));
+                    c.Write(CadTexts.Format("cmd.pdf-import.file-does-not-exist", (path ?? name)));
                     continue;
                 }
 

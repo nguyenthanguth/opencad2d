@@ -1256,7 +1256,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write(CadTexts.Line("cmd.blocks.cannot-be-found", file));
+                    c.Write(CadTexts.Format("cmd.blocks.cannot-be-found", file));
                 }
             }
 
@@ -1459,7 +1459,7 @@ namespace OpenCAD2D
                 if (name.StartsWith("*", StringComparison.Ordinal))
                 {
                     c.Write(CadTexts.Format("cmd.blocks.dwg-invalid-file-name", name));
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 }
                 else
                 {
@@ -1745,7 +1745,7 @@ namespace OpenCAD2D
             if (ofFile && other.BlockTable.Has(whole))
             {
                 c.Write(CadTexts.Format("cmd.blocks.block-references-itself-2", whole));
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -3109,7 +3109,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write("*Invalid*");
+            c.Write(CadTexts.Get("cmd.common.invalid-mark"));
         }
 
         private static string WithSeparator(string folder) =>
@@ -3356,7 +3356,7 @@ namespace OpenCAD2D
                     {
                         if (!TryFileStem(request.FileName, out string stem))
                         {
-                            c.Write(CadTexts.Line("cmd.blocks.invalid-file-name", request.FileName));
+                            c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", request.FileName));
                             yield break;
                         }
 
@@ -4217,7 +4217,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write(CadTexts.Line("cmd.common.text-style-not-found", name));
+                            c.Write(CadTexts.Format("cmd.common.text-style-not-found", name));
                         }
                     }
 
@@ -5225,7 +5225,7 @@ namespace OpenCAD2D
 
                             if (!c.Database.LayerTable.Has(layer))
                             {
-                                c.Write(CadTexts.Line("cmd.common.layer-not-found", layer));
+                                c.Write(CadTexts.Format("cmd.common.layer-not-found", layer));
                                 continue;
                             }
 

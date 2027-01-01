@@ -215,7 +215,13 @@
                         AutomationProperties.Name="{local:T ui.viewports.reader.standard-viewports}"
                         ItemsSource="{Binding Configurations}"
                         SelectedItem="{Binding Configuration, Mode=TwoWay}"
-                    />
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{local:Shown}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </DockPanel>
                 <Grid
                     Grid.Row="2"

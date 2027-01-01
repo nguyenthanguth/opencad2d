@@ -59,10 +59,20 @@ namespace OpenCAD2D
 
             _manager = document.Ucs;
             CadUcs current = _manager.Current;
-            _world = new CadUcsDialogRow(CadUcsRowKind.World, "World", CadUcs.World, null);
+            _world = new CadUcsDialogRow(
+                CadUcsRowKind.World,
+                CadTexts.Get("cmd.ucs-dialog-request.world"),
+                CadUcs.World,
+                null
+            );
             CadUcs back = _manager.PeekPrevious();
             _hasPrevious = back != null;
-            _previous = new CadUcsDialogRow(CadUcsRowKind.Previous, "Previous", back ?? CadUcs.World, null);
+            _previous = new CadUcsDialogRow(
+                CadUcsRowKind.Previous,
+                CadTexts.Get("cmd.ucs-dialog-request.previous"),
+                back ?? CadUcs.World,
+                null
+            );
 
             foreach (CadUcs ucs in _manager.Named)
             {
@@ -91,19 +101,24 @@ namespace OpenCAD2D
             }
             else if (_current == null)
             {
-                _unnamed = new CadUcsDialogRow(CadUcsRowKind.Unnamed, "Unnamed", current.WithName(null), null);
+                _unnamed = new CadUcsDialogRow(
+                    CadUcsRowKind.Unnamed,
+                    CadTexts.Get("cmd.ucs-dialog-request.unnamed"),
+                    current.WithName(null),
+                    null
+                );
                 _current = _unnamed;
             }
 
             _orthoBase = _world;
             _ortho = new List<CadUcsOrthoRow>
             {
-                Face("Top", 1, 0, 0, 0, 1, 0),
-                Face("Bottom", 1, 0, 0, 0, -1, 0),
-                Face("Front", 1, 0, 0, 0, 0, 1),
-                Face("Back", -1, 0, 0, 0, 0, 1),
-                Face("Left", 0, -1, 0, 0, 0, 1),
-                Face("Right", 0, 1, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.top"), 1, 0, 0, 0, 1, 0),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.bottom"), 1, 0, 0, 0, -1, 0),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.front"), 1, 0, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.back"), -1, 0, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.left"), 0, -1, 0, 0, 0, 1),
+                Face(CadTexts.Get("cmd.ucs-dialog-request.right"), 0, 1, 0, 0, 0, 1),
             };
             IconOn = _manager.IconOn;
             IconAtOrigin = _manager.IconAtOrigin;
@@ -628,7 +643,12 @@ namespace OpenCAD2D
 
                 if (_unnamed == null)
                 {
-                    _unnamed = new CadUcsDialogRow(CadUcsRowKind.Unnamed, "Unnamed", unnamed, null);
+                    _unnamed = new CadUcsDialogRow(
+                        CadUcsRowKind.Unnamed,
+                        CadTexts.Get("cmd.ucs-dialog-request.unnamed"),
+                        unnamed,
+                        null
+                    );
                 }
                 else
                 {

@@ -1851,14 +1851,14 @@ namespace OpenCAD2D
                 if (bound == RealBound.NonNegative && value < 0.0)
                 {
                     // AutoCAD 2021 refuses FILLETRAD -5 so, and asks no more.
-                    c.Write(CadTexts.Line("cmd.common.cannot-set", variable.Name));
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Format("cmd.common.cannot-set", variable.Name));
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
                 if (value > most)
                 {
-                    c.Write(CadTexts.Line("cmd.system-variable.value-must-be-at-most", Show(most, true)));
+                    c.Write(CadTexts.Format("cmd.system-variable.value-must-be-at-most", Show(most, true)));
                     continue;
                 }
 

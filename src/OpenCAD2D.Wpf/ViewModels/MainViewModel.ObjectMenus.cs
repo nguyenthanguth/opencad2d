@@ -384,7 +384,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            session.Feed(CadTexts.Get("ui.main.restore"));
+            session.Feed("Restore"); // not translated: a keyword of the command
 
             if (session.IsRunning)
             {
@@ -402,7 +402,7 @@ namespace OpenCAD2D.Wpf
 
                 if (session.IsRunning)
                 {
-                    session.Feed(CadTexts.Get("ui.main.save"));
+                    session.Feed("Save"); // not translated: a keyword of the command
                 }
             }
 
@@ -474,7 +474,7 @@ namespace OpenCAD2D.Wpf
 
             if (session.IsRunning)
             {
-                session.Feed(CadTexts.Get("ui.main.edit-2"));
+                session.Feed("Edit"); // not translated: a keyword of the command
             }
 
             if (session.IsRunning)

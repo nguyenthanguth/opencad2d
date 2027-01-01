@@ -204,7 +204,9 @@ namespace OpenCAD2D.SheetSets
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                file._unwritable = CadTexts.Format("cmd.sheet-set-file.the-lock-file-of-the-sheet-2", e.Message);
+                file._unwritable = CadTexts.Lasting(
+                    CadTexts.Format("cmd.sheet-set-file.the-lock-file-of-the-sheet-2", e.Message)
+                );
             }
 
             return file;

@@ -196,7 +196,7 @@ namespace OpenCAD2D
                 {
                     if (!CadConstraintExpression.TryEvaluate(parameter.Expression, Resolve, out value, out string why))
                     {
-                        failure = parameter.Name + ": " + why;
+                        failure = CadTexts.Join(parameter.Name + ": ", why);
                         throw new FormatException(failure);
                     }
                 }

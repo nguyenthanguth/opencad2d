@@ -266,7 +266,7 @@ namespace OpenCAD2D
             {
                 if (c.Input.Kind == CadInputKind.Text)
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 }
 
                 yield break;
@@ -278,7 +278,7 @@ namespace OpenCAD2D
             if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
                 c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 

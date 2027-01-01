@@ -130,7 +130,7 @@ namespace OpenCAD2D
         }
 
         // The word a refusal says of the object, by a key for each kind there is, so that it is translated in the sentence.
-        private static string KindWord(string name)
+        internal static string KindWord(string name)
         {
             switch (name)
             {
@@ -224,6 +224,22 @@ namespace OpenCAD2D
                     return CadTexts.Get("cmd.common.kind-attributedefinition");
                 case "attribute":
                     return CadTexts.Get("cmd.common.kind-attribute");
+                case "dbtext":
+                    return CadTexts.Get("cmd.common.kind-dbtext");
+                case "mtext":
+                    return CadTexts.Get("cmd.common.kind-mtext");
+                case "multiline":
+                    return CadTexts.Get("cmd.common.kind-multiline");
+                case "blockreference":
+                    return CadTexts.Get("cmd.common.kind-blockreference");
+                case "3dsolid":
+                    return CadTexts.Get("cmd.common.kind-3dsolid");
+                case "region":
+                    return CadTexts.Get("cmd.common.kind-region");
+                case "body":
+                    return CadTexts.Get("cmd.common.kind-body");
+                case "surface":
+                    return CadTexts.Get("cmd.common.kind-surface");
                 default:
                     return name;
             }

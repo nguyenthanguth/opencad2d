@@ -1,2 +1,1 @@
 # The files whose texts are still written in the code, and how many: a file's number only goes down.
-src/OpenCAD2D.Wpf/ViewModels/MainViewModel.Pdf.cs 1

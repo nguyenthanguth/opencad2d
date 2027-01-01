@@ -49,6 +49,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             ),
             (@"^\[-\]\[Top\]\[2D Wireframe\]$", "the viewport's controls, as AutoCAD writes them"),
             (@"^(Inches|Millimeters)$", "a unit the engine names: C93 and after"),
+            (@"^2D Wireframe$", "a visual style, by the name a drawing keeps"),
             (@"^(ZOOM|zoom) [\d.]+X$", "a command and its option"),
             (@"^OpenCAD2D( ISO)?$", "the app's name"),
             (
@@ -196,7 +197,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Take(menu.Header, "header", element);
                         break;
                     case ContentControl content:
-                        Take(content.Content, "content", element);
+                        // What has a template of its own is drawn by it, and the template's own words are walked.
+                        if (!(content.Content is string && content.ContentTemplate != null))
+                        {
+                            Take(content.Content, "content", element);
+                        }
+
                         break;
                     case AccessText access:
                         Take(access.Text.Replace("_", string.Empty), "text", element);

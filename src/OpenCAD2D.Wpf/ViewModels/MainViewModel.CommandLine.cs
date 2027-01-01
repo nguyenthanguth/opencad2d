@@ -889,10 +889,10 @@ namespace OpenCAD2D.Wpf
             {
                 "autoComplete",
                 "autocoRrect",
-                CadTexts.Get("ui.main.system-variables"),
+                "System variables", // not translated: a keyword of the command
                 "conTent",
-                CadTexts.Get("ui.main.midstring"),
-                CadTexts.Get("ui.main.delay"),
+                "Midstring", // not translated: a keyword of the command
+                "Delay", // not translated: a keyword of the command
             };
             string Yes(bool on) => on ? "Y" : "N";
 

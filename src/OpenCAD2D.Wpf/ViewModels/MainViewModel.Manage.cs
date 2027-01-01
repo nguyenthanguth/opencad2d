@@ -103,10 +103,10 @@ namespace OpenCAD2D.Wpf
         private void AddManageWindowCommands(CadCommandRegistry registry)
         {
             registry.Add(
-                new CadCommand("CUI", c => RunWindow(() => RequestSettings(CadTexts.Get("ui.main.shortcuts"))))
+                new CadCommand("CUI", c => RunWindow(() => RequestSettings("Shortcuts"))) // not translated: the name of a page of Options
             );
             registry.Add(
-                new CadCommand("ALIASEDIT", c => RunWindow(() => RequestSettings(CadTexts.Get("ui.main.shortcuts"))))
+                new CadCommand("ALIASEDIT", c => RunWindow(() => RequestSettings("Shortcuts"))) // not translated: the name of a page of Options
             );
             registry.Add(new CadCommand("APPLOAD", c => RunWindow(LoadApplications)));
             AddCustomizationCommands(registry);

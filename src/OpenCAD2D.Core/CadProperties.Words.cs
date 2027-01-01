@@ -245,6 +245,8 @@ namespace OpenCAD2D
             internal static readonly string Fade = CadTexts.Get("prop.properties.fade");
             internal static readonly string FillColor = CadTexts.Get("cmd.properties.fill-color");
             internal static readonly string Fit = CadTexts.Get("cmd.properties.fit");
+            internal static readonly string FitMethod = CadTexts.Get("cmd.properties-method.fit");
+            internal static readonly string FitJustify = CadTexts.Get("cmd.properties-justify.fit");
             internal static readonly string Fit2 = CadTexts.Get("prop.properties.fit");
             internal static readonly string FitSmooth = CadTexts.Get("prop.properties.fit-smooth");
             internal static readonly string FitPoints = CadTexts.Get("prop.properties.fit-points");
@@ -316,6 +318,7 @@ namespace OpenCAD2D
             internal static readonly string Length = CadTexts.Get("prop.properties.length");
             internal static readonly string Limits = CadTexts.Get("cmd.properties.limits");
             internal static readonly string Line = CadTexts.Get("cmd.properties.line");
+            internal static readonly string CentreLine = CadTexts.Get("cmd.properties-choice.line");
             internal static readonly string LineSpaceDistance = CadTexts.Get("prop.properties.line-space-distance");
             internal static readonly string LineSpaceFactor = CadTexts.Get("prop.properties.line-space-factor");
             internal static readonly string LineSpaceStyle = CadTexts.Get("prop.properties.line-space-style");

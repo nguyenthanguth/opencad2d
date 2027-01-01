@@ -56,7 +56,7 @@ namespace OpenCAD2D
 
                 if (!IsUsablePathText(typed))
                 {
-                    c.Write(CadTexts.Line("cmd.page-setup-in.invalid-file-name", typed));
+                    c.Write(CadTexts.Format("cmd.page-setup-in.invalid-file-name", typed));
                     yield break;
                 }
 
@@ -65,7 +65,7 @@ namespace OpenCAD2D
                 if (file == null)
                 {
                     string leaf = SafeLeafName(WithDefaultExtension(typed, ".dwg", ".dwg", ".dwt", ".dxf"));
-                    c.Write(CadTexts.Line("cmd.common.file-not-found", leaf));
+                    c.Write(CadTexts.Format("cmd.common.file-not-found", leaf));
                     yield break;
                 }
 

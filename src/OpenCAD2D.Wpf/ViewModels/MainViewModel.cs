@@ -1544,7 +1544,7 @@ namespace OpenCAD2D.Wpf
             else
             {
                 // At the Command prompt Esc says so, as AutoCAD's does.
-                _current.Session.Write("*Cancel*");
+                _current.Session.Write(CadTexts.Get("cmd.common.cancel"));
                 SyncHistory();
                 ClearSelection();
             }

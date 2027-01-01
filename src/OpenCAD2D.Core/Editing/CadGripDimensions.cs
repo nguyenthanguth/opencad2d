@@ -512,7 +512,7 @@ namespace OpenCAD2D
         internal static readonly string NotPositive = CadTexts.Get("cmd.common.value-positive-nonzero");
 
         /// <summary>The refusal for numbers that name no point, as AutoCAD writes for an input it cannot take.</summary>
-        internal const string Invalid = "*Invalid*";
+        internal static readonly string Invalid = CadTexts.Get("cmd.common.invalid-mark");
 
         /// <summary>
         /// The point the numbers typed or locked hold the grip to, as AutoCAD's locked fields do: a length holds the end

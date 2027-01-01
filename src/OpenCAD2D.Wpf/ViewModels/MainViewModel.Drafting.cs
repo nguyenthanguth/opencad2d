@@ -233,7 +233,7 @@ namespace OpenCAD2D.Wpf
 
             if (_current != null)
             {
-                _current.Session.Write("<Isoplane " + (CadIsoplane)next + ">");
+                _current.Session.Write(CadTexts.Format("cmd.drafting.isoplane", ((CadIsoplane)next).ToString()));
                 SyncHistory();
             }
 

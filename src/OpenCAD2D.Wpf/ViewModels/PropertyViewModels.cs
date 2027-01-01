@@ -103,6 +103,17 @@ namespace OpenCAD2D.Wpf
                 return typed;
             }
 
+            // A choice of a list is typed as it is shown too; a name of the drawing is shown as it is and is taken so.
+            foreach (string option in Options ?? System.Linq.Enumerable.Empty<string>())
+            {
+                string said = CadUiLanguage.Show(option);
+
+                if (said != option && string.Equals(typed, said, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    return option;
+                }
+            }
+
             foreach (string word in Words)
             {
                 string shown = CadUiLanguage.Show(word);

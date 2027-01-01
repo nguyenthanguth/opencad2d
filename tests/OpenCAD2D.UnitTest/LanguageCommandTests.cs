@@ -13,6 +13,8 @@ namespace OpenCAD2D.UnitTest
     /// The sentences of the commands in en.json leave a translator what another language needs: a form for one and for many
     /// where a number is counted, and a whole sentence where English puts one of its own words in.
     /// </summary>
+    // Alone: it asks where the words of a history line came from, which a thousand lines of another test push out.
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LanguageCommandTests
     {
         private static readonly object Gate = new object();

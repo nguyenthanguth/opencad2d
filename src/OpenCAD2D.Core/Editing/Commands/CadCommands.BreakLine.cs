@@ -346,7 +346,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write(CadTexts.Line("cmd.break-line.cannot-find-block", typed));
+                c.Write(CadTexts.Format("cmd.break-line.cannot-find-block", typed));
             }
         }
 

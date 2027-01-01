@@ -25,8 +25,14 @@ namespace OpenCAD2D
         /// <summary>Gets the files as the window lists them, the first winning where two differ.</summary>
         public IReadOnlyList<string> Paths => _paths;
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets or sets what the window closed with; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
@@ -189,8 +195,14 @@ namespace OpenCAD2D
 
         private readonly List<CadDwsProblem> _done = new List<CadDwsProblem>();
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Checks the drawing from the start, fixing what <see cref="FixAutomatically"/> says first.</summary>
         public void Start()

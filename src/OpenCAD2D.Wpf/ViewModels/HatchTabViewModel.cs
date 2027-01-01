@@ -1018,7 +1018,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Run("O", how == "U" ? "U" : CadTexts.Get("ui.hatch-tab.set"));
+                Run("O", how == "U" ? "U" : "Set"); // not translated: a keyword of the command
             }
         }
 
@@ -1032,13 +1032,13 @@ namespace OpenCAD2D.Wpf
             if (IsCreation)
             {
                 _model.Execute("O");
-                _model.Execute(CadTexts.Get("ui.hatch-tab.default"));
+                _model.Execute("Default"); // not translated: a keyword of the command
                 _model.Execute(corner);
                 _model.Execute(StoreAsDefaultOrigin ? "Y" : "N");
             }
             else
             {
-                Run("O", CadTexts.Get("ui.hatch-tab.default"), corner, StoreAsDefaultOrigin ? "Y" : "N");
+                Run("O", "Default", corner, StoreAsDefaultOrigin ? "Y" : "N"); // not translated: a keyword of the command
             }
         }
 
@@ -1059,13 +1059,13 @@ namespace OpenCAD2D.Wpf
                 if (ReturnToPointPrompt())
                 {
                     Keep(CadCommands.HatchInheritKey, inheritOrigin);
-                    _model.Execute(CadTexts.Get("ui.hatch-tab.inherit-properties"));
+                    _model.Execute("Inherit properties"); // not translated: a keyword of the command
                 }
             }
             else
             {
                 Keep(CadCommands.HatchInheritKey, inheritOrigin);
-                Run(CadTexts.Get("ui.hatch-tab.inherit-properties"));
+                Run("Inherit properties"); // not translated: a keyword of the command
             }
         }
 

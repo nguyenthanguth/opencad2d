@@ -131,7 +131,7 @@ namespace OpenCAD2D
 
                 if (variable == null)
                 {
-                    c.Write(CadTexts.Line("cmd.dim-override.variable-not-found", typed));
+                    c.Write(CadTexts.Format("cmd.dim-override.variable-not-found", typed));
                     continue;
                 }
 
@@ -588,7 +588,7 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         reason
-                            ?? CadTexts.Line(
+                            ?? CadTexts.Format(
                                 "cmd.dim-override.the-may-not-be-changed",
                                 CadDocument.KindName(entity),
                                 handle

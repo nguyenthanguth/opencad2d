@@ -61,8 +61,14 @@ namespace OpenCAD2D
         /// <summary>Gets the translator's settings; each is on until set.</summary>
         public CadLayerTranslatorSettings Settings { get; } = new CadLayerTranslatorSettings();
 
+        private string _messageText;
+
         /// <summary>Gets what the last change said where it was refused or could not be made; null where it was made.</summary>
-        public string Message { get; private set; }
+        public string Message
+        {
+            get => _messageText;
+            private set => _messageText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets or sets what the dialog closed with: OK for Translate, Cancel for Cancel; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }

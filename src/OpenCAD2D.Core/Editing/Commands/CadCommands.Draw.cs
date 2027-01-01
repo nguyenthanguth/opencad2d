@@ -417,7 +417,7 @@ namespace OpenCAD2D
                     || !Guard.IsFinite(center.Y)
                 )
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
             }
@@ -473,7 +473,7 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         touches.TrueForAll(t => t.Shape == null)
-                            ? "*Invalid*"
+                            ? CadTexts.Get("cmd.common.invalid-mark")
                             : CadTexts.Get("cmd.draw.circle-does-not-exist")
                     );
                     yield break;
@@ -727,7 +727,7 @@ namespace OpenCAD2D
                 || half.Length <= c.Session.Tolerance.EqualPoint
             )
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -845,7 +845,7 @@ namespace OpenCAD2D
                     || Math.Abs(Math.Cos(c.Input.Number)) < Math.Cos(89.4 * Math.PI / 180.0)
                 )
                 {
-                    c.Write("*Invalid*");
+                    c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                     yield break;
                 }
 
@@ -1004,7 +1004,7 @@ namespace OpenCAD2D
 
             if (entity == null)
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                 yield break;
             }
 
@@ -3081,7 +3081,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write(CadTexts.Line("cmd.draw.the-visual-style-does-not-exist", typed));
+                        c.Write(CadTexts.Format("cmd.draw.the-visual-style-does-not-exist", typed));
                     }
                 }
 
@@ -3569,7 +3569,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.draw.cannot-find-viewport-configuration", name));
+                c.Write(CadTexts.Format("cmd.draw.cannot-find-viewport-configuration", name));
             }
 
             var area = new Ref<DisplayBox> { Value = DisplayBox.Empty };
@@ -3697,7 +3697,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.draw.cannot-find-view", name));
+                c.Write(CadTexts.Format("cmd.draw.cannot-find-view", name));
             }
 
             yield return CadPrompt.ForPoint(

@@ -20,7 +20,7 @@ namespace OpenCAD2D
             Word.Gradians,
             Word.Radians,
         };
-        private static readonly string[] CentreChoices = { Word.Mark, Word.Line, Word.None };
+        private static readonly string[] CentreChoices = { Word.Mark, Word.CentreLine, Word.None };
         private static readonly string[] AlternateUnitChoices =
         {
             Word.Scientific,

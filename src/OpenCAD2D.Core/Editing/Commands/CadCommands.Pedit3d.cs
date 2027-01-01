@@ -266,7 +266,7 @@ namespace OpenCAD2D
 
                     if (breaking && (a == b || (!polyline.Closed && a == 0 && b == frame.Count - 1)))
                     {
-                        c.Write("*Invalid*");
+                        c.Write(CadTexts.Get("cmd.common.invalid-mark"));
                         continue;
                     }
 

@@ -2905,16 +2905,18 @@ namespace OpenCAD2D
             // A multiline is kept as a record the library reads through a builder, not as a class of its own.
             if (entity is DxfUnknownEntity mline && mline.DxfName == "MLINE")
             {
-                return "multiline";
+                return CadOwnerEditGate.KindWord("multiline");
             }
 
             if (CadSolids.Is(entity))
             {
-                return entity.Item.Type.ToLowerInvariant();
+                return CadOwnerEditGate.KindWord(entity.Item.Type.ToLowerInvariant());
             }
 
             string name = entity.GetType().Name;
-            return name.StartsWith("Dxf", StringComparison.Ordinal) ? name.Substring(3).ToLowerInvariant() : name;
+            return name.StartsWith("Dxf", StringComparison.Ordinal)
+                ? CadOwnerEditGate.KindWord(name.Substring(3).ToLowerInvariant())
+                : name;
         }
 
         /// <summary>Keeps the drawing as it stands before the first edit, once.</summary>

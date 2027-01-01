@@ -130,7 +130,9 @@ A `cmd.` key of a file that is no command may be shown in a window, a tooltip or
 | `cmd.grip-menu.*` | the choices of the menu at a grip, at the cursor | short |
 | `cmd.grip-dimensions.*`, `cmd.table-drag.*`, `cmd.quick-measure.*`, `cmd.hyperlinks.ctrl-click-to-follow-link` | words beside the cursor while dragging, measuring or hovering | very short |
 | `cmd.filter-line.*`, `cmd.quick-select.*`, `cmd.attribute-manager-requests.*`, `cmd.dws-check.*`, `cmd.mline-requests.*`, `cmd.field-request.*`, `cmd.gdt-glyphs.*` | names in the lists and columns of a window, as AutoCAD's window says them | a list or a column: short |
-| `cmd.common.kind-*` | the kind of an object, put into "This {0} belongs to the model ..." | phrase the sentence so that gender and case do not matter |
+| `cmd.common.kind-*` | the kind of an object, put into "This {0} belongs to the model ...", "The {0} is on a locked layer." and their like; `kind-dbtext` is a single-line text | phrase the sentence so that gender and case do not matter |
+| `cmd.dws-types.kind-*` | the kind of a named style or layer, as AutoCAD calls it, put before its name in CHECKSTANDARDS | one word; phrase the sentence so that gender does not matter |
+| `cmd.block-authoring.word-*` | the first word of a row of a block parameter in Properties ("Distance name", "Dist minimum"); Dist, Horz and Vert are short for Distance, Horizontal and Vertical | short |
 | `cmd.customizations.*` counted keys, `cmd.customizations.and` | what a CUI file loaded holds, listed: "2 menus, 3 commands and 1 toolbar are not shown." | |
 | `cmd.constraint-store.a-*`, `cmd.constraint-store.an*` | what is put into "The constraints of this space hold {0}, which ..." | a noun phrase that reads after "hold" |
 | `cmd.plugin.an-earlier-*`, `cmd.plugin.the-plugin` | who has the ribbon tab or snap already, put into "... {2} has a tab of that id." | a noun phrase |
@@ -139,3 +141,7 @@ A `cmd.` key of a file that is no command may be shown in a window, a tooltip or
 | `cmd.pdf.underlay-list-heading`, `cmd.xrefs.image-list-heading`, `cmd.xrefs.xref-list-heading` | headings over columns that are not translated | each word starts where the English one starts |
 | `cmd.mass-properties.*`, `cmd.inquiry.*`-like lines with runs of spaces | MASSPROP's table: keep the values in one column | 24 places for the label |
 | `cmd.dws-check.mark`, `.line`, `.none`, `.below`, `.after` | the value in square brackets of a dimension style's row | one word |
+| `cmd.properties.fit`, `cmd.properties-justify.fit`, `cmd.properties-method.fit` | the title of a group of a dimension's rows; a justification of a text; a method of drawing a spline | short |
+| `cmd.properties.line`, `cmd.properties-choice.line` | the kind of an object; a choice of the centre mark of a dimension | one word |
+| `cmd.properties.space` | the decimal separator that is a space, not paper or model space | short |
+| `cmd.filter-line.*` names | padded to a column of 21 letters in the filter list | 20 letters or less |

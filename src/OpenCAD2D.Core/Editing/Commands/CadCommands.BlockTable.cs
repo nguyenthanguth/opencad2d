@@ -234,7 +234,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write(CadTexts.Line("cmd.block-table.the-block-has-no-property-to", name));
+                        c.Write(CadTexts.Format("cmd.block-table.the-block-has-no-property-to", name));
                         wanted.Clear();
                         break;
                     }

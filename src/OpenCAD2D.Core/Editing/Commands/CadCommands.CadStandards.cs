@@ -103,7 +103,7 @@ namespace OpenCAD2D
 
                     if (CadDrawingFile.IsStandardsName(path) && CadDwsCheck.Resolve(c.Document, path) == null)
                     {
-                        c.Write(CadTexts.Line("cmd.standards.file-not-found", path));
+                        c.Write(CadTexts.Format("cmd.standards.file-not-found", path));
                         continue;
                     }
 

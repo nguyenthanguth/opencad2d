@@ -6,6 +6,8 @@ namespace OpenCAD2D.UnitTest
     /// <see cref="CadTexts.Line"/>, for the lines of long listings: the words of <see cref="CadTexts.Format"/>, whose source
     /// is remembered only while the screen is in another language than English.
     /// </summary>
+    // Alone: it asks where the words of a history line came from, which a thousand lines of another test push out.
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LanguageLineTests
     {
         public LanguageLineTests() => LanguageTables.Add();

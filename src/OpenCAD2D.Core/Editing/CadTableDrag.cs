@@ -175,11 +175,17 @@ namespace OpenCAD2D
         /// <summary>Gets the corners of the table as a stretch would leave it, the top left first, then about it; null for a drag of another kind.</summary>
         public GeoPoint2[] Outline { get; private set; }
 
+        private string _tipText;
+
         /// <summary>
         /// Gets the tip the drag shows by the cursor: "C width = 38.00" or "Row 4 height = 12.00" to the drawing's LUPREC, the
         /// table's new size for a stretch, the value of the cell farthest from the source for an autofill; null for none.
         /// </summary>
-        public string Tip { get; private set; }
+        public string Tip
+        {
+            get => _tipText;
+            private set => _tipText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets the cells an autofill would fill: the source's width (or height) from its edge to the cell under the cursor; null where it would fill none.</summary>
         public DxfCellRange FillRange { get; private set; }

@@ -97,8 +97,14 @@ namespace OpenCAD2D
         /// <summary>Gets the words nearest the word, the best first; none when no word waits or none is near.</summary>
         public IReadOnlyList<string> Suggestions { get; private set; } = Array.Empty<string>();
 
+        private string _statusText = string.Empty;
+
         /// <summary>Gets the line the dialog shows under the buttons: which text is checked, or that the check is complete.</summary>
-        public string Status { get; private set; } = string.Empty;
+        public string Status
+        {
+            get => _statusText;
+            private set => _statusText = CadTexts.Lasting(value); // shown long after it was made
+        }
 
         /// <summary>Gets how many words are changed so far.</summary>
         public int ChangedCount => _changes.Values.Sum(p => p.Value.Count);
@@ -165,10 +171,12 @@ namespace OpenCAD2D
                 _items.Count > 0 ? CadSpelling.WordsOf(_items[0].Raw, _items[0].IsMText) : new List<CadSpelling.Word>();
             _lockedNote =
                 locked > 0
-                    ? CadTexts.Plural(
-                        "cmd.spell-check.were-on-a-locked-layer",
-                        locked,
-                        locked.ToString(CultureInfo.InvariantCulture)
+                    ? CadTexts.Lasting(
+                        CadTexts.Plural(
+                            "cmd.spell-check.were-on-a-locked-layer",
+                            locked,
+                            locked.ToString(CultureInfo.InvariantCulture)
+                        )
                     )
                     : string.Empty;
             return Advance();

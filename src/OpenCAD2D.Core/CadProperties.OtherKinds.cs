@@ -15,7 +15,7 @@ namespace OpenCAD2D
     {
         internal static readonly string[] MlineJustificationChoices = { Word.Top, Word.Zero, Word.Bottom };
 
-        internal static readonly string[] SplineMethodChoices = { Word.Fit, Word.ControlVertices };
+        internal static readonly string[] SplineMethodChoices = { Word.FitMethod, Word.ControlVertices };
 
         /// <summary>The builder of a multiline, which reads its style, scale and justification; null where its record or style cannot be read.</summary>
         internal static DxfMlineBuilder MlineOf(DxfEntity entity) =>

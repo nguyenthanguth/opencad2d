@@ -1081,7 +1081,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.QueueRepeatScript())
             {
-                c.Write("*Invalid*");
+                c.Write(CadTexts.Get("cmd.common.invalid-mark"));
             }
 
             yield break;

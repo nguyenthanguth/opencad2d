@@ -87,6 +87,38 @@ namespace OpenCAD2D
             }
         }
 
+        // The word a row of a property starts with, by a key of its own, so that it is translated in the row's sentence.
+        internal static string WordSaid(string word)
+        {
+            switch (word)
+            {
+                case "Horizontal":
+                    return CadTexts.Get("cmd.block-authoring.word-horizontal");
+                case "Vertical":
+                    return CadTexts.Get("cmd.block-authoring.word-vertical");
+                case "Angle":
+                    return CadTexts.Get("cmd.block-authoring.angle");
+                case "Distance":
+                    return CadTexts.Get("cmd.block-authoring.distance");
+                case "Position":
+                    return CadTexts.Get("cmd.block-authoring.word-position");
+                case "Flip":
+                    return CadTexts.Get("cmd.block-authoring.word-flip");
+                case "Visibility":
+                    return CadTexts.Get("cmd.block-authoring.word-visibility");
+                case "Lookup":
+                    return CadTexts.Get("cmd.block-authoring.word-lookup");
+                case "Dist":
+                    return CadTexts.Get("cmd.block-authoring.dist");
+                case "Horz":
+                    return CadTexts.Get("cmd.block-authoring.word-horz");
+                case "Vert":
+                    return CadTexts.Get("cmd.block-authoring.word-vert");
+                default:
+                    return word;
+            }
+        }
+
         private static bool IsAngle(DxfBlockElementKind kind, int which) =>
             kind == DxfBlockElementKind.Rotation || (kind == DxfBlockElementKind.Polar && which == 1);
 
@@ -199,7 +231,7 @@ namespace OpenCAD2D
                 for (int i = 0; i < element.Labels.Count; i++)
                 {
                     int which = i;
-                    string word = LabelWord(element.Kind, which);
+                    string word = WordSaid(LabelWord(element.Kind, which));
                     Add(
                         CadTexts.Get("cmd.block-authoring.property-labels"),
                         CadTexts.Format("cmd.block-authoring.name-2", word),
@@ -231,7 +263,7 @@ namespace OpenCAD2D
                     ValueSetRows(
                         rows,
                         element.Block.Item.File.Database,
-                        SetWord(element.Kind, which),
+                        WordSaid(SetWord(element.Kind, which)),
                         IsAngle(element.Kind, which),
                         element.ValueSets[which],
                         Distance(element, which),

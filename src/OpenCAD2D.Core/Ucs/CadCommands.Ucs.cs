@@ -377,7 +377,7 @@ namespace OpenCAD2D
 
                 if (side < 0.0)
                 {
-                    c.Write(CadTexts.Line("cmd.ucs.the-point-lies-on-the-side", NotInPlan));
+                    c.Write(CadTexts.Format("cmd.ucs.the-point-lies-on-the-side", NotInPlan));
                     yield break;
                 }
 
@@ -479,13 +479,13 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write(CadTexts.Line("cmd.ucs.cannot-find-ucs", name));
+                        c.Write(CadTexts.Format("cmd.ucs.cannot-find-ucs", name));
                         continue;
                     }
 
                     if (!systems.Restore(name))
                     {
-                        c.Write(CadTexts.Line("cmd.ucs.the-ucs-is-not-parallel-to", found.Name, NotInPlan));
+                        c.Write(CadTexts.Format("cmd.ucs.the-ucs-is-not-parallel-to", found.Name, NotInPlan));
                     }
                     else
                     {
@@ -544,7 +544,7 @@ namespace OpenCAD2D
                     }
                     catch (ArgumentException exception)
                     {
-                        c.Write(CadTexts.Line("cmd.ucs.invalid", exception.Message));
+                        c.Write(CadTexts.Format("cmd.ucs.invalid", exception.Message));
                     }
 
                     yield break;
@@ -684,7 +684,7 @@ namespace OpenCAD2D
 
                     if (of == null)
                     {
-                        c.Write(CadTexts.Line("cmd.ucs.cannot-find-ucs", name));
+                        c.Write(CadTexts.Format("cmd.ucs.cannot-find-ucs", name));
                         continue;
                     }
 

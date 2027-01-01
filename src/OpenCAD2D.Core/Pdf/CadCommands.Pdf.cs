@@ -264,7 +264,7 @@ namespace OpenCAD2D
                 if (page < 1 || page > request.PageCount)
                 {
                     c.Write(
-                        CadTexts.Line(
+                        CadTexts.Format(
                             "cmd.pdf.requires-an-integer-value-between-1",
                             request.PageCount.ToString(CultureInfo.InvariantCulture)
                         )

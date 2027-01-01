@@ -1133,7 +1133,7 @@ namespace OpenCAD2D
                     c.Write(
                         mtext
                             ? CadTexts.Get("cmd.draw-text.invalid-style-name")
-                            : CadTexts.Line("cmd.common.text-style-not-found", typed)
+                            : CadTexts.Format("cmd.common.text-style-not-found", typed)
                     );
                     continue;
                 }

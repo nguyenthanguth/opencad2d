@@ -772,13 +772,13 @@ namespace OpenCAD2D.Wpf
                     _model.FindReplaceCommand.Execute(null);
                     return true;
                 case System.Windows.Input.Key.B:
-                    _model.ToggleCommand.Execute(CadTexts.Get("ui.mtext-edit-box.bold"));
+                    _model.ToggleCommand.Execute("Bold"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.I:
-                    _model.ToggleCommand.Execute(CadTexts.Get("ui.mtext-edit-box.italic"));
+                    _model.ToggleCommand.Execute("Italic"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.U:
-                    _model.ToggleCommand.Execute(CadTexts.Get("ui.mtext-edit-box.underline"));
+                    _model.ToggleCommand.Execute("Underline"); // not translated: the name of the format
                     return true;
                 case System.Windows.Input.Key.Z:
                     editor.Undo();

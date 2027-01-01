@@ -400,12 +400,14 @@ namespace OpenCAD2D.Plugins
                     if (app != null && !app.IsTool)
                     {
                         refused.Add(
-                            CadTexts.Format(
-                                "cmd.plugin.the-command-of-the-plugin-is",
-                                command.Name,
-                                Name,
-                                command.Name,
-                                app.Name
+                            CadTexts.Lasting(
+                                CadTexts.Format(
+                                    "cmd.plugin.the-command-of-the-plugin-is",
+                                    command.Name,
+                                    Name,
+                                    command.Name,
+                                    app.Name
+                                )
                             )
                         );
                     }
@@ -419,12 +421,14 @@ namespace OpenCAD2D.Plugins
                 if (taken != null)
                 {
                     refused.Add(
-                        CadTexts.Format(
-                            "cmd.plugin.the-command-of-the-plugin-is",
-                            command.Name,
-                            Name,
-                            command.Name,
-                            taken.Name
+                        CadTexts.Lasting(
+                            CadTexts.Format(
+                                "cmd.plugin.the-command-of-the-plugin-is",
+                                command.Name,
+                                Name,
+                                command.Name,
+                                taken.Name
+                            )
                         )
                     );
                     continue;
@@ -450,7 +454,14 @@ namespace OpenCAD2D.Plugins
                 {
                     string takenBy = owner ?? registry.Find(command.Alias)?.Name ?? registration.Aliases[command.Alias];
                     refused.Add(
-                        CadTexts.Format("cmd.plugin.the-alias-of-the-command-is", command.Alias, command.Name, takenBy)
+                        CadTexts.Lasting(
+                            CadTexts.Format(
+                                "cmd.plugin.the-alias-of-the-command-is",
+                                command.Alias,
+                                command.Name,
+                                takenBy
+                            )
+                        )
                     );
                     continue;
                 }
@@ -719,7 +730,9 @@ namespace OpenCAD2D.Plugins
                 catch (Exception exception)
                 {
                     problems.Add(
-                        CadTexts.Format("cmd.plugin.the-class-is-left-out-it", where, Unwrap(exception).Message)
+                        CadTexts.Lasting(
+                            CadTexts.Format("cmd.plugin.the-class-is-left-out-it", where, Unwrap(exception).Message)
+                        )
                     );
                     return;
                 }
@@ -952,7 +965,13 @@ namespace OpenCAD2D.Plugins
                         ? exception.LoaderExceptions[0]
                         : exception;
                 problems.Add(
-                    CadTexts.Format("cmd.plugin.some-classes-of-could-not-be", assembly.GetName().Name, first?.Message)
+                    CadTexts.Lasting(
+                        CadTexts.Format(
+                            "cmd.plugin.some-classes-of-could-not-be",
+                            assembly.GetName().Name,
+                            first?.Message
+                        )
+                    )
                 );
             }
 
