@@ -41,41 +41,41 @@ namespace OpenCAD2D
     public sealed class CadQuickSelect
     {
         /// <summary>The object type that stands for every type, as AutoCAD's Multiple.</summary>
-        public const string Multiple = "Multiple";
+        public const string Multiple = "Multiple"; // not translated: a public constant, compared with and handed to programs
 
         private static readonly string[] GeneralLabels =
         {
-            "Color",
-            "Layer",
-            "Linetype",
-            "Linetype scale",
-            "Plot style",
-            "Lineweight",
-            "Transparency",
-            "Hyperlink",
+            CadTexts.Get("cmd.quick-select.color"),
+            CadTexts.Get("cmd.quick-select.layer"),
+            CadTexts.Get("cmd.quick-select.linetype"),
+            CadTexts.Get("cmd.quick-select.linetype-scale"),
+            CadTexts.Get("cmd.quick-select.plot-style"),
+            CadTexts.Get("cmd.quick-select.lineweight"),
+            CadTexts.Get("cmd.quick-select.transparency"),
+            CadTexts.Get("cmd.quick-select.hyperlink"),
         };
 
         private static readonly HashSet<string> TextProperties = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Layer",
-            "Linetype",
-            "Lineweight",
-            "Plot style",
-            "Contents",
-            "Text",
-            "Style",
-            "Name",
-            "Block name",
-            "Pattern name",
-            "Table style",
-            "Dim style",
-            "Multileader style",
-            "Text override",
-            "Tag",
-            "Prompt",
-            "Hyperlink",
-            "Image name",
-            "Saved path",
+            CadTexts.Get("cmd.quick-select.layer"),
+            CadTexts.Get("cmd.quick-select.linetype"),
+            CadTexts.Get("cmd.quick-select.lineweight"),
+            CadTexts.Get("cmd.quick-select.plot-style"),
+            CadTexts.Get("cmd.quick-select.contents"),
+            CadTexts.Get("cmd.quick-select.text"),
+            CadTexts.Get("cmd.quick-select.style"),
+            CadTexts.Get("cmd.quick-select.name"),
+            CadTexts.Get("cmd.quick-select.block-name"),
+            CadTexts.Get("cmd.quick-select.pattern-name"),
+            CadTexts.Get("cmd.quick-select.table-style"),
+            CadTexts.Get("cmd.quick-select.dim-style"),
+            CadTexts.Get("cmd.quick-select.multileader-style"),
+            CadTexts.Get("cmd.quick-select.text-override"),
+            CadTexts.Get("cmd.quick-select.tag"),
+            CadTexts.Get("cmd.quick-select.prompt"),
+            CadTexts.Get("cmd.quick-select.hyperlink"),
+            CadTexts.Get("cmd.quick-select.image-name"),
+            CadTexts.Get("cmd.quick-select.saved-path"),
         };
 
         private readonly CadDocument _document;
@@ -486,7 +486,7 @@ namespace OpenCAD2D
                 _document.Selection.Set(matched);
             }
 
-            return matched.Count.ToString(CultureInfo.InvariantCulture) + " item(s) selected.";
+            return CadTexts.Plural("cmd.quick-select.items-selected", matched.Count);
         }
 
         /// <summary>Applies a match and remembers the resulting selection as the session's Previous set.</summary>

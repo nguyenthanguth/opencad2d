@@ -27,7 +27,7 @@ namespace OpenCAD2D
     public static class CadArrowheads
     {
         /// <summary>The name of AutoCAD's own arrowhead, which needs no block.</summary>
-        public const string ClosedFilled = "Closed filled";
+        public const string ClosedFilled = "Closed filled"; // not translated: the names of arrowheads, typed and compared with
 
         // Half the width of the closed arrowheads and Open, the half height of Open 30 and of the datum triangles, as AutoCAD
         // 2021 writes them (tan 15 and tan 30 degrees to eight places).
@@ -38,23 +38,23 @@ namespace OpenCAD2D
         private static readonly KeyValuePair<string, string>[] Table =
         {
             new KeyValuePair<string, string>(ClosedFilled, string.Empty),
-            new KeyValuePair<string, string>("Closed blank", "_ClosedBlank"),
+            new KeyValuePair<string, string>("Closed blank", "_ClosedBlank"), // not translated: the names of arrowheads, typed and compared with
             new KeyValuePair<string, string>("Closed", "_Closed"),
             new KeyValuePair<string, string>("Dot", "_Dot"),
-            new KeyValuePair<string, string>("Architectural tick", "_ArchTick"),
+            new KeyValuePair<string, string>("Architectural tick", "_ArchTick"), // not translated: the names of arrowheads, typed and compared with
             new KeyValuePair<string, string>("Oblique", "_Oblique"),
             new KeyValuePair<string, string>("Open", "_Open"),
-            new KeyValuePair<string, string>("Origin indicator", "_Origin"),
-            new KeyValuePair<string, string>("Origin indicator 2", "_Origin2"),
-            new KeyValuePair<string, string>("Right angle", "_Open90"),
+            new KeyValuePair<string, string>("Origin indicator", "_Origin"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Origin indicator 2", "_Origin2"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Right angle", "_Open90"), // not translated: the names of arrowheads, typed and compared with
             new KeyValuePair<string, string>("Open 30", "_Open30"),
-            new KeyValuePair<string, string>("Dot small", "_DotSmall"),
-            new KeyValuePair<string, string>("Dot blank", "_DotBlank"),
-            new KeyValuePair<string, string>("Dot small blank", "_Small"),
+            new KeyValuePair<string, string>("Dot small", "_DotSmall"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Dot blank", "_DotBlank"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Dot small blank", "_Small"), // not translated: the names of arrowheads, typed and compared with
             new KeyValuePair<string, string>("Box", "_BoxBlank"),
-            new KeyValuePair<string, string>("Box filled", "_BoxFilled"),
-            new KeyValuePair<string, string>("Datum triangle", "_DatumBlank"),
-            new KeyValuePair<string, string>("Datum triangle filled", "_DatumFilled"),
+            new KeyValuePair<string, string>("Box filled", "_BoxFilled"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Datum triangle", "_DatumBlank"), // not translated: the names of arrowheads, typed and compared with
+            new KeyValuePair<string, string>("Datum triangle filled", "_DatumFilled"), // not translated: the names of arrowheads, typed and compared with
             new KeyValuePair<string, string>("Integral", "_Integral"),
             new KeyValuePair<string, string>("None", "_None"),
         };

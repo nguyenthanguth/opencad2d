@@ -559,7 +559,7 @@ namespace OpenCAD2D
 
         /// <inheritdoc/>
         public override string ToString() =>
-            Succeeded ? "Done (" + Records.Count + ")" : (Refused ? "Refused: " : "Failed: ") + Message;
+            Succeeded ? "Done (" + Records.Count + ")" : (Refused ? "Refused: " : "Failed: ") + Message; // not translated: for a debugger
     }
 
     /// <summary>

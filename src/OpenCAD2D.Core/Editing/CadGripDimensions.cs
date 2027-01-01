@@ -322,19 +322,39 @@ namespace OpenCAD2D
                         AddField(enabled, CadGripDimensionKind.AbsoluteAngle, "Angle", s);
                     }
 
-                    AddField(enabled, CadGripDimensionKind.AngleChange, "Angle change" + of, s);
-                    AddField(enabled, CadGripDimensionKind.LengthChange, "Length change" + of, s);
+                    AddField(
+                        enabled,
+                        CadGripDimensionKind.AngleChange,
+                        CadTexts.Format("cmd.grip-dimensions.angle-change", of),
+                        s
+                    );
+                    AddField(
+                        enabled,
+                        CadGripDimensionKind.LengthChange,
+                        CadTexts.Format("cmd.grip-dimensions.length-change", of),
+                        s
+                    );
                 }
             }
             else if (_shape == Shape.Arc)
             {
-                AddField(enabled, CadGripDimensionKind.LengthChange, "Length change", 0);
+                AddField(
+                    enabled,
+                    CadGripDimensionKind.LengthChange,
+                    CadTexts.Get("cmd.grip-dimensions.length-change-2"),
+                    0
+                );
                 AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius", 0);
             }
             else
             {
                 AddField(enabled, CadGripDimensionKind.ArcRadius, "Radius", 0);
-                AddField(enabled, CadGripDimensionKind.LengthChange, "Radius change", 0);
+                AddField(
+                    enabled,
+                    CadGripDimensionKind.LengthChange,
+                    CadTexts.Get("cmd.grip-dimensions.radius-change"),
+                    0
+                );
             }
 
             return _fields.Count == 0 ? null : this;
@@ -489,7 +509,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The refusal for a length or a radius that is nought or below, in AutoCAD's words.</summary>
-        internal const string NotPositive = "Value must be positive and nonzero.";
+        internal static readonly string NotPositive = CadTexts.Get("cmd.common.value-positive-nonzero");
 
         /// <summary>The refusal for numbers that name no point, as AutoCAD writes for an input it cannot take.</summary>
         internal const string Invalid = "*Invalid*";

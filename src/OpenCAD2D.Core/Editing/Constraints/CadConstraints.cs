@@ -21,11 +21,12 @@ namespace OpenCAD2D
         internal const string OwnProperty = "Constraints";
 
         /// <summary>The message of constraints no place can meet.</summary>
-        internal const string CannotSatisfy = "Constraints cannot be satisfied.";
+        internal static readonly string CannotSatisfy = CadTexts.Get("cmd.constraints.constraints-cannot-be-satisfied");
 
         /// <summary>What AutoCAD 2021 says of a constraint that repeats what the objects are held by.</summary>
-        internal const string Inconsistent =
-            "Dimensional value or resultant geometry is inconsistent with existing configuration";
+        internal static readonly string Inconsistent = CadTexts.Get(
+            "cmd.constraints.dimensional-value-or-resultant-geometry-is"
+        );
 
         /// <summary>The heaviest weight, that of a number an edit has just placed (or a symmetry axis held still).</summary>
         private const double Pinned = 1E30;
@@ -136,8 +137,7 @@ namespace OpenCAD2D
         internal static bool CanHold(DxfDatabase database) => CadCenterMarks.CanTie(database);
 
         /// <summary>The message of a drawing that cannot hold constraints.</summary>
-        internal const string CannotHold =
-            "A drawing of this version cannot hold constraints: save it as AutoCAD 2010 or later first.";
+        internal static readonly string CannotHold = CadTexts.Get("cmd.constraints.a-drawing-of-this-version-cannot");
 
         /// <summary>
         /// Whether the space of a handle holds constraints at all: its network lists a constraint group. Quick enough to ask of
@@ -186,7 +186,7 @@ namespace OpenCAD2D
 
                 if (!visiting.Add(name))
                 {
-                    failure = "The parameters " + name + " and others name one another in a ring.";
+                    failure = CadTexts.Format("cmd.constraints.the-parameters-and-others-name-one", name);
                     throw new FormatException(failure);
                 }
 
@@ -373,7 +373,7 @@ namespace OpenCAD2D
             }
 
             CadProgress progress = work.Document.ProgressOf?.Invoke() ?? new CadProgress();
-            return progress.Start("Solving constraints", null, true).MakeCurrent();
+            return progress.Start(CadTexts.Get("cmd.constraints.solving-constraints"), null, true).MakeCurrent();
         }
 
         /// <summary>
@@ -1399,10 +1399,7 @@ namespace OpenCAD2D
                 // AutoCAD 2021 solves these: said where the edit took one of their objects, as they may no longer be met.
                 if (work.Set.Handles().Any(h => edited.Contains(h) || erased.Contains(h)))
                 {
-                    notices?.Add(
-                        "The constraints here hold an arc segment of a polyline, which the presenter does not work out; "
-                            + "they were left as they were."
-                    );
+                    notices?.Add(CadTexts.Get("cmd.constraints.the-constraints-here-hold-an-arc"));
                 }
 
                 return dropped;

@@ -103,7 +103,7 @@ namespace OpenCAD2D
         {
             if (_readOnly)
             {
-                throw new InvalidOperationException("CadSheetCell.Empty cannot be modified.");
+                throw new InvalidOperationException("CadSheetCell.Empty cannot be modified."); // not translated: for programmers (D9)
             }
         }
 

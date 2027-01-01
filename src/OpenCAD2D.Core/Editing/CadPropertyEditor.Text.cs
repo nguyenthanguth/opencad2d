@@ -93,7 +93,7 @@ namespace OpenCAD2D
             CadProperties.TryAnnotativeTextHeights(document.Database, text, out _, out _, out double factor, out _);
             Action<DxfEntity> each = e => ((DxfDBText)e).Height = height / factor;
 
-            if (!WriteShownText(document, text, "Model text height", each))
+            if (!WriteShownText(document, text, "Model text height", each)) // not translated: the name of an edit, read by programs
             {
                 each(text);
             }

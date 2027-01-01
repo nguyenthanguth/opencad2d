@@ -82,7 +82,7 @@ namespace OpenCAD2D
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
             CadAnnotationScale.EnsureList(database);
-            CadDocument document = CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
+            CadDocument document = CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)"); // not translated: the drawing's name
             stop.ThrowIfCancellationRequested();
             document.ReadLosses = lost;
             document.RecoveredFrom = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
@@ -114,14 +114,12 @@ namespace OpenCAD2D
         internal static string RefusalToWriteOver(CadDocument document, string path) =>
             document?.RecoveredFrom != null
             && CadPaths.CompareFiles(document.RecoveredFrom, path) != CadFileComparison.Different
-                ? "That is the damaged file the drawing was recovered from, "
-                    + path
-                    + ": it is not written over. Give another path."
+                ? CadTexts.Format("cmd.recovery.that-is-the-damaged-file-the", path)
                 : null;
 
         /// <summary>What a program is told of a damaged file it did not ask to recover.</summary>
         internal static string NotAsked(string name) =>
-            name + " is damaged and was not opened: ask for recover to open what can be read of it.";
+            CadTexts.Format("cmd.recovery.is-damaged-and-was-not-opened", name);
 
         /// <summary>
         /// Gets whether nothing could be recovered of a file: not one record of a DXF was found in it, or what was repaired could
@@ -181,7 +179,7 @@ namespace OpenCAD2D
 
             if (report.Count > told.Count)
             {
-                lines.Add((report.Count - told.Count).ToString(CultureInfo.InvariantCulture) + " more in the log.");
+                lines.Add(CadTexts.Plural("cmd.recovery.more-in-the-log", report.Count - told.Count));
             }
 
             return lines;

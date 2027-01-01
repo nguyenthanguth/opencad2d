@@ -44,7 +44,7 @@ namespace OpenCAD2D
                     return true;
                 case DxfTolerance _ when label.StartsWith("Position ", StringComparison.Ordinal):
                     write = e => MoveTolerance(document, (DxfTolerance)e, label, v);
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case DxfTable _ when label.StartsWith("Insertion point ", StringComparison.Ordinal):
                     // A table is moved as MOVE moves it, its picture with it.
@@ -53,7 +53,7 @@ namespace OpenCAD2D
                         GeoPoint3 at = ((DxfTable)e).Position;
                         e.TransformBy(GeoTransform3.Translation(at.GetVectorTo(Moved(at, label, v))));
                     };
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case DxfUnknownEntity body
                     when body.DxfName == "3DSOLID" && CadSolids.PrimitiveOf(body) is DxfSolidPrimitive made:
@@ -67,7 +67,7 @@ namespace OpenCAD2D
                     return Wipeout(label, number, v, out write, out error);
                 case DxfSolid _ when label == "Elevation":
                     write = e => RaiseSolid((DxfSolid)e, v);
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case DxfHatch hatch when label == "Associative":
                 {
@@ -75,9 +75,9 @@ namespace OpenCAD2D
                     bool yes = string.Equals(text, CadPropertyRow.YesText, StringComparison.OrdinalIgnoreCase);
                     error =
                         hatch.Annotative == DxfAnnotativeStates.True || (yes && !hatch.Associative)
-                            ? "Associative is read only here: a hatch is made associative as it is made."
+                            ? CadTexts.Get("error.property-editor.associative-is-read-only-here-a")
                         : yes || no ? null
-                        : "Associative is Yes or No.";
+                        : CadTexts.Get("error.property-editor.associative-is-yes-or-no");
 
                     // HATCHEDIT Disassociate's own change.
                     write = e =>
@@ -130,12 +130,18 @@ namespace OpenCAD2D
                     );
                 case "Defined height" when mtext.Annotative != DxfAnnotativeStates.True:
                     write = e => CadMTextFrame.Of((DxfMText)e).WithHeight(v).ApplyTo((DxfMText)e);
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
                 case "Paper defined height"
                     when mtext.Annotative == DxfAnnotativeStates.True && mtext.ColumnType == DxfColumnType.NoColumns:
                     write = e => PaperDefinedHeight(document, (DxfMText)e, v);
-                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    error =
+                        number && v >= 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-nought-or-more", label);
                     return true;
             }
 
@@ -192,7 +198,7 @@ namespace OpenCAD2D
             switch (label)
             {
                 case "Mline scale":
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     edit = b => b.Scale = v;
                     break;
                 case "Mline justification":
@@ -200,7 +206,7 @@ namespace OpenCAD2D
                     int index = Array.FindIndex(CadProperties.MlineJustificationChoices, c =>
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
-                    error = index < 0 ? "Mline justification is Top, Zero or Bottom." : null;
+                    error = index < 0 ? CadTexts.Get("error.property-editor.mline-justification-is-top-zero-or") : null;
                     edit = b => b.Justification = (DxfMlineJustification)index;
                     break;
                 }
@@ -225,7 +231,8 @@ namespace OpenCAD2D
                 }
             }
 
-            error = error ?? (builder == null ? "The multiline cannot be drawn anew." : null);
+            error = error
+                ?? (builder == null ? CadTexts.Get("error.property-editor.the-multiline-cannot-be-drawn-anew") : null);
             write = e =>
             {
                 var target = (DxfUnknownEntity)e;
@@ -278,7 +285,7 @@ namespace OpenCAD2D
                 {
                     bool yes = string.Equals(text, CadPropertyRow.YesText, StringComparison.OrdinalIgnoreCase);
                     bool no = string.Equals(text, CadPropertyRow.NoText, StringComparison.OrdinalIgnoreCase);
-                    error = yes || no ? null : "Counterclockwise is Yes or No.";
+                    error = yes || no ? null : CadTexts.Get("error.property-editor.counterclockwise-is-yes-or-no");
                     write = e => ((DxfHelix)e).CounterClockwise = yes;
                     return true;
                 }
@@ -287,7 +294,7 @@ namespace OpenCAD2D
                     int kind = Array.FindIndex(CadProperties.HelixConstraintChoices, c =>
                         string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                     );
-                    error = kind >= 0 ? null : "Constrain is Turn Height, Turns or Height.";
+                    error = kind >= 0 ? null : CadTexts.Get("error.property-editor.constrain-is-turn-height-turns-or");
                     write = e => ((DxfHelix)e).Constrain = (DxfHelixConstraint)kind;
                     return true;
                 }
@@ -297,13 +304,13 @@ namespace OpenCAD2D
 
             var trial = (DxfHelix)helix.Clone();
             error =
-                !number ? label + " is a number."
+                !number ? CadTexts.Format("error.property-editor.is-a-number", label)
                 : edit(trial) ? null
-                : "The helix takes no " + label.ToLowerInvariant() + " of " + text + ".";
+                : CadTexts.Format("error.property-editor.the-helix-takes-no-of", label.ToLowerInvariant(), text);
 
             if (number && error != null && (trial.Turns <= 0.0 || (label == "Turns" && v == 0.0)))
             {
-                error += " AutoCAD cannot open the DWG it saves of a helix of no turns.";
+                error += CadTexts.Get("cmd.property-editor.autocad-cannot-open-the-dwg-it");
             }
 
             write = e => edit((DxfHelix)e);
@@ -330,7 +337,7 @@ namespace OpenCAD2D
                 error =
                     close || string.Equals(text, CadPropertyRow.NoText, StringComparison.OrdinalIgnoreCase)
                         ? null
-                        : "Closed is Yes or No.";
+                        : CadTexts.Get("error.property-editor.closed-is-yes-or-no");
 
                 // SPLINEDIT's Close and Open.
                 edit = s =>
@@ -347,9 +354,9 @@ namespace OpenCAD2D
                     string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                 );
                 error =
-                    index < 0 ? "Method is Fit or Control vertices."
+                    index < 0 ? CadTexts.Get("error.property-editor.method-is-fit-or-control-vertices")
                     : index == 0 && !spline.HasFitData
-                        ? "A spline of control points is not made one of fit points here."
+                        ? CadTexts.Get("error.property-editor.a-spline-of-control-points-is")
                     : null;
                 edit = s =>
                 {
@@ -370,9 +377,13 @@ namespace OpenCAD2D
 
                 error = error
                     ?? (
-                        !spline.HasFitData ? "A spline of control points has no " + label.ToLowerInvariant() + "."
+                        !spline.HasFitData
+                            ? CadTexts.Format(
+                                "error.property-editor.a-spline-of-control-points-has",
+                                label.ToLowerInvariant()
+                            )
                         : CadProperties.PassesItsPoints(spline.FitData) ? null
-                        : label + " is read only for a spline of a fit tolerance."
+                        : CadTexts.Format("error.property-editor.is-read-only-for-a-spline", label)
                     );
                 edit = s =>
                 {
@@ -396,7 +407,7 @@ namespace OpenCAD2D
                 catch (Exception e)
                     when (e is ArgumentException || e is InvalidOperationException || e is NotSupportedException)
                 {
-                    error = label + " cannot be set: the spline cannot be drawn so.";
+                    error = CadTexts.Format("error.property-editor.cannot-be-set-the-spline-cannot", label);
                 }
             }
 
@@ -420,7 +431,8 @@ namespace OpenCAD2D
                 int index = Array.FindIndex(CadCommands.SplineKnotNames, c =>
                     string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
                 );
-                error = index < 0 ? "Knot parameterization is Chord, Square root or Uniform." : null;
+                error =
+                    index < 0 ? CadTexts.Get("error.property-editor.knot-parameterization-is-chord-square-root") : null;
                 return d =>
                 {
                     // Knots by the square root or one step each are kept with no tangents, and those read back are the curve's
@@ -449,7 +461,7 @@ namespace OpenCAD2D
             }
 
             char axis = label[start ? 6 : 4];
-            error = number ? null : label + " is a number.";
+            error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
             return d =>
             {
                 GeoVector3 now = start ? d.StartTangent : d.EndTangent;
@@ -512,7 +524,7 @@ namespace OpenCAD2D
                         GeoPoint3 moved = Moved(origin, label, v);
                         Shift(wipeout, moved.X - origin.X, moved.Y - origin.Y, moved.Z - origin.Z);
                     };
-                    error = number ? null : label + " is a number.";
+                    error = number ? null : CadTexts.Format("error.property-editor.is-a-number", label);
                     return true;
                 case "Width":
                 case "Height":
@@ -529,7 +541,10 @@ namespace OpenCAD2D
                             height ? side.Multiply(factor) : side
                         );
                     };
-                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    error =
+                        number && v > 0.0
+                            ? null
+                            : CadTexts.Format("error.property-editor.is-a-number-above-nought", label);
                     return true;
                 }
             }

@@ -99,7 +99,7 @@ namespace OpenCAD2D
 
             if (depth > 64)
             {
-                throw new PdfException("The objects are nested too deeply.");
+                throw new PdfException(CadTexts.Get("cmd.pdf-parser.the-objects-are-nested-too-deeply"));
             }
 
             int c = _data[Position];

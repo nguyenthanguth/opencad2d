@@ -205,12 +205,12 @@ namespace OpenCAD2D
 
             if (root.GetString("schema") != "opencad2d.standard")
             {
-                throw Bad("standard.schema", "has to be \"opencad2d.standard\"");
+                throw Bad("standard.schema", "has to be \"opencad2d.standard\""); // not translated: what the MCP server and Remote read of a company standard
             }
 
             if (!(root.Get("version") is long version) || version != Version)
             {
-                throw Bad("standard.version", "has to be " + Version.ToString(CultureInfo.InvariantCulture));
+                throw Bad("standard.version", "has to be " + Version.ToString(CultureInfo.InvariantCulture)); // not translated: what the MCP server and Remote read of a company standard
             }
 
             OptionalString(root, "standard.$schema", "$schema");
@@ -245,7 +245,7 @@ namespace OpenCAD2D
 
                 if (paper.Count == 0)
                 {
-                    throw Bad("standard.textHeights.paper", "needs at least one height in millimetres");
+                    throw Bad("standard.textHeights.paper", "needs at least one height in millimetres"); // not translated: what the MCP server and Remote read of a company standard
                 }
 
                 Heights = paper
@@ -253,14 +253,14 @@ namespace OpenCAD2D
                         (h, i) =>
                             h is long || h is double
                                 ? Convert.ToDouble(h, CultureInfo.InvariantCulture)
-                                : throw Bad("standard.textHeights.paper[" + i + "]", "has to be a number")
+                                : throw Bad("standard.textHeights.paper[" + i + "]", "has to be a number") // not translated: what the MCP server and Remote read of a company standard
                     )
                     .OrderBy(h => h)
                     .ToArray();
 
                 if (Heights.Any(h => !Guard.IsFinite(h) || !(h > 0.0)))
                 {
-                    throw Bad("standard.textHeights.paper", "holds heights above nought");
+                    throw Bad("standard.textHeights.paper", "holds heights above nought"); // not translated: what the MCP server and Remote read of a company standard
                 }
 
                 HeightTolerance = Number(heights, "standard.textHeights.tolerance", false, 0.01);
@@ -286,7 +286,7 @@ namespace OpenCAD2D
 
                 if (!(ChainReach > 0.0))
                 {
-                    throw Bad("standard.dimensionChains.reach", "has to be a number above nought");
+                    throw Bad("standard.dimensionChains.reach", "has to be a number above nought"); // not translated: what the MCP server and Remote read of a company standard
                 }
             }
 
@@ -302,7 +302,7 @@ namespace OpenCAD2D
                     {
                         throw Bad(
                             "standard.weights." + weight.Key,
-                            "is no rule (" + string.Join(", ", CadStandards.RuleIds) + ")"
+                            "is no rule (" + string.Join(", ", CadStandards.RuleIds) + ")" // not translated: what the MCP server and Remote read of a company standard
                         );
                     }
 
@@ -332,7 +332,7 @@ namespace OpenCAD2D
 
                 if (!(allowed[i] is JsonObject entry))
                 {
-                    throw Bad(where, "has to be an object");
+                    throw Bad(where, "has to be an object"); // not translated: what the MCP server and Remote read of a company standard
                 }
 
                 Only(entry, where, "name", "color", "linetype", "lineweight");
@@ -369,7 +369,7 @@ namespace OpenCAD2D
 
                 if (!(styles[i] is JsonObject entry))
                 {
-                    throw Bad(where, "has to be an object");
+                    throw Bad(where, "has to be an object"); // not translated: what the MCP server and Remote read of a company standard
                 }
 
                 Only(entry, where, "name", "font");
@@ -378,7 +378,7 @@ namespace OpenCAD2D
 
                 if (font != null && CadStandardRun.FontKey(font).Length == 0)
                 {
-                    throw Bad(where + ".font", "has to be a non-empty font name");
+                    throw Bad(where + ".font", "has to be a non-empty font name"); // not translated: what the MCP server and Remote read of a company standard
                 }
 
                 list.Add(
@@ -401,7 +401,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return owner.Get(member) is JsonObject obj ? obj : throw Bad(where, "has to be an object");
+            return owner.Get(member) is JsonObject obj ? obj : throw Bad(where, "has to be an object"); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static JsonArray OptionalArray(JsonObject owner, string where, string member)
@@ -411,11 +411,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array");
+            return owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array"); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static JsonArray RequiredArray(JsonObject owner, string where, string member) =>
-            owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array");
+            owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array"); // not translated: what the MCP server and Remote read of a company standard
 
         private static string OptionalString(JsonObject owner, string where, string member)
         {
@@ -424,7 +424,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return owner.Get(member) is string text ? text : throw Bad(where, "has to be text");
+            return owner.Get(member) is string text ? text : throw Bad(where, "has to be text"); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static string OptionalNonEmptyString(JsonObject owner, string where, string member)
@@ -436,7 +436,7 @@ namespace OpenCAD2D
 
             return owner.Get(member) is string text && !string.IsNullOrWhiteSpace(text)
                 ? text
-                : throw Bad(where, "has to be a non-empty text");
+                : throw Bad(where, "has to be a non-empty text"); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static bool? OptionalFlag(JsonObject owner, string where)
@@ -448,7 +448,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return owner.Get(member) is bool flag ? flag : throw Bad(where, "has to be true or false");
+            return owner.Get(member) is bool flag ? flag : throw Bad(where, "has to be true or false"); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static string Pattern(JsonObject entry, string where)
@@ -457,7 +457,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(pattern))
             {
-                throw Bad(where + ".name", "is a name or a wild-card pattern");
+                throw Bad(where + ".name", "is a name or a wild-card pattern"); // not translated: what the MCP server and Remote read of a company standard
             }
 
             return pattern;
@@ -476,7 +476,7 @@ namespace OpenCAD2D
                 return DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
             }
 
-            throw Bad(where, "is an AutoCAD colour number from 1 to 255 or a text \"#RRGGBB\"");
+            throw Bad(where, "is an AutoCAD colour number from 1 to 255 or a text \"#RRGGBB\""); // not translated: what the MCP server and Remote read of a company standard
         }
 
         private static double Number(JsonObject owner, string where, bool required, double fallback)
@@ -485,21 +485,21 @@ namespace OpenCAD2D
 
             if (!owner.ContainsKey(member))
             {
-                return required ? throw Bad(where, "is a number") : fallback;
+                return required ? throw Bad(where, "is a number") : fallback; // not translated: what the MCP server and Remote read of a company standard
             }
 
             object value = owner.Get(member);
 
             if (!(value is long || value is double))
             {
-                throw Bad(where, "has to be a number");
+                throw Bad(where, "has to be a number"); // not translated: what the MCP server and Remote read of a company standard
             }
 
             double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
 
             if (!Guard.IsFinite(number) || number < 0.0)
             {
-                throw Bad(where, "has to be a number of nought or more");
+                throw Bad(where, "has to be a number of nought or more"); // not translated: what the MCP server and Remote read of a company standard
             }
 
             return number;
@@ -513,7 +513,7 @@ namespace OpenCAD2D
                 {
                     throw Bad(
                         where + "." + member.Key,
-                        "is not a member of a standard (" + string.Join(", ", known) + ")"
+                        "is not a member of a standard (" + string.Join(", ", known) + ")" // not translated: what the MCP server and Remote read of a company standard
                     );
                 }
             }

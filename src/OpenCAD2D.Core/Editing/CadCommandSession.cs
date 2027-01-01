@@ -728,7 +728,7 @@ namespace OpenCAD2D
             // The Block Editor refuses what leaves the block or works on another space, as AutoCAD's.
             if (Document.BlockEditor != null && CadCommands.LeavesBlockEditor(command.Name))
             {
-                Write(CadBlockEditor.NotAllowed);
+                Write(CadBlockEditor.NotAllowedSaid);
                 Changed();
                 return false;
             }

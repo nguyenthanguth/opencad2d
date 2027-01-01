@@ -2728,7 +2728,7 @@ namespace OpenCAD2D.Wpf
                                 if (surface == null)
                                 {
                                     throw new InvalidOperationException(
-                                        "Could not create a tile surface for highlight rendering."
+                                        CadTexts.Get("cmd.skia-canvas-renderer.could-not-create-a-tile-surface")
                                     );
                                 }
 
@@ -2809,7 +2809,10 @@ namespace OpenCAD2D.Wpf
 
                 if (failure != null)
                 {
-                    throw new InvalidOperationException("The highlight was not drawn: " + failure.Message, failure);
+                    throw new InvalidOperationException(
+                        CadTexts.Format("cmd.skia-canvas-renderer.the-highlight-was-not-drawn", failure.Message),
+                        failure
+                    );
                 }
 
                 return true;

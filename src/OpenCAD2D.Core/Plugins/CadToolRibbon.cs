@@ -93,7 +93,7 @@ namespace OpenCAD2D.Plugins
                     Insert,
                     "Insert",
                     "Block",
-                    "Block Definition",
+                    "Block Definition", // not translated: a name plugins and tools refer to, or a line of the log
                     "Reference",
                     "Import",
                     "Data",
@@ -108,26 +108,26 @@ namespace OpenCAD2D.Plugins
                     "Leaders",
                     "Tables",
                     "Markup",
-                    "Annotation Scaling"
+                    "Annotation Scaling" // not translated: a name plugins and tools refer to, or a line of the log
                 ),
                 new CadAppTab(Parametric, "Parametric", "Geometric", "Dimensional", "Manage"),
                 new CadAppTab(
                     View,
                     "View",
-                    "Viewport Tools",
-                    "Named Views",
-                    "Model Viewports",
+                    "Viewport Tools", // not translated: a name plugins and tools refer to, or a line of the log
+                    "Named Views", // not translated: a name plugins and tools refer to, or a line of the log
+                    "Model Viewports", // not translated: a name plugins and tools refer to, or a line of the log
                     "Palettes",
                     "Interface",
                     "Navigate",
                     "Views",
                     "Drafting"
                 ),
-                new CadAppTab(Manage, "Manage", "Customization", "Applications", "CAD Standards", "Cleanup"),
-                new CadAppTab(Output, "Output", "Plot", "Export to DWF/PDF"),
+                new CadAppTab(Manage, "Manage", "Customization", "Applications", "CAD Standards", "Cleanup"), // not translated: a name plugins and tools refer to, or a line of the log
+                new CadAppTab(Output, "Output", "Plot", "Export to DWF/PDF"), // not translated: a name plugins and tools refer to, or a line of the log
                 new CadAppTab(
                     ExpressTools,
-                    "Express Tools",
+                    "Express Tools", // not translated: a name plugins and tools refer to, or a line of the log
                     "Blocks",
                     "Text",
                     "Modify",
@@ -137,7 +137,7 @@ namespace OpenCAD2D.Plugins
                     "Tools"
                 ),
                 new CadAppTab(Settings, "Settings", "Options", "Tools"),
-                new CadAppTab(Layout, "Layout", "Layout", "Layout Viewports"),
+                new CadAppTab(Layout, "Layout", "Layout", "Layout Viewports"), // not translated: a name plugins and tools refer to, or a line of the log
             };
 
         internal string Id { get; }

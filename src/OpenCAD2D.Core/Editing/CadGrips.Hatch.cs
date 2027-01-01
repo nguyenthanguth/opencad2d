@@ -70,18 +70,18 @@ namespace OpenCAD2D
 
             if (!allowed)
             {
-                return CadEditResult.Refuse("A solid fill and a pattern made by the user have no scale.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-solid-fill-and-a-pattern"));
             }
 
             if (!(scale > 0.0) || double.IsInfinity(scale))
             {
-                return CadEditResult.Refuse("A pattern's scale has to be a number above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-patterns-scale-has-to-be"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Hatch scale",
+                "Hatch scale", // not translated: the name of an edit, read by programs
                 CadCommands.Values(hatch.PatternScale),
                 CadCommands.Values(scale),
                 () => HatchScaleAt(document.FindEntity(handle), scale)
@@ -110,18 +110,18 @@ namespace OpenCAD2D
 
             if (!allowed)
             {
-                return CadEditResult.Refuse("Only a user-defined hatch has a spacing.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-user-defined-hatch-has"));
             }
 
             if (!(spacing > 0.0) || double.IsInfinity(spacing))
             {
-                return CadEditResult.Refuse("A hatch spacing has to be a number above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-hatch-spacing-has-to-be"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Hatch spacing",
+                "Hatch spacing", // not translated: the name of an edit, read by programs
                 CadCommands.Values(hatch.PatternSpace),
                 CadCommands.Values(spacing),
                 () => HatchSpacingAt(document.FindEntity(handle), spacing)
@@ -150,18 +150,18 @@ namespace OpenCAD2D
 
             if (!allowed)
             {
-                return CadEditResult.Refuse("A solid fill has no angle.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-solid-fill-has-no-angle"));
             }
 
             if (double.IsNaN(angle) || double.IsInfinity(angle))
             {
-                return CadEditResult.Refuse("An angle has to be a number.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-angle-has-to-be-a"));
             }
 
             return Reshape(
                 document,
                 handle,
-                "Hatch angle",
+                "Hatch angle", // not translated: the name of an edit, read by programs
                 CadCommands.Values(hatch.IsGradient ? hatch.GradientAngle : hatch.PatternAngle),
                 CadCommands.Values(angle),
                 () => HatchAngleAt(document.FindEntity(handle), angle)
@@ -190,21 +190,21 @@ namespace OpenCAD2D
 
             if (!allowed)
             {
-                return CadEditResult.Refuse("This hatch has no pattern lines to lay from an origin.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.this-hatch-has-no-pattern-lines"));
             }
 
             CadHatchPattern pattern = HatchPatternOf(hatch, document);
 
             if (!HatchOriginAt(hatch.Clone(), origin, pattern))
             {
-                return CadEditResult.Refuse("The hatch origin cannot be set there.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-hatch-origin-cannot-be-set"));
             }
 
             GeoPoint2 was = CadHatchOrigin.Of(hatch, document);
             return Reshape(
                 document,
                 handle,
-                "Hatch origin",
+                "Hatch origin", // not translated: the name of an edit, read by programs
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(origin.X, origin.Y),
                 () => HatchOriginAt(document.FindEntity(handle), origin, pattern)
@@ -224,11 +224,11 @@ namespace OpenCAD2D
 
             if (hatch == null)
             {
-                return CadEditResult.Refuse("The drawing has no hatch " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-hatch", handle));
             }
 
             return CadLayerEditor.IsLocked(document.Database, hatch.Layer)
-                ? CadEditResult.Refuse("The object is on a locked layer.")
+                ? CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"))
                 : null;
         }
 

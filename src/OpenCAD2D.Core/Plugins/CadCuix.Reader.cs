@@ -36,7 +36,7 @@ namespace OpenCAD2D.Plugins
         private const int MostNesting = 128;
         private const int MostElements = 1000000;
 
-        private const string Main = "It is AutoCAD's own customization; OpenCAD2D has its own ribbon.";
+        private static readonly string Main = CadTexts.Get("cmd.cuix.it-is-autocads-own-customization-opencad2d");
 
         private int _items;
         private long _imageBytes;
@@ -62,15 +62,13 @@ namespace OpenCAD2D.Plugins
 
                 if (extension == ".cui" || extension == ".mnu" || extension == ".mns" || extension == ".mnc")
                 {
-                    refused =
-                        name
-                        + " is an old menu file, which is not read: save it as a CUIX with AutoCAD's Customize User Interface.";
+                    refused = CadTexts.Format("error.cuix.is-an-old-menu-file-which", name);
                     return false;
                 }
 
                 if (!File.Exists(path))
                 {
-                    refused = "Customization file " + path + " was not found.";
+                    refused = CadTexts.Format("error.cuix.customization-file-was-not-found", path);
                     return false;
                 }
 
@@ -78,7 +76,7 @@ namespace OpenCAD2D.Plugins
                 {
                     if (stream.Length > MostFileBytes)
                     {
-                        refused = name + " is larger than 64 MB.";
+                        refused = CadTexts.Format("error.cuix.is-larger-than-64-mb", name);
                         return false;
                     }
 
@@ -94,12 +92,12 @@ namespace OpenCAD2D.Plugins
             }
             catch (InvalidDataException)
             {
-                refused = name + " is not a CUIX file, or it is damaged.";
+                refused = CadTexts.Format("error.cuix.is-not-a-cuix-file-or", name);
                 return false;
             }
             catch (XmlException exception)
             {
-                refused = name + " cannot be read: " + exception.Message;
+                refused = CadTexts.Format("error.cuix.cannot-be-read", name, exception.Message);
                 return false;
             }
             catch (Exception exception)
@@ -109,7 +107,7 @@ namespace OpenCAD2D.Plugins
                     || exception is NotSupportedException
                 )
             {
-                refused = name + " cannot be read: " + exception.Message;
+                refused = CadTexts.Format("error.cuix.cannot-be-read", name, exception.Message);
                 return false;
             }
         }
@@ -120,7 +118,7 @@ namespace OpenCAD2D.Plugins
 
             if (group == null || group.Name.LocalName != "MenuGroup")
             {
-                return file + " holds no MenuGroup.cui: it is not a CUIX file.";
+                return CadTexts.Format("cmd.cuix.holds-no-menugroup-cui-it-is", file);
             }
 
             Name = Line(Of(group, "Name")) ?? System.IO.Path.GetFileNameWithoutExtension(file);
@@ -199,7 +197,7 @@ namespace OpenCAD2D.Plugins
 
                 if (bytes == null)
                 {
-                    throw new XmlException(name + " is larger than 16 MB.");
+                    throw new XmlException(CadTexts.Format("cmd.cuix.is-larger-than-16-mb", name));
                 }
 
                 var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
@@ -212,12 +210,14 @@ namespace OpenCAD2D.Plugins
                     {
                         if (reader.Depth > MostNesting)
                         {
-                            throw new XmlException(name + " is nested too deep.");
+                            throw new XmlException(CadTexts.Format("cmd.cuix.is-nested-too-deep", name));
                         }
 
                         if (reader.NodeType == XmlNodeType.Element && ++elements > MostElements)
                         {
-                            throw new XmlException(name + " holds more than a million elements.");
+                            throw new XmlException(
+                                CadTexts.Format("cmd.cuix.holds-more-than-a-million-elements", name)
+                            );
                         }
                     }
                 }
@@ -231,7 +231,7 @@ namespace OpenCAD2D.Plugins
             catch (Exception exception)
                 when ((exception is XmlException || exception is InvalidDataException) && name != "MenuGroup.cui")
             {
-                Fault(name + " cannot be read: " + exception.Message);
+                Fault(CadTexts.Format("cmd.cuix.cannot-be-read", name, exception.Message));
                 return null;
             }
         }
@@ -310,7 +310,7 @@ namespace OpenCAD2D.Plugins
             if (_items == MostItems)
             {
                 _items++;
-                Fault("the file holds more than " + MostItems.ToString(CultureInfo.InvariantCulture) + " items");
+                Fault(CadTexts.Plural("cmd.cuix.the-file-holds-more-than-items", MostItems));
             }
 
             return false;
@@ -334,11 +334,12 @@ namespace OpenCAD2D.Plugins
                 if (command.Length > MostMacroChars)
                 {
                     Fault(
-                        "the macro of "
-                            + Short(name)
-                            + " is "
-                            + command.Length.ToString("N0", CultureInfo.InvariantCulture)
-                            + " characters long"
+                        CadTexts.Plural(
+                            "cmd.cuix.the-macro-of-is-characters-long",
+                            command.Length,
+                            Short(name),
+                            command.Length.ToString("N0", CultureInfo.InvariantCulture)
+                        )
                     );
                     continue;
                 }
@@ -365,7 +366,7 @@ namespace OpenCAD2D.Plugins
                 return macro;
             }
 
-            Fault(Short(of) + " has no macro " + Short(uid));
+            Fault(CadTexts.Format("cmd.cuix.has-no-macro", Short(of), Short(uid)));
             return null;
         }
 
@@ -409,7 +410,7 @@ namespace OpenCAD2D.Plugins
 
                 if (contextual.Contains(id) || source.Elements("Alias").Any(a => contextual.Contains(a.Value)))
                 {
-                    Ignore("contextual tab");
+                    Ignore("contextual tab"); // not translated: a name, compared with or stored
                     continue;
                 }
 
@@ -421,7 +422,7 @@ namespace OpenCAD2D.Plugins
 
                     if (panelId == null || !panels.TryGetValue(panelId, out XElement panel))
                     {
-                        Fault("the tab " + Short(title) + " has no panel " + Short(panelId));
+                        Fault(CadTexts.Format("cmd.cuix.the-tab-has-no-panel", Short(title), Short(panelId)));
                         continue;
                     }
 
@@ -471,7 +472,10 @@ namespace OpenCAD2D.Plugins
                         rows = panel.SlideOutRows;
                         break;
                     case "DialogBoxLauncher":
-                        panel.Launcher = Macro(Of(element, "CommandID"), "the launcher of " + panel.Title);
+                        panel.Launcher = Macro(
+                            Of(element, "CommandID"),
+                            CadTexts.Format("cmd.cuix.the-launcher-of", panel.Title)
+                        );
                         break;
                 }
             }
@@ -566,7 +570,12 @@ namespace OpenCAD2D.Plugins
                 case "RibbonFoldPanel":
                     if (depth >= MostDepth)
                     {
-                        Fault("sub panels more than " + MostDepth.ToString(CultureInfo.InvariantCulture) + " deep");
+                        Fault(
+                            CadTexts.Format(
+                                "cmd.cuix.sub-panels-more-than-deep",
+                                MostDepth.ToString(CultureInfo.InvariantCulture)
+                            )
+                        );
                         return null;
                     }
 
@@ -596,7 +605,7 @@ namespace OpenCAD2D.Plugins
                     return rows.Count == 0 ? null : new CadCuixItem { Kind = CadCuixItemKind.SubPanel, Rows = rows };
                 default:
                     // The combo boxes, galleries and drop-downs AutoCAD fills itself.
-                    Ignore("system control");
+                    Ignore("system control"); // not translated: the kind counted, put into words by the report
                     return null;
             }
         }
@@ -609,11 +618,11 @@ namespace OpenCAD2D.Plugins
             // A button with no macro is one AutoCAD works itself, as the visibility states of a block.
             if (id == null)
             {
-                Ignore("system control");
+                Ignore("system control"); // not translated: as above
                 return null;
             }
 
-            CadCuixMacro macro = Macro(id, "the button " + (text ?? Of(element, "UID")));
+            CadCuixMacro macro = Macro(id, CadTexts.Format("cmd.cuix.the-button", (text ?? Of(element, "UID"))));
 
             if (macro == null)
             {
@@ -662,7 +671,7 @@ namespace OpenCAD2D.Plugins
 
             if (!items.Any(i => i.Kind != CadCuixItemKind.Separator))
             {
-                Fault("the list " + Short(Of(element, "Text")) + " is empty");
+                Fault(CadTexts.Format("cmd.cuix.the-list-is-empty", Short(Of(element, "Text"))));
                 return null;
             }
 
@@ -724,7 +733,7 @@ namespace OpenCAD2D.Plugins
 
                 if (menu.Elements("Alias").Any(a => IsShortcutMenu(a.Value)))
                 {
-                    Ignore("shortcut menu");
+                    Ignore("shortcut menu"); // not translated: as above
                     continue;
                 }
 
@@ -779,7 +788,10 @@ namespace OpenCAD2D.Plugins
 
                     string label = Words(Child(element, "NameRef") ?? Child(element, "Name"));
                     string id = Of(element.Element("MenuItem")?.Element("MacroRef"), "MenuMacroID");
-                    CadCuixMacro macro = Macro(id, "the menu item " + (label ?? Of(element, "UID")));
+                    CadCuixMacro macro = Macro(
+                        id,
+                        CadTexts.Format("cmd.cuix.the-menu-item", (label ?? Of(element, "UID")))
+                    );
 
                     if (macro != null)
                     {
@@ -792,7 +804,7 @@ namespace OpenCAD2D.Plugins
 
                     if (id == null || !byId.TryGetValue(id, out XElement inner))
                     {
-                        Fault("the menu " + Short(made.Title) + " has no submenu " + Short(id));
+                        Fault(CadTexts.Format("cmd.cuix.the-menu-has-no-submenu", Short(made.Title), Short(id)));
                     }
                     else
                     {
@@ -844,7 +856,7 @@ namespace OpenCAD2D.Plugins
                 }
                 else if (open.Contains(entry.Value) || depth >= MostDepth)
                 {
-                    Fault("the menu " + Short(made.Title) + " holds itself");
+                    Fault(CadTexts.Format("cmd.cuix.the-menu-holds-itself", Short(made.Title)));
                 }
                 else
                 {
@@ -868,16 +880,16 @@ namespace OpenCAD2D.Plugins
                 Ignore(kind, Part(part)?.Elements(element).Count() ?? 0);
 
             Count("ToolbarRoot.cui", "Toolbar", "toolbar");
-            Count("QuickAccessToolbarRoot.cui", "QuickAccessToolbar", "quick access toolbar");
-            Count("DoubleClickRoot.cui", "DoubleClickAction", "double click action");
-            Count("AcceleratorRoot.cui", "MenuAccelerator", "shortcut key");
-            Count("ScreenMenuRoot.cui", "ScreenMenu", "screen menu");
-            Count("TabletMenuRoot.cui", "TabletMenu", "tablet menu");
-            Count("ImageMenuRoot.cui", "ImageMenu", "image menu");
-            Count("MouseButtonRoot.cui", "ButtonGroup", "mouse button menu");
-            Count("DigitizerButtonRoot.cui", "ButtonGroup", "digitizer menu");
+            Count("QuickAccessToolbarRoot.cui", "QuickAccessToolbar", "quick access toolbar"); // not translated: a name, compared with or stored
+            Count("DoubleClickRoot.cui", "DoubleClickAction", "double click action"); // not translated: a name, compared with or stored
+            Count("AcceleratorRoot.cui", "MenuAccelerator", "shortcut key"); // not translated: a name, compared with or stored
+            Count("ScreenMenuRoot.cui", "ScreenMenu", "screen menu"); // not translated: a name, compared with or stored
+            Count("TabletMenuRoot.cui", "TabletMenu", "tablet menu"); // not translated: a name, compared with or stored
+            Count("ImageMenuRoot.cui", "ImageMenu", "image menu"); // not translated: a name, compared with or stored
+            Count("MouseButtonRoot.cui", "ButtonGroup", "mouse button menu"); // not translated: a name, compared with or stored
+            Count("DigitizerButtonRoot.cui", "ButtonGroup", "digitizer menu"); // not translated: a name, compared with or stored
             Count("WorkspaceRoot.cui", "Workspace", "workspace");
-            Ignore("AutoLISP file", Part("LSPFiles.cui")?.Descendants("LSPFile").Count() ?? 0);
+            Ignore("AutoLISP file", Part("LSPFiles.cui")?.Descendants("LSPFile").Count() ?? 0); // not translated: a name, compared with or stored
         }
 
         // The pictures the buttons and the menu items name: from the zip, else a file of that name beside the CUIX. A name
@@ -925,7 +937,7 @@ namespace OpenCAD2D.Plugins
 
                 if (name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || name.Contains(".."))
                 {
-                    Fault("the picture " + Short(name) + " is a path outside the file");
+                    Fault("the picture " + Short(name) + " is a path outside the file"); // not translated: a name, compared with or stored
                     continue;
                 }
 
@@ -933,7 +945,7 @@ namespace OpenCAD2D.Plugins
 
                 if (bytes == null || _imageBytes + bytes.Length > MostImageBytesInAll)
                 {
-                    Fault("the picture " + Short(name) + " cannot be read");
+                    Fault("the picture " + Short(name) + " cannot be read"); // not translated: a name, compared with or stored
                     continue;
                 }
 

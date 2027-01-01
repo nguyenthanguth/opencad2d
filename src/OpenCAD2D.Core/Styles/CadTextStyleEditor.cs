@@ -289,12 +289,14 @@ namespace OpenCAD2D
 
             if (style.IsShapeFile)
             {
-                return CadEditResult.Refuse("The style " + style.Name + " is of shapes, and cannot be current.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.text-style-editor.the-style-is-of-shapes-and", style.Name)
+                );
             }
 
             if (style.IsDependent)
             {
-                return CadEditResult.Refuse("Invalid text style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.text-style-editor.invalid-text-style-name"));
             }
 
             string set = style.Name;
@@ -331,20 +333,22 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0)
             {
-                return CadEditResult.Refuse("A text style needs a name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.text-style-editor.a-text-style-needs-a-name"));
             }
 
             if (!CadLayerEditor.IsLayerName(trimmed))
             {
-                return CadEditResult.Refuse("Invalid text style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.text-style-editor.invalid-text-style-name"));
             }
 
             if (document.Database.TextStyleTable.Has(trimmed))
             {
-                return CadEditResult.Refuse("Text style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.text-style-editor.text-style-already-exists", trimmed)
+                );
             }
 
-            DxfTextStyleTableRecord source = Find(document, from ?? "Standard", out _);
+            DxfTextStyleTableRecord source = Find(document, from ?? "Standard", out _); // not translated: the name of a style
             CadTextStyleSettings settings =
                 source == null ? new CadTextStyleSettings() : CadTextStyleSettings.Of(source);
             return document.ApplyEdit(
@@ -353,7 +357,7 @@ namespace OpenCAD2D
                 {
                     // No entity drawn names a style the drawing had not, so that none is drawn again unless one was drawn as if
                     // it had none (a text of a style the drawing lacked is drawn in the default font).
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New text style", null, trimmed) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = !document.TextStyleRead(trimmed),
                     },
@@ -410,7 +414,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Text style " + set,
+                        "Text style " + set, // not translated: the name of an edit, read by programs
                         style.FileName ?? string.Empty,
                         settings.FileName
                     ),
@@ -440,12 +444,16 @@ namespace OpenCAD2D
 
             if (string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The Standard style cannot be deleted.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.text-style-editor.the-standard-style-cannot-be-deleted")
+                );
             }
 
             if (string.Equals(set, Current(document.Database), StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The current style cannot be deleted: make another current first.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.text-style-editor.the-current-style-cannot-be-deleted")
+                );
             }
 
             GetUseCounts(document.Database, set, out int uses, out _, out string holder);
@@ -453,19 +461,14 @@ namespace OpenCAD2D
             if (uses > 0)
             {
                 return CadEditResult.Refuse(
-                    "Style \""
-                        + set
-                        + "\" is in use by "
-                        + uses
-                        + (uses == 1 ? " text" : " texts")
-                        + ", and cannot be deleted."
+                    CadTexts.Plural("error.text-style-editor.style-is-in-use-by-texts", uses, set)
                 );
             }
 
             if (holder != null)
             {
                 return CadEditResult.Refuse(
-                    "Style \"" + set + "\" is in use by " + holder + ", and cannot be deleted."
+                    CadTexts.Format("error.text-style-editor.style-is-in-use-by-and", set, holder)
                 );
             }
 
@@ -474,7 +477,7 @@ namespace OpenCAD2D
                 new[]
                 {
                     // Only a style no text and no other style names is deleted, so that nothing drawn reads it.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete text style", set, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete text style", set, null) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames = true,
                     },
@@ -506,17 +509,19 @@ namespace OpenCAD2D
 
             if (!standardToo && string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase))
             {
-                return CadEditResult.Refuse("The Standard style cannot be renamed.");
+                return CadEditResult.Refuse(
+                    CadTexts.Get("error.text-style-editor.the-standard-style-cannot-be-renamed")
+                );
             }
 
             if (trimmed.Length == 0)
             {
-                return CadEditResult.Refuse("A text style needs a name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.text-style-editor.a-text-style-needs-a-name"));
             }
 
             if (!CadLayerEditor.IsLayerName(trimmed))
             {
-                return CadEditResult.Refuse("Invalid text style name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.text-style-editor.invalid-text-style-name"));
             }
 
             if (string.Equals(trimmed, set, StringComparison.Ordinal))
@@ -529,7 +534,9 @@ namespace OpenCAD2D
                 && document.Database.TextStyleTable.Has(trimmed)
             )
             {
-                return CadEditResult.Refuse("Text style \"" + trimmed + "\" already exists.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.text-style-editor.text-style-already-exists", trimmed)
+                );
             }
 
             return document.ApplyEdit(
@@ -539,7 +546,7 @@ namespace OpenCAD2D
                     // The texts follow the new name (the library renames the style they name), so that they are drawn as they were,
                     // unless a text was drawn as if the drawing had no style of the new name, or a linetype draws letters in the
                     // style by the name its list keeps.
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename text style", set, trimmed)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename text style", set, trimmed) // not translated: the name of an edit, read by programs
                     {
                         ForgetsNames =
                             !string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase)
@@ -634,17 +641,17 @@ namespace OpenCAD2D
                 )
             )
             {
-                return "Invalid Width Factor, please enter a new value.";
+                return CadTexts.Get("cmd.text-style-editor.invalid-width-factor-please-enter-a");
             }
 
             if (!(settings.Height >= 0.0) || double.IsInfinity(settings.Height))
             {
-                return "Height must be a number of nought or more.";
+                return CadTexts.Get("cmd.text-style-editor.height-must-be-a-number-of");
             }
 
             if (!(Math.Abs(settings.ObliqueAngle) <= 85.0 * Math.PI / 180.0 + 1E-12))
             {
-                return "Oblique angle must be from -85 to 85 degrees.";
+                return CadTexts.Get("cmd.text-style-editor.oblique-angle-must-be-from-85");
             }
 
             return null;
@@ -734,7 +741,7 @@ namespace OpenCAD2D
 
                 if (firstHolder == null)
                 {
-                    firstHolder = "the DIMTXSTY header variable";
+                    firstHolder = CadTexts.Get("cmd.text-style-editor.the-dimtxsty-header-variable");
                 }
             }
         }
@@ -807,7 +814,7 @@ namespace OpenCAD2D
 
                     if (tx != null)
                     {
-                        AddOther(tx.Name, "another style");
+                        AddOther(tx.Name, CadTexts.Get("cmd.text-style-editor.another-style"));
                     }
                 }
                 catch (Exception exception)
@@ -850,7 +857,7 @@ namespace OpenCAD2D
                                 seen1 = styleName;
                             }
 
-                            AddOther(styleName, "another style");
+                            AddOther(styleName, CadTexts.Get("cmd.text-style-editor.another-style"));
                         }
                     }
                 }
@@ -864,7 +871,7 @@ namespace OpenCAD2D
                 {
                     if (entry.Value is DxfMLeaderStyle mleaderStyle && mleaderStyle.TextStyle != null)
                     {
-                        AddOther(mleaderStyle.TextStyle.Name, "another style");
+                        AddOther(mleaderStyle.TextStyle.Name, CadTexts.Get("cmd.text-style-editor.another-style"));
                     }
                 }
             }
@@ -887,7 +894,7 @@ namespace OpenCAD2D
                     if (first == null)
                     {
                         first = styleName;
-                        AddOther(styleName, "a linetype");
+                        AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-linetype"));
                     }
                     else if (!string.Equals(styleName, first, StringComparison.OrdinalIgnoreCase))
                     {
@@ -898,7 +905,7 @@ namespace OpenCAD2D
 
                         if (more.Add(styleName))
                         {
-                            AddOther(styleName, "a linetype");
+                            AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-linetype"));
                         }
                     }
                 }
@@ -923,7 +930,7 @@ namespace OpenCAD2D
 
                         if (overrideName != null)
                         {
-                            AddOther(overrideName, "a dimension");
+                            AddOther(overrideName, CadTexts.Get("cmd.text-style-editor.a-dimension"));
                         }
                     }
                     else if (entity is DxfBlockReference insert)
@@ -939,7 +946,7 @@ namespace OpenCAD2D
 
                         if (handle != null && handleToName.TryGetValue(handle, out string styleName))
                         {
-                            AddOther(styleName, "a multileader");
+                            AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-multileader"));
                         }
                     }
                     else if (entity is DxfTable table)
@@ -962,7 +969,7 @@ namespace OpenCAD2D
                                 if (first == null)
                                 {
                                     first = styleName;
-                                    AddOther(styleName, "a table cell");
+                                    AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-table-cell"));
                                 }
                                 else if (!string.Equals(styleName, first, StringComparison.OrdinalIgnoreCase))
                                 {
@@ -973,7 +980,7 @@ namespace OpenCAD2D
 
                                     if (more.Add(styleName))
                                     {
-                                        AddOther(styleName, "a table cell");
+                                        AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-table-cell"));
                                     }
                                 }
                             }
@@ -986,7 +993,7 @@ namespace OpenCAD2D
 
                         if (handle != null && handleToName.TryGetValue(handle, out string styleName))
                         {
-                            AddOther(styleName, "a tolerance");
+                            AddOther(styleName, CadTexts.Get("cmd.text-style-editor.a-tolerance"));
                         }
                     }
                 }
@@ -1086,7 +1093,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name) || !document.Database.TextStyleTable.Has(name))
             {
-                refused = CadEditResult.Refuse("Text style \"" + name + "\" not found.");
+                refused = CadEditResult.Refuse(CadTexts.Format("error.text-style-editor.text-style-not-found", name));
                 return null;
             }
 

@@ -727,8 +727,8 @@ namespace OpenCAD2D
                     ? "Arial"
                 : lower.StartsWith("timesnewroman", StringComparison.Ordinal)
                 || lower.StartsWith("times", StringComparison.Ordinal)
-                    ? "Times New Roman"
-                : lower.StartsWith("courier", StringComparison.Ordinal) ? "Courier New"
+                    ? "Times New Roman" // not translated: a name written into the drawing, or of an edit
+                : lower.StartsWith("courier", StringComparison.Ordinal) ? "Courier New" // not translated: a name written into the drawing, or of an edit
                 : lower.StartsWith("symbol", StringComparison.Ordinal) ? "Symbol"
                 : family.Length == 0 ? "Arial"
                 : family;

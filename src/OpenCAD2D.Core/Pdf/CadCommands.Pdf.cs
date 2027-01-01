@@ -172,7 +172,7 @@ namespace OpenCAD2D
 
             if (!c.Session.FileDialogs)
             {
-                yield return CadPrompt.ForString("Path to PDF file to attach");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf.path-to-pdf-file-to-attach"));
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
@@ -222,7 +222,7 @@ namespace OpenCAD2D
         {
             if (request.FileName == null)
             {
-                yield return CadPrompt.ForString("Path to PDF file to attach");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf.path-to-pdf-file-to-attach"));
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
@@ -241,11 +241,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter page number", new[] { "?" }, "1");
+                yield return CadPrompt.ForInteger(CadTexts.Get("cmd.pdf.enter-page-number"), new[] { "?" }, "1");
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {
-                    yield return CadPrompt.ForString("Enter page(s) to list", "*");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf.enter-page-s-to-list"), "*");
                     ListPdfPages(c, request, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
                     continue;
                 }
@@ -264,9 +264,10 @@ namespace OpenCAD2D
                 if (page < 1 || page > request.PageCount)
                 {
                     c.Write(
-                        "Requires an integer value between 1 and "
-                            + request.PageCount.ToString(CultureInfo.InvariantCulture)
-                            + "."
+                        CadTexts.Line(
+                            "cmd.pdf.requires-an-integer-value-between-1",
+                            request.PageCount.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                     continue;
                 }
@@ -298,13 +299,12 @@ namespace OpenCAD2D
                 if (patterns.Any(p => CadWildcard.IsMatch(number, p, true)))
                 {
                     c.Write(
-                        "Page "
-                            + number
-                            + " - "
-                            + Plain(request.PageWidth(page))
-                            + " x "
-                            + Plain(request.PageHeight(page))
-                            + " inches"
+                        CadTexts.Line(
+                            "cmd.pdf.page-x-inches",
+                            number,
+                            Plain(request.PageWidth(page)),
+                            Plain(request.PageHeight(page))
+                        )
                     );
                     listed++;
                 }
@@ -312,7 +312,7 @@ namespace OpenCAD2D
 
             if (listed == 0)
             {
-                c.Write("No matching pages found.");
+                c.Write(CadTexts.Get("cmd.pdf.no-matching-pages-found"));
             }
         }
 
@@ -376,7 +376,7 @@ namespace OpenCAD2D
 
             if (c.Database.NamedObjectsDictionary == null || CadDrawingFile.IsBefore(c.Database, "AC1024"))
             {
-                c.Write("A drawing older than AutoCAD 2010 cannot hold a PDF underlay.");
+                c.Write(CadTexts.Get("cmd.pdf.a-drawing-older-than-autocad-2010"));
                 yield break;
             }
 
@@ -386,7 +386,12 @@ namespace OpenCAD2D
 
             if (request.SpecifyPointOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify insertion point", null, null, typed ? "0,0" : null);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.common.specify-insertion-point"),
+                    null,
+                    null,
+                    typed ? "0,0" : null
+                );
 
                 if (c.Input.IsPoint)
                 {
@@ -402,12 +407,12 @@ namespace OpenCAD2D
             {
                 int first = request.SelectedPages[0];
                 c.Write(
-                    "Base image size: Width: "
-                        + Plain(request.PageWidth(first))
-                        + ", Height: "
-                        + Plain(request.PageHeight(first))
-                        + ", "
-                        + UnitName(c.Database.Insunits)
+                    CadTexts.Format(
+                        "cmd.pdf.base-image-size-width-height",
+                        Plain(request.PageWidth(first)),
+                        Plain(request.PageHeight(first)),
+                        UnitName(c.Database.Insunits)
+                    )
                 );
 
                 bool again = true;
@@ -417,12 +422,17 @@ namespace OpenCAD2D
                 {
                     again = false;
                     yield return CadPrompt
-                        .ForDistance("Specify scale factor", new GeoPoint2(point.X, point.Y), new[] { "Unit" }, offered)
+                        .ForDistance(
+                            CadTexts.Get("cmd.common.specify-scale-factor"),
+                            new GeoPoint2(point.X, point.Y),
+                            new[] { "Unit" },
+                            offered
+                        )
                         .PositiveOnly();
 
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
-                        yield return CadPrompt.ForKeyword("Enter unit", PdfUnits, "Unitless");
+                        yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.pdf.enter-unit"), PdfUnits, "Unitless");
 
                         if (c.Input.Kind == CadInputKind.Keyword)
                         {
@@ -441,7 +451,12 @@ namespace OpenCAD2D
             if (request.SpecifyRotationOnScreen)
             {
                 yield return CadPrompt
-                    .ForAngle("Specify rotation angle", new GeoPoint2(point.X, point.Y), null, Number(0.0))
+                    .ForAngle(
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
+                        new GeoPoint2(point.X, point.Y),
+                        null,
+                        Number(0.0)
+                    )
                     .Turning();
 
                 if (c.Input.Kind == CadInputKind.Number)
@@ -506,7 +521,10 @@ namespace OpenCAD2D
         {
             foreach (
                 CadPrompt prompt in c.SelectFirst(
-                    CadPrompt.ForSelection("Select PDF underlay").WhenFound(c.ReportLocked).LeavingOutLocked(),
+                    CadPrompt
+                        .ForSelection(CadTexts.Get("cmd.pdf.select-pdf-underlay"))
+                        .WhenFound(c.ReportLocked)
+                        .LeavingOutLocked(),
                     e => e is DxfPdfUnderlay
                 )
             )
@@ -529,7 +547,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter PDF underlay option",
+                CadTexts.Get("cmd.pdf.enter-pdf-underlay-option"),
                 PdfAdjustOptions,
                 PdfAdjustOptions[optionIndex]
             );
@@ -550,7 +568,11 @@ namespace OpenCAD2D
             if (option == "Monochrome")
             {
                 bool defaultMono = Kept(c.Session, PdfAdjustMonoKey, 0.0) != 0.0;
-                yield return CadPrompt.ForKeyword("Monochrome?", new[] { "Yes", "No" }, defaultMono ? "Yes" : "No");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.pdf.monochrome"),
+                    new[] { "Yes", "No" },
+                    defaultMono ? "Yes" : "No"
+                );
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -563,7 +585,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            const string range = "Requires an integer between 0 and 100.";
+            string range = CadTexts.Get("cmd.pdf.requires-an-integer-between-0-and");
             bool fade = option == "Fade";
             string valueKey = fade ? PdfAdjustFadeKey : PdfAdjustContrastKey;
             int defaultValue = (int)Kept(c.Session, valueKey, fade ? 25.0 : 75.0);
@@ -573,7 +595,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForInteger(
-                        "Enter " + (fade ? "fade" : "contrast") + " value (0-100)",
+                        fade ? CadTexts.Get("cmd.pdf.enter-fade-value") : CadTexts.Get("cmd.pdf.enter-contrast-value"),
                         null,
                         defaultValue.ToString(CultureInfo.InvariantCulture)
                     )
@@ -624,7 +646,7 @@ namespace OpenCAD2D
             {
                 if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay))
                 {
-                    c.Write("Object selected was not a PDF underlay.");
+                    c.Write(CadTexts.Get("cmd.pdf.object-selected-was-not-a-pdf"));
                     return null;
                 }
 
@@ -673,7 +695,7 @@ namespace OpenCAD2D
 
             while (picked == null)
             {
-                yield return CadPrompt.ForEntity("Select PDF to clip");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.pdf.select-pdf-to-clip"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -684,13 +706,13 @@ namespace OpenCAD2D
 
                 if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
                 {
-                    c.Write("Object selected was not a PDF underlay.");
+                    c.Write(CadTexts.Get("cmd.pdf.object-selected-was-not-a-pdf"));
                     continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, found.Layer))
                 {
-                    c.Write("The object is on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                     continue;
                 }
 
@@ -698,7 +720,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Enter PDF clipping option",
+                CadTexts.Get("cmd.pdf.enter-pdf-clipping-option"),
                 new[] { "ON", "OFF", "Delete", "New boundary" },
                 "New boundary"
             );
@@ -719,7 +741,7 @@ namespace OpenCAD2D
 
             if (option == "Delete")
             {
-                SetPdfUnderlays(c, new List<string> { handle }, "Clip boundary", "Whole page", u =>
+                SetPdfUnderlays(c, new List<string> { handle }, "Clip boundary", "Whole page", u => // not translated: a name, compared with or stored
                 {
                     u.ClearClipBoundary();
                     u.IsClipped = false;
@@ -729,7 +751,11 @@ namespace OpenCAD2D
 
             if (picked.HasClipBoundary)
             {
-                yield return CadPrompt.ForKeyword("Delete old boundary?", new[] { "Yes", "No" }, "Yes");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.pdf.delete-old-boundary"),
+                    new[] { "Yes", "No" },
+                    "Yes"
+                );
 
                 if (c.Input.Is("No"))
                 {
@@ -746,8 +772,8 @@ namespace OpenCAD2D
             {
                 c.Write(
                     inverted
-                        ? "Inside mode - Objects inside boundary will be hidden."
-                        : "Outside mode - Objects outside boundary will be hidden."
+                        ? CadTexts.Get("cmd.pdf.inside-mode-objects-inside-boundary-will")
+                        : CadTexts.Get("cmd.pdf.outside-mode-objects-outside-boundary-will")
                 );
                 yield return ClipBoundaryPrompt();
 
@@ -764,7 +790,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rectangular"))
                 {
-                    yield return CadPrompt.ForPoint("Specify first corner point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.pdf.specify-first-corner-point"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -772,7 +798,7 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner point", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.pdf.specify-opposite-corner-point"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -788,7 +814,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Polygonal"))
                 {
                     var points = new List<GeoPoint2>();
-                    yield return CadPrompt.ForPoint("Specify first point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-point"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -800,7 +826,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForPoint(
-                            "Specify next point",
+                            CadTexts.Get("cmd.common.specify-next-point"),
                             points[points.Count - 1],
                             points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
                         );
@@ -837,9 +863,9 @@ namespace OpenCAD2D
                 while (corners == null)
                 {
                     yield return CadPrompt
-                        .ForEntity("Select polyline")
+                        .ForEntity(CadTexts.Get("cmd.pdf.select-polyline"))
                         .Expecting("Last")
-                        .MissingWith("Nothing Selected.");
+                        .MissingWith(CadTexts.Get("cmd.pdf.nothing-selected"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -850,7 +876,7 @@ namespace OpenCAD2D
 
                     if (!TryPolylineVertices(pickedEntity, out List<GeoPoint3> raw))
                     {
-                        c.Write("Selected object is not a polyline.");
+                        c.Write(CadTexts.Get("cmd.pdf.selected-object-is-not-a-polyline"));
                         continue;
                     }
 
@@ -875,7 +901,7 @@ namespace OpenCAD2D
 
                     if (candidate.Count < 3)
                     {
-                        c.Write("Invalid clipping boundary.");
+                        c.Write(CadTexts.Get("cmd.pdf.invalid-clipping-boundary"));
                         continue;
                     }
 
@@ -908,7 +934,7 @@ namespace OpenCAD2D
 
                                 if (clipped.Count < 3 || Math.Abs(Area(clipped)) <= pointTol)
                                 {
-                                    c.Write("Invalid clipping boundary.");
+                                    c.Write(CadTexts.Get("cmd.pdf.invalid-clipping-boundary"));
                                     continue;
                                 }
 
@@ -935,7 +961,7 @@ namespace OpenCAD2D
 
                 if (!TryWorldToPdfPage(underlayEntity, corners, tolerance, out pageCorners))
                 {
-                    c.Write("Invalid clipping boundary.");
+                    c.Write(CadTexts.Get("cmd.pdf.invalid-clipping-boundary"));
                     yield break;
                 }
 
@@ -969,7 +995,7 @@ namespace OpenCAD2D
                     || Math.Abs(pageCorners[1].Y - pageCorners[0].Y) <= tolerance.EqualPoint
                 )
                 {
-                    c.Write("Invalid clipping boundary.");
+                    c.Write(CadTexts.Get("cmd.pdf.invalid-clipping-boundary"));
                     yield break;
                 }
             }
@@ -977,13 +1003,13 @@ namespace OpenCAD2D
             {
                 if (PdfSelfIntersects(corners, tolerance.EqualPoint))
                 {
-                    c.Write("Self-intersecting clip boundaries are not acceptable.");
+                    c.Write(CadTexts.Get("cmd.pdf.self-intersecting-clip-boundaries-are-not"));
                     yield break;
                 }
 
                 if (pageCorners.Count < 3 || Math.Abs(Area(pageCorners)) <= tolerance.EqualPoint)
                 {
-                    c.Write("Invalid clipping boundary.");
+                    c.Write(CadTexts.Get("cmd.pdf.invalid-clipping-boundary"));
                     yield break;
                 }
             }
@@ -997,7 +1023,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         handle,
-                        "Clip boundary",
+                        "Clip boundary", // not translated: the name of an edit, read by programs
                         null,
                         asRectangle ? "Rectangular" : "Polygonal"
                     ),
@@ -1094,7 +1120,7 @@ namespace OpenCAD2D
 
             while (underlay == null)
             {
-                yield return CadPrompt.ForEntity("Select PDF underlay");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.pdf.select-pdf-underlay"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1105,13 +1131,13 @@ namespace OpenCAD2D
 
                 if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
                 {
-                    c.Write("Object selected was not a PDF underlay.");
+                    c.Write(CadTexts.Get("cmd.pdf.object-selected-was-not-a-pdf"));
                     continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, found.Layer))
                 {
-                    c.Write("The object is on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                     continue;
                 }
 
@@ -1122,13 +1148,13 @@ namespace OpenCAD2D
 
             if (pdf == null)
             {
-                c.Write("The PDF of the underlay cannot be read.");
+                c.Write(CadTexts.Get("cmd.pdf.the-pdf-of-the-underlay-cannot"));
                 yield break;
             }
 
             if (pdf.Layers.Count == 0)
             {
-                c.Write("There is no layer in the PDF.");
+                c.Write(CadTexts.Get("cmd.pdf.there-is-no-layer-in-the"));
                 yield break;
             }
 
@@ -1156,11 +1182,15 @@ namespace OpenCAD2D
             {
                 foreach (PdfLayer layer in pdf.Layers)
                 {
-                    c.Write("  " + layer.Name.PadRight(30) + (CadPdfLayers.IsOn(layer, overrides) ? "On" : "Off"));
+                    c.Write("  " + layer.Name.PadRight(30) + (CadPdfLayers.IsOn(layer, overrides) ? "On" : "Off")); // not translated: a name, compared with or stored
                 }
 
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter layer name to switch or", new[] { "All ON", "All OFf" }, "done")
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.pdf.enter-layer-name-to-switch-or"),
+                        new[] { "All ON", "All OFf" },
+                        "done"
+                    )
                     .AllowingSpaces();
 
                 if (c.Input.Kind == CadInputKind.Keyword)
@@ -1191,7 +1221,7 @@ namespace OpenCAD2D
 
                 if (named == null)
                 {
-                    c.Write("No matching layer found.");
+                    c.Write(CadTexts.Get("cmd.pdf.no-matching-layer-found"));
                     continue;
                 }
 
@@ -1224,7 +1254,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         handle,
-                        "PDF layers",
+                        "PDF layers", // not translated: the name of an edit, read by programs
                         null,
                         kept.Count.ToString(CultureInfo.InvariantCulture)
                     ),
@@ -1253,11 +1283,11 @@ namespace OpenCAD2D
         {
             if (PdfsNamed(c.Database, "*").Count == 0)
             {
-                c.Write("No PDF underlays in current drawing.");
+                c.Write(CadTexts.Get("cmd.pdf.no-pdf-underlays-in-current-drawing"));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter PDF underlay option", PdfUnderlayOptions);
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.pdf.enter-pdf-underlay-option"), PdfUnderlayOptions);
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -1266,7 +1296,11 @@ namespace OpenCAD2D
 
             string option = c.Input.Text;
             yield return CadPrompt.ForString(
-                option == "?" ? "PDF underlays to list" : "Enter list of PDF underlays to " + option.ToLowerInvariant(),
+                option == "?" ? CadTexts.Get("cmd.pdf.pdf-underlays-to-list")
+                    : option == "Detach" ? CadTexts.Get("cmd.pdf.underlays-to-detach")
+                    : option == "Path" ? CadTexts.Get("cmd.pdf.underlays-to-path")
+                    : option == "Reload" ? CadTexts.Get("cmd.pdf.underlays-to-reload")
+                    : CadTexts.Get("cmd.pdf.underlays-to-unload"),
                 option == "?" ? "*" : null
             );
             string names =
@@ -1283,14 +1317,14 @@ namespace OpenCAD2D
 
             if (found.Count == 0 && option != "?")
             {
-                c.Write("No matching PDF underlay names found.");
+                c.Write(CadTexts.Get("cmd.pdf.no-matching-pdf-underlay-names-found"));
                 yield break;
             }
 
             switch (option)
             {
                 case "?":
-                    c.Write("PDF Underlay Name".PadRight(33) + "Instances  Path");
+                    c.Write(CadTexts.Get("cmd.pdf.underlay-list-heading"));
                     c.Write(new string('-', 17).PadRight(33) + new string('-', 9) + "  " + new string('-', 10));
 
                     foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
@@ -1303,7 +1337,12 @@ namespace OpenCAD2D
                         );
                     }
 
-                    c.Write("Total PDF underlay definitions: " + found.Count.ToString(CultureInfo.InvariantCulture));
+                    c.Write(
+                        CadTexts.Format(
+                            "cmd.pdf.total-pdf-underlay-definitions",
+                            found.Count.ToString(CultureInfo.InvariantCulture)
+                        )
+                    );
                     break;
                 case "Detach":
                     DetachPdfs(c, found);
@@ -1316,10 +1355,16 @@ namespace OpenCAD2D
 
                     foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
                     {
-                        c.Write("  Reloading...");
+                        c.Write(CadTexts.Get("cmd.pdf.reloading"));
                         string at = c.Document.Xrefs.Locate(pdf.Value.SourceFileName);
-                        c.Write("Reload PDF underlay " + pdf.Key + ": " + (at ?? pdf.Value.SourceFileName));
-                        c.Write(at == null ? pdf.Key + ": PDF file not found." : pdf.Key + " loaded and relinked.");
+                        c.Write(
+                            CadTexts.Line("cmd.pdf.reload-pdf-underlay", pdf.Key, (at ?? pdf.Value.SourceFileName))
+                        );
+                        c.Write(
+                            at == null
+                                ? CadTexts.Line("cmd.pdf.pdf-file-not-found", pdf.Key)
+                                : CadTexts.Line("cmd.pdf.loaded-and-relinked", pdf.Key)
+                        );
                     }
 
                     SetPdfsLoaded(c, found, true);
@@ -1327,9 +1372,9 @@ namespace OpenCAD2D
                 case "Path":
                     foreach (KeyValuePair<string, DxfPdfDefinition> pdf in found)
                     {
-                        c.Write("PDF underlay name: " + pdf.Key);
-                        c.Write("Old path:          " + pdf.Value.SourceFileName);
-                        yield return CadPrompt.ForString("Enter New path");
+                        c.Write(CadTexts.Line("cmd.pdf.pdf-underlay-name", pdf.Key));
+                        c.Write(CadTexts.Line("cmd.pdf.old-path", pdf.Value.SourceFileName));
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.pdf.enter-new-path"));
                         string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                         if (
@@ -1344,7 +1389,7 @@ namespace OpenCAD2D
                                     new CadEditRecord(
                                         CadEditRecordKind.TableChanged,
                                         null,
-                                        "PDF underlay path",
+                                        "PDF underlay path", // not translated: the name of an edit, read by programs
                                         pdf.Value.SourceFileName,
                                         typed
                                     ),
@@ -1385,7 +1430,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.TableChanged,
                     null,
-                    "Detach PDF underlay",
+                    "Detach PDF underlay", // not translated: the name of an edit, read by programs
                     string.Join(",", detaching),
                     null
                 )
@@ -1412,7 +1457,7 @@ namespace OpenCAD2D
         )
         {
             var names = found.Select(p => p.Key).ToList();
-            string property = loaded ? "Reload PDF underlay" : "Unload PDF underlay";
+            string property = loaded ? "Reload PDF underlay" : "Unload PDF underlay"; // not translated: a name, compared with or stored
             c.Apply(
                 new[]
                 {

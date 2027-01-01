@@ -63,7 +63,7 @@ namespace OpenCAD2D
 
             if (_layerSetDepth == 0)
             {
-                throw new InvalidOperationException("No set of layer changes is open.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.document.no-set-of-layer-changes-is"));
             }
 
             if (--_layerSetDepth == 0 && _groupDepth == 0)
@@ -162,14 +162,14 @@ namespace OpenCAD2D
         {
             if (!LayerPreviousMode)
             {
-                return CadEditResult.Refuse("Layer-Previous is disabled. Use LAYERPMODE to turn it on.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.layer-previous-is-disabled-use-layerpmode"));
             }
 
             CadLayerChange change = _layerChanges.Count == 0 ? null : _layerChanges[_layerChanges.Count - 1];
 
             if (change == null)
             {
-                return CadEditResult.Refuse("*No previous layer status*");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.no-previous-layer-status"));
             }
 
             List<CadEditRecord> planned = change.Plan(this, notes);
@@ -199,7 +199,7 @@ namespace OpenCAD2D
                     && Database.LayerTable[Database.Clayer].IsOff
                 )
                 {
-                    notes.Add("*Warning* The current layer is turned off.");
+                    notes.Add(CadTexts.Get("cmd.document.warning-the-current-layer-is-turned"));
                 }
 
                 return result;
@@ -701,7 +701,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             freeze.Viewport,
-                            "VP Freeze",
+                            "VP Freeze", // not translated: the name of an edit, read by programs
                             string.Join(",", now),
                             string.Join(",", back)
                         )
@@ -717,7 +717,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Viewport overrides of " + look.Layer + " in " + look.Viewport,
+                            "Viewport overrides of " + look.Layer + " in " + look.Viewport, // not translated: the name of an edit, read by programs
                             "changed",
                             "restored"
                         )
@@ -729,7 +729,7 @@ namespace OpenCAD2D
             {
                 if (!database.LayerTable.Has(_current))
                 {
-                    notes.Add("*Note* The previously current layer was not set because it no longer exists.");
+                    notes.Add(CadTexts.Get("cmd.document.note-the-previously-current-layer-was"));
                 }
                 else
                 {
@@ -747,7 +747,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.TableChanged,
                                 null,
-                                "Layer " + target.Name,
+                                "Layer " + target.Name, // not translated: the name of an edit, read by programs
                                 "frozen",
                                 "thawed"
                             )
@@ -763,7 +763,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.SettingChanged,
                                 null,
-                                "Current layer",
+                                "Current layer", // not translated: the name of an edit, read by programs
                                 database.Clayer,
                                 target.Name
                             )
@@ -798,7 +798,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.TableChanged,
                             null,
-                            "Layer " + look.Name,
+                            "Layer " + look.Name, // not translated: the name of an edit, read by programs
                             "changed",
                             "restored"
                         )
@@ -814,9 +814,7 @@ namespace OpenCAD2D
 
             if (linetype)
             {
-                notes.Add(
-                    "*Note* The linetype of one or more layers could not be restored because the linetype is no longer loaded."
-                );
+                notes.Add(CadTexts.Get("cmd.document.note-the-linetype-of-one-or"));
             }
 
             return records;

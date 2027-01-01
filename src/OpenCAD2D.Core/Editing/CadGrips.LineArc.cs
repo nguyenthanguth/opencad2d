@@ -36,8 +36,8 @@ namespace OpenCAD2D
             {
                 return CadEditResult.Refuse(
                     entity is DxfLine
-                        ? "The point would leave the line no length."
-                        : "The point would leave the arc no sweep."
+                        ? CadTexts.Get("error.grips.the-point-would-leave-the-line")
+                        : CadTexts.Get("error.grips.the-point-would-leave-the-arc")
                 );
             }
 
@@ -73,12 +73,12 @@ namespace OpenCAD2D
 
             if (!(entity is DxfArc) || grip.Kind != CadGripKind.Middle)
             {
-                return CadEditResult.Refuse("Only the middle of an arc has a radius to change.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-an-arc-2"));
             }
 
             if (!RadiusAt(CloneOf(entity), point))
             {
-                return CadEditResult.Refuse("An arc needs a radius above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-arc-needs-a-radius-above"));
             }
 
             return Reshape(
@@ -111,19 +111,21 @@ namespace OpenCAD2D
 
             if (!(entity is DxfLine) && !(entity is DxfArc))
             {
-                return CadEditResult.Refuse("The drawing has no line or arc " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-line-or", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<CadGrip> grips = Of(entity);
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
-                return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-has-no-grip", CadDocument.KindName(entity), gripIndex)
+                );
             }
 
             grip = grips[gripIndex];

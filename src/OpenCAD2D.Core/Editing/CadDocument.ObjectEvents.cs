@@ -258,7 +258,7 @@ namespace OpenCAD2D
             if (_objectHandlerDepth > 0)
             {
                 throw new InvalidOperationException(
-                    member + " cannot be called from an event handler: keep the work for after the event."
+                    member + " cannot be called from an event handler: keep the work for after the event." // not translated: what plugins and Remote read, or the name of an edit
                 );
             }
         }
@@ -489,7 +489,7 @@ namespace OpenCAD2D
                 catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadDocument: a handler of " + name + " threw.", exception);
-                    ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message);
+                    ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message); // not translated: what plugins and Remote read, or the name of an edit
                 }
             }
         }

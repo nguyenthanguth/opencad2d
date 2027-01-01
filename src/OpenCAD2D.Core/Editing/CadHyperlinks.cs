@@ -56,7 +56,7 @@ namespace OpenCAD2D
         public const int MaxLength = 255;
 
         /// <summary>The words under a hyperlink's text in the tooltip the cursor shows over its object, as AutoCAD writes them.</summary>
-        public const string FollowHint = "CTRL + click to follow link";
+        public const string FollowHint = "CTRL + click to follow link"; // not translated: a public constant, compared with and handed to programs
 
         /// <summary>
         /// Says where a hyperlink leads. An address with a scheme (<c>https:</c>, <c>ftp:</c>) or starting <c>www.</c> is a web
@@ -118,7 +118,9 @@ namespace OpenCAD2D
         public static string Tooltip(DxfEntity entity)
         {
             DxfHyperLink first = First(entity);
-            return first == null ? null : DisplayText(first) + "\n" + FollowHint;
+            return first == null
+                ? null
+                : CadTexts.Join(DisplayText(first), "\n", CadTexts.Get("cmd.hyperlinks.ctrl-click-to-follow-link"));
         }
 
         /// <summary>
@@ -171,16 +173,16 @@ namespace OpenCAD2D
         {
             if (link.Name.Length > MaxLength)
             {
-                return "The URL you entered contains too many characters. URL string is currently limited to 255 characters in length.";
+                return CadTexts.Get("cmd.hyperlinks.the-url-you-entered-contains-too");
             }
 
             if (link.Description.Length > MaxLength)
             {
-                return "The text you entered in \"Text to display\" field contains too many characters. This text is currently limited to 255 characters in length.";
+                return CadTexts.Get("cmd.hyperlinks.the-text-you-entered-in-text");
             }
 
             return link.SubLocation.Length > MaxLength
-                ? "The location you specified contains too many characters. Location string is currently limited to 255 characters in length."
+                ? CadTexts.Get("cmd.hyperlinks.the-location-you-specified-contains-too")
                 : null;
         }
 

@@ -46,11 +46,26 @@ namespace OpenCAD2D
             ['c'] = new Glyph("Flatness", "M3 17h13l5-10H8z", string.Empty, null),
             ['e'] = new Glyph("Circularity", "M12 12m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0", string.Empty, null),
             ['u'] = new Glyph("Straightness", "M4 12h16", string.Empty, null),
-            ['d'] = new Glyph("Profile of a surface", "M4 16a8 8 0 0 1 16 0z", string.Empty, null),
-            ['k'] = new Glyph("Profile of a line", "M4 16a8 8 0 0 1 16 0", string.Empty, null),
-            ['h'] = new Glyph("Circular runout", "M7 20 15 7", "M17 3.8 13.3 6 16.7 8z", null),
+            ['d'] = new Glyph(
+                CadTexts.Get("cmd.gdt-glyphs.profile-of-a-surface"),
+                "M4 16a8 8 0 0 1 16 0z",
+                string.Empty,
+                null
+            ),
+            ['k'] = new Glyph(
+                CadTexts.Get("cmd.gdt-glyphs.profile-of-a-line"),
+                "M4 16a8 8 0 0 1 16 0",
+                string.Empty,
+                null
+            ),
+            ['h'] = new Glyph(
+                CadTexts.Get("cmd.gdt-glyphs.circular-runout"),
+                "M7 20 15 7",
+                "M17 3.8 13.3 6 16.7 8z",
+                null
+            ),
             ['t'] = new Glyph(
-                "Total runout",
+                CadTexts.Get("cmd.gdt-glyphs.total-runout"),
                 "M3 20h16M5 20 10 12M12 20 17 12",
                 "M12 8.8 8.3 10.9 11.7 13.1zM19 8.8 15.3 10.9 18.7 13.1z",
                 null
@@ -61,10 +76,10 @@ namespace OpenCAD2D
                 string.Empty,
                 null
             ),
-            ['m'] = new Glyph("Maximum material condition", Circle, string.Empty, "M"),
-            ['l'] = new Glyph("Least material condition", Circle, string.Empty, "L"),
-            ['s'] = new Glyph("Regardless of feature size", Circle, string.Empty, "S"),
-            ['p'] = new Glyph("Projected tolerance zone", Circle, string.Empty, "P"),
+            ['m'] = new Glyph(CadTexts.Get("cmd.gdt-glyphs.maximum-material-condition"), Circle, string.Empty, "M"),
+            ['l'] = new Glyph(CadTexts.Get("cmd.gdt-glyphs.least-material-condition"), Circle, string.Empty, "L"),
+            ['s'] = new Glyph(CadTexts.Get("cmd.gdt-glyphs.regardless-of-feature-size"), Circle, string.Empty, "S"),
+            ['p'] = new Glyph(CadTexts.Get("cmd.gdt-glyphs.projected-tolerance-zone"), Circle, string.Empty, "P"),
         };
 
         /// <summary>
@@ -190,7 +205,7 @@ namespace OpenCAD2D
                     }
 
                     default:
-                        throw new FormatException("The path has a command the glyphs do not use: " + command + ".");
+                        throw new FormatException("The path has a command the glyphs do not use: " + command + "."); // not translated: for programmers (D9)
                 }
             }
 

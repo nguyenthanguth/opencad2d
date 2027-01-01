@@ -231,14 +231,14 @@ namespace OpenCAD2D.Plugins
         {
             if (keyword.Length < 2 || keyword.Length > 16)
             {
-                return "is 2 to 16 letters and digits long.";
+                return CadTexts.Get("error.plugin-host.is-2-to-16-letters-and");
             }
 
             foreach (char c in keyword)
             {
                 if (!char.IsLetterOrDigit(c))
                 {
-                    return "is letters and digits only.";
+                    return CadTexts.Get("error.plugin-host.is-letters-and-digits-only");
                 }
             }
 
@@ -246,7 +246,7 @@ namespace OpenCAD2D.Plugins
             {
                 if (keyword.StartsWith(word, StringComparison.Ordinal))
                 {
-                    return "is, or starts with, " + word + ", an AutoCAD object snap.";
+                    return CadTexts.Format("error.plugin-host.is-or-starts-with-an-autocad", word);
                 }
             }
 
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Plugins
             {
                 if (string.Equals(keyword, word, StringComparison.Ordinal))
                 {
-                    return "is " + word + ", a point modifier.";
+                    return CadTexts.Format("error.plugin-host.is-a-point-modifier", word);
                 }
             }
 
@@ -285,7 +285,7 @@ namespace OpenCAD2D.Plugins
             if (_closed)
             {
                 throw new InvalidOperationException(
-                    "The plugin " + PluginName + " adds to the window only in Initialize."
+                    CadTexts.Format("cmd.plugin-host.the-plugin-adds-to-the-window", PluginName)
                 );
             }
         }

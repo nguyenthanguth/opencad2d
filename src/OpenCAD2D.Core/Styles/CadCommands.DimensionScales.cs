@@ -283,16 +283,17 @@ namespace OpenCAD2D
         {
             if (!dimension.CanHoldDimensionContexts())
             {
-                return "A "
-                    + CadDocument.KindName(dimension)
-                    + " is not made annotative here: it is of a kind the presenter has no annotative picture of yet.";
+                return CadTexts.Format(
+                    "cmd.dimension-scales.a-is-not-made-annotative-here",
+                    CadDocument.KindName(dimension)
+                );
             }
 
             DxfAnnotationScale scale = CurrentScale(database, isModel);
 
             if (!TryScaleRatio(scale, out double ratio))
             {
-                return "The drawing has no annotation scale to make it annotative at.";
+                return CadTexts.Get("cmd.dimension-scales.the-drawing-has-no-annotation-scale");
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
@@ -347,9 +348,7 @@ namespace OpenCAD2D
             if (!dimension.CanHoldDimensionContexts())
             {
                 throw new NotSupportedException(
-                    "A "
-                        + CadDocument.KindName(dimension)
-                        + " is not shown at a second scale here: it is of a kind the presenter lays out at one scale only."
+                    CadTexts.Format("cmd.dimension-scales.a-is-not-shown-at-a", CadDocument.KindName(dimension))
                 );
             }
 
@@ -360,7 +359,7 @@ namespace OpenCAD2D
             if (picture == null)
             {
                 throw new NotSupportedException(
-                    "A " + CadDocument.KindName(dimension) + " is not laid out at a second scale here."
+                    CadTexts.Format("cmd.dimension-scales.a-is-not-laid-out-at", CadDocument.KindName(dimension))
                 );
             }
 

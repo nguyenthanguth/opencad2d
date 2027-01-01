@@ -108,7 +108,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>The label.</returns>
         internal static string AccessLabel(DclTile tile)
         {
-            string label = tile.Get("label") ?? string.Empty;
+            string label = CadUiLanguage.Show(tile.Get("label") ?? string.Empty);
             var text = new StringBuilder(label.Length + 2);
             bool marked = false;
 

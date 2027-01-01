@@ -164,7 +164,7 @@ namespace OpenCAD2D
             {
                 if (IsExtraction)
                 {
-                    return "Data extraction: " + ConnectionString;
+                    return CadTexts.Format("cmd.data-links.data-extraction", ConnectionString);
                 }
 
                 CadDataSource.TryParse(ConnectionString, out string file, out _, out _);
@@ -393,7 +393,7 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, settings.Name.Trim())
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, settings.Name.Trim()) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -422,12 +422,12 @@ namespace OpenCAD2D
 
             if (link == null)
             {
-                return CadEditResult.Refuse("Data link " + name + " does not exist.");
+                return CadEditResult.Refuse(CadTexts.Format("error.data-links.data-link-does-not-exist", name));
             }
 
             if (string.Equals(link.DataAdapterId, ExtractionAdapter, StringComparison.Ordinal))
             {
-                return CadEditResult.Refuse("A data extraction link is changed in the Data Extraction wizard.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.a-data-extraction-link-is-changed"));
             }
 
             CadEditResult refused = Check(document, settings, link);
@@ -444,7 +444,7 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, settings.Name.Trim())
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, settings.Name.Trim()) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -479,19 +479,19 @@ namespace OpenCAD2D
 
             if (link == null)
             {
-                return CadEditResult.Refuse("Data link " + name + " does not exist.");
+                return CadEditResult.Refuse(CadTexts.Format("error.data-links.data-link-does-not-exist", name));
             }
 
             string target = newName.Trim();
 
             if (!IsValidName(target))
             {
-                return CadEditResult.Refuse("Invalid data link name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.invalid-data-link-name"));
             }
 
             if (!string.Equals(target, name, StringComparison.OrdinalIgnoreCase) && Find(document, target) != null)
             {
-                return CadEditResult.Refuse("Data link name in use.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.data-link-name-in-use"));
             }
 
             string handle = link.Handle;
@@ -499,7 +499,7 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, target)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, target) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -522,12 +522,12 @@ namespace OpenCAD2D
 
             if (link == null)
             {
-                return CadEditResult.Refuse("Data link " + name + " does not exist.");
+                return CadEditResult.Refuse(CadTexts.Format("error.data-links.data-link-does-not-exist", name));
             }
 
             if (link.GetTargets().Count > 0)
             {
-                return CadEditResult.Refuse("The data link is being used and cannot be deleted.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.the-data-link-is-being-used"));
             }
 
             string handle = link.Handle;
@@ -535,7 +535,7 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, null)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, null) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -572,14 +572,14 @@ namespace OpenCAD2D
 
             if (!CanHold(document))
             {
-                return CadEditResult.Refuse("Data links need a drawing of AutoCAD 2007 or later.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.data-links-need-a-drawing-of"));
             }
 
             DxfDataLink link = Find(document, linkName ?? throw new ArgumentNullException(nameof(linkName)));
 
             if (link == null)
             {
-                return CadEditResult.Refuse("Data link not found.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.data-link-not-found"));
             }
 
             if (
@@ -589,12 +589,14 @@ namespace OpenCAD2D
                 )
             )
             {
-                return CadEditResult.Refuse("The object " + tableHandle + " is not a table.");
+                return CadEditResult.Refuse(CadTexts.Format("error.data-links.the-object-is-not-a-table", tableHandle));
             }
 
             if (row < 0 || column < 0 || row >= table.NumRows || column >= table.NumColumns)
             {
-                return CadEditResult.Refuse("The table has no cell " + CadTableEditor.CellName(row, column) + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.data-links.the-table-has-no-cell", CadTableEditor.CellName(row, column))
+                );
             }
 
             CadSheet data;
@@ -618,9 +620,10 @@ namespace OpenCAD2D
                     if (table.GetDataLink(r, c) != null)
                     {
                         return CadEditResult.Refuse(
-                            "The cells "
-                                + CadTableEditor.CellName(r, c)
-                                + " are linked to data already: detach the link first."
+                            CadTexts.Format(
+                                "error.data-links.the-cells-are-linked-to-data",
+                                CadTableEditor.CellName(r, c)
+                            )
                         );
                     }
                 }
@@ -631,7 +634,7 @@ namespace OpenCAD2D
                 "TABLEDIT",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.PropertyChanged, tableHandle, "Data link", null, linkName),
+                    new CadEditRecord(CadEditRecordKind.PropertyChanged, tableHandle, "Data link", null, linkName), // not translated: the name of an edit, read by programs
                 },
                 s =>
                 {
@@ -670,7 +673,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                return CadEditResult.Refuse("The object " + tableHandle + " is not a table.");
+                return CadEditResult.Refuse(CadTexts.Format("error.data-links.the-object-is-not-a-table", tableHandle));
             }
 
             if (
@@ -681,7 +684,7 @@ namespace OpenCAD2D
                 || table.GetDataLink(row, column) == null
             )
             {
-                return CadEditResult.Refuse("The cell is not linked to data.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.the-cell-is-not-linked-to"));
             }
 
             return document.ApplyEdit(
@@ -691,7 +694,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         tableHandle,
-                        "Data link",
+                        "Data link", // not translated: the name of an edit, read by programs
                         table.GetDataLink(row, column).Name,
                         null
                     ),
@@ -757,12 +760,11 @@ namespace OpenCAD2D
 
                         if (block != null && !CanGrow(target, block, data[link.Handle]))
                         {
-                            string why =
-                                "The rows or columns the data has grown by cannot be put in after the cells "
-                                + CadTableEditor.CellName(block.TopRow, block.LeftColumn)
-                                + " to "
-                                + CadTableEditor.CellName(block.BottomRow, block.RightColumn)
-                                + ": the table is left as it is, the rows below not written over.";
+                            string why = CadTexts.Format(
+                                "cmd.data-links.the-rows-or-columns-the-data",
+                                CadTableEditor.CellName(block.TopRow, block.LeftColumn),
+                                CadTableEditor.CellName(block.BottomRow, block.RightColumn)
+                            );
                             failures[link.Handle] = why;
                             messages.Add(link.Name + ": " + why);
                             break;
@@ -776,7 +778,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             table.Handle,
-                            "Data link",
+                            "Data link", // not translated: the name of an edit, read by programs
                             link.Name,
                             link.Name
                         )
@@ -911,7 +913,7 @@ namespace OpenCAD2D
                 "DATALINKUPDATE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, "written")
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, "written") // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -1234,14 +1236,14 @@ namespace OpenCAD2D
 
             if (!CanHold(document))
             {
-                return CadEditResult.Refuse("Data links need a drawing of AutoCAD 2007 or later.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.data-links-need-a-drawing-of"));
             }
 
             string name = (settings.Name ?? string.Empty).Trim();
 
             if (!IsValidName(name))
             {
-                return CadEditResult.Refuse("Invalid data link name.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.invalid-data-link-name"));
             }
 
             DxfDataLink other = Find(document, name);
@@ -1251,7 +1253,7 @@ namespace OpenCAD2D
                 && (own == null || !string.Equals(other.Handle, own.Handle, StringComparison.OrdinalIgnoreCase))
             )
             {
-                return CadEditResult.Refuse("Data link name in use.");
+                return CadEditResult.Refuse(CadTexts.Get("error.data-links.data-link-name-in-use"));
             }
 
             if (settings.PathType == CadDataLinkPathType.RelativePath && FolderOf(document) == null)
@@ -1295,14 +1297,14 @@ namespace OpenCAD2D
             string file = settings.File ?? string.Empty;
             string sheet = settings.EffectiveSheet;
             string details =
-                settings.RangeKind == CadDataLinkRangeKind.NamedRange ? "Named range: " + settings.NamedRange
+                settings.RangeKind == CadDataLinkRangeKind.NamedRange ? "Named range: " + settings.NamedRange // not translated: stored in the drawing
                 : settings.RangeKind == CadDataLinkRangeKind.CellRange
-                    ? "Range: " + (sheet.Length == 0 ? string.Empty : sheet + "!") + settings.Range
-                : "Entire sheet: " + sheet;
+                    ? "Range: " + (sheet.Length == 0 ? string.Empty : sheet + "!") + settings.Range // not translated: stored in the drawing
+                : "Entire sheet: " + sheet; // not translated: stored in the drawing
             return new LinkValues
             {
                 Adapter = CadDataSource.ExcelAdapter,
-                ToolTip = "Data Link\n" + settings.Name.Trim() + "\n" + file + "\nLink details: " + details,
+                ToolTip = "Data Link\n" + settings.Name.Trim() + "\n" + file + "\nLink details: " + details, // not translated: stored in the drawing
                 Connection = connection,
                 Update =
                     ExcelDefaults
@@ -1320,7 +1322,7 @@ namespace OpenCAD2D
         internal static DxfDataLink Make(DxfDatabase database, string name, LinkValues values)
         {
             DxfDBDictionary root = database.NamedObjectsDictionary
-                ?? throw new InvalidOperationException("The drawing has no dictionary of objects to hold a data link.");
+                ?? throw new InvalidOperationException(CadTexts.Get("cmd.data-links.the-drawing-has-no-dictionary-of"));
 
             if (database.DataLinkDictionary == null)
             {

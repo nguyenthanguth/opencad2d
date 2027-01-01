@@ -18,7 +18,9 @@ namespace OpenCAD2D
     internal static class CadHatchAssociation
     {
         /// <summary>The command-line message AutoCAD 2021 writes whenever an edit removes a hatch's boundary associativity.</summary>
-        internal const string DisassociatedNotice = "Hatch boundary associativity removed.";
+        internal static readonly string DisassociatedNotice = CadTexts.Get(
+            "cmd.hatch-association.hatch-boundary-associativity-removed"
+        );
 
         /// <summary>
         /// Ties copies of associative hatches made by COPY or MIRROR to the copies of their boundary objects when every
@@ -105,25 +107,25 @@ namespace OpenCAD2D
             "Color",
             "Layer",
             "Linetype",
-            "Linetype scale",
+            "Linetype scale", // not translated: the name of an edit, read by programs
             "Lineweight",
             "Transparency",
-            "Plot style",
+            "Plot style", // not translated: the name of an edit, read by programs
             "Visible",
             "Hyperlink",
             "Material",
-            "Annotation scale",
+            "Annotation scale", // not translated: the name of an edit, read by programs
             "Thickness",
-            "Linetype generation",
+            "Linetype generation", // not translated: the name of an edit, read by programs
             "SetByLayer",
-            "Match properties",
+            "Match properties", // not translated: the name of an edit, read by programs
             "Associative",
             "Hatch",
-            "Hatch origin",
-            "VP Freeze",
-            "Start segment width",
-            "End segment width",
-            "Global width",
+            "Hatch origin", // not translated: the name of an edit, read by programs
+            "VP Freeze", // not translated: the name of an edit, read by programs
+            "Start segment width", // not translated: the name of an edit, read by programs
+            "End segment width", // not translated: the name of an edit, read by programs
+            "Global width", // not translated: the name of an edit, read by programs
         };
 
         private static bool IsNonGeometricProperty(string property) =>

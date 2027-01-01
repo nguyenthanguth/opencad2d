@@ -115,8 +115,8 @@ namespace OpenCAD2D.Plugins
             _commands = new[]
             {
                 new CadCommand(LoadCommand, LoadByPath),
-                new CadCommand(UnloadCommand, c => ByName(c, "unload", (n, m) => Unload(n))),
-                new CadCommand(ReloadCommand, c => ByName(c, "reload", Reload)),
+                new CadCommand(UnloadCommand, c => ByName(c, "unload", (n, m) => Unload(n))), // not translated: which of the two, not shown
+                new CadCommand(ReloadCommand, c => ByName(c, "reload", Reload)), // not translated: as above
             };
             ReadSettings();
         }
@@ -427,7 +427,7 @@ namespace OpenCAD2D.Plugins
                 path,
                 trusted,
                 true,
-                "Loaded " + name + ". " + string.Join(" ", warnings)
+                CadTexts.Format("cmd.plugin-manager.loaded", name, string.Join(" ", warnings))
             );
             Changed();
         }
@@ -442,7 +442,7 @@ namespace OpenCAD2D.Plugins
         {
             if (!File.Exists(path))
             {
-                throw new FileNotFoundException("Could not load file or assembly '" + path + "'.", path);
+                throw new FileNotFoundException("Could not load file or assembly '" + path + "'.", path); // not translated: a name plugins and tools refer to, or a line of the log
             }
 
             Assembly loaded = AssemblyAt(path);
@@ -481,17 +481,15 @@ namespace OpenCAD2D.Plugins
                     name ?? string.Empty,
                     string.Empty,
                     false,
-                    "No plugin " + name + " is loaded."
+                    CadTexts.Format("cmd.plugin-manager.no-plugin-is-loaded", name)
                 );
             }
 
             bool freed = CanUnload && plugin.Adopted == null;
             UnloadQuietly(plugin);
             string message = freed
-                ? "Unloaded " + plugin.Name + "."
-                : "Switched "
-                    + plugin.Name
-                    + " off: its commands are gone, and its code stays loaded until the presenter restarts.";
+                ? CadTexts.Format("cmd.plugin-manager.unloaded", plugin.Name)
+                : CadTexts.Format("cmd.plugin-manager.switched-off-its-commands-are-gone", plugin.Name);
             Record(CadPluginAction.Unload, plugin.Name, plugin.Path, plugin.IsTrusted, true, message);
             Changed();
             return new CadPluginResult(true, message, plugin, null);
@@ -517,7 +515,7 @@ namespace OpenCAD2D.Plugins
                     name ?? string.Empty,
                     string.Empty,
                     false,
-                    "No plugin " + name + " is known in this session."
+                    CadTexts.Format("cmd.plugin-manager.no-plugin-is-known-in-this", name)
                 );
             }
 
@@ -529,7 +527,7 @@ namespace OpenCAD2D.Plugins
                     plugin.Name,
                     plugin.Path,
                     plugin.IsTrusted,
-                    "There is no file " + plugin.Path + " to reload " + plugin.Name + " from."
+                    CadTexts.Format("cmd.plugin-manager.there-is-no-file-to-reload", plugin.Path, plugin.Name)
                 );
             }
 
@@ -756,7 +754,7 @@ namespace OpenCAD2D.Plugins
                         Path.GetFileName(folder),
                         folder,
                         IsTrusted(folder),
-                        "The bundle " + folder + " cannot be read: " + exception.Message,
+                        CadTexts.Format("cmd.plugin-manager.the-bundle-cannot-be-read", folder, exception.Message),
                         exception
                     )
                 );
@@ -782,7 +780,7 @@ namespace OpenCAD2D.Plugins
                         bundle.LeftOut.Add(
                             new KeyValuePair<string, string>(
                                 part.Module,
-                                menu?.Message ?? "menus and ribbons need the app's window"
+                                menu?.Message ?? CadTexts.Get("cmd.plugin-manager.menus-and-ribbons-need-the-apps")
                             )
                         );
                     }
@@ -806,7 +804,7 @@ namespace OpenCAD2D.Plugins
 
             if (bundle.LeftOut.Count > 0)
             {
-                string message = "Bundle " + bundle.Name + ", left out: " + bundle.LeftOutLine + ".";
+                string message = CadTexts.Format("cmd.plugin-manager.bundle-left-out", bundle.Name, bundle.LeftOutLine);
                 Record(CadPluginAction.Load, bundle.Name, folder, IsTrusted(folder), true, message);
                 results.Add(new CadPluginResult(true, message, null, null));
             }
@@ -944,7 +942,13 @@ namespace OpenCAD2D.Plugins
                     || exception is PathTooLongException
                 )
             {
-                return Refuse(action, path, path, false, "\"" + path + "\" is not a path: " + exception.Message);
+                return Refuse(
+                    action,
+                    path,
+                    path,
+                    false,
+                    CadTexts.Format("cmd.plugin-manager.is-not-a-path", path, exception.Message)
+                );
             }
 
             Assembly adopted = _plugins.Find(p => !p.IsLoaded && p.Adopted != null && SamePath(p.Path, full))?.Adopted;
@@ -956,7 +960,7 @@ namespace OpenCAD2D.Plugins
 
                 if (again != null)
                 {
-                    string said = "Loaded " + again.Name + " as a tool loaded it: a new build is read after a restart.";
+                    string said = CadTexts.Format("cmd.plugin-manager.loaded-as-a-tool-loaded-it", again.Name);
                     return new CadPluginResult(true, said, again, null);
                 }
             }
@@ -982,7 +986,7 @@ namespace OpenCAD2D.Plugins
                     file,
                     full,
                     false,
-                    "There is no plugin " + full + ": a plugin is a .dll, a .csproj, or the folder of one."
+                    CadTexts.Format("cmd.plugin-manager.there-is-no-plugin-a-plugin", full)
                 );
             }
 
@@ -994,12 +998,7 @@ namespace OpenCAD2D.Plugins
                     stem,
                     full,
                     IsTrusted(full),
-                    file
-                        + " is a lone source file: a C# plugin is a folder with a .csproj. Put it in Plugins\\"
-                        + stem
-                        + "\\ with "
-                        + stem
-                        + ".csproj (see the plugin guide)."
+                    CadTexts.Format("cmd.plugin-manager.is-a-lone-source-file-a", file, stem, stem)
                 );
             }
 
@@ -1014,10 +1013,7 @@ namespace OpenCAD2D.Plugins
                     file,
                     full,
                     IsTrusted(full),
-                    full
-                        + " holds "
-                        + projects.Count.ToString(CultureInfo.InvariantCulture)
-                        + " .csproj files: a plugin folder holds one."
+                    CadTexts.Plural("cmd.plugin-manager.holds-csproj-files-a-plugin-folder", projects.Count, full)
                 );
             }
 
@@ -1028,11 +1024,7 @@ namespace OpenCAD2D.Plugins
                     file,
                     full,
                     IsTrusted(full),
-                    "The folder "
-                        + full
-                        + " holds .cs files and no .csproj: a C# plugin is a folder with a .csproj. Add "
-                        + file
-                        + ".csproj to it (see the plugin guide)."
+                    CadTexts.Format("cmd.plugin-manager.the-folder-holds-cs-files-and", full, file)
                 );
             }
 
@@ -1070,7 +1062,7 @@ namespace OpenCAD2D.Plugins
                         file,
                         full,
                         trusted,
-                        "The manifest of " + full + " cannot be read: " + exception.Message,
+                        CadTexts.Format("cmd.plugin-manager.the-manifest-of-cannot-be-read", full, exception.Message),
                         exception
                     );
                 }
@@ -1105,11 +1097,11 @@ namespace OpenCAD2D.Plugins
                         name,
                         full,
                         trusted,
-                        "The plugin "
-                            + loaded.Name
-                            + " is loaded already, from "
-                            + loaded.Path
-                            + "; PLUGINRELOAD loads it again."
+                        CadTexts.Format(
+                            "cmd.plugin-manager.the-plugin-is-loaded-already-from",
+                            loaded.Name,
+                            loaded.Path
+                        )
                     );
                 }
             }
@@ -1123,7 +1115,7 @@ namespace OpenCAD2D.Plugins
                     name,
                     full,
                     trusted,
-                    "C# source plugins need the .NET 8 app; " + full + " was not loaded."
+                    CadTexts.Format("cmd.plugin-manager.c-source-plugins-need-the-net", full)
                 );
             }
 
@@ -1168,11 +1160,11 @@ namespace OpenCAD2D.Plugins
                         {
                             throw new CadPluginException(
                                 name,
-                                "The plugin "
-                                    + loaded.Name
-                                    + " is loaded already, from "
-                                    + loaded.Path
-                                    + "; PLUGINRELOAD loads it again."
+                                CadTexts.Format(
+                                    "cmd.plugin-manager.the-plugin-is-loaded-already-from",
+                                    loaded.Name,
+                                    loaded.Path
+                                )
                             );
                         }
                     }
@@ -1184,7 +1176,7 @@ namespace OpenCAD2D.Plugins
             {
                 // The packages are to be downloaded and the question is the command line's: nothing is logged until it is answered.
                 TryDelete(copies);
-                const string notDownloaded = " was not loaded: its packages were not downloaded.";
+                const string notDownloaded = " was not loaded: its packages were not downloaded."; // not translated: a name plugins and tools refer to, or a line of the log
                 return new CadPluginResult(false, name + notDownloaded, null, null)
                 {
                     Download = pending.Lines,
@@ -1208,7 +1200,12 @@ namespace OpenCAD2D.Plugins
                 string reason =
                     exception is CadPluginException
                         ? exception.Message
-                        : "The plugin " + name + " cannot be loaded from " + full + ": " + exception.Message;
+                        : CadTexts.Format(
+                            "cmd.plugin-manager.the-plugin-cannot-be-loaded-from",
+                            name,
+                            full,
+                            exception.Message
+                        );
                 return Refuse(action, name, full, trusted, reason, exception is CadPluginException ? null : exception);
             }
 
@@ -1217,11 +1214,7 @@ namespace OpenCAD2D.Plugins
 
             if (!_loader.CanUnload && FirstBuildKept(assemblies, copies))
             {
-                warnings.Add(
-                    "The build of "
-                        + name
-                        + " loaded first in this session runs: .NET Framework takes a new build when the presenter restarts."
-                );
+                warnings.Add(CadTexts.Format("cmd.plugin-manager.the-build-of-loaded-first-in", name));
             }
 
             // A part of a bundle loaded some other way, as by NETLOAD, waits no more: its commands take their names.
@@ -1270,19 +1263,21 @@ namespace OpenCAD2D.Plugins
                 names.Add(command.Name);
             }
 
-            string message =
-                (action == CadPluginAction.Reload ? "Reloaded " : "Loaded ")
-                + name
+            string what =
+                name
                 + (plugin.Version.Length > 0 ? " " + plugin.Version : string.Empty)
-                + (names.Count > 0 ? ": " + string.Join(", ", names) : string.Empty)
-                + ".";
+                + (names.Count > 0 ? ": " + string.Join(", ", names) : string.Empty);
+            string message =
+                action == CadPluginAction.Reload
+                    ? CadTexts.Format("cmd.plugin-manager.reloaded-plugin", what)
+                    : CadTexts.Format("cmd.plugin-manager.loaded-plugin", what);
             Record(
                 action,
                 name,
                 full,
                 trusted,
                 true,
-                message + (warnings.Count > 0 ? " " + string.Join(" ", warnings) : string.Empty)
+                warnings.Count > 0 ? CadTexts.Join(message, " ", string.Join(" ", warnings)) : message
             );
             Changed();
             return new CadPluginResult(true, message, entry, warnings);
@@ -1319,13 +1314,13 @@ namespace OpenCAD2D.Plugins
             {
                 throw new CadPluginException(
                     name,
-                    "Plugin "
-                        + name
-                        + " was not loaded: "
-                        + build.ErrorCount.ToString(CultureInfo.InvariantCulture)
-                        + (build.ErrorCount == 1 ? " error" : " errors")
-                        + "\n"
-                        + string.Join("\n", build.Errors)
+                    CadTexts.Plural(
+                        "cmd.plugin-manager.plugin-was-not-loaded-errors",
+                        build.ErrorCount,
+                        name,
+                        build.ErrorCount.ToString(CultureInfo.InvariantCulture),
+                        string.Join("\n", build.Errors)
+                    )
                 );
             }
 
@@ -1345,11 +1340,7 @@ namespace OpenCAD2D.Plugins
             {
                 throw new CadPluginException(
                     name,
-                    "The folder of "
-                        + name
-                        + " holds "
-                        + Path.GetFileName(dll)
-                        + "; a source plugin's own build takes that name."
+                    CadTexts.Format("cmd.plugin-manager.the-folder-of-holds-a-source", name, Path.GetFileName(dll))
                 );
             }
 
@@ -1734,9 +1725,8 @@ namespace OpenCAD2D.Plugins
 
         private static string NotTrusted(string path, bool secureLoadRefuses) =>
             secureLoadRefuses
-                ? path
-                    + " is outside the trusted folders, and SECURELOAD 2 loads from them only. Add its folder to TRUSTEDPATHS."
-                : path + " is outside the trusted folders, and loading it was not confirmed.";
+                ? CadTexts.Format("cmd.plugin-manager.is-outside-the-trusted-folders-and", path)
+                : CadTexts.Format("cmd.plugin-manager.is-outside-the-trusted-folders-and-2", path);
 
         /// <summary>
         /// The files of code a plugin's load runs, which <see cref="LoadSecurity"/> is asked about: the one .dll; each .dll
@@ -1824,7 +1814,7 @@ namespace OpenCAD2D.Plugins
         {
             _log.Add(new CadPluginLogEntry(DateTime.Now, plugin, action, path, trusted, succeeded, result));
             string line =
-                "CadPluginManager: "
+                "CadPluginManager: " // not translated: a name plugins and tools refer to, or a line of the log
                 + action
                 + " "
                 + plugin
@@ -1850,7 +1840,7 @@ namespace OpenCAD2D.Plugins
         /// <summary>PLUGINLOAD on the command line: the path asked, then the load, with the question about its packages where file dialogs are off.</summary>
         internal IEnumerable<CadPrompt> LoadByPath(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter the path of a plugin (.dll, .csproj or its folder)");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.plugin-manager.enter-the-path-of-a-plugin"));
 
             if (c.Input.Kind != CadInputKind.Text || string.IsNullOrWhiteSpace(c.Input.Text))
             {
@@ -1866,7 +1856,7 @@ namespace OpenCAD2D.Plugins
 
             if (found == null)
             {
-                c.Write("Unable to load " + text + " assembly.");
+                c.Write(CadTexts.Format("cmd.plugin-manager.unable-to-load-assembly", text));
                 yield break;
             }
 
@@ -1905,7 +1895,11 @@ namespace OpenCAD2D.Plugins
 
                 try
                 {
-                    yield return CadPrompt.ForKeyword("Download these packages?", new[] { "Yes", "No" }, "No");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.plugin-manager.download-these-packages"),
+                        new[] { "Yes", "No" },
+                        "No"
+                    );
                     answered = true;
                 }
                 finally
@@ -1965,13 +1959,19 @@ namespace OpenCAD2D.Plugins
 
             if (names.Count == 0)
             {
-                c.Write("No plugin is " + (verb == "reload" ? "known" : "loaded") + ".");
+                c.Write(
+                    verb == "reload"
+                        ? CadTexts.Get("cmd.plugin-manager.no-plugin-is-known")
+                        : CadTexts.Get("cmd.plugin-manager.no-plugin-is-loaded-2")
+                );
                 yield break;
             }
 
-            c.Write("Plugins: " + string.Join(", ", names) + ".");
+            c.Write(CadTexts.Format("cmd.plugin-manager.plugins", string.Join(", ", names)));
             yield return CadPrompt.ForString(
-                "Enter the name of the plugin to " + verb,
+                verb == "reload"
+                    ? CadTexts.Get("cmd.plugin-manager.enter-the-name-to-reload")
+                    : CadTexts.Get("cmd.plugin-manager.enter-the-name-to-unload"),
                 names.Count == 1 ? names[0] : null
             );
             string name =
@@ -2013,7 +2013,9 @@ namespace OpenCAD2D.Plugins
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {
-                    throw new System.Xml.XmlException("The file ends before its objects and arrays close.");
+                    throw new System.Xml.XmlException(
+                        CadTexts.Get("cmd.plugin-manager.the-file-ends-before-its-objects")
+                    );
                 }
 
                 using (var stream = new MemoryStream(bytes))
@@ -2167,7 +2169,10 @@ namespace OpenCAD2D.Plugins
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                string message = "Plugin settings could not be saved: " + exception.Message;
+                string message = CadTexts.Format(
+                    "cmd.plugin-manager.plugin-settings-could-not-be-saved",
+                    exception.Message
+                );
                 LastSettingsError = message;
                 GeometryHelperLog.Warn("CadPluginManager: " + message, exception);
                 SettingsSaveFailed?.Invoke(this, message);

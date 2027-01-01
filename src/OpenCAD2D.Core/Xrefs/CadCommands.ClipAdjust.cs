@@ -18,7 +18,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Clip(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select Object to clip");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.clip-adjust.select-object-to-clip"));
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
             {
@@ -35,7 +35,7 @@ namespace OpenCAD2D
 
             if (clip == null)
             {
-                c.Write("The object is ineligible for clipping.");
+                c.Write(CadTexts.Get("cmd.clip-adjust.the-object-is-ineligible-for-clipping"));
                 yield break;
             }
 
@@ -55,8 +55,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Adjust(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select image or underlay"), e =>
-                    e is DxfPdfUnderlay || (e is DxfRasterImage && !(e is DxfWipeout))
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection(CadTexts.Get("cmd.clip-adjust.select-image-or-underlay")),
+                    e => e is DxfPdfUnderlay || (e is DxfRasterImage && !(e is DxfWipeout))
                 )
             )
             {
@@ -70,7 +71,7 @@ namespace OpenCAD2D
 
             if (selected.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 yield break;
             }
 
@@ -81,13 +82,13 @@ namespace OpenCAD2D
 
             if (images.Count == 0 && underlays.Count == 0)
             {
-                c.Write("Invalid selection");
+                c.Write(CadTexts.Get("cmd.clip-adjust.invalid-selection"));
                 yield break;
             }
 
             if (images.Count > 0 && underlays.Count > 0)
             {
-                c.Write("Invalid selection set. Select underlay objects of the same file type only.");
+                c.Write(CadTexts.Get("cmd.clip-adjust.invalid-selection-set-select-underlay-objects"));
                 yield break;
             }
 

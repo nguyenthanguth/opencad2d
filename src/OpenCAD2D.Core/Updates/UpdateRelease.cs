@@ -93,7 +93,7 @@ namespace OpenCAD2D.Updates
             {
                 throw new UpdateException(
                     UpdateFault.Unreadable,
-                    "GitHub's answer is not a release of OpenCAD2D this app can read.",
+                    CadTexts.Get("cmd.update-release.githubs-answer-is-not-a-release"),
                     "api.github.com"
                 );
             }
@@ -174,7 +174,7 @@ namespace OpenCAD2D.Updates
             {
                 throw new UpdateException(
                     UpdateFault.Unreadable,
-                    "The download link of the website does not lead to a setup of OpenCAD2D.",
+                    CadTexts.Get("cmd.update-release.the-download-link-of-the-website"),
                     address.Host
                 );
             }

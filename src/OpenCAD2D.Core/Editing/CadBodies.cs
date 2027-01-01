@@ -231,21 +231,38 @@ namespace OpenCAD2D
                 kinds[kind] = count + 1;
             }
 
-            return left.Count.ToString(CultureInfo.InvariantCulture)
-                + (left.Count == 1 ? " object" : " objects")
-                + " cannot be "
-                + done
-                + " ("
-                + string.Join(
-                    ", ",
-                    kinds.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
-                )
-                + (left.Count == 1 ? "): it is left " : "): they are left ")
-                + (
-                    @out ? "out."
-                    : left.Count == 1 ? "as it is."
-                    : "as they are."
-                );
+            string list = string.Join(
+                ", ",
+                kinds.Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
+            );
+
+            // A sentence for each word there is, so that no English word goes into a translated one. Pasted objects alone are
+            // left out of the drawing.
+            switch (done)
+            {
+                case "moved":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-moved", left.Count, list);
+                case "copied":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-copied", left.Count, list);
+                case "arrayed":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-arrayed", left.Count, list);
+                case "cut":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-cut", left.Count, list);
+                case "pasted" when @out:
+                    return CadTexts.Plural("cmd.bodies.cannot-be-pasted", left.Count, list);
+                case "saved back":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-saved-back", left.Count, list);
+                case "rotated":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-rotated", left.Count, list);
+                case "scaled":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-scaled", left.Count, list);
+                case "mirrored":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-mirrored", left.Count, list);
+                case "aligned":
+                    return CadTexts.Plural("cmd.bodies.cannot-be-aligned", left.Count, list);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(done), done, "No sentence says this.");
+            }
         }
     }
 }

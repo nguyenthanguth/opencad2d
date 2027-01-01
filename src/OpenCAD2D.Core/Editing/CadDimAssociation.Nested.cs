@@ -22,7 +22,9 @@ namespace OpenCAD2D
         private const string RepresentationTag = "AcDbBlockRepETag";
 
         /// <summary>AutoCAD 2021's words where DIMRADIUS picks a circle of a reference it cannot measure.</summary>
-        internal const string NotPermitted = "Mirrored or non-uniformly scaled block references are not permitted.";
+        internal static readonly string NotPermitted = CadTexts.Get(
+            "cmd.dim-association.mirrored-or-non-uniformly-scaled-block"
+        );
 
         /// <summary>The most levels of blocks a reference goes down, as REFEDIT's list of nested references.</summary>
         private const int Deepest = 8;

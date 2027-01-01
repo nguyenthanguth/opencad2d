@@ -246,7 +246,7 @@ namespace OpenCAD2D
         {
             if (ColumnType != DxfColumnType.DynamicColumns || AutoHeight)
             {
-                throw new InvalidOperationException("Only dynamic columns of their own heights have a height each.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.mtext-frame.only-dynamic-columns-of-their-own"));
             }
 
             if (index < 0 || index > 99)
@@ -360,6 +360,6 @@ namespace OpenCAD2D
         private DxfColumnType Columned() =>
             HasColumns
                 ? ColumnType
-                : throw new InvalidOperationException("The MTEXT is in no columns: give it some first.");
+                : throw new InvalidOperationException(CadTexts.Get("cmd.mtext-frame.the-mtext-is-in-no-columns"));
     }
 }

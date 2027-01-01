@@ -124,7 +124,7 @@ namespace OpenCAD2D
 
                 if (string.IsNullOrEmpty(copy.Handle) || copy.IsErased)
                 {
-                    throw new InvalidOperationException("The drawing did not take the hatch.");
+                    throw new InvalidOperationException("The drawing did not take the hatch."); // not translated: what the MCP server and Remote read
                 }
 
                 scope.Added(space, copy);

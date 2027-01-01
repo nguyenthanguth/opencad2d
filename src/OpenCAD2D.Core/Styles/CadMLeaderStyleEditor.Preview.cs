@@ -320,7 +320,7 @@ namespace OpenCAD2D
                                 shape.LandStart,
                                 shape.LandStart + new GeoVector2(1.0, 0.0) * (settings.LandingDistance * scale),
                                 null,
-                                "IncludeLanding = off"
+                                CadTexts.Get("cmd.mleader-style-editor.includelanding-off")
                             ),
                         };
                 case "FIRSTSEGMENTANGLE":
@@ -334,7 +334,10 @@ namespace OpenCAD2D
                                 shape.Centre,
                                 shape.Centre + new GeoVector2(0.6 * leader.Length, 0.0),
                                 degrees * Math.PI / 180.0,
-                                "FirstSegmentAngle = " + CadStyleMeasure.FormatAngleDegrees(degrees)
+                                CadTexts.Format(
+                                    "cmd.mleader-style-editor.firstsegmentangle",
+                                    CadStyleMeasure.FormatAngleDegrees(degrees)
+                                )
                             ),
                         };
                 default:

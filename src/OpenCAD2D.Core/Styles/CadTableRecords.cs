@@ -46,14 +46,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(source));
             }
 
-            Check(database.TextStyleTable, source.TextStyleTable, textStyles, "text style", nameof(textStyles));
+            Check(database.TextStyleTable, source.TextStyleTable, textStyles, "text style", nameof(textStyles)); // not translated: the name of an edit
             Check(database.LinetypeTable, source.LinetypeTable, linetypes, "linetype", nameof(linetypes));
             Check(database.BlockTable, source.BlockTable, blocks, "block", nameof(blocks));
             Check(
                 database.DimStyleTable,
                 source.DimStyleTable,
                 dimensionStyles,
-                "dimension style",
+                "dimension style", // not translated: the name of an edit
                 nameof(dimensionStyles)
             );
             database.File.CopyTableRecords(source.File, "STYLE", textStyles.ToList());
@@ -194,19 +194,19 @@ namespace OpenCAD2D
             {
                 if (!CadLayerEditor.IsLayerName(trimmedName))
                 {
-                    return "\"" + trimmedName + "\" is an invalid layer name.";
+                    return CadTexts.Format("cmd.common.invalid-layer-name-named", trimmedName);
                 }
 
                 if (document.Database.LayerTable.Has(trimmedName))
                 {
-                    return "Layer \"" + trimmedName + "\" already exists.";
+                    return CadTexts.Format("cmd.table-records.layer-already-exists", trimmedName);
                 }
             }
             else
             {
                 if (string.IsNullOrEmpty(trimmedName) || !document.Database.LayerTable.Has(trimmedName))
                 {
-                    return "The drawing " + document.Title + " has no layer \"" + trimmedName + "\".";
+                    return CadTexts.Format("cmd.table-records.the-drawing-has-no-layer", document.Title, trimmedName);
                 }
 
                 existing = document.Database.LayerTable[trimmedName];
@@ -217,7 +217,7 @@ namespace OpenCAD2D
                     && string.Equals(existing.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return "Cannot freeze layer \"" + existing.Name + "\".  It is the CURRENT layer.";
+                    return CadTexts.Format("cmd.table-records.cannot-freeze-layer-it-is-the", existing.Name);
                 }
             }
 
@@ -229,7 +229,7 @@ namespace OpenCAD2D
                 || string.Equals(wantedLinetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
             )
             {
-                return "A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.";
+                return CadTexts.Get("cmd.table-records.a-layers-linetype-is-one-of");
             }
 
             bool addedLinetype =
@@ -243,19 +243,19 @@ namespace OpenCAD2D
                 && !string.Equals(existing?.LinetypeName, wantedLinetype, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return "The linetype " + wantedLinetype + " is not in the drawing " + document.Title + ".";
+                return CadTexts.Format("cmd.table-records.the-linetype-is-not-in-the", wantedLinetype, document.Title);
             }
 
             if (color.IsByColor)
             {
                 if (!document.Database.File.TakesTrueColours)
                 {
-                    return "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index.";
+                    return CadTexts.Get("cmd.table-records.a-drawing-older-than-autocad-2004");
                 }
             }
             else if (!color.IsByAci || color.ColorIndex < 1 || color.ColorIndex > 255)
             {
-                return "A layer's colour is 1 to 255.";
+                return CadTexts.Get("cmd.table-records.a-layers-colour-is-1-to");
             }
 
             if (
@@ -268,7 +268,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                return "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock.";
+                return CadTexts.Get("cmd.table-records.a-layers-lineweight-is-default-or");
             }
 
             return null;
@@ -342,7 +342,7 @@ namespace OpenCAD2D
                 document.Database.LayerTable.Add(layer);
                 layer.Description = cleanDescription;
                 scope.Record(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmedName)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmedName) // not translated: the name of an edit, read by programs
                     {
                         AddsLayer = true,
                     }

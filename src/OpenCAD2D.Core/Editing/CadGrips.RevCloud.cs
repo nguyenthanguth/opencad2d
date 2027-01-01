@@ -186,7 +186,7 @@ namespace OpenCAD2D
         {
             if (!CadCommands.RevCloudRegrow((DxfPolyline)document.FindEntity(handle), gripIndex, to, false))
             {
-                return CadEditResult.Refuse("The revision cloud would be too small for its arcs.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-revision-cloud-would-be-too"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -205,12 +205,12 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (!CadCommands.RevCloudAddCorner(cloud, gripIndex, point, false))
             {
-                return CadEditResult.Refuse("The revision cloud cannot add a vertex there.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-revision-cloud-cannot-add-a"));
             }
 
             CadGrip found = FindShown(document, cloud, gripIndex);
@@ -218,7 +218,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                "Add vertex",
+                "Add vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => CadCommands.RevCloudAddCorner((DxfPolyline)document.FindEntity(handle), gripIndex, point, true)
@@ -231,17 +231,17 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (!CadCommands.RevCloudRemoveCorner(cloud, gripIndex, false))
             {
-                return CadEditResult.Refuse("A revision cloud keeps at least three corners.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-revision-cloud-keeps-at-least"));
             }
 
             CadGrip found = FindShown(document, cloud, gripIndex);
             GeoPoint2 was = found != null ? found.Point : default;
-            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () =>
+            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () => // not translated: the name of an edit, read by programs
                 CadCommands.RevCloudRemoveCorner((DxfPolyline)document.FindEntity(handle), gripIndex, true)
             );
         }
@@ -257,12 +257,12 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (!CadCommands.RevCloudConvertToArc(cloud, gripIndex, point, false))
             {
-                return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
             }
 
             CadGrip found = FindShown(document, cloud, gripIndex);
@@ -270,7 +270,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                "Convert to arc",
+                "Convert to arc", // not translated: the name of an edit, read by programs
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => CadCommands.RevCloudConvertToArc((DxfPolyline)document.FindEntity(handle), gripIndex, point, true)

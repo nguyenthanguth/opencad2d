@@ -105,7 +105,7 @@ namespace OpenCAD2D
                     )
                 {
                     _fileName = null;
-                    Error = "Invalid file name.";
+                    Error = CadTexts.Get("cmd.common.invalid-file-name");
                     Name = string.Empty;
                     return;
                 }
@@ -240,7 +240,7 @@ namespace OpenCAD2D
 
             if (!File.Exists(_fileName))
             {
-                Error = "\"" + _fileName + "\" cannot be found.";
+                Error = CadTexts.Format("error.attach-request.cannot-be-found", _fileName);
                 return;
             }
 
@@ -277,7 +277,7 @@ namespace OpenCAD2D
 
             if (content.Database == null)
             {
-                Error = "Error: Unable to load " + _fileName + ".";
+                Error = CadTexts.Format("error.attach-request.error-unable-to-load", _fileName);
                 return;
             }
 
@@ -295,7 +295,7 @@ namespace OpenCAD2D
         {
             if (!string.Equals(Path.GetExtension(_fileName), ".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                Error = "You have selected an invalid or unsupported PDF file.";
+                Error = CadTexts.Get("error.attach-request.you-have-selected-an-invalid-or");
                 return;
             }
 
@@ -309,7 +309,7 @@ namespace OpenCAD2D
 
             if (!File.Exists(_fileName))
             {
-                Error = "PDF not found.";
+                Error = CadTexts.Get("error.attach-request.pdf-not-found");
                 return;
             }
 
@@ -319,8 +319,8 @@ namespace OpenCAD2D
             {
                 Error =
                     why != null && why.Contains("password")
-                        ? "The PDF is protected by a password."
-                        : "You have selected an invalid or unsupported PDF file.";
+                        ? CadTexts.Get("error.attach-request.the-pdf-is-protected-by-a")
+                        : CadTexts.Get("error.attach-request.you-have-selected-an-invalid-or");
                 return;
             }
 
@@ -365,7 +365,7 @@ namespace OpenCAD2D
         {
             if (!CadImageFile.IsPicture(_fileName))
             {
-                Error = "Only BMP, DIB, GIF, JPEG, PCX, PNG, RLE, TGA and TIFF pictures are attached.";
+                Error = CadTexts.Get("error.attach-request.only-bmp-dib-gif-jpeg-pcx");
                 return;
             }
 
@@ -379,13 +379,13 @@ namespace OpenCAD2D
 
             if (!File.Exists(_fileName))
             {
-                Error = "Image not found.";
+                Error = CadTexts.Get("error.attach-request.image-not-found");
                 return;
             }
 
             if (!CadImageFile.TryDescribe(_fileName, out CadRaster picture))
             {
-                Error = "Invalid image file.";
+                Error = CadTexts.Get("error.attach-request.invalid-image-file");
                 return;
             }
 

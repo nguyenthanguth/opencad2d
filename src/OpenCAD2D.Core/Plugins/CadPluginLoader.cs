@@ -46,7 +46,7 @@ namespace OpenCAD2D.Plugins
         /// <exception cref="NotSupportedException">Always: this loader compiles nothing.</exception>
         public virtual CadPluginBuild Compile(string name, string projectPath)
         {
-            throw new NotSupportedException("C# source plugins need the .NET 8 app.");
+            throw new NotSupportedException(CadTexts.Get("cmd.plugin-loader.c-source-plugins-need-the-net"));
         }
 
         /// <summary>
@@ -84,7 +84,7 @@ namespace OpenCAD2D.Plugins
         /// <summary>Makes the exception.</summary>
         /// <param name="lines">The lines to write before the question.</param>
         internal CadPluginDownloadPending(IReadOnlyList<string> lines)
-            : base("The packages are to be downloaded.")
+            : base(CadTexts.Get("cmd.plugin-loader.the-packages-are-to-be-downloaded"))
         {
             Lines = lines;
         }

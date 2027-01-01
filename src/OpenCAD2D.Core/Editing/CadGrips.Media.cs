@@ -121,12 +121,12 @@ namespace OpenCAD2D
 
                 if (vertex < 0 || vertex >= pixels.Count)
                 {
-                    return CadEditResult.Refuse("The image has no clip boundary vertex at that grip.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-image-has-no-clip-boundary"));
                 }
 
                 if (!image.PixelToModelTransform.TryGetInverse(out GeoTransform3 toPixel, Tolerance.Default))
                 {
-                    return CadEditResult.Refuse("The frame of the image has no size.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-frame-of-the-image-has"));
                 }
 
                 IReadOnlyList<GeoPoint3> world = image.GetVertices();
@@ -140,7 +140,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(moved.X - opp.X) <= 1E-9 || Math.Abs(moved.Y - opp.Y) <= 1E-9)
                     {
-                        return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.boundaries-with-zero-area-are-not"));
                     }
 
                     double x0 = Math.Min(moved.X, opp.X);
@@ -169,7 +169,7 @@ namespace OpenCAD2D
 
                 if (Math.Abs(SignedDoubleArea(pixels) / 2.0) <= 1E-9)
                 {
-                    return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.boundaries-with-zero-area-are-not"));
                 }
 
                 pixels.Add(pixels[0]);
@@ -182,14 +182,14 @@ namespace OpenCAD2D
 
             if (grip.Kind != CadGripKind.Corner || gripIndex < 0 || gripIndex >= 4)
             {
-                return CadEditResult.Refuse("The image grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-image-grip-cannot-be-dragged"));
             }
 
             image.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
 
             if (!TryScaleFrame(origin, u, v, gripIndex, to, out double factor, out GeoPoint3 newOrigin))
             {
-                return CadEditResult.Refuse("An image needs a width and a height above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-image-needs-a-width-and"));
             }
 
             GeoVector3 newU = u.Multiply(factor);
@@ -296,12 +296,12 @@ namespace OpenCAD2D
 
                 if (raw.Count < 2 || vertex < 0 || vertex >= frame.Count)
                 {
-                    return CadEditResult.Refuse("The underlay has no clip boundary vertex at that grip.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-underlay-has-no-clip-boundary"));
                 }
 
                 if (!underlay.Transform.TryGetInverse(out GeoTransform3 toPage, Tolerance.Default))
                 {
-                    return CadEditResult.Refuse("The underlay transform is not invertible.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-underlay-transform-is-not-invertible"));
                 }
 
                 GeoPoint3 moved3 = toPage.Transform(new GeoPoint3(to.X, to.Y, frame[vertex].Z));
@@ -314,7 +314,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(moved.X - opp.X) <= 1E-9 || Math.Abs(moved.Y - opp.Y) <= 1E-9)
                     {
-                        return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.boundaries-with-zero-area-are-not"));
                     }
 
                     var rect = new List<GeoPoint2>
@@ -333,7 +333,7 @@ namespace OpenCAD2D
 
                 if (Math.Abs(SignedDoubleArea(poly) / 2.0) <= 1E-9)
                 {
-                    return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.boundaries-with-zero-area-are-not"));
                 }
 
                 return Reshape(document, handle, property, was, went, () =>
@@ -345,7 +345,7 @@ namespace OpenCAD2D
 
             if (grip.Kind != CadGripKind.Corner || gripIndex < 0 || gripIndex >= 4)
             {
-                return CadEditResult.Refuse("The underlay grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-underlay-grip-cannot-be-dragged"));
             }
 
             PdfPageInches(document, underlay, out double w, out double h);
@@ -356,7 +356,7 @@ namespace OpenCAD2D
 
             if (!TryScaleFrame(origin, u, v, gripIndex, to, out double factor, out GeoPoint3 newOrigin))
             {
-                return CadEditResult.Refuse("An underlay needs a scale above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-underlay-needs-a-scale-above"));
             }
 
             GeoVector3 scale = underlay.ScaleFactors;
@@ -371,7 +371,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(newScale.Z)
             )
             {
-                return CadEditResult.Refuse("An underlay needs a finite scale above nought.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.an-underlay-needs-a-finite-scale"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -474,7 +474,7 @@ namespace OpenCAD2D
 
             if (gripIndex < 0 || gripIndex >= frame.Count)
             {
-                return CadEditResult.Refuse("The 3D polyline has no vertex at that grip.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-3d-polyline-has-no-vertex"));
             }
 
             return Reshape(document, handle, property, was, went, () =>

@@ -2022,7 +2022,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (_current.Session.IsRunning)
                     {
-                        Say(CadBlockEditor.NotAllowed);
+                        Say(CadBlockEditor.NotAllowedSaid);
                         return true;
                     }
 
@@ -2239,7 +2239,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Say(CadBlockEditor.NotAllowed);
+            Say(CadBlockEditor.NotAllowedSaid);
             return true;
         }
 

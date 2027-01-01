@@ -351,7 +351,7 @@ namespace OpenCAD2D
             CadTool tool = ForHatch(
                 settings.Type == CadHatchType.Gradient ? settings.GradientName
                     : settings.Type == CadHatchType.Solid ? "Solid"
-                    : settings.Type == CadHatchType.UserDefined ? "User defined"
+                    : settings.Type == CadHatchType.UserDefined ? "User defined" // not translated: stored in the palette file
                     : settings.PatternName,
                 settings.PatternName
             );
@@ -392,15 +392,15 @@ namespace OpenCAD2D
                 [typeof(DxfSpline)] = new[] { "Spline", "SPLINE", "Spline" },
                 [typeof(DxfDBPoint)] = new[] { "Point", "POINT", "Point" },
                 [typeof(DxfDBText)] = new[] { "Text", "TEXT", "Text" },
-                [typeof(DxfMText)] = new[] { "Multiline Text", "MTEXT", "MText" },
-                [typeof(DxfRotatedDimension)] = new[] { "Linear Dimension", "DIMLINEAR", "Dimension" },
-                [typeof(DxfAlignedDimension)] = new[] { "Aligned Dimension", "DIMALIGNED", "Aligned" },
-                [typeof(DxfRadialDimension)] = new[] { "Radius Dimension", "DIMRADIUS", "Radius" },
-                [typeof(DxfDiametricDimension)] = new[] { "Diameter Dimension", "DIMDIAMETER", "Diameter" },
-                [typeof(DxfLineAngularDimension2)] = new[] { "Angular Dimension", "DIMANGULAR", "Angular" },
-                [typeof(DxfPoint3AngularDimension)] = new[] { "Angular Dimension", "DIMANGULAR", "Angular" },
-                [typeof(DxfOrdinateDimension)] = new[] { "Ordinate Dimension", "DIMORDINATE", "Dimension" },
-                [typeof(DxfArcDimension)] = new[] { "Arc Length Dimension", "DIMARC", "Dimension" },
+                [typeof(DxfMText)] = new[] { "Multiline Text", "MTEXT", "MText" }, // not translated: stored in the palette file
+                [typeof(DxfRotatedDimension)] = new[] { "Linear Dimension", "DIMLINEAR", "Dimension" }, // not translated: stored in the palette file
+                [typeof(DxfAlignedDimension)] = new[] { "Aligned Dimension", "DIMALIGNED", "Aligned" }, // not translated: stored in the palette file
+                [typeof(DxfRadialDimension)] = new[] { "Radius Dimension", "DIMRADIUS", "Radius" }, // not translated: stored in the palette file
+                [typeof(DxfDiametricDimension)] = new[] { "Diameter Dimension", "DIMDIAMETER", "Diameter" }, // not translated: stored in the palette file
+                [typeof(DxfLineAngularDimension2)] = new[] { "Angular Dimension", "DIMANGULAR", "Angular" }, // not translated: stored in the palette file
+                [typeof(DxfPoint3AngularDimension)] = new[] { "Angular Dimension", "DIMANGULAR", "Angular" }, // not translated: stored in the palette file
+                [typeof(DxfOrdinateDimension)] = new[] { "Ordinate Dimension", "DIMORDINATE", "Dimension" }, // not translated: stored in the palette file
+                [typeof(DxfArcDimension)] = new[] { "Arc Length Dimension", "DIMARC", "Dimension" }, // not translated: stored in the palette file
                 [typeof(DxfMLeader)] = new[] { "Multileader", "MLEADER", "Leader" },
             };
 

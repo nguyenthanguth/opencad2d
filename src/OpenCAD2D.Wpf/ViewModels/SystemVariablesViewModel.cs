@@ -56,10 +56,10 @@ namespace OpenCAD2D.Wpf
         public bool IsReadOnly => Variable.IsReadOnly;
 
         /// <summary>Gets one short line on what it is for.</summary>
-        public string Description => Variable.Description;
+        public string Description => CadUiLanguage.Show(Variable.Description);
 
         /// <summary>Gets what it takes: "A whole number from 0 to 32767.", "A real number above 0.", "0 or 1."; for one read only, why it cannot be set.</summary>
-        public string Rule => Variable.Rule;
+        public string Rule => CadUiLanguage.Show(Variable.Rule);
 
         /// <summary>Gets whether the value changed from outside the window a moment ago, and its row is lit for a second.</summary>
         public bool IsFlashing
@@ -897,6 +897,7 @@ namespace OpenCAD2D.Wpf
         private static int Matches(SystemVariableRow row, string text) =>
             row.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 ? 1
             : row.Description.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 ? 2
+            : row.Variable.Description.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 ? 2
             : 0;
 
         private void RaiseDetail()

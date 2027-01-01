@@ -106,17 +106,17 @@ namespace OpenCAD2D
 
             if (trimmed.Length == 0)
             {
-                return "Null Filter name not allowed.";
+                return CadTexts.Get("cmd.selection-filter.null-filter-name-not-allowed");
             }
 
             if (string.Equals(trimmed, Unnamed, StringComparison.OrdinalIgnoreCase))
             {
-                return "Invalid Filter name.";
+                return CadTexts.Get("cmd.selection-filter.invalid-filter-name");
             }
 
             if (trimmed.IndexOfAny(InvalidNameCharacters) >= 0 || trimmed.Any(char.IsControl))
             {
-                return "Invalid characters in Filter name.";
+                return CadTexts.Get("cmd.selection-filter.invalid-characters-in-filter-name");
             }
 
             _named[trimmed] = new List<CadFilterLine>(_lines);
@@ -153,7 +153,7 @@ namespace OpenCAD2D
         {
             if (!_named.Remove(CurrentName))
             {
-                return "Cannot delete *unnamed Filter list.";
+                return CadTexts.Get("cmd.selection-filter.cannot-delete-unnamed-filter-list");
             }
 
             CurrentName = Unnamed;
@@ -410,7 +410,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(lines));
             }
 
-            const string Head = "Invalid Filter list - ";
+            string Head = CadTexts.Get("cmd.selection-filter.invalid-filter-list");
             var open = new Stack<CadFilterLine>();
             var operands = new Stack<int>();
             operands.Push(0);
@@ -419,14 +419,14 @@ namespace OpenCAD2D
             {
                 if (line == null)
                 {
-                    return Head + "Empty clause/bad nesting.";
+                    return CadTexts.Format("cmd.selection-filter.empty-clause-bad-nesting", Head);
                 }
 
                 if (line.IsGroupBegin)
                 {
                     if (open.Count >= MaxNesting)
                     {
-                        return Head + "Maximum nesting exceeded.";
+                        return CadTexts.Format("cmd.selection-filter.maximum-nesting-exceeded", Head);
                     }
 
                     open.Push(line);
@@ -436,7 +436,7 @@ namespace OpenCAD2D
                 {
                     if (open.Count == 0 || !Closes(open.Peek().Property, line.Property))
                     {
-                        return Head + "Begin/end clause mismatch.";
+                        return CadTexts.Format("cmd.selection-filter.begin-end-clause-mismatch", Head);
                     }
 
                     int count = operands.Pop();
@@ -444,7 +444,7 @@ namespace OpenCAD2D
 
                     if (count == 0)
                     {
-                        return Head + "Empty clause/bad nesting.";
+                        return CadTexts.Format("cmd.selection-filter.empty-clause-bad-nesting", Head);
                     }
 
                     if (
@@ -452,7 +452,7 @@ namespace OpenCAD2D
                         || (begun == CadFilterProperty.BeginNot && count != 1)
                     )
                     {
-                        return Head + "Wrong number of XOR/NOT operands.";
+                        return CadTexts.Format("cmd.selection-filter.wrong-number-of-xor-not-operands", Head);
                     }
 
                     operands.Push(operands.Pop() + 1);
@@ -463,7 +463,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return open.Count > 0 ? Head + "Premature end." : null;
+            return open.Count > 0 ? CadTexts.Format("cmd.selection-filter.premature-end", Head) : null;
         }
 
         private static bool Closes(CadFilterProperty begin, CadFilterProperty end) =>
@@ -607,7 +607,7 @@ namespace OpenCAD2D
             Property(CadFilterProperty.ShapePosition);
             Property(CadFilterProperty.ShapeName);
             Kind("Solid");
-            Kind("Solid Body");
+            Kind("Solid Body"); // not translated: the object names of FILTER, compared with and kept in filter.nfl
             Kind("Spline");
             Kind("Text");
             Property(CadFilterProperty.TextPosition);
@@ -617,8 +617,8 @@ namespace OpenCAD2D
             Property(CadFilterProperty.TextRotation);
             Kind("Trace");
             Kind("3dface");
-            Kind("DGN Underlay");
-            Kind("DWF Underlay");
+            Kind("DGN Underlay"); // not translated: the object names of FILTER, compared with and kept in filter.nfl
+            Kind("DWF Underlay"); // not translated: the object names of FILTER, compared with and kept in filter.nfl
             Kind("Camera");
             Kind("Light");
             Kind("Material");
@@ -632,14 +632,14 @@ namespace OpenCAD2D
             Kind("Surface(Nurbs)");
             Kind("Surface(Blend)");
             Kind("Helix");
-            Kind("Section Plane");
+            Kind("Section Plane"); // not translated: the object names of FILTER, compared with and kept in filter.nfl
             Kind("Surface(Network)");
             Kind("Surface(Patch)");
             Kind("Surface(Fillet)");
             Kind("Surface(Offset)");
             Kind("Surface(Extend)");
             Property(CadFilterProperty.Transparency);
-            Kind("Position Marker");
+            Kind("Position Marker"); // not translated: the object names of FILTER, compared with and kept in filter.nfl
             Property(CadFilterProperty.Thickness);
             Kind("Tolerance");
             Kind("Viewport");

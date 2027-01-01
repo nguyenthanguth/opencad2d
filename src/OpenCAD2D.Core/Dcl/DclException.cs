@@ -44,20 +44,29 @@ namespace OpenCAD2D.Dcl
             new DclException(
                 file,
                 line,
-                string.Format(CultureInfo.InvariantCulture, "syntax error.\nSymbol: \"{0}\".", symbol),
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    CadTexts.Get("cmd.dcl-exception.syntax-error-symbol"),
+                    symbol
+                ),
                 symbol
             );
 
         /// <summary>Makes the error of an entry or a tile that is not ended by a <c>;</c>: no symbol is named.</summary>
         internal static DclException MissingSemicolon(string file, int line) =>
-            new DclException(file, line, "missing semicolon.");
+            new DclException(file, line, CadTexts.Get("cmd.dcl-exception.missing-semicolon"));
 
         private static string Format(string file, int line, string what, bool semantic) =>
             semantic
-                ? string.Format(CultureInfo.InvariantCulture, "Semantic error(s) in DCL file {0}.\n{1}", file, what)
+                ? string.Format(
+                    CultureInfo.InvariantCulture,
+                    CadTexts.Get("cmd.dcl-exception.semantic-error-s-in-dcl-file"),
+                    file,
+                    what
+                )
                 : string.Format(
                     CultureInfo.InvariantCulture,
-                    "Error in dialog file\n\"{0}\", line {1}:\n{2}",
+                    CadTexts.Get("cmd.dcl-exception.error-in-dialog-file-line"),
                     file,
                     line,
                     what

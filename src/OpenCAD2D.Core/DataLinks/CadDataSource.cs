@@ -154,9 +154,10 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            return range.Length > 0 ? "Range: " + (sheet.Length == 0 ? range : sheet + "!" + range)
+            return range.Length > 0
+                    ? CadTexts.Format("cmd.data-source.range", (sheet.Length == 0 ? range : sheet + "!" + range))
                 : sheet.Length == 0 ? string.Empty
-                : "Entire sheet: " + sheet;
+                : CadTexts.Format("cmd.data-source.entire-sheet", sheet);
         }
 
         /// <summary>
@@ -194,7 +195,7 @@ namespace OpenCAD2D
                     if (name == null)
                     {
                         throw new CadDataSourceException(
-                            "Excel Sheet Not Found: the linked Excel sheet cannot be found."
+                            CadTexts.Get("cmd.data-source.excel-sheet-not-found-the-linked")
                         );
                     }
 
@@ -223,31 +224,40 @@ namespace OpenCAD2D
                     return book.ReadSheet(owner).Cut(RangeOf(cells));
                 }
 
-                throw new CadDataSourceException("Named range not found: " + sheet);
+                throw new CadDataSourceException(CadTexts.Format("cmd.data-source.named-range-not-found", sheet));
             }
             catch (InvalidDataException exception)
             {
-                throw new CadDataSourceException("The file selected is not a valid Excel file.", exception);
+                throw new CadDataSourceException(CadTexts.Get("cmd.data-source.the-file-selected-is-not-a"), exception);
             }
             catch (ArgumentException exception)
                 when (exception.ParamName == "name" || exception.ParamName == "sheetName")
             {
                 throw new CadDataSourceException(
-                    "Excel Sheet Not Found: the linked Excel sheet cannot be found.",
+                    CadTexts.Get("cmd.data-source.excel-sheet-not-found-the-linked"),
                     exception
                 );
             }
             catch (ArgumentException exception)
             {
-                throw new CadDataSourceException("The Excel file could not be read: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.the-excel-file-could-not-be", exception.Message),
+                    exception
+                );
             }
             catch (IOException exception)
             {
-                throw new CadDataSourceException("Access to file denied: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.access-to-file-denied", exception.Message),
+                    exception
+                );
             }
             catch (UnauthorizedAccessException exception)
             {
-                throw new CadDataSourceException("Access to file denied: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.access-to-file-denied", exception.Message),
+                    exception
+                );
             }
         }
 
@@ -342,7 +352,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        throw new CadDataSourceException("Named range not found: " + sheet);
+                        throw new CadDataSourceException(
+                            CadTexts.Format("cmd.data-source.named-range-not-found", sheet)
+                        );
                     }
                 }
 
@@ -350,27 +362,36 @@ namespace OpenCAD2D
             }
             catch (InvalidDataException exception)
             {
-                throw new CadDataSourceException("The file selected is not a valid Excel file.", exception);
+                throw new CadDataSourceException(CadTexts.Get("cmd.data-source.the-file-selected-is-not-a"), exception);
             }
             catch (ArgumentException exception)
                 when (exception.ParamName == "name" || exception.ParamName == "sheetName")
             {
                 throw new CadDataSourceException(
-                    "Excel Sheet Not Found: the linked Excel sheet cannot be found.",
+                    CadTexts.Get("cmd.data-source.excel-sheet-not-found-the-linked"),
                     exception
                 );
             }
             catch (ArgumentException exception)
             {
-                throw new CadDataSourceException("The workbook could not be written: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.the-workbook-could-not-be-written", exception.Message),
+                    exception
+                );
             }
             catch (IOException exception)
             {
-                throw new CadDataSourceException("Access to file denied: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.access-to-file-denied", exception.Message),
+                    exception
+                );
             }
             catch (UnauthorizedAccessException exception)
             {
-                throw new CadDataSourceException("Access to file denied: " + exception.Message, exception);
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.data-source.access-to-file-denied", exception.Message),
+                    exception
+                );
             }
         }
 
@@ -384,16 +405,12 @@ namespace OpenCAD2D
         {
             if (!TryParse(connection, out string file, out sheet, out range))
             {
-                throw new CadDataSourceException(
-                    "The file selected is not a valid Excel file. Please select a different file."
-                );
+                throw new CadDataSourceException(CadTexts.Get("cmd.data-source.the-file-selected-is-not-a-2"));
             }
 
             if (file.EndsWith(".xls", StringComparison.OrdinalIgnoreCase))
             {
-                throw new CadDataSourceException(
-                    "The file is an earlier format that is no longer supported: save the workbook as .xlsx."
-                );
+                throw new CadDataSourceException(CadTexts.Get("cmd.data-source.the-file-is-an-earlier-format"));
             }
 
             path = Resolve(file, drawingFolder);
@@ -407,15 +424,13 @@ namespace OpenCAD2D
 
             if (path == null || !File.Exists(path))
             {
-                throw new CadDataSourceException("The file \"" + file + "\" cannot be found.");
+                throw new CadDataSourceException(CadTexts.Format("cmd.data-source.the-file-cannot-be-found", file));
             }
         }
 
         private static CadSheetRange RangeOf(string text) =>
             CadSheetRange.TryParse(text, out CadSheetRange range)
                 ? range
-                : throw new CadDataSourceException(
-                    "Invalid Range: the range entered is invalid. Enter A1:D10 for a rectangular region, A:A for one whole column, A:D for a set of columns."
-                );
+                : throw new CadDataSourceException(CadTexts.Get("cmd.data-source.invalid-range-the-range-entered-is"));
     }
 }

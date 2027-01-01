@@ -60,7 +60,9 @@ namespace OpenCAD2D
 
             if (parameter == null || work.Set.Refusal != null)
             {
-                return CadEditResult.Refuse(work?.Set.Refusal ?? "There is no such parameter.");
+                return CadEditResult.Refuse(
+                    work?.Set.Refusal ?? CadTexts.Get("error.parameters.there-is-no-such-parameter")
+                );
             }
 
             string old = parameter.Expression;
@@ -76,7 +78,7 @@ namespace OpenCAD2D
             (_, CadConstraints.Work work, CadParameter parameter) = Find(document, handle);
 
             return parameter == null || work.Set.Refusal != null
-                ? CadEditResult.Refuse(work?.Set.Refusal ?? "There is no such parameter.")
+                ? CadEditResult.Refuse(work?.Set.Refusal ?? CadTexts.Get("error.parameters.there-is-no-such-parameter"))
                 : Renaming(document, work, parameter, newName);
         }
     }

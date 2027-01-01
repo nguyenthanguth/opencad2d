@@ -37,19 +37,19 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(offset.X) || !Guard.IsFinite(offset.Y))
             {
-                return CadEditResult.Refuse("The point is not valid.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-point-is-not-valid"));
             }
 
             DxfEntity entity = document.FindEntity(handle);
 
             if (entity == null)
             {
-                return CadEditResult.Refuse("The drawing has no entity " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-entity", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<CadGrip> grips = ShownAt(document, entity, unitsPerPixel);
@@ -61,7 +61,9 @@ namespace OpenCAD2D
 
                 if (FindByIndex(grips, idx) == null)
                 {
-                    return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + idx + ".");
+                    return CadEditResult.Refuse(
+                        CadTexts.Format("error.grips.the-has-no-grip", CadDocument.KindName(entity), idx)
+                    );
                 }
 
                 if (!unique.Contains(idx))
@@ -72,7 +74,9 @@ namespace OpenCAD2D
 
             if (unique.Count == 0)
             {
-                return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip to drag.");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-has-no-grip-to-drag", CadDocument.KindName(entity))
+                );
             }
 
             if (FindByIndex(grips, unique[0]).Tool != null)
@@ -88,7 +92,7 @@ namespace OpenCAD2D
             int primary = unique[0];
             CadGrip first = FindByIndex(grips, primary);
             GeoPoint2 to = first.Point + offset;
-            string property = "Grip " + primary;
+            string property = "Grip " + primary; // not translated: the name of an edit, read by programs
             string was = CadCommands.Values(first.Point.X, first.Point.Y);
             string went = CadCommands.Values(to.X, to.Y);
             var shift = new GeoVector3(offset.X, offset.Y, 0.0);
@@ -275,7 +279,7 @@ namespace OpenCAD2D
 
                     if (!CanStretch((DxfHelix)helix.Clone(), unique, by))
                     {
-                        return CadEditResult.Refuse("The helix cannot be stretched there.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-helix-cannot-be-stretched-there"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -285,7 +289,7 @@ namespace OpenCAD2D
                 case DxfSpline spline:
                     if (!ApplySplineMany(spline.Clone(), unique, offset))
                     {
-                        return CadEditResult.Refuse("The spline cannot be stretched there.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-spline-cannot-be-stretched-there"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -379,7 +383,7 @@ namespace OpenCAD2D
                     }
                     catch (ArgumentException)
                     {
-                        return CadEditResult.Refuse("A vertex of a multiline cannot fall on the one beside it.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.a-vertex-of-a-multiline-cannot"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -450,7 +454,9 @@ namespace OpenCAD2D
 
                         if (!CadCommands.Redraw(changed))
                         {
-                            throw new InvalidOperationException("The dimension cannot be drawn with its grip there.");
+                            throw new InvalidOperationException(
+                                CadTexts.Get("cmd.grips.the-dimension-cannot-be-drawn-with")
+                            );
                         }
 
                         // What a single grip leaves written, several leave too: an angle's arc point a third round.
@@ -523,7 +529,7 @@ namespace OpenCAD2D
 
                     if (startGrip == null || endGrip == null)
                     {
-                        return CadEditResult.Refuse("The ellipse does not have both arc endpoint grips.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-ellipse-does-not-have-both"));
                     }
 
                     GeoPoint3 c = ellipse.Center;
@@ -538,7 +544,7 @@ namespace OpenCAD2D
 
                     if (dStart.Length <= least || dEnd.Length <= least)
                     {
-                        return CadEditResult.Refuse("An ellipse needs axes above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ellipse-needs-axes-above-nought"));
                     }
 
                     double aStart = Normalize(Math.Atan2(dStart.DotProduct(minorDir), dStart.DotProduct(majorDir)));
@@ -546,7 +552,7 @@ namespace OpenCAD2D
 
                     if (Math.Abs(Normalize(aEnd - aStart)) <= 1E-9 || Math.Abs(Normalize(aEnd - aStart) - Turn) <= 1E-9)
                     {
-                        return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.the-two-ends-of-an-elliptical"));
                     }
 
                     return Reshape(document, handle, property, was, went, () =>
@@ -608,7 +614,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                return last ?? CadEditResult.Refuse("The grip cannot be dragged.");
+                return last ?? CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
             }
             finally
             {
@@ -655,7 +661,7 @@ namespace OpenCAD2D
                 || viewport.Height <= 0.0
             )
             {
-                refusal = "A viewport needs a frame of some width and height.";
+                refusal = CadTexts.Get("error.grips.a-viewport-needs-a-frame-of");
                 return false;
             }
 
@@ -690,7 +696,7 @@ namespace OpenCAD2D
 
             if (g0 == null || g1 == null || g2 == null)
             {
-                refusal = "The arc does not have the required grips.";
+                refusal = CadTexts.Get("error.grips.the-arc-does-not-have-the");
                 return false;
             }
 
@@ -700,7 +706,7 @@ namespace OpenCAD2D
 
             if (!ArcThrough(p1, p2, p3, out GeoPoint2 center, out radius, out from, out till))
             {
-                refusal = "The three points of the arc lie in a line.";
+                refusal = CadTexts.Get("error.grips.the-three-points-of-the-arc");
                 return false;
             }
 
@@ -773,7 +779,7 @@ namespace OpenCAD2D
 
                 if (midGrip == null)
                 {
-                    refusal = "The grip cannot be dragged.";
+                    refusal = CadTexts.Get("error.grips.the-grip-cannot-be-dragged");
                     return false;
                 }
 
@@ -781,7 +787,7 @@ namespace OpenCAD2D
 
                 if (!BulgeThrough(newPoints[seg], ownMid, newPoints[next], out double bent))
                 {
-                    refusal = "The three points of the arc lie in a line.";
+                    refusal = CadTexts.Get("error.grips.the-three-points-of-the-arc");
                     return false;
                 }
 
@@ -949,7 +955,7 @@ namespace OpenCAD2D
 
                     if (circleGrip == null)
                     {
-                        refusal = "The grip cannot be dragged.";
+                        refusal = CadTexts.Get("error.grips.the-grip-cannot-be-dragged");
                         return false;
                     }
 
@@ -958,7 +964,7 @@ namespace OpenCAD2D
 
                     if (!(radius > 0.0) || !Guard.IsFinite(radius))
                     {
-                        refusal = "A circle needs a radius above nought.";
+                        refusal = CadTexts.Get("error.grips.a-circle-needs-a-radius-above");
                         return false;
                     }
 
@@ -1027,7 +1033,7 @@ namespace OpenCAD2D
 
                     if (midGrip == null)
                     {
-                        refusal = "The grip cannot be dragged.";
+                        refusal = CadTexts.Get("error.grips.the-grip-cannot-be-dragged");
                         return false;
                     }
 
@@ -1035,7 +1041,7 @@ namespace OpenCAD2D
 
                     if (!BulgeThrough(points[seg], newMid, points[next], out double bent))
                     {
-                        refusal = "The three points of the arc lie in a line.";
+                        refusal = CadTexts.Get("error.grips.the-three-points-of-the-arc");
                         return false;
                     }
 
@@ -1050,14 +1056,14 @@ namespace OpenCAD2D
                 }
                 catch (ArgumentException)
                 {
-                    refusal = "The boundary cannot be that shape: its vertices have to stay apart.";
+                    refusal = CadTexts.Get("error.grips.the-boundary-cannot-be-that-shape");
                     return false;
                 }
             }
 
             if (replacedLoops.Count == 0)
             {
-                refusal = "The grip cannot be dragged.";
+                refusal = CadTexts.Get("error.grips.the-grip-cannot-be-dragged");
                 return false;
             }
 
@@ -1103,7 +1109,7 @@ namespace OpenCAD2D
 
             if (!wipeout.PixelToModelTransform.TryGetInverse(out GeoTransform3 toPixel, Tolerance.Default))
             {
-                refusal = "The frame of the wipeout has no size.";
+                refusal = CadTexts.Get("error.grips.the-frame-of-the-wipeout-has");
                 return false;
             }
 

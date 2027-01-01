@@ -204,12 +204,12 @@ namespace OpenCAD2D
 
                 if (refused == null && color.IsByColor)
                 {
-                    refused = "The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.";
+                    refused = CadTexts.Get("error.tool-run.the-drawing-keeps-the-colour-of");
                 }
 
                 if (refused != null)
                 {
-                    c.Write("The colour " + tool.Color + " of the tool is not used: " + refused);
+                    c.Write(CadTexts.Format("cmd.tool-run.the-colour-of-the-tool-is", tool.Color, refused));
                 }
                 else
                 {
@@ -228,7 +228,7 @@ namespace OpenCAD2D
 
                 if (name == null)
                 {
-                    c.Write("Linetype " + tool.Linetype + " of the tool is not loaded: the current linetype is used.");
+                    c.Write(CadTexts.Format("cmd.tool-run.linetype-of-the-tool-is-not", tool.Linetype));
                 }
                 else
                 {
@@ -246,10 +246,11 @@ namespace OpenCAD2D
                     when (exception is ArgumentException || exception is InvalidOperationException)
                 {
                     c.Write(
-                        "The lineweight "
-                            + tool.LineWeight.Value.ToString(CultureInfo.InvariantCulture)
-                            + " of the tool is not used: "
-                            + exception.Message
+                        CadTexts.Format(
+                            "cmd.tool-run.the-lineweight-of-the-tool-is",
+                            tool.LineWeight.Value.ToString(CultureInfo.InvariantCulture),
+                            exception.Message
+                        )
                     );
                 }
             }
@@ -272,7 +273,7 @@ namespace OpenCAD2D
 
                 if (!made.Succeeded)
                 {
-                    c.Write("The layer " + name + " of the tool is not used: " + made.Message);
+                    c.Write(CadTexts.Format("cmd.tool-run.the-layer-of-the-tool-is", name, made.Message));
                     return;
                 }
             }
@@ -281,7 +282,7 @@ namespace OpenCAD2D
 
             if (layer.IsFrozen || layer.IsDependent)
             {
-                c.Write("The layer " + layer.Name + " of the tool cannot be current: the current layer is used.");
+                c.Write(CadTexts.Format("cmd.tool-run.the-layer-of-the-tool-cannot", layer.Name));
                 return;
             }
 
@@ -332,12 +333,12 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(tool.File))
             {
-                return "The drawing has no block " + tool.BlockName + ".";
+                return CadTexts.Format("error.tool-run.the-drawing-has-no-block", tool.BlockName);
             }
 
             if (!System.IO.File.Exists(tool.File))
             {
-                return tool.File + " cannot be found.";
+                return CadTexts.Format("error.tool-run.cannot-be-found", tool.File);
             }
 
             file = Path.GetFullPath(tool.File);

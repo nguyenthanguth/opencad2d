@@ -1830,25 +1830,37 @@ namespace OpenCAD2D
 
             if (invisible)
             {
-                flags.Add("invisible");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-invisible"));
             }
 
             if (constant)
             {
-                flags.Add("constant");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-constant"));
             }
 
             if (verifiable)
             {
-                flags.Add("verify");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-verify"));
             }
 
             if (preset)
             {
-                flags.Add("preset");
+                flags.Add(CadTexts.Get("cmd.inquiry.flag-preset"));
             }
 
-            return flags.Count == 0 ? "normal" : string.Join("  ", flags);
+            if (flags.Count == 0)
+            {
+                return CadTexts.Get("cmd.inquiry.flag-normal");
+            }
+
+            string all = flags[0];
+
+            for (int i = 1; i < flags.Count; i++)
+            {
+                all = CadTexts.Join(all, "  ", flags[i]);
+            }
+
+            return all;
         }
 
         private static string TextGenerationText(DxfDBText text)
@@ -1860,15 +1872,15 @@ namespace OpenCAD2D
 
             if (text.IsMirroredInX)
             {
-                return "backwards";
+                return CadTexts.Get("cmd.inquiry.generation-backwards");
             }
 
             if (text.IsMirroredInY)
             {
-                return "upside-down";
+                return CadTexts.Get("cmd.inquiry.generation-upside-down");
             }
 
-            return "normal";
+            return CadTexts.Get("cmd.list-generation.normal");
         }
 
         private static IEnumerable<string> ListedMText(CadCommandContext c, DxfMText mtext)

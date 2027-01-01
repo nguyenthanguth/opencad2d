@@ -404,7 +404,7 @@ namespace OpenCAD2D
 
             if (args.Number("height").HasValue)
             {
-                rows.Add(new[] { single ? "Height" : "Text height", Degrees(args.Number("height").Value) });
+                rows.Add(new[] { single ? "Height" : "Text height", Degrees(args.Number("height").Value) }); // not translated: what the MCP server and Remote read
             }
 
             if (args.Number("rotation").HasValue)
@@ -450,7 +450,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
-                throw new InvalidOperationException("The object " + handle + " is on a locked layer.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.make.the-object-is-on-a-locked", handle));
             }
 
             Grouped(document, () =>
@@ -577,7 +577,7 @@ namespace OpenCAD2D
                     "LAYOUT",
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename layout", space.Name, name) // not translated: the name of an edit, read by programs
                         {
                             ChangesLayouts = true,
                         },
@@ -596,9 +596,7 @@ namespace OpenCAD2D
             if (space == (document.CurrentSpace ?? document.ModelSpace))
             {
                 throw new InvalidOperationException(
-                    "The layout "
-                        + space.Name
-                        + " is the one shown: show another (set_current_layout) before deleting it."
+                    CadTexts.Format("cmd.make.the-layout-is-the-one-shown", space.Name)
                 );
             }
 
@@ -608,7 +606,7 @@ namespace OpenCAD2D
                     "LAYOUT",
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", space.Name, null) // not translated: the name of an edit, read by programs
                         {
                             ChangesLayouts = true,
                         },
@@ -796,7 +794,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                Check(CadPropertyEditor.Set(document, new[] { handle }, "Annotation scale", matching));
+                Check(CadPropertyEditor.Set(document, new[] { handle }, "Annotation scale", matching)); // not translated: the name of a property
             }
         }
 
@@ -927,7 +925,7 @@ namespace OpenCAD2D
             {
                 if (unlocks && viewport.Locked)
                 {
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "No"));
+                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "No")); // not translated: the name of a property
                 }
 
                 if (frame.Count == 4)
@@ -939,7 +937,9 @@ namespace OpenCAD2D
 
                     if (CadLayerEditor.IsLocked(document.Database, was.Layer))
                     {
-                        throw new InvalidOperationException("The viewport " + handle + " is on a locked layer.");
+                        throw new InvalidOperationException(
+                            CadTexts.Format("cmd.make.the-viewport-is-on-a-locked", handle)
+                        );
                     }
 
                     var record = new CadEditRecord(
@@ -992,7 +992,7 @@ namespace OpenCAD2D
 
                 if (setsLock && lockIt && !((DxfViewport)document.FindEntity(handle)).Locked)
                 {
-                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "Yes"));
+                    Check(CadPropertyEditor.Set(document, new[] { handle }, "Display locked", "Yes")); // not translated: the name of a property
                 }
             });
             return new[] { handle };
@@ -1074,7 +1074,7 @@ namespace OpenCAD2D
 
                 if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
                 {
-                    throw new InvalidOperationException("The object " + handle + " is on a locked layer.");
+                    throw new InvalidOperationException(CadTexts.Format("cmd.make.the-object-is-on-a-locked", handle));
                 }
             }
 
@@ -1136,7 +1136,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
             {
-                throw new InvalidOperationException("The block reference " + handle + " is on a locked layer.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.make.the-block-reference-is-on-a", handle));
             }
 
             Check(
@@ -1390,7 +1390,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                throw new InvalidOperationException("Block \"" + block.Name + "\" references itself.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.make.block-references-itself", block.Name));
             }
 
             // The words of each attribute that is asked for, in the order of the block; a preset one keeps its default as
@@ -1517,7 +1517,9 @@ namespace OpenCAD2D
                 && !string.Equals(requestedStyle, "Standard", StringComparison.OrdinalIgnoreCase)
             )
             {
-                throw new InvalidOperationException("The drawing has no table style \"" + requestedStyle + "\".");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.make.the-drawing-has-no-table-style", requestedStyle)
+                );
             }
 
             string styleName = !string.IsNullOrEmpty(requestedStyle)
@@ -1529,7 +1531,7 @@ namespace OpenCAD2D
 
             if (cells.Count > 0 && CadLayerEditor.IsLocked(document.Database, checkLayer))
             {
-                throw new InvalidOperationException("Layer \"" + checkLayer + "\" is locked.");
+                throw new InvalidOperationException(CadTexts.Format("cmd.make.layer-is-locked", checkLayer));
             }
 
             double? color = args.Number("color");
@@ -1614,7 +1616,7 @@ namespace OpenCAD2D
                 && !string.Equals(requestedStyle, "Standard", StringComparison.OrdinalIgnoreCase)
             )
             {
-                throw new InvalidOperationException("The drawing has no multileader style \"" + requestedStyle + "\".");
+                throw new InvalidOperationException(CadTexts.Format("cmd.common.no-mleader-style", requestedStyle));
             }
 
             string styleName = !string.IsNullOrEmpty(requestedStyle)
@@ -1625,9 +1627,7 @@ namespace OpenCAD2D
 
             if (needsStandard && string.CompareOrdinal(document.Database.Version ?? string.Empty, "AC1021") < 0)
             {
-                throw new InvalidOperationException(
-                    "The drawing has no multileader style to draw in: one made by AutoCAD's MLEADERSTYLE is needed."
-                );
+                throw new InvalidOperationException(CadTexts.Get("cmd.make.the-drawing-has-no-multileader-style"));
             }
 
             CadSpace space = TargetSpace(document, args.Text("layout"));

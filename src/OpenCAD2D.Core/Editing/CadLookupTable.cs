@@ -72,8 +72,7 @@ namespace OpenCAD2D
     /// </remarks>
     public sealed class CadLookupTableRequest
     {
-        internal const string RangeRefusal =
-            "A range such as [600,900] is not taken: AutoCAD 2021 cannot read the table back. List the values instead: 600, 900.";
+        internal static readonly string RangeRefusal = CadTexts.Get("cmd.lookup-table.a-range-such-as-600-900");
 
         internal CadLookupTableRequest(string block, string actionName, string actionHandle, int aunits)
         {
@@ -154,7 +153,7 @@ namespace OpenCAD2D
             {
                 row = 0;
                 column = -1;
-                return "A lookup table needs a lookup property: add one with Add Properties.";
+                return CadTexts.Get("cmd.lookup-table.a-lookup-table-needs-a-lookup");
             }
 
             var inputs = new HashSet<string>(StringComparer.Ordinal);
@@ -177,14 +176,14 @@ namespace OpenCAD2D
 
                     if (cell.Length == 0)
                     {
-                        return "Empty cell found.";
+                        return CadTexts.Get("cmd.lookup-table.empty-cell-found");
                     }
 
                     if (of.IsLookup)
                     {
                         if (of.ReverseLookup && !labels[column].Add(cell))
                         {
-                            return "Duplicate row of lookup values found: a row that looks back is of its own.";
+                            return CadTexts.Get("cmd.lookup-table.duplicate-row-of-lookup-values-found");
                         }
 
                         continue;
@@ -198,14 +197,14 @@ namespace OpenCAD2D
                     // A state taken out of the block since, or typed wrong.
                     if (of.Connection == "VisibilityState" && !of.Choices.Contains(cell))
                     {
-                        return "There is no visibility state " + cell + ".";
+                        return CadTexts.Format("cmd.lookup-table.there-is-no-visibility-state", cell);
                     }
 
                     string raw = Raw(of, cell);
 
                     if (raw == null)
                     {
-                        return "Invalid data for cell.";
+                        return CadTexts.Get("cmd.lookup-table.invalid-data-for-cell");
                     }
 
                     key.Add(raw);
@@ -215,13 +214,13 @@ namespace OpenCAD2D
 
                 if (key.Count > 0 && !inputs.Add(string.Join("\n", key)))
                 {
-                    return "Duplicate row of input values found.";
+                    return CadTexts.Get("cmd.lookup-table.duplicate-row-of-input-values-found");
                 }
             }
 
             row = -1;
             column = -1;
-            return "No errors found.";
+            return CadTexts.Get("cmd.lookup-table.no-errors-found");
         }
 
         internal static bool IsBlank(IReadOnlyList<string> row) => row.All(c => string.IsNullOrWhiteSpace(c));
@@ -314,7 +313,7 @@ namespace OpenCAD2D
             return string.Join(
                 ", ",
                 values.Select(v =>
-                    connection == "UpdatedFlip" ? (v == 0.0 ? "Not flipped" : "Flipped")
+                    connection == "UpdatedFlip" ? (v == 0.0 ? "Not flipped" : "Flipped") // not translated: a value of the lookup table, written into the drawing
                     : angle && aunits != 0 ? CadUnits.Turned(v, aunits, 8)
                     : (angle ? v * 180.0 / Math.PI : v).ToString("0.########", CultureInfo.InvariantCulture)
                 )
@@ -347,7 +346,7 @@ namespace OpenCAD2D
                 )
                 {
                     Choices =
-                        connection == "UpdatedFlip" ? new[] { "Not flipped", "Flipped" }
+                        connection == "UpdatedFlip" ? new[] { "Not flipped", "Flipped" } // not translated: a value of the lookup table, written into the drawing
                         : connection == "VisibilityState" ? block.GetVisibilityStates().Select(v => v.Name).ToArray()
                         : null,
                     ValueSet = inputs.Find(i => i.Node == node && i.Connection == connection)?.ValueSet,

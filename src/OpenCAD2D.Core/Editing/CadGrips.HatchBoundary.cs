@@ -363,7 +363,7 @@ namespace OpenCAD2D
 
                     if (!(radius > 0.0) || !Guard.IsFinite(radius))
                     {
-                        return CadEditResult.Refuse("A circle needs a radius above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.a-circle-needs-a-radius-above"));
                     }
 
                     made = new DxfHatchLoop(
@@ -387,7 +387,7 @@ namespace OpenCAD2D
 
                     if (!(r > Tolerance.Default.EqualPoint) || !Guard.IsFinite(r))
                     {
-                        return CadEditResult.Refuse("An ellipse needs axes above nought.");
+                        return CadEditResult.Refuse(CadTexts.Get("error.grips.an-ellipse-needs-axes-above-nought"));
                     }
 
                     bool majorGrip = local == 0 || local == 2;
@@ -429,7 +429,9 @@ namespace OpenCAD2D
                     }
                     catch (ArgumentException)
                     {
-                        return CadEditResult.Refuse("The spline boundary cannot be stretched there.");
+                        return CadEditResult.Refuse(
+                            CadTexts.Get("error.grips.the-spline-boundary-cannot-be-stretched")
+                        );
                     }
 
                     break;
@@ -454,7 +456,7 @@ namespace OpenCAD2D
                 }
                 else if (!BulgeThrough(points[segment], ownTo, points[next], out double bent))
                 {
-                    return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
                 }
                 else
                 {
@@ -467,7 +469,7 @@ namespace OpenCAD2D
                 }
                 catch (ArgumentException)
                 {
-                    return CadEditResult.Refuse("The boundary cannot be that shape: its vertices have to stay apart.");
+                    return CadEditResult.Refuse(CadTexts.Get("error.grips.the-boundary-cannot-be-that-shape"));
                 }
 
                 break;
@@ -475,7 +477,7 @@ namespace OpenCAD2D
 
             if (made == null)
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-grip-cannot-be-dragged"));
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -577,7 +579,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (
@@ -587,19 +589,21 @@ namespace OpenCAD2D
                 || boundary.IsSpline
             )
             {
-                return CadEditResult.Refuse("The hatch has no editable boundary grip " + gripIndex + ".");
+                return CadEditResult.Refuse(
+                    CadTexts.Format("error.grips.the-hatch-has-no-editable-boundary", gripIndex)
+                );
             }
 
             if (!InsertHatchVertexAt((DxfHatch)hatch.Clone(), gripIndex, point))
             {
-                return CadEditResult.Refuse("The vertex cannot be added there.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-vertex-cannot-be-added-there"));
             }
 
             GeoPoint2 was = Of(hatch)[gripIndex].Point;
             return Reshape(
                 document,
                 handle,
-                "Add vertex",
+                "Add vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => InsertHatchVertexAt((DxfHatch)document.FindEntity(handle), gripIndex, point)
@@ -612,7 +616,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (
@@ -623,12 +627,12 @@ namespace OpenCAD2D
                 || boundary.IsSpline
             )
             {
-                return CadEditResult.Refuse("Only a boundary vertex can be removed.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-boundary-vertex-can-be"));
             }
 
             if (!HatchBoundaryCanRemoveVertex(boundary))
             {
-                return CadEditResult.Refuse("A hatch boundary keeps at least three vertices.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-hatch-boundary-keeps-at-least"));
             }
 
             int vertex = local / 2;
@@ -646,11 +650,11 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                return CadEditResult.Refuse("The boundary cannot lose that vertex.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-boundary-cannot-lose-that-vertex"));
             }
 
             GeoPoint2 was = Of(hatch)[gripIndex].Point;
-            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () =>
+            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () => // not translated: the name of an edit, read by programs
             {
                 var h = (DxfHatch)document.FindEntity(handle);
                 h.RemoveLoopAt(boundary.Loop);
@@ -717,7 +721,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (
@@ -728,24 +732,24 @@ namespace OpenCAD2D
                 || boundary.IsSpline
             )
             {
-                return CadEditResult.Refuse("Only the middle of a boundary segment converts to an arc.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-a-boundary"));
             }
 
             if (Math.Abs(boundary.Bulges[local / 2]) >= 1E-12)
             {
-                return CadEditResult.Refuse("The segment is an arc already.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-segment-is-an-arc-already"));
             }
 
             if (!BendHatchSegmentAt((DxfHatch)hatch.Clone(), gripIndex, point))
             {
-                return CadEditResult.Refuse("The three points of the arc lie in a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-three-points-of-the-arc"));
             }
 
             GeoPoint2 was = Of(hatch)[gripIndex].Point;
             return Reshape(
                 document,
                 handle,
-                "Convert to arc",
+                "Convert to arc", // not translated: the name of an edit, read by programs
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => BendHatchSegmentAt((DxfHatch)document.FindEntity(handle), gripIndex, point)
@@ -758,7 +762,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (
@@ -769,21 +773,21 @@ namespace OpenCAD2D
                 || boundary.IsSpline
             )
             {
-                return CadEditResult.Refuse("Only the middle of an arc segment converts to a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-an-arc"));
             }
 
             int segment = local / 2;
 
             if (Math.Abs(boundary.Bulges[segment]) < 1E-12)
             {
-                return CadEditResult.Refuse("Only the middle of an arc segment converts to a line.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-the-middle-of-an-arc"));
             }
 
             var bulges = new List<double>(boundary.Bulges);
             bulges[segment] = 0.0;
             DxfHatchLoop made = HatchLoopOf(boundary, boundary.Points, bulges);
             GeoPoint2 was = Of(hatch)[gripIndex].Point;
-            return Reshape(document, handle, "Convert to line", CadCommands.Values(was.X, was.Y), null, () =>
+            return Reshape(document, handle, "Convert to line", CadCommands.Values(was.X, was.Y), null, () => // not translated: the name of an edit, read by programs
             {
                 var h = (DxfHatch)document.FindEntity(handle);
                 h.RemoveLoopAt(boundary.Loop);

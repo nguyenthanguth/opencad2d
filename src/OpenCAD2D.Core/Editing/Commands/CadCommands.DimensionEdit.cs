@@ -688,7 +688,7 @@ namespace OpenCAD2D
                     c.Write(
                         reason == null
                             ? CadTexts.Line("cmd.dimension-edit.the-dimension-may-not-be-changed", handle)
-                            : reason.Replace("This " + CadOwnerEditGate.Describe(dimension) + " ", "This dimension ") // not translated: the owner gate speaks English; see C96
+                            : CadOwnerEditGate.AsADimension(reason, dimension)
                     );
                     continue;
                 }

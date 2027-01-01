@@ -63,7 +63,7 @@ namespace OpenCAD2D
 
             if (Environment.OSVersion.Platform != PlatformID.Win32NT)
             {
-                why = "a metafile is drawn through GDI, which only Windows has";
+                why = CadTexts.Get("cmd.metafile-bitmap.a-metafile-is-drawn-through-gdi");
                 return null;
             }
 
@@ -78,7 +78,7 @@ namespace OpenCAD2D
                     || exception is MarshalDirectiveException
                 )
             {
-                why = "GDI failed: " + exception.Message;
+                why = CadTexts.Format("cmd.metafile-bitmap.gdi-failed", exception.Message);
                 return null;
             }
         }
@@ -100,7 +100,7 @@ namespace OpenCAD2D
 
             if (reference == IntPtr.Zero)
             {
-                why = "GDI gave no device context";
+                why = CadTexts.Get("cmd.metafile-bitmap.gdi-gave-no-device-context");
                 return null;
             }
 
@@ -111,7 +111,7 @@ namespace OpenCAD2D
             {
                 if (metafile.Length < 40)
                 {
-                    why = "the metafile is too short to be one";
+                    why = CadTexts.Get("cmd.metafile-bitmap.the-metafile-is-too-short-to");
                     return null;
                 }
 
@@ -143,7 +143,7 @@ namespace OpenCAD2D
 
                 if (picture == IntPtr.Zero)
                 {
-                    why = "GDI does not read the metafile";
+                    why = CadTexts.Get("cmd.metafile-bitmap.gdi-does-not-read-the-metafile");
                     return null;
                 }
 
@@ -151,7 +151,7 @@ namespace OpenCAD2D
 
                 if (GetEnhMetaFileHeader(picture, (uint)header.Length, header) < 40)
                 {
-                    why = "GDI gives no header of the metafile";
+                    why = CadTexts.Get("cmd.metafile-bitmap.gdi-gives-no-header-of-the");
                     return null;
                 }
 
@@ -161,7 +161,7 @@ namespace OpenCAD2D
 
                 if (!(width > 0.0) || !(height > 0.0))
                 {
-                    why = "the metafile has no size";
+                    why = CadTexts.Get("cmd.metafile-bitmap.the-metafile-has-no-size");
                     return null;
                 }
 
@@ -183,7 +183,7 @@ namespace OpenCAD2D
 
                 if (bitmap == IntPtr.Zero || bits == IntPtr.Zero)
                 {
-                    why = "GDI gave no bitmap of " + across + " by " + up + " pixels";
+                    why = CadTexts.Format("cmd.metafile-bitmap.gdi-gave-no-bitmap-of-by", across, up);
                     return null;
                 }
 
@@ -202,7 +202,7 @@ namespace OpenCAD2D
 
                 if (!played)
                 {
-                    why = "GDI did not play the metafile";
+                    why = CadTexts.Get("cmd.metafile-bitmap.gdi-did-not-play-the-metafile");
                     return null;
                 }
 

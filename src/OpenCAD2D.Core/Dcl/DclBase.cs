@@ -10,9 +10,10 @@ namespace OpenCAD2D.Dcl
     internal static class DclBase
     {
         /// <summary>The path the predefined tiles are reported under in a tile's <see cref="DclTile.File"/>.</summary>
-        internal const string Path = "(predefined tiles)";
+        internal const string Path = "(predefined tiles)"; // not translated: the DCL source of the predefined tiles
 
         /// <summary>The text of the predefined tiles.</summary>
+        // not translated: the DCL source of the predefined tiles
         internal const string Text = """
             // The predefined tiles of OpenCAD2D.
             // Written for this project from the description of the standard tiles in the AutoCAD DCL reference.

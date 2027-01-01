@@ -424,14 +424,14 @@ namespace OpenCAD2D
             switch (Kind)
             {
                 case CadTableDragKind.ColumnLine:
-                    return CadTableEditor.Resize(_document, Handle, "Column Width", _newWidths, null, _across * _shift);
+                    return CadTableEditor.Resize(_document, Handle, "Column Width", _newWidths, null, _across * _shift); // not translated: the name of an edit, read by programs
                 case CadTableDragKind.RowLine:
-                    return CadTableEditor.Resize(_document, Handle, "Row Height", null, _newHeights, _down * _shift);
+                    return CadTableEditor.Resize(_document, Handle, "Row Height", null, _newHeights, _down * _shift); // not translated: the name of an edit, read by programs
                 case CadTableDragKind.Size:
                     return CadTableEditor.Resize(
                         _document,
                         Handle,
-                        "Table Size",
+                        "Table Size", // not translated: the name of an edit, read by programs
                         _stretchesWidth ? _newWidths : null,
                         _stretchesHeight ? _newHeights : null,
                         default
@@ -482,8 +482,12 @@ namespace OpenCAD2D
             int changing = Changing;
             string size = made[changing].ToString("F" + Precision(), CultureInfo.InvariantCulture);
             Tip = columns
-                ? CadTableEditor.ColumnName(changing) + " width = " + size
-                : "Row " + (changing + 1).ToString(CultureInfo.InvariantCulture) + " height = " + size;
+                ? CadTexts.Format("cmd.table-drag.width", CadTableEditor.ColumnName(changing), size)
+                : CadTexts.Format(
+                    "cmd.table-drag.row-height",
+                    (changing + 1).ToString(CultureInfo.InvariantCulture),
+                    size
+                );
         }
 
         /// <summary>A stretch: the columns (and rows) scaled alike to the cursor, none below its least.</summary>

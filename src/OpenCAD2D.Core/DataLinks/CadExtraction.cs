@@ -101,7 +101,7 @@ namespace OpenCAD2D
     {
         /// <summary>The categories of properties, in the order the Select Properties page lists them.</summary>
         public static IReadOnlyList<string> Categories { get; } =
-            new[] { "Attribute", "Dynamic Block", "Drawing", "General", "Geometry", "Misc" };
+            new[] { "Attribute", "Dynamic Block", "Drawing", "General", "Geometry", "Misc" }; // not translated: written into the drawing or the extract file
 
         private const string CountKey = "Count";
         private const string NameKey = "Name";
@@ -675,7 +675,9 @@ namespace OpenCAD2D
 
             if (path == null || !File.Exists(path))
             {
-                throw new CadDataSourceException("The data extraction file \"" + connection + "\" cannot be found.");
+                throw new CadDataSourceException(
+                    CadTexts.Format("cmd.extraction.the-data-extraction-file-cannot-be", connection)
+                );
             }
 
             try
@@ -689,7 +691,7 @@ namespace OpenCAD2D
                 )
             {
                 throw new CadDataSourceException(
-                    "The data extraction file cannot be read: " + exception.Message,
+                    CadTexts.Format("cmd.extraction.the-data-extraction-file-cannot-be-2", exception.Message),
                     exception
                 );
             }
@@ -747,7 +749,7 @@ namespace OpenCAD2D
             else
             {
                 throw new NotSupportedException(
-                    "A data extraction is written to .xlsx, .csv or .txt; \"" + extension + "\" is not one of them."
+                    CadTexts.Format("cmd.extraction.a-data-extraction-is-written-to", extension)
                 );
             }
         }
@@ -761,7 +763,7 @@ namespace OpenCAD2D
         {
             string fullDxe = Path.GetFullPath(dxe);
             string file = Path.GetFileName(fullDxe);
-            string baseName = "Data Extraction - " + file;
+            string baseName = "Data Extraction - " + file; // not translated: written into the drawing or the extract file
             DxfDBDictionary dictionary = database.DataLinkDictionary;
             string name = baseName;
 
@@ -796,7 +798,7 @@ namespace OpenCAD2D
                 new CadDataLinks.LinkValues
                 {
                     Adapter = CadDataLinks.ExtractionAdapter,
-                    ToolTip = "Created from Data Extraction:\r\n" + Path.GetFileNameWithoutExtension(file),
+                    ToolTip = "Created from Data Extraction:\r\n" + Path.GetFileNameWithoutExtension(file), // not translated: stored in the drawing
                     Connection = same ? file : dxe,
                     Option = 5,
                     Update = DataExtractionUpdate,
@@ -1063,12 +1065,12 @@ namespace OpenCAD2D
             DxfDatabase database = item.Source.Database;
             DxfDatabaseSummaryInfo summary = database.SummaryInfo;
             string file = item.File ?? string.Empty;
-            Add("Drawing", "File Name", string.IsNullOrEmpty(file) ? string.Empty : Path.GetFileName(file));
+            Add("Drawing", "File Name", string.IsNullOrEmpty(file) ? string.Empty : Path.GetFileName(file)); // not translated: written into the drawing or the extract file
             string location =
                 string.IsNullOrEmpty(file) || !item.Source.HasFile || !Path.IsPathRooted(file)
                     ? string.Empty
                     : Path.GetDirectoryName(Path.GetFullPath(file)) ?? string.Empty;
-            Add("Drawing", "File Location", location);
+            Add("Drawing", "File Location", location); // not translated: written into the drawing or the extract file
             Add("Drawing", "Title", summary?.Title ?? string.Empty);
             Add("Drawing", "Subject", summary?.Subject ?? string.Empty);
             Add("Drawing", "Author", summary?.Author ?? string.Empty);
@@ -1078,7 +1080,7 @@ namespace OpenCAD2D
             Add("General", "Color", ColorText(entity.Color));
             Add("General", "Layer", entity.Layer ?? string.Empty);
             Add("General", "Linetype", entity.Linetype ?? string.Empty);
-            Add("General", "Linetype scale", entity.LinetypeScale);
+            Add("General", "Linetype scale", entity.LinetypeScale); // not translated: written into the drawing or the extract file
             Add("General", "Lineweight", WeightText(entity.LineWeight));
             Add("General", "Transparency", entity.Transparency.ToString());
             Add(
@@ -1114,7 +1116,7 @@ namespace OpenCAD2D
                         )
                         {
                             Add(
-                                "Dynamic Block",
+                                "Dynamic Block", // not translated: written into the drawing or the extract file
                                 property.PropertyName,
                                 property.Value is double d
                                     ? (object)(
@@ -1152,17 +1154,17 @@ namespace OpenCAD2D
                     Add("Geometry", "Center Y", arc.Center.Y);
                     Add("Geometry", "Center Z", arc.Center.Z);
                     Add("Geometry", "Radius", arc.Radius);
-                    Add("Geometry", "Start angle", Math.Round(arc.StartAngle * 180.0 / Math.PI, 9));
-                    Add("Geometry", "End angle", Math.Round(arc.EndAngle * 180.0 / Math.PI, 9));
-                    Add("Geometry", "Total angle", Math.Round(arc.TotalAngle * 180.0 / Math.PI, 9));
+                    Add("Geometry", "Start angle", Math.Round(arc.StartAngle * 180.0 / Math.PI, 9)); // not translated: written into the drawing or the extract file
+                    Add("Geometry", "End angle", Math.Round(arc.EndAngle * 180.0 / Math.PI, 9)); // not translated: written into the drawing or the extract file
+                    Add("Geometry", "Total angle", Math.Round(arc.TotalAngle * 180.0 / Math.PI, 9)); // not translated: written into the drawing or the extract file
                     Add("Geometry", "Length", arc.Length);
                     break;
                 case DxfEllipse ellipse:
                     Add("Geometry", "Center X", ellipse.Center.X);
                     Add("Geometry", "Center Y", ellipse.Center.Y);
                     Add("Geometry", "Center Z", ellipse.Center.Z);
-                    Add("Geometry", "Major radius", ellipse.MajorRadius);
-                    Add("Geometry", "Minor radius", ellipse.MinorRadius);
+                    Add("Geometry", "Major radius", ellipse.MajorRadius); // not translated: written into the drawing or the extract file
+                    Add("Geometry", "Minor radius", ellipse.MinorRadius); // not translated: written into the drawing or the extract file
                     break;
                 case DxfPolyline polyline:
                     Add("Geometry", "Closed", polyline.Closed ? "Yes" : "No");
@@ -1174,7 +1176,7 @@ namespace OpenCAD2D
                             ? polyline.Area
                             : 0.0
                     );
-                    Add("Geometry", "Number of vertices", polyline.NumberOfVertices);
+                    Add("Geometry", "Number of vertices", polyline.NumberOfVertices); // not translated: written into the drawing or the extract file
                     Add("Geometry", "Elevation", polyline.Elevation);
                     break;
                 case DxfDBText text:
@@ -1183,7 +1185,7 @@ namespace OpenCAD2D
                     Add("Geometry", "Position Z", text.Position.Z);
                     Add("Geometry", "Rotation", Math.Round(text.Rotation * 180.0 / Math.PI, 9));
                     Add("Misc", "Contents", text.TextString ?? string.Empty);
-                    Add("Misc", "Text height", text.Height);
+                    Add("Misc", "Text height", text.Height); // not translated: written into the drawing or the extract file
                     Add("Misc", "Style", text.TextStyleName ?? string.Empty);
                     break;
                 case DxfMText mtext:
@@ -1192,7 +1194,7 @@ namespace OpenCAD2D
                     Add("Geometry", "Position Z", mtext.Location.Z);
                     Add("Geometry", "Rotation", Math.Round(mtext.Rotation * 180.0 / Math.PI, 9));
                     Add("Misc", "Contents", mtext.Text ?? string.Empty);
-                    Add("Misc", "Text height", mtext.TextHeight);
+                    Add("Misc", "Text height", mtext.TextHeight); // not translated: written into the drawing or the extract file
                     Add("Misc", "Style", mtext.TextStyleName ?? string.Empty);
                     break;
                 case DxfDBPoint point:
@@ -1201,14 +1203,14 @@ namespace OpenCAD2D
                     Add("Geometry", "Position Z", point.Position.Z);
                     break;
                 case DxfHatch hatch:
-                    Add("Misc", "Pattern name", hatch.PatternName ?? string.Empty);
-                    Add("Misc", "Pattern scale", hatch.PatternScale);
-                    Add("Misc", "Pattern angle", Math.Round(hatch.PatternAngle * 180.0 / Math.PI, 9));
+                    Add("Misc", "Pattern name", hatch.PatternName ?? string.Empty); // not translated: written into the drawing or the extract file
+                    Add("Misc", "Pattern scale", hatch.PatternScale); // not translated: written into the drawing or the extract file
+                    Add("Misc", "Pattern angle", Math.Round(hatch.PatternAngle * 180.0 / Math.PI, 9)); // not translated: written into the drawing or the extract file
                     break;
                 case DxfDimension dimension:
                     Add("Misc", "Measurement", dimension.Measurement);
-                    Add("Misc", "Dim style", dimension.DimensionStyleName ?? string.Empty);
-                    Add("Misc", "Text override", dimension.DimensionText ?? string.Empty);
+                    Add("Misc", "Dim style", dimension.DimensionStyleName ?? string.Empty); // not translated: written into the drawing or the extract file
+                    Add("Misc", "Text override", dimension.DimensionText ?? string.Empty); // not translated: written into the drawing or the extract file
                     break;
             }
 

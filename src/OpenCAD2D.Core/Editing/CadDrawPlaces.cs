@@ -303,7 +303,7 @@ namespace OpenCAD2D
 
         private void Record(CadEditScope s) =>
             s.Record(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Above")
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Above") // not translated: the name of an edit, read by programs
                 {
                     Space = _space.Name,
                     ReordersSpace = true,

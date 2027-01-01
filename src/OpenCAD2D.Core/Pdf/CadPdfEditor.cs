@@ -89,19 +89,19 @@ namespace OpenCAD2D
             IReadOnlyList<string> handles,
             bool on
         ) =>
-            Edit(document, handles, "PDFADJUST", "Adjust colors for background", on ? "On" : "Off", underlay =>
+            Edit(document, handles, "PDFADJUST", "Adjust colors for background", on ? "On" : "Off", underlay => // not translated: the name of an edit, read by programs
                 underlay.AdjustColorForBackground = on
             );
 
         /// <summary>Shows or switches off underlays, their frames staying, as the Show underlay box does.</summary>
         internal static CadEditResult SetShown(CadDocument document, IReadOnlyList<string> handles, bool shown) =>
-            Edit(document, handles, "Show underlay", "Show underlay", shown ? "On" : "Off", underlay =>
+            Edit(document, handles, "Show underlay", "Show underlay", shown ? "On" : "Off", underlay => // not translated: the name of an edit, read by programs
                 underlay.IsOn = shown
             );
 
         /// <summary>Takes the clip boundary off underlays, as PDFCLIP Delete does: each shows its whole page again.</summary>
         internal static CadEditResult RemoveClipping(CadDocument document, IReadOnlyList<string> handles) =>
-            Edit(document, handles, "PDFCLIP", "Clip boundary", "Whole page", underlay =>
+            Edit(document, handles, "PDFCLIP", "Clip boundary", "Whole page", underlay => // not translated: the name of an edit, read by programs
             {
                 underlay.ClearClipBoundary();
                 underlay.IsClipped = false;

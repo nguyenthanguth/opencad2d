@@ -25,7 +25,7 @@ namespace OpenCAD2D
         private string _savedText;
 
         /// <summary>The name of the palette a new one is given where it is not named.</summary>
-        public const string NewPaletteName = "New Palette";
+        public const string NewPaletteName = "New Palette"; // not translated: stored in the palette file
 
         /// <summary>Gets the file the palettes are kept in: %AppData%\OpenCAD2D\ToolPalettes.json, beside the settings.</summary>
         public static string DefaultPath =>
@@ -288,14 +288,14 @@ namespace OpenCAD2D
                 draw,
                 new[]
                 {
-                    "Line|LINE|Line|Draws straight line segments",
-                    "Polyline|PLINE|Polyline|Draws a two-dimensional polyline of lines and arcs",
-                    "Circle|CIRCLE|Circle|Draws a circle",
-                    "Arc|ARC|Arc|Draws an arc",
-                    "Rectangle|RECTANG|Rectangle|Draws a rectangular polyline",
-                    "Ellipse|ELLIPSE|Ellipse|Draws an ellipse or an elliptical arc",
-                    "Spline|SPLINE|Spline|Draws a smooth curve through points",
-                    "Point|POINT|Point|Draws a point",
+                    "Line|LINE|Line|Draws straight line segments", // not translated: stored in the palette file
+                    "Polyline|PLINE|Polyline|Draws a two-dimensional polyline of lines and arcs", // not translated: stored in the palette file
+                    "Circle|CIRCLE|Circle|Draws a circle", // not translated: stored in the palette file
+                    "Arc|ARC|Arc|Draws an arc", // not translated: stored in the palette file
+                    "Rectangle|RECTANG|Rectangle|Draws a rectangular polyline", // not translated: stored in the palette file
+                    "Ellipse|ELLIPSE|Ellipse|Draws an ellipse or an elliptical arc", // not translated: stored in the palette file
+                    "Spline|SPLINE|Spline|Draws a smooth curve through points", // not translated: stored in the palette file
+                    "Point|POINT|Point|Draws a point", // not translated: stored in the palette file
                 }
             );
             CadToolPalette modify = set.Add("Modify");
@@ -303,19 +303,19 @@ namespace OpenCAD2D
                 modify,
                 new[]
                 {
-                    "Move|MOVE|Move|Moves objects a distance in a direction",
-                    "Copy|COPY|Copy|Copies objects a distance in a direction",
-                    "Rotate|ROTATE|Rotate|Rotates objects about a base point",
-                    "Scale|SCALE|Scale|Enlarges or reduces objects",
-                    "Mirror|MIRROR|Mirror|Makes a mirror image of objects",
-                    "Offset|OFFSET|Offset|Draws parallel lines, circles and curves",
-                    "Trim|TRIM|Trim|Trims objects at the edge of others",
-                    "Extend|EXTEND|Extend|Extends objects to the edge of others",
-                    "Fillet|FILLET|Fillet|Rounds the corner of two objects",
-                    "Chamfer|CHAMFER|Chamfer|Bevels the corner of two objects",
-                    "Stretch|STRETCH|Stretch|Stretches objects crossed by a window",
-                    "Explode|EXPLODE|Explode|Breaks a compound object into its parts",
-                    "Erase|ERASE|Erase|Removes objects from the drawing",
+                    "Move|MOVE|Move|Moves objects a distance in a direction", // not translated: stored in the palette file
+                    "Copy|COPY|Copy|Copies objects a distance in a direction", // not translated: stored in the palette file
+                    "Rotate|ROTATE|Rotate|Rotates objects about a base point", // not translated: stored in the palette file
+                    "Scale|SCALE|Scale|Enlarges or reduces objects", // not translated: stored in the palette file
+                    "Mirror|MIRROR|Mirror|Makes a mirror image of objects", // not translated: stored in the palette file
+                    "Offset|OFFSET|Offset|Draws parallel lines, circles and curves", // not translated: stored in the palette file
+                    "Trim|TRIM|Trim|Trims objects at the edge of others", // not translated: stored in the palette file
+                    "Extend|EXTEND|Extend|Extends objects to the edge of others", // not translated: stored in the palette file
+                    "Fillet|FILLET|Fillet|Rounds the corner of two objects", // not translated: stored in the palette file
+                    "Chamfer|CHAMFER|Chamfer|Bevels the corner of two objects", // not translated: stored in the palette file
+                    "Stretch|STRETCH|Stretch|Stretches objects crossed by a window", // not translated: stored in the palette file
+                    "Explode|EXPLODE|Explode|Breaks a compound object into its parts", // not translated: stored in the palette file
+                    "Erase|ERASE|Erase|Removes objects from the drawing", // not translated: stored in the palette file
                 }
             );
             CadToolPalette annotation = set.Add("Annotation");
@@ -324,9 +324,9 @@ namespace OpenCAD2D
                 annotation,
                 new[]
                 {
-                    "Single-line Text|TEXT|Text|Draws a line of text",
-                    "Multiline Text|MTEXT|MText|Draws a paragraph of text in a box",
-                    "Table|TABLE|Table|Draws an empty table",
+                    "Single-line Text|TEXT|Text|Draws a line of text", // not translated: stored in the palette file
+                    "Multiline Text|MTEXT|MText|Draws a paragraph of text in a box", // not translated: stored in the palette file
+                    "Table|TABLE|Table|Draws an empty table", // not translated: stored in the palette file
                 }
             );
             annotation.Add(CadTool.ForSeparator());
@@ -335,14 +335,14 @@ namespace OpenCAD2D
                 annotation,
                 new[]
                 {
-                    "Linear|DIMLINEAR|Dimension|Dimensions the horizontal or vertical distance between two points",
-                    "Aligned|DIMALIGNED|Aligned|Dimensions the distance between two points along their line",
-                    "Angular|DIMANGULAR|Angular|Dimensions the angle between lines",
-                    "Radius|DIMRADIUS|Radius|Dimensions the radius of a circle or an arc",
-                    "Diameter|DIMDIAMETER|Diameter|Dimensions the diameter of a circle or an arc",
-                    "Baseline|DIMBASELINE|DimBaseline|Dimensions from the first extension line of the last",
-                    "Continue|DIMCONTINUE|DimContinue|Dimensions from the second extension line of the last",
-                    "Multileader|MLEADER|Leader|Draws a leader with a note",
+                    "Linear|DIMLINEAR|Dimension|Dimensions the horizontal or vertical distance between two points", // not translated: stored in the palette file
+                    "Aligned|DIMALIGNED|Aligned|Dimensions the distance between two points along their line", // not translated: stored in the palette file
+                    "Angular|DIMANGULAR|Angular|Dimensions the angle between lines", // not translated: stored in the palette file
+                    "Radius|DIMRADIUS|Radius|Dimensions the radius of a circle or an arc", // not translated: stored in the palette file
+                    "Diameter|DIMDIAMETER|Diameter|Dimensions the diameter of a circle or an arc", // not translated: stored in the palette file
+                    "Baseline|DIMBASELINE|DimBaseline|Dimensions from the first extension line of the last", // not translated: stored in the palette file
+                    "Continue|DIMCONTINUE|DimContinue|Dimensions from the second extension line of the last", // not translated: stored in the palette file
+                    "Multileader|MLEADER|Leader|Draws a leader with a note", // not translated: stored in the palette file
                 }
             );
             CadToolPalette hatches = set.Add("Hatches");
@@ -354,10 +354,10 @@ namespace OpenCAD2D
             hatches.Add(CadTool.ForSeparator());
             hatches.Add(CadTool.ForText("Fills"));
             hatches.Add(CadTool.ForHatch("Solid", "SOLID"));
-            CadTool gradient = CadTool.ForHatch("Linear gradient", "SOLID");
+            CadTool gradient = CadTool.ForHatch("Linear gradient", "SOLID"); // not translated: stored in the palette file
             gradient.HatchType = CadHatchType.Gradient;
             gradient.Gradient = "GR_LINEAR";
-            gradient.Description = "A gradient of two colours along a line";
+            gradient.Description = "A gradient of two colours along a line"; // not translated: stored in the palette file
             hatches.Add(gradient);
             hatches.Add(CadTool.ForSeparator());
             hatches.Add(CadTool.ForText("Materials"));
@@ -365,12 +365,12 @@ namespace OpenCAD2D
                 hatches,
                 new[] { "BRICK", "EARTH", "GRASS", "INSUL", "STEEL", "HEX", "DOTS", "CROSS", "NET", "HONEY" }
             );
-            CadToolPalette architectural = set.Add("Architectural Hatches");
+            CadToolPalette architectural = set.Add("Architectural Hatches"); // not translated: stored in the palette file
             AddHatches(
                 architectural,
                 new[] { "AR-B816", "AR-BRSTD", "AR-CONC", "AR-HBONE", "AR-PARQ1", "AR-RROOF", "AR-RSHKE", "AR-SAND" }
             );
-            CadToolPalette iso = set.Add("ISO Hatches");
+            CadToolPalette iso = set.Add("ISO Hatches"); // not translated: stored in the palette file
             AddHatches(
                 iso,
                 Enumerable

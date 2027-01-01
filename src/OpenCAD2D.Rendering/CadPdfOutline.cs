@@ -325,13 +325,13 @@ namespace OpenCAD2D.Wpf
 
             if (size <= 0 || !catalog.TrimEnd().EndsWith(">>", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("The PDF's catalog has no page tree.");
+                throw new InvalidOperationException("The PDF's catalog has no page tree."); // not translated: a name written into the drawing, or of an edit
             }
 
             if (pageObjects.Count != pageCount)
             {
                 throw new InvalidOperationException(
-                    "The PDF has " + pageObjects.Count + " pages, not " + pageCount + "."
+                    "The PDF has " + pageObjects.Count + " pages, not " + pageCount + "." // not translated: a name written into the drawing, or of an edit
                 );
             }
 
@@ -354,7 +354,7 @@ namespace OpenCAD2D.Wpf
             var bodies = new List<string>();
             string kept = catalog.TrimEnd();
             bodies.Add(
-                kept.Substring(0, kept.Length - 2) + "/Outlines " + Reference(first + 1) + " /PageMode /UseOutlines >>"
+                kept.Substring(0, kept.Length - 2) + "/Outlines " + Reference(first + 1) + " /PageMode /UseOutlines >>" // not translated: a name written into the drawing, or of an edit
             );
             int total = 0;
 
@@ -364,7 +364,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bodies.Add(
-                "<< /Type /Outlines /First "
+                "<< /Type /Outlines /First " // not translated: a name written into the drawing, or of an edit
                     + Reference(tops[0].Number)
                     + " /Last "
                     + Reference(tops[tops.Count - 1].Number)
@@ -427,7 +427,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
             {
-                throw new InvalidOperationException("The PDF carries an out-of-range object number.");
+                throw new InvalidOperationException("The PDF carries an out-of-range object number."); // not translated: a name written into the drawing, or of an edit
             }
 
             return value;
@@ -555,7 +555,7 @@ namespace OpenCAD2D.Wpf
 
             if (!TryReadXref(text, xref, limit, raw))
             {
-                throw new InvalidOperationException("The PDF's cross-reference table is not a classic table.");
+                throw new InvalidOperationException("The PDF's cross-reference table is not a classic table."); // not translated: a name written into the drawing, or of an edit
             }
 
             var offsets = new Dictionary<int, int>();
@@ -576,14 +576,14 @@ namespace OpenCAD2D.Wpf
         {
             if (!offsets.TryGetValue(number, out int offset) || offset < 0 || offset >= text.Length)
             {
-                throw new InvalidOperationException("The PDF has no object " + number + ".");
+                throw new InvalidOperationException("The PDF has no object " + number + "."); // not translated: a name written into the drawing, or of an edit
             }
 
             int objAt = text.IndexOf("obj", offset, StringComparison.Ordinal);
 
             if (objAt < 0)
             {
-                throw new InvalidOperationException("The PDF object " + number + " is malformed.");
+                throw new InvalidOperationException("The PDF object " + number + " is malformed."); // not translated: a name written into the drawing, or of an edit
             }
 
             int start = objAt + 3;
@@ -591,7 +591,7 @@ namespace OpenCAD2D.Wpf
 
             if (end < start)
             {
-                throw new InvalidOperationException("The PDF object " + number + " is malformed.");
+                throw new InvalidOperationException("The PDF object " + number + " is malformed."); // not translated: a name written into the drawing, or of an edit
             }
 
             return text.Substring(start, end - start).Trim();
@@ -612,7 +612,7 @@ namespace OpenCAD2D.Wpf
 
             if (startxref < 0 || trailer < 0 || trailer > startxref)
             {
-                throw new InvalidOperationException("The PDF has no cross-reference table.");
+                throw new InvalidOperationException("The PDF has no cross-reference table."); // not translated: a name written into the drawing, or of an edit
             }
 
             trailerText = text.Substring(trailer + "trailer".Length, startxref - trailer - "trailer".Length);
@@ -622,7 +622,7 @@ namespace OpenCAD2D.Wpf
 
             if (!root.Success || !previous.Success)
             {
-                throw new InvalidOperationException("The PDF has no catalog.");
+                throw new InvalidOperationException("The PDF has no catalog."); // not translated: a name written into the drawing, or of an edit
             }
 
             previousXref = Number(previous);
@@ -633,7 +633,7 @@ namespace OpenCAD2D.Wpf
 
             if (!pages.Success)
             {
-                throw new InvalidOperationException("The PDF's catalog has no page tree.");
+                throw new InvalidOperationException("The PDF's catalog has no page tree."); // not translated: a name written into the drawing, or of an edit
             }
 
             pageObjects = new List<int>();
@@ -660,7 +660,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!visited.Add(node))
             {
-                throw new InvalidOperationException("The PDF's page tree has a cycle or duplicate node.");
+                throw new InvalidOperationException("The PDF's page tree has a cycle or duplicate node."); // not translated: a name written into the drawing, or of an edit
             }
 
             string body = Body(text, offsets, node);

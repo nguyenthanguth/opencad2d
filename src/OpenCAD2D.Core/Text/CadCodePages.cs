@@ -43,7 +43,7 @@ namespace OpenCAD2D
             try
             {
                 Type type = Type.GetType(
-                    "System.Text.CodePagesEncodingProvider, System.Text.Encoding.CodePages",
+                    "System.Text.CodePagesEncodingProvider, System.Text.Encoding.CodePages", // not translated: a type name
                     false
                 );
 

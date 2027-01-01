@@ -587,7 +587,7 @@ namespace OpenCAD2D
 
             if (Document.BlockEditor != null && CadCommands.LeavesBlockEditor(command.Name))
             {
-                Write(CadBlockEditor.NotAllowed);
+                Write(CadBlockEditor.NotAllowedSaid);
                 unknown = true;
                 _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;

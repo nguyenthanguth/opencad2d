@@ -92,8 +92,7 @@ namespace OpenCAD2D
             )
             {
                 set.BlockParameters = true;
-                set.Refusal =
-                    "This block has constraint or user parameters: make its dimensional constraints with BCPARAMETER and its geometric ones one at a time, and change its values with -PARAMETERS or the Properties palette.";
+                set.Refusal = CadTexts.Get("error.constraint-store.this-block-has-constraint-or-user");
             }
 
             var groups = new List<DxfItem>();
@@ -129,7 +128,7 @@ namespace OpenCAD2D
                     // A user parameter of a block may hold a text, which measures nothing.
                     if (!set.BlockParameters)
                     {
-                        Refuse(set, "a parameter it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-parameter-it-cannot-read"));
                     }
 
                     continue;
@@ -166,8 +165,7 @@ namespace OpenCAD2D
 
         private static void Refuse(CadConstraintSet set, string why)
         {
-            set.Unread = set.Unread
-                ?? "The constraints of this space hold " + why + ", which the presenter does not work out.";
+            set.Unread = set.Unread ?? CadTexts.Format("cmd.constraint-store.the-constraints-of-this-space-hold", why);
             set.Refusal = set.Refusal ?? set.Unread;
         }
 
@@ -346,13 +344,13 @@ namespace OpenCAD2D
                     return true;
                 }
 
-                Refuse(set, "a group of an older layout");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-group-of-an-older-layout"));
                 return false;
             }
 
             if (first + 1 >= head.Count || head[first + 1].TypeCode != 90)
             {
-                Refuse(set, "a group of an older layout");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-group-of-an-older-layout"));
                 return false;
             }
 
@@ -377,7 +375,7 @@ namespace OpenCAD2D
             {
                 if (!Opens(head, at, listed[k].Key, out int count))
                 {
-                    Refuse(set, "a node it cannot read");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-node-it-cannot-read"));
                     return false;
                 }
 
@@ -398,7 +396,7 @@ namespace OpenCAD2D
 
                     if (end < 0)
                     {
-                        Refuse(set, "a node it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-node-it-cannot-read"));
                         return false;
                     }
                 }
@@ -761,7 +759,7 @@ namespace OpenCAD2D
                 case "AcHelpParameter":
                     return true;
                 default:
-                    Refuse(set, "an " + node.Class);
+                    Refuse(set, CadTexts.Format("cmd.constraint-store.an", node.Class));
                     return false;
             }
 
@@ -770,7 +768,7 @@ namespace OpenCAD2D
 
             if (item == null || item.Type != "ACDBASSOCGEOMDEPENDENCY")
             {
-                Refuse(set, "an object with no dependency");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.an-object-with-no-dependency"));
                 return false;
             }
 
@@ -779,7 +777,7 @@ namespace OpenCAD2D
 
             if (at < 0 || at + 7 >= g.Count || g[at + 7].TypeCode != 330)
             {
-                Refuse(set, "a dependency it cannot read");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-dependency-it-cannot-read"));
                 return false;
             }
 
@@ -800,7 +798,7 @@ namespace OpenCAD2D
                     return true;
                 }
 
-                Refuse(set, "an object it does not work out");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.an-object-it-does-not-work"));
                 return false;
             }
 
@@ -822,7 +820,7 @@ namespace OpenCAD2D
 
                 if (ids < 0 || ids + 2 >= g.Count || !Whole(g[ids + 1], out int from) || !Whole(g[ids + 2], out int to))
                 {
-                    Refuse(set, "a polyline edge it cannot read");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-polyline-edge-it-cannot-read"));
                     return false;
                 }
 
@@ -838,7 +836,7 @@ namespace OpenCAD2D
                         return true;
                     }
 
-                    Refuse(set, "a polyline edge it cannot find");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-polyline-edge-it-cannot-find"));
                     return false;
                 }
             }
@@ -848,7 +846,7 @@ namespace OpenCAD2D
             {
                 if (!allowUnsupported)
                 {
-                    Refuse(set, "a polyline segment whose shape has changed");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-polyline-segment-whose-shape-has"));
                     return false;
                 }
 
@@ -870,7 +868,7 @@ namespace OpenCAD2D
             {
                 if (SimpleSubent(g) == MinorAxisOfEllipse)
                 {
-                    Refuse(set, "a constraint on the minor axis of an ellipse");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-constraint-on-the-minor-axis"));
                     return false;
                 }
 
@@ -962,7 +960,7 @@ namespace OpenCAD2D
             }
             else
             {
-                Refuse(set, "an object it cannot read");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.an-object-it-cannot-read"));
                 return false;
             }
 
@@ -1098,7 +1096,7 @@ namespace OpenCAD2D
                 || of.Ref == null
             )
             {
-                Refuse(set, "a point it cannot read");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-point-it-cannot-read"));
                 return false;
             }
 
@@ -1125,14 +1123,14 @@ namespace OpenCAD2D
                     break;
                 }
                 default:
-                    Refuse(set, "a point of a kind it does not work out");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-point-of-a-kind-it"));
                     return false;
             }
 
             // The middle of an arc's curve, which the library moves and the presenter's solver does not.
             if (set.BlockParameters && part == CadPart.Mid && of.Class == "AcConstrainedArc")
             {
-                Refuse(set, "the middle of an arc");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.the-middle-of-an-arc"));
             }
 
             // Of an arc segment of a polyline it is not worked out at all: the network stays as it was read.
@@ -1140,7 +1138,7 @@ namespace OpenCAD2D
             {
                 if (!allowUnsupported)
                 {
-                    Refuse(set, "the middle of an arc segment of a polyline");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.the-middle-of-an-arc-segment"));
                     return false;
                 }
 
@@ -1203,7 +1201,7 @@ namespace OpenCAD2D
             {
                 if (!byId.TryGetValue(id, out Raw other))
                 {
-                    Refuse(set, "a constraint tied to a node it cannot find");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-constraint-tied-to-a-node"));
                     return;
                 }
 
@@ -1239,7 +1237,7 @@ namespace OpenCAD2D
                         || linked[1].Ref.IsPoint
                     )
                     {
-                        Refuse(set, "a point-on-curve constraint it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-point-on-curve-constraint-it"));
                         return;
                     }
 
@@ -1281,7 +1279,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Refuse(set, "a horizontal or vertical constraint along a slanting direction");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-horizontal-or-vertical-constraint-along"));
                     }
 
                     return;
@@ -1292,7 +1290,7 @@ namespace OpenCAD2D
                 {
                     if (linked.Count != 1 || linked[0].Ref == null)
                     {
-                        Refuse(set, "a fix constraint it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-fix-constraint-it-cannot-read"));
                         return;
                     }
 
@@ -1300,7 +1298,7 @@ namespace OpenCAD2D
 
                     if (place == null)
                     {
-                        Refuse(set, "a fix constraint it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-fix-constraint-it-cannot-read"));
                         return;
                     }
 
@@ -1313,7 +1311,7 @@ namespace OpenCAD2D
                 {
                     if (linked.Count != 2 || linked[0].Ref == null || linked[1].Ref == null)
                     {
-                        Refuse(set, "a tangent constraint it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-tangent-constraint-it-cannot-read"));
                         return;
                     }
 
@@ -1380,7 +1378,7 @@ namespace OpenCAD2D
                     ReadDimension(file, node, plane, linked, set, variables, entityOf);
                     return;
                 default:
-                    Refuse(set, "an " + node.Class);
+                    Refuse(set, CadTexts.Format("cmd.constraint-store.an", node.Class));
                     return;
             }
         }
@@ -1419,7 +1417,7 @@ namespace OpenCAD2D
         {
             if (linked.Count != count)
             {
-                Refuse(set, "a " + kind + " constraint it cannot read");
+                Refuse(set, CadTexts.Format("cmd.constraint-store.a-constraint-it-cannot-read", kind));
                 return;
             }
 
@@ -1429,7 +1427,7 @@ namespace OpenCAD2D
             {
                 if (node.Ref == null)
                 {
-                    Refuse(set, "a " + kind + " constraint it cannot read");
+                    Refuse(set, CadTexts.Format("cmd.constraint-store.a-constraint-it-cannot-read", kind));
                     return;
                 }
 
@@ -1441,7 +1439,7 @@ namespace OpenCAD2D
 
             if ((kind == CadGeoKind.Horizontal || kind == CadGeoKind.Vertical) && linked.Count == 1 && points)
             {
-                Refuse(set, "a " + kind + " constraint it cannot read");
+                Refuse(set, CadTexts.Format("cmd.constraint-store.a-constraint-it-cannot-read", kind));
                 return;
             }
 
@@ -1557,7 +1555,7 @@ namespace OpenCAD2D
 
             if (handles.Count < 2 || !seenKind)
             {
-                Refuse(set, "a dimensional constraint it cannot read");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-dimensional-constraint-it-cannot-read"));
                 return;
             }
 
@@ -1566,7 +1564,7 @@ namespace OpenCAD2D
 
             if (variable == null || !variables.TryGetValue(variable, out CadParameter parameter))
             {
-                Refuse(set, "a dimensional constraint with no parameter");
+                Refuse(set, CadTexts.Get("cmd.constraint-store.a-dimensional-constraint-with-no-parameter"));
                 return;
             }
 
@@ -1576,7 +1574,7 @@ namespace OpenCAD2D
             {
                 if (l.Ref == null)
                 {
-                    Refuse(set, "a dimensional constraint it cannot read");
+                    Refuse(set, CadTexts.Get("cmd.constraint-store.a-dimensional-constraint-it-cannot-read"));
                     return;
                 }
 
@@ -1591,7 +1589,7 @@ namespace OpenCAD2D
                 case "AcDistanceConstraint":
                     if (refs.Count != 2)
                     {
-                        Refuse(set, "a distance it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-distance-it-cannot-read"));
                         return;
                     }
 
@@ -1639,7 +1637,7 @@ namespace OpenCAD2D
                     }
                     else if (!refs[0].IsPoint || !refs[1].IsPoint)
                     {
-                        Refuse(set, "a distance it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-distance-it-cannot-read"));
                         return;
                     }
                     else if (vector != null && Math.Abs(vector[1]) < 1E-9 && Math.Abs(Math.Abs(vector[0]) - 1.0) < 1E-9)
@@ -1654,7 +1652,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Refuse(set, "a distance along a slanting direction");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-distance-along-a-slanting-direction"));
                         return;
                     }
 
@@ -1676,7 +1674,7 @@ namespace OpenCAD2D
                 case "AcAngleConstraint":
                     if (refs.Count != 2 || refs[0].IsPoint || refs[1].IsPoint)
                     {
-                        Refuse(set, "an angle it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.an-angle-it-cannot-read"));
                         return;
                     }
 
@@ -1717,7 +1715,7 @@ namespace OpenCAD2D
                 case "Ac3PointAngleConstraint":
                     if (refs.Count != 3 || !refs[0].IsPoint || !refs[1].IsPoint || !refs[2].IsPoint)
                     {
-                        Refuse(set, "a three-point angle it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-three-point-angle-it-cannot"));
                         return;
                     }
 
@@ -1744,7 +1742,7 @@ namespace OpenCAD2D
                 default:
                     if (refs.Count != 1 || refs[0].IsPoint || kind < 0 || kind > 1)
                     {
-                        Refuse(set, "a radius or diameter it cannot read");
+                        Refuse(set, CadTexts.Get("cmd.constraint-store.a-radius-or-diameter-it-cannot"));
                         return;
                     }
 

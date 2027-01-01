@@ -233,22 +233,22 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, spline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<GeoPoint3> grips = spline.GetGripPoints();
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
-                return CadEditResult.Refuse("The spline has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-spline-has-no-grip", gripIndex));
             }
 
             if (!SplineAddAt(spline.Clone(), gripIndex, point))
             {
                 return CadEditResult.Refuse(
                     spline.HasFitData
-                        ? "The fit point cannot be put there."
-                        : "The point is not inside the spline's curve."
+                        ? CadTexts.Get("error.grips.the-fit-point-cannot-be-put")
+                        : CadTexts.Get("error.grips.the-point-is-not-inside-the")
                 );
             }
 
@@ -256,7 +256,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                spline.HasFitData ? "Add fit point" : "Add vertex",
+                spline.HasFitData ? "Add fit point" : "Add vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.X, grip.Y),
                 CadCommands.Values(point.X, point.Y),
                 () => SplineAddAt(document.FindEntity(handle), gripIndex, point)
@@ -269,22 +269,22 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(document.Database, spline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<GeoPoint3> grips = spline.GetGripPoints();
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
-                return CadEditResult.Refuse("The spline has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-spline-has-no-grip", gripIndex));
             }
 
             if (!SplineCanLoseAPoint(spline))
             {
                 return CadEditResult.Refuse(
                     spline.HasFitData
-                        ? "A spline keeps two fit points at least."
-                        : "A spline keeps as many control points as its degree and one."
+                        ? CadTexts.Get("error.grips.a-spline-keeps-two-fit-points")
+                        : CadTexts.Get("error.grips.a-spline-keeps-as-many-control")
                 );
             }
 
@@ -292,7 +292,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                spline.HasFitData ? "Remove fit point" : "Remove vertex",
+                spline.HasFitData ? "Remove fit point" : "Remove vertex", // not translated: the name of an edit, read by programs
                 CadCommands.Values(grip.X, grip.Y),
                 null,
                 () =>
@@ -334,12 +334,12 @@ namespace OpenCAD2D
         {
             if (!(document.FindEntity(handle) is DxfSpline spline))
             {
-                return CadEditResult.Refuse("The drawing has no spline " + handle + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-drawing-has-no-spline", handle));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, spline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (fitPoints == spline.HasFitData)
@@ -350,7 +350,7 @@ namespace OpenCAD2D
             return Reshape(
                 document,
                 handle,
-                "Spline method",
+                "Spline method", // not translated: the name of an edit, read by programs
                 spline.HasFitData ? "Fit" : "CV",
                 fitPoints ? "Fit" : "CV",
                 () =>
@@ -499,24 +499,24 @@ namespace OpenCAD2D
         {
             if (!(document.FindEntity(handle) is DxfSpline spline) || !spline.HasFitData)
             {
-                return CadEditResult.Refuse("Only a fit spline supports tangent direction editing.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-fit-spline-supports-tangent"));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, spline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             if (!SplineTangentAt(spline.Clone(), gripIndex, target))
             {
-                return CadEditResult.Refuse("A tangent direction needs a point apart from the fit point.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.a-tangent-direction-needs-a-point"));
             }
 
             GeoPoint3 anchor = spline.GetFitPointAt(gripIndex);
             return Reshape(
                 document,
                 handle,
-                "Tangent direction",
+                "Tangent direction", // not translated: the name of an edit, read by programs
                 CadCommands.Values(anchor.X, anchor.Y),
                 CadCommands.Values(target.X, target.Y),
                 () => SplineTangentAt(document.FindEntity(handle), gripIndex, target)
@@ -528,19 +528,19 @@ namespace OpenCAD2D
         {
             if (!(document.FindEntity(handle) is DxfSpline spline) || spline.HasFitData)
             {
-                return CadEditResult.Refuse("Only a control-vertex spline can refine vertices.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.only-a-control-vertex-spline-can"));
             }
 
             if (CadLayerEditor.IsLocked(document.Database, spline.Layer))
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return CadEditResult.Refuse(CadTexts.Get("cmd.common.on-locked-layer"));
             }
 
             IReadOnlyList<GeoPoint3> grips = spline.GetGripPoints();
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
-                return CadEditResult.Refuse("The spline has no grip " + gripIndex + ".");
+                return CadEditResult.Refuse(CadTexts.Format("error.grips.the-spline-has-no-grip", gripIndex));
             }
 
             double param;
@@ -551,11 +551,11 @@ namespace OpenCAD2D
             }
             else if (!TryRefineParameter(spline, gripIndex, out param))
             {
-                return CadEditResult.Refuse("The spline cannot be refined at that vertex.");
+                return CadEditResult.Refuse(CadTexts.Get("error.grips.the-spline-cannot-be-refined-at"));
             }
 
             GeoPoint3 grip = grips[gripIndex];
-            return Reshape(document, handle, "Refine vertices", CadCommands.Values(grip.X, grip.Y), null, () =>
+            return Reshape(document, handle, "Refine vertices", CadCommands.Values(grip.X, grip.Y), null, () => // not translated: the name of an edit, read by programs
             {
                 var s = (DxfSpline)document.FindEntity(handle);
                 s.InsertKnot(param);
