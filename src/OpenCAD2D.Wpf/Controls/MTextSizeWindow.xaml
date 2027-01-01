@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MTextSizeWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="290"
     SizeToContent="Height"
     WindowStyle="None"
@@ -39,16 +40,16 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mtext-size.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{local:Shown Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="12,6">
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.mtext-size.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,6,0"
@@ -57,7 +58,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.mtext-size.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -73,15 +74,15 @@
                         Width="110"
                         Style="{StaticResource BlockNumber}"
                         Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="{Binding Label}"
+                        AutomationProperties.Name="{local:Shown Label}"
                     />
-                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                    <TextBlock Text="{local:Shown Label}" VerticalAlignment="Center" />
                 </DockPanel>
                 <TextBlock
                     Margin="0,6,0,0"
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhProblem}"
-                    Text="{Binding Notice}"
+                    Text="{local:Shown Notice}"
                 />
             </StackPanel>
         </DockPanel>

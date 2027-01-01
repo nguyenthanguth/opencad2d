@@ -300,13 +300,13 @@ namespace OpenCAD2D
         {
             if (!DxfViewport.CanClip(candidate, out box))
             {
-                return "Clip object must be closed.";
+                return CadTexts.Get("cmd.viewport-clips.clip-object-must-be-closed");
             }
 
             double least = Tolerance.Default.EqualPoint;
             return box.Max.X - box.Min.X > least && box.Max.Y - box.Min.Y > least
                 ? null
-                : "Clip object must be closed.";
+                : CadTexts.Get("cmd.viewport-clips.clip-object-must-be-closed");
         }
 
         private static DisplayClip2 Sampled(int count, Func<int, GeoPoint3> point)
@@ -346,7 +346,7 @@ namespace OpenCAD2D
 
             if (candidate is DxfViewport || !ReferenceEquals(candidate.Owner, viewport.Owner))
             {
-                return "Invalid: Clip entity not currently regen'ed.";
+                return CadTexts.Get("error.viewport-clips.invalid-clip-entity-not-currently-regened");
             }
 
             return CheckClosedBox(candidate, out _);
@@ -385,7 +385,7 @@ namespace OpenCAD2D
 
             if (!shape || !ReferenceEquals(candidate.Owner, space.Block))
             {
-                return "Invalid viewport clip object.";
+                return CadTexts.Get("error.viewport-clips.invalid-viewport-clip-object");
             }
 
             return CheckClosedBox(candidate, out box);

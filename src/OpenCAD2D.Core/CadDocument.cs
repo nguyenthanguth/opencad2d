@@ -663,7 +663,7 @@ namespace OpenCAD2D
             );
             _builder = new DisplayBuilder(database, this) { Splices = true };
             ShowDatabase(database);
-            var model = new CadSpace(this, "Model", true, database.ModelSpace, null);
+            var model = new CadSpace(this, "Model", true, database.ModelSpace, null); // not translated: a layout's name
             _spaces.Add(model);
 
             foreach (DxfLayout layout in LayoutsOf(database))
@@ -1012,7 +1012,7 @@ namespace OpenCAD2D
         {
             if (_hasPath)
             {
-                throw new InvalidOperationException("A drawing with a file is named by its file.");
+                throw new InvalidOperationException("A drawing with a file is named by its file."); // not translated: for programmers (D9)
             }
 
             FileName = name;
@@ -1025,14 +1025,14 @@ namespace OpenCAD2D
         {
             if (string.IsNullOrEmpty(path))
             {
-                return "Drawing";
+                return "Drawing"; // not translated: a default name
             }
 
             string trimmed = path.TrimEnd('\\', '/');
 
             if (trimmed.Length == 0)
             {
-                return "Drawing";
+                return "Drawing"; // not translated: a default name
             }
 
             int slash = trimmed.LastIndexOfAny(new[] { '\\', '/' });

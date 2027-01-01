@@ -193,6 +193,49 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomFarFromAMInsertWhoseCellsAllCross_IsFoundWithoutTracingItsCells()
+        {
+            // A MINSERT of 30 columns by 30 rows of two slanting lines 1 000 long each: its 1 800 lines make some 800 000
+            // crossings, none within 500 of the room. HATCH of OpenCAD2D 7.1.0 traced them all for a pick in the room
+            // (23 columns by 57 rows of a larger block took more than 4 GB and did not end).
+            var db = new DxfDatabase("AC1027");
+            var cross = new DxfBlockTableRecord { Name = "CROSS" };
+            db.BlockTable.Add(cross);
+            cross.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 1001, 0)));
+            cross.AppendEntity(new DxfLine(new GeoPoint3(0, 1000, 0), new GeoPoint3(1000, -1, 0)));
+            GeoPoint3[] corners =
+            {
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 0, 0),
+                new GeoPoint3(100, 100, 0),
+                new GeoPoint3(0, 100, 0),
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+            }
+
+            db.ModelSpace.AppendEntity(new DxfMInsertBlock(new GeoPoint3(2000, 2000, 0), cross, 30, 30, 13.0, 11.0));
+            CadDocument doc = CadDocument.From(db, "minsert.dxf");
+            var timer = Stopwatch.StartNew();
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                new GeoPoint2(50, 50),
+                Tolerance.Default,
+                null
+            );
+
+            timer.Stop();
+            _output.WriteLine("room beside a MINSERT of 900 crossing cells: Find " + timer.ElapsedMilliseconds + " ms");
+            Assert.Equal(10000.0, Assert.Single(found).Area, 6);
+            Assert.True(timer.Elapsed.TotalSeconds < 1.0, timer.ElapsedMilliseconds + " ms");
+        }
+
         /// <summary>An open cubic spline of 5 000 control points across a room 800 by 600, at a height, or with its height changing along it by a rise.</summary>
         private static CadDocument RoomWithALongSpline(double height, double rise = 0.0)
         {

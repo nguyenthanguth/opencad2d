@@ -72,25 +72,25 @@ namespace OpenCAD2D.Wpf
     public sealed class DrawingWindowColorsViewModel : ObservableObject
     {
         /// <summary>The name of the first context, whose elements Drafting's Colors... opens on.</summary>
-        public const string ModelSpace = "2D model space";
+        public static readonly string ModelSpace = CadTexts.Get("ui.drawing-window-colors.2d-model-space");
 
         /// <summary>The name of the element of the 2D autosnap marker, which Drafting's Colors... opens on.</summary>
-        public const string AutosnapMarker = "2d Autosnap marker";
+        public static readonly string AutosnapMarker = CadTexts.Get("ui.drawing-window-colors.2d-autosnap-marker");
 
         /// <summary>The words of the last choice of the colour list: it opens Select Color.</summary>
-        public const string SelectColor = "Select Color...";
+        public static readonly string SelectColor = CadTexts.Get("ui.drawing-window-colors.select-color");
 
         /// <summary>The colours of the list, by AutoCAD's names.</summary>
         public static readonly IReadOnlyList<KeyValuePair<string, int>> NamedColors = new[]
         {
-            new KeyValuePair<string, int>("Black", 0x000000),
-            new KeyValuePair<string, int>("Red", 0xFF0000),
-            new KeyValuePair<string, int>("Yellow", 0xFFFF00),
-            new KeyValuePair<string, int>("Green", 0x00FF00),
-            new KeyValuePair<string, int>("Cyan", 0x00FFFF),
-            new KeyValuePair<string, int>("Blue", 0x0000FF),
-            new KeyValuePair<string, int>("Magenta", 0xFF00FF),
-            new KeyValuePair<string, int>("White", 0xFFFFFF),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.black"), 0x000000),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.red"), 0xFF0000),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.yellow"), 0xFFFF00),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.green"), 0x00FF00),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.cyan"), 0x00FFFF),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.blue"), 0x0000FF),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.magenta"), 0xFF00FF),
+            new KeyValuePair<string, int>(CadTexts.Get("ui.drawing-window-colors.white"), 0xFFFFFF),
         };
 
         private const int DefaultPreviewGround = 0x5B6573;
@@ -266,9 +266,9 @@ namespace OpenCAD2D.Wpf
         public int PreviewAutosnap => Chosen(AutosnapKey) ?? CadSnapMarker.ColorOn(MarkerGround(_settings, Prefix));
 
         private string Prefix =>
-            _context.Name == "Sheet / layout" ? "layout"
-            : _context.Name == "Block editor" ? "block"
-            : "model";
+            _context.Name == "Sheet / layout" ? CadTexts.Get("ui.drawing-window-colors.layout")
+            : _context.Name == "Block editor" ? CadTexts.Get("ui.drawing-window-colors.block")
+            : CadTexts.Get("ui.drawing-window-colors.model");
 
         private string CrosshairKey => Prefix + ".crosshairs";
 
@@ -378,21 +378,23 @@ namespace OpenCAD2D.Wpf
         {
             var list = new List<WindowColorElement> { uniform };
             list.AddRange(more);
-            list.Add(Kept("Crosshairs", prefix + ".crosshairs", crosshair));
-            list.Add(Grey("Grid major lines"));
-            list.Add(Grey("Grid minor lines"));
-            list.Add(Grey("Grid axis lines"));
+            list.Add(Kept(CadTexts.Get("ui.drawing-window-colors.crosshairs"), prefix + ".crosshairs", crosshair));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.grid-major-lines")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.grid-minor-lines")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.grid-axis-lines")));
             list.Add(
-                Kept("Autotrack vector", prefix + ".autotrack", s => CadSnapMarker.ColorOn(MarkerGround(s, prefix)))
+                Kept(CadTexts.Get("ui.drawing-window-colors.autotrack-vector"), prefix + ".autotrack", s =>
+                    CadSnapMarker.ColorOn(MarkerGround(s, prefix))
+                )
             );
             list.Add(Kept(AutosnapMarker, prefix + ".autosnap", s => CadSnapMarker.ColorOn(MarkerGround(s, prefix))));
-            list.Add(Grey("Dynamic dimension lines"));
-            list.Add(Grey("Drafting tool tip"));
-            list.Add(Grey("Drafting tool tip contour"));
-            list.Add(Grey("Drafting tool tip background"));
-            list.Add(Grey("Control vertices hull"));
-            list.Add(Grey("Light glyphs"));
-            list.Add(Grey("Camera glyphs color"));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.dynamic-dimension-lines")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.drafting-tool-tip")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.drafting-tool-tip-contour")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.drafting-tool-tip-background")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.control-vertices-hull")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.light-glyphs")));
+            list.Add(Grey(CadTexts.Get("ui.drawing-window-colors.camera-glyphs-color")));
             return list;
         }
 
@@ -404,61 +406,85 @@ namespace OpenCAD2D.Wpf
                     true,
                     Interface(
                         Background(
-                            "Uniform background",
+                            CadTexts.Get("ui.drawing-window-colors.uniform-background"),
                             s => s.CanvasBackground,
                             (s, rgb) => s.CanvasBackground = rgb,
                             0x000000
                         ),
-                        "model",
+                        CadTexts.Get("ui.drawing-window-colors.model"),
                         s => CanvasOptions.AutomaticCrosshair(s.CanvasBackground)
                     )
                 ),
                 new WindowColorContext(
-                    "Sheet / layout",
+                    CadTexts.Get("ui.drawing-window-colors.sheet-layout"),
                     true,
                     Interface(
-                        Kept("Uniform background", GlobalSettings.LayoutUniform, s => s.CanvasBackground),
-                        "layout",
+                        Kept(
+                            CadTexts.Get("ui.drawing-window-colors.uniform-background"),
+                            GlobalSettings.LayoutUniform,
+                            s => s.CanvasBackground
+                        ),
+                        CadTexts.Get("ui.drawing-window-colors.layout"),
                         s => CanvasOptions.AutomaticCrosshair(s.Paper),
-                        Background("Paper background", s => s.Paper, (s, rgb) => s.Paper = rgb, 0xFFFFFF)
+                        Background(
+                            CadTexts.Get("ui.drawing-window-colors.paper-background"),
+                            s => s.Paper,
+                            (s, rgb) => s.Paper = rgb,
+                            0xFFFFFF
+                        )
                     )
                 ),
-                new WindowColorContext("3D parallel projection", false, new[] { Grey("Uniform background") }),
-                new WindowColorContext("3D perspective projection", false, new[] { Grey("Uniform background") }),
                 new WindowColorContext(
-                    "Block editor",
+                    CadTexts.Get("ui.drawing-window-colors.3d-parallel-projection"),
+                    false,
+                    new[] { Grey(CadTexts.Get("ui.drawing-window-colors.uniform-background")) }
+                ),
+                new WindowColorContext(
+                    CadTexts.Get("ui.drawing-window-colors.3d-perspective-projection"),
+                    false,
+                    new[] { Grey(CadTexts.Get("ui.drawing-window-colors.uniform-background")) }
+                ),
+                new WindowColorContext(
+                    CadTexts.Get("ui.drawing-window-colors.block-editor"),
                     true,
                     Interface(
                         Background(
-                            "Uniform background",
+                            CadTexts.Get("ui.drawing-window-colors.uniform-background"),
                             s => s.BlockEditorBackground,
                             (s, rgb) => s.BlockEditorBackground = rgb,
                             0x3B4049
                         ),
-                        "block",
+                        CadTexts.Get("ui.drawing-window-colors.block"),
                         s => CanvasOptions.AutomaticCrosshair(s.BlockEditorBackground)
                     )
                 ),
                 new WindowColorContext(
-                    "Command line",
+                    CadTexts.Get("ui.drawing-window-colors.command-line"),
                     true,
                     new[]
                     {
-                        Grey("Command history background"),
-                        Grey("Command history text"),
-                        Grey("Active prompt background"),
-                        Grey("Active prompt text"),
-                        Grey("Temporary prompt background"),
-                        Grey("Temporary prompt text"),
-                        Grey("Command option keyword"),
-                        Grey("Command option background"),
-                        Grey("Command option highlighted"),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.command-history-background")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.command-history-text")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.active-prompt-background")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.active-prompt-text")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.temporary-prompt-background")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.temporary-prompt-text")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.command-option-keyword")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.command-option-background")),
+                        Grey(CadTexts.Get("ui.drawing-window-colors.command-option-highlighted")),
                     }
                 ),
                 new WindowColorContext(
-                    "Plot preview",
+                    CadTexts.Get("ui.drawing-window-colors.plot-preview"),
                     true,
-                    new[] { Kept("Uniform background", GlobalSettings.PreviewUniform, s => DefaultPreviewGround) }
+                    new[]
+                    {
+                        Kept(
+                            CadTexts.Get("ui.drawing-window-colors.uniform-background"),
+                            GlobalSettings.PreviewUniform,
+                            s => DefaultPreviewGround
+                        ),
+                    }
                 ),
             };
 

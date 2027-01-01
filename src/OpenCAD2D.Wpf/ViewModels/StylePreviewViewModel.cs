@@ -114,16 +114,37 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
+                string body = HoverBody;
+                return HoverClicks ? CadTexts.Join(body, " · ", CadTexts.Get("ui.style-preview.click-to-edit")) : body;
+            }
+        }
+
+        /// <summary>Whether a click on the part under the pointer goes to its field.</summary>
+        internal bool HoverClicks => _hover != CadStylePart.None && CanEdit && HoverKeysInOrder().Any();
+
+        /// <summary><see cref="HoverText"/> without what a click does, which the tooltip writes on a line of its own.</summary>
+        internal string HoverBody
+        {
+            get
+            {
                 if (_hover == CadStylePart.None)
                 {
                     return string.Empty;
                 }
 
                 List<string> keys = HoverKeysInOrder().Select(_source.KeyText).Distinct().ToList();
-                string names = keys.Count > 6 ? string.Join(", ", keys.Take(6)) + ", …" : string.Join(", ", keys);
-                return StylePreviewSource.NameOf(_hover)
-                    + (names.Length == 0 ? string.Empty : " · " + names)
-                    + (CanEdit && keys.Count > 0 ? " · click to edit" : string.Empty);
+
+                // Joined one by one, so that each name keeps its source.
+                string names = string.Empty;
+
+                for (int i = 0; i < keys.Count && i < 6; i++)
+                {
+                    names = i == 0 ? keys[i] : CadTexts.Join(names, ", ", keys[i]);
+                }
+
+                names = keys.Count > 6 ? CadTexts.Join(names, ", …") : names;
+                string part = StylePreviewSource.NameOf(_hover);
+                return names.Length == 0 ? part : CadTexts.Join(part, " · ", names);
             }
         }
 
@@ -272,7 +293,7 @@ namespace OpenCAD2D.Wpf
 
             bool ghost = measures.Any(m => StylePreviewSource.IsGhost(m.Key));
             return ghost || (_source.PartsOf(_activeKey).Count > 0 && LitSampleParts.Count == 0)
-                ? "Suppressed"
+                ? CadTexts.Get("ui.style-preview.suppressed")
                 : string.Empty;
         }
     }
@@ -282,25 +303,25 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly Dictionary<CadStylePart, string> Names = new Dictionary<CadStylePart, string>
         {
-            { CadStylePart.DefinitionPoint, "Definition point" },
-            { CadStylePart.DimensionLine1, "Dimension line 1" },
-            { CadStylePart.DimensionLine2, "Dimension line 2" },
-            { CadStylePart.ExtensionLine1, "Extension line 1" },
-            { CadStylePart.ExtensionLine2, "Extension line 2" },
-            { CadStylePart.Arrow1, "Arrowhead 1" },
-            { CadStylePart.Arrow2, "Arrowhead 2" },
-            { CadStylePart.LeaderArrow, "Leader arrowhead" },
-            { CadStylePart.LeaderLine, "Leader line" },
-            { CadStylePart.Text, "Text" },
-            { CadStylePart.TextFrame, "Text frame" },
-            { CadStylePart.TextFill, "Text fill" },
-            { CadStylePart.TextLeader, "Text leader" },
-            { CadStylePart.CentreMark, "Centre mark" },
-            { CadStylePart.ArcSymbol, "Arc length symbol" },
-            { CadStylePart.Jog, "Jog" },
-            { CadStylePart.Landing, "Landing" },
-            { CadStylePart.Block, "Block" },
-            { CadStylePart.Arrow, "Arrowhead" },
+            { CadStylePart.DefinitionPoint, CadTexts.Get("ui.style-preview.definition-point") },
+            { CadStylePart.DimensionLine1, CadTexts.Get("ui.style-preview.dimension-line-1") },
+            { CadStylePart.DimensionLine2, CadTexts.Get("ui.style-preview.dimension-line-2") },
+            { CadStylePart.ExtensionLine1, CadTexts.Get("ui.style-preview.extension-line-1") },
+            { CadStylePart.ExtensionLine2, CadTexts.Get("ui.style-preview.extension-line-2") },
+            { CadStylePart.Arrow1, CadTexts.Get("ui.style-preview.arrowhead-1") },
+            { CadStylePart.Arrow2, CadTexts.Get("ui.style-preview.arrowhead-2") },
+            { CadStylePart.LeaderArrow, CadTexts.Get("ui.style-preview.leader-arrowhead") },
+            { CadStylePart.LeaderLine, CadTexts.Get("ui.style-preview.leader-line") },
+            { CadStylePart.Text, CadTexts.Get("ui.style-preview.text") },
+            { CadStylePart.TextFrame, CadTexts.Get("ui.style-preview.text-frame") },
+            { CadStylePart.TextFill, CadTexts.Get("ui.style-preview.text-fill") },
+            { CadStylePart.TextLeader, CadTexts.Get("ui.style-preview.text-leader") },
+            { CadStylePart.CentreMark, CadTexts.Get("ui.style-preview.centre-mark") },
+            { CadStylePart.ArcSymbol, CadTexts.Get("ui.style-preview.arc-length-symbol") },
+            { CadStylePart.Jog, CadTexts.Get("ui.style-preview.jog") },
+            { CadStylePart.Landing, CadTexts.Get("ui.style-preview.landing") },
+            { CadStylePart.Block, CadTexts.Get("ui.style-preview.block") },
+            { CadStylePart.Arrow, CadTexts.Get("ui.style-preview.arrowhead") },
         };
 
         /// <summary>The words that name a part in a tooltip: <c>Arrowhead 2</c>.</summary>
@@ -479,13 +500,19 @@ namespace OpenCAD2D.Wpf
             {
                 case "DIMSCALE":
                     double scale = values.TryGetValue("Dimscale", out object s) && s is double d && d > 0.0 ? d : 1.0;
-                    return "Every part · DIMSCALE = " + scale.ToString("0.####", CultureInfo.InvariantCulture);
+                    return CadTexts.Format(
+                        "ui.style-preview.every-part-dimscale",
+                        scale.ToString("0.####", CultureInfo.InvariantCulture)
+                    );
                 case "ANNOTATIVE":
-                    return "Every part · Annotative = " + (_valueText(key) ?? "off");
+                    return CadTexts.Format(
+                        "ui.style-preview.every-part-annotative",
+                        _valueText(key) ?? CadTexts.Get("ui.style-preview.off")
+                    );
                 case "DIMUPT":
-                    return "Takes effect when a dimension is placed";
+                    return CadTexts.Get("ui.style-preview.takes-effect-when-a-dimension-is");
                 case "DIMDLE":
-                    return measures.Count == 0 ? "Shows with tick arrowheads" : null;
+                    return measures.Count == 0 ? CadTexts.Get("ui.style-preview.shows-with-tick-arrowheads") : null;
             }
 
             if (!Formatting.Contains(name))
@@ -608,10 +635,10 @@ namespace OpenCAD2D.Wpf
             switch (key)
             {
                 case "BreakSize":
-                    return "Shows where a leader is broken (DIMBREAK)";
+                    return CadTexts.Get("ui.style-preview.shows-where-a-leader-is-broken");
                 case "Annotative":
                 case "Scale":
-                    return "Every part · " + (_labelOf(key) ?? key) + " = " + _valueText(key);
+                    return CadTexts.Format("ui.style-preview.every-part", (_labelOf(key) ?? key), _valueText(key));
                 case "MaxLeaderPoints":
                 case "SecondSegmentAngle":
                     return (_labelOf(key) ?? key) + " = " + _valueText(key);

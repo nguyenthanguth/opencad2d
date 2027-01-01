@@ -38,7 +38,12 @@ namespace OpenCAD2D.Wpf
                 _folders = key;
             }
 
-            return Task.WhenAll(trueType, CadWarmUp.Run("the SHX fonts", () => TextStyleViewModel.ShxFiles(folders)));
+            return Task.WhenAll(
+                trueType,
+                CadWarmUp.Run(CadTexts.Get("ui.font-list-warm-up.the-shx-fonts"), () =>
+                    TextStyleViewModel.ShxFiles(folders)
+                )
+            );
         }
     }
 }

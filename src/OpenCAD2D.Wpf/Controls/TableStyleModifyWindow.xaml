@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Modify Table Style"
+    Title="{local:T ui.table-style-modify.title.modify-table-style}"
     Width="940"
     Height="660"
     MinWidth="940"
@@ -33,7 +33,7 @@
                         VerticalAlignment="Center"
                         Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
                     />
-                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Text="{local:Shown Name}" />
                 </StackPanel>
             </DataTemplate>
             <!-- A border button: the dashed grid, the lines it gives drawn over it. -->
@@ -81,9 +81,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CancelCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.table-style-modify.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -98,7 +103,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.table-style-modify.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -106,7 +111,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.table-style-modify.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Command="{Binding CancelCommand}"
@@ -114,7 +119,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhWarn}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -138,7 +143,10 @@
                     <!-- Left: the starting table (greyed), the table direction and the preview of the whole style. -->
                     <DockPanel Grid.Column="0">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="Starting table" />
+                            <TextBlock
+                                Style="{StaticResource StyleGroup}"
+                                Text="{local:T ui.table-style-modify.starting-table}"
+                            />
                             <DockPanel Margin="0,0,0,12">
                                 <Button
                                     DockPanel.Dock="Right"
@@ -146,7 +154,7 @@
                                     Width="30"
                                     IsEnabled="False"
                                     Margin="6,0,0,0"
-                                    ToolTip="Removing a starting table: not offered"
+                                    ToolTip="{local:T ui.table-style-modify.tip.removing-a-starting-table-not-offered}"
                                     ToolTipService.ShowOnDisabled="True"
                                 >
                                     <Path
@@ -164,7 +172,7 @@
                                     Width="30"
                                     IsEnabled="False"
                                     Margin="6,0,0,0"
-                                    ToolTip="Selecting a table to start from: not built yet"
+                                    ToolTip="{local:T ui.table-style-modify.tip.selecting-a-table-to-start-from}"
                                     ToolTipService.ShowOnDisabled="True"
                                 >
                                     <Path
@@ -176,14 +184,20 @@
                                         Stretch="Uniform"
                                     />
                                 </Button>
-                                <TextBlock Style="{StaticResource StyleLabel}" Text="Select table to start from:" />
+                                <TextBlock
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.select-table-to-start-from}"
+                                />
                             </DockPanel>
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="General" />
+                            <TextBlock
+                                Style="{StaticResource StyleGroup}"
+                                Text="{local:T ui.table-style-modify.general}"
+                            />
                             <Grid Margin="0,0,0,12" local:TableStyleFieldLinks.RowKeys="Direction">
                                 <DockPanel>
                                     <TextBlock
                                         Style="{StaticResource StyleLabel}"
-                                        Text="Table direction:"
+                                        Text="{local:T ui.table-style-modify.table-direction}"
                                         Width="100"
                                     />
                                     <ComboBox
@@ -193,7 +207,11 @@
                                     />
                                 </DockPanel>
                             </Grid>
-                            <TextBlock Style="{StaticResource StyleLabel}" Text="Preview, to scale" Margin="0,0,0,4" />
+                            <TextBlock
+                                Style="{StaticResource StyleLabel}"
+                                Text="{local:T ui.table-style-modify.preview-to-scale}"
+                                Margin="0,0,0,4"
+                            />
                         </StackPanel>
                         <Border
                             DockPanel.Dock="Top"
@@ -216,15 +234,18 @@
                             Height="18"
                             Margin="0,4,0,0"
                             TextTrimming="CharacterEllipsis"
-                            Text="{Binding Preview.TableLine, Mode=OneWay}"
-                            ToolTip="{Binding Preview.TableLine, Mode=OneWay}"
+                            Text="{local:Shown Preview.TableLine}"
+                            ToolTip="{local:Shown Preview.TableLine}"
                         />
                     </DockPanel>
 
                     <!-- Right: the cell style chosen, its tabs, and its preview. -->
                     <DockPanel Grid.Column="2">
                         <StackPanel DockPanel.Dock="Top">
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="Cell styles" />
+                            <TextBlock
+                                Style="{StaticResource StyleGroup}"
+                                Text="{local:T ui.table-style-modify.cell-styles}"
+                            />
                             <Grid Margin="0,0,0,8" local:TableStyleFieldLinks.RowKeys="CellStyle">
                                 <DockPanel>
                                     <Button
@@ -233,7 +254,7 @@
                                         Width="30"
                                         IsEnabled="False"
                                         Margin="6,0,0,0"
-                                        ToolTip="Manage cell styles: a DXF of R2000 to R2018 holds the title, the header and the data alone"
+                                        ToolTip="{local:T ui.table-style-modify.tip.manage-cell-styles-a-dxf-of}"
                                         ToolTipService.ShowOnDisabled="True"
                                     >
                                         <Path
@@ -251,7 +272,7 @@
                                         Width="30"
                                         IsEnabled="False"
                                         Margin="6,0,0,0"
-                                        ToolTip="Create a new cell style: a DXF of R2000 to R2018 holds the title, the header and the data alone"
+                                        ToolTip="{local:T ui.table-style-modify.tip.create-a-new-cell-style-a}"
                                         ToolTipService.ShowOnDisabled="True"
                                     >
                                         <Path
@@ -274,21 +295,21 @@
                                 <RadioButton
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
-                                    Content="General"
+                                    Content="{local:T ui.table-style-modify.general}"
                                     IsChecked="{Binding IsGeneral, Mode=OneWay}"
                                     Checked="OnTab"
                                 />
                                 <RadioButton
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
-                                    Content="Text"
+                                    Content="{local:T ui.table-style-modify.text}"
                                     IsChecked="{Binding IsText, Mode=OneWay}"
                                     Checked="OnTab"
                                 />
                                 <RadioButton
                                     Style="{StaticResource StyleTab}"
                                     GroupName="CellTabs"
-                                    Content="Borders"
+                                    Content="{local:T ui.table-style-modify.borders}"
                                     IsChecked="{Binding IsBorders, Mode=OneWay}"
                                     Checked="OnTab"
                                 />
@@ -314,7 +335,11 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Style="{StaticResource StyleLabel}" Text="Fill color:" />
+                                <TextBlock
+                                    Grid.Row="0"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.fill-color}"
+                                />
                                 <ComboBox
                                     Grid.Row="0"
                                     Grid.Column="1"
@@ -324,7 +349,11 @@
                                     ItemTemplate="{StaticResource ColorItem}"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="1" Style="{StaticResource StyleLabel}" Text="Alignment:" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.alignment}"
+                                />
                                 <ComboBox
                                     Grid.Row="1"
                                     Grid.Column="1"
@@ -333,7 +362,11 @@
                                     SelectedItem="{Binding Alignment, Mode=TwoWay}"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="2" Style="{StaticResource StyleLabel}" Text="Format:" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.format}"
+                                />
                                 <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,6">
                                     <Button
                                         DockPanel.Dock="Right"
@@ -342,16 +375,20 @@
                                         Width="30"
                                         Margin="6,0,0,0"
                                         Command="{Binding FormatCommand}"
-                                        ToolTip="Table Cell Format: the kind of data and the format the cells of the cell style hold"
+                                        ToolTip="{local:T ui.table-style-modify.tip.table-cell-format-the-kind-of}"
                                         ToolTipService.ShowOnDisabled="True"
                                     />
                                     <TextBox
                                         Style="{StaticResource StyleBox}"
-                                        Text="{Binding FormatText, Mode=OneWay}"
+                                        Text="{local:Shown FormatText}"
                                         IsReadOnly="True"
                                     />
                                 </DockPanel>
-                                <TextBlock Grid.Row="3" Style="{StaticResource StyleLabel}" Text="Type:" />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.type}"
+                                />
                                 <ComboBox
                                     Grid.Row="3"
                                     Grid.Column="1"
@@ -359,20 +396,24 @@
                                     SelectedIndex="0"
                                     IsEnabled="False"
                                     Margin="0,0,0,10"
-                                    ToolTip="A cell style's type: a DXF of R2000 to R2018 has no place for it"
+                                    ToolTip="{local:T ui.table-style-modify.tip.a-cell-styles-type-a-dxf}"
                                     ToolTipService.ShowOnDisabled="True"
                                 >
-                                    <ComboBoxItem Content="Data" />
-                                    <ComboBoxItem Content="Label" />
+                                    <ComboBoxItem Content="{local:T ui.table-style-modify.data}" />
+                                    <ComboBoxItem Content="{local:T ui.table-style-modify.label}" />
                                 </ComboBox>
                                 <TextBlock
                                     Grid.Row="4"
                                     Grid.ColumnSpan="2"
-                                    Text="Margins"
+                                    Text="{local:T ui.table-style-modify.margins}"
                                     FontWeight="SemiBold"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="5" Style="{StaticResource StyleLabel}" Text="Horizontal:" />
+                                <TextBlock
+                                    Grid.Row="5"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.horizontal}"
+                                />
                                 <TextBox
                                     Grid.Row="5"
                                     Grid.Column="1"
@@ -382,7 +423,11 @@
                                     Text="{Binding HorizontalMargin, UpdateSourceTrigger=LostFocus}"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="6" Style="{StaticResource StyleLabel}" Text="Vertical:" />
+                                <TextBlock
+                                    Grid.Row="6"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.vertical}"
+                                />
                                 <TextBox
                                     Grid.Row="6"
                                     Grid.Column="1"
@@ -396,16 +441,16 @@
                                     Grid.Row="7"
                                     Grid.ColumnSpan="2"
                                     Style="{StaticResource StyleCheck}"
-                                    Content="Merge cells on row/column creation"
+                                    Content="{local:T ui.table-style-modify.merge-cells-on-row-column-creation}"
                                     IsEnabled="False"
                                     Margin="0,0,0,6"
-                                    ToolTip="A DXF of R2000 to R2018 has no place for it"
+                                    ToolTip="{local:T ui.table-style-modify.tip.a-dxf-of-r2000-to-r2018}"
                                     ToolTipService.ShowOnDisabled="True"
                                 />
                                 <TextBlock
                                     Grid.Row="8"
                                     Grid.ColumnSpan="2"
-                                    Text="The margins are the style's own, alike for its three cell styles, as a DXF of R2000 to R2018 holds them."
+                                    Text="{local:T ui.table-style-modify.the-margins-are-the-styles-own}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                 />
@@ -426,7 +471,11 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Style="{StaticResource StyleLabel}" Text="Text style:" />
+                                <TextBlock
+                                    Grid.Row="0"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.text-style}"
+                                />
                                 <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,6">
                                     <Button
                                         DockPanel.Dock="Right"
@@ -435,7 +484,7 @@
                                         Width="30"
                                         Margin="6,0,0,0"
                                         IsEnabled="False"
-                                        ToolTip="The Text Style dialog: open it from the ribbon (STYLE)"
+                                        ToolTip="{local:T ui.table-style-modify.tip.the-text-style-dialog-open-it}"
                                         ToolTipService.ShowOnDisabled="True"
                                     />
                                     <ComboBox
@@ -444,7 +493,11 @@
                                         SelectedItem="{Binding TextStyle, Mode=TwoWay}"
                                     />
                                 </DockPanel>
-                                <TextBlock Grid.Row="1" Style="{StaticResource StyleLabel}" Text="Text height:" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.text-height}"
+                                />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="1"
@@ -454,7 +507,11 @@
                                     Text="{Binding TextHeight, UpdateSourceTrigger=LostFocus}"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="2" Style="{StaticResource StyleLabel}" Text="Text color:" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.text-color}"
+                                />
                                 <ComboBox
                                     Grid.Row="2"
                                     Grid.Column="1"
@@ -464,7 +521,11 @@
                                     ItemTemplate="{StaticResource ColorItem}"
                                     Margin="0,0,0,6"
                                 />
-                                <TextBlock Grid.Row="3" Style="{StaticResource StyleLabel}" Text="Text angle:" />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.table-style-modify.text-angle}"
+                                />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="1"
@@ -473,7 +534,7 @@
                                     HorizontalAlignment="Left"
                                     Text="0"
                                     IsEnabled="False"
-                                    ToolTip="A cell style's text angle: a DXF of R2000 to R2018 has no place for it"
+                                    ToolTip="{local:T ui.table-style-modify.tip.a-cell-styles-text-angle-a}"
                                     ToolTipService.ShowOnDisabled="True"
                                 />
                             </Grid>
@@ -492,7 +553,11 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Style="{StaticResource StyleLabel}" Text="Lineweight:" />
+                                    <TextBlock
+                                        Grid.Row="0"
+                                        Style="{StaticResource StyleLabel}"
+                                        Text="{local:T ui.table-style-modify.lineweight}"
+                                    />
                                     <ComboBox
                                         Grid.Row="0"
                                         Grid.Column="1"
@@ -501,7 +566,11 @@
                                         SelectedItem="{Binding BorderWeight, Mode=TwoWay}"
                                         Margin="0,0,0,6"
                                     />
-                                    <TextBlock Grid.Row="1" Style="{StaticResource StyleLabel}" Text="Linetype:" />
+                                    <TextBlock
+                                        Grid.Row="1"
+                                        Style="{StaticResource StyleLabel}"
+                                        Text="{local:T ui.table-style-modify.linetype}"
+                                    />
                                     <ComboBox
                                         Grid.Row="1"
                                         Grid.Column="1"
@@ -509,12 +578,16 @@
                                         SelectedIndex="0"
                                         IsEnabled="False"
                                         Margin="0,0,0,6"
-                                        ToolTip="A grid line's linetype: a DXF of R2000 to R2018 has no place for it"
+                                        ToolTip="{local:T ui.table-style-modify.tip.a-grid-lines-linetype-a-dxf}"
                                         ToolTipService.ShowOnDisabled="True"
                                     >
                                         <ComboBoxItem Content="ByBlock" />
                                     </ComboBox>
-                                    <TextBlock Grid.Row="2" Style="{StaticResource StyleLabel}" Text="Color:" />
+                                    <TextBlock
+                                        Grid.Row="2"
+                                        Style="{StaticResource StyleLabel}"
+                                        Text="{local:T ui.table-style-modify.color}"
+                                    />
                                     <ComboBox
                                         Grid.Row="2"
                                         Grid.Column="1"
@@ -528,13 +601,17 @@
                                         Grid.Row="3"
                                         Grid.Column="1"
                                         Style="{StaticResource StyleCheck}"
-                                        Content="Double line"
+                                        Content="{local:T ui.table-style-modify.double-line}"
                                         IsEnabled="False"
                                         Margin="0,0,0,6"
-                                        ToolTip="Double lines: a DXF of R2000 to R2018 has no place for them"
+                                        ToolTip="{local:T ui.table-style-modify.tip.double-lines-a-dxf-of-r2000}"
                                         ToolTipService.ShowOnDisabled="True"
                                     />
-                                    <TextBlock Grid.Row="4" Style="{StaticResource StyleLabel}" Text="Spacing:" />
+                                    <TextBlock
+                                        Grid.Row="4"
+                                        Style="{StaticResource StyleLabel}"
+                                        Text="{local:T ui.table-style-modify.spacing}"
+                                    />
                                     <TextBox
                                         Grid.Row="4"
                                         Grid.Column="1"
@@ -552,7 +629,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="All"
                                         local:TableStyleFieldLinks.Key="Border:All"
-                                        ToolTip="All borders"
+                                        ToolTip="{local:T ui.table-style-modify.tip.all-borders}"
                                     >
                                         <Grid Width="18" Height="18">
                                             <Path
@@ -568,7 +645,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Outside"
                                         local:TableStyleFieldLinks.Key="Border:Outside"
-                                        ToolTip="Outside borders"
+                                        ToolTip="{local:T ui.table-style-modify.tip.outside-borders}"
                                     >
                                         <Grid Width="18" Height="18">
                                             <Path
@@ -584,7 +661,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Inside"
                                         local:TableStyleFieldLinks.Key="Border:Inside"
-                                        ToolTip="Inside borders"
+                                        ToolTip="{local:T ui.table-style-modify.tip.inside-borders}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M9 0v18M0 9h18" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -595,7 +672,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Bottom"
                                         local:TableStyleFieldLinks.Key="Border:Bottom"
-                                        ToolTip="Bottom border"
+                                        ToolTip="{local:T ui.table-style-modify.tip.bottom-border}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M0 17h18" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -606,7 +683,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Left"
                                         local:TableStyleFieldLinks.Key="Border:Left"
-                                        ToolTip="Left border"
+                                        ToolTip="{local:T ui.table-style-modify.tip.left-border}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M1 0v18" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -617,7 +694,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Top"
                                         local:TableStyleFieldLinks.Key="Border:Top"
-                                        ToolTip="Top border"
+                                        ToolTip="{local:T ui.table-style-modify.tip.top-border}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M0 1h18" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -628,7 +705,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="Right"
                                         local:TableStyleFieldLinks.Key="Border:Right"
-                                        ToolTip="Right border"
+                                        ToolTip="{local:T ui.table-style-modify.tip.right-border}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M17 0v18" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -639,7 +716,7 @@
                                         Command="{Binding BorderCommand}"
                                         CommandParameter="None"
                                         local:TableStyleFieldLinks.Key="Border:None"
-                                        ToolTip="No borders"
+                                        ToolTip="{local:T ui.table-style-modify.tip.no-borders}"
                                     >
                                         <Canvas Width="18" Height="18">
                                             <Path Data="M1 1l16 16" Stroke="#E6E9ED" StrokeThickness="2" />
@@ -647,7 +724,7 @@
                                     </Button>
                                 </StackPanel>
                                 <TextBlock
-                                    Text="Pick the properties, then a border button to apply them to those edges of every cell of this cell style."
+                                    Text="{local:T ui.table-style-modify.pick-the-properties-then-a-border}"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextWrapping="Wrap"
                                 />
@@ -660,8 +737,8 @@
                             Height="18"
                             Margin="0,4,0,0"
                             TextTrimming="CharacterEllipsis"
-                            Text="{Binding Preview.CellLine, Mode=OneWay}"
-                            ToolTip="{Binding Preview.CellLine, Mode=OneWay}"
+                            Text="{local:Shown Preview.CellLine}"
+                            ToolTip="{local:Shown Preview.CellLine}"
                         />
                         <Border
                             DockPanel.Dock="Bottom"
@@ -681,7 +758,7 @@
                         <TextBlock
                             DockPanel.Dock="Bottom"
                             Style="{StaticResource StyleLabel}"
-                            Text="Cell style preview"
+                            Text="{local:T ui.table-style-modify.cell-style-preview}"
                             Margin="0,10,0,4"
                         />
                         <StackPanel />

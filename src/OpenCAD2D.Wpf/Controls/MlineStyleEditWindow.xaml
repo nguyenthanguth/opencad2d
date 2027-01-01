@@ -1,8 +1,9 @@
 <Window
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     x:Class="OpenCAD2D.Wpf.MlineStyleEditWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="760"
     Height="500"
     WindowStyle="None"
@@ -54,9 +55,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mline-style-edit.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -65,7 +71,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="OK"
+                            Content="{local:T ui.mline-style-edit.ok}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -73,7 +79,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.mline-style-edit.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Click="OnCancel"
@@ -81,7 +87,7 @@
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhProblem}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
@@ -91,10 +97,14 @@
 
             <DockPanel Margin="16,14">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <TextBlock Text="Description:" Width="80" Style="{StaticResource Muted}" />
+                    <TextBlock
+                        Text="{local:T ui.mline-style-edit.description}"
+                        MinWidth="80"
+                        Style="{StaticResource Muted}"
+                    />
                     <TextBox
                         Style="{StaticResource StyleBox}"
-                        AutomationProperties.Name="Description"
+                        AutomationProperties.Name="{local:T ui.mline-style-edit.reader.description}"
                         Text="{Binding Description, Mode=TwoWay}"
                     />
                 </DockPanel>
@@ -104,7 +114,7 @@
                     FontSize="11"
                     TextWrapping="Wrap"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="STANDARD and a style a multiline is drawn by keep their elements, caps and fill: only the description is taken. At most 16 elements; angles from 10 to 170."
+                    Text="{local:T ui.mline-style-edit.standard-and-a-style-a-multiline}"
                 />
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -113,7 +123,10 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel IsEnabled="{Binding IsEditable}">
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Caps">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.mline-style-edit.caps}"
+                        >
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="90" />
@@ -127,54 +140,78 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Column="1" Text="Start" Style="{StaticResource Muted}" />
-                                <TextBlock Grid.Column="2" Text="End" Style="{StaticResource Muted}" />
-                                <TextBlock Grid.Row="1" Text="Line" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{local:T ui.mline-style-edit.start}"
+                                    Style="{StaticResource Muted}"
+                                />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Text="{local:T ui.mline-style-edit.end}"
+                                    Style="{StaticResource Muted}"
+                                />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="{local:T ui.mline-style-edit.line}"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <CheckBox
                                     Grid.Row="1"
                                     Grid.Column="1"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Line at the start"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.line-at-the-start}"
                                     IsChecked="{Binding StartLine, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Grid.Row="1"
                                     Grid.Column="2"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Line at the end"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.line-at-the-end}"
                                     IsChecked="{Binding EndLine, Mode=TwoWay}"
                                 />
-                                <TextBlock Grid.Row="2" Text="Outer arc" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Text="{local:T ui.mline-style-edit.outer-arc}"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <CheckBox
                                     Grid.Row="2"
                                     Grid.Column="1"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Outer arc at the start"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.outer-arc-at-the-start}"
                                     IsChecked="{Binding StartOuterArc, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Grid.Row="2"
                                     Grid.Column="2"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Outer arc at the end"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.outer-arc-at-the-end}"
                                     IsChecked="{Binding EndOuterArc, Mode=TwoWay}"
                                 />
-                                <TextBlock Grid.Row="3" Text="Inner arcs" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Text="{local:T ui.mline-style-edit.inner-arcs}"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <CheckBox
                                     Grid.Row="3"
                                     Grid.Column="1"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Inner arcs at the start"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.inner-arcs-at-the-start}"
                                     IsChecked="{Binding StartInnerArcs, Mode=TwoWay}"
                                 />
                                 <CheckBox
                                     Grid.Row="3"
                                     Grid.Column="2"
                                     Style="{StaticResource Cap}"
-                                    AutomationProperties.Name="Inner arcs at the end"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.inner-arcs-at-the-end}"
                                     IsChecked="{Binding EndInnerArcs, Mode=TwoWay}"
                                 />
-                                <TextBlock Grid.Row="4" Text="Angle" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Grid.Row="4"
+                                    Text="{local:T ui.mline-style-edit.angle}"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <TextBox
                                     Grid.Row="4"
                                     Grid.Column="1"
@@ -182,7 +219,7 @@
                                     HorizontalAlignment="Left"
                                     Margin="0,3"
                                     Style="{StaticResource StyleBox}"
-                                    AutomationProperties.Name="Angle of the start"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.angle-of-the-start}"
                                     Text="{Binding StartAngle, Mode=TwoWay}"
                                 />
                                 <TextBox
@@ -192,17 +229,25 @@
                                     HorizontalAlignment="Left"
                                     Margin="0,3"
                                     Style="{StaticResource StyleBox}"
-                                    AutomationProperties.Name="Angle of the end"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.angle-of-the-end}"
                                     Text="{Binding EndAngle, Mode=TwoWay}"
                                 />
                             </Grid>
                         </HeaderedContentControl>
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Fill" Margin="0,8,0,0">
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="{local:T ui.mline-style-edit.fill}"
+                            Margin="0,8,0,0"
+                        >
                             <DockPanel>
-                                <TextBlock Text="Fill color:" Width="70" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Text="{local:T ui.mline-style-edit.fill-color}"
+                                    MinWidth="70"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <ComboBox
                                     Style="{StaticResource GhComboBox}"
-                                    AutomationProperties.Name="Fill color"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.fill-color}"
                                     ItemsSource="{Binding FillColors}"
                                     SelectedItem="{Binding FillColor, Mode=TwoWay}"
                                 />
@@ -210,7 +255,7 @@
                         </HeaderedContentControl>
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
-                            Content="Display joints"
+                            Content="{local:T ui.mline-style-edit.display-joints}"
                             Margin="0,10,0,0"
                             IsChecked="{Binding DisplayJoints, Mode=TwoWay}"
                         />
@@ -218,7 +263,7 @@
                     <HeaderedContentControl
                         Grid.Column="2"
                         Style="{StaticResource BlockGroup}"
-                        Header="Elements"
+                        Header="{local:T ui.mline-style-edit.elements}"
                         IsEnabled="{Binding IsEditable}"
                     >
                         <StackPanel>
@@ -228,9 +273,17 @@
                                     <ColumnDefinition Width="90" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Offset" Style="{StaticResource Muted}" />
-                                <TextBlock Grid.Column="1" Text="Color" Style="{StaticResource Muted}" />
-                                <TextBlock Grid.Column="2" Text="Ltype" Style="{StaticResource Muted}" />
+                                <TextBlock Text="{local:T ui.mline-style-edit.offset}" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{local:T ui.mline-style-edit.color}"
+                                    Style="{StaticResource Muted}"
+                                />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Text="{local:T ui.mline-style-edit.ltype}"
+                                    Style="{StaticResource Muted}"
+                                />
                             </Grid>
                             <ListBox
                                 Height="110"
@@ -238,7 +291,7 @@
                                 BorderBrush="{StaticResource GhBorder}"
                                 Foreground="{StaticResource GhText}"
                                 ItemContainerStyle="{StaticResource StyleListItem}"
-                                AutomationProperties.Name="Elements"
+                                AutomationProperties.Name="{local:T ui.mline-style-edit.reader.elements}"
                                 ItemsSource="{Binding Elements}"
                                 SelectedItem="{Binding Element, Mode=TwoWay}"
                             >
@@ -251,11 +304,11 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
-                                                Text="{Binding OffsetText}"
+                                                Text="{local:Shown OffsetText}"
                                                 FontFamily="{StaticResource GhMonoFont}"
                                             />
-                                            <TextBlock Grid.Column="1" Text="{Binding Color}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Linetype}" />
+                                            <TextBlock Grid.Column="1" Text="{local:Shown Color}" />
+                                            <TextBlock Grid.Column="2" Text="{local:Shown Linetype}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -263,51 +316,63 @@
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Add"
+                                    Content="{local:T ui.mline-style-edit.add}"
                                     Padding="14,4"
                                     Margin="0,0,8,0"
                                     Click="OnAdd"
                                 />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Delete"
+                                    Content="{local:T ui.mline-style-edit.delete}"
                                     Padding="14,4"
                                     Click="OnDelete"
                                 />
                             </StackPanel>
                             <DockPanel Margin="0,8,0,0">
-                                <TextBlock Text="Offset:" Width="70" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Text="{local:T ui.mline-style-edit.offset-2}"
+                                    MinWidth="70"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <TextBox
                                     Width="90"
                                     HorizontalAlignment="Left"
                                     Style="{StaticResource StyleBox}"
-                                    AutomationProperties.Name="Offset"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.offset}"
                                     Text="{Binding Offset, Mode=TwoWay}"
                                 />
                             </DockPanel>
                             <DockPanel Margin="0,6,0,0">
-                                <TextBlock Text="Color:" Width="70" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Text="{local:T ui.mline-style-edit.color-2}"
+                                    MinWidth="70"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <ComboBox
                                     Width="140"
                                     HorizontalAlignment="Left"
                                     Style="{StaticResource GhComboBox}"
-                                    AutomationProperties.Name="Color"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.color}"
                                     ItemsSource="{Binding Colors}"
                                     SelectedItem="{Binding ElementColor, Mode=TwoWay}"
                                 />
                             </DockPanel>
                             <DockPanel Margin="0,6,0,0">
-                                <TextBlock Text="Linetype:" Width="70" Style="{StaticResource Muted}" />
+                                <TextBlock
+                                    Text="{local:T ui.mline-style-edit.linetype}"
+                                    MinWidth="70"
+                                    Style="{StaticResource Muted}"
+                                />
                                 <Button
                                     Style="{StaticResource GhDialogButton}"
-                                    Content="Linetype..."
+                                    Content="{local:T ui.mline-style-edit.linetype-2}"
                                     Padding="10,4"
                                     Margin="0,0,8,0"
-                                    AutomationProperties.Name="Linetype"
+                                    AutomationProperties.Name="{local:T ui.mline-style-edit.reader.linetype}"
                                     Click="OnLinetype"
                                 />
                                 <TextBlock
-                                    Text="{Binding ElementLinetype}"
+                                    Text="{local:Shown ElementLinetype}"
                                     FontFamily="{StaticResource GhMonoFont}"
                                     Style="{StaticResource Muted}"
                                 />

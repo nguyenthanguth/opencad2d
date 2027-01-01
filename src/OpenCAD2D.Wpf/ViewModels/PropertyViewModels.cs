@@ -63,7 +63,7 @@ namespace OpenCAD2D.Wpf
             get => _value;
             set
             {
-                string typed = value ?? string.Empty;
+                string typed = InEnglish(value ?? string.Empty);
 
                 if (IsReadOnly || string.Equals(typed, _value, StringComparison.Ordinal))
                 {
@@ -92,6 +92,43 @@ namespace OpenCAD2D.Wpf
                 Raise(nameof(SwatchRgb));
             }
         }
+
+        // "Yes", "No" and "None" are taken as they are shown too, in a row that offers the word or holds one of the three. A
+        // name picked from the list is that name, and a row that only differs (*VARIES*) is no row of Yes and No: a text of
+        // two notes, or a layer, that reads as one of them is kept as it is.
+        private string InEnglish(string typed)
+        {
+            if (Options != null && System.Linq.Enumerable.Contains(Options, typed))
+            {
+                return typed;
+            }
+
+            foreach (string word in Words)
+            {
+                string shown = CadUiLanguage.Show(word);
+
+                if (
+                    shown != word
+                    && string.Equals(typed, shown, StringComparison.CurrentCultureIgnoreCase)
+                    && (
+                        Array.IndexOf(Words, _value) >= 0 && CadUiLanguage.Show(_value) != _value
+                        || Options != null && System.Linq.Enumerable.Contains(Options, word)
+                    )
+                )
+                {
+                    return word;
+                }
+            }
+
+            return typed;
+        }
+
+        private static readonly string[] Words =
+        {
+            CadTexts.Get("cmd.properties.yes"),
+            CadTexts.Get("cmd.properties.no"),
+            CadTexts.Get("cmd.properties.none"),
+        };
 
         /// <summary>Writes a new value into a row only read, as the View rows after a pan: nothing is committed.</summary>
         internal void Show(string value)

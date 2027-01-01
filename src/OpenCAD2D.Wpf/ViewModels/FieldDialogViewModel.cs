@@ -80,8 +80,25 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal sealed class FieldDialogViewModel : ObservableObject
     {
-        private static readonly string[] PrecisionChoices = { "Current", "0", "1", "2", "3", "4", "5", "6", "7", "8" };
-        private static readonly string[] SeparatorChoices = { "None", "Comma", "Space" };
+        private static readonly string[] PrecisionChoices =
+        {
+            CadTexts.Get("ui.field-dialog.current"),
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+        };
+        private static readonly string[] SeparatorChoices =
+        {
+            CadTexts.Get("ui.field-dialog.none"),
+            CadTexts.Get("ui.field-dialog.comma"),
+            CadTexts.Get("ui.field-dialog.space"),
+        };
         private string _factor;
         private IReadOnlyList<FieldSheetNodeViewModel> _roots;
 
@@ -157,9 +174,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the label of the expression box.</summary>
         public string ExpressionLabel =>
-            Request.Name.Type == CadFieldType.Formula ? "Formula:"
-            : Request.Name.Type == CadFieldType.Diesel ? "DIESEL expression:"
-            : "System variable name:";
+            Request.Name.Type == CadFieldType.Formula ? CadTexts.Get("ui.field-dialog.formula")
+            : Request.Name.Type == CadFieldType.Diesel ? CadTexts.Get("ui.field-dialog.diesel-expression")
+            : CadTexts.Get("ui.field-dialog.system-variable-name");
 
         /// <summary>Gets whether the field is a property of the sheet set chosen in its tree.</summary>
         public bool IsSheetSet => Request.Name.Type == CadFieldType.SheetSet;
@@ -191,9 +208,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line shown where there is no tree: why.</summary>
         public string SheetSetHint =>
-            Request.SheetSetTree == null
-                ? "No sheet set is open: this drawing is not a sheet of a sheet set."
-                : string.Empty;
+            Request.SheetSetTree == null ? CadTexts.Get("ui.field-dialog.no-sheet-set-is-open-this") : string.Empty;
 
         /// <summary>Gets the properties of the node chosen.</summary>
         public IReadOnlyList<string> SheetSetProperties => Request.SheetSetProperties;
@@ -410,8 +425,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what object an Object field reads: its class and handle, or that none is picked.</summary>
         public string ObjectText =>
-            Request.ObjectHandle == null ? "No object selected"
-            : Request.ObjectKind == null ? "Object " + Request.ObjectHandle + " is not in the drawing"
+            Request.ObjectHandle == null ? CadTexts.Get("ui.field-dialog.no-object-selected")
+            : Request.ObjectKind == null
+                ? CadTexts.Format("ui.field-dialog.object-is-not-in-the-drawing", Request.ObjectHandle)
             : Request.ObjectKind + " " + Request.ObjectHandle;
 
         /// <summary>Gets the properties of the object picked.</summary>

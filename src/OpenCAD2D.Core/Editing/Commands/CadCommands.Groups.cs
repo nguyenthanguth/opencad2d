@@ -24,13 +24,17 @@ namespace OpenCAD2D
             while (handles.Count == 0)
             {
                 yield return CadPrompt
-                    .ForSelection("Select objects", new[] { "Name", "Description" })
+                    .ForSelection(CadTexts.Get("cmd.common.select-objects"), new[] { "Name", "Description" })
                     .WhenFound(c.ReportLocked)
                     .LeavingOutLocked();
 
                 if (c.Input.Is("Name"))
                 {
-                    foreach (CadPrompt prompt in AskNewGroupName(c, "Enter a group name or", n => name = n))
+                    foreach (
+                        CadPrompt prompt in AskNewGroupName(c, CadTexts.Get("cmd.groups.enter-a-group-name-or"), n =>
+                            name = n
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -42,7 +46,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Description"))
                 {
-                    yield return CadPrompt.ForString("Enter a group description").AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.groups.enter-a-group-description"))
+                        .AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text)
                     {
@@ -55,7 +61,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
-                    c.Write("Nothing selected, no group created.");
+                    c.Write(CadTexts.Get("cmd.groups.nothing-selected-no-group-created"));
                     yield break;
                 }
 
@@ -68,12 +74,12 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForKeyword(
-                        "A group with same objects already exists.  Create a new group anyway?",
+                        CadTexts.Get("cmd.groups.a-group-with-same-objects-already"),
                         new[] { "Yes", "No" },
                         "N"
                     )
                     .WithWordsAfterKeywords(":")
-                    .Refusing("Yes or No, please.");
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -91,7 +97,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> GroupTyped(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Enter a group option",
+                CadTexts.Get("cmd.groups.enter-a-group-option"),
                 new[] { "?", "Order", "Add", "Remove", "Explode", "REName", "Selectable", "Create" },
                 "Create"
             );
@@ -143,14 +149,14 @@ namespace OpenCAD2D
 
                 if (groups.Count == 0)
                 {
-                    c.Write("Object is not a member of a group.");
+                    c.Write(CadTexts.Get("cmd.groups.object-is-not-a-member-of"));
                 }
             }
 
             while (groups.Count == 0)
             {
                 yield return CadPrompt
-                    .ForEntity("Select group", new[] { "Name" })
+                    .ForEntity(CadTexts.Get("cmd.groups.select-group"), new[] { "Name" })
                     .Hiding("All", "Previous")
                     .Expecting("ALL/Previous");
 
@@ -163,19 +169,19 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < locked; i++)
                     {
-                        c.Write("The object is on a locked layer.");
+                        c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                     }
 
                     List<string> allGroups = GroupsHolding(c, unlocked, selectableOnly: true);
 
                     if (allGroups.Count == 0)
                     {
-                        c.Write("No groups found.");
+                        c.Write(CadTexts.Get("cmd.groups.no-groups-found"));
                         yield break;
                     }
 
                     yield return CadPrompt.ForKeyword(
-                        "Explode " + allGroups.Count.ToString(CultureInfo.InvariantCulture) + " groups?",
+                        CadTexts.Plural("cmd.groups.explode-groups", allGroups.Count),
                         new[] { "Yes", "No" },
                         "N"
                     );
@@ -194,7 +200,11 @@ namespace OpenCAD2D
                 {
                     DxfGroup named = null;
 
-                    foreach (CadPrompt prompt in AskGroup(c, "Enter a group name or", g => named = g))
+                    foreach (
+                        CadPrompt prompt in AskGroup(c, CadTexts.Get("cmd.groups.enter-a-group-name-or"), g =>
+                            named = g
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -220,7 +230,7 @@ namespace OpenCAD2D
 
                     if (groups.Count == 0)
                     {
-                        c.Write("Object is not a member of a group.");
+                        c.Write(CadTexts.Get("cmd.groups.object-is-not-a-member-of"));
                     }
 
                     continue;
@@ -266,7 +276,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeyword("Object is a member of more than one group", new[] { "Accept", "Next" }, "Accept")
+                    .ForKeyword(
+                        CadTexts.Get("cmd.groups.object-is-a-member-of-more"),
+                        new[] { "Accept", "Next" },
+                        "Accept"
+                    )
                     .WithoutColon();
 
                 if (c.Input.Is("Next"))
@@ -340,7 +354,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write("Group " + typed + " already exists.");
+                    c.Write(CadTexts.Format("cmd.groups.group-already-exists", typed));
                     continue;
                 }
 
@@ -357,7 +371,11 @@ namespace OpenCAD2D
 
             while (!given)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter a group name or", new[] { "?" }, null);
+                yield return CadPrompt.ForKeywordOrText(
+                    CadTexts.Get("cmd.groups.enter-a-group-name-or"),
+                    new[] { "?" },
+                    null
+                );
 
                 if (c.Input.Is("?"))
                 {
@@ -391,9 +409,9 @@ namespace OpenCAD2D
 
                 if (FindGroup(c, typed) != null)
                 {
-                    c.Write("Group " + typed + " already exists.");
+                    c.Write(CadTexts.Format("cmd.groups.group-already-exists", typed));
                     yield return CadPrompt
-                        .ForKeyword("Redefine it?", Array.Empty<string>(), "N")
+                        .ForKeyword(CadTexts.Get("cmd.groups.redefine-it"), Array.Empty<string>(), "N")
                         .Hiding("Yes", "No")
                         .WithoutColon();
 
@@ -409,7 +427,7 @@ namespace OpenCAD2D
                 given = true;
             }
 
-            yield return CadPrompt.ForString("Enter a group description").AllowingSpaces();
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.groups.enter-a-group-description")).AllowingSpaces();
             string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -425,7 +443,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> ListGroups(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter group name(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.groups.enter-group-name-s-to-list"), "*");
             WriteGroups(
                 c,
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*"
@@ -436,7 +454,9 @@ namespace OpenCAD2D
         {
             DxfGroup group = null;
 
-            foreach (CadPrompt prompt in AskGroup(c, "Enter a group name to rename or", g => group = g))
+            foreach (
+                CadPrompt prompt in AskGroup(c, CadTexts.Get("cmd.groups.enter-a-group-name-to-rename"), g => group = g)
+            )
             {
                 yield return prompt;
             }
@@ -466,7 +486,7 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in AskNewGroupName(
                     c,
-                    "Enter a new name for group or",
+                    CadTexts.Get("cmd.groups.enter-a-new-name-for-group"),
                     n => name = n,
                     defaultName: defaultName,
                     spaceBeforeColon: string.IsNullOrEmpty(defaultName),
@@ -501,7 +521,7 @@ namespace OpenCAD2D
         {
             DxfGroup group = null;
 
-            foreach (CadPrompt prompt in AskGroup(c, "Enter a group name or", g => group = g))
+            foreach (CadPrompt prompt in AskGroup(c, CadTexts.Get("cmd.groups.enter-a-group-name-or"), g => group = g))
             {
                 yield return prompt;
             }
@@ -523,8 +543,8 @@ namespace OpenCAD2D
             {
                 bool selectable = group.Selectable;
                 string question = selectable
-                    ? "This group is selectable, do you want to change it"
-                    : "This group is not selectable. do you want to change it";
+                    ? CadTexts.Get("cmd.groups.this-group-is-selectable-do-you")
+                    : CadTexts.Get("cmd.groups.this-group-is-not-selectable-do");
                 yield return CadPrompt
                     .ForKeyword(question, new[] { "Yes", "No" }, "Y")
                     .WithWordsAfterKeywords("?")
@@ -538,7 +558,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.TableChanged,
                                 null,
-                                "Group selectable",
+                                "Group selectable", // not translated: the name of an edit, read by programs
                                 name,
                                 YesNoText(!selectable)
                             )
@@ -572,7 +592,11 @@ namespace OpenCAD2D
         /// <summary>Asks for the objects to add to a group, or to remove from it ("Select objects to add to group..."), and makes the edit.</summary>
         private static IEnumerable<CadPrompt> PickMembers(CadCommandContext c, string name, bool add)
         {
-            c.Write(add ? "Select objects to add to group..." : "Select objects to remove from group...");
+            c.Write(
+                add
+                    ? CadTexts.Get("cmd.groups.select-objects-to-add-to-group")
+                    : CadTexts.Get("cmd.groups.select-objects-to-remove-from-group")
+            );
             DxfGroup target = FindGroup(c, name);
             var inGroup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -590,7 +614,7 @@ namespace OpenCAD2D
             if (add)
             {
                 // AutoCAD 2021 keeps PICKSTYLE bit 1 active while adding objects to a group and counts existing members as duplicates immediately.
-                yield return CadPrompt.ForSelection("Select objects").AddingToGroup(inGroup);
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects")).AddingToGroup(inGroup);
             }
             else
             {
@@ -601,7 +625,7 @@ namespace OpenCAD2D
                 try
                 {
                     yield return CadPrompt
-                        .ForSelection("Remove objects")
+                        .ForSelection(CadTexts.Get("cmd.groups.remove-objects"))
                         .FilteringFound(found => found.FindAll(h => inGroup.Contains(h)))
                         .RemovingFromGroup(inGroup);
                 }
@@ -613,7 +637,7 @@ namespace OpenCAD2D
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 yield break;
             }
 
@@ -639,7 +663,7 @@ namespace OpenCAD2D
 
             if (handles.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write(CadTexts.Get("cmd.common.nothing-selected"));
                 return;
             }
 
@@ -650,7 +674,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        "Group " + (add ? "add" : "remove"),
+                        "Group " + (add ? "add" : "remove"), // not translated: the name of an edit, read by programs
                         name,
                         string.Join(",", handles)
                     )
@@ -693,7 +717,7 @@ namespace OpenCAD2D
 
             if (count < 2)
             {
-                c.Write("Less than 2 members, nothing to order.");
+                c.Write(CadTexts.Get("cmd.groups.less-than-2-members-nothing-to"));
                 yield break;
             }
 
@@ -704,7 +728,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForInteger(
-                        "Enter position number of the object to reorder (0 - " + last + ")",
+                        CadTexts.Format("cmd.groups.enter-position-number-of-the-object", last),
                         new[] { "Reverse order" }
                     )
                     .BreakingBeforeKeywords();
@@ -714,7 +738,7 @@ namespace OpenCAD2D
                     CadEditResult reversed = c.Apply(
                         new[]
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "Reverse")
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "Reverse") // not translated: the name of an edit, read by programs
                             {
                                 DrawsNothing = true,
                             },
@@ -724,7 +748,7 @@ namespace OpenCAD2D
 
                     if (reversed.Succeeded)
                     {
-                        c.Write("Object order has been reversed.");
+                        c.Write(CadTexts.Get("cmd.groups.object-order-has-been-reversed"));
                     }
 
                     yield break;
@@ -742,14 +766,16 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires a value of 0 to " + last + ".");
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-0-to", last));
             }
 
             int to;
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter new position number for the object (0 - " + last + ")");
+                yield return CadPrompt.ForInteger(
+                    CadTexts.Format("cmd.groups.enter-new-position-number-for-the", last)
+                );
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -763,7 +789,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires a value of 0 to " + last + ".");
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-0-to", last));
             }
 
             int maxMany = count - Math.Max(from, to);
@@ -772,7 +798,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter number of objects to reorder (1 - " + maxManyText + ")");
+                yield return CadPrompt.ForInteger(
+                    CadTexts.Format("cmd.groups.enter-number-of-objects-to-reorder", maxManyText)
+                );
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -786,13 +814,13 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Requires a value of 1 to " + maxManyText + ".");
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-1-to", maxManyText));
             }
 
             c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, Values(from, to, many))
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, Values(from, to, many)) // not translated: the name of an edit, read by programs
                     {
                         DrawsNothing = true,
                     },
@@ -837,7 +865,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                c.Write("Group " + typed + " is not defined.");
+                c.Write(CadTexts.Format("cmd.groups.group-is-not-defined", typed));
             }
         }
 
@@ -871,7 +899,7 @@ namespace OpenCAD2D
                     {
                         (
                             s.Database.NamedObjectsDictionary
-                            ?? throw new InvalidOperationException("A drawing of R12 has no dictionary to hold groups.")
+                            ?? throw new InvalidOperationException(CadTexts.Get("cmd.groups.a-drawing-of-r12-has-no"))
                         ).SetAt("ACAD_GROUP", new DxfDBDictionary());
                         dictionary = s.Database.GroupDictionary;
                     }
@@ -905,7 +933,11 @@ namespace OpenCAD2D
 
             if (result.Succeeded && announce)
             {
-                c.Write(name == null ? "Unnamed group has been created." : "Group \"" + made + "\" has been created.");
+                c.Write(
+                    name == null
+                        ? CadTexts.Get("cmd.groups.unnamed-group-has-been-created")
+                        : CadTexts.Format("cmd.groups.group-has-been-created", made)
+                );
             }
         }
 
@@ -1053,7 +1085,7 @@ namespace OpenCAD2D
 
             if (previous.Count == 0)
             {
-                c.Write("No previous selection set.");
+                c.Write(CadTexts.Get("cmd.groups.no-previous-selection-set"));
                 onePick = false;
                 return new List<string>();
             }
@@ -1062,7 +1094,7 @@ namespace OpenCAD2D
 
             if (held.Count == 0)
             {
-                c.Write("Object is not a member of a group.");
+                c.Write(CadTexts.Get("cmd.groups.object-is-not-a-member-of"));
             }
 
             return held;
@@ -1111,13 +1143,17 @@ namespace OpenCAD2D
             {
                 if (writeCount)
                 {
-                    c.Write(names.Count.ToString(CultureInfo.InvariantCulture) + " groups exploded.");
+                    c.Write(CadTexts.Plural("cmd.groups.groups-exploded", names.Count));
                 }
                 else
                 {
                     foreach (string name in names)
                     {
-                        c.Write(anonymous.Contains(name) ? "Group exploded." : "Group " + name + " exploded.");
+                        c.Write(
+                            anonymous.Contains(name)
+                                ? CadTexts.Get("cmd.groups.group-exploded")
+                                : CadTexts.Line("cmd.groups.group-exploded-2", name)
+                        );
                     }
                 }
             }
@@ -1267,7 +1303,7 @@ namespace OpenCAD2D
 
         private static void WriteGroups(CadCommandContext c, string pattern)
         {
-            c.Write("Defined groups.                 Selectable");
+            c.Write(CadTexts.Get("cmd.groups.defined-groups-selectable"));
             List<DxfGroup> named = c.Document.Groups().FindAll(g => !IsUnnamed(g));
             named.Sort((a, b) => CompareGroupNames(a.Name, b.Name));
 
@@ -1283,7 +1319,7 @@ namespace OpenCAD2D
 
                 if (group.Description.Length > 0)
                 {
-                    c.Write("Description: " + group.Description);
+                    c.Write(CadTexts.Line("cmd.groups.description", group.Description));
                 }
             }
         }

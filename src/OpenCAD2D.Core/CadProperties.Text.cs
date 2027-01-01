@@ -18,9 +18,9 @@ namespace OpenCAD2D
             CadPropertyRow Row(string label, Func<double> value) =>
                 new CadPropertyRow(label, RowText(label, () => Length(value())), left);
 
-            yield return Row("Text alignment X", () => Held().X);
-            yield return Row("Text alignment Y", () => Held().Y);
-            yield return Row("Text alignment Z", () => Held().Z);
+            yield return Row(Word.TextAlignmentX, () => Held().X);
+            yield return Row(Word.TextAlignmentY, () => Held().Y);
+            yield return Row(Word.TextAlignmentZ, () => Held().Z);
         }
     }
 }

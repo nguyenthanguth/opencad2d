@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Quick Select"
+    Title="{local:T ui.quick-select.title.quick-select}"
     Width="520"
     Height="620"
     WindowStyle="None"
@@ -48,9 +48,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.quick-select.tip.close}"
                     />
-                    <TextBlock Text="Quick Select" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.quick-select.quick-select}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -64,7 +69,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.quick-select.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -73,7 +78,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.quick-select.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -90,7 +95,7 @@
             >
                 <Grid local:CadDialogFit.MinBodyHeight="498" Margin="16,14,16,14">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="100" />
+                        <ColumnDefinition Width="Auto" MinWidth="100" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -106,7 +111,7 @@
 
                     <TextBlock
                         Grid.Row="0"
-                        Text="Apply to:"
+                        Text="{local:T ui.quick-select.apply-to}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -119,8 +124,8 @@
                             Margin="6,0,0,0"
                             Click="OnSelectObjects"
                             IsEnabled="{Binding CanSelectObjects}"
-                            ToolTip="Select objects"
-                            AutomationProperties.Name="Select objects"
+                            ToolTip="{local:T ui.quick-select.tip.select-objects}"
+                            AutomationProperties.Name="{local:T ui.quick-select.reader.select-objects}"
                         >
                             <Path
                                 Data="{StaticResource BlockSelectIcon}"
@@ -133,7 +138,7 @@
                         </Button>
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
-                            AutomationProperties.Name="Apply to"
+                            AutomationProperties.Name="{local:T ui.quick-select.reader.apply-to}"
                             ItemsSource="{Binding ApplyToOptions}"
                             SelectedItem="{Binding ApplyTo, Mode=TwoWay}"
                         />
@@ -141,7 +146,7 @@
 
                     <TextBlock
                         Grid.Row="1"
-                        Text="Object type:"
+                        Text="{local:T ui.quick-select.object-type}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -150,14 +155,14 @@
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
                         Margin="0,0,0,8"
-                        AutomationProperties.Name="Object type"
+                        AutomationProperties.Name="{local:T ui.quick-select.reader.object-type}"
                         ItemsSource="{Binding ObjectTypes}"
                         SelectedItem="{Binding ObjectType, Mode=TwoWay}"
                     />
 
                     <TextBlock
                         Grid.Row="2"
-                        Text="Properties:"
+                        Text="{local:T ui.quick-select.properties}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Top"
                         Margin="0,4,0,0"
@@ -170,14 +175,20 @@
                         BorderBrush="{StaticResource GhBorder}"
                         Foreground="{StaticResource GhText}"
                         ItemContainerStyle="{StaticResource StyleListItem}"
-                        AutomationProperties.Name="Properties"
+                        AutomationProperties.Name="{local:T ui.quick-select.reader.properties}"
                         ItemsSource="{Binding Properties}"
                         SelectedItem="{Binding Property, Mode=TwoWay}"
-                    />
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{local:Shown}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
                     <TextBlock
                         Grid.Row="3"
-                        Text="Operator:"
+                        Text="{local:T ui.quick-select.operator}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -186,21 +197,21 @@
                         Grid.Column="1"
                         Style="{StaticResource GhComboBox}"
                         Margin="0,0,0,8"
-                        AutomationProperties.Name="Operator"
+                        AutomationProperties.Name="{local:T ui.quick-select.reader.operator}"
                         ItemsSource="{Binding Operators}"
                         SelectedItem="{Binding Operator, Mode=TwoWay}"
                     />
 
                     <TextBlock
                         Grid.Row="4"
-                        Text="Value:"
+                        Text="{local:T ui.quick-select.value}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
                     <Grid Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" IsEnabled="{Binding IsValueShown}">
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
-                            AutomationProperties.Name="Value"
+                            AutomationProperties.Name="{local:T ui.quick-select.reader.value}"
                             ItemsSource="{Binding Values}"
                             SelectedItem="{Binding Value, Mode=TwoWay}"
                             Visibility="{Binding IsValueListed, Converter={StaticResource Shown}}"
@@ -208,7 +219,7 @@
                         <TextBox
                             Style="{StaticResource StyleBox}"
                             Padding="6,3"
-                            AutomationProperties.Name="Value typed"
+                            AutomationProperties.Name="{local:T ui.quick-select.reader.value-typed}"
                             Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             Visibility="{Binding IsValueListed, Converter={StaticResource Hidden}}"
                         />
@@ -216,7 +227,7 @@
 
                     <TextBlock
                         Grid.Row="5"
-                        Text="How to apply:"
+                        Text="{local:T ui.quick-select.how-to-apply}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Top"
                         Margin="0,2,0,0"
@@ -225,14 +236,14 @@
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="QsApply"
-                            Content="Include in new selection set"
+                            Content="{local:T ui.quick-select.include-in-new-selection-set}"
                             IsChecked="{Binding Include, Mode=TwoWay}"
                             Margin="0,0,0,5"
                         />
                         <RadioButton
                             Style="{StaticResource BlockRadio}"
                             GroupName="QsApply"
-                            Content="Exclude from new selection set"
+                            Content="{local:T ui.quick-select.exclude-from-new-selection-set}"
                             IsChecked="{Binding Exclude, Mode=TwoWay}"
                         />
                     </StackPanel>
@@ -241,7 +252,7 @@
                         Grid.Row="6"
                         Grid.Column="1"
                         Style="{StaticResource GhCheckBox}"
-                        Content="Append to current selection set"
+                        Content="{local:T ui.quick-select.append-to-current-selection-set}"
                         IsChecked="{Binding Append, Mode=TwoWay}"
                         Margin="0,0,0,10"
                     />
@@ -264,7 +275,7 @@
                                 Margin="0,4,8,0"
                             />
                             <TextBlock
-                                Text="{Binding Note}"
+                                Text="{local:Shown Note}"
                                 TextWrapping="Wrap"
                                 Foreground="{StaticResource GhTextMuted}"
                             />

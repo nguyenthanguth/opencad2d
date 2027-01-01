@@ -50,7 +50,7 @@ namespace OpenCAD2D
             while (plane == null)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify first point of mirror plane (3 points)",
+                    CadTexts.Get("cmd.mirror3-d.specify-first-point-of-mirror-plane"),
                     null,
                     Mirror3DPlaneKeywords,
                     "3points"
@@ -70,7 +70,7 @@ namespace OpenCAD2D
                     case "Object":
                         while (true)
                         {
-                            yield return CadPrompt.ForEntity("Select a circle, arc, or 2D-polyline segment");
+                            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.mirror3-d.select-a-circle-arc-or-2d"));
 
                             if (c.Input.Kind != CadInputKind.Selection)
                             {
@@ -84,7 +84,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("Improper type of object picked.");
+                            c.Write(CadTexts.Get("cmd.mirror3-d.improper-type-of-object-picked"));
                         }
 
                         break;
@@ -92,7 +92,7 @@ namespace OpenCAD2D
                         plane = LastMirror3DPlane(c);
                         break;
                     case "Zaxis":
-                        yield return CadPrompt.ForPoint("Specify point on mirror plane");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.mirror3-d.specify-point-on-mirror-plane"));
 
                         if (!c.Input.IsPoint)
                         {
@@ -106,7 +106,7 @@ namespace OpenCAD2D
                         while (true)
                         {
                             yield return CadPrompt.ForPoint(
-                                "Specify point on Z-axis (normal) of mirror plane",
+                                CadTexts.Get("cmd.mirror3-d.specify-point-on-z-axis-normal"),
                                 onPlane
                             );
 
@@ -125,13 +125,18 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("The two points coincide.");
+                            c.Write(CadTexts.Get("cmd.mirror3-d.the-two-points-coincide"));
                         }
 
                         plane = new GeoPlane3(P3(onPlane), zNormal);
                         break;
                     case "View":
-                        yield return CadPrompt.ForPoint("Specify point on view plane", null, null, "0,0,0");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.mirror3-d.specify-point-on-view-plane"),
+                            null,
+                            null,
+                            "0,0,0"
+                        );
 
                         // The view of a plan looks down the Z axis: the plane parallel to it is the XY plane.
                         plane = new GeoPlane3(
@@ -142,7 +147,12 @@ namespace OpenCAD2D
                     case "XY":
                     case "YZ":
                     case "ZX":
-                        yield return CadPrompt.ForPoint("Specify point on " + way + " plane", null, null, "0,0,0");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Format("cmd.mirror3-d.specify-point-on-plane", way),
+                            null,
+                            null,
+                            "0,0,0"
+                        );
 
                         // The planes are parallel to those of the UCS: YZ is square to its x axis, ZX to its y axis.
                         GeoPoint2 through = c.Input.IsPoint ? c.Input.Point : ucs.ToWorld(new GeoPoint2(0.0, 0.0));
@@ -158,7 +168,9 @@ namespace OpenCAD2D
                         // Three points: the first given, or asked as the default asks it; Z of a point of a plan is 0.
                         if (!given)
                         {
-                            yield return CadPrompt.ForPoint("Specify first point on mirror plane");
+                            yield return CadPrompt.ForPoint(
+                                CadTexts.Get("cmd.mirror3-d.specify-first-point-on-mirror-plane")
+                            );
 
                             if (!c.Input.IsPoint)
                             {
@@ -172,7 +184,10 @@ namespace OpenCAD2D
 
                         while (true)
                         {
-                            yield return CadPrompt.ForPoint("Specify second point on mirror plane", first);
+                            yield return CadPrompt.ForPoint(
+                                CadTexts.Get("cmd.mirror3-d.specify-second-point-on-mirror-plane"),
+                                first
+                            );
 
                             if (!c.Input.IsPoint)
                             {
@@ -186,14 +201,17 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("The 1st and 2nd point coincide.");
+                            c.Write(CadTexts.Get("cmd.mirror3-d.the-1st-and-2nd-point-coincide"));
                         }
 
                         GeoPoint2 third;
 
                         while (true)
                         {
-                            yield return CadPrompt.ForPoint("Specify third point on mirror plane", second);
+                            yield return CadPrompt.ForPoint(
+                                CadTexts.Get("cmd.mirror3-d.specify-third-point-on-mirror-plane"),
+                                second
+                            );
 
                             if (!c.Input.IsPoint)
                             {
@@ -211,7 +229,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("The three points are collinear.");
+                            c.Write(CadTexts.Get("cmd.mirror3-d.the-three-points-are-collinear"));
                         }
 
                         plane = new GeoPlane3(P3(first), new GeoVector3(0.0, 0.0, 1.0));
@@ -219,7 +237,11 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForKeyword("Delete source objects?", new[] { "Yes", "No" }, "N");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.mirror3-d.delete-source-objects"),
+                new[] { "Yes", "No" },
+                "N"
+            );
 
             GeoPlane3 mirrorPlane = plane.Value;
             RememberMirror3DPlane(c, mirrorPlane);

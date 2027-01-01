@@ -40,7 +40,7 @@ namespace OpenCAD2D.Wpf
         public ObservableCollection<string> Lines { get; }
 
         /// <summary>Gets the title of the window.</summary>
-        public string Title => "Text Window";
+        public string Title => CadTexts.Get("ui.text-window.title.text-window");
 
         /// <summary>Gets the text a copy puts on the clipboard: the pieces given, one to a row, or every line where none is given.</summary>
         /// <param name="chosen">The text selected in the box, as one piece; none or null for all of it.</param>

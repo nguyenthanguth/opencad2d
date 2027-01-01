@@ -92,9 +92,10 @@ namespace OpenCAD2D
 
         // The English text of each key Line has asked for, found by the key's own instance: a key is a literal of the code,
         // and comparing its characters for every line of a listing would cost as much as a tenth of writing the line.
-        private static readonly ConcurrentDictionary<string, string> Lines = new ConcurrentDictionary<string, string>(
-            new SameInstance()
-        );
+        private static readonly ConcurrentDictionary<string, LineText> Lines = new ConcurrentDictionary<
+            string,
+            LineText
+        >(new SameInstance());
 
         private static readonly string[] Forms = { ".one", ".few", ".many", ".other" };
 
@@ -184,6 +185,22 @@ namespace OpenCAD2D
             public readonly object Third;
         }
 
+        // One line of a sentence of the files that has a line break of its own.
+        private sealed class LineOf : Source
+        {
+            public LineOf(Keyed whole, int index, int count)
+            {
+                Whole = whole;
+                Index = index;
+                Count = count;
+                Lasting = whole.Lasting;
+            }
+
+            public readonly Keyed Whole;
+            public readonly int Index;
+            public readonly int Count;
+        }
+
         // The English words, which every Get and Format reads.
         private static ConcurrentDictionary<string, string> _english;
 
@@ -239,7 +256,7 @@ namespace OpenCAD2D
                 return Format(key, args);
             }
 
-            string template = LineTemplate(key);
+            string template = LineTemplate(key).Template;
 
             try
             {
@@ -262,15 +279,20 @@ namespace OpenCAD2D
                 return Format(key, arg0);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(1))
+            {
+                return text.Joined(arg0, null, null);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
@@ -282,15 +304,20 @@ namespace OpenCAD2D
                 return Format(key, arg0, arg1);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(2))
+            {
+                return text.Joined(arg0, arg1, null);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0, arg1);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
@@ -302,32 +329,126 @@ namespace OpenCAD2D
                 return Format(key, arg0, arg1, arg2);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(3))
+            {
+                return text.Joined(arg0, arg1, arg2);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1, arg2);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0, arg1, arg2);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
-        private static string LineTemplate(string key)
+        private static LineText LineTemplate(string key)
         {
-            if (!Lines.TryGetValue(key, out string template))
+            if (!Lines.TryGetValue(key, out LineText text))
             {
-                template = English(key);
+                text = new LineText(English(key));
 
                 // A key made at run time is not kept: it would never be found again.
                 if (ReferenceEquals(string.IsInterned(key), key))
                 {
-                    Lines[key] = template;
+                    Lines[key] = text;
                 }
             }
 
-            return template;
+            return text;
+        }
+
+        // A text for Line, parted once where every placeholder is bare ({0}): the words between the placeholders and the
+        // number of each. A line is then those joined, as the code joined them before it had keys; string.Format, which
+        // reads the text again for every line, made a DBLIST of 6,000 objects a seventh slower.
+        private sealed class LineText
+        {
+            public readonly string Template;
+
+            // One word more than there are placeholders; null where string.Format has to read the text.
+            private readonly string[] _words;
+            private readonly int[] _holes;
+            private readonly int _needed;
+
+            public LineText(string template)
+            {
+                Template = template;
+                var words = new List<string>();
+                var holes = new List<int>();
+                int from = 0;
+
+                for (int i = 0; i < template.Length; i++)
+                {
+                    char c = template[i];
+
+                    if (c != '{' && c != '}')
+                    {
+                        continue;
+                    }
+
+                    // A width, a format or a doubled brace.
+                    if (
+                        c == '}'
+                        || i + 2 >= template.Length
+                        || template[i + 1] < '0'
+                        || template[i + 1] > '9'
+                        || template[i + 2] != '}'
+                    )
+                    {
+                        return;
+                    }
+
+                    words.Add(template.Substring(from, i - from));
+                    holes.Add(template[i + 1] - '0');
+                    _needed = Math.Max(_needed, template[i + 1] - '0' + 1);
+                    i += 2;
+                    from = i + 1;
+                }
+
+                words.Add(template.Substring(from));
+                _words = words.ToArray();
+                _holes = holes.ToArray();
+            }
+
+            public bool Takes(int arguments) => _words != null && _needed <= arguments;
+
+            public string Joined(object arg0, object arg1, object arg2)
+            {
+                if (_holes.Length == 1)
+                {
+                    return string.Concat(_words[0], Written(arg0, arg1, arg2, 0), _words[1]);
+                }
+
+                // "{0}center point, {1}", the indentation first: most lines of LIST.
+                if (_holes.Length == 2 && _words[0].Length == 0 && _words[2].Length == 0)
+                {
+                    return string.Concat(Written(arg0, arg1, arg2, 0), _words[1], Written(arg0, arg1, arg2, 1));
+                }
+
+                var parts = new string[_holes.Length + _words.Length];
+
+                for (int i = 0; i < _holes.Length; i++)
+                {
+                    parts[2 * i] = _words[i];
+                    parts[2 * i + 1] = Written(arg0, arg1, arg2, i);
+                }
+
+                parts[parts.Length - 1] = _words[_holes.Length];
+                return string.Concat(parts);
+            }
+
+            private string Written(object arg0, object arg1, object arg2, int hole)
+            {
+                object arg =
+                    _holes[hole] == 0 ? arg0
+                    : _holes[hole] == 1 ? arg1
+                    : arg2;
+                return arg as string ?? Convert.ToString(arg, CultureInfo.InvariantCulture);
+            }
         }
 
         private static string NotFitting(string key, string template, FormatException exception)
@@ -391,6 +512,99 @@ namespace OpenCAD2D
             }
 
             return joined;
+        }
+
+        /// <summary>
+        /// Gets the lines of a text, split at "\n", each keeping where it came from: a prompt with its keywords on a line of
+        /// their own, "Specify endpoint of arc or\n [Angle/CEnter]:", written as two lines of the history, is shown as the
+        /// two lines of the translation. A sentence of the files that has two lines of its own and another number of them in
+        /// a translation stays English.
+        /// </summary>
+        public static string[] SplitLines(string text)
+        {
+            string[] lines = text.Split('\n');
+            Source source = lines.Length > 1 ? FindPart(text) : null;
+
+            if (source == null)
+            {
+                return lines;
+            }
+
+            // A line is made of the parts that stand on it, never of the whole text: the last line of a routine's text is
+            // joined on to and split again, and would hold every line before it.
+            var line = new List<object>();
+            var parts = new Stack<object>();
+            parts.Push(Inner(source, text));
+            int at = 0;
+
+            while (parts.Count > 0)
+            {
+                object part = parts.Pop();
+
+                if (part is Parts inner)
+                {
+                    parts.Push(inner.Third);
+                    parts.Push(inner.Second);
+                    parts.Push(inner.First);
+                    continue;
+                }
+
+                Source made = part as Source;
+                string[] pieces = (made != null ? made.Text : (string)part).Split('\n');
+
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        Lined(lines[at++], line);
+                        line.Clear();
+                    }
+
+                    if (pieces[i].Length == 0)
+                    {
+                        continue;
+                    }
+
+                    // One line of a part that has several: a sentence of the files with a line break of its own.
+                    line.Add(
+                        pieces.Length == 1 ? part
+                        : made is Keyed keyed ? new LineOf(keyed, i, pieces.Length) { Text = pieces[i] }
+                        : (object)pieces[i]
+                    );
+                }
+            }
+
+            Lined(lines[at], line);
+            return lines;
+        }
+
+        // Remembers what a line of SplitLines was made of. The empty string is shared by all.
+        private static void Lined(string text, List<object> parts)
+        {
+            if (text.Length == 0 || !parts.Any(p => p is Source))
+            {
+                return;
+            }
+
+            if (parts.Count == 1 && parts[0] is LineOf line)
+            {
+                Remember(text, line);
+                return;
+            }
+
+            object whole = parts[0];
+
+            for (int i = 1; i < parts.Count; i += 2)
+            {
+                whole = new Parts(whole, parts[i], i + 1 < parts.Count ? parts[i + 1] : string.Empty);
+            }
+
+            var joined = new Joined
+            {
+                Parts = whole as Parts ?? new Parts(whole, string.Empty, string.Empty),
+                Lasting = parts.Any(p => p is Source part && part.Lasting),
+            };
+            Remember(text, joined);
         }
 
         private static object Inner(Source source, string text) =>
@@ -628,7 +842,7 @@ namespace OpenCAD2D
                 return text;
             }
 
-            return source is Joined joined ? InParts(joined.Parts, language) : Say((Keyed)source, language);
+            return source is Joined joined ? InParts(joined.Parts, language) : (string)Said(source, language);
         }
 
         // A line claimed is held already, and a text a prompt holds is asked of the prompt again.
@@ -668,8 +882,16 @@ namespace OpenCAD2D
         // A part of a text: in English (a null language) as it was, else in the language.
         private static object Said(object part, CadLanguage language) =>
             part is Keyed keyed ? (language == null ? keyed.Text : Say(keyed, language))
+            : part is LineOf line ? (language == null ? line.Text : SaidLine(line, language))
             : part is Parts parts ? InParts(parts, language)
             : part;
+
+        // One line of a text of several lines in the language: English where the translation has another number of lines.
+        private static string SaidLine(LineOf line, CadLanguage language)
+        {
+            string[] lines = Say(line.Whole, language).Split('\n');
+            return lines.Length == line.Count ? lines[line.Index] : line.Text;
+        }
 
         // The parts of a Join in the language, left to right.
         private static string InParts(Parts whole, CadLanguage language)
@@ -889,7 +1111,7 @@ namespace OpenCAD2D
 
         private static string Made(Keyed source)
         {
-            string template = source is Counted ? English(source) : LineTemplate(source.Key);
+            string template = source is Counted ? English(source) : LineTemplate(source.Key).Template;
             string text;
 
             try
@@ -913,7 +1135,7 @@ namespace OpenCAD2D
             for (int i = 0; !shared && source.Args != null && i < source.Args.Length; i++)
             {
                 object arg = source.Args[i];
-                shared = ReferenceEquals(arg is Keyed part ? part.Text : arg, text);
+                shared = ReferenceEquals(arg is Source part ? part.Text : arg, text);
             }
 
             if (shared)
@@ -931,7 +1153,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i] is Keyed || args[i] is Parts)
+                if (args[i] is Source || args[i] is Parts)
                 {
                     // A copy: the source keeps the sources.
                     args = ReferenceEquals(args, source.Args) ? (object[])args.Clone() : args;
@@ -955,8 +1177,8 @@ namespace OpenCAD2D
             return string.Format(CultureInfo.InvariantCulture, template, args);
         }
 
-        // The arguments as they are now: a string (its source where it has one) and a value stay as they are; anything that may change later, or hold a
-        // drawing, is written out at once.
+        // The arguments as they are now: a string (its source where it has one) and a number or a value with a format stay
+        // as they are; anything else may change later or hold a drawing, a struct too, and is written out at once.
         private static object[] Kept(object[] args)
         {
             if (args == null || args.Length == 0)
@@ -971,7 +1193,7 @@ namespace OpenCAD2D
                 object arg = args[i];
                 kept[i] =
                     arg is string text ? Part(text)
-                    : arg == null || arg is ValueType ? arg
+                    : arg == null || (arg is ValueType && (arg is IConvertible || arg is IFormattable)) ? arg
                     : Part(Convert.ToString(arg, CultureInfo.InvariantCulture) ?? string.Empty);
             }
 

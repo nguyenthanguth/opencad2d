@@ -40,13 +40,13 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> FastSel(CadCommandContext c)
         {
             bool chain = c.Remembered(FsModeKey, 0.0) != 0.0;
-            c.Write("Use 'FSMODE to control chain selection.");
-            c.Write("FSMODE = " + (chain ? "ON" : "OFF"));
+            c.Write(CadTexts.Get("cmd.fast-sel.use-fsmode-to-control-chain-selection"));
+            c.Write(CadTexts.Format("cmd.fast-sel.fsmode", (chain ? "ON" : "OFF")));
             DxfEntity picked = null;
 
             while (picked == null)
             {
-                yield return CadPrompt.ForEntity("Select touching object");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.fast-sel.select-touching-object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -57,9 +57,7 @@ namespace OpenCAD2D
 
                 if (picked != null && !FsKinds.Contains(picked.DxfName))
                 {
-                    c.Write(
-                        "*Invalid* Must select LINE, POLYLINE, LWPOLYLINE, CIRCLE, ARC, ATTDEF, TEXT,MTEXT, ELLIPSE, or IMAGE object."
-                    );
+                    c.Write(CadTexts.Get("cmd.fast-sel.invalid-must-select-line-polyline-lwpolyline"));
                     picked = null;
                 }
             }
@@ -86,12 +84,12 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(found.Count + " object(s) found.");
+            c.Write(CadTexts.Plural("cmd.fast-sel.object-s-found", found.Count));
 
             if (c.Session.IsTransparent)
             {
                 c.TransparentSelection = found;
-                c.Write("Exiting Fastsel");
+                c.Write(CadTexts.Get("cmd.fast-sel.exiting-fastsel"));
                 yield break;
             }
 
@@ -99,14 +97,18 @@ namespace OpenCAD2D
             selected.AddRange(found.Where(h => !selected.Contains(h, StringComparer.OrdinalIgnoreCase)));
             c.Session.RememberSelection(found);
             c.Document.Selection.Set(selected);
-            c.Write("Exiting Fastsel");
+            c.Write(CadTexts.Get("cmd.fast-sel.exiting-fastsel"));
         }
 
         /// <summary>FSMODE: whether FASTSEL goes on from the objects it touches to what touches them.</summary>
         private static IEnumerable<CadPrompt> FsMode(CadCommandContext c)
         {
             int mode = c.Remembered(FsModeKey, 0.0) != 0.0 ? 1 : 0;
-            yield return CadPrompt.ForKeyword("FASTSEL chain selection", FsModes, mode == 1 ? "ON" : "OFF");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.fast-sel.fastsel-chain-selection"),
+                FsModes,
+                mode == 1 ? "ON" : "OFF"
+            );
             mode = Chosen(c, FsModes, mode);
 
             if (mode >= 0)

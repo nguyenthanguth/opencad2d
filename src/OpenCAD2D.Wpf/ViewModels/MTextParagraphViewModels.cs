@@ -49,10 +49,10 @@ namespace OpenCAD2D.Wpf
         private readonly bool _wasSpacingOn;
         private readonly bool _wasLineSpacingOn;
         private readonly bool _wasAlignmentOn;
-        private string _tabType = "Left";
+        private string _tabType = CadTexts.Get("ui.mtext-paragraph.left");
         private string _positionText = string.Empty;
         private ParagraphTabStopRow _selectedStop;
-        private string _decimalStyle = "Period";
+        private string _decimalStyle = CadTexts.Get("ui.mtext-paragraph.period");
         private string _firstLineText;
         private string _hangingText;
         private string _rightText;
@@ -134,17 +134,43 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets the kinds of tab stop: Left, Centre, Right, Decimal.</summary>
-        public IReadOnlyList<string> TabTypes { get; } = new[] { "Left", "Centre", "Right", "Decimal" };
+        public IReadOnlyList<string> TabTypes { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.mtext-paragraph.left"),
+                CadTexts.Get("ui.mtext-paragraph.centre"),
+                CadTexts.Get("ui.mtext-paragraph.right"),
+                CadTexts.Get("ui.mtext-paragraph.decimal"),
+            };
 
         /// <summary>Gets the separators a decimal stop is set on: Period, Comma, Space.</summary>
-        public IReadOnlyList<string> DecimalStyles { get; } = new[] { "Period", "Comma", "Space" };
+        public IReadOnlyList<string> DecimalStyles { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.mtext-paragraph.period"),
+                CadTexts.Get("ui.mtext-paragraph.comma"),
+                CadTexts.Get("ui.mtext-paragraph.space"),
+            };
 
         /// <summary>Gets the alignments: Left, Centre, Right, Justified, Distributed.</summary>
         public IReadOnlyList<string> Alignments { get; } =
-            new[] { "Left", "Centre", "Right", "Justified", "Distributed" };
+            new[]
+            {
+                CadTexts.Get("ui.mtext-paragraph.left"),
+                CadTexts.Get("ui.mtext-paragraph.centre"),
+                CadTexts.Get("ui.mtext-paragraph.right"),
+                CadTexts.Get("ui.mtext-paragraph.justified"),
+                CadTexts.Get("ui.mtext-paragraph.distributed"),
+            };
 
         /// <summary>Gets the line spacings: Multiple, Exactly, At least.</summary>
-        public IReadOnlyList<string> LineSpacingModes { get; } = new[] { "Multiple", "Exactly", "At least" };
+        public IReadOnlyList<string> LineSpacingModes { get; } =
+            new[]
+            {
+                CadTexts.Get("ui.mtext-paragraph.multiple"),
+                CadTexts.Get("ui.mtext-paragraph.exactly"),
+                CadTexts.Get("ui.mtext-paragraph.at-least"),
+            };
 
         /// <summary>Gets or sets the kind the next Add or Modify gives.</summary>
         public string TabType
@@ -152,7 +178,7 @@ namespace OpenCAD2D.Wpf
             get => _tabType;
             set
             {
-                if (Set(ref _tabType, TabTypes.Contains(value) ? value : "Left"))
+                if (Set(ref _tabType, TabTypes.Contains(value) ? value : CadTexts.Get("ui.mtext-paragraph.left")))
                 {
                     Raise(nameof(IsDecimalStyleEnabled));
                 }
@@ -167,7 +193,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _positionText, value ?? string.Empty))
                 {
-                    Clear("Position");
+                    Clear(CadTexts.Get("ui.mtext-paragraph.position"));
                     Raise(nameof(CanAdd));
                     DelegateCommand.RaiseCanExecuteChanged(AddCommand);
                 }
@@ -216,7 +242,11 @@ namespace OpenCAD2D.Wpf
         public string DecimalStyle
         {
             get => _decimalStyle;
-            set => Set(ref _decimalStyle, DecimalStyles.Contains(value) ? value : "Period");
+            set =>
+                Set(
+                    ref _decimalStyle,
+                    DecimalStyles.Contains(value) ? value : CadTexts.Get("ui.mtext-paragraph.period")
+                );
         }
 
         /// <summary>Gets whether the decimal style can be chosen: Decimal is the kind, or a decimal stop is selected.</summary>
@@ -235,21 +265,21 @@ namespace OpenCAD2D.Wpf
         public string FirstLineText
         {
             get => _firstLineText;
-            set => Typed(ref _firstLineText, value, "First line");
+            set => Typed(ref _firstLineText, value, CadTexts.Get("ui.mtext-paragraph.first-line"));
         }
 
         /// <summary>Gets or sets where the later lines start, the ruler's lower triangle; empty where the paragraphs differ.</summary>
         public string HangingText
         {
             get => _hangingText;
-            set => Typed(ref _hangingText, value, "Hanging");
+            set => Typed(ref _hangingText, value, CadTexts.Get("ui.mtext-paragraph.hanging"));
         }
 
         /// <summary>Gets or sets how far the lines stop short of the right; empty where the paragraphs differ.</summary>
         public string RightText
         {
             get => _rightText;
-            set => Typed(ref _rightText, value, "Right");
+            set => Typed(ref _rightText, value, CadTexts.Get("ui.mtext-paragraph.right"));
         }
 
         /// <summary>Gets or sets whether the paragraphs carry an alignment of their own.</summary>
@@ -263,7 +293,7 @@ namespace OpenCAD2D.Wpf
         public string Alignment
         {
             get => _alignment;
-            set => Set(ref _alignment, Alignments.Contains(value) ? value : "Left");
+            set => Set(ref _alignment, Alignments.Contains(value) ? value : CadTexts.Get("ui.mtext-paragraph.left"));
         }
 
         /// <summary>Gets or sets whether the paragraphs carry spacing of their own.</summary>
@@ -277,14 +307,14 @@ namespace OpenCAD2D.Wpf
         public string BeforeText
         {
             get => _beforeText;
-            set => Typed(ref _beforeText, value, "Before");
+            set => Typed(ref _beforeText, value, CadTexts.Get("ui.mtext-paragraph.before"));
         }
 
         /// <summary>Gets or sets the space after, nought or from 0.25 to 4.</summary>
         public string AfterText
         {
             get => _afterText;
-            set => Typed(ref _afterText, value, "After");
+            set => Typed(ref _afterText, value, CadTexts.Get("ui.mtext-paragraph.after"));
         }
 
         /// <summary>Gets or sets whether the paragraphs carry a line spacing of their own.</summary>
@@ -300,7 +330,7 @@ namespace OpenCAD2D.Wpf
             get => _lineSpacingMode;
             set
             {
-                string mode = LineSpacingModes.Contains(value) ? value : "Multiple";
+                string mode = LineSpacingModes.Contains(value) ? value : CadTexts.Get("ui.mtext-paragraph.multiple");
 
                 if (mode == _lineSpacingMode)
                 {
@@ -325,7 +355,7 @@ namespace OpenCAD2D.Wpf
         public string LineSpacingText
         {
             get => _lineSpacingText;
-            set => Typed(ref _lineSpacingText, value, "Line spacing");
+            set => Typed(ref _lineSpacingText, value, CadTexts.Get("ui.mtext-paragraph.line-spacing"));
         }
 
         /// <summary>Gets the refusal shown in the footer; empty for none.</summary>
@@ -352,9 +382,19 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was applied and the dialog may close.</returns>
         public bool Ok()
         {
-            double? first = Indent(_firstLineText, _shownFirstLine, "First line", out bool ok1);
-            double? hanging = Indent(_hangingText, _shownHanging, "Hanging", out bool ok2);
-            double? right = Indent(_rightText, _shownRight, "Right", out bool ok3);
+            double? first = Indent(
+                _firstLineText,
+                _shownFirstLine,
+                CadTexts.Get("ui.mtext-paragraph.first-line"),
+                out bool ok1
+            );
+            double? hanging = Indent(
+                _hangingText,
+                _shownHanging,
+                CadTexts.Get("ui.mtext-paragraph.hanging"),
+                out bool ok2
+            );
+            double? right = Indent(_rightText, _shownRight, CadTexts.Get("ui.mtext-paragraph.right"), out bool ok3);
 
             if (!ok1 || !ok2 || !ok3)
             {
@@ -366,8 +406,8 @@ namespace OpenCAD2D.Wpf
 
             if (_isSpacingOn)
             {
-                before = Spacing(_beforeText, _shownBefore, "Before", out bool ok4);
-                after = Spacing(_afterText, _shownAfter, "After", out bool ok5);
+                before = Spacing(_beforeText, _shownBefore, CadTexts.Get("ui.mtext-paragraph.before"), out bool ok4);
+                after = Spacing(_afterText, _shownAfter, CadTexts.Get("ui.mtext-paragraph.after"), out bool ok5);
 
                 if (!ok4 || !ok5)
                 {
@@ -392,10 +432,10 @@ namespace OpenCAD2D.Wpf
                 if (!readSpacing || value < min - 1E-9 || value > max + 1E-9)
                 {
                     return Refuse(
-                        "Line spacing",
+                        CadTexts.Get("ui.mtext-paragraph.line-spacing"),
                         mode == 'm'
-                            ? "The line spacing must be from 0.25x to 4.00x."
-                            : "The line spacing must be a number from " + Text(min) + " to " + Text(max) + "."
+                            ? CadTexts.Get("ui.mtext-paragraph.the-line-spacing-must-be-from")
+                            : CadTexts.Format("ui.mtext-paragraph.the-line-spacing-must-be-a", Text(min), Text(max))
                     );
                 }
 
@@ -457,27 +497,27 @@ namespace OpenCAD2D.Wpf
         }
 
         internal static string TypeName(char kind) =>
-            kind == 'c' ? "Centre"
-            : kind == 'r' ? "Right"
-            : kind == 'd' ? "Decimal"
-            : "Left";
+            kind == 'c' ? CadTexts.Get("ui.mtext-paragraph.centre")
+            : kind == 'r' ? CadTexts.Get("ui.mtext-paragraph.right")
+            : kind == 'd' ? CadTexts.Get("ui.mtext-paragraph.decimal")
+            : CadTexts.Get("ui.mtext-paragraph.left");
 
         private static string StyleName(char separator) =>
-            separator == ',' ? "Comma"
-            : separator == ' ' ? "Space"
-            : "Period";
+            separator == ',' ? CadTexts.Get("ui.mtext-paragraph.comma")
+            : separator == ' ' ? CadTexts.Get("ui.mtext-paragraph.space")
+            : CadTexts.Get("ui.mtext-paragraph.period");
 
         private static string AlignmentName(char alignment) =>
-            alignment == 'c' ? "Centre"
-            : alignment == 'r' ? "Right"
-            : alignment == 'j' ? "Justified"
-            : alignment == 'd' ? "Distributed"
-            : "Left";
+            alignment == 'c' ? CadTexts.Get("ui.mtext-paragraph.centre")
+            : alignment == 'r' ? CadTexts.Get("ui.mtext-paragraph.right")
+            : alignment == 'j' ? CadTexts.Get("ui.mtext-paragraph.justified")
+            : alignment == 'd' ? CadTexts.Get("ui.mtext-paragraph.distributed")
+            : CadTexts.Get("ui.mtext-paragraph.left");
 
         private static string ModeName(char mode) =>
-            mode == 'e' ? "Exactly"
-            : mode == 'a' ? "At least"
-            : "Multiple";
+            mode == 'e' ? CadTexts.Get("ui.mtext-paragraph.exactly")
+            : mode == 'a' ? CadTexts.Get("ui.mtext-paragraph.at-least")
+            : CadTexts.Get("ui.mtext-paragraph.multiple");
 
         private static char ModeChar(string mode) =>
             mode == "Exactly" ? 'e'
@@ -551,7 +591,7 @@ namespace OpenCAD2D.Wpf
 
             if (!parsed || value < 0.0 || value >= _room)
             {
-                ok = Refuse(box, "The indent must be a number from 0 to " + Room() + ".");
+                ok = Refuse(box, CadTexts.Format("ui.mtext-paragraph.the-indent-must-be-a-number", Room()));
                 return null;
             }
 
@@ -577,7 +617,7 @@ namespace OpenCAD2D.Wpf
             {
                 ok = Refuse(
                     box,
-                    "The spacing must be nought or a number from " + Text(0.25) + " to " + Text(4.0) + "."
+                    CadTexts.Format("ui.mtext-paragraph.the-spacing-must-be-nought-or", Text(0.25), Text(4.0))
                 );
                 return null;
             }
@@ -593,7 +633,10 @@ namespace OpenCAD2D.Wpf
 
             if (!TryNumber(_positionText, out double value) || !(value > 0.0) || value > _room + 1E-9)
             {
-                return Refuse("Position", "The tab position must be a number from 0 to " + Room() + ".");
+                return Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.position"),
+                    CadTexts.Format("ui.mtext-paragraph.the-tab-position-must-be-a", Room())
+                );
             }
 
             char kind = "lcrd"[TabTypes.ToList().IndexOf(_tabType)];
@@ -614,7 +657,10 @@ namespace OpenCAD2D.Wpf
 
             if (Stops.Any(r => Same(r.Stop.Position, stop.Position)))
             {
-                Refuse("Position", "A tab stop is already at " + Text(stop.Position) + ".");
+                Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.position"),
+                    CadTexts.Format("ui.mtext-paragraph.a-tab-stop-is-already-at", Text(stop.Position))
+                );
                 return;
             }
 
@@ -630,7 +676,10 @@ namespace OpenCAD2D.Wpf
 
             if (Stops.Any(r => r != _selectedStop && Same(r.Stop.Position, stop.Position)))
             {
-                Refuse("Position", "A tab stop is already at " + Text(stop.Position) + ".");
+                Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.position"),
+                    CadTexts.Format("ui.mtext-paragraph.a-tab-stop-is-already-at", Text(stop.Position))
+                );
                 return;
             }
 
@@ -712,9 +761,9 @@ namespace OpenCAD2D.Wpf
             _laid = Math.Max(1, laidColumns);
             _decimals = Math.Max(0, Math.Min(8, decimals));
             _type =
-                frame.ColumnType == DxfColumnType.StaticColumns ? "Static"
-                : frame.ColumnType == DxfColumnType.DynamicColumns ? "Dynamic"
-                : "None";
+                frame.ColumnType == DxfColumnType.StaticColumns ? CadTexts.Get("ui.mtext-paragraph.static")
+                : frame.ColumnType == DxfColumnType.DynamicColumns ? CadTexts.Get("ui.mtext-paragraph.dynamic")
+                : CadTexts.Get("ui.mtext-paragraph.none");
             _autoHeight = frame.ColumnType != DxfColumnType.DynamicColumns || frame.AutoHeight;
             _countText = (
                 frame.ColumnType == DxfColumnType.StaticColumns ? frame.ColumnCount
@@ -741,7 +790,7 @@ namespace OpenCAD2D.Wpf
             get => _type;
             set
             {
-                string type = value == "Dynamic" || value == "Static" ? value : "None";
+                string type = value == "Dynamic" || value == "Static" ? value : CadTexts.Get("ui.mtext-paragraph.none");
 
                 if (type == _type)
                 {
@@ -820,7 +869,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _countText, value ?? string.Empty))
                 {
-                    Clear("Number");
+                    Clear(CadTexts.Get("ui.mtext-paragraph.number"));
                     Follow();
                 }
             }
@@ -834,7 +883,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _heightText, value ?? string.Empty))
                 {
-                    Clear("Height");
+                    Clear(CadTexts.Get("ui.mtext-paragraph.height-2"));
                 }
             }
         }
@@ -847,7 +896,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _columnText, value ?? string.Empty))
                 {
-                    Clear("Column");
+                    Clear(CadTexts.Get("ui.mtext-paragraph.column"));
                     Follow();
                 }
             }
@@ -861,7 +910,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _gutterText, value ?? string.Empty))
                 {
-                    Clear("Gutter");
+                    Clear(CadTexts.Get("ui.mtext-paragraph.gutter"));
                     Follow();
                 }
             }
@@ -878,7 +927,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                Clear("Total");
+                Clear(CadTexts.Get("ui.mtext-paragraph.total"));
 
                 if (
                     _type == "Static"
@@ -912,15 +961,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the line under the picture: how the total is made.</summary>
         public string Formula =>
             _type == "None"
-                ? "One column: Total is the MTEXT width."
+                ? CadTexts.Get("ui.mtext-paragraph.one-column-total-is-the-mtext")
                 : "Total = Column × number + Gutter × (number − 1).";
 
         /// <summary>Gets the note of the type.</summary>
         public string TypeNote =>
-            _type == "Static" ? "Static: the number is fixed; text past the last column runs below it."
-            : _type == "None" ? "Number, Height, Column and Gutter greyed."
-            : !_autoHeight ? "Each column keeps its own height, set by its grip."
-            : "Columns are added and removed as the text flows.";
+            _type == "Static" ? CadTexts.Get("ui.mtext-paragraph.static-the-number-is-fixed-text")
+            : _type == "None" ? CadTexts.Get("ui.mtext-paragraph.number-height-column-and-gutter-greyed")
+            : !_autoHeight ? CadTexts.Get("ui.mtext-paragraph.each-column-keeps-its-own-height")
+            : CadTexts.Get("ui.mtext-paragraph.columns-are-added-and-removed-as");
 
         /// <summary>Gets the refusal shown in the footer; empty for none.</summary>
         public string Notice
@@ -947,7 +996,10 @@ namespace OpenCAD2D.Wpf
             {
                 if (!BlockNumbers.TryRead(_totalText, _shownTotal, out double width) || !(width > 0.0))
                 {
-                    return Refuse("Total", "The width must be a number above nought.");
+                    return Refuse(
+                        CadTexts.Get("ui.mtext-paragraph.total"),
+                        CadTexts.Get("ui.mtext-paragraph.the-width-must-be-a-number")
+                    );
                 }
 
                 Result = _frame.WithColumns(DxfColumnType.NoColumns, width, 0.0, 1, false);
@@ -965,24 +1017,36 @@ namespace OpenCAD2D.Wpf
                 )
             )
             {
-                return Refuse("Number", "The column number must be a whole number from 2 to 100.");
+                return Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.number"),
+                    CadTexts.Get("ui.mtext-paragraph.the-column-number-must-be-a")
+                );
             }
 
             double height = 0.0;
 
             if (IsHeightEnabled && (!BlockNumbers.TryRead(_heightText, _shownHeight, out height) || !(height > 0.0)))
             {
-                return Refuse("Height", "The height must be a number above nought.");
+                return Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.height-2"),
+                    CadTexts.Get("ui.mtext-paragraph.the-height-must-be-a-number")
+                );
             }
 
             if (!BlockNumbers.TryRead(_columnText, _shownColumn, out double column) || !(column > 0.0))
             {
-                return Refuse("Column", "The width must be a number above nought.");
+                return Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.column"),
+                    CadTexts.Get("ui.mtext-paragraph.the-width-must-be-a-number")
+                );
             }
 
             if (!BlockNumbers.TryRead(_gutterText, _shownGutter, out double gutter) || gutter < 0.0)
             {
-                return Refuse("Gutter", "The gutter must be a number, nought or above.");
+                return Refuse(
+                    CadTexts.Get("ui.mtext-paragraph.gutter"),
+                    CadTexts.Get("ui.mtext-paragraph.the-gutter-must-be-a-number")
+                );
             }
 
             DxfColumnType type = _type == "Static" ? DxfColumnType.StaticColumns : DxfColumnType.DynamicColumns;
@@ -1094,10 +1158,14 @@ namespace OpenCAD2D.Wpf
         public bool IsHeight { get; }
 
         /// <summary>Gets the title: Set Mtext Width or Set Mtext Height.</summary>
-        public string Title => IsHeight ? "Set Mtext Height" : "Set Mtext Width";
+        public string Title =>
+            IsHeight
+                ? CadTexts.Get("ui.mtext-paragraph.title.set-mtext-height")
+                : CadTexts.Get("ui.mtext-paragraph.title.set-mtext-width");
 
         /// <summary>Gets the label of the box: Width: or Height:.</summary>
-        public string Label => IsHeight ? "Height:" : "Width:";
+        public string Label =>
+            IsHeight ? CadTexts.Get("ui.mtext-paragraph.height") : CadTexts.Get("ui.mtext-paragraph.width");
 
         /// <summary>Gets or sets the value typed.</summary>
         public string Text
@@ -1131,8 +1199,8 @@ namespace OpenCAD2D.Wpf
             if (!number || (IsHeight ? value < 0.0 : !(value > 0.0)))
             {
                 Notice = IsHeight
-                    ? "The height must be a number, nought or above."
-                    : "The width must be a number above nought.";
+                    ? CadTexts.Get("ui.mtext-paragraph.the-height-must-be-a-number-2")
+                    : CadTexts.Get("ui.mtext-paragraph.the-width-must-be-a-number");
                 return false;
             }
 

@@ -17,10 +17,10 @@ namespace OpenCAD2D
     internal sealed class CadReadLoss : IDisposable
     {
         // What the library says of a dynamic block reshaped without the entities of its definition that are not read.
-        private const string Reshape = "Entities of the DWG that are not read are not in the reshaped block ";
+        private const string Reshape = "Entities of the DWG that are not read are not in the reshaped block "; // not translated: the library's own words, compared with
 
         // How Unread words a type that is not read, and the name it gives the data of the 3D solids.
-        private const string NotReadYet = "its type is not read yet";
+        private const string NotReadYet = "its type is not read yet"; // not translated: the library's own words, compared with
         private const string DataStore = "ACDSDATA";
 
         [ThreadStatic]
@@ -139,7 +139,7 @@ namespace OpenCAD2D
                 }
                 else if (reason.StartsWith(NotReadYet, StringComparison.Ordinal))
                 {
-                    string name = string.IsNullOrEmpty(type) ? "unnamed" : type;
+                    string name = string.IsNullOrEmpty(type) ? CadTexts.Get("error.read-loss.unnamed") : type;
                     types.TryGetValue(name, out int held);
                     types[name] = held + 1;
                 }
@@ -147,7 +147,7 @@ namespace OpenCAD2D
 
             var said = new List<string>();
             int count = types.Values.Sum() + broken;
-            string drawing = other ?? "this drawing";
+            string drawing = other ?? CadTexts.Get("cmd.read-loss.this-drawing");
 
             if (count > 0)
             {
@@ -157,32 +157,26 @@ namespace OpenCAD2D
 
                 if (broken > 0)
                 {
-                    kinds.Add("damaged " + broken.ToString(CultureInfo.InvariantCulture));
+                    kinds.Add(CadTexts.Format("cmd.read-loss.damaged", broken.ToString(CultureInfo.InvariantCulture)));
                 }
 
+                string listed = kinds.Count == 0 ? string.Empty : kinds.Aggregate((a, b) => CadTexts.Join(a, ", ", b));
+                // The drawing holds the sentences (CadDocument.ReadLosses) for as long as it is open.
                 said.Add(
-                    count.ToString(CultureInfo.InvariantCulture)
-                        + (count == 1 ? " object" : " objects")
-                        + " of "
-                        + drawing
-                        + " could not be read ("
-                        + string.Join(", ", kinds)
-                        + ")."
-                        + (
-                            other != null
-                                ? ""
-                                : " Saving the drawing over the file loses " + (count == 1 ? "it." : "them.")
-                        )
+                    CadTexts.Lasting(
+                        other != null
+                            ? CadTexts.Plural("error.read-loss.objects-of-could-not-be-read", count, drawing, listed)
+                            : CadTexts.Plural("error.read-loss.objects-lost-on-save", count, drawing, listed)
+                    )
                 );
             }
 
             if (solids)
             {
                 said.Add(
-                    "The data of "
-                        + (other == null ? "this drawing's" : other + "'s")
-                        + " 3D solids could not be read."
-                        + (other != null ? "" : " Saving the drawing over the file loses it.")
+                    other == null
+                        ? CadTexts.Get("error.read-loss.the-solids-of-this-drawing")
+                        : CadTexts.Lasting(CadTexts.Format("error.read-loss.the-solids-of", other))
                 );
             }
 

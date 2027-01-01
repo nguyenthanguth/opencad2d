@@ -514,11 +514,6 @@ namespace OpenCAD2D.Wpf
                                 .WithCaption(CadTexts.Get("ui.global-settings.allow-other-programs-to-connect-remote")),
                             Row(save, CadTexts.Get("ui.global-settings.now"))
                         ),
-                        Group(
-                            CadTexts.Get("ui.global-settings.updates"),
-                            Row(save, CadTexts.Get("ui.global-settings.check-for-updates-when-opencad2d-starts")),
-                            Row(save, CadTexts.Get("ui.global-settings.check-now"))
-                        ),
                     },
                     new[]
                     {
@@ -537,6 +532,11 @@ namespace OpenCAD2D.Wpf
                             Row(canvas, CadTexts.Get("ui.global-settings.f3-toggles-snaps")),
                             Row(canvas, CadTexts.Get("ui.global-settings.command-history-kept"))
                                 .WithCaption(CadTexts.Get("ui.global-settings.command-history-kept-lines"))
+                        ),
+                        Group(
+                            CadTexts.Get("ui.global-settings.updates"),
+                            Row(save, CadTexts.Get("ui.global-settings.check-for-updates-when-opencad2d-starts")),
+                            Row(save, CadTexts.Get("ui.global-settings.check-now"))
                         ),
                     }
                 );

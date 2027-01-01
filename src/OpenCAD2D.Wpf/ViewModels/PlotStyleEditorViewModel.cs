@@ -12,36 +12,50 @@ namespace OpenCAD2D.Wpf
     {
         /// <summary>Gets the words of the Line end style list, in the order of <see cref="CadPlotLineEnd"/>.</summary>
         public static IReadOnlyList<string> LineEnds { get; } =
-            new[] { "Butt", "Square", "Round", "Diamond", "Use object end style" };
+            new[]
+            {
+                CadTexts.Get("ui.plot-style-editor.butt"),
+                CadTexts.Get("ui.plot-style-editor.square"),
+                CadTexts.Get("ui.plot-style-editor.round"),
+                CadTexts.Get("ui.plot-style-editor.diamond"),
+                CadTexts.Get("ui.plot-style-editor.use-object-end-style"),
+            };
 
         /// <summary>Gets the words of the Line join style list, in the order of <see cref="CadPlotLineJoin"/> (Use object join style last).</summary>
         public static IReadOnlyList<string> LineJoins { get; } =
-            new[] { "Miter", "Bevel", "Round", "Diamond", "Use object join style" };
+            new[]
+            {
+                CadTexts.Get("ui.plot-style-editor.miter"),
+                CadTexts.Get("ui.plot-style-editor.bevel"),
+                CadTexts.Get("ui.plot-style-editor.round"),
+                CadTexts.Get("ui.plot-style-editor.diamond"),
+                CadTexts.Get("ui.plot-style-editor.use-object-join-style"),
+            };
 
         /// <summary>Gets the words of the Fill style list, in the order of <see cref="CadPlotFill"/>.</summary>
         public static IReadOnlyList<string> Fills { get; } =
             new[]
             {
-                "Solid",
-                "Checkerboard",
-                "Crosshatch",
-                "Diamonds",
-                "Horizontal Bars",
-                "Slant Left",
-                "Slant Right",
-                "Square Dots",
-                "Vertical Bars",
-                "Use object fill style",
+                CadTexts.Get("ui.plot-style-editor.solid"),
+                CadTexts.Get("ui.plot-style-editor.checkerboard"),
+                CadTexts.Get("ui.plot-style-editor.crosshatch"),
+                CadTexts.Get("ui.plot-style-editor.diamonds"),
+                CadTexts.Get("ui.plot-style-editor.horizontal-bars"),
+                CadTexts.Get("ui.plot-style-editor.slant-left"),
+                CadTexts.Get("ui.plot-style-editor.slant-right"),
+                CadTexts.Get("ui.plot-style-editor.square-dots"),
+                CadTexts.Get("ui.plot-style-editor.vertical-bars"),
+                CadTexts.Get("ui.plot-style-editor.use-object-fill-style"),
             };
 
         /// <summary>Gets the words of the Linetype list: <see cref="CadPlotStyle.LinetypeNames"/>.</summary>
         public static IReadOnlyList<string> Linetypes => CadPlotStyle.LinetypeNames;
 
         /// <summary>The words of "Use object color".</summary>
-        public const string ObjectColor = "Use object color";
+        public static readonly string ObjectColor = CadTexts.Get("ui.plot-style-editor.use-object-color");
 
         /// <summary>The words of an automatic pen: nought.</summary>
-        public const string Automatic = "Automatic";
+        public static readonly string Automatic = CadTexts.Get("ui.plot-style-editor.automatic");
     }
 
     /// <summary>
@@ -376,13 +390,13 @@ namespace OpenCAD2D.Wpf
     public sealed class PlotStyleEditorViewModel : ObservableObject
     {
         /// <summary>The name of the General tab.</summary>
-        public const string GeneralTab = "General";
+        public static readonly string GeneralTab = CadTexts.Get("ui.plot-style-editor.general");
 
         /// <summary>The name of the Table View tab.</summary>
-        public const string TableViewTab = "Table View";
+        public static readonly string TableViewTab = CadTexts.Get("ui.plot-style-editor.table-view");
 
         /// <summary>The name of the Form View tab.</summary>
-        public const string FormViewTab = "Form View";
+        public static readonly string FormViewTab = CadTexts.Get("ui.plot-style-editor.form-view");
 
         private string _folder;
         private string _fileName;
@@ -417,7 +431,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title: "Plot Style Table Editor - monochrome.ctb".</summary>
         public string Title =>
-            "Plot Style Table Editor - " + (string.IsNullOrEmpty(_fileName) ? "(not saved)" : _fileName);
+            CadTexts.Format(
+                "ui.plot-style-editor.title.plot-style-table-editor",
+                string.IsNullOrEmpty(_fileName) ? CadTexts.Get("ui.plot-style-editor.not-saved") : _fileName
+            );
 
         /// <summary>Gets the name of the file the table is kept in.</summary>
         public string FileName => _fileName;
@@ -429,12 +446,13 @@ namespace OpenCAD2D.Wpf
         public bool IsNamed => Sheet.IsNamed;
 
         /// <summary>Gets what the table is: "Colour-dependent plot style table (.ctb)" or "Named plot style table (.stb)".</summary>
-        public string Kind => IsNamed ? "Named plot style table (.stb)" : "Colour-dependent plot style table (.ctb)";
+        public string Kind =>
+            IsNamed
+                ? CadTexts.Get("ui.plot-style-editor.named-plot-style-table-stb")
+                : CadTexts.Get("ui.plot-style-editor.colour-dependent-plot-style-table-ctb");
 
         /// <summary>Gets the number of styles, "255 plot styles".</summary>
-        public string StyleCountText =>
-            Sheet.Styles.Count.ToString(CultureInfo.InvariantCulture)
-            + (Sheet.Styles.Count == 1 ? " plot style" : " plot styles");
+        public string StyleCountText => CadTexts.Plural("ui.plot-style-editor.plot-styles-2", Sheet.Styles.Count);
 
         /// <summary>Gets or sets the tab shown: <see cref="GeneralTab"/>, <see cref="TableViewTab"/> or <see cref="FormViewTab"/>; another name is dropped.</summary>
         public string Tab
@@ -570,12 +588,12 @@ namespace OpenCAD2D.Wpf
 
             int number = 1;
 
-            while (Sheet.StyleNamed("Style " + number.ToString(CultureInfo.InvariantCulture)) != null)
+            while (Sheet.StyleNamed("Style " + number.ToString(CultureInfo.InvariantCulture)) != null) // not translated: a name written into the table
             {
                 number++;
             }
 
-            CadPlotStyle style = Sheet.AddStyle("Style " + number.ToString(CultureInfo.InvariantCulture));
+            CadPlotStyle style = Sheet.AddStyle("Style " + number.ToString(CultureInfo.InvariantCulture)); // not translated: a name written into the table
             var row = new PlotStyleRowViewModel(this, style);
             Rows.Add(row);
             SelectedRow = row;
@@ -628,7 +646,7 @@ namespace OpenCAD2D.Wpf
 
             if (string.IsNullOrWhiteSpace(_folder) || string.IsNullOrEmpty(_fileName))
             {
-                Message = "This table has no folder to be saved in: use Save As.";
+                Message = CadTexts.Get("ui.plot-style-editor.this-table-has-no-folder-to");
                 return false;
             }
 
@@ -685,7 +703,7 @@ namespace OpenCAD2D.Wpf
                     || exception is NotSupportedException
                 )
             {
-                Message = "The table could not be saved: " + exception.Message;
+                Message = CadTexts.Format("ui.plot-style-editor.the-table-could-not-be-saved", exception.Message);
                 return false;
             }
 
@@ -747,14 +765,14 @@ namespace OpenCAD2D.Wpf
                     || exception is NotSupportedException
                 )
             {
-                Message = "The table could not be saved: " + exception.Message;
+                Message = CadTexts.Format("ui.plot-style-editor.the-table-could-not-be-saved", exception.Message);
                 return false;
             }
         }
 
         private static IReadOnlyList<string> Options(CadPlotStyleSheet sheet)
         {
-            var options = new List<string> { "Use object lineweight" };
+            var options = new List<string> { CadTexts.Get("ui.plot-style-editor.use-object-lineweight") };
 
             for (int i = 0; i < sheet.LineWeights.Count; i++)
             {

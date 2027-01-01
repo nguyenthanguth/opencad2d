@@ -59,7 +59,12 @@ namespace OpenCAD2D
                         false,
                         later
                             ? Array.Empty<string>()
-                            : new[] { "The drawing stays of R12, as it could not be converted: " + exception.Message }
+                            : new[]
+                            {
+                                CadTexts.Lasting(
+                                    CadTexts.Format("cmd.r12.the-drawing-stays-of-r12-as", exception.Message)
+                                ),
+                            }
                     )
                 );
                 return database;

@@ -118,11 +118,13 @@ namespace OpenCAD2D.Wpf
                 switch (_activeKey)
                 {
                     case "Direction":
-                        return "Table direction = " + (_owner.Direction == "Up" ? "Up ↑" : "Down ↓");
+                        return _owner.Direction == "Up"
+                            ? CadTexts.Get("ui.table-style-preview.table-direction-up")
+                            : CadTexts.Get("ui.table-style-preview.table-direction-down");
                     case "Format":
-                        return "Format = " + _owner.FormatText;
+                        return CadTexts.Format("ui.table-style-preview.format", _owner.FormatText);
                     case "Fill":
-                        return Ghost ? "Suppressed" : string.Empty;
+                        return Ghost ? CadTexts.Get("ui.table-style-preview.suppressed") : string.Empty;
                     default:
                         return string.Empty;
                 }
@@ -173,10 +175,18 @@ namespace OpenCAD2D.Wpf
 
                 if (_hover.Part == TablePart.Cells)
                 {
-                    return kind + " · cell style";
+                    return CadTexts.Format("ui.table-style-preview.cell-style", kind);
                 }
 
-                return PartName(_hover.Part) + " · " + string.Join(", ", HoverKeysInOrder().Select(LabelOf));
+                string labels = string.Empty;
+
+                // Joined one by one, so that each label keeps its source.
+                foreach (string label in HoverKeysInOrder().Select(LabelOf))
+                {
+                    labels = labels.Length == 0 ? label : CadTexts.Join(labels, ", ", label);
+                }
+
+                return CadTexts.Join(PartName(_hover.Part), " · ", labels);
             }
         }
 
@@ -230,12 +240,12 @@ namespace OpenCAD2D.Wpf
                 case TablePart.Cells:
                     return new[] { "CellStyle" };
                 case TablePart.Fill:
-                    return new[] { "Fill" };
+                    return new[] { CadTexts.Get("ui.table-style-preview.fill") };
                 case TablePart.Text:
                     return new[]
                     {
-                        "Alignment",
-                        "Format",
+                        CadTexts.Get("ui.table-style-preview.alignment"),
+                        CadTexts.Get("ui.table-style-preview.format-2"),
                         "HorizontalMargin",
                         "VerticalMargin",
                         "TextStyle",
@@ -259,16 +269,18 @@ namespace OpenCAD2D.Wpf
                 case "Format":
                 case "HorizontalMargin":
                 case "VerticalMargin":
-                    return "General";
+                    return CadTexts.Get("ui.table-style-preview.general");
                 case "TextStyle":
                 case "TextHeight":
                 case "TextColor":
-                    return "Text";
+                    return CadTexts.Get("ui.table-style-preview.text");
                 case "BorderWeight":
                 case "BorderColor":
-                    return "Borders";
+                    return CadTexts.Get("ui.table-style-preview.borders");
                 default:
-                    return key != null && key.StartsWith("Border:", StringComparison.Ordinal) ? "Borders" : null;
+                    return key != null && key.StartsWith("Border:", StringComparison.Ordinal)
+                        ? CadTexts.Get("ui.table-style-preview.borders")
+                        : null;
             }
         }
 
@@ -369,9 +381,9 @@ namespace OpenCAD2D.Wpf
             : DxfRowType.DataRow;
 
         internal static string NameOf(DxfRowType kind) =>
-            kind == DxfRowType.TitleRow ? "Title"
-            : kind == DxfRowType.HeaderRow ? "Header"
-            : "Data";
+            kind == DxfRowType.TitleRow ? CadTexts.Get("ui.table-style-preview.title")
+            : kind == DxfRowType.HeaderRow ? CadTexts.Get("ui.table-style-preview.header")
+            : CadTexts.Get("ui.table-style-preview.data");
 
         private void Reset()
         {
@@ -469,23 +481,23 @@ namespace OpenCAD2D.Wpf
             switch (part)
             {
                 case TablePart.Fill:
-                    return "Fill";
+                    return CadTexts.Get("ui.table-style-preview.fill");
                 case TablePart.Text:
-                    return "Words";
+                    return CadTexts.Get("ui.table-style-preview.words");
                 case TablePart.TopEdge:
-                    return "Top border";
+                    return CadTexts.Get("ui.table-style-preview.top-border");
                 case TablePart.BottomEdge:
-                    return "Bottom border";
+                    return CadTexts.Get("ui.table-style-preview.bottom-border");
                 case TablePart.LeftEdge:
-                    return "Left border";
+                    return CadTexts.Get("ui.table-style-preview.left-border");
                 case TablePart.RightEdge:
-                    return "Right border";
+                    return CadTexts.Get("ui.table-style-preview.right-border");
                 case TablePart.InsideHorizontal:
-                    return "Inside horizontal border";
+                    return CadTexts.Get("ui.table-style-preview.inside-horizontal-border");
                 case TablePart.InsideVertical:
-                    return "Inside vertical border";
+                    return CadTexts.Get("ui.table-style-preview.inside-vertical-border");
                 default:
-                    return "Cells";
+                    return CadTexts.Get("ui.table-style-preview.cells");
             }
         }
 
@@ -494,23 +506,23 @@ namespace OpenCAD2D.Wpf
             switch (key)
             {
                 case "Fill":
-                    return "Fill color";
+                    return CadTexts.Get("ui.table-style-preview.fill-color");
                 case "HorizontalMargin":
-                    return "Horizontal margin";
+                    return CadTexts.Get("ui.table-style-preview.horizontal-margin");
                 case "VerticalMargin":
-                    return "Vertical margin";
+                    return CadTexts.Get("ui.table-style-preview.vertical-margin");
                 case "TextStyle":
-                    return "Text style";
+                    return CadTexts.Get("ui.table-style-preview.text-style");
                 case "TextHeight":
-                    return "Text height";
+                    return CadTexts.Get("ui.table-style-preview.text-height");
                 case "TextColor":
-                    return "Text color";
+                    return CadTexts.Get("ui.table-style-preview.text-color");
                 case "BorderWeight":
-                    return "Lineweight";
+                    return CadTexts.Get("ui.table-style-preview.lineweight");
                 case "BorderColor":
-                    return "Color";
+                    return CadTexts.Get("ui.table-style-preview.color");
                 case "CellStyle":
-                    return "Cell style";
+                    return CadTexts.Get("ui.table-style-preview.cell-style-2");
                 default:
                     return key;
             }

@@ -210,19 +210,19 @@ namespace OpenCAD2D
             var rows = new[]
             {
                 Length(
-                    label + " X",
+                    CadTexts.Join(label, " X"),
                     value.X,
                     document,
                     setter == null ? (Func<double, string>)null : x => setter(new GeoPoint3(x, value.Y, value.Z))
                 ),
                 Length(
-                    label + " Y",
+                    CadTexts.Join(label, " Y"),
                     value.Y,
                     document,
                     setter == null ? (Func<double, string>)null : y => setter(new GeoPoint3(value.X, y, value.Z))
                 ),
                 Length(
-                    label + " Z",
+                    CadTexts.Join(label, " Z"),
                     value.Z,
                     document,
                     setter == null ? (Func<double, string>)null : z => setter(new GeoPoint3(value.X, value.Y, z))
@@ -356,7 +356,9 @@ namespace OpenCAD2D
                     : text =>
                     {
                         double? number = read((text ?? string.Empty).Trim());
-                        return number.HasValue ? setter(number.Value) : label + " is a number.";
+                        return number.HasValue
+                            ? setter(number.Value)
+                            : CadTexts.Format("cmd.properties.is-a-number", label);
                     },
                 kind
             );
@@ -597,13 +599,13 @@ namespace OpenCAD2D
         private static readonly string[] ColorNames =
         {
             null,
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            Word.Red,
+            Word.Yellow,
+            Word.Green,
+            Word.Cyan,
+            Word.Blue,
+            Word.Magenta,
+            Word.White,
         };
 
         /// <summary>
@@ -612,89 +614,92 @@ namespace OpenCAD2D
         /// </summary>
         public const string CustomGroup = "Custom";
 
-        internal static readonly string[] YesNoChoices = { "Yes", "No" };
-        internal static readonly string[] EnabledChoices = { "Enabled", "Disabled" };
+        // CadPropertyRow.VariesText as a text of the language files, for the rows that are shown.
+        private static readonly string Varies = CadTexts.Get("prop.properties.varies");
+
+        internal static readonly string[] YesNoChoices = { Word.Yes, Word.No };
+        internal static readonly string[] EnabledChoices = { Word.Enabled2, Word.Disabled };
         internal static readonly string[] TextJustifyChoices =
         {
-            "Left",
-            "Center",
-            "Right",
-            "Aligned",
-            "Middle",
-            "Fit",
-            "Top left",
-            "Top center",
-            "Top right",
-            "Middle left",
-            "Middle center",
-            "Middle right",
-            "Bottom left",
-            "Bottom center",
-            "Bottom right",
+            Word.Left,
+            Word.Center,
+            Word.Right,
+            Word.Aligned,
+            Word.Middle,
+            Word.Fit,
+            Word.TopLeft,
+            Word.TopCenter,
+            Word.TopRight,
+            Word.MiddleLeft,
+            Word.MiddleCenter,
+            Word.MiddleRight,
+            Word.BottomLeft,
+            Word.BottomCenter,
+            Word.BottomRight,
         };
         internal static readonly string[] JustifyChoices =
         {
-            "Top left",
-            "Top center",
-            "Top right",
-            "Middle left",
-            "Middle center",
-            "Middle right",
-            "Bottom left",
-            "Bottom center",
-            "Bottom right",
+            Word.TopLeft,
+            Word.TopCenter,
+            Word.TopRight,
+            Word.MiddleLeft,
+            Word.MiddleCenter,
+            Word.MiddleRight,
+            Word.BottomLeft,
+            Word.BottomCenter,
+            Word.BottomRight,
         };
-        internal static readonly string[] DirectionChoices = { "Left to right", "Top to bottom", "By style" };
-        internal static readonly string[] LineSpaceChoices = { "At least", "Exactly" };
-        internal static readonly string[] ColumnChoices = { "None", "Static", "Dynamic" };
-        internal static readonly string[] HatchTypeChoices = { "User defined", "Predefined", "Custom" };
-        internal static readonly string[] IslandChoices = { "Normal", "Outer", "Ignore" };
-        internal static readonly string[] LeaderTypeChoices = { "None", "Straight", "Spline" };
+        internal static readonly string[] DirectionChoices = { Word.LeftToRight2, Word.TopToBottom, Word.ByStyle };
+        internal static readonly string[] LineSpaceChoices = { Word.AtLeast, Word.Exactly };
+        internal static readonly string[] ColumnChoices = { Word.None, Word.Static, Word.Dynamic };
+        internal static readonly string[] HatchTypeChoices = { Word.UserDefined, Word.Predefined, Word.Custom };
+        internal static readonly string[] IslandChoices = { Word.Normal, Word.Outer, Word.Ignore };
+        internal static readonly string[] LeaderTypeChoices = { Word.None, Word.Straight, Word.Spline };
         internal static readonly string[] ShadePlotChoices =
         {
-            "As Displayed",
-            "Legacy wireframe",
-            "Legacy hidden",
-            "Rendered",
+            Word.AsDisplayed,
+            Word.LegacyWireframe,
+            Word.LegacyHidden,
+            Word.Rendered,
         };
-        internal static readonly string[] MLeaderContentTypeChoices = { "Mtext", "Block", "None" };
-        internal static readonly string[] MLeaderAlignmentChoices = { "Left", "Center", "Right" };
-        internal static readonly string[] MLeaderAttachDirectionChoices = { "Horizontal", "Vertical" };
-        internal static readonly string[] MLeaderBlockAttachmentChoices = { "Center Extents", "Insertion point" };
+        internal static readonly string[] MLeaderContentTypeChoices = { Word.Mtext, Word.Block, Word.None };
+        internal static readonly string[] MLeaderAlignmentChoices = { Word.Left, Word.Center, Word.Right };
+        internal static readonly string[] MLeaderAttachDirectionChoices = { Word.Horizontal, Word.Vertical };
+        internal static readonly string[] MLeaderBlockAttachmentChoices = { Word.CenterExtents, Word.InsertionPoint2 };
 
         private static readonly KeyValuePair<string, DxfTextAttachmentType>[] MLeaderSideAttachments =
         {
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Top of top line",
+                Word.TopOfTopLine,
                 DxfTextAttachmentType.AttachmentTopOfTop
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Middle of top line",
+                Word.MiddleOfTopLine,
                 DxfTextAttachmentType.AttachmentMiddleOfTop
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Bottom of top line",
+                Word.BottomOfTopLine,
                 DxfTextAttachmentType.AttachmentBottomOfTop
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Underline top line",
+                Word.UnderlineTopLine,
                 DxfTextAttachmentType.AttachmentBottomOfTopLine
             ),
-            new KeyValuePair<string, DxfTextAttachmentType>("Middle of text", DxfTextAttachmentType.AttachmentMiddle),
+            new KeyValuePair<string, DxfTextAttachmentType>(Word.MiddleOfText, DxfTextAttachmentType.AttachmentMiddle),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Middle of bottom line",
+                Word.MiddleOfBottomLine,
                 DxfTextAttachmentType.AttachmentMiddleOfBottom
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Bottom of bottom line",
+                Word.BottomOfBottomLine,
                 DxfTextAttachmentType.AttachmentBottomOfBottom
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Underline bottom line",
+                Word.UnderlineBottomLine,
                 DxfTextAttachmentType.AttachmentBottomLine
             ),
             new KeyValuePair<string, DxfTextAttachmentType>(
-                "Underline all text",
+                Word.UnderlineAllText,
                 DxfTextAttachmentType.AttachmentAllLine
             ),
         };
@@ -702,11 +707,11 @@ namespace OpenCAD2D
         internal static readonly string[] MLeaderSideAttachmentChoices = MLeaderSideAttachments
             .Select(entry => entry.Key)
             .ToArray();
-        internal static readonly string[] MLeaderTopAttachmentChoices = { "Center", "Overline and center" };
-        internal static readonly string[] MLeaderBottomAttachmentChoices = { "Center", "Underline and center" };
-        internal static readonly string[] Poly2dFitChoices = { "None", "Curve fit", "Quadratic", "Cubic" };
-        internal static readonly string[] Poly3dFitChoices = { "None", "Quadratic", "Cubic" };
-        internal static readonly string[] EdgeVisibilityChoices = { "Visible", "Hidden" };
+        internal static readonly string[] MLeaderTopAttachmentChoices = { Word.Center, Word.OverlineAndCenter };
+        internal static readonly string[] MLeaderBottomAttachmentChoices = { Word.Center, Word.UnderlineAndCenter };
+        internal static readonly string[] Poly2dFitChoices = { Word.None, Word.CurveFit, Word.Quadratic, Word.Cubic };
+        internal static readonly string[] Poly3dFitChoices = { Word.None, Word.Quadratic, Word.Cubic };
+        internal static readonly string[] EdgeVisibilityChoices = { Word.Visible, Word.Hidden };
 
         /// <summary>The standard scales of a viewport in the order of AutoCAD's list, those but Scale to fit and Custom.</summary>
         internal static readonly string[] ScaleChoices = StandardScales();
@@ -792,7 +797,7 @@ namespace OpenCAD2D
 
             if (entities.Count == 0)
             {
-                return new CadSelectionInfo("No selection", Nothing(document, space, view));
+                return new CadSelectionInfo(Word.NoSelection, Nothing(document, space, view));
             }
 
             var format = new Formats(document.Database)
@@ -809,8 +814,10 @@ namespace OpenCAD2D
                 oneKind = KindOf(entities[i]) == kind;
             }
 
-            string label =
-                (oneKind ? kind : "All") + " (" + entities.Count.ToString(CultureInfo.InvariantCulture) + ")";
+            string label = CadTexts.Join(
+                oneKind ? kind : Word.All,
+                " (" + entities.Count.ToString(CultureInfo.InvariantCulture) + ")"
+            );
             IReadOnlyList<string> plotStyles = document.Database.PlotStyleMode
                 ? null
                 : CadCurrentPlotStyle.Names(document);
@@ -917,16 +924,18 @@ namespace OpenCAD2D
 
             if (byKind.Count == 1)
             {
-                rows.Add(new CadSelectionKind(null, byKind.Keys.First() + " (" + total + ")", all));
+                rows.Add(new CadSelectionKind(null, CadTexts.Join(byKind.Keys.First(), " (" + total + ")"), all));
                 return rows;
             }
 
-            rows.Add(new CadSelectionKind(null, "All (" + total + ")", all));
+            // A list holds the row until it is dropped down.
+            string whole = CadTexts.Lasting(CadTexts.Format("cmd.properties.all", total));
+            rows.Add(new CadSelectionKind(null, whole, all));
 
             foreach (KeyValuePair<string, List<string>> kind in byKind)
             {
                 string count = kind.Value.Count.ToString(CultureInfo.InvariantCulture);
-                rows.Add(new CadSelectionKind(kind.Key, kind.Key + " (" + count + ")", kind.Value));
+                rows.Add(new CadSelectionKind(kind.Key, CadTexts.Join(kind.Key, " (" + count + ")"), kind.Value));
             }
 
             return rows;
@@ -958,11 +967,11 @@ namespace OpenCAD2D
             double cy = box.IsEmpty ? 0.0 : (box.MinY + box.MaxY) / 2.0;
             return new List<CadPropertyRow>
             {
-                new CadPropertyRow("Center X", Length(cx), true),
-                new CadPropertyRow("Center Y", Length(cy), true),
-                new CadPropertyRow("Center Z", Length(0.0), true),
-                new CadPropertyRow("Height", Length(box.Height), true),
-                new CadPropertyRow("Width", Length(box.Width), true),
+                new CadPropertyRow(Word.CenterX, Length(cx), true),
+                new CadPropertyRow(Word.CenterY, Length(cy), true),
+                new CadPropertyRow(Word.CenterZ, Length(0.0), true),
+                new CadPropertyRow(Word.Height2, Length(box.Height), true),
+                new CadPropertyRow(Word.Width, Length(box.Width), true),
             };
         }
 
@@ -972,12 +981,16 @@ namespace OpenCAD2D
             DxfDatabase db = document.Database;
             var general = new List<CadPropertyRow>
             {
-                new CadPropertyRow("Color", Read(() => ColorText(db.Cecolor), "ByLayer"), false),
-                new CadPropertyRow("Layer", Read(() => db.Clayer, "0"), false),
-                new CadPropertyRow("Linetype", Read(() => LinetypeText(db.Celtype), "ByLayer"), false),
-                new CadPropertyRow("Linetype scale", Read(() => Factor(db.Celtscale), Factor(1.0)), false),
-                new CadPropertyRow("Lineweight", Read(() => LineWeightText(db.Celweight), "ByLayer"), false),
-                new CadPropertyRow("Transparency", Read(() => TransparencyText(db.Cetransparency), "ByLayer"), false),
+                new CadPropertyRow(Word.Color2, Read(() => ColorText(db.Cecolor), "ByLayer"), false),
+                new CadPropertyRow(Word.Layer, Read(() => db.Clayer, "0"), false),
+                new CadPropertyRow(Word.Linetype, Read(() => LinetypeText(db.Celtype), "ByLayer"), false),
+                new CadPropertyRow(Word.LinetypeScale, Read(() => Factor(db.Celtscale), Factor(1.0)), false),
+                new CadPropertyRow(Word.Lineweight, Read(() => LineWeightText(db.Celweight), "ByLayer"), false),
+                new CadPropertyRow(
+                    Word.Transparency,
+                    Read(() => TransparencyText(db.Cetransparency), "ByLayer"),
+                    false
+                ),
             };
 
             bool colorDependent = Read(() => db.PlotStyleMode, true);
@@ -985,20 +998,24 @@ namespace OpenCAD2D
             var plot = new List<CadPropertyRow>
             {
                 colorDependent
-                    ? new CadPropertyRow("Plot style", CadCurrentPlotStyle.ByColor, true)
+                    ? new CadPropertyRow(Word.PlotStyle, CadCurrentPlotStyle.ByColor, true)
                     : new CadPropertyRow(
-                        "Plot style",
+                        Word.PlotStyle,
                         Read(() => CadCurrentPlotStyle.Text(db), CadCurrentPlotStyle.ByLayer),
                         false,
                         CadCurrentPlotStyle.Names(document)
                     ),
-                new CadPropertyRow("Plot style table", string.IsNullOrEmpty(table) ? "None" : table, true),
-                new CadPropertyRow("Plot table attached to", space == null || space.IsModel ? "Model" : "Layout", true),
+                new CadPropertyRow(Word.PlotStyleTable, string.IsNullOrEmpty(table) ? Word.None : table, true),
                 new CadPropertyRow(
-                    "Plot table type",
-                    string.IsNullOrEmpty(table) ? "Not available"
-                        : colorDependent ? "Color dependent"
-                        : "Named",
+                    Word.PlotTableAttachedTo,
+                    space == null || space.IsModel ? Word.Model : Word.Layout,
+                    true
+                ),
+                new CadPropertyRow(
+                    Word.PlotTableType,
+                    string.IsNullOrEmpty(table) ? Word.NotAvailable
+                        : colorDependent ? Word.ColorDependent
+                        : Word.Named,
                     true
                 ),
             };
@@ -1011,32 +1028,32 @@ namespace OpenCAD2D
             var misc = new List<CadPropertyRow>
             {
                 new CadPropertyRow(
-                    "Annotation scale",
+                    Word.AnnotationScale,
                     Read(() => db.Cannoscale, "1:1") ?? "1:1",
                     false,
                     CadCommands.ScaleNames(db)
                 ),
                 new CadPropertyRow(
-                    "UCS icon On",
+                    Word.UcsIconOn,
                     YesNo(document.Ucs.IconOnOf(space, iconViewport)),
                     false,
                     YesNoChoices
                 ),
                 new CadPropertyRow(
-                    "UCS icon at origin",
+                    Word.UcsIconAtOrigin,
                     YesNo(document.Ucs.IconAtOriginOf(space, iconViewport)),
                     false,
                     YesNoChoices
                 ),
-                new CadPropertyRow("Visual style", "2D Wireframe", true),
+                new CadPropertyRow(Word.VisualStyle, "2D Wireframe", true),
             };
 
             var groups = new List<CadPropertyGroup>
             {
-                new CadPropertyGroup("General", general),
-                new CadPropertyGroup("Plot style", plot),
-                new CadPropertyGroup("View", view),
-                new CadPropertyGroup("Misc", misc),
+                new CadPropertyGroup(Word.General, general),
+                new CadPropertyGroup(Word.PlotStyle, plot),
+                new CadPropertyGroup(Word.View, view),
+                new CadPropertyGroup(Word.Misc2, misc),
             };
 
             // In the Block Editor the definition opened comes first, as AutoCAD's Block group: its name to be read, the rest set here.
@@ -1048,34 +1065,34 @@ namespace OpenCAD2D
                 groups.Insert(
                     0,
                     new CadPropertyGroup(
-                        "Block",
+                        Word.Block2,
                         new List<CadPropertyRow>
                         {
-                            new CadPropertyRow("Name", block.Name, true),
+                            new CadPropertyRow(Word.Name, block.Name, true),
                             new CadPropertyRow(
-                                "Description",
+                                Word.Description,
                                 Read(() => block.Comments, string.Empty) ?? string.Empty,
                                 false
                             ),
                             new CadPropertyRow(
-                                "Units",
+                                Word.Units,
                                 CadCommands.UnitName(Read(() => block.Units, DxfUnits.Undefined)),
                                 false,
                                 CadBlockUnits.Names
                             ),
                             new CadPropertyRow(
-                                "Allow exploding",
+                                Word.AllowExploding,
                                 YesNo(Read(() => block.Explodable, true)),
                                 false,
                                 YesNoChoices
                             ),
                             new CadPropertyRow(
-                                "Scale uniformly",
+                                Word.ScaleUniformly,
                                 YesNo(Read(() => block.BlockScaling == DxfBlockScaling.Uniform, false)),
                                 false,
                                 YesNoChoices
                             ),
-                            new CadPropertyRow("Annotative", "No", true),
+                            new CadPropertyRow(Word.Annotative, Word.No, true),
                         }
                     )
                 );
@@ -1148,38 +1165,38 @@ namespace OpenCAD2D
             bool colorDependent = Read(() => database.PlotStyleMode, true);
             var rows = new List<CadPropertyRow>
             {
-                new CadPropertyRow("Color", RowText("Color", () => ColorText(entity.Color), "ByLayer"), false),
-                new CadPropertyRow("Layer", entity.Layer ?? "0", false),
+                new CadPropertyRow(Word.Color2, RowText("Color", () => ColorText(entity.Color), "ByLayer"), false),
+                new CadPropertyRow(Word.Layer, entity.Layer ?? "0", false),
                 new CadPropertyRow(
-                    "Linetype",
+                    Word.Linetype,
                     RowText("Linetype", () => LinetypeText(entity.Linetype), "ByLayer"),
                     false
                 ),
                 new CadPropertyRow(
-                    "Linetype scale",
-                    RowText("Linetype scale", () => Factor(entity.LinetypeScale), Factor(1.0)),
+                    Word.LinetypeScale,
+                    RowText(Word.LinetypeScale2, () => Factor(entity.LinetypeScale), Factor(1.0)),
                     false
                 ),
                 colorDependent
-                    ? new CadPropertyRow("Plot style", "ByColor", true)
+                    ? new CadPropertyRow(Word.PlotStyle, "ByColor", true)
                     : new CadPropertyRow(
-                        "Plot style",
-                        RowText("Plot style", () => EntityPlotStyleText(database, entity), "ByLayer"),
+                        Word.PlotStyle,
+                        RowText(Word.PlotStyle2, () => EntityPlotStyleText(database, entity), "ByLayer"),
                         false,
                         plotStyles ?? PlotStyleChoices(database)
                     ),
                 new CadPropertyRow(
-                    "Lineweight",
+                    Word.Lineweight,
                     RowText("Lineweight", () => LineWeightText(entity.LineWeight), "ByLayer"),
                     false
                 ),
                 new CadPropertyRow(
-                    "Transparency",
+                    Word.Transparency,
                     RowText("Transparency", () => TransparencyText(entity.Transparency), "ByLayer"),
                     false
                 ),
                 new CadPropertyRow(
-                    "Hyperlink",
+                    Word.Hyperlink,
                     RowText("Hyperlink", () => CadHyperlinks.First(entity)?.DisplayString ?? string.Empty),
                     false
                 ),
@@ -1187,10 +1204,10 @@ namespace OpenCAD2D
 
             if (CadPropertyEditor.TryGetThickness(entity, out double thickness))
             {
-                rows.Add(new CadPropertyRow("Thickness", Length(thickness), false));
+                rows.Add(new CadPropertyRow(Word.Thickness, Length(thickness), false));
             }
 
-            return new CadPropertyGroup("General", rows);
+            return new CadPropertyGroup(Word.General, rows);
         }
 
         /// <summary>The plot style of an entity (groups 380 and 390) in a named-plot-style drawing: ByLayer, ByBlock or the named entry.</summary>
@@ -1307,12 +1324,12 @@ namespace OpenCAD2D
                         && !string.Equals(layer, entity.Layer ?? "0", StringComparison.OrdinalIgnoreCase)
                     )
                     {
-                        layer = CadPropertyRow.VariesText;
+                        layer = Varies;
                     }
 
                     if (color != CadPropertyRow.VariesText && color != Read(() => ColorText(entity.Color), "ByLayer"))
                     {
-                        color = CadPropertyRow.VariesText;
+                        color = Varies;
                     }
 
                     if (
@@ -1324,7 +1341,7 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        linetype = CadPropertyRow.VariesText;
+                        linetype = Varies;
                     }
 
                     if (
@@ -1332,7 +1349,7 @@ namespace OpenCAD2D
                         && lineweight != Read(() => LineWeightText(entity.LineWeight), "ByLayer")
                     )
                     {
-                        lineweight = CadPropertyRow.VariesText;
+                        lineweight = Varies;
                     }
 
                     if (
@@ -1340,7 +1357,7 @@ namespace OpenCAD2D
                         && transparency != Read(() => TransparencyText(entity.Transparency), "ByLayer")
                     )
                     {
-                        transparency = CadPropertyRow.VariesText;
+                        transparency = Varies;
                     }
 
                     if (
@@ -1354,7 +1371,7 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        plotStyle = CadPropertyRow.VariesText;
+                        plotStyle = Varies;
                     }
                 }
 
@@ -1452,7 +1469,7 @@ namespace OpenCAD2D
                 && !string.Equals(shared, name, StringComparison.OrdinalIgnoreCase)
             )
             {
-                shared = CadPropertyRow.VariesText;
+                shared = Varies;
             }
         }
 
@@ -1504,19 +1521,19 @@ namespace OpenCAD2D
             {
                 case DxfLine line:
                     Group(
-                        "Geometry",
-                        Row("Start X", () => Length(line.StartPoint.X)),
-                        Row("Start Y", () => Length(line.StartPoint.Y)),
-                        Row("Start Z", () => Length(line.StartPoint.Z)),
-                        Row("End X", () => Length(line.EndPoint.X)),
-                        Row("End Y", () => Length(line.EndPoint.Y)),
-                        Row("End Z", () => Length(line.EndPoint.Z)),
-                        Row("Delta X", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).X), true),
-                        Row("Delta Y", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Y), true),
-                        Row("Delta Z", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Z), true),
-                        Row("Length", () => Length(line.Length), true),
+                        Word.Geometry2,
+                        Row(Word.StartX, () => Length(line.StartPoint.X)),
+                        Row(Word.StartY, () => Length(line.StartPoint.Y)),
+                        Row(Word.StartZ, () => Length(line.StartPoint.Z)),
+                        Row(Word.EndX, () => Length(line.EndPoint.X)),
+                        Row(Word.EndY, () => Length(line.EndPoint.Y)),
+                        Row(Word.EndZ, () => Length(line.EndPoint.Z)),
+                        Row(Word.DeltaX, () => Length(f.OfUcs(line.EndPoint - line.StartPoint).X), true),
+                        Row(Word.DeltaY, () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Y), true),
+                        Row(Word.DeltaZ, () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Z), true),
+                        Row(Word.Length, () => Length(line.Length), true),
                         Row(
-                            "Angle",
+                            Word.Angle,
                             () =>
                                 f.Angle(
                                     Math.Atan2(line.EndPoint.Y - line.StartPoint.Y, line.EndPoint.X - line.StartPoint.X)
@@ -1527,72 +1544,72 @@ namespace OpenCAD2D
                     break;
                 case DxfCircle circle:
                     Group(
-                        "Geometry",
-                        Row("Center X", () => Length(circle.Center.X)),
-                        Row("Center Y", () => Length(circle.Center.Y)),
-                        Row("Center Z", () => Length(circle.Center.Z)),
-                        Row("Radius", () => Length(circle.Radius)),
-                        Row("Diameter", () => Length(circle.Diameter)),
-                        Row("Circumference", () => Length(circle.Circumference)),
-                        Row("Area", () => Factor(circle.Area), true),
-                        Row("Normal X", () => Factor(circle.Normal.X), true),
-                        Row("Normal Y", () => Factor(circle.Normal.Y), true),
-                        Row("Normal Z", () => Factor(circle.Normal.Z), true)
+                        Word.Geometry2,
+                        Row(Word.CenterX, () => Length(circle.Center.X)),
+                        Row(Word.CenterY, () => Length(circle.Center.Y)),
+                        Row(Word.CenterZ, () => Length(circle.Center.Z)),
+                        Row(Word.Radius, () => Length(circle.Radius)),
+                        Row(Word.Diameter, () => Length(circle.Diameter)),
+                        Row(Word.Circumference, () => Length(circle.Circumference)),
+                        Row(Word.Area, () => Factor(circle.Area), true),
+                        Row(Word.NormalX, () => Factor(circle.Normal.X), true),
+                        Row(Word.NormalY, () => Factor(circle.Normal.Y), true),
+                        Row(Word.NormalZ, () => Factor(circle.Normal.Z), true)
                     );
                     break;
                 case DxfArc arc:
                     // In the order of AutoCAD 2021's palette: the two ends, read-only, about the centre.
                     Group(
-                        "Geometry",
-                        Row("Start X", () => Length(arc.StartPoint.X), true),
-                        Row("Start Y", () => Length(arc.StartPoint.Y), true),
-                        Row("Start Z", () => Length(arc.StartPoint.Z), true),
-                        Row("Center X", () => Length(arc.Center.X)),
-                        Row("Center Y", () => Length(arc.Center.Y)),
-                        Row("Center Z", () => Length(arc.Center.Z)),
-                        Row("End X", () => Length(arc.EndPoint.X), true),
-                        Row("End Y", () => Length(arc.EndPoint.Y), true),
-                        Row("End Z", () => Length(arc.EndPoint.Z), true),
-                        Row("Radius", () => Length(arc.Radius)),
-                        Row("Start angle", () => f.Angle(arc.StartAngle)),
-                        Row("End angle", () => f.Angle(arc.EndAngle)),
-                        Row("Total angle", () => f.Degrees(arc.TotalAngle), true),
-                        Row("Arc length", () => Length(arc.Length), true),
+                        Word.Geometry2,
+                        Row(Word.StartX, () => Length(arc.StartPoint.X), true),
+                        Row(Word.StartY, () => Length(arc.StartPoint.Y), true),
+                        Row(Word.StartZ, () => Length(arc.StartPoint.Z), true),
+                        Row(Word.CenterX, () => Length(arc.Center.X)),
+                        Row(Word.CenterY, () => Length(arc.Center.Y)),
+                        Row(Word.CenterZ, () => Length(arc.Center.Z)),
+                        Row(Word.EndX, () => Length(arc.EndPoint.X), true),
+                        Row(Word.EndY, () => Length(arc.EndPoint.Y), true),
+                        Row(Word.EndZ, () => Length(arc.EndPoint.Z), true),
+                        Row(Word.Radius, () => Length(arc.Radius)),
+                        Row(Word.StartAngle, () => f.Angle(arc.StartAngle)),
+                        Row(Word.EndAngle, () => f.Angle(arc.EndAngle)),
+                        Row(Word.TotalAngle, () => f.Degrees(arc.TotalAngle), true),
+                        Row(Word.ArcLength, () => Length(arc.Length), true),
                         // The area between the arc and its chord, as AutoCAD closes an open curve.
-                        Row("Area", () => Factor(arc.Area), true),
-                        Row("Normal X", () => Factor(arc.Normal.X), true),
-                        Row("Normal Y", () => Factor(arc.Normal.Y), true),
-                        Row("Normal Z", () => Factor(arc.Normal.Z), true)
+                        Row(Word.Area, () => Factor(arc.Area), true),
+                        Row(Word.NormalX, () => Factor(arc.Normal.X), true),
+                        Row(Word.NormalY, () => Factor(arc.Normal.Y), true),
+                        Row(Word.NormalZ, () => Factor(arc.Normal.Z), true)
                     );
                     break;
                 case DxfEllipse ellipse:
                     Group(
-                        "Geometry",
-                        Row("Center X", () => Length(ellipse.Center.X)),
-                        Row("Center Y", () => Length(ellipse.Center.Y)),
-                        Row("Center Z", () => Length(ellipse.Center.Z)),
-                        Row("Major radius", () => Length(ellipse.MajorRadius)),
-                        Row("Minor radius", () => Length(ellipse.MinorRadius)),
-                        Row("Radius ratio", () => Factor(ellipse.RadiusRatio)),
+                        Word.Geometry2,
+                        Row(Word.CenterX, () => Length(ellipse.Center.X)),
+                        Row(Word.CenterY, () => Length(ellipse.Center.Y)),
+                        Row(Word.CenterZ, () => Length(ellipse.Center.Z)),
+                        Row(Word.MajorRadius, () => Length(ellipse.MajorRadius)),
+                        Row(Word.MinorRadius, () => Length(ellipse.MinorRadius)),
+                        Row(Word.RadiusRatio, () => Factor(ellipse.RadiusRatio)),
                         // From the major axis, written as AutoCAD 2021's LIST writes them: as directions counted by
                         // ANGBASE and ANGDIR, 30 and 120 as 60 and 330 with angles counted from north, clockwise.
-                        Row("Start angle", () => f.Angle(ellipse.StartAngle)),
-                        Row("End angle", () => EllipseEnd(ellipse, f)),
-                        Row("Major axis vector X", () => Length(ellipse.MajorAxis.X), true),
-                        Row("Major axis vector Y", () => Length(ellipse.MajorAxis.Y), true),
-                        Row("Major axis vector Z", () => Length(ellipse.MajorAxis.Z), true),
-                        Row("Minor axis vector X", () => Length(ellipse.MinorAxis.X), true),
-                        Row("Minor axis vector Y", () => Length(ellipse.MinorAxis.Y), true),
-                        Row("Minor axis vector Z", () => Length(ellipse.MinorAxis.Z), true),
-                        Row("Area", () => Factor(ellipse.Area), true)
+                        Row(Word.StartAngle, () => f.Angle(ellipse.StartAngle)),
+                        Row(Word.EndAngle, () => EllipseEnd(ellipse, f)),
+                        Row(Word.MajorAxisVectorX, () => Length(ellipse.MajorAxis.X), true),
+                        Row(Word.MajorAxisVectorY, () => Length(ellipse.MajorAxis.Y), true),
+                        Row(Word.MajorAxisVectorZ, () => Length(ellipse.MajorAxis.Z), true),
+                        Row(Word.MinorAxisVectorX, () => Length(ellipse.MinorAxis.X), true),
+                        Row(Word.MinorAxisVectorY, () => Length(ellipse.MinorAxis.Y), true),
+                        Row(Word.MinorAxisVectorZ, () => Length(ellipse.MinorAxis.Z), true),
+                        Row(Word.Area, () => Factor(ellipse.Area), true)
                     );
                     break;
                 case DxfUnknownEntity region
                     when region.DxfName == "REGION" && region.GetRegionShape() is DxfRegionShape shape:
                     Group(
-                        "Geometry",
-                        Row("Area", () => Factor(shape.Area), true),
-                        Row("Perimeter", () => Length(shape.Perimeter), true)
+                        Word.Geometry2,
+                        Row(Word.Area, () => Factor(shape.Area), true),
+                        Row(Word.Perimeter, () => Length(shape.Perimeter), true)
                     );
                     break;
                 case DxfUnknownEntity body when CadSolids.Is(body):
@@ -1603,10 +1620,10 @@ namespace OpenCAD2D
 
                     if (made != null)
                     {
-                        shape.Add(Row("Solid type", () => made.SolidType.ToString(), true));
-                        shape.Add(Row("Position X", () => Length(made.SolidPosition.X)));
-                        shape.Add(Row("Position Y", () => Length(made.SolidPosition.Y)));
-                        shape.Add(Row("Position Z", () => Length(made.SolidPosition.Z)));
+                        shape.Add(Row(Word.SolidType, () => made.SolidType.ToString(), true));
+                        shape.Add(Row(Word.PositionX, () => Length(made.SolidPosition.X)));
+                        shape.Add(Row(Word.PositionY, () => Length(made.SolidPosition.Y)));
+                        shape.Add(Row(Word.PositionZ, () => Length(made.SolidPosition.Z)));
 
                         foreach (CadSolids.Size size in CadSolids.Sizes)
                         {
@@ -1618,38 +1635,38 @@ namespace OpenCAD2D
 
                         if (made.Sides > 0)
                         {
-                            shape.Add(Row("Sides", () => made.Sides.ToString(CultureInfo.InvariantCulture)));
+                            shape.Add(Row(Word.Sides, () => made.Sides.ToString(CultureInfo.InvariantCulture)));
                         }
                     }
 
                     if (CadSolids.BoxOf(body) is GeoAabb3 box)
                     {
-                        shape.Add(Row("Minimum X", () => Length(box.Min.X), true));
-                        shape.Add(Row("Minimum Y", () => Length(box.Min.Y), true));
-                        shape.Add(Row("Minimum Z", () => Length(box.Min.Z), true));
-                        shape.Add(Row("Maximum X", () => Length(box.Max.X), true));
-                        shape.Add(Row("Maximum Y", () => Length(box.Max.Y), true));
-                        shape.Add(Row("Maximum Z", () => Length(box.Max.Z), true));
+                        shape.Add(Row(Word.MinimumX, () => Length(box.Min.X), true));
+                        shape.Add(Row(Word.MinimumY, () => Length(box.Min.Y), true));
+                        shape.Add(Row(Word.MinimumZ, () => Length(box.Min.Z), true));
+                        shape.Add(Row(Word.MaximumX, () => Length(box.Max.X), true));
+                        shape.Add(Row(Word.MaximumY, () => Length(box.Max.Y), true));
+                        shape.Add(Row(Word.MaximumZ, () => Length(box.Max.Z), true));
                     }
 
                     if (shape.Count > 0)
                     {
-                        Group("Geometry", shape.ToArray());
+                        Group(Word.Geometry, shape.ToArray());
                     }
 
                     if (made != null)
                     {
                         Group(
-                            "Solid History",
-                            Pick("Show History", () => YesNo(made.ShowHistory), YesNoChoices),
-                            Pick("Record History", () => YesNo(made.RecordHistory), YesNoChoices)
+                            Word.SolidHistory,
+                            Pick(Word.ShowHistory, () => YesNo(made.ShowHistory), YesNoChoices),
+                            Pick(Word.RecordHistory, () => YesNo(made.RecordHistory), YesNoChoices)
                         );
                     }
                     else if (body.DxfName == "3DSOLID")
                     {
                         Group(
-                            "Solid History",
-                            Row("History", () => CadSolids.HasHistory(body) ? "Record" : "None", true)
+                            Word.SolidHistory2,
+                            Row(Word.History, () => CadSolids.HasHistory(body) ? Word.Record : Word.None, true)
                         );
                     }
 
@@ -1660,22 +1677,30 @@ namespace OpenCAD2D
                 {
                     int at = VertexIndex(f.Vertex, Read(() => polyline.NumberOfVertices, 0));
                     Group(
-                        "Geometry",
-                        Row("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
-                        Row("Vertex X", () => Length(polyline.GetPoint2dAt(at).X)),
-                        Row("Vertex Y", () => Length(polyline.GetPoint2dAt(at).Y)),
-                        Row("Start segment width", () => Length(polyline.GetStartWidthAt(at))),
-                        Row("End segment width", () => Length(polyline.GetEndWidthAt(at))),
-                        Row("Global width", () => Length(polyline.ConstantWidth)),
-                        Row("Elevation", () => Length(polyline.Elevation)),
-                        Row("Vertices", () => polyline.NumberOfVertices.ToString(CultureInfo.InvariantCulture), true),
-                        Row("Length", () => Length(polyline.Length), true),
-                        Row("Area", () => Factor(polyline.Area), true)
+                        Word.Geometry2,
+                        Row(Word.CurrentVertex, () => (at + 1).ToString(CultureInfo.InvariantCulture)),
+                        Row(Word.VertexX, () => Length(polyline.GetPoint2dAt(at).X)),
+                        Row(Word.VertexY, () => Length(polyline.GetPoint2dAt(at).Y)),
+                        Row(Word.StartSegmentWidth, () => Length(polyline.GetStartWidthAt(at))),
+                        Row(Word.EndSegmentWidth, () => Length(polyline.GetEndWidthAt(at))),
+                        Row(Word.GlobalWidth, () => Length(polyline.ConstantWidth)),
+                        Row(Word.Elevation, () => Length(polyline.Elevation)),
+                        Row(
+                            Word.Vertices,
+                            () => polyline.NumberOfVertices.ToString(CultureInfo.InvariantCulture),
+                            true
+                        ),
+                        Row(Word.Length, () => Length(polyline.Length), true),
+                        Row(Word.Area, () => Factor(polyline.Area), true)
                     );
                     Group(
-                        "Misc",
-                        Pick("Closed", () => YesNo(polyline.Closed), YesNoChoices),
-                        Pick("Linetype generation", () => polyline.Plinegen ? "Enabled" : "Disabled", EnabledChoices)
+                        Word.Misc,
+                        Pick(Word.Closed, () => YesNo(polyline.Closed), YesNoChoices),
+                        Pick(
+                            Word.LinetypeGeneration,
+                            () => polyline.Plinegen ? Word.Enabled2 : Word.Disabled,
+                            EnabledChoices
+                        )
                     );
                     break;
                 }
@@ -1686,8 +1711,8 @@ namespace OpenCAD2D
 
                     if (text is DxfAttributeDefinition definition)
                     {
-                        words.Add(Row("Tag", () => definition.Tag));
-                        words.Add(Row("Prompt", () => definition.Prompt));
+                        words.Add(Row(Word.Tag, () => definition.Tag));
+                        words.Add(Row(Word.Prompt, () => definition.Prompt));
                     }
 
                     // An attribute of a block reference: AutoCAD 2021 names its words Value, its Tag read only.
@@ -1695,13 +1720,13 @@ namespace OpenCAD2D
 
                     if (attribute != null)
                     {
-                        words.Add(Row("Tag", () => attribute.Tag, true));
+                        words.Add(Row(Word.Tag, () => attribute.Tag, true));
                     }
 
-                    words.Add(Row(attribute != null ? "Value" : "Contents", () => text.TextString));
-                    words.Add(Pick("Style", () => text.TextStyleName, TextStyles(f.Database)));
+                    words.Add(Row(attribute != null ? Word.Value : Word.Contents, () => text.TextString));
+                    words.Add(Pick(Word.Style, () => text.TextStyleName, TextStyles(f.Database)));
                     words.AddRange(AnnotativeRows(text));
-                    words.Add(Pick("Justify", () => TextJustifyText(stands.Justify), TextJustifyChoices));
+                    words.Add(Pick(Word.Justify, () => TextJustifyText(stands.Justify), TextJustifyChoices));
 
                     if (
                         TryAnnotativeTextHeights(
@@ -1714,62 +1739,62 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        words.Add(Row("Paper text height", () => Length(paperHeight)));
-                        words.Add(Row("Model text height", () => Length(modelHeight)));
+                        words.Add(Row(Word.PaperTextHeight, () => Length(paperHeight)));
+                        words.Add(Row(Word.ModelTextHeight, () => Length(modelHeight)));
                     }
                     else
                     {
-                        words.Add(Row("Height", () => Length(text.Height)));
+                        words.Add(Row(Word.Height2, () => Length(text.Height)));
                     }
 
                     // The two points of an aligned or fitted text turn it: AutoCAD's Properties shows its angle to be read only.
-                    words.Add(Row("Rotation", () => f.Angle(stands.Rotation), CadCommands.IsSpanned(stands)));
-                    words.Add(Row("Width factor", () => Factor(text.WidthFactor)));
-                    words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
+                    words.Add(Row(Word.Rotation, () => f.Angle(stands.Rotation), CadCommands.IsSpanned(stands)));
+                    words.Add(Row(Word.WidthFactor, () => Factor(text.WidthFactor)));
+                    words.Add(Row(Word.Obliquing, () => f.Degrees(text.Oblique)));
                     words.AddRange(TextAlignmentRows(stands, f));
-                    groups.Add(new CadPropertyGroup("Text", words));
+                    groups.Add(new CadPropertyGroup(Word.Text2, words));
                     bool held = !stands.IsDefaultAlignment && !CadCommands.IsSpanned(stands);
                     Group(
-                        "Geometry",
-                        Row("Position X", () => Length(f.Point(stands.Position).X), held),
-                        Row("Position Y", () => Length(f.Point(stands.Position).Y), held),
-                        Row("Position Z", () => Length(f.Point(text.Position).Z), held)
+                        Word.Geometry2,
+                        Row(Word.PositionX, () => Length(f.Point(stands.Position).X), held),
+                        Row(Word.PositionY, () => Length(f.Point(stands.Position).Y), held),
+                        Row(Word.PositionZ, () => Length(f.Point(text.Position).Z), held)
                     );
                     var misc = new List<CadPropertyRow>();
 
                     if (text is DxfAttributeDefinition mode)
                     {
-                        misc.Add(Pick("Invisible", () => YesNo(mode.Invisible), YesNoChoices));
-                        misc.Add(Pick("Constant", () => YesNo(mode.Constant), YesNoChoices));
-                        misc.Add(Pick("Verify", () => YesNo(mode.Verifiable), YesNoChoices));
-                        misc.Add(Pick("Preset", () => YesNo(mode.Preset), YesNoChoices));
-                        misc.Add(Pick("Lock position", () => YesNo(mode.LockPositionInBlock), YesNoChoices));
-                        misc.Add(Row("Multiple lines", () => YesNo(mode.IsMTextAttributeDefinition), true));
+                        misc.Add(Pick(Word.Invisible, () => YesNo(mode.Invisible), YesNoChoices));
+                        misc.Add(Pick(Word.Constant, () => YesNo(mode.Constant), YesNoChoices));
+                        misc.Add(Pick(Word.Verify, () => YesNo(mode.Verifiable), YesNoChoices));
+                        misc.Add(Pick(Word.Preset, () => YesNo(mode.Preset), YesNoChoices));
+                        misc.Add(Pick(Word.LockPosition, () => YesNo(mode.LockPositionInBlock), YesNoChoices));
+                        misc.Add(Row(Word.MultipleLines, () => YesNo(mode.IsMTextAttributeDefinition), true));
                     }
 
                     if (attribute != null)
                     {
                         // Read only, as AutoCAD 2021 gives them: they are the block definition's.
-                        misc.Add(Row("Invisible", () => YesNo(attribute.Invisible), true));
-                        misc.Add(Row("Lock position", () => YesNo(attribute.LockPositionInBlock), true));
-                        misc.Add(Row("Multiple lines", () => YesNo(attribute.IsMTextAttribute), true));
+                        misc.Add(Row(Word.Invisible, () => YesNo(attribute.Invisible), true));
+                        misc.Add(Row(Word.LockPosition, () => YesNo(attribute.LockPositionInBlock), true));
+                        misc.Add(Row(Word.MultipleLines, () => YesNo(attribute.IsMTextAttribute), true));
                     }
 
-                    misc.Add(Pick("Upside down", () => YesNo(text.IsMirroredInY), YesNoChoices));
-                    misc.Add(Pick("Backward", () => YesNo(text.IsMirroredInX), YesNoChoices));
-                    groups.Add(new CadPropertyGroup("Misc", misc));
+                    misc.Add(Pick(Word.UpsideDown, () => YesNo(text.IsMirroredInY), YesNoChoices));
+                    misc.Add(Pick(Word.Backward, () => YesNo(text.IsMirroredInX), YesNoChoices));
+                    groups.Add(new CadPropertyGroup(Word.Misc2, misc));
                     break;
                 }
                 case DxfMText mtext:
                 {
                     var words = new List<CadPropertyRow>
                     {
-                        Row("Contents", () => mtext.Text),
-                        Pick("Style", () => mtext.TextStyleName, TextStyles(f.Database)),
+                        Row(Word.Contents, () => mtext.Text),
+                        Pick(Word.Style, () => mtext.TextStyleName, TextStyles(f.Database)),
                     };
                     words.AddRange(AnnotativeRows(mtext));
-                    words.Add(Pick("Justify", () => JustifyText(mtext.Attachment), JustifyChoices));
-                    words.Add(Pick("Direction", () => DirectionText(mtext.FlowDirection), DirectionChoices));
+                    words.Add(Pick(Word.Justify, () => JustifyText(mtext.Attachment), JustifyChoices));
+                    words.Add(Pick(Word.Direction, () => DirectionText(mtext.FlowDirection), DirectionChoices));
 
                     if (
                         TryAnnotativeTextHeights(
@@ -1782,47 +1807,47 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        words.Add(Row("Paper text height", () => Length(paperHeight)));
-                        words.Add(Row("Model text height", () => Length(modelHeight), true));
+                        words.Add(Row(Word.PaperTextHeight, () => Length(paperHeight)));
+                        words.Add(Row(Word.ModelTextHeight, () => Length(modelHeight), true));
                     }
                     else
                     {
-                        words.Add(Row("Text height", () => Length(mtext.TextHeight)));
+                        words.Add(Row(Word.TextHeight2, () => Length(mtext.TextHeight)));
                     }
 
-                    words.Add(Row("Rotation", () => f.Angle(f.TurnedToUcs(mtext.Rotation))));
-                    words.Add(Row("Line space factor", () => Factor(mtext.LineSpacingFactor)));
-                    words.Add(Row("Line space distance", () => Length(mtext.LineSpaceDistance)));
+                    words.Add(Row(Word.Rotation, () => f.Angle(f.TurnedToUcs(mtext.Rotation))));
+                    words.Add(Row(Word.LineSpaceFactor, () => Factor(mtext.LineSpacingFactor)));
+                    words.Add(Row(Word.LineSpaceDistance, () => Length(mtext.LineSpaceDistance)));
                     words.Add(
                         Pick(
-                            "Line space style",
-                            () => mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? "Exactly" : "At least",
+                            Word.LineSpaceStyle,
+                            () => mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? Word.Exactly : Word.AtLeast,
                             LineSpaceChoices
                         )
                     );
-                    words.Add(Pick("Background mask", () => YesNo(mtext.BackgroundFill), YesNoChoices));
-                    words.Add(Row("Defined width", () => Length(mtext.Width)));
+                    words.Add(Pick(Word.BackgroundMask, () => YesNo(mtext.BackgroundFill), YesNoChoices));
+                    words.Add(Row(Word.DefinedWidth, () => Length(mtext.Width)));
                     words.AddRange(DefinedHeightRows(f.Database, mtext));
-                    words.Add(Pick("Columns", () => ColumnsText(mtext.ColumnType), ColumnChoices));
-                    words.Add(Pick("Text frame", () => YesNo(mtext.ShowBorders), YesNoChoices));
-                    groups.Add(new CadPropertyGroup("Text", words));
+                    words.Add(Pick(Word.Columns, () => ColumnsText(mtext.ColumnType), ColumnChoices));
+                    words.Add(Pick(Word.TextFrame, () => YesNo(mtext.ShowBorders), YesNoChoices));
+                    groups.Add(new CadPropertyGroup(Word.Text2, words));
                     Group(
-                        "Geometry",
-                        Row("Position X", () => Length(f.Point(mtext.Location).X)),
-                        Row("Position Y", () => Length(f.Point(mtext.Location).Y)),
-                        Row("Position Z", () => Length(f.Point(mtext.Location).Z))
+                        Word.Geometry2,
+                        Row(Word.PositionX, () => Length(f.Point(mtext.Location).X)),
+                        Row(Word.PositionY, () => Length(f.Point(mtext.Location).Y)),
+                        Row(Word.PositionZ, () => Length(f.Point(mtext.Location).Z))
                     );
                     break;
                 }
                 case DxfBlockReference insert:
                     Group(
-                        "Geometry",
-                        Row("Position X", () => Length(f.Point(insert.Position).X)),
-                        Row("Position Y", () => Length(f.Point(insert.Position).Y)),
-                        Row("Position Z", () => Length(f.Point(insert.Position).Z)),
-                        Row("Scale X", () => Factor(insert.ScaleFactors.X)),
-                        Row("Scale Y", () => Factor(insert.ScaleFactors.Y)),
-                        Row("Scale Z", () => Factor(insert.ScaleFactors.Z))
+                        Word.Geometry2,
+                        Row(Word.PositionX, () => Length(f.Point(insert.Position).X)),
+                        Row(Word.PositionY, () => Length(f.Point(insert.Position).Y)),
+                        Row(Word.PositionZ, () => Length(f.Point(insert.Position).Z)),
+                        Row(Word.ScaleX, () => Factor(insert.ScaleFactors.X)),
+                        Row(Word.ScaleY, () => Factor(insert.ScaleFactors.Y)),
+                        Row(Word.ScaleZ, () => Factor(insert.ScaleFactors.Z))
                     );
 
                     // A dynamic block's properties, as AutoCAD's Custom group lists them; its anonymous copy named by the block.
@@ -1833,24 +1858,24 @@ namespace OpenCAD2D
 
                     if (custom.Count > 0)
                     {
-                        groups.Add(new CadPropertyGroup(CustomGroup, custom));
+                        groups.Add(new CadPropertyGroup(Word.CustomGroup, custom));
                     }
 
                     var about = new List<CadPropertyRow>
                     {
-                        Row("Name", () => CadDynamicBlocks.NameOf(insert), true),
-                        Row("Rotation", () => f.Angle(insert.Rotation)),
-                        Row("Block Unit", () => CadCommands.UnitName(insert.BlockUnit), true),
-                        Row("Unit factor", () => Factor(insert.UnitFactor), true),
+                        Row(Word.Name, () => CadDynamicBlocks.NameOf(insert), true),
+                        Row(Word.Rotation, () => f.Angle(insert.Rotation)),
+                        Row(Word.BlockUnit, () => CadCommands.UnitName(insert.BlockUnit), true),
+                        Row(Word.UnitFactor, () => Factor(insert.UnitFactor), true),
                     };
 
                     // An external reference alone has a path saved with it.
                     if (Read(() => insert.BlockTableRecord.IsFromExternalReference, false))
                     {
-                        about.Add(Row("Saved Path", () => insert.BlockTableRecord.PathName, true));
+                        about.Add(Row(Word.SavedPath, () => insert.BlockTableRecord.PathName, true));
                     }
 
-                    groups.Add(new CadPropertyGroup("Misc", about));
+                    groups.Add(new CadPropertyGroup(Word.Misc2, about));
                     AttributesOf(insert, groups);
                     break;
                 case DxfMLeader mleader:
@@ -1858,30 +1883,30 @@ namespace OpenCAD2D
                     var scaled = new Lazy<DxfMLeader>(() => f.Shown(mleader));
                     var shown = new Lazy<DxfMText>(() => scaled.Value.MText);
                     Group(
-                        "Misc",
-                        Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
+                        Word.Misc,
+                        Pick(Word.MultileaderStyle, () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
                         Row(
-                            "Overall scale",
+                            Word.OverallScale,
                             () => Factor(mleader.Scale),
                             Read(() => mleader.Annotative == DxfAnnotativeStates.True, false)
                         ),
                         Pick(
-                            "Content type",
+                            Word.ContentType,
                             () => MLeaderContentTypeText(mleader.ContentType),
                             MLeaderContentTypeChoices
                         )
                     );
                     Group(
-                        "Leaders",
-                        Pick("Leader type", () => LeaderTypeText(mleader.LeaderLineType), LeaderTypeChoices),
-                        Row("Leader color", () => ColorText(mleader.LeaderLineColor)),
-                        Row("Leader linetype", () => MLeaderLinetypeText(mleader), true),
-                        Row("Leader lineweight", () => LineWeightText(mleader.LeaderLineWeight)),
-                        Pick("Arrowhead", () => CadArrowheads.NameOf(mleader.ArrowSymbol), CadArrowheads.Names),
-                        Row("Arrowhead Size", () => Length(mleader.ArrowSize)),
-                        Pick("Horizontal landing", () => YesNo(mleader.EnableDogleg), YesNoChoices),
-                        Row("Landing distance", () => Length(mleader.DoglegLength)),
-                        Pick("Extend leader to text", () => YesNo(mleader.ExtendLeaderToText), YesNoChoices)
+                        Word.Leaders,
+                        Pick(Word.LeaderType, () => LeaderTypeText(mleader.LeaderLineType), LeaderTypeChoices),
+                        Row(Word.LeaderColor, () => ColorText(mleader.LeaderLineColor)),
+                        Row(Word.LeaderLinetype, () => MLeaderLinetypeText(mleader), true),
+                        Row(Word.LeaderLineweight, () => LineWeightText(mleader.LeaderLineWeight)),
+                        Pick(Word.Arrowhead, () => CadArrowheads.NameOf(mleader.ArrowSymbol), CadArrowheads.Names),
+                        Row(Word.ArrowheadSize, () => Length(mleader.ArrowSize)),
+                        Pick(Word.HorizontalLanding, () => YesNo(mleader.EnableDogleg), YesNoChoices),
+                        Row(Word.LandingDistance, () => Length(mleader.DoglegLength)),
+                        Pick(Word.ExtendLeaderToText, () => YesNo(mleader.ExtendLeaderToText), YesNoChoices)
                     );
 
                     if (Read(() => mleader.ContentType == DxfContentType.MTextContent && mleader.MText != null, false))
@@ -1892,22 +1917,22 @@ namespace OpenCAD2D
                             && Read(() => CadCommands.AttachedVertically(mleader, f.Document), false);
                         var textRows = new List<CadPropertyRow>
                         {
-                            Row("Contents", () => mleader.MText.Text),
-                            Pick("Text style", () => mleader.MText.TextStyleName, TextStyles(f.Database)),
+                            Row(Word.Contents, () => mleader.MText.Text),
+                            Pick(Word.TextStyle2, () => mleader.MText.TextStyleName, TextStyles(f.Database)),
                             Pick(
-                                "Justify",
+                                Word.Justify,
                                 () => MLeaderAlignmentText(scaled.Value.TextAlignmentType),
                                 MLeaderAlignmentChoices
                             ),
-                            Row("Text height", () => Length(scaled.Value.TextHeight)),
-                            Row("Rotation", () => f.Angle(shown.Value.Rotation)),
-                            Row("Defined width", () => Length(shown.Value.Width)),
-                            Row("Text color", () => ColorText(mleader.TextColor)),
-                            Pick("Text frame", () => YesNo(mleader.EnableFrameText), YesNoChoices),
-                            Row("Landing gap", () => Length(mleader.LandingGap)),
+                            Row(Word.TextHeight2, () => Length(scaled.Value.TextHeight)),
+                            Row(Word.Rotation, () => f.Angle(shown.Value.Rotation)),
+                            Row(Word.DefinedWidth, () => Length(shown.Value.Width)),
+                            Row(Word.TextColor2, () => ColorText(mleader.TextColor)),
+                            Pick(Word.TextFrame, () => YesNo(mleader.EnableFrameText), YesNoChoices),
+                            Row(Word.LandingGap, () => Length(mleader.LandingGap)),
                             Pick(
-                                "Attachment type",
-                                () => vertical ? "Vertical" : "Horizontal",
+                                Word.AttachmentType,
+                                () => vertical ? Word.Vertical : Word.Horizontal,
                                 MLeaderAttachDirectionChoices
                             ),
                         };
@@ -1916,7 +1941,7 @@ namespace OpenCAD2D
                         {
                             textRows.Add(
                                 Pick(
-                                    "Top Attachment",
+                                    Word.TopAttachment,
                                     () =>
                                         MLeaderVerticalAttachmentText(
                                             CadCommands.ContextAttachment(
@@ -1930,7 +1955,7 @@ namespace OpenCAD2D
                             );
                             textRows.Add(
                                 Pick(
-                                    "Bottom Attachment",
+                                    Word.BottomAttachment,
                                     () =>
                                         MLeaderVerticalAttachmentText(
                                             CadCommands.ContextAttachment(
@@ -1947,7 +1972,7 @@ namespace OpenCAD2D
                         {
                             textRows.Add(
                                 Pick(
-                                    "Left Attachment",
+                                    Word.LeftAttachment,
                                     () =>
                                         MLeaderSideAttachmentText(
                                             CadCommands.ContextAttachment(
@@ -1960,7 +1985,7 @@ namespace OpenCAD2D
                             );
                             textRows.Add(
                                 Pick(
-                                    "Right Attachment",
+                                    Word.RightAttachment,
                                     () =>
                                         MLeaderSideAttachmentText(
                                             CadCommands.ContextAttachment(
@@ -1973,28 +1998,28 @@ namespace OpenCAD2D
                             );
                         }
 
-                        groups.Add(new CadPropertyGroup("Text", textRows));
+                        groups.Add(new CadPropertyGroup(Word.Text2, textRows));
                     }
                     else if (Read(() => mleader.ContentType == DxfContentType.BlockContent, false))
                     {
                         Group(
-                            "Block",
+                            Word.Block,
                             Pick(
-                                "Source block",
+                                Word.SourceBlock,
                                 () => mleader.BlockContent?.Name ?? string.Empty,
                                 BlockNames(f.Database)
                             ),
                             Pick(
-                                "Attachment",
+                                Word.Attachment,
                                 () =>
                                     mleader.BlockConnectionType == DxfBlockConnectionType.ConnectBase
-                                        ? "Insertion point"
-                                        : "Center Extents",
+                                        ? Word.InsertionPoint2
+                                        : Word.CenterExtents,
                                 MLeaderBlockAttachmentChoices
                             ),
-                            Row("Block color", () => ColorText(mleader.BlockColor)),
-                            Row("Block scale", () => Factor(mleader.BlockScale.X)),
-                            Row("Block rotation", () => f.Angle(mleader.BlockRotation))
+                            Row(Word.BlockColor, () => ColorText(mleader.BlockColor)),
+                            Row(Word.BlockScale, () => Factor(mleader.BlockScale.X)),
+                            Row(Word.BlockRotation, () => f.Angle(mleader.BlockRotation))
                         );
                     }
 
@@ -2007,20 +2032,24 @@ namespace OpenCAD2D
                     // As AutoCAD's palette heads a TOLERANCE's rows, each variable read from its override, else its style's.
                     DxfDimStyleTableRecord data = Read(() => tolerance.GetDimstyleData(), null);
                     Group(
-                        "Misc",
-                        Pick("Dim style", () => tolerance.DimensionStyleName, f.DimStyles(tolerance.DimensionStyleName))
+                        Word.Misc2,
+                        Pick(
+                            Word.DimStyle2,
+                            () => tolerance.DimensionStyleName,
+                            f.DimStyles(tolerance.DimensionStyleName)
+                        )
                     );
-                    Group("Lines & Arrows", Row("Dim line color", () => ColorText(data.Dimclrd)));
-                    Group("Fit", Row("Dim scale overall", () => Factor(data.Dimscale)));
+                    Group(Word.LinesArrows2, Row(Word.DimLineColor2, () => ColorText(data.Dimclrd)));
+                    Group(Word.Fit2, Row(Word.DimScaleOverall2, () => Factor(data.Dimscale)));
                     Group(
-                        "Text",
-                        Row("Text color", () => ColorText(data.Dimclrt)),
-                        Row("Text height", () => Length(data.Dimtxt)),
-                        Row("Text override", () => tolerance.Text)
+                        Word.Text,
+                        Row(Word.TextColor2, () => ColorText(data.Dimclrt)),
+                        Row(Word.TextHeight2, () => Length(data.Dimtxt)),
+                        Row(Word.TextOverride, () => tolerance.Text)
                     );
                     Group(
-                        "Geometry",
-                        Coordinates("Position", () => f.Point(ToleranceAt(f.Database, tolerance)), false).ToArray()
+                        Word.Geometry,
+                        Coordinates(Word.Position, () => f.Point(ToleranceAt(f.Database, tolerance)), false).ToArray()
                     );
                     break;
                 }
@@ -2031,18 +2060,18 @@ namespace OpenCAD2D
                     bool user = !solid && Read(() => hatch.PatternType == DxfHatchPatternType.UserDefined, false);
                     var pattern = new List<CadPropertyRow>
                     {
-                        Pick("Type", () => HatchTypeText(hatch.PatternType), HatchTypeChoices, gradient),
-                        Row("Pattern name", () => gradient ? hatch.GradientName : hatch.PatternName, gradient),
+                        Pick(Word.Type, () => HatchTypeText(hatch.PatternType), HatchTypeChoices, gradient),
+                        Row(Word.PatternName, () => gradient ? hatch.GradientName : hatch.PatternName, gradient),
                         Row(
-                            "Angle",
+                            Word.Angle,
                             () => f.Angle(gradient ? hatch.GradientAngle : hatch.PatternAngle),
                             solid && !gradient
                         ),
-                        Row("Scale", () => Factor(hatch.PatternScale), solid || user),
-                        Row("Spacing", () => Length(hatch.PatternSpace), !user),
-                        Pick("Double", () => YesNo(hatch.PatternDouble), YesNoChoices, !user),
+                        Row(Word.Scale, () => Factor(hatch.PatternScale), solid || user),
+                        Row(Word.Spacing, () => Length(hatch.PatternSpace), !user),
+                        Pick(Word.Double, () => YesNo(hatch.PatternDouble), YesNoChoices, !user),
                         Row(
-                            "Origin X",
+                            Word.OriginX,
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
@@ -2050,7 +2079,7 @@ namespace OpenCAD2D
                             solid || user
                         ),
                         Row(
-                            "Origin Y",
+                            Word.OriginY,
                             () =>
                                 solid || hatch.NumberOfPatternDefinitions == 0
                                     ? Length(0.0)
@@ -2069,7 +2098,7 @@ namespace OpenCAD2D
                         pattern.Insert(
                             pattern.FindIndex(r => r.Label == "Scale") + 1,
                             Pick(
-                                "ISO pen width",
+                                Word.IsoPenWidth,
                                 () => IsoPenWidthText(hatch.PatternScale),
                                 IsoPenWidthChoices,
                                 !IsIsoPattern(hatch)
@@ -2077,22 +2106,22 @@ namespace OpenCAD2D
                         );
                     }
 
-                    Group("Pattern", pattern.ToArray());
+                    Group(Word.Pattern, pattern.ToArray());
                     Group(
-                        "Geometry",
-                        Row("Elevation", () => Length(hatch.Elevation)),
-                        Row("Area", () => Factor(CadHatchBoundaries.MeasureArea(hatch)), true)
+                        Word.Geometry2,
+                        Row(Word.Elevation, () => Length(hatch.Elevation)),
+                        Row(Word.Area, () => Factor(CadHatchBoundaries.MeasureArea(hatch)), true)
                     );
                     Group(
-                        "Misc",
+                        Word.Misc,
                         Pick(
-                            "Associative",
+                            Word.Associative2,
                             () => YesNo(hatch.Associative),
                             YesNoChoices,
                             Read(() => hatch.Annotative == DxfAnnotativeStates.True, true)
                         ),
-                        Pick("Island detection", () => IslandText(hatch.HatchStyle), IslandChoices),
-                        Row("Background color", () => BackgroundText(hatch.BackgroundColor))
+                        Pick(Word.IslandDetection, () => IslandText(hatch.HatchStyle), IslandChoices),
+                        Row(Word.BackgroundColor, () => BackgroundText(hatch.BackgroundColor))
                     );
                     break;
                 }
@@ -2103,47 +2132,47 @@ namespace OpenCAD2D
                     // draws it, and the quality it plots in.
                     Group(
                         "OLE",
-                        Row("Position X", () => Length(f.Point(ole.Location).X)),
-                        Row("Position Y", () => Length(f.Point(ole.Location).Y)),
-                        Row("Width", () => Length(ole.WcsWidth)),
-                        Row("Height", () => Length(ole.WcsHeight)),
-                        Row("Scale width", () => Percent(ole.ScaleWidth)),
-                        Row("Scale height", () => Percent(ole.ScaleHeight)),
-                        Pick("Lock aspect", () => YesNo(ole.LockAspect), YesNoChoices),
-                        Row("Type", () => OleTypeText(ole.Type), true),
-                        Pick("Plot quality", () => OleQualityText(ole.OutputQuality), OleQualityChoices),
-                        Row("Source application", () => ole.UserType, true)
+                        Row(Word.PositionX, () => Length(f.Point(ole.Location).X)),
+                        Row(Word.PositionY, () => Length(f.Point(ole.Location).Y)),
+                        Row(Word.Width, () => Length(ole.WcsWidth)),
+                        Row(Word.Height2, () => Length(ole.WcsHeight)),
+                        Row(Word.ScaleWidth, () => Percent(ole.ScaleWidth)),
+                        Row(Word.ScaleHeight, () => Percent(ole.ScaleHeight)),
+                        Pick(Word.LockAspect, () => YesNo(ole.LockAspect), YesNoChoices),
+                        Row(Word.Type, () => OleTypeText(ole.Type), true),
+                        Pick(Word.PlotQuality, () => OleQualityText(ole.OutputQuality), OleQualityChoices),
+                        Row(Word.SourceApplication, () => ole.UserType, true)
                     );
                     break;
                 case DxfViewport viewport:
                     Group(
-                        "Geometry",
-                        Row("Center X", () => Length(f.Point(viewport.CenterPoint).X)),
-                        Row("Center Y", () => Length(f.Point(viewport.CenterPoint).Y)),
-                        Row("Center Z", () => Length(f.Point(viewport.CenterPoint).Z)),
-                        Row("Height", () => Length(viewport.Height)),
-                        Row("Width", () => Length(viewport.Width))
+                        Word.Geometry2,
+                        Row(Word.CenterX, () => Length(f.Point(viewport.CenterPoint).X)),
+                        Row(Word.CenterY, () => Length(f.Point(viewport.CenterPoint).Y)),
+                        Row(Word.CenterZ, () => Length(f.Point(viewport.CenterPoint).Z)),
+                        Row(Word.Height2, () => Length(viewport.Height)),
+                        Row(Word.Width, () => Length(viewport.Width))
                     );
                     Group(
-                        "Misc",
-                        Pick("On", () => YesNo(viewport.On), YesNoChoices),
-                        Row("Clipped", () => YesNo(viewport.NonRectClipOn), true),
-                        Pick("Display locked", () => YesNo(viewport.Locked), YesNoChoices),
+                        Word.Misc,
+                        Pick(Word.On2, () => YesNo(viewport.On), YesNoChoices),
+                        Row(Word.Clipped, () => YesNo(viewport.NonRectClipOn), true),
+                        Pick(Word.DisplayLocked, () => YesNo(viewport.Locked), YesNoChoices),
                         Pick(
-                            "Annotation scale",
+                            Word.AnnotationScale,
                             () => ViewportAnnotationScaleText(f.Database, viewport),
                             ViewportAnnotationScaleChoices(f.Database)
                         ),
-                        Pick("Standard scale", () => ScaleText(viewport.StandardScale), ScaleChoices),
-                        Row("Custom scale", () => Scale(viewport.CustomScale)),
-                        Pick("UCS per viewport", () => YesNo(viewport.UcsPerViewport), YesNoChoices),
+                        Pick(Word.StandardScale, () => ScaleText(viewport.StandardScale), ScaleChoices),
+                        Row(Word.CustomScale, () => Scale(viewport.CustomScale)),
+                        Pick(Word.UcsPerViewport, () => YesNo(viewport.UcsPerViewport), YesNoChoices),
                         Row(
-                            "Layer property overrides",
+                            Word.LayerPropertyOverrides,
                             () => YesNo(f.Database.LayerTable.Any(l => l.HasViewportOverrides(viewport))),
                             true
                         ),
-                        Row("Visual style", () => "2D Wireframe", true),
-                        Pick("Shade plot", () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
+                        Row(Word.VisualStyle, () => "2D Wireframe", true),
+                        Pick(Word.ShadePlot, () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
                     );
                     break;
             }
@@ -2168,14 +2197,14 @@ namespace OpenCAD2D
 
             bool yes = state == DxfAnnotativeStates.True;
             rows.Add(
-                new CadPropertyRow("Annotative", YesNo(yes), !CadCommands.CanMakeAnnotative(entity), YesNoChoices)
+                new CadPropertyRow(Word.Annotative, YesNo(yes), !CadCommands.CanMakeAnnotative(entity), YesNoChoices)
             );
 
             if (yes)
             {
                 rows.Add(
                     new CadPropertyRow(
-                        "Annotative scale",
+                        Word.AnnotativeScale,
                         Read(() => string.Join(", ", entity.GetContexts().Select(s => s.Name)), string.Empty),
                         true
                     )
@@ -2362,11 +2391,11 @@ namespace OpenCAD2D
 
             if (at < 0)
             {
-                groups.Add(new CadPropertyGroup("Misc", rows));
+                groups.Add(new CadPropertyGroup(Word.Misc2, rows));
                 return;
             }
 
-            groups[at] = new CadPropertyGroup("Misc", groups[at].Rows.Concat(rows).ToList());
+            groups[at] = new CadPropertyGroup(Word.Misc2, groups[at].Rows.Concat(rows).ToList());
         }
 
         /// <summary>The groups two sets share, by title and label, in the order of the first; a value that differs varies.</summary>
@@ -2409,7 +2438,7 @@ namespace OpenCAD2D
                                 ? row
                                 : new CadPropertyRow(
                                     row.Label,
-                                    sameValue ? row.Value : CadPropertyRow.VariesText,
+                                    sameValue ? row.Value : Varies,
                                     row.IsReadOnly || match.IsReadOnly,
                                     row.Choices
                                 )
@@ -2431,22 +2460,22 @@ namespace OpenCAD2D
             "Layer",
             "Linetype",
             "Style",
-            "Text style",
-            "Dim style",
-            "Multileader style",
-            "Table style",
-            "Pattern name",
+            "Text style", // not translated: a name a row is found by
+            "Dim style", // not translated: a name a row is found by
+            "Multileader style", // not translated: a name a row is found by
+            "Table style", // not translated: a name a row is found by
+            "Pattern name", // not translated: a name a row is found by
             "Name",
             "Arrow 1",
             "Arrow 2",
             "Arrow",
             "Arrowhead",
-            "Leader linetype",
-            "Source block",
-            "Plot style",
-            "Dim line linetype",
-            "Ext line 1 linetype",
-            "Ext line 2 linetype",
+            "Leader linetype", // not translated: a name a row is found by
+            "Source block", // not translated: a name a row is found by
+            "Plot style", // not translated: a name a row is found by
+            "Dim line linetype", // not translated: a name a row is found by
+            "Ext line 1 linetype", // not translated: a name a row is found by
+            "Ext line 2 linetype", // not translated: a name a row is found by
         };
 
         /// <summary>The name AutoCAD's palette gives an entity's kind: Line, Circle, Polyline, Block Reference, Rotated Dimension.</summary>
@@ -2455,88 +2484,88 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfLine _:
-                    return "Line";
+                    return Word.Line;
                 case DxfCircle _:
-                    return "Circle";
+                    return Word.Circle;
                 case DxfArc _:
-                    return "Arc";
+                    return Word.Arc;
                 case DxfEllipse _:
-                    return "Ellipse";
+                    return Word.Ellipse;
                 case DxfPolyline _:
-                    return "Polyline";
+                    return Word.Polyline;
                 case DxfPolyline2d _:
-                    return "2D Polyline";
+                    return Word.Of2dPolyline;
                 case DxfPolyline3d _:
-                    return "3D Polyline";
+                    return Word.Of3dPolyline;
                 case DxfSpline _:
-                    return "Spline";
+                    return Word.Spline;
                 case DxfHelix _:
-                    return "Helix";
+                    return Word.Helix;
                 case DxfLeader _:
-                    return "Leader";
+                    return Word.Leader;
                 case DxfXline _:
-                    return "Xline";
+                    return Word.Xline;
                 case DxfRay _:
-                    return "Ray";
+                    return Word.Ray;
                 case DxfAttributeDefinition _:
-                    return "Attribute Definition";
+                    return Word.AttributeDefinition;
                 case DxfAttributeReference _:
-                    return "Attribute";
+                    return Word.Attribute;
                 case DxfDBText _:
-                    return "Text";
+                    return Word.Text;
                 case DxfMText _:
-                    return "MText";
+                    return Word.Mtext2;
                 case DxfMInsertBlock _:
-                    return "MInsert Block";
+                    return Word.MinsertBlock;
                 case DxfBlockReference _:
-                    return "Block Reference";
+                    return Word.BlockReference;
                 case DxfRotatedDimension _:
-                    return "Rotated Dimension";
+                    return Word.RotatedDimension;
                 case DxfAlignedDimension _:
-                    return "Aligned Dimension";
+                    return Word.AlignedDimension;
                 case DxfRadialDimension _:
-                    return "Radial Dimension";
+                    return Word.RadialDimension;
                 case DxfRadialDimensionLarge _:
-                    return "Radial Dimension Large";
+                    return Word.RadialDimensionLarge;
                 case DxfDiametricDimension _:
-                    return "Diametric Dimension";
+                    return Word.DiametricDimension;
                 case DxfArcDimension _:
-                    return "Arc Dimension";
+                    return Word.ArcDimension;
                 case DxfOrdinateDimension _:
-                    return "Ordinate Dimension";
+                    return Word.OrdinateDimension;
                 case DxfLineAngularDimension2 _:
                 case DxfPoint3AngularDimension _:
-                    return "Angular Dimension";
+                    return Word.AngularDimension;
                 case DxfDimension _:
                     return "Dimension";
                 case DxfHatch _:
-                    return "Hatch";
+                    return Word.Hatch;
                 case DxfViewport _:
-                    return "Viewport";
+                    return Word.Viewport;
                 case DxfMLeader _:
-                    return "Multileader";
+                    return Word.Multileader;
                 case DxfTable _:
-                    return "Table";
+                    return Word.Table2;
                 case DxfWipeout _:
-                    return "Wipeout";
+                    return Word.Wipeout;
                 case DxfRasterImage _:
-                    return "Raster Image";
+                    return Word.RasterImage;
                 case DxfPdfUnderlay _:
-                    return "PDF Underlay";
+                    return Word.PdfUnderlay;
                 case DxfSolid _:
-                    return "Solid";
+                    return Word.Solid;
                 case DxfFace _:
-                    return "3D Face";
+                    return Word.Of3dFace;
                 case DxfDBPoint _:
-                    return "Point";
+                    return Word.Point;
                 case DxfUnknownEntity mline when mline.DxfName == "MLINE":
-                    return "MLine";
+                    return Word.Mline;
                 case DxfUnknownEntity region when region.DxfName == "REGION":
-                    return "Region";
+                    return Word.Region;
                 case DxfUnknownEntity body when CadSolids.Is(body):
                     return SolidKind(body.DxfName);
                 case DxfOle2Frame _:
-                    return "OLE Object";
+                    return Word.OleObject;
                 default:
                     string name = entity.GetType().Name;
                     return name.StartsWith("Dxf", StringComparison.Ordinal) ? name.Substring(3) : name;
@@ -2549,23 +2578,23 @@ namespace OpenCAD2D
             switch (dxfName)
             {
                 case "3DSOLID":
-                    return "3D Solid";
+                    return Word.Of3dSolid;
                 case "BODY":
-                    return "Body";
+                    return Word.Body;
                 case "PLANESURFACE":
-                    return "Plane Surface";
+                    return Word.PlaneSurface;
                 case "NURBSURFACE":
-                    return "NURBS Surface";
+                    return Word.NurbsSurface;
                 case "EXTRUDEDSURFACE":
-                    return "Extruded Surface";
+                    return Word.ExtrudedSurface;
                 case "REVOLVEDSURFACE":
-                    return "Revolved Surface";
+                    return Word.RevolvedSurface;
                 case "LOFTEDSURFACE":
-                    return "Lofted Surface";
+                    return Word.LoftedSurface;
                 case "SWEPTSURFACE":
-                    return "Swept Surface";
+                    return Word.SweptSurface;
                 default:
-                    return "Surface";
+                    return Word.Surface;
             }
         }
 
@@ -2609,7 +2638,7 @@ namespace OpenCAD2D
 
             if (color.IsNone)
             {
-                return "None";
+                return Word.None;
             }
 
             int index = color.ColorIndex;
@@ -2640,10 +2669,12 @@ namespace OpenCAD2D
                 case DxfLineWeight.ByBlock:
                     return "ByBlock";
                 case DxfLineWeight.ByLineWeightDefault:
-                    return "Default";
+                    return Word.Default;
                 default:
                     int raw = (int)weight;
-                    return raw >= 0 ? (raw / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm" : "Default";
+                    return raw >= 0
+                        ? (raw / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm"
+                        : Word.Default;
             }
         }
 
@@ -2669,12 +2700,12 @@ namespace OpenCAD2D
 
             if (scale == DxfStandardScaleType.ScaleToFit)
             {
-                return "Scale to fit";
+                return Word.ScaleToFit;
             }
 
             if (scale == DxfStandardScaleType.CustomScale)
             {
-                return "Custom";
+                return Word.Custom;
             }
 
             int to = name.IndexOf("To", StringComparison.Ordinal);
@@ -2757,7 +2788,7 @@ namespace OpenCAD2D
 
             if (attributes.Count > 0)
             {
-                groups.Add(new CadPropertyGroup("Attributes", attributes));
+                groups.Add(new CadPropertyGroup(Word.Attributes, attributes));
             }
         }
 
@@ -2805,26 +2836,26 @@ namespace OpenCAD2D
             switch (justify)
             {
                 case DxfAttachmentPoint.BaseLeft:
-                    return "Left";
+                    return Word.Left;
                 case DxfAttachmentPoint.BaseCenter:
-                    return "Center";
+                    return Word.Center;
                 case DxfAttachmentPoint.BaseRight:
-                    return "Right";
+                    return Word.Right;
                 case DxfAttachmentPoint.BaseAlign:
                 case DxfAttachmentPoint.BottomAlign:
                 case DxfAttachmentPoint.MiddleAlign:
                 case DxfAttachmentPoint.TopAlign:
-                    return "Aligned";
+                    return Word.Aligned;
                 case DxfAttachmentPoint.BaseMid:
                 case DxfAttachmentPoint.BottomMid:
                 case DxfAttachmentPoint.MiddleMid:
                 case DxfAttachmentPoint.TopMid:
-                    return "Middle";
+                    return Word.Middle;
                 case DxfAttachmentPoint.BaseFit:
                 case DxfAttachmentPoint.BottomFit:
                 case DxfAttachmentPoint.MiddleFit:
                 case DxfAttachmentPoint.TopFit:
-                    return "Fit";
+                    return Word.Fit;
                 default:
                     return JustifyText(justify);
             }
@@ -2841,54 +2872,54 @@ namespace OpenCAD2D
             switch (direction)
             {
                 case DxfFlowDirection.TopToBottom:
-                    return "Top to bottom";
+                    return Word.TopToBottom;
                 case DxfFlowDirection.ByStyle:
-                    return "By style";
+                    return Word.ByStyle;
                 case DxfFlowDirection.RightToLeft:
-                    return "Right to left";
+                    return Word.RightToLeft2;
                 case DxfFlowDirection.BottomToTop:
-                    return "Bottom to top";
+                    return Word.BottomToTop;
                 default:
-                    return "Left to right";
+                    return Word.LeftToRight2;
             }
         }
 
         internal static string ColumnsText(DxfColumnType type) =>
-            type == DxfColumnType.StaticColumns ? "Static"
-            : type == DxfColumnType.DynamicColumns ? "Dynamic"
-            : "None";
+            type == DxfColumnType.StaticColumns ? Word.Static
+            : type == DxfColumnType.DynamicColumns ? Word.Dynamic
+            : Word.None;
 
         internal static string HatchTypeText(DxfHatchPatternType type) =>
-            type == DxfHatchPatternType.UserDefined ? "User defined"
-            : type == DxfHatchPatternType.CustomDefined ? "Custom"
-            : "Predefined";
+            type == DxfHatchPatternType.UserDefined ? Word.UserDefined
+            : type == DxfHatchPatternType.CustomDefined ? Word.Custom
+            : Word.Predefined;
 
         internal static string IslandText(DxfHatchStyle style) =>
-            style == DxfHatchStyle.Outer ? "Outer"
-            : style == DxfHatchStyle.Ignore ? "Ignore"
-            : "Normal";
+            style == DxfHatchStyle.Outer ? Word.Outer
+            : style == DxfHatchStyle.Ignore ? Word.Ignore
+            : Word.Normal;
 
         internal static string LeaderTypeText(DxfLeaderType type) =>
-            type == DxfLeaderType.InVisibleLeader ? "None"
-            : type == DxfLeaderType.SplineLeader ? "Spline"
-            : "Straight";
+            type == DxfLeaderType.InVisibleLeader ? Word.None
+            : type == DxfLeaderType.SplineLeader ? Word.Spline
+            : Word.Straight;
 
         internal static string ShadePlotText(DxfShadePlotType shadePlot)
         {
             switch (shadePlot)
             {
                 case DxfShadePlotType.Wireframe:
-                    return "Legacy wireframe";
+                    return Word.LegacyWireframe;
                 case DxfShadePlotType.Hidden:
-                    return "Legacy hidden";
+                    return Word.LegacyHidden;
                 case DxfShadePlotType.Rendered:
-                    return "Rendered";
+                    return Word.Rendered;
                 case DxfShadePlotType.VisualStyle:
-                    return "Visual style";
+                    return Word.VisualStyle2;
                 case DxfShadePlotType.RenderPreset:
-                    return "Render preset";
+                    return Word.RenderPreset;
                 default:
-                    return "As Displayed";
+                    return Word.AsDisplayed;
             }
         }
 
@@ -2951,14 +2982,14 @@ namespace OpenCAD2D
             CadAnnotationScale.HasScales(database) ? CadCommands.ScaleNames(database) : ScaleChoices;
 
         internal static string MLeaderContentTypeText(DxfContentType type) =>
-            type == DxfContentType.NoneContent ? "None"
-            : type == DxfContentType.BlockContent ? "Block"
-            : "Mtext";
+            type == DxfContentType.NoneContent ? Word.None
+            : type == DxfContentType.BlockContent ? Word.Block
+            : Word.Mtext;
 
         internal static string MLeaderAlignmentText(DxfTextAlignmentType alignment) =>
-            alignment == DxfTextAlignmentType.CenterAlignment ? "Center"
-            : alignment == DxfTextAlignmentType.RightAlignment ? "Right"
-            : "Left";
+            alignment == DxfTextAlignmentType.CenterAlignment ? Word.Center
+            : alignment == DxfTextAlignmentType.RightAlignment ? Word.Right
+            : Word.Left;
 
         /// <summary>The label of a multileader text attachment as the Multileader Style dialog names it.</summary>
         internal static string MLeaderAttachmentText(DxfTextAttachmentType type)
@@ -2966,27 +2997,27 @@ namespace OpenCAD2D
             switch (type)
             {
                 case DxfTextAttachmentType.AttachmentTopOfTop:
-                    return "Top of top line";
+                    return Word.TopOfTopLine;
                 case DxfTextAttachmentType.AttachmentMiddleOfTop:
-                    return "Middle of top line";
+                    return Word.MiddleOfTopLine;
                 case DxfTextAttachmentType.AttachmentMiddle:
-                    return "Middle of multi-line text";
+                    return Word.MiddleOfMultiLineText;
                 case DxfTextAttachmentType.AttachmentMiddleOfBottom:
-                    return "Middle of bottom line";
+                    return Word.MiddleOfBottomLine;
                 case DxfTextAttachmentType.AttachmentBottomOfBottom:
-                    return "Bottom of bottom line";
+                    return Word.BottomOfBottomLine;
                 case DxfTextAttachmentType.AttachmentBottomLine:
-                    return "Underline bottom line";
+                    return Word.UnderlineBottomLine;
                 case DxfTextAttachmentType.AttachmentBottomOfTopLine:
-                    return "Underline top line";
+                    return Word.UnderlineTopLine;
                 case DxfTextAttachmentType.AttachmentBottomOfTop:
-                    return "Bottom of top line";
+                    return Word.BottomOfTopLine;
                 case DxfTextAttachmentType.AttachmentAllLine:
-                    return "Underline all text";
+                    return Word.UnderlineAllText;
                 case DxfTextAttachmentType.AttachmentCenter:
-                    return "Center";
+                    return Word.Center;
                 default:
-                    return "Overline and center";
+                    return Word.OverlineAndCenter;
             }
         }
 
@@ -3022,8 +3053,8 @@ namespace OpenCAD2D
 
         private static string MLeaderVerticalAttachmentText(DxfTextAttachmentType type, bool top) =>
             type == DxfTextAttachmentType.AttachmentLinedCenter
-                ? (top ? "Overline and center" : "Underline and center")
-                : "Center";
+                ? (top ? Word.OverlineAndCenter : Word.UnderlineAndCenter)
+                : Word.Center;
 
         private static string MLeaderLinetypeText(DxfMLeader mleader)
         {
@@ -3054,27 +3085,27 @@ namespace OpenCAD2D
 
         /// <summary>The background colour of a hatch as the palette writes it: None, or a colour as <see cref="ColorText"/> writes one.</summary>
         private static string BackgroundText(DxfColor color) =>
-            color == null || color.IsNone ? "None" : ColorText(color);
+            color == null || color.IsNone ? Word.None : ColorText(color);
 
         /// <summary>A scale to as many places as tell it from its neighbours, 0.0200 for 1:50 and 0.003333333333333 for 1:300.</summary>
         private static string Scale(double value) => value.ToString("0.0000###########", CultureInfo.InvariantCulture);
 
-        private static string YesNo(bool value) => value ? "Yes" : "No";
+        private static string YesNo(bool value) => value ? Word.Yes : Word.No;
 
         /// <summary>The words of the Plot quality row of an OLE object, by group 73: 0, 1 and 2 as AutoCAD 2021 names them, 3 (automatic) as high graphics, which is what a picture is plotted at.</summary>
         internal static readonly string[] OleQualityChoices =
         {
-            "Monochrome (e.g. spreadsheet)",
-            "Low graphics (e.g. color text)",
-            "High graphics (e.g. photograph)",
+            Word.MonochromeEGSpreadsheet,
+            Word.LowGraphicsEGColorText,
+            Word.HighGraphicsEGPhotograph,
         };
 
         private static string OleQualityText(byte quality) => OleQualityChoices[Math.Min((int)quality, 2)];
 
         private static string OleTypeText(DxfOle2FrameItemType type) =>
-            type == DxfOle2FrameItemType.Link ? "Linked"
-            : type == DxfOle2FrameItemType.Embedded ? "Embedded"
-            : "Static";
+            type == DxfOle2FrameItemType.Link ? Word.Linked
+            : type == DxfOle2FrameItemType.Embedded ? Word.Embedded
+            : Word.Static;
 
         /// <summary>A scale in percent as the palette writes it: 100%, 88.0349%.</summary>
         private static string Percent(double value) =>

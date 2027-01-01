@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -199,6 +200,86 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Say(Vi, false, "Lớp", "Lớp");
             });
 
+        private static TextBlock RowText(LanguageTextsView view) =>
+            (TextBlock)VisualTreeHelper.GetChild(view.ShownRows.ItemContainerGenerator.ContainerFromIndex(0), 0);
+
+        private static TextBlock ButtonText(LanguageTextsView view) =>
+            (TextBlock)view.ShownButton.Template.FindName("Words", view.ShownButton);
+
+        private static LanguageTextsView ShownView()
+        {
+            var view = new LanguageTextsView();
+            view.Rows.ItemsSource = new[] { 1 };
+            view.ShownRows.ItemsSource = new[] { CadTexts.Get("test.plain") };
+            Lay(view);
+            return view;
+        }
+
+        [Fact]
+        public void ATextOfAnElementOfItsOwnCostsNoBinding() =>
+            OnWindowThread(() =>
+            {
+                LanguageTextsView view = View();
+
+                // A window of the app has some 1 400 of these: a binding for each made it 10 ms slower to open.
+                Assert.Null(BindingOperations.GetBindingExpressionBase(view.Block, TextBlock.TextProperty));
+                Assert.Null(BindingOperations.GetBindingExpressionBase(view.Part, Run.TextProperty));
+                Assert.Null(BindingOperations.GetBindingExpressionBase(view.Plain, ContentControl.ContentProperty));
+
+                CadUiLanguage.Use(Vi);
+                Assert.Equal("Lớp", view.Block.Text);
+                Assert.Equal("Lớp", view.Part.Text);
+                Assert.Equal("Lớp", ((MenuItem)view.Closed.ContextMenu.Items[0]).Header);
+            });
+
+        [Fact]
+        public void ShownIsOneBindingOnAnElementAndInATemplateAndFollowsTheLanguage() =>
+            OnWindowThread(() =>
+            {
+                LanguageTextsView view = ShownView();
+                TextBlock[] texts = { view.ShownBlock, RowText(view), ButtonText(view) };
+
+                void Says(string block, string row, string button) =>
+                    Assert.Equal(new[] { block, row, button }, texts.Select(t => t.Text));
+
+                foreach (TextBlock text in texts)
+                {
+                    Assert.IsType<BindingExpression>(
+                        BindingOperations.GetBindingExpressionBase(text, TextBlock.TextProperty)
+                    );
+                }
+
+                Says("Open", "Layer", "Layer");
+                CadUiLanguage.Use(Vi);
+                Says("Mở", "Lớp", "Lớp");
+
+                // A trigger of the template is over the binding while the language changes, and under it the binding follows.
+                view.ShownButton.IsEnabled = false;
+                Lay(view);
+                Says("Mở", "Lớp", "Đã mở");
+                CadUiLanguage.Use(CadLanguage.English);
+                Says("Open", "Layer", "Opened");
+                view.ShownButton.IsEnabled = true;
+                Lay(view);
+                Says("Open", "Layer", "Layer");
+                CadUiLanguage.Use(Vi);
+                Says("Mở", "Lớp", "Lớp");
+            });
+
+        [Fact]
+        public void ATextTheCodeHasPutInItsPlaceIsLeft() =>
+            OnWindowThread(() =>
+            {
+                LanguageTextsView view = View();
+                view.Plain.Content = "drawing1.dxf";
+                view.Headed.SetCurrentValue(HeaderedContentControl.HeaderProperty, "drawing2.dxf");
+
+                CadUiLanguage.Use(Vi);
+
+                Assert.Equal("drawing1.dxf", view.Plain.Content);
+                Assert.Equal("drawing2.dxf", view.Headed.Header);
+            });
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference[] MadeAndDropped()
         {
@@ -336,7 +417,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.RefreshHistory();
                 string[] history = model.History.ToArray();
                 string[] session = model.Session.History.ToArray();
-                string prompt = model.Prompt;
+                string prompt = model.Session.PromptText;
                 object command = model.Session.Prompt;
                 int entities = model.Session.Document.Database.ModelSpace.Cast<DxfEntity>().Count();
 
@@ -350,7 +431,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(model.IsCommandRunning);
                 Assert.Same(command, model.Session.Prompt);
-                Assert.Equal(prompt, model.Prompt);
+                // A program reads the English; the window says the prompt in the language chosen.
+                Assert.Equal(prompt, model.Session.PromptText);
+                Assert.Equal(CadTexts.In(prompt, Vi), model.Prompt);
                 Assert.Equal(history, model.History);
                 Assert.Equal(session, model.Session.History);
                 Assert.Equal(entities, model.Session.Document.Database.ModelSpace.Cast<DxfEntity>().Count());

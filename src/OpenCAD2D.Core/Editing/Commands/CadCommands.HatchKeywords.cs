@@ -76,10 +76,10 @@ namespace OpenCAD2D
 
         private static readonly string[] HatchCorners =
         {
-            "bottom Left",
-            "bottom Right",
-            "top rIght",
-            "top lEft",
+            "bottom Left", // not translated: keywords
+            "bottom Right", // not translated: keywords
+            "top rIght", // not translated: keywords
+            "top lEft", // not translated: keywords
             "Center",
         };
 
@@ -108,13 +108,20 @@ namespace OpenCAD2D
             List<IReadOnlyList<CadBoundaryLoop>> picks
         )
         {
-            foreach (CadPrompt prompt in YesNoKept(c, "Retain polyline boundary?", HatchDrawRetainKey, 0.0))
+            foreach (
+                CadPrompt prompt in YesNoKept(
+                    c,
+                    CadTexts.Get("cmd.hatch-keywords.retain-polyline-boundary"),
+                    HatchDrawRetainKey,
+                    0.0
+                )
+            )
             {
                 yield return prompt;
             }
 
             bool retain = c.Remembered(HatchDrawRetainKey, 0.0) != 0.0;
-            yield return CadPrompt.ForPoint("Specify start point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-start-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -196,7 +203,9 @@ namespace OpenCAD2D
                     run.Unfilled = true;
                 }
 
-                yield return CadPrompt.ForPoint("Specify start point for new boundary or <Accept>");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Prompt("cmd.hatch-keywords.specify-start-point-for-new-boundary", null, "<Accept>")
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -474,8 +483,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForSelection(
-                    "Select objects",
-                    taken.Count > 0 ? new[] { "Add boundaries", "Undo" } : new[] { "Add boundaries" }
+                    CadTexts.Get("cmd.common.select-objects"),
+                    taken.Count > 0 ? new[] { "Add boundaries", "Undo" } : new[] { "Add boundaries" } // not translated: keywords
                 );
 
                 if (c.Input.Is("Add boundaries"))
@@ -576,7 +585,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Invalid option keyword.");
+                c.Write(CadTexts.Get("cmd.common.invalid-option"));
             }
         }
 
@@ -610,7 +619,7 @@ namespace OpenCAD2D
             }
             else if (chosen == choices[1])
             {
-                yield return CadPrompt.ForPoint("Select point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.hatch-keywords.select-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -619,7 +628,14 @@ namespace OpenCAD2D
 
                 GeoPoint2 point = c.Input.Point;
 
-                foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
+                foreach (
+                    CadPrompt prompt in YesNoKept(
+                        c,
+                        CadTexts.Get("cmd.hatch-keywords.store-as-default-origin"),
+                        HatchOriginStoreKey,
+                        0.0
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -660,7 +676,14 @@ namespace OpenCAD2D
 
                 mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
 
-                foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
+                foreach (
+                    CadPrompt prompt in YesNoKept(
+                        c,
+                        CadTexts.Get("cmd.hatch-keywords.store-as-default-origin"),
+                        HatchOriginStoreKey,
+                        0.0
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -684,8 +707,12 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchAnnotative(CadCommandContext c, CadHatchSettings settings)
         {
             yield return CadPrompt
-                .ForKeyword("Create annotative hatch", new[] { "Yes", "No" }, settings.Annotative ? "Y" : "N")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(
+                    CadTexts.Get("cmd.hatch-keywords.create-annotative-hatch"),
+                    new[] { "Yes", "No" },
+                    settings.Annotative ? "Y" : "N"
+                )
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
             if (c.Input.Is("Yes"))
             {
@@ -707,8 +734,8 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in ColorAsked(
                     c,
-                    "New color [Truecolor/COlorbook/. (for use current)]",
-                    settings.Color == null ? "use current" : HatchColorOffered(settings.Color),
+                    CadTexts.Prompt("cmd.hatch-keywords.new-color", "[Truecolor/COlorbook/. (for use current)]", null),
+                    settings.Color == null ? "use current" : HatchColorOffered(settings.Color), // not translated: a default the command takes as a keyword
                     true,
                     true,
                     color => settings.Color = color
@@ -721,7 +748,11 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in ColorAsked(
                     c,
-                    "New background color [Truecolor/COlorbook/. (for none)]",
+                    CadTexts.Prompt(
+                        "cmd.hatch-keywords.new-background-color",
+                        "[Truecolor/COlorbook/. (for none)]",
+                        null
+                    ),
                     settings.BackgroundColor == null ? "None" : HatchColorOffered(settings.BackgroundColor),
                     true,
                     true,
@@ -780,13 +811,13 @@ namespace OpenCAD2D
 
                 if (text.Length >= 2 && "COlorbook".StartsWith(text, StringComparison.OrdinalIgnoreCase))
                 {
-                    c.Write("Color books are not available here.");
+                    c.Write(CadTexts.Get("cmd.hatch-keywords.color-books-are-not-available-here"));
                     continue;
                 }
 
                 if (text.Length >= 1 && "Truecolor".StartsWith(text, StringComparison.OrdinalIgnoreCase))
                 {
-                    yield return CadPrompt.ForString("Red,Green,Blue");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.hatch-keywords.red-green-blue"));
                     text = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                     if (text.Length == 0)
@@ -803,7 +834,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("A color number or standard color name is required.");
+                c.Write(CadTexts.Get("cmd.common.color-number-required"));
             }
         }
 
@@ -822,7 +853,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Specify layer or [. (for use current)]",
+                    CadTexts.Prompt("cmd.hatch-keywords.specify-layer-or", "[. (for use current)]", null),
                     settings.Layer ?? "use current"
                 );
 
@@ -844,7 +875,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Cannot find layer \"" + name + "\".");
+                    c.Write(CadTexts.Format("cmd.common.layer-not-found", name));
                     continue;
                 }
 
@@ -932,11 +963,18 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchTransparency(CadCommandContext c, CadHatchSettings settings)
         {
-            string offered = FormatHatchTransparency(settings.Transparency, "use current");
+            string offered = FormatHatchTransparency(settings.Transparency, "use current"); // not translated: a default the command takes as a keyword
 
             while (true)
             {
-                yield return CadPrompt.ForString("Specify transparency value (0-90) or [. (for use current)]", offered);
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt(
+                        "cmd.hatch-keywords.specify-transparency-value-0-90-or",
+                        "[. (for use current)]",
+                        null
+                    ),
+                    offered
+                );
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -947,7 +985,7 @@ namespace OpenCAD2D
 
                 if (!TryParseHatchTransparency(text, false, out DxfTransparency? parsed))
                 {
-                    c.Write("Requires an integer between 0 and 90 or ByLayer/ByBlock.");
+                    c.Write(CadTexts.Get("cmd.hatch-keywords.requires-an-integer-between-0-and"));
                     continue;
                 }
 
@@ -966,7 +1004,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchBoundarySet(CadCommandContext c, HatchRun run)
         {
             yield return CadPrompt.ForKeyword(
-                "Specify candidate set for boundary",
+                CadTexts.Get("cmd.hatch-keywords.specify-candidate-set-for-boundary"),
                 new[] { "New", "Everything" },
                 "Everything"
             );
@@ -982,7 +1020,7 @@ namespace OpenCAD2D
                 if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
                 {
                     run.Candidates = c.Input.Handles.ToList();
-                    c.Write("Analyzing the selected data...");
+                    c.Write(CadTexts.Get("cmd.hatch-keywords.analyzing-the-selected-data"));
                 }
             }
         }
@@ -996,7 +1034,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Specify a boundary gap tolerance value",
+                    CadTexts.Get("cmd.hatch-keywords.specify-a-boundary-gap-tolerance-value"),
                     settings.GapTolerance.ToString("0.####", CultureInfo.InvariantCulture)
                 );
 
@@ -1016,19 +1054,24 @@ namespace OpenCAD2D
                     || double.IsInfinity(gap)
                 )
                 {
-                    c.Write("Requires numeric value.");
+                    c.Write(CadTexts.Get("cmd.common.requires-numeric-value"));
                     continue;
                 }
 
                 if (gap < 0.0 || gap > 5000.0)
                 {
-                    c.Write("Value must be between 0 and 5000.");
+                    c.Write(CadTexts.Get("cmd.hatch-keywords.value-must-be-between-0-and"));
                     continue;
                 }
 
                 settings.GapTolerance = gap;
                 c.Document.HatchSettings = settings.Clone();
-                c.Write("HPGAPTOL set to " + gap.ToString("0.####", CultureInfo.InvariantCulture));
+                c.Write(
+                    CadTexts.Format(
+                        "cmd.hatch-keywords.hpgaptol-set-to",
+                        gap.ToString("0.####", CultureInfo.InvariantCulture)
+                    )
+                );
                 yield break;
             }
         }
@@ -1245,7 +1288,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                throw new InvalidOperationException("The hatch " + handle + " is not in the draw order of its space.");
+                throw new InvalidOperationException(
+                    CadTexts.Format("cmd.hatch-keywords.the-hatch-is-not-in-the", handle)
+                );
             }
         }
     }

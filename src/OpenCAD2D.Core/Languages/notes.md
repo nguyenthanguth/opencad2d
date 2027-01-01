@@ -27,6 +27,20 @@ a space at the start or end of a text is kept.
 | `ui.pdf-ribbon.*` | underlay: a PDF or image shown behind, not part of the drawing | short |
 | `ui.status.tip.*` | name of a drafting aid; the variable and key follow in brackets | |
 | `ui.snap.*`, `ui.global-settings.snap.*` | names of object snaps, as a draughtsman says them | menu, no limit |
+| `cmd.properties.*`, `prop.*` | rows, groups, values and kinds of the Properties palette, as AutoCAD's palette says them; also the choices of its lists | a narrow column: a label is about 130 px, a value too |
+| `cmd.properties.yes`, `.no`, `.none` | values of a row of Properties | short |
+| `cmd.properties.on`, `.off`, `.left`, `.right`, `.top`, `.bottom`, `.center`, `.middle`, `.fit`, `.normal`, `.mark`, `.line`, `.block`, `.text` | values of a row, each named by its row: `.fit` is the justification that fits text between two points, `.mark` a centre mark, `.block` the content of a multileader | short |
+| `prop.properties.varies` | `*VARIES*`, what a row says where the objects chosen differ; AutoCAD keeps the asterisks | short |
+| `ui.dim-style-edit.dim-line-1`, `.dim-line-2`, `.ext-line-1`, `.ext-line-2` | words after a box to tick, under the caption "Suppress" | 100 px |
+| `ui.dim-style-edit.scientific-2` and its kin, `ui.mleader-style.*` in small letters | the same words as the list, inside a sentence | |
+| `ui.dim-style-edit.describe-*`, `ui.mleader-style.describe-*`, `ui.dim-style-manager.describe-*` | the sentence under a preview; `·` parts it | two lines |
+| `ui.quick-select.matches`, `.objects`, `ui.layer-manager.layers`, `.overrides` | counted words put into `ui.quick-select.summary` and `ui.layer-manager.viewport-summary` | |
+| `ui.layer-filter-edit.*`, `ui.layer-states.on-off`, `.frozen-thawed`, `.locked-unlocked` | states of a layer: On, Off, Freeze, Thaw, Lock, Unlock as the verbs and the states AutoCAD's Layer manager names | a column of a table, short |
+| `ui.gdt-material.material-condition` | title of a window 226 px wide | 18 characters |
+| `ui.layer-filter-properties.*`, `ui.edit-layer-state.*`, `ui.layer-translator.*`, `ui.layer-manager.*` column headings | headings of narrow columns, which do not widen | as short as AutoCAD's: Frz, Lock |
+| `ui.rename.*`, `ui.mline-style.*`, `ui.mline-style-edit.*` | refusals and titles of Rename and Multiline Style; STANDARD and the names stay | |
+| `ui.mline-style-edit.red` to `.white`, `.none`, `.select-color` | colours of a list, as AutoCAD names them | 140 px |
+| `ui.lineweight-settings.title.lineweight`, `.current-lineweight` | the title where the window only picks a width; the line under the settings | |
 
 ## The command line
 
@@ -46,3 +60,12 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `cmd.draw-arc.hold-ctrl` | stands at the end of an arc prompt, where `{0}` is | short |
 | `cmd.array.by-the-maxarray-setting`, `.this-would-create-approximately-objects`, `.exceeding-the-limit-of-objects-imposed`, `cmd.change-space.appearance`, `.objects-were-scaled-by-a-factor` | lines that carry one sentence on from one to the next | translate them together |
 | `cmd.draw-circle.to`, `cmd.point-modifiers.of`, `cmd.typed-snap.and` | one word asking for the next point: "tangent to", "midpoint of", INT's "and" | one word |
+| `cmd.inquiry.*` with `{0}` first | a line of LIST: `{0}` is the indentation (spaces) that sets the label at AutoCAD's column; keep it first | the numbers stand under one another where the labels are about as long |
+| `cmd.inquiry.image-*` | label, colon and spaces up to the 25th place, then the value: keep the values in one column | 24 places for the label |
+| `cmd.inquiry.mode` | AREA's mode before a prompt: `(ADD mode) Select objects` | |
+| `cmd.grip-menu.header`, `.header-multiple` | the title of a grip action between stars, `{0}` its name (`cmd.grip-menu.add-vertex` and its like, or STRETCH) | one line |
+| `cmd.layer-copy.objects-changed.one`, `.objects-changed-to-current.one` | "One object": a language whose "one" form also serves 21 writes `{0}` instead | |
+| `cmd.edit.exploded*` | after EXPLODE with options; the form is "one object" or "several" | |
+| `cmd.common.kind-dimension`, and `{0}` of "This {0} belongs to the model ..." and "This {0} cannot be ..." | the kind of the object picked, put into the sentence | phrase so that its gender and case do not matter, as "This object ({0}) ..." |
+| `cmd.layer-options.layer-name-state-color-linetype-lineweight`, `cmd.*.name-description` | the heading over columns that are not translated; `{0}` is the indentation | each word starts where the English one starts, shortened if need be |
+| `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |

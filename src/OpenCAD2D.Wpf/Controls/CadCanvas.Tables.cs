@@ -31,7 +31,7 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush FieldFill = Solid(0x1A1E24);
         private static readonly Pen FieldEdge = Frozen(new Pen(Solid(0x3D9BFF), 1.0));
         private static readonly Typeface BandFace = new Typeface(
-            new FontFamily("Inter, Segoe UI"),
+            new FontFamily("Inter, Segoe UI"), // not translated: a font
             FontStyles.Normal,
             FontWeights.Medium,
             FontStretches.Normal
@@ -925,7 +925,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (drag.Tip != null && cursor.HasValue)
             {
-                DrawDragTip(dc, drag.Tip, cursor.Value, dip);
+                DrawDragTip(dc, CadUiLanguage.Show(drag.Tip), cursor.Value, dip);
             }
         }
 

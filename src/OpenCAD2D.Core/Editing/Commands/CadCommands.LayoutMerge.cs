@@ -18,7 +18,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LayoutMerge(CadCommandContext c)
         {
             string offered = c.Document.CurrentSpace.IsModel ? null : c.Document.CurrentSpace.Name;
-            yield return CadPrompt.ForString("Enter layout(s) to merge", offered).AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.layout-merge.enter-layout-s-to-merge"), offered)
+                .AllowingSpaces();
             string listed = Typed(c, offered ?? string.Empty);
             List<string> wanted = listed.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
 
@@ -27,7 +29,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter destination layout", offered).AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.layout-merge.enter-destination-layout"), offered)
+                .AllowingSpaces();
             string target = Typed(c, offered ?? string.Empty);
 
             if (
@@ -36,7 +40,7 @@ namespace OpenCAD2D
                 || string.Equals(target, "Model", StringComparison.OrdinalIgnoreCase)
             )
             {
-                c.Write("Invalid destination layout.");
+                c.Write(CadTexts.Get("cmd.layout-merge.invalid-destination-layout"));
                 yield break;
             }
 
@@ -48,11 +52,15 @@ namespace OpenCAD2D
 
             if (sources.Count == 0)
             {
-                c.Write("0 layouts merged.");
+                c.Write(CadTexts.Get("cmd.layout-merge.0-layouts-merged"));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Delete unused layouts?", new[] { "Yes", "No" }, "Yes");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.layout-merge.delete-unused-layouts"),
+                new[] { "Yes", "No" },
+                "Yes"
+            );
 
             if (!c.Input.IsNone && !c.Input.Is("Yes") && !c.Input.Is("No"))
             {
@@ -67,7 +75,7 @@ namespace OpenCAD2D
                 c.Apply(
                     new[]
                     {
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, target)
+                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, target) // not translated: the name of an edit, read by programs
                         {
                             ChangesLayouts = true,
                         },
@@ -97,7 +105,7 @@ namespace OpenCAD2D
                 CadLayouts.DeleteLayouts(c.Document, sources);
             }
 
-            c.Write(sources.Count.ToString(CultureInfo.InvariantCulture) + " layouts merged.");
+            c.Write(CadTexts.Plural("cmd.layout-merge.layouts-merged", sources.Count));
         }
 
         // Each source's paper objects moved past what the destination holds, in the order of the tabs: the lower left of a

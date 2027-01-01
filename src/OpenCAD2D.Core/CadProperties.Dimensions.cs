@@ -11,38 +11,45 @@ namespace OpenCAD2D
     /// <summary>The rows of a dimension, as AutoCAD's palette heads them: Misc, Lines &amp; Arrows, Text, Fit and Primary Units.</summary>
     public static partial class CadProperties
     {
-        private static readonly string[] OnOffChoices = { "On", "Off" };
-        internal static readonly string[] VerticalChoices = { "Centered", "Above", "Outside", "JIS", "Below" };
+        private static readonly string[] OnOffChoices = { Word.On, Word.Off };
+        internal static readonly string[] VerticalChoices =
+        {
+            Word.Centered,
+            Word.Above,
+            Word.Outside,
+            "JIS",
+            Word.Below,
+        };
 
         /// <summary>DIMTAD as the Text pos vert row words it.</summary>
         private static string VerticalText(int tad) => VerticalChoices[Math.Max(0, Math.Min(tad, 4))];
 
         private static readonly string[] HorizontalChoices =
         {
-            "Centered",
-            "At Ext Line 1",
-            "At Ext Line 2",
-            "Over Ext Line 1",
-            "Over Ext Line 2",
+            Word.Centered,
+            Word.AtExtLine1,
+            Word.AtExtLine2,
+            Word.OverExtLine1,
+            Word.OverExtLine2,
         };
-        private static readonly string[] FitChoices = { "Both text and arrows", "Arrows", "Text", "Best fit" };
+        private static readonly string[] FitChoices = { Word.BothTextAndArrows, Word.Arrows, Word.Text, Word.BestFit };
         private static readonly string[] MovementChoices =
         {
-            "Move dim line with text",
-            "Move text, add leader",
-            "Move text, no leader",
+            Word.MoveDimLineWithText,
+            Word.MoveTextAddLeader,
+            Word.MoveTextNoLeader,
         };
         private static readonly string[] UnitChoices =
         {
-            "Scientific",
-            "Decimal",
-            "Engineering",
-            "Architectural",
-            "Fractional",
-            "Windows desktop",
+            Word.Scientific,
+            Word.Decimal,
+            Word.Engineering,
+            Word.Architectural,
+            Word.Fractional,
+            Word.WindowsDesktop,
         };
-        private static readonly string[] FractionChoices = { "Horizontal", "Diagonal", "Not stacked" };
-        private static readonly string[] ViewDirectionChoices = { "Left-to-Right", "Right-to-Left" };
+        private static readonly string[] FractionChoices = { Word.Horizontal, Word.Diagonal, Word.NotStacked };
+        private static readonly string[] ViewDirectionChoices = { Word.LeftToRight, Word.RightToLeft };
 
         /// <summary>Reads a dimension's row as text.</summary>
         internal delegate string DimensionRead(DxfDimension dimension, Func<double, string> angle);
@@ -112,40 +119,45 @@ namespace OpenCAD2D
         // Made on first use, after the lists of choices of both files of the class are.
         private static readonly Lazy<DimensionRow[]> LazyRows = new Lazy<DimensionRow[]>(() => new[]
             {
-                new DimensionRow("Misc", "Dim style", (d, a) => d.DimensionStyleName, ParseStyle),
-                new DimensionRow("Misc", "Associative", (d, a) => YesNo(CadDimAssociation.IsAssociative(d)), null),
+                new DimensionRow(Word.Misc, Word.DimStyle, (d, a) => d.DimensionStyleName, ParseStyle),
                 new DimensionRow(
-                    "Lines & Arrows",
-                    "Arrow 1",
+                    Word.Misc,
+                    Word.Associative,
+                    (d, a) => YesNo(CadDimAssociation.IsAssociative(d)),
+                    null
+                ),
+                new DimensionRow(
+                    Word.LinesArrows,
+                    Word.Arrow1,
                     (d, a) => CadArrowheads.NameOf(d.Dimsah ? d.Dimblk1 : d.Dimblk),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => ParseArrow(db, t, true, out w),
                     CadArrowheads.Names
                 ),
                 new DimensionRow(
-                    "Lines & Arrows",
-                    "Arrow 2",
+                    Word.LinesArrows,
+                    Word.Arrow2,
                     (d, a) => CadArrowheads.NameOf(d.Dimsah ? d.Dimblk2 : d.Dimblk),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => ParseArrow(db, t, false, out w),
                     CadArrowheads.Names
                 ),
-                Distance("Lines & Arrows", "Arrow size", d => d.Dimasz, (d, v) => d.Dimasz = v),
+                Distance(Word.LinesArrows, Word.ArrowSize, d => d.Dimasz, (d, v) => d.Dimasz = v),
                 new DimensionRow(
-                    "Lines & Arrows",
-                    "Dim line lineweight",
+                    Word.LinesArrows,
+                    Word.DimLineLineweight,
                     (d, a) => LineWeightText(d.Dimlwd),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Weight(t, (d, v) => d.Dimlwd = v, out w)
                 ),
                 new DimensionRow(
-                    "Lines & Arrows",
-                    "Ext line lineweight",
+                    Word.LinesArrows,
+                    Word.ExtLineLineweight,
                     (d, a) => LineWeightText(d.Dimlwe),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Weight(t, (d, v) => d.Dimlwe = v, out w)
                 ),
-                Switch("Lines & Arrows", "Dim line 1", d => !d.Dimsd1, (d, v) => d.Dimsd1 = !v),
-                Switch("Lines & Arrows", "Dim line 2", d => !d.Dimsd2, (d, v) => d.Dimsd2 = !v),
+                Switch(Word.LinesArrows, Word.DimLine1, d => !d.Dimsd1, (d, v) => d.Dimsd1 = !v),
+                Switch(Word.LinesArrows, Word.DimLine2, d => !d.Dimsd2, (d, v) => d.Dimsd2 = !v),
                 Switch(
-                        "Lines & Arrows",
-                        "Dim line",
+                        Word.LinesArrows,
+                        Word.DimLine,
                         d => !(d.Dimsd1 && d.Dimsd2),
                         (d, v) =>
                         {
@@ -154,24 +166,24 @@ namespace OpenCAD2D
                         }
                     )
                     .On(IsRadius),
-                Colour("Lines & Arrows", "Dim line color", d => d.Dimclrd, (d, v) => d.Dimclrd = v),
-                Linetype("Lines & Arrows", "Dim line linetype", d => d.Dimltype, (d, v) => d.Dimltype = v),
-                Distance("Lines & Arrows", "Dim line ext", d => d.Dimdle, (d, v) => d.Dimdle = v),
-                Switch("Lines & Arrows", "Ext line fixed", d => d.DimfxlenOn, (d, v) => d.DimfxlenOn = v),
-                Distance("Lines & Arrows", "Ext line fixed length", d => d.Dimfxlen, (d, v) => d.Dimfxlen = v),
-                Linetype("Lines & Arrows", "Ext line 1 linetype", d => d.Dimltex1, (d, v) => d.Dimltex1 = v),
-                Linetype("Lines & Arrows", "Ext line 2 linetype", d => d.Dimltex2, (d, v) => d.Dimltex2 = v),
-                Switch("Lines & Arrows", "Ext line 1", d => !d.Dimse1, (d, v) => d.Dimse1 = !v),
-                Switch("Lines & Arrows", "Ext line 2", d => !d.Dimse2, (d, v) => d.Dimse2 = !v),
-                Switch("Lines & Arrows", "Show Ext line", d => !d.Dimse1, (d, v) => d.Dimse1 = !v).On(HasCentre),
-                Colour("Lines & Arrows", "Ext line color", d => d.Dimclre, (d, v) => d.Dimclre = v),
-                Distance("Lines & Arrows", "Ext line ext", d => d.Dimexe, (d, v) => d.Dimexe = v),
-                Distance("Lines & Arrows", "Ext line offset", d => d.Dimexo, (d, v) => d.Dimexo = v),
+                Colour(Word.LinesArrows, Word.DimLineColor, d => d.Dimclrd, (d, v) => d.Dimclrd = v),
+                Linetype(Word.LinesArrows, Word.DimLineLinetype, d => d.Dimltype, (d, v) => d.Dimltype = v),
+                Distance(Word.LinesArrows, Word.DimLineExt, d => d.Dimdle, (d, v) => d.Dimdle = v),
+                Switch(Word.LinesArrows, Word.ExtLineFixed, d => d.DimfxlenOn, (d, v) => d.DimfxlenOn = v),
+                Distance(Word.LinesArrows, Word.ExtLineFixedLength, d => d.Dimfxlen, (d, v) => d.Dimfxlen = v),
+                Linetype(Word.LinesArrows, Word.ExtLine1Linetype, d => d.Dimltex1, (d, v) => d.Dimltex1 = v),
+                Linetype(Word.LinesArrows, Word.ExtLine2Linetype, d => d.Dimltex2, (d, v) => d.Dimltex2 = v),
+                Switch(Word.LinesArrows, Word.ExtLine1, d => !d.Dimse1, (d, v) => d.Dimse1 = !v),
+                Switch(Word.LinesArrows, Word.ExtLine2, d => !d.Dimse2, (d, v) => d.Dimse2 = !v),
+                Switch(Word.LinesArrows, Word.ShowExtLine, d => !d.Dimse1, (d, v) => d.Dimse1 = !v).On(HasCentre),
+                Colour(Word.LinesArrows, Word.ExtLineColor, d => d.Dimclre, (d, v) => d.Dimclre = v),
+                Distance(Word.LinesArrows, Word.ExtLineExt, d => d.Dimexe, (d, v) => d.Dimexe = v),
+                Distance(Word.LinesArrows, Word.ExtLineOffset, d => d.Dimexo, (d, v) => d.Dimexo = v),
                 CentreMarkRow(),
                 CentreMarkSizeRow(),
                 Choice(
-                        "Lines & Arrows",
-                        "Arc length symbol",
+                        Word.LinesArrows,
+                        Word.ArcLengthSymbol,
                         ArcSymbolChoices,
                         0,
                         d => d.Dimarcsym,
@@ -179,37 +191,37 @@ namespace OpenCAD2D
                     )
                     .On(d => d is DxfArcDimension),
                 JogAngleRow(),
-                JogPointRow("Jog location X", d => d.JogPoint, (d, p) => d.JogPoint = p, true),
-                JogPointRow("Jog location Y", d => d.JogPoint, (d, p) => d.JogPoint = p, false),
-                JogPointRow("Center location override X", d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, true),
-                JogPointRow("Center location override Y", d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, false),
-                new DimensionRow("Text", "Fill color", (d, a) => FillText(d), ParseFill),
-                Choice("Text", "Fractional type", FractionChoices, 0, d => d.Dimfrac, (d, v) => d.Dimfrac = v),
-                Colour("Text", "Text color", d => d.Dimclrt, (d, v) => d.Dimclrt = v),
+                JogPointRow(Word.JogLocationX, d => d.JogPoint, (d, p) => d.JogPoint = p, true),
+                JogPointRow(Word.JogLocationY, d => d.JogPoint, (d, p) => d.JogPoint = p, false),
+                JogPointRow(Word.CenterLocationOverrideX, d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, true),
+                JogPointRow(Word.CenterLocationOverrideY, d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, false),
+                new DimensionRow(Word.Text, Word.FillColor, (d, a) => FillText(d), ParseFill),
+                Choice(Word.Text, Word.FractionalType, FractionChoices, 0, d => d.Dimfrac, (d, v) => d.Dimfrac = v),
+                Colour(Word.Text, Word.TextColor, d => d.Dimclrt, (d, v) => d.Dimclrt = v),
                 new DimensionRow(
-                    "Text",
-                    "Text height",
+                    Word.Text,
+                    Word.TextHeight,
                     (d, a) => Length(d.Dimtxt),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                        Real(t, true, true, (d, v) => d.Dimtxt = v, out w, "Text height")
+                        Real(t, true, true, (d, v) => d.Dimtxt = v, out w, Word.TextHeight)
                 ),
                 new DimensionRow(
-                    "Text",
-                    "Text offset",
+                    Word.Text,
+                    Word.TextOffset,
                     (d, a) => Length(d.Dimgap),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                        Real(t, false, false, (d, v) => d.Dimgap = v, out w, "Text offset")
+                        Real(t, false, false, (d, v) => d.Dimgap = v, out w, Word.TextOffset)
                 ),
-                Switch("Text", "Text outside align", d => d.Dimtoh, (d, v) => d.Dimtoh = v),
-                Choice("Text", "Text pos hor", HorizontalChoices, 0, d => d.Dimjust, (d, v) => d.Dimjust = v),
-                Choice("Text", "Text pos vert", VerticalChoices, 0, d => d.Dimtad, (d, v) => d.Dimtad = v),
-                new DimensionRow("Text", "Text style", (d, a) => d.TextStyle?.Name ?? "Standard", ParseTextStyle),
-                Switch("Text", "Text inside align", d => d.Dimtih, (d, v) => d.Dimtih = v),
-                Position("Text position X", true),
-                Position("Text position Y", false),
+                Switch(Word.Text, Word.TextOutsideAlign, d => d.Dimtoh, (d, v) => d.Dimtoh = v),
+                Choice(Word.Text, Word.TextPosHor, HorizontalChoices, 0, d => d.Dimjust, (d, v) => d.Dimjust = v),
+                Choice(Word.Text, Word.TextPosVert, VerticalChoices, 0, d => d.Dimtad, (d, v) => d.Dimtad = v),
+                new DimensionRow(Word.Text, Word.TextStyle, (d, a) => d.TextStyle?.Name ?? "Standard", ParseTextStyle),
+                Switch(Word.Text, Word.TextInsideAlign, d => d.Dimtih, (d, v) => d.Dimtih = v),
+                Position(Word.TextPositionX, true),
+                Position(Word.TextPositionY, false),
                 new DimensionRow(
-                    "Text",
-                    "Text rotation",
+                    Word.Text,
+                    Word.TextRotation,
                     (d, a) => a(d.TextRotation),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                         Real(
@@ -221,12 +233,12 @@ namespace OpenCAD2D
                                     CadUnits.ToDirection(v * Math.PI / 180.0, db.Angbase, db.Angdir) * 180.0 / Math.PI
                                 ),
                             out w,
-                            "Text rotation"
+                            Word.TextRotation
                         )
                 ),
                 new DimensionRow(
-                    "Text",
-                    "Text view direction",
+                    Word.Text,
+                    Word.TextViewDirection,
                     (d, a) => ViewDirectionChoices[d.Dimtxtdirection ? 1 : 0],
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                     {
@@ -234,92 +246,92 @@ namespace OpenCAD2D
                             string.Equals(x, t, StringComparison.OrdinalIgnoreCase)
                         );
                         w = d => d.Dimtxtdirection = index == 1;
-                        return index >= 0 ? null : "Text view direction is Left-to-Right or Right-to-Left.";
+                        return index >= 0 ? null : Word.TextViewDirectionIsLeftTo;
                     },
                     ViewDirectionChoices
                 ),
                 new DimensionRow(
-                    "Text",
-                    "Measurement",
+                    Word.Text,
+                    Word.Measurement,
                     (d, a) => IsAngular(d) ? a(d.Measurement) : Length(d.Measurement),
                     null
                 ),
-                Switch("Fit", "Dim line forced", d => d.Dimtofl, (d, v) => d.Dimtofl = v),
-                Switch("Fit", "Dim line inside", d => d.Dimsoxd, (d, v) => d.Dimsoxd = v),
+                Switch(Word.Fit, Word.DimLineForced, d => d.Dimtofl, (d, v) => d.Dimtofl = v),
+                Switch(Word.Fit, Word.DimLineInside, d => d.Dimsoxd, (d, v) => d.Dimsoxd = v),
                 new DimensionRow(
-                    "Fit",
-                    "Dim scale overall",
+                    Word.Fit,
+                    Word.DimScaleOverall,
                     (d, a) => Factor(d.Dimscale),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                        Real(t, false, true, (d, v) => d.Dimscale = v, out w, "Dim scale overall")
+                        Real(t, false, true, (d, v) => d.Dimscale = v, out w, Word.DimScaleOverall)
                 ),
-                Choice("Fit", "Fit", FitChoices, 0, d => d.Dimatfit, (d, v) => d.Dimatfit = v),
-                Switch("Fit", "Text inside", d => d.Dimtix, (d, v) => d.Dimtix = v),
-                Choice("Fit", "Text movement", MovementChoices, 0, d => d.Dimtmove, (d, v) => d.Dimtmove = v),
+                Choice(Word.Fit, Word.Fit, FitChoices, 0, d => d.Dimatfit, (d, v) => d.Dimatfit = v),
+                Switch(Word.Fit, Word.TextInside, d => d.Dimtix, (d, v) => d.Dimtix = v),
+                Choice(Word.Fit, Word.TextMovement, MovementChoices, 0, d => d.Dimtmove, (d, v) => d.Dimtmove = v),
                 new DimensionRow(
-                    "Primary Units",
-                    "Decimal separator",
+                    Word.PrimaryUnits,
+                    Word.DecimalSeparator,
                     (d, a) =>
-                        d.Dimdsep == ' ' ? "Space"
+                        d.Dimdsep == ' ' ? Word.Space
                         : d.Dimdsep == '\0' ? "."
                         : d.Dimdsep.ToString(),
                     ParseSeparator
                 ),
                 new DimensionRow(
-                    "Primary Units",
-                    "Dim prefix",
+                    Word.PrimaryUnits,
+                    Word.DimPrefix,
                     (d, a) => Prefix(d.Dimpost),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Post(t, true, out w)
                 ),
                 new DimensionRow(
-                    "Primary Units",
-                    "Dim suffix",
+                    Word.PrimaryUnits,
+                    Word.DimSuffix,
                     (d, a) => Suffix(d.Dimpost),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Post(t, false, out w)
                 ),
                 // Read only, as AutoCAD 2021 gives it: the factor of DIMMZF.
-                new DimensionRow("Primary Units", "Dim sub-units scale", (d, a) => Factor(d.Dimmzf), null).On(
+                new DimensionRow(Word.PrimaryUnits, Word.DimSubUnitsScale, (d, a) => Factor(d.Dimmzf), null).On(
                     HasSubUnits
                 ),
-                Distance("Primary Units", "Dim roundoff", d => d.Dimrnd, (d, v) => d.Dimrnd = v),
-                new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Factor(d.Dimlfac), ParseLinearScale),
-                Choice("Primary Units", "Dim units", UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v)
+                Distance(Word.PrimaryUnits, Word.DimRoundoff, d => d.Dimrnd, (d, v) => d.Dimrnd = v),
+                new DimensionRow(Word.PrimaryUnits, Word.DimScaleLinear, (d, a) => Factor(d.Dimlfac), ParseLinearScale),
+                Choice(Word.PrimaryUnits, Word.DimUnits, UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v)
                     .On(IsLength),
-                Choice("Primary Units", "Angle format", AngleChoices, 0, d => d.Dimaunit, (d, v) => d.Dimaunit = v)
+                Choice(Word.PrimaryUnits, Word.AngleFormat, AngleChoices, 0, d => d.Dimaunit, (d, v) => d.Dimaunit = v)
                     .On(IsAngular),
                 Switch(
-                    "Primary Units",
-                    "Suppress leading zeros",
+                    Word.PrimaryUnits,
+                    Word.SuppressLeadingZeros,
                     d => (d.Dimzin & 4) != 0,
                     (d, v) => d.Dimzin = v ? d.Dimzin | 4 : d.Dimzin & ~4,
                     true
                 ),
                 Switch(
-                    "Primary Units",
-                    "Suppress trailing zeros",
+                    Word.PrimaryUnits,
+                    Word.SuppressTrailingZeros,
                     d => (d.Dimzin & 8) != 0,
                     (d, v) => d.Dimzin = v ? d.Dimzin | 8 : d.Dimzin & ~8,
                     true
                 ),
                 Switch(
-                        "Primary Units",
-                        "Suppress zero feet",
+                        Word.PrimaryUnits,
+                        Word.SuppressZeroFeet,
                         d => d.SuppressZeroFeet,
                         (d, v) => d.SuppressZeroFeet = v,
                         true
                     )
                     .On(IsLength),
                 Switch(
-                        "Primary Units",
-                        "Suppress zero inches",
+                        Word.PrimaryUnits,
+                        Word.SuppressZeroInches,
                         d => d.SuppressZeroInches,
                         (d, v) => d.SuppressZeroInches = v,
                         true
                     )
                     .On(IsLength),
                 new DimensionRow(
-                    "Primary Units",
-                    "Precision",
+                    Word.PrimaryUnits,
+                    Word.Precision,
                     (d, a) => PrecisionText(IsAngular(d) && d.Dimadec >= 0 ? d.Dimadec : d.Dimdec),
                     ParsePrecision,
                     PrecisionChoices()
@@ -376,8 +388,8 @@ namespace OpenCAD2D
                 {
                     rows.Add(
                         new CadPropertyRow(
-                            "Text override",
-                            RowText("Text override", () => dimension.DimensionText),
+                            Word.TextOverride,
+                            RowText(Word.TextOverride2, () => dimension.DimensionText),
                             false
                         )
                     );
@@ -443,7 +455,7 @@ namespace OpenCAD2D
                     w = d => set(d, on);
                     return on || string.Equals(t, words[1], StringComparison.OrdinalIgnoreCase)
                         ? null
-                        : label + " is " + words[0] + " or " + words[1] + ".";
+                        : CadTexts.Format("cmd.properties.is-or", label, words[0], words[1]);
                 },
                 words
             );
@@ -475,7 +487,9 @@ namespace OpenCAD2D
                         || string.Equals(x.Replace("(", "").Replace(")", ""), t, StringComparison.OrdinalIgnoreCase)
                     );
                     w = d => set(d, index + first);
-                    return index >= 0 ? null : label + " is one of " + string.Join(", ", words) + ".";
+                    return index >= 0
+                        ? null
+                        : CadTexts.Format("cmd.properties.is-one-of", label, string.Join(", ", words));
                 },
                 words
             );
@@ -514,7 +528,7 @@ namespace OpenCAD2D
 
                     if (t.Length == 0 || !db.LinetypeTable.Has(t))
                     {
-                        return "The drawing has no linetype \"" + t + "\".";
+                        return CadTexts.Format("cmd.properties.the-drawing-has-no-linetype", t);
                     }
 
                     string name = db.LinetypeTable[t].Name;
@@ -534,7 +548,7 @@ namespace OpenCAD2D
         /// </summary>
         private static DimensionRow Position(string label, bool x) =>
             new DimensionRow(
-                "Text",
+                Word.Text,
                 label,
                 (d, a) => Length(x ? d.TextPosition.X : d.TextPosition.Y),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
@@ -570,9 +584,9 @@ namespace OpenCAD2D
 
         /// <summary>The fill behind the words, as the palette writes it: None (DIMTFILL 0), Background (1), or the colour of DIMTFILLCLR (2).</summary>
         private static string FillText(DxfDimension dimension) =>
-            dimension.Dimtfill == 1 ? "Background"
+            dimension.Dimtfill == 1 ? Word.Background
             : dimension.Dimtfill == 2 ? ColorText(dimension.Dimtfillclr)
-            : "None";
+            : Word.None;
 
         /// <summary>A fill typed into the palette: None and Background set DIMTFILL alone; a colour sets DIMTFILL 2 and DIMTFILLCLR.</summary>
         private static string ParseFill(DxfDatabase db, string text, out Action<DxfDimension> write)
@@ -607,10 +621,10 @@ namespace OpenCAD2D
 
             if (!number)
             {
-                return "Dim scale linear is a number.";
+                return Word.DimScaleLinearIsANumber;
             }
 
-            return Math.Abs(value) > 0.0 ? null : "Dim scale linear is a non-zero number.";
+            return Math.Abs(value) > 0.0 ? null : Word.DimScaleLinearIsANon;
         }
 
         private static string Real(
@@ -627,15 +641,17 @@ namespace OpenCAD2D
 
             if (!number)
             {
-                return label + " is a number.";
+                return CadTexts.Format("cmd.properties.is-a-number", label);
             }
 
             if (positive && !(value > 0.0))
             {
-                return label + " is a number above nought.";
+                return CadTexts.Format("cmd.properties.is-a-number-above-nought", label);
             }
 
-            return notNegative && value < 0.0 ? label + " is a number, nought or more." : null;
+            return notNegative && value < 0.0
+                ? CadTexts.Format("cmd.properties.is-a-number-nought-or-more", label)
+                : null;
         }
 
         private static string Weight(
@@ -655,7 +671,7 @@ namespace OpenCAD2D
 
             if (text.Length == 0 || !db.DimStyleTable.Has(text))
             {
-                return "Dimension style \"" + text + "\" not found.";
+                return CadTexts.Format("cmd.properties.dimension-style-not-found", text);
             }
 
             string name = db.DimStyleTable[text].Name;
@@ -676,7 +692,7 @@ namespace OpenCAD2D
 
             if (text.Length == 0 || !db.TextStyleTable.Has(text))
             {
-                return "The drawing has no text style \"" + text + "\".";
+                return CadTexts.Format("cmd.properties.the-drawing-has-no-text-style", text);
             }
 
             string name = db.TextStyleTable[text].Name;
@@ -707,7 +723,7 @@ namespace OpenCAD2D
 
             if (name == null)
             {
-                return "The drawing has no arrowhead \"" + text + "\".";
+                return CadTexts.Format("cmd.properties.the-drawing-has-no-arrowhead", text);
             }
 
             write = d =>
@@ -729,9 +745,7 @@ namespace OpenCAD2D
                 : text.Length == 1 ? text[0]
                 : '\0';
             write = d => d.Dimdsep = separator;
-            return separator == '.' || separator == ',' || separator == ' '
-                ? null
-                : "Decimal separator is a period (.), a comma (,) or Space.";
+            return separator == '.' || separator == ',' || separator == ' ' ? null : Word.DecimalSeparatorIsAPeriodA;
         }
 
         private static string Prefix(string post)
@@ -756,7 +770,7 @@ namespace OpenCAD2D
                 string after = prefix ? Suffix(d.Dimpost) : text;
                 d.Dimpost = before.Length == 0 ? after : before + "<>" + after;
             };
-            return text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0 ? "A prefix or suffix is on one line." : null;
+            return text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0 ? Word.APrefixOrSuffixIsOn : null;
         }
 
         private static string PrecisionText(int places) =>
@@ -776,7 +790,7 @@ namespace OpenCAD2D
 
         private static string ParsePrecision(DxfDatabase db, string text, out Action<DxfDimension> write)
         {
-            string error = ParsePlaces(text, "Precision", out int places);
+            string error = ParsePlaces(text, Word.Precision, out int places);
             write = d =>
             {
                 if (IsAngular(d))
@@ -802,7 +816,7 @@ namespace OpenCAD2D
                     ? text.Length - 2
                 : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int typed) ? typed
                 : -1;
-            return places >= 0 && places <= 8 ? null : label + " is 0 to 8 places, as 0.00.";
+            return places >= 0 && places <= 8 ? null : CadTexts.Format("cmd.properties.is-0-to-8-places-as", label);
         }
     }
 }

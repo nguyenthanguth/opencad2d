@@ -19,19 +19,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>The colour names of AutoCAD's indices 1 to 7, which the colour cell offers.</summary>
         public static readonly IReadOnlyList<string> ColorNames = new[]
         {
-            "Red",
-            "Yellow",
-            "Green",
-            "Cyan",
-            "Blue",
-            "Magenta",
-            "White",
+            CadTexts.Get("ui.layer-manager.red"),
+            CadTexts.Get("ui.layer-manager.yellow"),
+            CadTexts.Get("ui.layer-manager.green"),
+            CadTexts.Get("ui.layer-manager.cyan"),
+            CadTexts.Get("ui.layer-manager.blue"),
+            CadTexts.Get("ui.layer-manager.magenta"),
+            CadTexts.Get("ui.layer-manager.white"),
         };
 
         /// <summary>The weights the weight cell offers: Default and AutoCAD's widths in millimetres.</summary>
         public static readonly IReadOnlyList<string> WeightNames = new[]
         {
-            "Default",
+            CadTexts.Get("ui.layer-manager.default"),
             "0.00",
             "0.05",
             "0.09",
@@ -66,7 +66,7 @@ namespace OpenCAD2D.Wpf
         private readonly DelegateCommand _rename;
         private readonly DelegateCommand _layerStates;
         private string _searchText = string.Empty;
-        private string _sortColumn = "Name";
+        private string _sortColumn = CadTexts.Get("ui.layer-manager.name");
         private bool _sortDescending;
         private bool _isFilterTreeExpanded = true;
         private bool _lastEditable = true;
@@ -121,11 +121,11 @@ namespace OpenCAD2D.Wpf
         public CadDocument Document { get; }
 
         /// <summary>Gets the title of the dialog: "Layer manager · plan.dxf", and in a layout " · Layout1, viewport 2 1:20 current" after it.</summary>
-        public string Title => "Layer manager · " + Document.Title + ViewportTitle();
+        public string Title => CadTexts.Format("ui.layer-manager.title.layer-manager", Document.Title, ViewportTitle());
 
         /// <summary>Gets the header line above the toolbar: "Current layer: WALLS · plan-level2.dxf".</summary>
         public string CurrentLayerLabel =>
-            "Current layer: " + (Document.Database.Clayer ?? "0") + " · " + Document.Title;
+            CadTexts.Format("ui.layer-manager.current-layer", (Document.Database.Clayer ?? "0"), Document.Title);
 
         /// <summary>
         /// Gets whether Delete, Rename, the layer states and the filters are allowed: false while a command is running on the
@@ -140,10 +140,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the notice shown in the yellow strip while a command runs and Delete, Rename and the layer states wait; empty when idle.</summary>
         public string RunningCommandBanner =>
-            IsEditable
-                ? string.Empty
-                : (RunningCommand.Length > 0 ? RunningCommand + " is running." : "A command is running.")
-                    + " Layers can be changed; Delete, Rename and Layer states wait until it ends (Esc ends it).";
+            IsEditable ? string.Empty
+            : RunningCommand.Length > 0
+                ? CadTexts.Format("ui.layer-manager.is-running-layers-can-be-changed", RunningCommand)
+            : CadTexts.Get("ui.layer-manager.a-command-is-running-layers-can");
 
         /// <summary>Gets or sets the column the rows are sorted by (Name by default).</summary>
         public string SortColumn
@@ -151,7 +151,7 @@ namespace OpenCAD2D.Wpf
             get => _sortColumn;
             set
             {
-                string next = string.IsNullOrWhiteSpace(value) ? "Name" : value.Trim();
+                string next = string.IsNullOrWhiteSpace(value) ? CadTexts.Get("ui.layer-manager.name") : value.Trim();
 
                 if (Set(ref _sortColumn, next))
                 {
@@ -619,7 +619,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             NameWidth = nameWidth;
-            _sortColumn = string.IsNullOrWhiteSpace(sortColumn) ? "Name" : sortColumn;
+            _sortColumn = string.IsNullOrWhiteSpace(sortColumn) ? CadTexts.Get("ui.layer-manager.name") : sortColumn;
             _sortDescending = sortDescending;
             _isFilterTreeExpanded = isFilterTreeExpanded;
             Raise(nameof(SortColumn));
@@ -736,20 +736,22 @@ namespace OpenCAD2D.Wpf
             Summary =
                 _target != null
                     ? ViewportSummary(layers.Count)
-                    : MainViewModel.Count(layers.Count)
-                        + (layers.Count == 1 ? " layer" : " layers")
-                        + " · "
-                        + MainViewModel.Count(frozen)
-                        + " frozen · "
-                        + MainViewModel.Count(locked)
-                        + " locked";
+                    : CadTexts.Plural(
+                        "ui.layer-manager.layers-frozen-locked",
+                        layers.Count,
+                        MainViewModel.Count(layers.Count),
+                        MainViewModel.Count(frozen),
+                        MainViewModel.Count(locked)
+                    );
         }
 
         /// <summary>The name of a colour index: Red to White for 1 to 7, else "Color 30".</summary>
         /// <param name="index">The index.</param>
         /// <returns>The name.</returns>
         public static string ColorName(int index) =>
-            index >= 1 && index <= 7 ? ColorNames[index - 1] : "Color " + index.ToString(CultureInfo.InvariantCulture);
+            index >= 1 && index <= 7
+                ? ColorNames[index - 1]
+                : CadTexts.Format("ui.layer-manager.color", index.ToString(CultureInfo.InvariantCulture));
 
         internal void Say(string line) => _say(line);
 
@@ -1069,7 +1071,9 @@ namespace OpenCAD2D.Wpf
                     if (!int.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out index))
                     {
                         _owner.Done(
-                            CadEditResult.Refuse("Invalid colour \"" + typed + "\": give Red to White or 1 to 255.")
+                            CadEditResult.Refuse(
+                                CadTexts.Format("ui.layer-manager.invalid-colour-give-red-to-white", typed)
+                            )
                         );
                         Raise(nameof(ColorName));
                         return;
@@ -1140,7 +1144,7 @@ namespace OpenCAD2D.Wpf
         {
             get =>
                 _weight == DxfLineWeight.ByLineWeightDefault
-                    ? "Default"
+                    ? CadTexts.Get("ui.layer-manager.default")
                     : ((int)_weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             set
             {
@@ -1192,9 +1196,7 @@ namespace OpenCAD2D.Wpf
 
             weight = DxfLineWeight.ByLineWeightDefault;
             _owner.Done(
-                CadEditResult.Refuse(
-                    "Invalid lineweight \"" + typed + "\": give Default or one of AutoCAD's widths, as 0.35."
-                )
+                CadEditResult.Refuse(CadTexts.Format("ui.layer-manager.invalid-lineweight-give-default-or-one", typed))
             );
             return false;
         }

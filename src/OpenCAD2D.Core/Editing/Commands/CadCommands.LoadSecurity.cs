@@ -28,7 +28,7 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional(
                         "TRUSTEDPATHS",
-                        "none",
+                        "none", // not translated: the value a variable shows, read by programs
                         s => s.LoadSecurity.TrustedPaths,
                         (c, typed) =>
                         {

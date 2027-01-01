@@ -430,7 +430,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the label of the snap button of Insert › Reference: "Snap to Underlays ON" or "Snap to Underlays OFF", as PDFOSNAP is.</summary>
         public string SnapToUnderlaysLabel =>
-            CadTexts.Format("ui.main.snap-to-underlays", (IsSnapToUnderlaysOn ? "ON" : "OFF"));
+            IsSnapToUnderlaysOn
+                ? CadTexts.Get("ui.workspace.snap-to-underlays-on")
+                : CadTexts.Get("ui.workspace.snap-to-underlays-off");
 
         /// <summary>Gets the line PDFOSNAP with the setting the drawing has, "PDFOSNAP 1": what the snap button runs, which sets it as it is.</summary>
         public string SnapToUnderlaysOption => "PDFOSNAP " + (IsSnapToUnderlaysOn ? "1" : "0");
