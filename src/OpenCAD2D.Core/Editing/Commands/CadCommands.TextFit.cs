@@ -15,7 +15,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TextFit(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectOneFirst(CadPrompt.ForEntity("Select Text to stretch or shrink")))
+            foreach (
+                CadPrompt prompt in c.SelectOneFirst(
+                    CadPrompt.ForEntity(CadTexts.Get("cmd.text-fit.select-text-to-stretch-or-shrink"))
+                )
+            )
             {
                 yield return prompt;
             }
@@ -25,30 +29,36 @@ namespace OpenCAD2D
 
             if (entity == null)
             {
-                c.Write("No object selected!");
+                c.Write(CadTexts.Get("cmd.text-fit.no-object-selected"));
                 yield break;
             }
 
             if (!(entity is DxfDBText text) || entity is DxfAttributeDefinition)
             {
-                c.Write("Selected object is not Text!");
+                c.Write(CadTexts.Get("cmd.text-fit.selected-object-is-not-text"));
                 yield break;
             }
 
             if (CadLayerEditor.IsLocked(c.Database, text.Layer))
             {
-                c.Write("Selected object is on a locked layer!");
+                c.Write(CadTexts.Get("cmd.text-fit.selected-object-is-on-a-locked"));
                 yield break;
             }
 
             // Of an annotative text the words shown are the ones fitted.
             DxfDBText shown = ShownText(c.Document, text);
             var start = new GeoPoint2(shown.Position.X, shown.Position.Y);
-            yield return CadPrompt.ForPoint("Specify end point", start, new[] { "Start point" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.text-fit.specify-end-point"),
+                start,
+                new[] { "Start point" }
+            );
 
             if (c.Input.Is("Start point"))
             {
-                yield return CadPrompt.ForPoint("Specify new starting point").RefusingEmpty();
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.text-fit.specify-new-starting-point"))
+                    .RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {
@@ -56,7 +66,7 @@ namespace OpenCAD2D
                 }
 
                 start = c.Input.Point;
-                yield return CadPrompt.ForPoint("ending point", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.text-fit.ending-point"), start);
             }
 
             if (!c.Input.IsPoint || !TryWordBox(c.Document, text, out WordBox frame) || !(frame.Width > 0.0))
@@ -81,6 +91,7 @@ namespace OpenCAD2D
 
             double factor = (text.WidthFactor > 0.0 ? text.WidthFactor : 1.0) * length / frame.Width;
             double z = shown.Position.Z;
+            // not translated: the name of an edit, read by programs
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, text.Handle, "Width factor") }, s =>
             {
                 void Fit(DxfEntity entity)

@@ -84,7 +84,7 @@ namespace OpenCAD2D
                     }
 
                     // Edit Boundaries… and Define window: two corners on the command line, the dialog hidden.
-                    yield return CadPrompt.ForPoint("Specify first corner");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -92,7 +92,7 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                     if (!c.Input.IsPoint)
                     {
@@ -103,7 +103,7 @@ namespace OpenCAD2D
 
                     if (!IsValidViewBox(box))
                     {
-                        c.Write("The window has no size.");
+                        c.Write(CadTexts.Get("cmd.views.the-window-has-no-size"));
                         continue;
                     }
 
@@ -126,7 +126,7 @@ namespace OpenCAD2D
                                 new CadEditRecord(
                                     CadEditRecordKind.TableChanged,
                                     null,
-                                    "View boundaries",
+                                    "View boundaries", // not translated: the name of an edit, read by programs
                                     name,
                                     Values(box.MinX, box.MinY, box.MaxX, box.MaxY)
                                 ),
@@ -217,19 +217,19 @@ namespace OpenCAD2D
 
                 if (!CadNamedViews.IsName(name))
                 {
-                    return "Invalid view name.";
+                    return CadTexts.Get("cmd.views.invalid-view-name");
                 }
 
                 if (CadNamedViews.Find(c, name) != null && texts[0] != "1")
                 {
-                    return "A view named " + name + " already exists.";
+                    return CadTexts.Format("cmd.views.a-view-named-already-exists", name);
                 }
 
                 DisplayBox? box = request.NewWindow ?? Shown(c);
 
                 if (box == null)
                 {
-                    return "There is no view to save.";
+                    return CadTexts.Get("cmd.views.there-is-no-view-to-save");
                 }
 
                 CadNamedViews.Save(
@@ -249,7 +249,7 @@ namespace OpenCAD2D
             {
                 if (request.ToRestore == null)
                 {
-                    return "Choose a view and Set Current first.";
+                    return CadTexts.Get("cmd.views.choose-a-view-and-set-current");
                 }
 
                 CadNamedViews.Restore(c, request.ToRestore);
@@ -260,7 +260,7 @@ namespace OpenCAD2D
 
             if (view == null)
             {
-                return "Choose a named view in the list first.";
+                return CadTexts.Get("cmd.views.choose-a-named-view-in-the");
             }
 
             string chosen = view.Name;
@@ -279,20 +279,21 @@ namespace OpenCAD2D
 
                     if (!CadNamedViews.IsName(typed))
                     {
-                        return "Invalid view name.";
+                        return CadTexts.Get("cmd.views.invalid-view-name");
                     }
 
                     DxfViewTableRecord other = CadNamedViews.Find(c, typed);
 
                     if (other != null && !string.Equals(other.Name, chosen, StringComparison.Ordinal))
                     {
-                        return "A view named " + typed + " already exists.";
+                        return CadTexts.Format("cmd.views.a-view-named-already-exists", typed);
                     }
 
                     c.Apply(
                         new[]
                         {
                             // A view is read by nothing that is drawn: a viewport keeps the view it was given, not its name.
+                            // not translated: the name of an edit, read by programs
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", chosen, typed)
                             {
                                 DrawsNothing = true,
@@ -317,7 +318,7 @@ namespace OpenCAD2D
                         || double.IsInfinity(width)
                     )
                     {
-                        return "A view's height and width are numbers above nought.";
+                        return CadTexts.Get("cmd.views.a-views-height-and-width-are");
                     }
 
                     c.Apply(
@@ -326,7 +327,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.TableChanged,
                                 null,
-                                "View size",
+                                "View size", // not translated: the name of an edit, read by programs
                                 chosen,
                                 Values(height, width)
                             ),
@@ -347,11 +348,11 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", ViewOptions);
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), ViewOptions);
 
                 if (c.Input.Is("?"))
                 {
-                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.views.enter-view-name-s-to-list"), "*");
                     ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
                     yield break;
                 }
@@ -364,7 +365,7 @@ namespace OpenCAD2D
                 switch (c.Input.Text)
                 {
                     case "Delete":
-                        yield return CadPrompt.ForString("Enter view name(s) to delete");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.views.enter-view-name-s-to-delete"));
 
                         if (c.Input.Kind == CadInputKind.Text)
                         {
@@ -372,7 +373,7 @@ namespace OpenCAD2D
 
                             if (names.Count == 0)
                             {
-                                c.Write("No matching view names found.");
+                                c.Write(CadTexts.Get("cmd.views.no-matching-view-names-found"));
                             }
                             else
                             {
@@ -385,7 +386,7 @@ namespace OpenCAD2D
                     case "Orthographic":
                         yield return CadPrompt
                             .ForKeyword(
-                                "Enter an option",
+                                CadTexts.Get("cmd.common.enter-an-option"),
                                 new[] { "Top", "Bottom", "Front", "BAck", "Left", "Right" },
                                 "Top"
                             )
@@ -397,14 +398,14 @@ namespace OpenCAD2D
                         }
                         else if (c.Input.Kind == CadInputKind.Keyword)
                         {
-                            c.Write("Orthographic views other than Top look at a model in 3D: a drawing here is 2D.");
+                            c.Write(CadTexts.Get("cmd.views.orthographic-views-other-than-top-look"));
                         }
 
                         yield break;
                     case "Restore":
                         while (true)
                         {
-                            yield return CadPrompt.ForString("Enter view name to restore");
+                            yield return CadPrompt.ForString(CadTexts.Get("cmd.views.enter-view-name-to-restore"));
 
                             if (c.Input.Kind != CadInputKind.Text || string.IsNullOrWhiteSpace(c.Input.Text))
                             {
@@ -416,7 +417,7 @@ namespace OpenCAD2D
 
                             if (view == null)
                             {
-                                c.Write("Cannot find view \"" + typedName + "\".");
+                                c.Write(CadTexts.Format("cmd.views.cannot-find-view", typedName));
                                 continue;
                             }
 
@@ -431,11 +432,13 @@ namespace OpenCAD2D
 
                                 if (through == null)
                                 {
-                                    c.Write("Restoring Model space view.");
+                                    c.Write(CadTexts.Get("cmd.views.restoring-model-space-view"));
 
                                     while (through == null)
                                     {
-                                        yield return CadPrompt.ForEntity("Select Viewport for view");
+                                        yield return CadPrompt.ForEntity(
+                                            CadTexts.Get("cmd.views.select-viewport-for-view")
+                                        );
 
                                         if (c.Input.Kind != CadInputKind.Selection)
                                         {
@@ -464,14 +467,14 @@ namespace OpenCAD2D
                     case "Save":
                     case "Window":
                         bool window = c.Input.Is("Window");
-                        yield return CadPrompt.ForString("Enter view name to save");
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.views.enter-view-name-to-save"));
                         string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (!CadNamedViews.IsName(name))
                         {
                             if (name.Length > 0)
                             {
-                                c.Write("Invalid view name.");
+                                c.Write(CadTexts.Get("cmd.views.invalid-view-name"));
                             }
 
                             yield break;
@@ -481,7 +484,7 @@ namespace OpenCAD2D
 
                         if (window)
                         {
-                            yield return CadPrompt.ForPoint("Specify first corner");
+                            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                             if (!c.Input.IsPoint)
                             {
@@ -489,7 +492,7 @@ namespace OpenCAD2D
                             }
 
                             GeoPoint2 first = c.Input.Point;
-                            yield return CadPrompt.ForPoint("Specify opposite corner", first);
+                            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), first);
 
                             if (!c.Input.IsPoint)
                             {
@@ -501,7 +504,7 @@ namespace OpenCAD2D
 
                         if (box == null || !IsValidViewBox(box.Value))
                         {
-                            c.Write("There is no view to save.");
+                            c.Write(CadTexts.Get("cmd.views.there-is-no-view-to-save"));
                             yield break;
                         }
 
@@ -509,7 +512,10 @@ namespace OpenCAD2D
                         {
                             yield return CadPrompt
                                 .ForKeyword(
-                                    "View \"" + CadNamedViews.Find(c, name).Name + "\" already exists.  Replace it?",
+                                    CadTexts.Format(
+                                        "cmd.views.view-already-exists-replace-it",
+                                        CadNamedViews.Find(c, name).Name
+                                    ),
                                     Array.Empty<string>(),
                                     "N"
                                 )
@@ -535,7 +541,7 @@ namespace OpenCAD2D
 
                         if (saveUcs)
                         {
-                            c.Write("UCSVIEW = 1  UCS will be saved with view");
+                            c.Write(CadTexts.Get("cmd.views.ucsview-1-ucs-will-be-saved"));
                         }
 
                         yield break;
@@ -543,7 +549,7 @@ namespace OpenCAD2D
                         while (true)
                         {
                             yield return CadPrompt.ForKeyword(
-                                "Enter an option",
+                                CadTexts.Get("cmd.common.enter-an-option"),
                                 new[]
                                 {
                                     "Background",
@@ -565,7 +571,7 @@ namespace OpenCAD2D
                                 bool current = UcsViewEnabled(c.Session);
                                 yield return CadPrompt
                                     .ForKeyword(
-                                        "Save current UCS with named views?",
+                                        CadTexts.Get("cmd.views.save-current-ucs-with-named-views"),
                                         new[] { "Yes", "No" },
                                         current ? "Yes" : "No"
                                     )
@@ -582,21 +588,26 @@ namespace OpenCAD2D
 
                             if (!c.Input.Is("Layer snapshot"))
                             {
-                                c.Write(
-                                    "A drawing here is 2D: of a view's settings only its layer snapshot and UCS are kept."
-                                );
+                                c.Write(CadTexts.Get("cmd.views.a-drawing-here-is-2d-of"));
                                 continue;
                             }
 
                             while (true)
                             {
                                 yield return CadPrompt
-                                    .ForKeywordOrText("Enter view name to edit Layer snapshot or", new[] { "?" }, null)
+                                    .ForKeywordOrText(
+                                        CadTexts.Get("cmd.views.enter-view-name-to-edit-layer"),
+                                        new[] { "?" },
+                                        null
+                                    )
                                     .KeepingSpacesWhenTyped();
 
                                 if (c.Input.Is("?"))
                                 {
-                                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                                    yield return CadPrompt.ForString(
+                                        CadTexts.Get("cmd.views.enter-view-name-s-to-list"),
+                                        "*"
+                                    );
                                     ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
                                     continue;
                                 }
@@ -610,13 +621,17 @@ namespace OpenCAD2D
 
                                 if (view == null)
                                 {
-                                    c.Write("No matching view names found.");
+                                    c.Write(CadTexts.Get("cmd.views.no-matching-view-names-found"));
                                     continue;
                                 }
 
                                 string chosen = view.Name;
                                 yield return CadPrompt
-                                    .ForKeyword("Enter an option", new[] { "Save", "Delete" }, "Cancel")
+                                    .ForKeyword(
+                                        CadTexts.Get("cmd.common.enter-an-option"),
+                                        new[] { "Save", "Delete" },
+                                        "Cancel"
+                                    )
                                     .Hiding("Cancel");
 
                                 if (c.Input.Is("Save") || c.Input.Is("Delete"))
@@ -654,15 +669,15 @@ namespace OpenCAD2D
         private static void ListViews(CadCommandContext c, string pattern)
         {
             List<string> names = CadNamedViews.Matching(c, pattern);
-            c.Write("Saved views:");
+            c.Write(CadTexts.Get("cmd.views.saved-views"));
 
             if (names.Count == 0)
             {
-                c.Write("  No matching views found.");
+                c.Write(CadTexts.Join("  ", CadTexts.Get("cmd.views.no-matching-views-found")));
                 return;
             }
 
-            c.Write("View name                        Space");
+            c.Write(CadTexts.Get("cmd.views.view-name-space"));
 
             foreach (string name in names)
             {

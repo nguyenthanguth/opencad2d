@@ -89,7 +89,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("A drawing of R12 holds no table.");
+            c.Write(CadTexts.Get("cmd.table.a-drawing-of-r12-holds-no"));
             return true;
         }
 
@@ -152,13 +152,13 @@ namespace OpenCAD2D
                 || double.IsInfinity(request.ColumnWidth)
             )
             {
-                c.Write("A table needs a column and a data row at least, of a width above nought.");
+                c.Write(CadTexts.Get("cmd.table.a-table-needs-a-column-and"));
                 yield break;
             }
 
             if (request.Columns > MaxTableCount || request.DataRows > MaxTableCount)
             {
-                c.Write("Requires an integer between 1 and 32767.");
+                c.Write(CadTexts.Get("cmd.table.requires-an-integer-between-1-and"));
                 yield break;
             }
 
@@ -172,7 +172,7 @@ namespace OpenCAD2D
 
             if (request.ByWindow)
             {
-                yield return CadPrompt.ForPoint("Specify first corner");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-first-corner"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -183,7 +183,7 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 GeoPoint2 first = corner;
                 yield return CadPrompt
-                    .ForPoint("Specify second corner", corner)
+                    .ForPoint(CadTexts.Get("cmd.table.specify-second-corner"), corner)
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             TableOutline(
@@ -209,7 +209,7 @@ namespace OpenCAD2D
             else
             {
                 yield return CadPrompt
-                    .ForPoint("Specify insertion point")
+                    .ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"))
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             TableOutline(
@@ -273,15 +273,7 @@ namespace OpenCAD2D
             string style = CadTableStyleEditor.Current(c.Database);
             double width = c.Remembered("table.width", 63.5);
             int lines = (int)c.Remembered("table.lines", 1);
-            c.Write(
-                "Current table style: "
-                    + style
-                    + "  Cell width: "
-                    + Length(c, width)
-                    + "  Cell height: "
-                    + lines.ToString(CultureInfo.InvariantCulture)
-                    + " line(s)"
-            );
+            c.Write(CadTexts.Plural("cmd.table.current-table-style-cell-width-cell", lines, style, Length(c, width)));
             int columns = (int)c.Remembered("table.columns", 5);
             bool autoColumns = false;
 
@@ -289,11 +281,11 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForInteger(
-                        "Enter number of columns",
+                        CadTexts.Get("cmd.table.enter-number-of-columns"),
                         new[] { "Auto", "from Style", "data Link" },
                         columns.ToString(CultureInfo.InvariantCulture)
                     )
-                    .Refusing("Requires a positive nonzero integer or option keyword.");
+                    .Refusing(CadTexts.Get("error.table.requires-a-positive-nonzero-integer-or"));
 
                 if (c.Input.Is("Auto"))
                 {
@@ -303,9 +295,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("from Style"))
                 {
-                    c.Write(
-                        "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
-                    );
+                    c.Write(CadTexts.Get("cmd.table.there-are-no-table-styles-containing"));
                     yield break;
                 }
 
@@ -313,22 +303,22 @@ namespace OpenCAD2D
                 {
                     if (CadDataLinks.List(c.Document).Count == 0)
                     {
-                        c.Write("No data links exist in the current drawing.");
-                        c.Write("To create a data link use the DATALINK command.");
+                        c.Write(CadTexts.Get("cmd.table.no-data-links-exist-in-the"));
+                        c.Write(CadTexts.Get("cmd.table.to-create-a-data-link-use"));
                         yield break;
                     }
 
                     while (true)
                     {
                         yield return CadPrompt.ForKeywordOrText(
-                            "Enter the name of a data link or",
+                            CadTexts.Get("cmd.table.enter-the-name-of-a-data"),
                             new[] { "?" },
                             null
                         );
 
                         if (c.Input.Is("?"))
                         {
-                            c.Write("Data Link Name");
+                            c.Write(CadTexts.Get("cmd.table.data-link-name"));
                             c.Write("---------------");
 
                             foreach (CadDataLinkInfo info in CadDataLinks.List(c.Document))
@@ -348,7 +338,7 @@ namespace OpenCAD2D
 
                         if (CadDataLinks.Find(c.Document, typed) == null)
                         {
-                            c.Write("Data link not found.");
+                            c.Write(CadTexts.Get("cmd.table.data-link-not-found"));
                             continue;
                         }
 
@@ -367,13 +357,13 @@ namespace OpenCAD2D
 
                     if (picked < 1)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
                     if (picked > MaxTableCount)
                     {
-                        c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                        c.Write(CadTexts.Get("cmd.table.requires-an-integer-between-1-and-2"));
                         continue;
                     }
 
@@ -395,8 +385,12 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForInteger("Enter number of rows", new[] { "Auto" }, rows.ToString(CultureInfo.InvariantCulture))
-                    .Refusing("Requires a positive nonzero integer or option keyword.");
+                    .ForInteger(
+                        CadTexts.Get("cmd.table.enter-number-of-rows"),
+                        new[] { "Auto" },
+                        rows.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing(CadTexts.Get("error.table.requires-a-positive-nonzero-integer-or"));
 
                 if (c.Input.Is("Auto"))
                 {
@@ -410,13 +404,13 @@ namespace OpenCAD2D
 
                     if (picked < 1)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
                     if (picked > MaxTableCount)
                     {
-                        c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                        c.Write(CadTexts.Get("cmd.table.requires-an-integer-between-1-and-2"));
                         continue;
                     }
 
@@ -433,7 +427,9 @@ namespace OpenCAD2D
             }
 
             bool windowPick = autoColumns || autoRows;
-            string pointMessage = windowPick ? "Specify first corner" : "Specify insertion point";
+            string pointMessage = windowPick
+                ? CadTexts.Get("cmd.common.specify-first-corner")
+                : CadTexts.Get("cmd.common.specify-insertion-point");
             string[] pointKeywords =
                 autoColumns && autoRows ? null
                 : autoColumns ? new[] { "Style", "Width" }
@@ -457,7 +453,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Style"))
                 {
-                    yield return CadPrompt.ForString("Enter table style name", style);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.table.enter-table-style-name"), style);
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                     if (typed.Length > 0)
@@ -466,7 +462,7 @@ namespace OpenCAD2D
 
                         if (found == null)
                         {
-                            c.Write("Invalid table style name.");
+                            c.Write(CadTexts.Get("cmd.table.invalid-table-style-name"));
                         }
                         else
                         {
@@ -482,8 +478,8 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Enter cell width", null, null, Length(c, width))
-                            .Refusing("Requires numeric distance or two points.");
+                            .ForDistance(CadTexts.Get("cmd.table.enter-cell-width"), null, null, Length(c, width))
+                            .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                     } while (NotPositive(c));
 
                     if (c.Input.Kind == CadInputKind.Number)
@@ -500,17 +496,17 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForInteger(
-                                "Enter minimum cell height",
+                                CadTexts.Get("cmd.table.enter-minimum-cell-height"),
                                 null,
                                 lines == 1 ? "1 line" : lines.ToString(CultureInfo.InvariantCulture) + " lines"
                             )
-                            .Refusing("Requires a positive nonzero integer.");
+                            .Refusing(CadTexts.Get("error.table.requires-a-positive-nonzero-integer"));
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
                             if (c.Input.Number < 1.0)
                             {
-                                c.Write("Value must be positive and nonzero.");
+                                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                                 continue;
                             }
 
@@ -535,7 +531,7 @@ namespace OpenCAD2D
 
             if (windowPick)
             {
-                yield return CadPrompt.ForPoint("Specify second corner", firstCorner);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table.specify-second-corner"), firstCorner);
 
                 if (!c.Input.IsPoint)
                 {
@@ -604,9 +600,10 @@ namespace OpenCAD2D
             if (!c.Session.Request("TABLESTYLE", c.Document))
             {
                 c.Write(
-                    "Current table style: \""
-                        + CadTableStyleEditor.Current(c.Database)
-                        + "\". The Table Style dialog is shown by the window."
+                    CadTexts.Format(
+                        "cmd.table.current-table-style-the-table-style",
+                        CadTableStyleEditor.Current(c.Database)
+                    )
                 );
             }
 
@@ -616,7 +613,7 @@ namespace OpenCAD2D
         /// <summary>TABLEDIT: a cell picked, then typed in as <see cref="EditCells"/> does.</summary>
         private static IEnumerable<CadPrompt> TableEdit(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Pick a table cell");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.table.pick-a-table-cell"));
 
             if (!c.Input.IsPoint)
             {
@@ -822,7 +819,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                throw new InvalidOperationException("The window has no width or height to fill.");
+                throw new InvalidOperationException(CadTexts.Get("cmd.table.the-window-has-no-width-or"));
             }
 
             int rows = dataRows + 2;
@@ -968,7 +965,10 @@ namespace OpenCAD2D
 
                 CadInPlaceEdit edit = CellEdit(table, row, column);
                 edit.TableLive = new CadTableLive(c.Document, handle, row, column);
-                yield return CadPrompt.ForInPlaceEdit("Edit table cell " + CadTableEditor.CellName(row, column), edit);
+                yield return CadPrompt.ForInPlaceEdit(
+                    CadTexts.Format("cmd.table.edit-table-cell", CadTableEditor.CellName(row, column)),
+                    edit
+                );
 
                 // The words of a cell taken out, and the editor closed, empty the cell: only Esc leaves it as it was.
                 bool emptied = c.Input.IsNone && edit.Cleared && edit.Value.Length > 0;

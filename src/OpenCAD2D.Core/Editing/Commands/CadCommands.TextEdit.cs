@@ -28,7 +28,7 @@ namespace OpenCAD2D
 
             if (!mtextOnly)
             {
-                c.Write("Current settings: Edit mode = " + (single ? "Single" : "Multiple"));
+                c.Write(CadTexts.Format("cmd.text-edit.current-settings-edit-mode", single ? "Single" : "Multiple"));
             }
 
             int made = 0;
@@ -37,7 +37,7 @@ namespace OpenCAD2D
             {
                 if (mtextOnly)
                 {
-                    yield return CadPrompt.ForEntity("Select an MTEXT object");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.text-edit.select-an-mtext-object"));
                 }
                 else
                 {
@@ -45,7 +45,7 @@ namespace OpenCAD2D
                         CadPrompt asked in c.SelectOneFirst(
                             CadPrompt
                                 .ForEntity(
-                                    "Select an annotation object",
+                                    CadTexts.Get("cmd.text-edit.select-an-annotation-object"),
                                     single ? new[] { "Mode" } : new[] { "Undo", "Mode" }
                                 )
                                 .Expecting(single ? "Last/Mode]:" : "Last/Undo")
@@ -66,7 +66,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Command has been completely undone.");
+                        c.Write(CadTexts.Get("cmd.common.completely-undone"));
                     }
 
                     continue;
@@ -75,7 +75,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Mode"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter a text edit mode option",
+                        CadTexts.Get("cmd.text-edit.enter-a-text-edit-mode-option"),
                         new[] { "Single", "Multiple" },
                         single ? "Single" : "Multiple"
                     );
@@ -84,7 +84,9 @@ namespace OpenCAD2D
                     {
                         single = c.Input.Is("Single");
                         c.Remember(TextEditModeKey, single ? 1.0 : 0.0);
-                        c.Write("Current settings: Edit mode = " + (single ? "Single" : "Multiple"));
+                        c.Write(
+                            CadTexts.Format("cmd.text-edit.current-settings-edit-mode", single ? "Single" : "Multiple")
+                        );
                     }
 
                     continue;
@@ -118,7 +120,7 @@ namespace OpenCAD2D
                 {
                     if (CadLayerEditor.IsLocked(c.Database, definition.Layer))
                     {
-                        c.Write("The object is on a locked layer.");
+                        c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                         continue;
                     }
 
@@ -160,7 +162,7 @@ namespace OpenCAD2D
 
                         if (!c.Session.Request("PROPERTIES"))
                         {
-                            c.Write("Properties edits the attributes: select the object and open it.");
+                            c.Write(CadTexts.Get("cmd.text-edit.properties-edits-the-attributes-select-the"));
                         }
 
                         if (single)
@@ -170,7 +172,7 @@ namespace OpenCAD2D
                     }
                     else if (mtextOnly)
                     {
-                        c.Write("The object selected is not an MTEXT.");
+                        c.Write(CadTexts.Get("cmd.text-edit.the-object-selected-is-not-an"));
                         yield break;
                     }
 
@@ -181,12 +183,14 @@ namespace OpenCAD2D
                 // "The object is on a locked layer." for a TEXT and an MTEXT).
                 if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
-                    c.Write("The object is on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.common.on-locked-layer"));
                     continue;
                 }
 
                 yield return CadPrompt.ForInPlaceEdit(
-                    edit.Kind == CadInPlaceKind.MText ? "Edit multiline text" : "Edit text",
+                    edit.Kind == CadInPlaceKind.MText
+                        ? CadTexts.Get("cmd.text-edit.edit-multiline-text")
+                        : CadTexts.Get("cmd.text-edit.edit-text"),
                     edit
                 );
 
@@ -215,7 +219,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter attribute tag", request.Tag).AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.text-edit.enter-attribute-tag"), request.Tag)
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
@@ -228,11 +234,11 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("The tag cannot contain spaces.");
+                c.Write(CadTexts.Get("cmd.text-edit.the-tag-cannot-contain-spaces"));
             }
 
             yield return CadPrompt
-                .ForString("Enter attribute prompt", request.Prompt)
+                .ForString(CadTexts.Get("cmd.text-edit.enter-attribute-prompt"), request.Prompt)
                 .AllowingSpaces()
                 .ShowingEmptyDefault();
 
@@ -243,7 +249,7 @@ namespace OpenCAD2D
 
             string offered = request.MultipleLines ? request.Default.Replace("\\P", " ") : request.Default;
             yield return CadPrompt
-                .ForString("Enter attribute default value", offered)
+                .ForString(CadTexts.Get("cmd.text-edit.enter-attribute-default-value"), offered)
                 .AllowingSpaces()
                 .ShowingEmptyDefault();
 
@@ -253,7 +259,7 @@ namespace OpenCAD2D
 
                 while (request.MultipleLines)
                 {
-                    yield return CadPrompt.ForString("Enter next line").AllowingSpaces();
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.text-edit.enter-next-line")).AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                     {
@@ -459,7 +465,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("TOLERANCE", c.Document, request))
             {
-                c.Write("Geometric Tolerance is shown by the window: the frame is not edited without it.");
+                c.Write(CadTexts.Get("cmd.text-edit.geometric-tolerance-is-shown-by-the"));
                 return false;
             }
 
@@ -476,7 +482,7 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(c.Database, frame.Layer))
             {
-                c.Write("The " + CadDocument.KindName(frame) + " " + handle + " is on a locked layer.");
+                c.Write(CadTexts.Format("cmd.text-edit.the-is-on-a-locked-layer", CadDocument.KindName(frame), handle));
                 return false;
             }
 
@@ -524,7 +530,7 @@ namespace OpenCAD2D
 
             if (!string.Equals(words, edit.Value, StringComparison.Ordinal))
             {
-                string label = entity is DxfDimension ? "Text override" : "Contents";
+                string label = entity is DxfDimension ? "Text override" : "Contents"; // not translated: the names of properties
                 string value = entity is DxfDimension && words == "<>" ? string.Empty : words;
                 CadEditResult result =
                     CadFields.IsText(entity) && (CadFields.Has(entity) || value.Contains("%<\\"))
@@ -575,7 +581,7 @@ namespace OpenCAD2D
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             edit.Handle,
-                            "Line space factor",
+                            "Line space factor", // not translated: the name of an edit, read by programs
                             Values(mtext.LineSpacingFactor),
                             Values(edit.NewLineSpacing.Value)
                         )
@@ -585,6 +591,7 @@ namespace OpenCAD2D
                 if (edit.NewMask != null)
                 {
                     planned.Add(
+                        // not translated: the name of an edit, read by programs
                         new CadEditRecord(CadEditRecordKind.PropertyChanged, edit.Handle, "Background mask", null, null)
                     );
                 }
@@ -770,7 +777,7 @@ namespace OpenCAD2D
             if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
                 return CadEditResult.Refuse(
-                    "The " + CadDocument.KindName(entity) + " " + handle + " is on a locked layer."
+                    CadTexts.Format("error.text-edit.the-is-on-a-locked-layer", CadDocument.KindName(entity), handle)
                 );
             }
 
@@ -833,7 +840,7 @@ namespace OpenCAD2D
         {
             if (edit.NewMask?.UseMask == true && !masked && !c.Database.File.Supports(1015))
             {
-                c.Write("A DXF older than R2000 (AC1015) has no background of an MTEXT.");
+                c.Write(CadTexts.Get("cmd.text-edit.a-dxf-older-than-r2000-ac1015"));
                 edit.NewMask = null;
             }
         }
@@ -860,7 +867,7 @@ namespace OpenCAD2D
             catch (InvalidOperationException exception)
             {
                 GeometryHelperLog.Warn("CadCommands: the MTEXT editor's columns were not written.", exception);
-                return "The columns were not written: " + exception.Message;
+                return CadTexts.Format("cmd.text-edit.the-columns-were-not-written", exception.Message);
             }
         }
 

@@ -9,7 +9,7 @@ namespace OpenCAD2D
     /// <summary>-SCALELISTEDIT: the drawing's list of scales (ACAD_SCALELIST) listed, added to, taken from and reset.</summary>
     internal static partial class CadCommands
     {
-        private const string InvalidRatio = "Invalid entry. Expects a ratio entered in the following format: \"1:1\"";
+        private static string InvalidRatio => CadTexts.Get("cmd.scale-list.invalid-entry-expects-a-ratio-entered");
 
         /// <summary>The longest name AutoCAD 2021's -SCALELISTEDIT takes for a scale: 64 characters (65 is "Scale name too long.").</summary>
         private const int MaxScaleNameLength = 64;
@@ -26,7 +26,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Enter option",
+                    CadTexts.Get("cmd.scale-list.enter-option"),
                     new[] { "?", "Add", "Delete", "Reset", "Exit" },
                     "Add"
                 );
@@ -45,7 +45,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Delete"))
                 {
                     yield return CadPrompt
-                        .ForString("Enter scale name to delete or * to delete all unused scales")
+                        .ForString(CadTexts.Get("cmd.scale-list.enter-scale-name-to-delete-or"))
                         .AllowingSpaces();
                     DeleteScales(c, (c.Input.Text ?? string.Empty).Trim());
                     continue;
@@ -53,17 +53,21 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Reset"))
                 {
-                    yield return CadPrompt.ForKeyword("Reset scale list to defaults?", new[] { "Yes", "No" }, "No");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Get("cmd.scale-list.reset-scale-list-to-defaults"),
+                        new[] { "Yes", "No" },
+                        "No"
+                    );
 
                     if (!c.Input.Is("Yes"))
                     {
-                        c.Write("Scale list not reset.");
+                        c.Write(CadTexts.Get("cmd.scale-list.scale-list-not-reset"));
                         continue;
                     }
 
                     if (c.Apply(ScaleListRecord("Reset"), ResetScales).Succeeded)
                     {
-                        c.Write("Scale list reset to default entries.");
+                        c.Write(CadTexts.Get("cmd.scale-list.scale-list-reset-to-default-entries"));
                     }
 
                     continue;
@@ -78,16 +82,18 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter name for new scale").AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.scale-list.enter-name-for-new-scale"))
+                        .AllowingSpaces();
                     name = (c.Input.Text ?? string.Empty).Trim();
 
                     if (name.Length == 0)
                     {
-                        c.Write("Must enter a valid name.");
+                        c.Write(CadTexts.Get("cmd.scale-list.must-enter-a-valid-name"));
                     }
                     else if (name.Length > MaxScaleNameLength)
                     {
-                        c.Write("Scale name too long.");
+                        c.Write(CadTexts.Get("cmd.scale-list.scale-name-too-long"));
                     }
                     else
                     {
@@ -102,7 +108,7 @@ namespace OpenCAD2D
                 {
                     c.Write(string.Empty);
                     yield return CadPrompt.ForKeyword(
-                        name + " already exists.  Redefine scale?",
+                        CadTexts.Format("cmd.scale-list.already-exists-redefine-scale", name),
                         new[] { "Yes", "No" },
                         "No"
                     );
@@ -118,7 +124,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter scale ratio").AllowingSpaces();
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.scale-list.enter-scale-ratio")).AllowingSpaces();
 
                     if (!c.Input.IsNone && TryReadRatio(c.Input.Text, out paper, out drawing))
                     {
@@ -164,7 +170,7 @@ namespace OpenCAD2D
         /// <summary>? of -SCALELISTEDIT: the scales numbered, with their paper and drawing units and the scale they give, as AutoCAD lists them.</summary>
         private static void ListScales(CadCommandContext c)
         {
-            c.Write("    Scale Name             Paper Units  Drawing Units  Effective Scale");
+            c.Write(CadTexts.Join("    ", CadTexts.Get("cmd.scale-list.scale-name-paper-units-drawing-units")));
             c.Write("    ----------             -----------  -------------  ---------------");
             int number = 0;
 
@@ -216,19 +222,19 @@ namespace OpenCAD2D
 
             if (found == null)
             {
-                c.Write("Scale " + name + " not found.");
+                c.Write(CadTexts.Format("cmd.scale-list.scale-not-found", name));
                 return;
             }
 
             if (Scales(c.Database).Count == 1)
             {
-                c.Write("Scale list must contain at least one scale. " + found.Name + " not deleted.");
+                c.Write(CadTexts.Format("cmd.scale-list.scale-list-must-contain-at-least", found.Name));
                 return;
             }
 
             if (!Removable(c.Database, found.Name))
             {
-                c.Write("Scale " + found.Name + " is referenced so it cannot be deleted.");
+                c.Write(CadTexts.Format("cmd.scale-list.scale-is-referenced-so-it-cannot", found.Name));
                 return;
             }
 
@@ -236,7 +242,7 @@ namespace OpenCAD2D
 
             if (c.Apply(ScaleListRecord(named), s => ScaleList(s.Database).RemoveContext(named)).Succeeded)
             {
-                c.Write(named + " scale deleted.");
+                c.Write(CadTexts.Format("cmd.scale-list.scale-deleted", named));
             }
         }
 
@@ -418,6 +424,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // not translated: the name of an edit, read by programs
             CadEditResult result = c.Apply(ScaleListRecord("Edit Drawing Scales"), s =>
                 WriteScaleList(s.Database, request.Scales)
             );
@@ -453,6 +460,7 @@ namespace OpenCAD2D
                 return null;
             }
 
+            // not translated: the name of an edit, read by programs
             return document.ApplyEdit("SCALELISTEDIT", ScaleListRecord("Edit Drawing Scales"), s =>
                 WriteScaleList(s.Database, request.Scales)
             );
@@ -554,6 +562,7 @@ namespace OpenCAD2D
             for (int i = 0; i < renamed.Count; i++)
             {
                 var scale = (DxfAnnotationScale)list.GetContext(renamed[i].Original);
+                // not translated: a name the drawing holds for a moment while scales are renamed
                 scale.Name = "GH scale being renamed " + i.ToString(CultureInfo.InvariantCulture);
                 handles[renamed[i]] = scale;
             }
@@ -626,6 +635,7 @@ namespace OpenCAD2D
         }
 
         private static IReadOnlyList<CadEditRecord> ScaleListRecord(string what) =>
+            // not translated: the name of an edit, read by programs
             new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Scale list", null, what) };
 
         private static DxfObjectContextCollection ScaleList(DxfDatabase database) =>

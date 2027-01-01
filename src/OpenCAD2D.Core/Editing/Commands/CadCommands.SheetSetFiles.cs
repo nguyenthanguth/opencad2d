@@ -15,8 +15,7 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private const string NoSheetSetWindow =
-            "The Sheet Set Manager is a palette of the window; there is none to open the sheet set in.";
+        private static string NoSheetSetWindow => CadTexts.Get("cmd.sheet-set-files.the-sheet-set-manager-is-a");
 
         private static void AddSheetSetFilesTo(CadCommandRegistry registry)
         {
@@ -120,7 +119,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> OpenSheetSetTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter name of sheet set to open").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.sheet-set-files.enter-name-of-sheet-set-to"))
+                .AllowingSpaces();
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
             if (typed.Length == 0)
@@ -132,13 +133,13 @@ namespace OpenCAD2D
 
             if (!FileThere(c, file))
             {
-                c.Write("File can not be opened.");
+                c.Write(CadTexts.Get("cmd.sheet-set-files.file-can-not-be-opened"));
                 yield break;
             }
 
             if (!IsSheetSetFile(file))
             {
-                c.Write("Sheet Set file is not valid.");
+                c.Write(CadTexts.Get("cmd.sheet-set-files.sheet-set-file-is-not-valid"));
                 yield break;
             }
 
@@ -214,7 +215,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Create a sheet set using", new[] { "Example", "Drawings" }, "Example");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.sheet-set-files.create-a-sheet-set-using"),
+                new[] { "Example", "Drawings" },
+                "Example"
+            );
 
             if (!c.Input.IsNone && !c.Input.Is("Example") && !c.Input.Is("Drawings"))
             {
@@ -236,22 +241,24 @@ namespace OpenCAD2D
 
                 yield return found.Count == 0
                     ? CadPrompt
-                        .ForString("Select a sheet set to use as an example (the path of a .dst)")
+                        .ForString(CadTexts.Get("cmd.sheet-set-files.select-a-sheet-set-to-use"))
                         .AllowingSpaces()
-                    : CadPrompt.ForString("Select a sheet set to use as an example", "1").AllowingSpaces();
+                    : CadPrompt
+                        .ForString(CadTexts.Get("cmd.sheet-set-files.select-a-sheet-set-to-use-2"), "1")
+                        .AllowingSpaces();
                 string chosen = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
                 examplePath = ExampleOf(c, found, chosen.Length == 0 && found.Count > 0 ? "1" : chosen);
 
                 if (examplePath == null)
                 {
-                    c.Write("Cannot find the specified sheet set data (DST) file.");
+                    c.Write(CadTexts.Get("cmd.sheet-set-files.cannot-find-the-specified-sheet-set"));
                     yield break;
                 }
             }
             else
             {
                 yield return CadPrompt
-                    .ForString("Enter the drawings whose layouts become the sheets, separated by commas")
+                    .ForString(CadTexts.Get("cmd.sheet-set-files.enter-the-drawings-whose-layouts-become"))
                     .AllowingSpaces();
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
 
@@ -279,7 +286,7 @@ namespace OpenCAD2D
                             || e is InvalidOperationException
                         )
                     {
-                        c.Write("Cannot read the drawing " + drawing + ": " + e.Message);
+                        c.Write(CadTexts.Format("cmd.sheet-set-files.cannot-read-the-drawing", drawing, e.Message));
                         yield break;
                     }
 
@@ -295,7 +302,9 @@ namespace OpenCAD2D
 
             while (path == null)
             {
-                yield return CadPrompt.ForString("Name of new sheet set").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.sheet-set-files.name-of-new-sheet-set"))
+                    .AllowingSpaces();
                 name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (name.Length == 0)
@@ -303,11 +312,15 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForString("Description (optional)").AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.sheet-set-files.description-optional"))
+                    .AllowingSpaces();
                 string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
 
                 string folder = c.Session.SheetSetOptions.StoreFolder;
-                yield return CadPrompt.ForString("Store sheet set data file (.dst) here", folder).AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.sheet-set-files.store-sheet-set-data-file-dst"), folder)
+                    .AllowingSpaces();
                 string typedFolder = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
                 folder = typedFolder.Length == 0 ? folder : typedFolder;
                 string made = Path.Combine(folder, FileNameOf(name) + ".dst");
@@ -319,14 +332,14 @@ namespace OpenCAD2D
 
                 if (File.Exists(made))
                 {
-                    c.Write("This file already exists. Please enter a different filename.");
+                    c.Write(CadTexts.Get("cmd.sheet-set-files.this-file-already-exists-please-enter"));
                     continue;
                 }
 
                 if (!Directory.Exists(folder))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "The location entered is not an existing folder. Create the folder",
+                        CadTexts.Get("cmd.sheet-set-files.the-location-entered-is-not-an"),
                         new[] { "Yes", "No" },
                         "Yes"
                     );
@@ -342,7 +355,7 @@ namespace OpenCAD2D
                 if (example)
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Create a folder hierarchy based on subsets",
+                        CadTexts.Get("cmd.sheet-set-files.create-a-folder-hierarchy-based-on"),
                         new[] { "Yes", "No" },
                         "No"
                     );
@@ -359,7 +372,7 @@ namespace OpenCAD2D
                 path = file.Path;
             }
 
-            c.Write("The sheet set \"" + name + "\" is made: " + path + ".");
+            c.Write(CadTexts.Format("cmd.sheet-set-files.the-sheet-set-is-made", name, path));
             OpenInManager(c, path);
         }
 
@@ -450,7 +463,7 @@ namespace OpenCAD2D
                     || e is InvalidOperationException
                 )
             {
-                c.Write("Cannot create the sheet set file " + path + ": " + e.Message);
+                c.Write(CadTexts.Format("cmd.sheet-set-files.cannot-create-the-sheet-set-file", path, e.Message));
                 return null;
             }
         }

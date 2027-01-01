@@ -20,9 +20,9 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Reverse(CadCommandContext c)
         {
-            c.Write("Select line, polyline, spline or helix to reverse direction:");
+            c.Write(CadTexts.Get("cmd.reverse.select-line-polyline-spline-or-helix"));
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", Reversible))
+            foreach (CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.common.select-objects"), Reversible))
             {
                 yield return prompt;
             }
@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Write("Object direction has been reversed.");
+                c.Write(CadTexts.Get("cmd.reverse.object-direction-has-been-reversed"));
             }
         }
 

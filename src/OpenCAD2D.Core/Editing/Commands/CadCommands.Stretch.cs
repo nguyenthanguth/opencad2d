@@ -32,9 +32,9 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("Select objects to stretch by crossing-window or crossing-polygon...");
+                c.Write(CadTexts.Get("cmd.stretch.select-objects-to-stretch-by-crossing"));
                 yield return CadPrompt
-                    .ForSelection("Select objects")
+                    .ForSelection(CadTexts.Get("cmd.common.select-objects"))
                     .WhenFound(c.ReportLocked)
                     .LeavingOutLocked()
                     .OpeningWindowOnMiss()
@@ -243,9 +243,7 @@ namespace OpenCAD2D
                 if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
                 {
                     c.Write(
-                        "This "
-                            + CadOwnerEditGate.Describe(entity)
-                            + " belongs to the model and cannot be stretched here."
+                        CadTexts.Format("cmd.stretch.this-belongs-to-the-model-and", CadOwnerEditGate.Describe(entity))
                     );
                     continue;
                 }
@@ -1585,7 +1583,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify first source point").Refusing("Invalid input.").RefusingEmpty();
+            yield return CadPrompt
+                .ForPoint(CadTexts.Get("cmd.stretch.specify-first-source-point"))
+                .Refusing(CadTexts.Get("error.stretch.invalid-input"))
+                .RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -1596,8 +1597,8 @@ namespace OpenCAD2D
 
             // The objects moved by the one pair, as they are moved where no second pair is given.
             yield return CadPrompt
-                .ForPoint("Specify first destination point", p1)
-                .Refusing("Invalid input.")
+                .ForPoint(CadTexts.Get("cmd.stretch.specify-first-destination-point"), p1)
+                .Refusing(CadTexts.Get("error.stretch.invalid-input"))
                 .RefusingEmpty()
                 .Previewing(
                     CadPreview.MovingOne(
@@ -1619,7 +1620,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 q1 = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify second source point");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.stretch.specify-second-source-point"));
 
             if (!c.Input.IsPoint)
             {
@@ -1640,8 +1641,8 @@ namespace OpenCAD2D
 
             // The objects moved and turned by the two pairs, as they are where the third is not given and they are not scaled.
             yield return CadPrompt
-                .ForPoint("Specify second destination point", p2)
-                .Refusing("Invalid input.")
+                .ForPoint(CadTexts.Get("cmd.stretch.specify-second-destination-point"), p2)
+                .Refusing(CadTexts.Get("error.stretch.invalid-input"))
                 .RefusingEmpty()
                 .Previewing(
                     CadPreview.MovingOne(
@@ -1664,19 +1665,24 @@ namespace OpenCAD2D
 
             if ((p2 - p1).Length <= tolerance || (q2 - q1).Length <= tolerance)
             {
-                c.Write("The source and destination points of a pair cannot be one point.");
+                c.Write(CadTexts.Get("cmd.stretch.the-source-and-destination-points-of"));
                 yield break;
             }
 
             GeoTransform3 moved = Aligned(p1, q1, p2, q2);
-            yield return CadPrompt.ForPoint("Specify third source point or", null, null, "continue");
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.stretch.specify-third-source-point-or"),
+                null,
+                null,
+                "continue"
+            );
 
             if (c.Input.IsPoint)
             {
                 GeoPoint2 p3 = c.Input.Point;
                 yield return CadPrompt
-                    .ForPoint("Specify third destination point", p3)
-                    .Refusing("Invalid input.")
+                    .ForPoint(CadTexts.Get("cmd.stretch.specify-third-destination-point"), p3)
+                    .Refusing(CadTexts.Get("error.stretch.invalid-input"))
                     .RefusingEmpty();
 
                 if (!c.Input.IsPoint)
@@ -1704,7 +1710,7 @@ namespace OpenCAD2D
             else if (c.Input.IsNone)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Scale objects based on alignment points?",
+                    CadTexts.Get("cmd.stretch.scale-objects-based-on-alignment-points"),
                     new[] { "Yes", "No" },
                     "N"
                 );
@@ -1728,9 +1734,10 @@ namespace OpenCAD2D
                 if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
                 {
                     c.Write(
-                        "This "
-                            + CadOwnerEditGate.Describe(entity)
-                            + " belongs to the model and cannot be aligned here."
+                        CadTexts.Format(
+                            "cmd.stretch.this-belongs-to-the-model-and-2",
+                            CadOwnerEditGate.Describe(entity)
+                        )
                     );
                     continue;
                 }

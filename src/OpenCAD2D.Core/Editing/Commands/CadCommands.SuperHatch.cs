@@ -25,7 +25,11 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> SuperHatch(CadCommandContext c)
         {
             int type = (int)c.Remembered(SuperHatchTypeKey, 0.0);
-            yield return CadPrompt.ForKeyword("Enter pattern type", SuperHatchTypes, SuperHatchTypes[type]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.super-hatch.enter-pattern-type"),
+                SuperHatchTypes,
+                SuperHatchTypes[type]
+            );
             int chosen = Chosen(c, SuperHatchTypes, type);
 
             if (chosen < 0)
@@ -73,11 +77,13 @@ namespace OpenCAD2D
 
             var areas = new List<List<List<GeoPoint2>>>();
             var picked = new List<IReadOnlyList<CadBoundaryLoop>>();
-            c.Write("Boundaries are looked for among the objects in view.");
+            c.Write(CadTexts.Get("cmd.super-hatch.boundaries-are-looked-for-among-the"));
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify internal point").ReturningOnEscape();
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.super-hatch.specify-internal-point"))
+                    .ReturningOnEscape();
 
                 if (c.Input.IsEscape)
                 {
@@ -93,7 +99,7 @@ namespace OpenCAD2D
                 // The one placed is out of sight while the areas are looked for, as AutoCAD hides it.
                 IReadOnlyList<CadBoundaryLoop> found;
 
-                using (c.LongWork("Hatching"))
+                using (c.LongWork(CadTexts.Get("cmd.super-hatch.hatching")))
                 {
                     found = CadBoundaryFinder.Find(
                         c.Document,
@@ -116,11 +122,11 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Valid hatch boundary not found.");
+                    c.Write(CadTexts.Get("cmd.super-hatch.valid-hatch-boundary-not-found"));
                 }
                 else if (Specified(picked, found[0], c.Session.Tolerance))
                 {
-                    c.Write("This area has already been specified.");
+                    c.Write(CadTexts.Get("cmd.super-hatch.this-area-has-already-been-specified"));
                 }
                 else
                 {
@@ -136,7 +142,7 @@ namespace OpenCAD2D
 
             if (areas.Count == 0)
             {
-                c.Write("No area was picked: nothing is hatched.");
+                c.Write(CadTexts.Get("cmd.super-hatch.no-area-was-picked-nothing-is"));
                 EraseSuperHatchPlaced(c, placed.Value);
                 yield break;
             }
@@ -154,18 +160,21 @@ namespace OpenCAD2D
 
                 if (cells > CadAssocArray.MostItems)
                 {
-                    c.Write("Request rejected.");
+                    c.Write(CadTexts.Get("cmd.super-hatch.request-rejected"));
                     c.Write(
-                        "This would create approximately "
-                            + cells.ToString("F0", CultureInfo.InvariantCulture)
-                            + " copies,"
+                        CadTexts.Plural(
+                            "cmd.super-hatch.this-would-create-approximately-copies",
+                            (long)Math.Min(cells, 1e15),
+                            cells.ToString("F0", CultureInfo.InvariantCulture)
+                        )
                     );
                     c.Write(
-                        "exceeding the limit of "
-                            + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
-                            + " objects imposed"
+                        CadTexts.Plural(
+                            "cmd.super-hatch.exceeding-the-limit-of-objects-imposed",
+                            CadAssocArray.MostItems
+                        )
                     );
-                    c.Write("by the MaxArray setting.");
+                    c.Write(CadTexts.Get("cmd.super-hatch.by-the-maxarray-setting"));
                     EraseSuperHatchPlaced(c, placed.Value);
                     yield break;
                 }
@@ -173,14 +182,14 @@ namespace OpenCAD2D
                 // AutoCAD asks before a tile small against its areas is laid over them all.
                 if (window.Value.Dx + window.Value.Dy < 0.04 * 2.0 * Span(areas))
                 {
-                    c.Write("The copies are very small beside the areas picked, and laying them may take long.");
+                    c.Write(CadTexts.Get("cmd.super-hatch.the-copies-are-very-small-beside"));
                     yield return CadPrompt
-                        .ForKeyword("Lay them all?", new[] { "Yes", "No" }, "Yes")
+                        .ForKeyword(CadTexts.Get("cmd.super-hatch.lay-them-all"), new[] { "Yes", "No" }, "Yes")
                         .ReturningOnEscape();
 
                     if (!c.Input.IsNone && !c.Input.Is("Yes"))
                     {
-                        c.Write("Nothing hatched.");
+                        c.Write(CadTexts.Get("cmd.super-hatch.nothing-hatched"));
                         EraseSuperHatchPlaced(c, placed.Value);
                         yield break;
                     }
@@ -196,7 +205,7 @@ namespace OpenCAD2D
                 MakeGroup(c, null, "Superhatch", made, announce: false);
             }
 
-            c.Write("Done.");
+            c.Write(CadTexts.Get("cmd.super-hatch.done"));
         }
 
         // The frame the copies are laid in: its origin where the object placed stands, turned as it is, the block's extents in
@@ -258,7 +267,7 @@ namespace OpenCAD2D
 
                 if (kind == "Select")
                 {
-                    yield return CadPrompt.ForEntity("Select an image, a wipeout, or a block or xref reference");
+                    yield return CadPrompt.ForEntity(CadTexts.Get("cmd.super-hatch.select-an-image-a-wipeout-or"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -325,7 +334,13 @@ namespace OpenCAD2D
 
                 string handle = placed.Handle;
                 yield return CadPrompt
-                    .ForKeyword("Keep the " + kind.ToUpperInvariant() + " placed here?", new[] { "Yes", "No" }, "Yes")
+                    .ForKeyword(
+                        kind == "Block" ? CadTexts.Get("cmd.super-hatch.keep-the-block-placed-here")
+                            : kind == "Xref" ? CadTexts.Get("cmd.super-hatch.keep-the-xref-placed-here")
+                            : CadTexts.Get("cmd.super-hatch.keep-the-image-placed-here"),
+                        new[] { "Yes", "No" },
+                        "Yes"
+                    )
                     .ReturningOnEscape();
 
                 if (c.Input.Is("No") || c.Input.IsEscape)
@@ -359,18 +374,24 @@ namespace OpenCAD2D
 
             if (window == null)
             {
-                c.Write("The object placed has no extents to space the copies by.");
+                c.Write(CadTexts.Get("cmd.super-hatch.the-object-placed-has-no-extents"));
                 yield break;
             }
 
-            string name = c.Document.FindEntity(handle) is DxfRasterImage ? "IMAGE" : "BLOCK";
-            c.Write("Pick a window round the " + name + ": its width and height are the column and row spacing.");
+            bool picture = c.Document.FindEntity(handle) is DxfRasterImage;
+            c.Write(
+                picture
+                    ? CadTexts.Get("cmd.super-hatch.pick-a-window-round-the-image")
+                    : CadTexts.Get("cmd.super-hatch.pick-a-window-round-the-block")
+            );
 
             while (true)
             {
                 yield return CadPrompt
                     .ForPoint(
-                        "Specify " + name.ToLowerInvariant() + " first corner <extents>",
+                        picture
+                            ? CadTexts.Prompt("cmd.super-hatch.specify-image-first-corner", null, "<extents>")
+                            : CadTexts.Prompt("cmd.super-hatch.specify-block-first-corner", null, "<extents>"),
                         null,
                         new[] { "Extents" }
                     )
@@ -393,7 +414,9 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Other corner", first).ReturningOnEscape();
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.super-hatch.other-corner"), first)
+                    .ReturningOnEscape();
 
                 if (c.Input.IsEscape)
                 {
@@ -421,7 +444,11 @@ namespace OpenCAD2D
                     || maxY < window.MaxY - same
                 )
                 {
-                    c.Write("*Invalid* The window has to hold the whole " + name + ".");
+                    c.Write(
+                        picture
+                            ? CadTexts.Get("cmd.super-hatch.invalid-the-window-has-to-hold-image")
+                            : CadTexts.Get("cmd.super-hatch.invalid-the-window-has-to-hold-block")
+                    );
                     continue;
                 }
 
@@ -432,7 +459,7 @@ namespace OpenCAD2D
 
             if (window.Dx <= c.Session.Tolerance.EqualPoint || window.Dy <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* The window has no width or no height.");
+                c.Write(CadTexts.Get("cmd.super-hatch.invalid-the-window-has-no-width"));
                 yield break;
             }
 

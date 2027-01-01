@@ -28,7 +28,9 @@ namespace OpenCAD2D
             while (true)
             {
                 foreach (
-                    CadPrompt asked in c.SelectFirst(CadPrompt.ForSelection("Select objects", new[] { "Settings" }))
+                    CadPrompt asked in c.SelectFirst(
+                        CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"), new[] { "Settings" })
+                    )
                 )
                 {
                     yield return asked;
@@ -70,7 +72,7 @@ namespace OpenCAD2D
             var pictures = new TextPictures();
 
             // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
-            using CadProgressMeter meter = c.LongWork("Combining text");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.txt2-mtxt.combining-text"));
             meter.SetLimit(texts.Count);
 
             foreach (string handle in texts)
@@ -199,9 +201,11 @@ namespace OpenCAD2D
 
             c.Write(
                 result.Succeeded
-                    ? ordered.Count.ToString(CultureInfo.InvariantCulture)
-                        + (ordered.Count == 1 ? " text object" : " text objects")
-                        + " combined into 1 MTEXT."
+                    ? CadTexts.Plural(
+                        "cmd.txt2-mtxt.text-objects-combined-into-1-mtext",
+                        ordered.Count,
+                        ordered.Count.ToString(CultureInfo.InvariantCulture)
+                    )
                     : result.Message
             );
         }
@@ -349,13 +353,13 @@ namespace OpenCAD2D
         {
             yield return CadPrompt
                 .ForDistance(
-                    "Specify the width of the MTEXT, 0 for no limit",
+                    CadTexts.Get("cmd.txt2-mtxt.specify-the-width-of-the-mtext"),
                     null,
                     null,
                     Length(c, c.Remembered("txt2mtxt.width", 0.0))
                 )
                 .RefusingNumbers(4)
-                .Refusing("Requires numeric distance or two points.");
+                .Refusing(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
 
             if (c.Input.Kind == CadInputKind.Number)
             {
@@ -363,19 +367,19 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForKeyword(
-                "Keep each text as a paragraph of its own?",
+                CadTexts.Get("cmd.txt2-mtxt.keep-each-text-as-a-paragraph"),
                 new[] { "Yes", "No" },
                 c.Remembered("txt2mtxt.paragraphs", 1.0) != 0.0 ? "Yes" : "No"
             );
             c.Remember("txt2mtxt.paragraphs", c.Input.Is("No") ? 0.0 : 1.0);
             yield return CadPrompt.ForKeyword(
-                "Erase the original texts?",
+                CadTexts.Get("cmd.txt2-mtxt.erase-the-original-texts"),
                 new[] { "Yes", "No" },
                 c.Remembered("txt2mtxt.erase", 1.0) != 0.0 ? "Yes" : "No"
             );
             c.Remember("txt2mtxt.erase", c.Input.Is("No") ? 0.0 : 1.0);
             yield return CadPrompt.ForKeyword(
-                "Order the texts by position or as selected?",
+                CadTexts.Get("cmd.txt2-mtxt.order-the-texts-by-position-or"),
                 new[] { "Position", "Selection" },
                 c.Remembered("txt2mtxt.order", 0.0) == 0.0 ? "Position" : "Selection"
             );

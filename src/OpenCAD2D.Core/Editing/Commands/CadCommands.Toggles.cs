@@ -25,7 +25,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter mode", new[] { "ON", "OFF" }, on ? "ON" : "OFF");
+                yield return CadPrompt.ForKeywordOrText(
+                    CadTexts.Get("cmd.toggles.enter-mode"),
+                    new[] { "ON", "OFF" },
+                    on ? "ON" : "OFF"
+                );
                 typed =
                     c.Input.Is("ON") || c.Input.Text == "1" ? "ON"
                     : c.Input.Is("OFF") || c.Input.Text == "0" ? "OFF"
@@ -36,7 +40,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Invalid option keyword.");
+                c.Write(CadTexts.Get("cmd.common.invalid-option"));
             }
 
             if (typed != null && (typed == "ON") != on)
@@ -62,14 +66,14 @@ namespace OpenCAD2D
             double elevation = model ? c.Database.Elevation : c.Database.Pelevation;
             double thickness = c.Database.Thickness;
             yield return CadPrompt.ForDistance(
-                "Specify new default elevation",
+                CadTexts.Get("cmd.toggles.specify-new-default-elevation"),
                 null,
                 null,
                 CadCommandContext.Length(elevation)
             );
             double newElevation = c.Input.Kind == CadInputKind.Number ? c.Input.Number : elevation;
             yield return CadPrompt.ForDistance(
-                "Specify new default thickness",
+                CadTexts.Get("cmd.toggles.specify-new-default-thickness"),
                 null,
                 null,
                 CadCommandContext.Length(thickness)
@@ -119,7 +123,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify snap spacing",
+                    CadTexts.Get("cmd.toggles.specify-snap-spacing"),
                     null,
                     new[] { "ON", "OFF", "Aspect", "Legacy", "Style", "Type" },
                     offered
@@ -133,7 +137,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Legacy") || c.Input.Is("Style") || c.Input.Is("Type"))
                 {
-                    c.Write("That is a setting of the drawing window; this session has none.");
+                    c.Write(CadTexts.Get("cmd.toggles.that-is-a-setting-of-the"));
                     yield break;
                 }
 
@@ -168,7 +172,9 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForDistance(
-                        axis == 0 ? "Specify horizontal spacing" : "Specify vertical spacing",
+                        axis == 0
+                            ? CadTexts.Get("cmd.toggles.specify-horizontal-spacing")
+                            : CadTexts.Get("cmd.toggles.specify-vertical-spacing"),
                         null,
                         null,
                         CadCommandContext.Length(typed[axis])
@@ -202,7 +208,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            c.Write("Value must be positive and nonzero.");
+            c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             return false;
         }
 

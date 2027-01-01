@@ -36,8 +36,10 @@ namespace OpenCAD2D
                 case "Block":
                     return "block";
                 case "dEtailviewstyle":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "detail view style";
                 case "Dimstyle":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "dimension style";
                 case "LAyer":
                     return "layer";
@@ -46,19 +48,270 @@ namespace OpenCAD2D
                 case "Material":
                     return "material";
                 case "multileadeRstyle":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "multileader style";
                 case "seCtionviewstyle":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "section view style";
                 case "Style":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "text style";
                 case "Tablestyle":
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "table style";
                 case "Ucs":
                     return "ucs";
                 case "VIew":
                     return "view";
                 default:
+                    // not translated: the noun of the edit's name; what is said of a kind is a sentence of its own
                     return "viewport configuration";
+            }
+        }
+
+        // RENAME's prompt for the old name: a sentence for each kind, as each of the others below.
+        private static string RenameOldPrompt(string kind)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Get("cmd.rename.enter-old-block-name");
+                case "dEtailviewstyle":
+                    return CadTexts.Get("cmd.rename.enter-old-detail-view-style-name");
+                case "Dimstyle":
+                    return CadTexts.Get("cmd.rename.enter-old-dimension-style-name");
+                case "LAyer":
+                    return CadTexts.Get("cmd.rename.enter-old-layer-name");
+                case "LType":
+                    return CadTexts.Get("cmd.rename.enter-old-linetype-name");
+                case "Material":
+                    return CadTexts.Get("cmd.rename.enter-old-material-name");
+                case "multileadeRstyle":
+                    return CadTexts.Get("cmd.rename.enter-old-multileader-style-name");
+                case "seCtionviewstyle":
+                    return CadTexts.Get("cmd.rename.enter-old-section-view-style-name");
+                case "Style":
+                    return CadTexts.Get("cmd.rename.enter-old-text-style-name");
+                case "Tablestyle":
+                    return CadTexts.Get("cmd.rename.enter-old-table-style-name");
+                case "Ucs":
+                    return CadTexts.Get("cmd.rename.enter-old-ucs-name");
+                case "VIew":
+                    return CadTexts.Get("cmd.rename.enter-old-view-name");
+                default:
+                    return CadTexts.Get("cmd.rename.enter-old-viewport-configuration-name");
+            }
+        }
+
+        // The prompt for the new name.
+        private static string RenameNewPrompt(string kind)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Get("cmd.rename.enter-new-block-name");
+                case "dEtailviewstyle":
+                    return CadTexts.Get("cmd.rename.enter-new-detail-view-style-name");
+                case "Dimstyle":
+                    return CadTexts.Get("cmd.rename.enter-new-dimension-style-name");
+                case "LAyer":
+                    return CadTexts.Get("cmd.rename.enter-new-layer-name");
+                case "LType":
+                    return CadTexts.Get("cmd.rename.enter-new-linetype-name");
+                case "Material":
+                    return CadTexts.Get("cmd.rename.enter-new-material-name");
+                case "multileadeRstyle":
+                    return CadTexts.Get("cmd.rename.enter-new-multileader-style-name");
+                case "seCtionviewstyle":
+                    return CadTexts.Get("cmd.rename.enter-new-section-view-style-name");
+                case "Style":
+                    return CadTexts.Get("cmd.rename.enter-new-text-style-name");
+                case "Tablestyle":
+                    return CadTexts.Get("cmd.rename.enter-new-table-style-name");
+                case "Ucs":
+                    return CadTexts.Get("cmd.rename.enter-new-ucs-name");
+                case "VIew":
+                    return CadTexts.Get("cmd.rename.enter-new-view-name");
+                default:
+                    return CadTexts.Get("cmd.rename.enter-new-viewport-configuration-name");
+            }
+        }
+
+        // A name that stays as it is.
+        private static string RenameRefused(string kind, string old)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Format("cmd.rename.cannot-rename-block", old);
+                case "dEtailviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-detail-view-style", old);
+                case "Dimstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-dimension-style", old);
+                case "LAyer":
+                    return CadTexts.Format("cmd.rename.cannot-rename-layer", old);
+                case "LType":
+                    return CadTexts.Format("cmd.rename.cannot-rename-linetype", old);
+                case "Material":
+                    return CadTexts.Format("cmd.rename.cannot-rename-material", old);
+                case "multileadeRstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-multileader-style", old);
+                case "seCtionviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-section-view-style", old);
+                case "Style":
+                    return CadTexts.Format("cmd.rename.cannot-rename-text-style", old);
+                case "Tablestyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-table-style", old);
+                case "Ucs":
+                    return CadTexts.Format("cmd.rename.cannot-rename-ucs", old);
+                case "VIew":
+                    return CadTexts.Format("cmd.rename.cannot-rename-view", old);
+                default:
+                    return CadTexts.Format("cmd.rename.cannot-rename-viewport-configuration", old);
+            }
+        }
+
+        // A name that cannot become another.
+        private static string RenameRefusedTo(string kind, string old, string wanted)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Format("cmd.rename.cannot-rename-block-to", old, wanted);
+                case "dEtailviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-detail-view-style-to", old, wanted);
+                case "Dimstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-dimension-style-to", old, wanted);
+                case "LAyer":
+                    return CadTexts.Format("cmd.rename.cannot-rename-layer-to", old, wanted);
+                case "LType":
+                    return CadTexts.Format("cmd.rename.cannot-rename-linetype-to", old, wanted);
+                case "Material":
+                    return CadTexts.Format("cmd.rename.cannot-rename-material-to", old, wanted);
+                case "multileadeRstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-multileader-style-to", old, wanted);
+                case "seCtionviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-section-view-style-to", old, wanted);
+                case "Style":
+                    return CadTexts.Format("cmd.rename.cannot-rename-text-style-to", old, wanted);
+                case "Tablestyle":
+                    return CadTexts.Format("cmd.rename.cannot-rename-table-style-to", old, wanted);
+                case "Ucs":
+                    return CadTexts.Format("cmd.rename.cannot-rename-ucs-to", old, wanted);
+                case "VIew":
+                    return CadTexts.Format("cmd.rename.cannot-rename-view-to", old, wanted);
+                default:
+                    return CadTexts.Format("cmd.rename.cannot-rename-viewport-configuration-to", old, wanted);
+            }
+        }
+
+        // A name the drawing has none of.
+        private static string RenameNotFound(string kind, string old)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Format("cmd.rename.cannot-find-block", old);
+                case "dEtailviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-detail-view-style", old);
+                case "Dimstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-dimension-style", old);
+                case "LAyer":
+                    return CadTexts.Format("cmd.common.layer-not-found", old);
+                case "LType":
+                    return CadTexts.Format("cmd.rename.cannot-find-linetype", old);
+                case "Material":
+                    return CadTexts.Format("cmd.rename.cannot-find-material", old);
+                case "multileadeRstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-multileader-style", old);
+                case "seCtionviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-section-view-style", old);
+                case "Style":
+                    return CadTexts.Format("cmd.common.text-style-not-found", old);
+                case "Tablestyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-table-style", old);
+                case "Ucs":
+                    return CadTexts.Format("cmd.rename.cannot-find-ucs", old);
+                case "VIew":
+                    return CadTexts.Format("cmd.rename.cannot-find-view", old);
+                default:
+                    return CadTexts.Format("cmd.rename.cannot-find-viewport-configuration", old);
+            }
+        }
+
+        // The same as AutoCAD says it of a kind kept in a dictionary, with no period.
+        private static string RenameNotInDictionary(string kind, string old)
+        {
+            switch (kind)
+            {
+                case "dEtailviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-detail-view-style-no-period", old);
+                case "Material":
+                    return CadTexts.Format("cmd.rename.cannot-find-material-no-period", old);
+                case "multileadeRstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-multileader-style-no-period", old);
+                case "seCtionviewstyle":
+                    return CadTexts.Format("cmd.rename.cannot-find-section-view-style-no-period", old);
+                default:
+                    return CadTexts.Format("cmd.rename.cannot-find-table-style-no-period", old);
+            }
+        }
+
+        // A name no object of the kind can have.
+        private static string RenameBadName(string kind)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Get("cmd.common.invalid-block-name");
+                case "Dimstyle":
+                    return CadTexts.Get("cmd.rename.invalid-dimension-style-name");
+                case "LAyer":
+                    return CadTexts.Get("cmd.common.invalid-layer-name");
+                case "LType":
+                    return CadTexts.Get("cmd.common.invalid-linetype-name");
+                case "Style":
+                    return CadTexts.Get("cmd.rename.invalid-text-style-name");
+                case "Ucs":
+                    return CadTexts.Get("cmd.rename.invalid-ucs-name");
+                case "VIew":
+                    return CadTexts.Get("cmd.rename.invalid-view-name");
+                default:
+                    return CadTexts.Get("cmd.rename.invalid-viewport-configuration-name");
+            }
+        }
+
+        // A name another object has.
+        private static string RenameTaken(string kind, string wanted)
+        {
+            switch (kind)
+            {
+                case "Block":
+                    return CadTexts.Format("cmd.rename.a-block-named-already-exists", wanted);
+                case "dEtailviewstyle":
+                    return CadTexts.Format("cmd.rename.a-detail-view-style-named-already-exists", wanted);
+                case "Dimstyle":
+                    return CadTexts.Format("cmd.rename.a-dimension-style-named-already-exists", wanted);
+                case "LAyer":
+                    return CadTexts.Format("cmd.rename.a-layer-named-already-exists", wanted);
+                case "LType":
+                    return CadTexts.Format("cmd.rename.a-linetype-named-already-exists", wanted);
+                case "Material":
+                    return CadTexts.Format("cmd.rename.a-material-named-already-exists", wanted);
+                case "multileadeRstyle":
+                    return CadTexts.Format("cmd.rename.a-multileader-style-named-already-exists", wanted);
+                case "seCtionviewstyle":
+                    return CadTexts.Format("cmd.rename.a-section-view-style-named-already-exists", wanted);
+                case "Style":
+                    return CadTexts.Format("cmd.rename.a-text-style-named-already-exists", wanted);
+                case "Tablestyle":
+                    return CadTexts.Format("cmd.rename.a-table-style-named-already-exists", wanted);
+                case "Ucs":
+                    return CadTexts.Format("cmd.rename.a-ucs-named-already-exists", wanted);
+                case "VIew":
+                    return CadTexts.Format("cmd.rename.a-view-named-already-exists-typed", wanted);
+                default:
+                    return CadTexts.Format("cmd.rename.a-viewport-configuration-named-already-exists", wanted);
             }
         }
 
@@ -72,16 +325,16 @@ namespace OpenCAD2D
         // The Named Objects of AutoCAD 2021's Rename dialog and the kind of -RENAME each is, in the dialog's order.
         private static readonly string[][] RenameDialogKinds =
         {
-            new[] { "Blocks", "Block" },
-            new[] { "Dimension styles", "Dimstyle" },
-            new[] { "Layers", "LAyer" },
-            new[] { "Linetypes", "LType" },
-            new[] { "Multileader styles", "multileadeRstyle" },
-            new[] { "Table styles", "Tablestyle" },
-            new[] { "Text styles", "Style" },
-            new[] { "UCSs", "Ucs" },
-            new[] { "Viewports", "VPort" },
-            new[] { "Views", "VIew" },
+            new[] { CadTexts.Get("ui.rename.blocks"), "Block" },
+            new[] { CadTexts.Get("ui.rename.dimension-styles"), "Dimstyle" },
+            new[] { CadTexts.Get("ui.rename.layers"), "LAyer" },
+            new[] { CadTexts.Get("ui.rename.linetypes"), "LType" },
+            new[] { CadTexts.Get("ui.rename.multileader-styles"), "multileadeRstyle" },
+            new[] { CadTexts.Get("ui.rename.table-styles"), "Tablestyle" },
+            new[] { CadTexts.Get("ui.rename.text-styles"), "Style" },
+            new[] { CadTexts.Get("ui.rename.ucss"), "Ucs" },
+            new[] { CadTexts.Get("ui.rename.viewports"), "VPort" },
+            new[] { CadTexts.Get("ui.rename.views"), "VIew" },
         };
 
         /// <summary>
@@ -112,7 +365,11 @@ namespace OpenCAD2D
                 string kind = RenameDialogKinds.FirstOrDefault(k => k[0] == rename.Kind)?[1];
                 string refused =
                     kind == null || !RenameExists(c, kind, rename.OldName)
-                        ? "Cannot find " + (kind == null ? "object" : RenameNoun(kind)) + " \"" + rename.OldName + "\"."
+                        ? kind == null
+                            ? CadTexts.Format("cmd.rename.cannot-find-object", rename.OldName)
+                            : kind == "Ucs"
+                                ? CadTexts.Format("cmd.rename.cannot-find-ucs-of-the-dialog", rename.OldName)
+                                : RenameNotFound(kind, rename.OldName)
                         : Rename(c, kind, rename.OldName, rename.NewName.Trim());
 
                 if (refused != null)
@@ -176,7 +433,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RenameTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter object type to rename", RenameKinds);
+            yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.rename.enter-object-type-to-rename"), RenameKinds);
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -190,14 +447,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string noun = RenameNoun(kind);
-            string word = RenameWord(noun);
             bool dictionaryKind = IsDictionaryRenameKind(kind);
             string old;
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter old " + noun + " name");
+                yield return CadPrompt.ForString(RenameOldPrompt(kind));
 
                 if (c.Input.Kind != CadInputKind.Text && c.Input.Kind != CadInputKind.None)
                 {
@@ -230,19 +485,19 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        c.Write("Cannot rename " + noun + " \"" + old + "\".");
+                        c.Write(RenameRefused(kind, old));
                         continue;
                     }
 
                     if (!RenameExists(c, kind, old))
                     {
-                        c.Write("Cannot find " + word + " \"" + old + "\"");
+                        c.Write(RenameNotInDictionary(kind, old));
                         continue;
                     }
 
                     if ((kind == "dEtailviewstyle" || kind == "seCtionviewstyle") && IsProtectedViewStyle(old))
                     {
-                        c.Write("Cannot rename " + noun + " \"" + old + "\".");
+                        c.Write(RenameRefused(kind, old));
                         continue;
                     }
 
@@ -252,20 +507,20 @@ namespace OpenCAD2D
                 // An empty name, one with a character no name has, a wildcard, and for a linetype ByLayer and ByBlock are no names.
                 if (!RenameNameFits(kind, old))
                 {
-                    c.Write("Invalid " + word + " name.");
+                    c.Write(RenameBadName(kind));
                     continue;
                 }
 
                 if (!RenameExists(c, kind, old))
                 {
-                    c.Write("Cannot find " + word + " \"" + old + "\".");
+                    c.Write(RenameNotFound(kind, old));
                     continue;
                 }
 
                 // Layer 0 and Continuous end the command, as *Invalid* where AutoCAD ends it.
                 if ((kind == "LAyer" && old == "0") || (kind == "LType" && IsContinuous(old)))
                 {
-                    c.Write("Cannot rename " + noun + " \"" + old + "\".");
+                    c.Write(RenameRefused(kind, old));
                     c.Write("*Invalid*");
                     yield break;
                 }
@@ -276,8 +531,8 @@ namespace OpenCAD2D
 
                     if (found != null && found.IsFromExternalReference)
                     {
-                        c.Write("Caution! \"" + found.Name + "\" is an externally referenced block.");
-                        c.Write("Renaming it will also rename its dependent symbols.");
+                        c.Write(CadTexts.Format("cmd.rename.caution-is-an-externally-referenced-block", found.Name));
+                        c.Write(CadTexts.Get("cmd.rename.renaming-it-will-also-rename-its"));
                     }
                 }
 
@@ -286,7 +541,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter new " + noun + " name");
+                yield return CadPrompt.ForString(RenameNewPrompt(kind));
 
                 if (c.Input.Kind != CadInputKind.Text && c.Input.Kind != CadInputKind.None)
                 {
@@ -304,13 +559,13 @@ namespace OpenCAD2D
 
                     if (!RenameNameFits(kind, wanted))
                     {
-                        c.Write("Cannot rename " + noun + " \"" + old + "\" to \"" + wanted + "\".");
+                        c.Write(RenameRefusedTo(kind, old, wanted));
                         continue;
                     }
                 }
                 else if (!RenameNameFits(kind, wanted))
                 {
-                    c.Write("Invalid " + word + " name.");
+                    c.Write(RenameBadName(kind));
                     continue;
                 }
 
@@ -318,7 +573,7 @@ namespace OpenCAD2D
                 // the old one in other letters, is the rename itself.
                 if (!string.Equals(wanted, old, StringComparison.OrdinalIgnoreCase) && RenameExists(c, kind, wanted))
                 {
-                    c.Write("A " + noun + " named \"" + wanted + "\" already exists.");
+                    c.Write(RenameTaken(kind, wanted));
 
                     if (kind != "Material" && kind != "dEtailviewstyle" && kind != "seCtionviewstyle")
                     {
@@ -344,9 +599,6 @@ namespace OpenCAD2D
                 }
             }
         }
-
-        /// <summary>The noun AutoCAD 2021 writes in the words "Invalid ... name." and "Cannot find ...": the noun of the prompts, but for UCS in capitals.</summary>
-        private static string RenameWord(string noun) => noun == "ucs" ? "UCS" : noun;
 
         private static bool IsContinuous(string name) =>
             string.Equals(name, "Continuous", StringComparison.OrdinalIgnoreCase);
@@ -442,7 +694,7 @@ namespace OpenCAD2D
                         && c.Document.Ucs.Find(wanted) != null
                     )
                     {
-                        return "A ucs named \"" + wanted + "\" already exists.";
+                        return CadTexts.Format("cmd.rename.a-ucs-named-already-exists", wanted);
                     }
 
                     try
@@ -452,13 +704,13 @@ namespace OpenCAD2D
                     }
                     catch (ArgumentException)
                     {
-                        return "Invalid UCS name.";
+                        return CadTexts.Get("cmd.rename.invalid-ucs-name");
                     }
 
                 case "VIew":
                     if (!CadNamedViews.IsName(wanted))
                     {
-                        return "Invalid view name.";
+                        return CadTexts.Get("cmd.rename.invalid-view-name");
                     }
 
                     DxfViewTableRecord other = CadNamedViews.Find(c, wanted);
@@ -466,12 +718,13 @@ namespace OpenCAD2D
 
                     if (other != null && !string.Equals(other.Name, was, StringComparison.OrdinalIgnoreCase))
                     {
-                        return "A view named " + other.Name + " already exists.";
+                        return CadTexts.Format("cmd.rename.a-view-named-already-exists", other.Name);
                     }
 
                     result = c.Apply(
                         new[]
                         {
+                            // not translated: the name of an edit, read by programs
                             new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", was, wanted)
                             {
                                 IsLayerLook = true,
@@ -531,7 +784,7 @@ namespace OpenCAD2D
 
             if (actualOld == null)
             {
-                return "Cannot find " + noun + " \"" + old + "\"";
+                return RenameNotInDictionary(kind, old);
             }
 
             if (string.Equals(actualOld, wanted, StringComparison.Ordinal))
@@ -541,13 +794,14 @@ namespace OpenCAD2D
 
             if (!string.Equals(actualOld, wanted, StringComparison.OrdinalIgnoreCase) && dictionary.Contains(wanted))
             {
-                return "A " + noun + " named \"" + wanted + "\" already exists.";
+                return RenameTaken(kind, wanted);
             }
 
             CadEditResult result = c.Apply(
                 new[]
                 {
                     // A material, a detail view style or a section view style is read by nothing drawn in 2D.
+                    // not translated: the name of an edit, read by programs
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename " + noun, actualOld, wanted)
                     {
                         DrawsNothing = true,

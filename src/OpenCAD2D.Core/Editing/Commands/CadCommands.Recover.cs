@@ -30,7 +30,12 @@ namespace OpenCAD2D
                 CadUiRequestEventArgs asked = c.Session.Ask(
                     "GETFILED",
                     c.Document,
-                    new CadGetFileRequest("Select File", offered ?? string.Empty, "dwg;dxf", 4)
+                    new CadGetFileRequest(
+                        CadTexts.Get("cmd.recover.select-file"),
+                        offered ?? string.Empty,
+                        "dwg;dxf",
+                        4
+                    )
                 );
 
                 if (asked.Handled)
@@ -44,7 +49,7 @@ namespace OpenCAD2D
 
                     if (!FileThere(c, CadSettingsFile.LongIfNeeded(name)))
                     {
-                        c.Write("Cannot find the specified drawing file.");
+                        c.Write(CadTexts.Get("cmd.recover.cannot-find-the-specified-drawing-file"));
                         yield break;
                     }
                 }
@@ -54,7 +59,10 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter name of drawing to open", offered);
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.recover.enter-name-of-drawing-to-open"),
+                        offered
+                    );
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                     if (typed.Length == 0)
@@ -76,7 +84,7 @@ namespace OpenCAD2D
 
                     if (!FileThere(c, CadSettingsFile.LongIfNeeded(resolved)))
                     {
-                        c.Write("Cannot find the specified drawing file.");
+                        c.Write(CadTexts.Get("cmd.recover.cannot-find-the-specified-drawing-file"));
                         continue;
                     }
 
@@ -90,7 +98,9 @@ namespace OpenCAD2D
 
             try
             {
-                using CadProgressMeter meter = c.LongWork("Recovering " + CadSettingsFile.FileNameOf(name));
+                using CadProgressMeter meter = c.LongWork(
+                    CadTexts.Format("cmd.recover.recovering", CadSettingsFile.FileNameOf(name))
+                );
                 CadDocument opened = null;
                 DxfRepairReport found = null;
                 RunHeard(c, meter, stop => opened = CadRecovery.Open(name, meter.Part(0.0, 1.0), stop, out found));
@@ -104,7 +114,7 @@ namespace OpenCAD2D
                     || exception is FormatException
                 )
             {
-                c.Write("Cannot recover \"" + name + "\": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.recover.cannot-recover", name, exception.Message));
                 yield break;
             }
 
@@ -117,7 +127,7 @@ namespace OpenCAD2D
 
             if (CadRecovery.NothingRecovered(report))
             {
-                c.Write("Nothing could be recovered of \"" + name + "\".");
+                c.Write(CadTexts.Format("cmd.recover.nothing-could-be-recovered-of", name));
                 yield break;
             }
 
@@ -125,7 +135,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("RECOVER", recovered, full))
             {
-                c.Write("The recovered drawing " + recovered.Title + " is shown by the window.");
+                c.Write(CadTexts.Format("cmd.recover.the-recovered-drawing-is-shown-by", recovered.Title));
             }
         }
 
@@ -138,17 +148,16 @@ namespace OpenCAD2D
         {
             // AutoCAD counts the objects a hundred at a time: 100 on a blank drawing, 200 with 150 lines more (the count here is the
             // presenter's own, which is not AutoCAD's).
-            string counted = (Math.Max(1, (database.ApproxNumObjects + 99) / 100) * 100)
-                .ToString(CultureInfo.InvariantCulture)
-                .PadRight(8);
+            long hundreds = Math.Max(1, (database.ApproxNumObjects + 99) / 100) * 100;
+            string counted = hundreds.ToString(CultureInfo.InvariantCulture).PadRight(8);
             int blocks = database.BlockTable.Count(b => !b.IsLayout);
-            c.Write("Auditing Header");
-            c.Write("Auditing Tables");
-            c.Write("Auditing Entities Pass 1");
-            c.Write("Pass 1 " + counted + "objects audited");
-            c.Write("Auditing Entities Pass 2");
-            c.Write("Pass 2 " + counted + "objects audited");
-            c.Write("Auditing Blocks");
+            c.Write(CadTexts.Get("cmd.recover.auditing-header"));
+            c.Write(CadTexts.Get("cmd.recover.auditing-tables"));
+            c.Write(CadTexts.Get("cmd.recover.auditing-entities-pass-1"));
+            c.Write(CadTexts.Plural("cmd.recover.pass-1-objects-audited", hundreds, counted));
+            c.Write(CadTexts.Get("cmd.recover.auditing-entities-pass-2"));
+            c.Write(CadTexts.Plural("cmd.recover.pass-2-objects-audited", hundreds, counted));
+            c.Write(CadTexts.Get("cmd.recover.auditing-blocks"));
 
             // The blocks that insert themselves are told under "Auditing Blocks", before the count of blocks, as AutoCAD 2021 tells
             // them; every other repair after "Auditing AcDsRecords". The first Shown of the report are told, and what was lost.
@@ -162,8 +171,17 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(" " + blocks.ToString(CultureInfo.InvariantCulture).PadRight(8) + "Blocks audited");
-            c.Write("Auditing AcDsRecords");
+            c.Write(
+                CadTexts.Join(
+                    " ",
+                    CadTexts.Plural(
+                        "cmd.recover.blocks-audited",
+                        blocks,
+                        blocks.ToString(CultureInfo.InvariantCulture).PadRight(8)
+                    )
+                )
+            );
+            c.Write(CadTexts.Get("cmd.recover.auditing-acdsrecords"));
 
             foreach (DxfRepair repair in told)
             {
@@ -175,17 +193,18 @@ namespace OpenCAD2D
 
             if (report.Count > told.Count)
             {
-                c.Write((report.Count - told.Count).ToString(CultureInfo.InvariantCulture) + " more in the log.");
+                c.Write(CadTexts.Plural("cmd.recover.more-in-the-log", report.Count - told.Count));
             }
 
             c.Write(
-                "Total errors found "
-                    + report.Count.ToString(CultureInfo.InvariantCulture)
-                    + " fixed "
-                    + report.FixedCount.ToString(CultureInfo.InvariantCulture)
+                CadTexts.Plural(
+                    "cmd.recover.total-errors-found-fixed",
+                    report.Count,
+                    report.FixedCount.ToString(CultureInfo.InvariantCulture)
+                )
             );
             // The entities erased for a number that is not finite, and the objects a damaged DWG could not give.
-            c.Write("Erased " + report.ErasedCount.ToString(CultureInfo.InvariantCulture) + " objects");
+            c.Write(CadTexts.Plural("cmd.recover.erased-objects", report.ErasedCount));
         }
 
         /// <summary>
@@ -197,27 +216,27 @@ namespace OpenCAD2D
         private static void WriteSelfReferencing(CadCommandContext c, DxfRepair loop)
         {
             IReadOnlyList<string> path = loop.BlockPath;
-            c.Write("Blocks are self referencing");
+            c.Write(CadTexts.Get("cmd.recover.blocks-are-self-referencing"));
 
             for (int i = 0; i + 1 < path.Count; i++)
             {
                 c.Write(
-                    "Block \""
-                        + DxfBlockLoops.Said(path[i])
-                        + "\" references block \""
-                        + DxfBlockLoops.Said(path[i + 1])
-                        + "\""
+                    CadTexts.Format(
+                        "cmd.recover.block-references-block",
+                        DxfBlockLoops.Said(path[i]),
+                        DxfBlockLoops.Said(path[i + 1])
+                    )
                 );
             }
 
             if (loop.IsFixed)
             {
                 c.Write(
-                    "The reference to block \""
-                        + DxfBlockLoops.Said(path[path.Count - 2])
-                        + "\" from block \""
-                        + DxfBlockLoops.Said(path[path.Count - 1])
-                        + "\" will be deleted"
+                    CadTexts.Format(
+                        "cmd.recover.the-reference-to-block-from-block",
+                        DxfBlockLoops.Said(path[path.Count - 2]),
+                        DxfBlockLoops.Said(path[path.Count - 1])
+                    )
                 );
             }
         }
@@ -250,8 +269,8 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Audit(CadCommandContext c)
         {
             yield return CadPrompt
-                .ForKeyword("Fix any errors detected?", new[] { "Yes", "No" }, "N")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(CadTexts.Get("cmd.recover.fix-any-errors-detected"), new[] { "Yes", "No" }, "N")
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
             if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
             {
@@ -261,7 +280,7 @@ namespace OpenCAD2D
             DxfRepairReport report = null;
             bool fix = c.Input.Is("Yes");
 
-            using (CadProgressMeter meter = c.LongWork("Auditing " + c.Document.Title))
+            using (CadProgressMeter meter = c.LongWork(CadTexts.Format("cmd.recover.auditing", c.Document.Title)))
             {
                 // With Yes the drawing is audited twice, each half of the meter: to see what there is, then to fix it.
                 double first = fix ? 0.5 : 1.0;

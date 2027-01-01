@@ -30,7 +30,7 @@ namespace OpenCAD2D
 
             while (found == null)
             {
-                yield return CadPrompt.ForEntity("Select nested xref or block object to list");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.xlist.select-nested-xref-or-block-object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -44,46 +44,48 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Object was invalid or was not selected.");
+                    c.Write(CadTexts.Get("cmd.xlist.object-was-invalid-or-was-not"));
                 }
             }
 
             DxfEntity entity = found.Entity;
             string kind = entity is DxfBlockReference ? "BLOCK" : entity.DxfName;
-            c.Write("Object:\t" + kind);
+            c.Write(CadTexts.Join(CadTexts.Get("cmd.xlist.object"), "\t", kind));
 
             if (entity is DxfBlockReference insert)
             {
-                c.Write("Block name:\t" + insert.BlockTableRecord?.Name);
+                c.Write(CadTexts.Join(CadTexts.Get("cmd.xlist.block-name"), "\t", insert.BlockTableRecord?.Name));
             }
             else if (entity is DxfDBText text)
             {
-                c.Write("Style name:\t" + text.TextStyleName);
+                c.Write(CadTexts.Join(CadTexts.Get("cmd.xlist.style-name"), "\t", text.TextStyleName));
             }
             else if (entity is DxfMText words)
             {
-                c.Write("Style name:\t" + words.TextStyleName);
+                c.Write(CadTexts.Join(CadTexts.Get("cmd.xlist.style-name"), "\t", words.TextStyleName));
             }
 
             DxfColor colour = entity.Color;
-            c.Write("Layer:\t\t" + entity.Layer);
+            c.Write(CadTexts.Join(CadTexts.Get("cmd.xlist.layer"), "\t\t", entity.Layer));
             c.Write(
-                "Color:\t\t"
-                    + (
-                        colour.IsByLayer ? "Bylayer"
+                CadTexts.Join(
+                    CadTexts.Get("cmd.xlist.color"),
+                    "\t\t",
+                    colour.IsByLayer ? "Bylayer"
                         : colour.IsByBlock ? "Byblock"
                         : colour.ColorIndex >= 0 && colour.ColorIndex < XListColors.Length
                             ? XListColors[colour.ColorIndex]
                         : colour.ColorIndex.ToString(CultureInfo.InvariantCulture)
-                    )
+                )
             );
             c.Write(
-                "Linetype:\t"
-                    + (
-                        string.Equals(entity.Linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                            ? "Bylayer"
-                            : entity.Linetype
-                    )
+                CadTexts.Join(
+                    CadTexts.Get("cmd.xlist.linetype"),
+                    "\t",
+                    string.Equals(entity.Linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        ? "Bylayer"
+                        : entity.Linetype
+                )
             );
         }
     }

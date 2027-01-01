@@ -15,7 +15,7 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Polyline3d(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify start point of polyline");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.poly3d.specify-start-point-of-polyline"));
 
             if (!c.Input.IsPoint)
             {
@@ -34,7 +34,7 @@ namespace OpenCAD2D
                 GeoPoint3 last = points[points.Count - 1];
                 yield return CadPrompt
                     .ForPoint(
-                        "Specify endpoint of line",
+                        CadTexts.Get("cmd.poly3d.specify-endpoint-of-line"),
                         P2(last),
                         points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
                     )
@@ -44,7 +44,7 @@ namespace OpenCAD2D
                 {
                     if (points.Count == 1)
                     {
-                        c.Write("All segments already undone.");
+                        c.Write(CadTexts.Get("cmd.common.already-undone"));
                         continue;
                     }
 

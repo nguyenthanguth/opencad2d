@@ -21,12 +21,12 @@ namespace OpenCAD2D
         {
             "ASsociative",
             "Method",
-            "Base point",
-            "Tangent direction",
+            "Base point", // not translated: a keyword
+            "Tangent direction", // not translated: a keyword
             "Items",
             "Rows",
             "Levels",
-            "Align items",
+            "Align items", // not translated: a keyword
             "Z direction",
             "eXit",
         };
@@ -67,7 +67,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select path curve");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.path-array.select-path-curve"));
 
                 if (c.Input.IsNone)
                 {
@@ -83,8 +83,8 @@ namespace OpenCAD2D
 
                 if (c.Selected.Any(h => string.Equals(h, handle, StringComparison.OrdinalIgnoreCase)))
                 {
-                    c.Write("Objects selected to be arrayed may not be selected as path curve.");
-                    c.Write("1 was filtered out");
+                    c.Write(CadTexts.Get("cmd.path-array.objects-selected-to-be-arrayed-may"));
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", 1));
                     continue;
                 }
 
@@ -96,7 +96,7 @@ namespace OpenCAD2D
 
                 if (!(total > 0.0))
                 {
-                    c.Write("1 was filtered out");
+                    c.Write(CadTexts.Plural("cmd.common.filtered-out", 1));
                     continue;
                 }
 
@@ -138,13 +138,13 @@ namespace OpenCAD2D
             {
                 // The array as it stands, as AutoCAD 2021 shows it while its grips and options are offered.
                 yield return CadPrompt
-                    .ForPoint("Select grip to edit array", null, PathOptions, "eXit")
+                    .ForPoint(CadTexts.Get("cmd.path-array.select-grip-to-edit-array"), null, PathOptions, "eXit")
                     .WithDefaultTight()
                     .Previewing(CadPreview.Moving(c, c.Selected, input => array.Moves().ConvertAll(CadPreview.Flat)));
 
                 if (c.Input.IsPoint)
                 {
-                    c.Write("Grips of an array are not built: use the options.");
+                    c.Write(CadTexts.Get("cmd.path-array.grips-of-an-array-are-not"));
                     continue;
                 }
 
@@ -161,7 +161,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Method"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter path method",
+                        CadTexts.Get("cmd.path-array.enter-path-method"),
                         new[] { "Divide", "Measure" },
                         array.Divide ? "Divide" : "Measure"
                     );
@@ -188,6 +188,7 @@ namespace OpenCAD2D
                 {
                     var picked = new Ref<GeoPoint2?>();
 
+                    // not translated: the default in angle brackets, which no language changes
                     foreach (CadPrompt prompt in AskArrayBasePoint(c, "end of path curve", picked))
                     {
                         yield return prompt;
@@ -204,7 +205,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Tangent direction"))
                 {
                     yield return CadPrompt.ForPoint(
-                        "Specify first point of tangent direction vector",
+                        CadTexts.Get("cmd.path-array.specify-first-point-of-tangent-direction"),
                         null,
                         new[] { "Normal" }
                     );
@@ -216,7 +217,10 @@ namespace OpenCAD2D
                     else if (c.Input.IsPoint)
                     {
                         GeoPoint2 first = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify second point of tangent direction vector", first);
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.path-array.specify-second-point-of-tangent-direction"),
+                            first
+                        );
 
                         if (c.Input.IsPoint && c.Input.Point.DistanceTo(first) > c.Session.Tolerance.EqualPoint)
                         {
@@ -236,7 +240,7 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in Count(
                                 c,
-                                "Enter number of items along path",
+                                CadTexts.Get("cmd.path-array.enter-number-of-items-along-path"),
                                 array.Items,
                                 count,
                                 (long)array.Rows * array.Levels
@@ -288,7 +292,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter the number of rows",
+                            CadTexts.Get("cmd.path-array.enter-the-number-of-rows"),
                             array.Rows,
                             count,
                             (long)array.Items * array.Levels
@@ -303,8 +307,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between rows",
-                            "Enter total distance between start and end rows",
+                            CadTexts.Get("cmd.path-array.specify-the-distance-between-rows"),
+                            CadTexts.Get("cmd.path-array.enter-total-distance-between-start-and"),
                             array.RowSpacing,
                             array.Rows,
                             distance,
@@ -331,7 +335,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter the number of levels",
+                            CadTexts.Get("cmd.path-array.enter-the-number-of-levels"),
                             array.Levels,
                             count,
                             (long)array.Items * array.Rows
@@ -346,8 +350,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between levels",
-                            "Enter total distance between start and end levels",
+                            CadTexts.Get("cmd.path-array.specify-the-distance-between-levels"),
+                            CadTexts.Get("cmd.path-array.enter-total-distance-between-start-and-2"),
                             array.LevelSpacing,
                             array.Levels,
                             distance,
@@ -365,7 +369,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Align items"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Align arrayed items to path?",
+                        CadTexts.Get("cmd.path-array.align-arrayed-items-to-path"),
                         new[] { "Yes", "No" },
                         array.Align ? "Yes" : "No"
                     );
@@ -377,7 +381,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Z direction"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Maintain Z direction for all items in the array?",
+                        CadTexts.Get("cmd.path-array.maintain-z-direction-for-all-items"),
                         new[] { "Yes", "No" },
                         maintainZ ? "Yes" : "No"
                     );
@@ -388,9 +392,7 @@ namespace OpenCAD2D
 
                         if (!maintainZ)
                         {
-                            c.Write(
-                                "A path in the plan carries no turn about its own direction: the items keep their Z."
-                            );
+                            c.Write(CadTexts.Get("cmd.path-array.a-path-in-the-plan-carries"));
                         }
                     }
 
@@ -408,9 +410,7 @@ namespace OpenCAD2D
             if (associative.Value && !CadArrays.CanBePath(curve))
             {
                 associative.Value = false;
-                c.Write(
-                    "The path is not a line, arc, circle, ellipse, polyline or spline: the items are made as separate objects."
-                );
+                c.Write(CadTexts.Get("cmd.path-array.the-path-is-not-a-line"));
             }
 
             if (associative.Value && CadCommands.MakeAssociative(c, () => new CadAssocArray
@@ -488,7 +488,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Specify the distance between items along path",
+                    CadTexts.Get("cmd.path-array.specify-the-distance-between-items-along"),
                     null,
                     new[] { "Expression" },
                     spacingDefault
@@ -502,7 +502,10 @@ namespace OpenCAD2D
                         CadPrompt prompt in AskArrayExpression(
                             c,
                             spacingDefault,
-                            v => !(v > c.Session.Tolerance.EqualPoint) ? "Value must be positive and nonzero." : null,
+                            v =>
+                                !(v > c.Session.Tolerance.EqualPoint)
+                                    ? CadTexts.Get("cmd.common.value-positive-nonzero")
+                                    : null,
                             evaluated
                         )
                     )
@@ -530,7 +533,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -553,7 +556,7 @@ namespace OpenCAD2D
             foreach (
                 CadPrompt prompt in Count(
                     c,
-                    "Specify number of items",
+                    CadTexts.Get("cmd.path-array.specify-number-of-items"),
                     offered,
                     count,
                     factor,

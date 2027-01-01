@@ -24,7 +24,7 @@ namespace OpenCAD2D
 
             GeoVector3 along = ToleranceDirection(c);
             yield return CadPrompt
-                .ForPoint("Enter tolerance location")
+                .ForPoint(CadTexts.Get("cmd.tolerance.enter-tolerance-location"))
                 .Previewing(
                     CadPreview.Making(c, input => FrameParts(c, text, P3(input.Point, PointElevation(c, input)), along))
                 );
@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
             if (!c.Session.Request("TOLERANCE", c.Document, request))
             {
-                c.Write("Geometric Tolerance is shown by the window: no frame is made without it.");
+                c.Write(CadTexts.Get("cmd.tolerance.geometric-tolerance-is-shown-by-the"));
                 return false;
             }
 

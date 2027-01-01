@@ -21,8 +21,9 @@ namespace OpenCAD2D
             if (!c.Session.Request(request, c.Document))
             {
                 c.Write(
-                    "The tool palettes are a palette of the window; there is none to "
-                        + (request == "TOOLPALETTES" ? "show." : "close.")
+                    request == "TOOLPALETTES"
+                        ? CadTexts.Get("cmd.tool-palettes.there-is-none-to-show")
+                        : CadTexts.Get("cmd.tool-palettes.there-is-none-to-close")
                 );
             }
 

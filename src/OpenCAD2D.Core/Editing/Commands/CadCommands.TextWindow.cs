@@ -13,7 +13,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("TEXTSCR", c.Document))
             {
-                c.Write("The text window is shown by the window.");
+                c.Write(CadTexts.Get("cmd.text.the-text-window-is-shown-by"));
             }
 
             yield break;
