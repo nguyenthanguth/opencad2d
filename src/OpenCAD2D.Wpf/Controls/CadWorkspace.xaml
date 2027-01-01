@@ -4116,7 +4116,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     <Button
                                         Style="{StaticResource TileButton}"
                                         Tag="{StaticResource GhIconDimBreak.Color}"
-                                        Content="{local:T ui.workspace.break}"
+                                        Content="{local:T ui.workspace.dimension.break}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Command="{Binding Model.StartCommandCommand}"
                                         CommandParameter="DIMBREAK"
@@ -4311,7 +4311,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         <Button
                                             Style="{StaticResource SmallButton}"
                                             Tag="{StaticResource GhIconDimContinue.Color}"
-                                            Content="{local:T ui.workspace.continue}"
+                                            Content="{local:T ui.workspace.dimension.continue}"
                                             IsEnabled="{Binding Model.HasDocument}"
                                             Command="{Binding Model.StartCommandCommand}"
                                             CommandParameter="DIMCONTINUE"
@@ -4337,7 +4337,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 >
                                                     <MenuItem
                                                         Style="{StaticResource GhMenuItem}"
-                                                        Header="{local:T ui.workspace.continue}"
+                                                        Header="{local:T ui.workspace.dimension.continue}"
                                                         Tag="{StaticResource GhIconDimContinue.Color}"
                                                         Click="OnSplitChoice"
                                                         Command="{Binding Model.StartCommandCommand}"
@@ -7899,7 +7899,7 @@ widths are those of the content: no panel has a floor of its own.
                                             <Button
                                                 Style="{StaticResource TileButton}"
                                                 Tag="{StaticResource GhIconMeasure.Color}"
-                                                Content="{local:T ui.workspace.measure}"
+                                                Content="{local:T ui.workspace.draw.measure}"
                                                 IsEnabled="{Binding HasDocument}"
                                                 Command="{Binding StartCommandCommand}"
                                                 CommandParameter="MEASURE"

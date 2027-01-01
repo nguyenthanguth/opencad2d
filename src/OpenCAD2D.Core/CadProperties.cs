@@ -1828,7 +1828,7 @@ namespace OpenCAD2D
                     words.Add(Pick(Word.BackgroundMask, () => YesNo(mtext.BackgroundFill), YesNoChoices));
                     words.Add(Row(Word.DefinedWidth, () => Length(mtext.Width)));
                     words.AddRange(DefinedHeightRows(f.Database, mtext));
-                    words.Add(Pick(Word.Columns, () => ColumnsText(mtext.ColumnType), ColumnChoices));
+                    words.Add(Pick(Word.ColumnsOfText, () => ColumnsText(mtext.ColumnType), ColumnChoices));
                     words.Add(Pick(Word.TextFrame, () => YesNo(mtext.ShowBorders), YesNoChoices));
                     groups.Add(new CadPropertyGroup(Word.Text2, words));
                     Group(

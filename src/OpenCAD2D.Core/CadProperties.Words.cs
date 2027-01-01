@@ -140,6 +140,7 @@ namespace OpenCAD2D
             internal static readonly string Color2 = CadTexts.Get("prop.properties.color-2");
             internal static readonly string ColorDependent = CadTexts.Get("cmd.properties.color-dependent");
             internal static readonly string Columns = CadTexts.Get("prop.properties.columns");
+            internal static readonly string ColumnsOfText = CadTexts.Get("prop.properties.mtext.columns");
             internal static readonly string Constant = CadTexts.Get("prop.properties.constant");
             internal static readonly string Constrain = CadTexts.Get("prop.properties.constrain");
             internal static readonly string ContentType = CadTexts.Get("prop.properties.content-type");

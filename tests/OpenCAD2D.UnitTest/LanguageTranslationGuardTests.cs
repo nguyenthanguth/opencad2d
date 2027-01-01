@@ -71,6 +71,12 @@ namespace OpenCAD2D.UnitTest
                 yield return key + ": the keywords in brackets";
             }
 
+            // The names of the colours typed at a prompt or in a box are read in English alone.
+            if (Regex.IsMatch(english, @"\bRed to White\b") && !(said.Contains("Red") && said.Contains("White")))
+            {
+                yield return key + ": the names of the colours";
+            }
+
             if (
                 english.Count(c => c == '\n') != said.Count(c => c == '\n')
                 || english.Length - english.TrimEnd('\n').Length != said.Length - said.TrimEnd('\n').Length
