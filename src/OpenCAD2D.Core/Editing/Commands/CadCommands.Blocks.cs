@@ -72,7 +72,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-WBLOCK", WriteBlockTyped));
             registry.Add(new CadCommand("ATTDEF", AttributeDefinition));
             registry.Add(new CadCommand("-ATTDEF", AttributeDefinitionTyped));
-            registry.Add(new CadCommand("EATTEDIT", c => AttributeEdit(c, "Select a block")));
+            registry.Add(new CadCommand("EATTEDIT", c => AttributeEdit(c, CadTexts.Get("cmd.blocks.select-a-block"))));
             registry.Add(new CadCommand("ATTEDIT", AttributeValuesEdit));
             registry.Add(new CadCommand("-ATTEDIT", AttributeEditTyped));
             registry.Add(new CadCommand("ATTSYNC", AttributeSync));
@@ -106,7 +106,7 @@ namespace OpenCAD2D
             if (reset > 0)
             {
                 c.Write(
-                    reset.ToString(CultureInfo.InvariantCulture) + (reset == 1 ? " block reset." : " blocks reset.")
+                    CadTexts.Plural("cmd.blocks.blocks-reset", reset, reset.ToString(CultureInfo.InvariantCulture))
                 );
             }
         }
@@ -139,7 +139,7 @@ namespace OpenCAD2D
 
                 if (request.Action == CadDialogAction.PickPoint)
                 {
-                    yield return CadPrompt.ForPoint("Specify insertion base point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.blocks.specify-insertion-base-point"));
 
                     if (c.Input.IsPoint)
                     {
@@ -163,7 +163,9 @@ namespace OpenCAD2D
 
             if (request.SpecifyBasePointOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify insertion base point").RefusingEmpty();
+                yield return CadPrompt
+                    .ForPoint(CadTexts.Get("cmd.blocks.specify-insertion-base-point"))
+                    .RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {
@@ -190,7 +192,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, null)
+                    .ForKeywordOrText(CadTexts.Get("cmd.blocks.enter-block-name-or"), new[] { "?" }, null)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -206,7 +208,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsNone)
                 {
-                    c.Write("Invalid block name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                     continue;
                 }
 
@@ -219,7 +221,7 @@ namespace OpenCAD2D
 
                 if (!IsBlockName(name))
                 {
-                    c.Write("Invalid block name.");
+                    c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                     continue;
                 }
 
@@ -252,21 +254,29 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify insertion base point", null, new[] { "Annotative", "mOde" })
+                    .ForPoint(
+                        CadTexts.Get("cmd.blocks.specify-insertion-base-point"),
+                        null,
+                        new[] { "Annotative", "mOde" }
+                    )
                     .RefusingEmpty();
 
                 if (c.Input.Is("Annotative"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Create annotative block", new[] { "Yes", "No" }, "Y")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(CadTexts.Get("cmd.blocks.create-annotative-block"), new[] { "Yes", "No" }, "Y")
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                     request.Annotative = c.Input.Is("Yes");
                     request.ScaleUniformly = request.Annotative;
 
                     // Asked after No as well, as AutoCAD 2021 asks it.
                     yield return CadPrompt
-                        .ForKeyword("Orient relative to sheet in paper space viewports", new[] { "Yes", "No" }, "N")
-                        .Refusing("Yes or No, please.");
+                        .ForKeyword(
+                            CadTexts.Get("cmd.blocks.orient-relative-to-sheet-in-paper"),
+                            new[] { "Yes", "No" },
+                            "N"
+                        )
+                        .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
                     request.OrientToLayout = c.Input.Is("Yes");
                     continue;
                 }
@@ -309,9 +319,9 @@ namespace OpenCAD2D
         private static void WriteBlockList(CadCommandContext c)
         {
             List<string> names = NamedBlocks(c.Database).Select(b => b.Name).ToList();
-            c.Write("Defined blocks.");
+            c.Write(CadTexts.Get("cmd.blocks.defined-blocks"));
             names.ForEach(c.Write);
-            c.Write("User blocks: " + names.Count.ToString(CultureInfo.InvariantCulture));
+            c.Write(CadTexts.Format("cmd.blocks.user-blocks", names.Count.ToString(CultureInfo.InvariantCulture)));
         }
 
         /// <summary>
@@ -325,7 +335,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> AskBlockList(CadCommandContext c, bool whole)
         {
-            yield return CadPrompt.ForString("Enter block(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-block-s-to-list"), "*");
             string[] patterns = (c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*").Split(
                 new[] { ',' },
                 StringSplitOptions.RemoveEmptyEntries
@@ -369,7 +379,7 @@ namespace OpenCAD2D
                         lines.Add(
                             new KeyValuePair<string, string>(
                                 block.Name,
-                                "Xdep: \"" + block.Name.Substring(0, bar) + "\""
+                                CadTexts.Format("cmd.blocks.xdep", block.Name.Substring(0, bar))
                             )
                         );
                     }
@@ -390,7 +400,12 @@ namespace OpenCAD2D
                 foreach (KeyValuePair<string, string> reference in xrefs.References.Where(r => Wanted(r.Key)))
                 {
                     external++;
-                    lines.Add(new KeyValuePair<string, string>(reference.Key, "Xref: " + reference.Value));
+                    lines.Add(
+                        new KeyValuePair<string, string>(
+                            reference.Key,
+                            CadTexts.Format("cmd.blocks.xref", reference.Value)
+                        )
+                    );
                 }
 
                 foreach (CadDependentBlock dependent in xrefs.Dependents.Where(d => Wanted(d.Name)))
@@ -398,7 +413,10 @@ namespace OpenCAD2D
                     if (dependents.Add(dependent.Name))
                     {
                         lines.Add(
-                            new KeyValuePair<string, string>(dependent.Name, "Xdep: \"" + dependent.Reference + "\"")
+                            new KeyValuePair<string, string>(
+                                dependent.Name,
+                                CadTexts.Format("cmd.blocks.xdep", dependent.Reference)
+                            )
                         );
                     }
                 }
@@ -410,7 +428,7 @@ namespace OpenCAD2D
                         ? string.CompareOrdinal(a.Key.ToUpperInvariant(), b.Key.ToUpperInvariant())
                         : string.CompareOrdinal(a.Key, b.Key)
             );
-            c.Write("Defined blocks.");
+            c.Write(CadTexts.Get("cmd.blocks.defined-blocks"));
 
             foreach (KeyValuePair<string, string> line in lines)
             {
@@ -426,14 +444,14 @@ namespace OpenCAD2D
 
             if (whole)
             {
-                c.Write("User     External     Dependent   Unnamed");
-                c.Write("Blocks   References   Blocks      Blocks");
+                c.Write(CadTexts.Get("cmd.blocks.user-external-dependent-unnamed"));
+                c.Write(CadTexts.Get("cmd.blocks.blocks-references-blocks-blocks"));
                 c.Write(Count(user, 5) + Count(external, 10) + Count(dependents.Count, 12) + Count(unnamed, 12));
             }
             else
             {
-                c.Write("User     Unnamed");
-                c.Write("Blocks   Blocks");
+                c.Write(CadTexts.Get("cmd.blocks.user-unnamed"));
+                c.Write(CadTexts.Get("cmd.blocks.blocks-blocks"));
                 c.Write(Count(user, 5) + Count(unnamed, 9));
             }
         }
@@ -477,7 +495,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("Invalid block name.");
+            c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
             return true;
         }
 
@@ -558,9 +576,9 @@ namespace OpenCAD2D
             if (turned != null)
             {
                 c.Write(
-                    (fixedOne.DxfName == "MLINE" || fixedOne.DxfName == "EXTRUDEDSURFACE" ? "An " : "A ")
-                        + fixedOne.DxfName
-                        + " cannot be turned to the axes of the UCS: the block is defined in the world axes."
+                    fixedOne.DxfName == "MLINE" || fixedOne.DxfName == "EXTRUDEDSURFACE"
+                        ? CadTexts.Format("cmd.blocks.an-cannot-be-turned", fixedOne.DxfName)
+                        : CadTexts.Format("cmd.blocks.a-cannot-be-turned", fixedOne.DxfName)
                 );
             }
 
@@ -672,7 +690,7 @@ namespace OpenCAD2D
 
         /// <summary>The words said of a block the Block Editor has open when -BLOCK or BLOCK would redefine it.</summary>
         private static string OpenInBlockEditorRefusal(string name) =>
-            "\"" + name + "\" is open in the Block Editor. It cannot be redefined.";
+            CadTexts.Format("error.blocks.is-open-in-the-block-editor", name);
 
         /// <summary>The name of the block the Block Editor has open; null where none is open or where it holds the current drawing.</summary>
         private static string EditedBlockName(CadCommandContext c) => EditedBlockName(c.Document);
@@ -709,7 +727,7 @@ namespace OpenCAD2D
 
             if (!IsBlockName(name))
             {
-                c.Write("Invalid block name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                 return false;
             }
 
@@ -731,7 +749,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                c.Write("Block \"" + name + "\" already exists.");
+                c.Write(CadTexts.Format("cmd.blocks.block-already-exists", name));
                 return false;
             }
 
@@ -760,7 +778,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    c.Write("Block \"" + name + "\" references itself.");
+                    c.Write(CadTexts.Line("cmd.blocks.block-references-itself", name));
                     return false;
                 }
 
@@ -769,7 +787,7 @@ namespace OpenCAD2D
 
             if (handles.Count == 0)
             {
-                c.Write("No objects selected.");
+                c.Write(CadTexts.Get("cmd.blocks.no-objects-selected"));
             }
 
             LeaveLoneConstraintDimensions(c, handles);
@@ -779,7 +797,7 @@ namespace OpenCAD2D
                 new CadEditRecord(
                     CadEditRecordKind.TableChanged,
                     null,
-                    exists ? "Redefine block" : "New block",
+                    exists ? "Redefine block" : "New block", // not translated: the name of an edit, read by programs
                     null,
                     name
                 )
@@ -945,7 +963,7 @@ namespace OpenCAD2D
             {
                 if (exists)
                 {
-                    c.Write("Block \"" + existingName + "\" redefined");
+                    c.Write(CadTexts.Format("cmd.blocks.block-redefined", existingName));
                 }
                 else
                 {
@@ -1181,8 +1199,9 @@ namespace OpenCAD2D
             if (!c.Session.Request(request, c.Document))
             {
                 c.Write(
-                    "The Blocks palette is a palette of the window; there is none to "
-                        + (request == "BLOCKSPALETTE" ? "show." : "close.")
+                    request == "BLOCKSPALETTE"
+                        ? CadTexts.Get("cmd.blocks.no-palette-to-show")
+                        : CadTexts.Get("cmd.blocks.no-palette-to-close")
                 );
             }
 
@@ -1220,7 +1239,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                yield return CadPrompt.ForString("Enter name of drawing file");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-name-of-drawing-file"));
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                 if (typed.Length == 0)
@@ -1237,7 +1256,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("\"" + file + "\" cannot be found.");
+                    c.Write(CadTexts.Line("cmd.blocks.cannot-be-found", file));
                 }
             }
 
@@ -1309,7 +1328,7 @@ namespace OpenCAD2D
         {
             string last = c.Session.LastBlock;
             yield return CadPrompt
-                .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                .ForKeywordOrText(CadTexts.Get("cmd.blocks.enter-block-name-or"), new[] { "?" }, last)
                 .KeepingSpacesWhenTyped();
 
             if (IsInsertBlockListRequest(c.Input))
@@ -1327,7 +1346,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(typed))
             {
-                c.Write("Invalid block name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                 yield break;
             }
 
@@ -1339,8 +1358,8 @@ namespace OpenCAD2D
 
             if (explode && equals > 0)
             {
-                c.Write("** Error: You may not explode blocks using the");
-                c.Write("\"block name=file name\" syntax.");
+                c.Write(CadTexts.Get("cmd.blocks.error-you-may-not-explode-blocks"));
+                c.Write(CadTexts.Get("cmd.blocks.block-name-file-name-syntax"));
                 yield break;
             }
 
@@ -1368,7 +1387,7 @@ namespace OpenCAD2D
 
                 if (!TryFileStem(file, out block))
                 {
-                    c.Write("\"" + typed + "\": Invalid file name.");
+                    c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", typed));
                     yield break;
                 }
 
@@ -1412,7 +1431,7 @@ namespace OpenCAD2D
             // A block an external reference brings (grid|TAG) is listed by -BLOCK ? and is not inserted, as AutoCAD 2021 says.
             if (name.IndexOf('|') > 0 && IsDependentBlock(c, name))
             {
-                c.Write("Cannot insert dependent block.");
+                c.Write(CadTexts.Get("cmd.blocks.cannot-insert-dependent-block"));
                 yield break;
             }
 
@@ -1429,7 +1448,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Block \"" + name + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.common.block-not-found", name));
                 }
 
                 yield break;
@@ -1439,12 +1458,12 @@ namespace OpenCAD2D
             {
                 if (name.StartsWith("*", StringComparison.Ordinal))
                 {
-                    c.Write("\"" + name + ".dwg\": Invalid file name.");
+                    c.Write(CadTexts.Format("cmd.blocks.dwg-invalid-file-name", name));
                     c.Write("*Invalid*");
                 }
                 else
                 {
-                    c.Write("Block \"" + name + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.common.block-not-found", name));
                 }
 
                 yield break;
@@ -1463,8 +1482,12 @@ namespace OpenCAD2D
             if (explode && (lost != null || !c.Database.BlockTable[name].Explodable))
             {
                 yield return CadPrompt
-                    .ForKeyword("Block cannot be exploded. Insert as block?", new[] { "Yes", "No" }, "N")
-                    .Refusing("Yes or No, please.");
+                    .ForKeyword(
+                        CadTexts.Get("cmd.blocks.block-cannot-be-exploded-insert-as"),
+                        new[] { "Yes", "No" },
+                        "N"
+                    )
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -1573,7 +1596,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name) || !c.Database.BlockTable.Has(name))
             {
-                c.Write("Block \"" + name + "\" not found.");
+                c.Write(CadTexts.Format("cmd.common.block-not-found", name));
                 brought(null);
             }
             else
@@ -1600,7 +1623,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name) || !source.Database.BlockTable.Has(name))
             {
-                c.Write("Block \"" + name + "\" not found.");
+                c.Write(CadTexts.Format("cmd.common.block-not-found", name));
                 return Array.Empty<CadPrompt>();
             }
 
@@ -1647,7 +1670,7 @@ namespace OpenCAD2D
 
             if (whole == null && !TryFileStem(file, out whole))
             {
-                c.Write("\"" + file + "\": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", file));
                 yield break;
             }
 
@@ -1659,7 +1682,7 @@ namespace OpenCAD2D
 
                 if (own.IsLayout)
                 {
-                    c.Write("Block \"" + whole + "\" not found.");
+                    c.Write(CadTexts.Format("cmd.common.block-not-found", whole));
                     yield break;
                 }
 
@@ -1694,13 +1717,13 @@ namespace OpenCAD2D
 
                 if (own.IsFromExternalReference || own.IsDependent)
                 {
-                    c.Write("** Error: Cannot redefine Xrefs or their dependents.");
+                    c.Write(CadTexts.Get("cmd.blocks.error-cannot-redefine-xrefs-or-their"));
                     yield break;
                 }
             }
             else if (!IsBlockName(whole))
             {
-                c.Write("Invalid block name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-block-name"));
                 yield break;
             }
 
@@ -1721,7 +1744,7 @@ namespace OpenCAD2D
 
             if (ofFile && other.BlockTable.Has(whole))
             {
-                c.Write("Block " + whole + " references itself");
+                c.Write(CadTexts.Format("cmd.blocks.block-references-itself-2", whole));
                 c.Write("*Invalid*");
                 yield break;
             }
@@ -1734,14 +1757,14 @@ namespace OpenCAD2D
             c.Session.RaiseDeepCloneBegins(null);
             c.Session.RaiseInsertOther();
             // Esc stops it until the drawing is being written, and the edit is taken back.
-            using CadProgressMeter meter = c.LongWork("Inserting objects");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.blocks.inserting-objects"));
             CadEditResult result = c.Apply(
                 new[]
                 {
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        redefine ? "Redefine block" : "Insert block",
+                        redefine ? "Redefine block" : "Insert block", // not translated: the name of an edit, read by programs
                         null,
                         whole
                     )
@@ -1806,12 +1829,12 @@ namespace OpenCAD2D
             {
                 foreach (string duplicate in duplicateBlocks)
                 {
-                    c.Write("Duplicate definition of block " + duplicate + "  ignored.");
+                    c.Write(CadTexts.Line("cmd.blocks.duplicate-definition-of-block-ignored", duplicate));
                 }
 
                 if (redefine && c.Database.BlockTable.Has(whole))
                 {
-                    c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+                    c.Write(CadTexts.Format("cmd.blocks.block-redefined", c.Database.BlockTable[whole].Name));
                 }
 
                 SayLeftOut(c, leftOut);
@@ -1905,7 +1928,7 @@ namespace OpenCAD2D
                     || exception is InvalidDataException
                 )
             {
-                c.Write("Cannot read " + file + ": " + exception.Message);
+                c.Write(CadTexts.Format("cmd.common.cannot-read", file, exception.Message));
                 return null;
             }
         }
@@ -2071,7 +2094,7 @@ namespace OpenCAD2D
             // those of BLOCK.
             if (Places(c.Database, name, c.Space.Block.Name, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
             {
-                c.Write("Block \"" + name + "\" references itself.");
+                c.Write(CadTexts.Format("cmd.blocks.block-references-itself", name));
                 yield break;
             }
 
@@ -2107,9 +2130,11 @@ namespace OpenCAD2D
             if (!placing.Again && !placing.StarExplode)
             {
                 c.Write(
-                    (placing.Wmf ? "Units: Unitless" : "Units: " + UnitName(record.Units))
-                        + "   Conversion:"
-                        + Length(unitFactor).PadLeft(10)
+                    CadTexts.Format(
+                        "cmd.blocks.units-conversion",
+                        placing.Wmf ? "Unitless" : UnitName(record.Units),
+                        Length(unitFactor).PadLeft(10)
+                    )
                 );
             }
 
@@ -2124,7 +2149,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                c.Write("Value must be nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                 yield break;
             }
 
@@ -2150,7 +2175,7 @@ namespace OpenCAD2D
             if (askPoint && placing.StarExplode)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify insertion point for block")
+                    .ForPoint(CadTexts.Get("cmd.blocks.specify-insertion-point-for-block"))
                     .Dragging(DragOf(CadBlockDragMode.Point));
 
                 if (!c.Input.IsPoint)
@@ -2168,7 +2193,9 @@ namespace OpenCAD2D
                         ? (placing.Wmf || placing.Options ? InsertUniformKeywordsWithExplode : InsertUniformKeywords)
                         : (placing.Wmf || placing.Options ? InsertKeywordsWithExplode : InsertKeywords);
                     CadBlockDrag dragged = PointDrag();
-                    yield return CadPrompt.ForPoint("Specify insertion point", null, insertKeywords).Dragging(dragged);
+                    yield return CadPrompt
+                        .ForPoint(CadTexts.Get("cmd.common.specify-insertion-point"), null, insertKeywords)
+                        .Dragging(dragged);
 
                     if (dragged != null)
                     {
@@ -2191,7 +2218,9 @@ namespace OpenCAD2D
                         if (exploding || placing.Wmf)
                         {
                             yield return CadPrompt.ForKeyword(
-                                exploding ? "Explode block" : "Repeat insertion of block",
+                                exploding
+                                    ? CadTexts.Get("cmd.blocks.explode-block")
+                                    : CadTexts.Get("cmd.blocks.repeat-insertion-of-block"),
                                 new[] { "Yes", "No" },
                                 "Yes"
                             );
@@ -2219,7 +2248,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Basepoint"))
                     {
-                        yield return CadPrompt.ForPoint("Specify base point");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-base-point"));
 
                         if (c.Input.IsPoint)
                         {
@@ -2234,7 +2263,9 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Rotate"))
                     {
-                        yield return CadPrompt.ForAngle("Specify rotation angle", null, null, Number(0.0)).Turning();
+                        yield return CadPrompt
+                            .ForAngle(CadTexts.Get("cmd.common.specify-rotation-angle"), null, null, Number(0.0))
+                            .Turning();
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -2254,8 +2285,8 @@ namespace OpenCAD2D
                             CadPrompt prompt in AskNonZeroScale(
                                 c,
                                 axis == null
-                                    ? "Specify scale factor for XYZ axes"
-                                    : "Specify " + axis + " scale factor",
+                                    ? CadTexts.Get("cmd.blocks.specify-scale-factor-for-xyz-axes")
+                                    : CadTexts.Format("cmd.blocks.specify-scale-factor", axis),
                                 Number(1.0),
                                 null,
                                 null,
@@ -2294,12 +2325,12 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskNonZeroScale(
                             c,
-                            "Specify scale factor for XYZ axes",
+                            CadTexts.Get("cmd.blocks.specify-scale-factor-for-xyz-axes"),
                             placing.StarExplode ? null : Length(1.0),
                             1.0,
                             DragOf(CadBlockDragMode.Scale),
                             v => factor = v,
-                            placing.StarExplode ? "Requires numeric value." : null,
+                            placing.StarExplode ? CadTexts.Get("cmd.common.requires-numeric-value") : null,
                             placing.StarExplode
                         )
                     )
@@ -2327,7 +2358,7 @@ namespace OpenCAD2D
                         // No rubber band: a number typed is a scale, not a distance along it; a point picked is the opposite corner all the same.
                         yield return CadPrompt
                             .ForPoint(
-                                "Enter X scale factor, specify opposite corner,",
+                                CadTexts.Get("cmd.blocks.enter-x-scale-factor-specify-opposite"),
                                 null,
                                 new[] { "Corner", "XYZ" },
                                 "1",
@@ -2338,7 +2369,7 @@ namespace OpenCAD2D
                         if (c.Input.Is("Corner"))
                         {
                             yield return CadPrompt
-                                .ForPoint("Specify opposite corner", at)
+                                .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), at)
                                 .Dragging(DragOf(CadBlockDragMode.Corner));
 
                             if (!c.Input.IsPoint)
@@ -2351,7 +2382,7 @@ namespace OpenCAD2D
                             foreach (
                                 CadPrompt prompt in AskNonZeroScale(
                                     c,
-                                    "Specify X scale factor",
+                                    CadTexts.Get("cmd.blocks.specify-x-scale-factor"),
                                     Length(1.0),
                                     1.0,
                                     null,
@@ -2370,8 +2401,8 @@ namespace OpenCAD2D
                             foreach (
                                 CadPrompt prompt in AskNonZeroScale(
                                     c,
-                                    "Specify Y scale factor",
-                                    "use X scale factor",
+                                    CadTexts.Get("cmd.blocks.specify-y-scale-factor"),
+                                    CadTexts.Get("cmd.blocks.use-x-scale-factor"),
                                     x.Value,
                                     null,
                                     v => y = v
@@ -2389,8 +2420,8 @@ namespace OpenCAD2D
                             foreach (
                                 CadPrompt prompt in AskNonZeroScale(
                                     c,
-                                    "Specify Z scale factor",
-                                    "use X scale factor",
+                                    CadTexts.Get("cmd.blocks.specify-z-scale-factor"),
+                                    CadTexts.Get("cmd.blocks.use-x-scale-factor"),
                                     x.Value,
                                     null,
                                     v => z = v
@@ -2429,13 +2460,13 @@ namespace OpenCAD2D
                                 )
                             )
                             {
-                                c.Write("X2D corner point, or option keyword.");
+                                c.Write(CadTexts.Get("cmd.blocks.x2d-corner-point-or-option-keyword"));
                                 continue;
                             }
 
                             if (!IsNonZeroScale(typed))
                             {
-                                c.Write("Value must be nonzero.");
+                                c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                                 continue;
                             }
 
@@ -2453,12 +2484,12 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in AskNonZeroScale(
                                 c,
-                                "Enter Y scale factor",
-                                "use X scale factor",
+                                CadTexts.Get("cmd.blocks.enter-y-scale-factor"),
+                                CadTexts.Get("cmd.blocks.use-x-scale-factor"),
                                 x.Value,
                                 null,
                                 v => y = v,
-                                "Requires numeric value."
+                                CadTexts.Get("cmd.common.requires-numeric-value")
                             )
                         )
                         {
@@ -2481,7 +2512,7 @@ namespace OpenCAD2D
                         || !IsNonZeroScale(zScale)
                     )
                     {
-                        c.Write("Value must be nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                         yield break;
                     }
 
@@ -2493,7 +2524,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForAngle(
-                        "Specify rotation angle",
+                        CadTexts.Get("cmd.common.specify-rotation-angle"),
                         new GeoPoint2(placing.Point.X, placing.Point.Y),
                         null,
                         Number(0.0)
@@ -2555,7 +2586,7 @@ namespace OpenCAD2D
                 || !IsNonZeroScale(scale.Z * unitFactor)
             )
             {
-                c.Write("Scale factor is out of range.");
+                c.Write(CadTexts.Get("cmd.blocks.scale-factor-is-out-of-range"));
                 yield break;
             }
 
@@ -2600,7 +2631,9 @@ namespace OpenCAD2D
 
                 if (!block.Explodable)
                 {
-                    throw new InvalidOperationException("The block " + name + " may not be exploded.");
+                    throw new InvalidOperationException(
+                        CadTexts.Format("cmd.blocks.the-block-may-not-be-exploded", name)
+                    );
                 }
 
                 // What the scales given would lose: the block is left inserted, not exploded.
@@ -2608,7 +2641,7 @@ namespace OpenCAD2D
 
                 if (left != null)
                 {
-                    c.Write(left + ": the block reference is left as it is.");
+                    c.Write(CadTexts.Format("cmd.blocks.the-block-reference-is-left-as", left));
                     FillInsert(s, space, insert, block, values);
                     return;
                 }
@@ -2715,13 +2748,13 @@ namespace OpenCAD2D
 
                 if (positiveOnly && (!IsNonZeroScale(c.Input.Number) || c.Input.Number <= 0.0))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
                 if (!IsNonZeroScale(c.Input.Number))
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
@@ -2781,7 +2814,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Enter attribute values");
+            c.Write(CadTexts.Get("cmd.blocks.enter-attribute-values"));
 
             for (int i = 0; i < definitions.Count; i++)
             {
@@ -2821,7 +2854,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Verify attribute values");
+            c.Write(CadTexts.Get("cmd.blocks.verify-attribute-values"));
 
             for (int i = 0; i < definitions.Count; i++)
             {
@@ -2872,7 +2905,7 @@ namespace OpenCAD2D
 
             if (hasDefault)
             {
-                c.Write(prompt + " - default value:");
+                c.Write(CadTexts.Format("cmd.blocks.default-value", prompt));
 
                 foreach (string line in current.Split(new[] { "\\P" }, StringSplitOptions.None))
                 {
@@ -2896,7 +2929,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Next line or", "done").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.next-line-or"), "done").AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
@@ -3017,11 +3050,15 @@ namespace OpenCAD2D
 
         private static CadPrompt RedefineBlockPrompt(string name) =>
             CadPrompt
-                .ForKeyword("Block \"" + name + "\" already exists. Redefine it?", new[] { "Yes", "No" }, "N")
-                .Refusing("Yes or No, please.");
+                .ForKeyword(
+                    CadTexts.Format("cmd.blocks.block-already-exists-redefine-it", name),
+                    new[] { "Yes", "No" },
+                    "N"
+                )
+                .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
         private static string ObjectActionKeyword(CadBlockObjectAction action) =>
-            action == CadBlockObjectAction.ConvertToBlock ? "Convert to block"
+            action == CadBlockObjectAction.ConvertToBlock ? "Convert to block" // not translated: a keyword
             : action == CadBlockObjectAction.Retain ? "Retain"
             : "Delete";
 
@@ -3032,7 +3069,7 @@ namespace OpenCAD2D
         )
         {
             yield return CadPrompt.ForKeyword(
-                "Choose mode for selected object conversion",
+                CadTexts.Get("cmd.blocks.choose-mode-for-selected-object-conversion"),
                 new[] { "Convert to block", "Retain", "Delete" },
                 ObjectActionKeyword(current)
             );
@@ -3056,12 +3093,12 @@ namespace OpenCAD2D
         /// </summary>
         private static void WriteFileNotFound(CadCommandContext c, string file)
         {
-            c.Write("\"" + file + "\": Can't find file in search path:");
+            c.Write(CadTexts.Format("cmd.blocks.cant-find-file-in-search-path", file));
             string own = c.Document.DrawingFolder;
 
             if (!string.IsNullOrEmpty(own))
             {
-                c.Write("  " + WithSeparator(own) + " (current directory)");
+                c.Write(CadTexts.Join("  ", CadTexts.Format("cmd.blocks.current-directory", WithSeparator(own))));
             }
 
             foreach (string folder in c.Document.SupportFolders)
@@ -3116,7 +3153,7 @@ namespace OpenCAD2D
                 || c.Database.BlockTable[blockName].IsLayout
             )
             {
-                c.Write("Block \"" + blockName + "\" not found.");
+                c.Write(CadTexts.Format("cmd.common.block-not-found", blockName));
                 return false;
             }
 
@@ -3124,7 +3161,7 @@ namespace OpenCAD2D
 
             if (found.IsFromExternalReference)
             {
-                c.Write("Cannot WBLOCK externally referenced block.");
+                c.Write(CadTexts.Get("cmd.blocks.cannot-wblock-externally-referenced-block"));
                 return false;
             }
 
@@ -3201,7 +3238,7 @@ namespace OpenCAD2D
 
                 if (request.Action == CadDialogAction.PickPoint)
                 {
-                    yield return CadPrompt.ForPoint("Specify insertion base point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.blocks.specify-insertion-base-point"));
 
                     if (c.Input.IsPoint)
                     {
@@ -3215,7 +3252,7 @@ namespace OpenCAD2D
                 }
                 else if (request.Action == CadDialogAction.Browse)
                 {
-                    yield return CadPrompt.ForString("Enter name of output file");
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-name-of-output-file"));
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
                     if (typed.Length > 0)
@@ -3243,7 +3280,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> WriteBlockTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter name of output file");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-name-of-output-file"));
 
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
 
@@ -3254,7 +3291,7 @@ namespace OpenCAD2D
 
             if (!TryResolveWriteBlockPath(c, typed, out string full))
             {
-                c.Write("\"" + typed + "\": Invalid file name.");
+                c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", typed));
                 yield break;
             }
 
@@ -3266,8 +3303,12 @@ namespace OpenCAD2D
             if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !ExpertAtLeast(c, 2))
             {
                 yield return CadPrompt
-                    .ForKeyword(full + " already exists, do you want to replace it?", new[] { "Yes", "No" }, "N")
-                    .Refusing("Yes or No, please.");
+                    .ForKeyword(
+                        CadTexts.Format("cmd.blocks.already-exists-do-you-want-to", full),
+                        new[] { "Yes", "No" },
+                        "N"
+                    )
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"));
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -3292,7 +3333,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForString(
-                    "Enter name of existing block or [= (block=output file)/* (whole drawing)]",
+                    CadTexts.Prompt(
+                        "cmd.blocks.enter-name-of-existing-block-or",
+                        "[= (block=output file)/* (whole drawing)]",
+                        null
+                    ),
                     "define new drawing"
                 );
                 string answer = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
@@ -3311,7 +3356,7 @@ namespace OpenCAD2D
                     {
                         if (!TryFileStem(request.FileName, out string stem))
                         {
-                            c.Write("\"" + request.FileName + "\": Invalid file name.");
+                            c.Write(CadTexts.Line("cmd.blocks.invalid-file-name", request.FileName));
                             yield break;
                         }
 
@@ -3336,7 +3381,11 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Specify insertion base point", null, new[] { "mOde" });
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.blocks.specify-insertion-base-point"),
+                        null,
+                        new[] { "mOde" }
+                    );
 
                     if (c.Input.Is("mOde"))
                     {
@@ -3414,7 +3463,7 @@ namespace OpenCAD2D
 
             if (path.Length == 0)
             {
-                c.Write("No file name given.");
+                c.Write(CadTexts.Get("cmd.blocks.no-file-name-given"));
                 return;
             }
 
@@ -3455,7 +3504,7 @@ namespace OpenCAD2D
 
                     if (entities.Count == 0)
                     {
-                        c.Write("No objects selected.");
+                        c.Write(CadTexts.Get("cmd.blocks.no-objects-selected"));
                         return;
                     }
 
@@ -3495,7 +3544,7 @@ namespace OpenCAD2D
             c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
             // Esc stops it until the file is written: no file is made, and the drawing is not touched.
-            CadProgressMeter meter = c.LongWork("Writing objects");
+            CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.blocks.writing-objects"));
 
             try
             {
@@ -3570,7 +3619,7 @@ namespace OpenCAD2D
 
                     if (!TryResolveWriteBlockPath(c, path, out string full))
                     {
-                        c.Write("\"" + path + "\": Invalid file name.");
+                        c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", path));
                         return;
                     }
 
@@ -3636,7 +3685,7 @@ namespace OpenCAD2D
                     )
                 {
                     GeometryHelperLog.Warn("CadCommands: WBLOCK did not write " + path + ".", exception);
-                    c.Write("Cannot write " + path + ": " + exception.Message);
+                    c.Write(CadTexts.Format("cmd.blocks.cannot-write", path, exception.Message));
                     return;
                 }
             }
@@ -3654,7 +3703,7 @@ namespace OpenCAD2D
 
             if (leftOut.Length > 0)
             {
-                c.Write("Left out of the DWG: " + leftOut + ".");
+                c.Write(CadTexts.Format("cmd.blocks.left-out-of-the-dwg", leftOut));
             }
 
             if (request.Source != CadWriteBlockSource.Objects || request.ObjectAction == CadBlockObjectAction.Retain)
@@ -3667,7 +3716,7 @@ namespace OpenCAD2D
             {
                 if (!TryFileStem(DrawingFileWithDefault(path), out string name))
                 {
-                    c.Write("\"" + path + "\": Invalid file name.");
+                    c.Write(CadTexts.Format("cmd.blocks.invalid-file-name", path));
                     return;
                 }
 
@@ -3705,9 +3754,11 @@ namespace OpenCAD2D
             {
                 c.Write(
                     kept.Count == 1
-                        ? "1 object is kept in the drawing: the file does not hold it whole."
-                        : kept.Count.ToString(CultureInfo.InvariantCulture)
-                            + " objects are kept in the drawing: the file does not hold them whole."
+                        ? CadTexts.Get("cmd.blocks.1-object-is-kept-in-the")
+                        : CadTexts.Format(
+                            "cmd.blocks.objects-are-kept-in-the-drawing",
+                            kept.Count.ToString(CultureInfo.InvariantCulture)
+                        )
                 );
             }
 
@@ -3774,7 +3825,12 @@ namespace OpenCAD2D
 
                 if (request.Action == CadDialogAction.PickHeight)
                 {
-                    yield return CadPrompt.ForDistance("Specify text height", from, null, Length(c, request.Height));
+                    yield return CadPrompt.ForDistance(
+                        CadTexts.Get("cmd.blocks.specify-text-height"),
+                        from,
+                        null,
+                        Length(c, request.Height)
+                    );
 
                     if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
                     {
@@ -3784,7 +3840,7 @@ namespace OpenCAD2D
                 else if (request.Action == CadDialogAction.PickRotation)
                 {
                     yield return CadPrompt.ForAngle(
-                        "Specify rotation angle of text",
+                        CadTexts.Get("cmd.blocks.specify-rotation-angle-of-text"),
                         from,
                         null,
                         Counted(c, request.Rotation)
@@ -3807,7 +3863,7 @@ namespace OpenCAD2D
 
             if (request.SpecifyOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify start point");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-start-point"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -3870,8 +3926,8 @@ namespace OpenCAD2D
             };
             bool allowMulti = c.Remembered("attmulti", 1.0) != 0.0;
             string[] modes = allowMulti
-                ? new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative", "Multiple lines" }
-                : new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative" };
+                ? new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative", "Multiple lines" } // not translated: a keyword
+                : new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative" }; // not translated: a keyword
 
             // The modes of the last -ATTDEF, each a bit; Lock position on until it is toggled, as AutoCAD's AFLAGS starts.
             // Annotative and Multiple line always start N on each -ATTDEF call, as AutoCAD 2021 does.
@@ -3886,23 +3942,31 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write("Current attribute modes:");
+                c.Write(CadTexts.Get("cmd.blocks.current-attribute-modes"));
                 c.Write(
-                    "Invisible="
-                        + YesNo(request.Invisible)
-                        + "  Constant="
-                        + YesNo(request.Constant)
-                        + "  Verify="
-                        + YesNo(request.Verify)
-                        + "  Preset="
-                        + YesNo(request.Preset)
-                        + "  Lock position="
-                        + YesNo(request.LockPosition)
-                        + "  Annotative="
-                        + YesNo(request.Annotative)
-                        + (allowMulti ? "  Multiple line=" + YesNo(request.MultipleLines) : string.Empty)
+                    allowMulti
+                        ? CadTexts.Format(
+                            "cmd.blocks.attribute-modes-multiple",
+                            YesNo(request.Invisible),
+                            YesNo(request.Constant),
+                            YesNo(request.Verify),
+                            YesNo(request.Preset),
+                            YesNo(request.LockPosition),
+                            YesNo(request.Annotative),
+                            YesNo(request.MultipleLines)
+                        )
+                        : CadTexts.Format(
+                            "cmd.blocks.attribute-modes",
+                            YesNo(request.Invisible),
+                            YesNo(request.Constant),
+                            YesNo(request.Verify),
+                            YesNo(request.Preset),
+                            YesNo(request.LockPosition),
+                            YesNo(request.Annotative),
+                            YesNo(request.MultipleLines)
+                        )
                 );
-                yield return CadPrompt.ForKeyword("Enter an option to change", modes, "done");
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.blocks.enter-an-option-to-change"), modes, "done");
 
                 if (c.Input.Is("Invisible"))
                 {
@@ -3959,8 +4023,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForString("Enter attribute tag name")
-                    .Refusing("Tag cannot be null")
+                    .ForString(CadTexts.Get("cmd.blocks.enter-attribute-tag-name"))
+                    .Refusing(CadTexts.Get("error.blocks.tag-cannot-be-null"))
                     .RefusingEmpty();
 
                 if (c.Input.Kind != CadInputKind.Text)
@@ -3979,12 +4043,16 @@ namespace OpenCAD2D
 
             if (!request.Constant)
             {
-                yield return CadPrompt.ForString("Enter attribute prompt").AllowingSpaces();
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-attribute-prompt")).AllowingSpaces();
                 request.Prompt = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
             }
 
             yield return CadPrompt
-                .ForString(request.Constant ? "Enter attribute value" : "Enter default attribute value")
+                .ForString(
+                    request.Constant
+                        ? CadTexts.Get("cmd.blocks.enter-attribute-value")
+                        : CadTexts.Get("cmd.blocks.enter-default-attribute-value")
+                )
                 .AllowingSpaces();
             request.Default = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
 
@@ -3996,7 +4064,9 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Next line or", "done").AllowingSpaces();
+                        yield return CadPrompt
+                            .ForString(CadTexts.Get("cmd.blocks.next-line-or"), "done")
+                            .AllowingSpaces();
 
                         if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                         {
@@ -4009,7 +4079,7 @@ namespace OpenCAD2D
                     request.Default = string.Join("\\P", lines);
                 }
 
-                yield return CadPrompt.ForPoint("Specify location of multiline attribute");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.blocks.specify-location-of-multiline-attribute"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -4018,7 +4088,7 @@ namespace OpenCAD2D
 
                 GeoPoint2 firstCorner = c.Input.Point;
                 double elevation = PointElevation(c);
-                var box = new MTextBox(request.TextStyle, request.Height, "At least", 1.0);
+                var box = new MTextBox(request.TextStyle, request.Height, "At least", 1.0); // not translated: a value written into the drawing
 
                 foreach (CadPrompt prompt in AskMTextBox(c, firstCorner, allowColumns: false, box))
                 {
@@ -4053,16 +4123,16 @@ namespace OpenCAD2D
             {
                 DxfTextStyleTableRecord styleRecord = StyleRecord(c, request.TextStyle);
                 c.Write(
-                    "Current text style:  \""
-                        + (request.TextStyle ?? "Standard")
-                        + "\"  Text height:  "
-                        + Length(c, DisplayedTextHeight(c, styleRecord, request.Height))
-                        + "  Justify:  "
-                        + DTextJustifications[justify]
+                    CadTexts.Format(
+                        "cmd.blocks.current-text-style",
+                        request.TextStyle ?? "Standard",
+                        Length(c, DisplayedTextHeight(c, styleRecord, request.Height)),
+                        DTextJustifications[justify]
+                    )
                 );
                 CadPrompt StartPoint() =>
                     CadPrompt.ForPoint(
-                        TextPointPrompts[justify] ?? "Specify first endpoint of text baseline",
+                        TextPointPrompts[justify] ?? CadTexts.Get("cmd.blocks.specify-first-endpoint-of-text-baseline"),
                         null,
                         new[] { "Justify", "Style" }
                     );
@@ -4072,7 +4142,7 @@ namespace OpenCAD2D
                 // With no attribute definition before to go on from, Enter is refused and the point asked again, alone.
                 while (c.Input.IsNone && (last = LastAttributeDefinition(c)) == null)
                 {
-                    c.Write("Point or option keyword required.");
+                    c.Write(CadTexts.Get("cmd.common.point-or-option"));
                     yield return StartPoint();
                 }
 
@@ -4084,7 +4154,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Justify"))
                 {
-                    yield return CadPrompt.ForKeyword("Enter an option", DTextJustifications);
+                    yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), DTextJustifications);
                     int picked = Array.IndexOf(DTextJustifications, c.Input.Text);
 
                     if (picked < 0)
@@ -4099,12 +4169,13 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt.ForPoint(
-                            TextPointPrompts[justify] ?? "Specify first endpoint of text baseline"
+                            TextPointPrompts[justify]
+                                ?? CadTexts.Get("cmd.blocks.specify-first-endpoint-of-text-baseline")
                         );
 
                         if (c.Input.IsNone)
                         {
-                            c.Write("Invalid point.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-point"));
                         }
                     } while (c.Input.IsNone);
 
@@ -4127,7 +4198,11 @@ namespace OpenCAD2D
                 if (c.Input.Is("Style"))
                 {
                     string current = request.TextStyle ?? "Standard";
-                    yield return CadPrompt.ForKeywordOrText("Enter style name or", new[] { "?" }, current);
+                    yield return CadPrompt.ForKeywordOrText(
+                        CadTexts.Get("cmd.blocks.enter-style-name-or"),
+                        new[] { "?" },
+                        current
+                    );
 
                     if (c.Input.Is("?"))
                     {
@@ -4149,7 +4224,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write("Cannot find text style \"" + name + "\".");
+                            c.Write(CadTexts.Line("cmd.common.text-style-not-found", name));
                         }
                     }
 
@@ -4175,7 +4250,10 @@ namespace OpenCAD2D
             // Align and Fit are held by the two ends of the baseline, which give the rotation too.
             if (twoPoints)
             {
-                yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.blocks.specify-second-endpoint-of-text-baseline"),
+                    at
+                );
 
                 if (!c.Input.IsPoint || (c.Input.Point - at).Length <= c.Session.Tolerance.EqualPoint)
                 {
@@ -4206,7 +4284,12 @@ namespace OpenCAD2D
 
             if (!twoPoints)
             {
-                yield return CadPrompt.ForAngle("Specify rotation angle of text", at, null, Counted(c, 0.0));
+                yield return CadPrompt.ForAngle(
+                    CadTexts.Get("cmd.blocks.specify-rotation-angle-of-text"),
+                    at,
+                    null,
+                    Counted(c, 0.0)
+                );
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
@@ -4286,7 +4369,7 @@ namespace OpenCAD2D
             }
         }
 
-        private const string InvalidTag = "Invalid tag: a tag is one word, with no space.";
+        private static readonly string InvalidTag = CadTexts.Get("cmd.blocks.invalid-tag-a-tag-is-one");
 
         /// <summary>Whether a tag is one AutoCAD takes: one word, with no space or line break.</summary>
         internal static bool IsTag(string tag) =>
@@ -4305,7 +4388,7 @@ namespace OpenCAD2D
 
             if (!(request.Height > 0.0))
             {
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 return;
             }
 
@@ -4495,7 +4578,7 @@ namespace OpenCAD2D
                     {
                         CadAttributeRow row = request.Rows[i];
                         yield return CadPrompt
-                            .ForString("Enter new value for attribute \"" + row.Tag + "\"", row.Value)
+                            .ForString(CadTexts.Format("cmd.blocks.enter-new-value-for-attribute", row.Tag), row.Value)
                             .AllowingSpaces();
 
                         if (c.Input.Kind == CadInputKind.Text)
@@ -4553,7 +4636,11 @@ namespace OpenCAD2D
         {
             CadAttributeEditRequest request = null;
 
-            foreach (CadPrompt prompt in PickAttributed(c, "Select block reference", r => request = r))
+            foreach (
+                CadPrompt prompt in PickAttributed(c, CadTexts.Get("cmd.blocks.select-block-reference"), r =>
+                    request = r
+                )
+            )
             {
                 yield return prompt;
             }
@@ -4587,7 +4674,7 @@ namespace OpenCAD2D
                 foreach (CadAttributeRow row in request.Rows)
                 {
                     yield return CadPrompt
-                        .ForString("Enter new value for attribute \"" + row.Tag + "\"", row.Value)
+                        .ForString(CadTexts.Format("cmd.blocks.enter-new-value-for-attribute", row.Tag), row.Value)
                         .AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text)
@@ -4620,19 +4707,19 @@ namespace OpenCAD2D
 
                 if (!(entity is DxfBlockReference insert))
                 {
-                    c.Write("That object is not a block.");
+                    c.Write(CadTexts.Get("cmd.blocks.that-object-is-not-a-block"));
                     continue;
                 }
 
                 if (insert.AttributeCollection.Count == 0)
                 {
-                    c.Write("That block has no editable attributes.");
+                    c.Write(CadTexts.Get("cmd.blocks.that-block-has-no-editable-attributes"));
                     continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, insert.Layer))
                 {
-                    c.Write("The block is on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.blocks.the-block-is-on-a-locked"));
                     continue;
                 }
 
@@ -4640,7 +4727,7 @@ namespace OpenCAD2D
 
                 if (held != null && held(insert.Handle))
                 {
-                    c.Write("The object is not in the working set.");
+                    c.Write(CadTexts.Get("cmd.blocks.the-object-is-not-in-the"));
                     continue;
                 }
 
@@ -4747,8 +4834,8 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         changed.Any(p => !(p.Value.Height > 0.0))
-                            ? "Text height must be set to a positive value."
-                            : "Value must be positive and nonzero."
+                            ? CadTexts.Get("cmd.blocks.text-height-must-be-set-to")
+                            : CadTexts.Get("cmd.common.value-positive-nonzero")
                     );
                 }
 
@@ -4947,7 +5034,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> AttributeEditTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Edit attributes one at a time?", new[] { "Yes", "No" }, "Y");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.blocks.edit-attributes-one-at-a-time"),
+                new[] { "Yes", "No" },
+                "Y"
+            );
 
             if (c.Input.Is("No"))
             {
@@ -4964,13 +5055,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter block name specification", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-block-name-specification"), "*");
             Regex blocks = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-            yield return CadPrompt.ForString("Enter attribute tag specification", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-attribute-tag-specification"), "*");
             Regex tags = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-            yield return CadPrompt.ForString("Enter attribute value specification", "*").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.blocks.enter-attribute-value-specification"), "*")
+                .AllowingSpaces();
             Regex values = Wildcard(c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-            yield return CadPrompt.ForSelection("Select Attributes");
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.blocks.select-attributes"));
             List<KeyValuePair<string, string>> found = MatchingAttributes(
                 c,
                 c.Unlocked(c.Input.Handles),
@@ -4982,11 +5075,13 @@ namespace OpenCAD2D
 
             if (found.Count == 0)
             {
-                c.Write("0 attributes selected.*Invalid*");
+                c.Write(CadTexts.Get("cmd.blocks.0-attributes-selected-invalid"));
                 yield break;
             }
 
-            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " attributes selected.");
+            c.Write(
+                CadTexts.Format("cmd.blocks.attributes-selected", found.Count.ToString(CultureInfo.InvariantCulture))
+            );
             string[] options = { "Value", "Position", "Height", "Angle", "Style", "Layer", "Color", "Next" };
 
             foreach (KeyValuePair<string, string> pair in found)
@@ -4995,7 +5090,7 @@ namespace OpenCAD2D
                 {
                     // The attribute edited marked with a cross where it stands, as AutoCAD marks it.
                     yield return CadPrompt
-                        .ForKeyword("Enter an option", options, "N")
+                        .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), options, "N")
                         .Marking(HeldAt(c, pair.Key, pair.Value));
 
                     if (c.Input.IsNone || c.Input.Is("Next"))
@@ -5011,22 +5106,26 @@ namespace OpenCAD2D
                     if (option == "Value")
                     {
                         yield return CadPrompt.ForKeyword(
-                            "Enter type of value modification",
+                            CadTexts.Get("cmd.blocks.enter-type-of-value-modification"),
                             new[] { "Change", "Replace" },
                             "R"
                         );
 
                         if (c.Input.Is("Change"))
                         {
-                            yield return CadPrompt.ForString("Enter string to change").AllowingSpaces();
+                            yield return CadPrompt
+                                .ForString(CadTexts.Get("cmd.blocks.enter-string-to-change"))
+                                .AllowingSpaces();
                             string from = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
-                            yield return CadPrompt.ForString("Enter new string").AllowingSpaces();
+                            yield return CadPrompt
+                                .ForString(CadTexts.Get("cmd.blocks.enter-new-string"))
+                                .AllowingSpaces();
                             string to = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
                             int at = from.Length == 0 ? -1 : row.Value.IndexOf(from, StringComparison.Ordinal);
 
                             if (at < 0)
                             {
-                                c.Write("String not found.");
+                                c.Write(CadTexts.Get("cmd.blocks.string-not-found"));
                                 continue;
                             }
 
@@ -5034,13 +5133,20 @@ namespace OpenCAD2D
                         }
                         else if (c.Input.Is("Replace"))
                         {
-                            yield return CadPrompt.ForString("Enter new attribute value").AllowingSpaces();
+                            yield return CadPrompt
+                                .ForString(CadTexts.Get("cmd.blocks.enter-new-attribute-value"))
+                                .AllowingSpaces();
                             row.Value = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
                         }
                     }
                     else if (option == "Position")
                     {
-                        yield return CadPrompt.ForPoint("Specify new text insertion point", null, null, "no change");
+                        yield return CadPrompt.ForPoint(
+                            CadTexts.Get("cmd.blocks.specify-new-text-insertion-point"),
+                            null,
+                            null,
+                            "no change"
+                        );
 
                         if (c.Input.IsPoint)
                         {
@@ -5053,7 +5159,7 @@ namespace OpenCAD2D
                                     new CadEditRecord(
                                         CadEditRecordKind.PropertyChanged,
                                         insert,
-                                        "Attribute position",
+                                        "Attribute position", // not translated: the name of an edit, read by programs
                                         null,
                                         Values(to.X, to.Y)
                                     ),
@@ -5080,7 +5186,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForDistance(
-                                "Specify new height",
+                                CadTexts.Get("cmd.blocks.specify-new-height"),
                                 HeldAt(c, pair.Key, pair.Value),
                                 null,
                                 Length(c, row.Height)
@@ -5095,7 +5201,7 @@ namespace OpenCAD2D
                     else if (option == "Angle")
                     {
                         yield return CadPrompt.ForAngle(
-                            "Specify new rotation angle",
+                            CadTexts.Get("cmd.blocks.specify-new-rotation-angle"),
                             HeldAt(c, pair.Key, pair.Value),
                             null,
                             Counted(c, c.Session.Ucs.AngleToUcs(row.Rotation))
@@ -5108,7 +5214,10 @@ namespace OpenCAD2D
                     }
                     else if (option == "Style")
                     {
-                        yield return CadPrompt.ForString("Enter new text style", row.TextStyle);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Get("cmd.blocks.enter-new-text-style"),
+                            row.TextStyle
+                        );
 
                         if (c.Input.Kind == CadInputKind.Text)
                         {
@@ -5117,7 +5226,7 @@ namespace OpenCAD2D
                     }
                     else if (option == "Layer")
                     {
-                        yield return CadPrompt.ForString("Enter new layer name", row.Layer);
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.blocks.enter-new-layer-name"), row.Layer);
 
                         if (c.Input.Kind == CadInputKind.Text)
                         {
@@ -5125,7 +5234,7 @@ namespace OpenCAD2D
 
                             if (!c.Database.LayerTable.Has(layer))
                             {
-                                c.Write("Cannot find layer \"" + layer + "\".");
+                                c.Write(CadTexts.Line("cmd.common.layer-not-found", layer));
                                 continue;
                             }
 
@@ -5140,7 +5249,7 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in AskColor(
                                 c,
-                                "Enter new color",
+                                CadTexts.Get("cmd.blocks.enter-new-color"),
                                 ColorOffered(current),
                                 allowByLayerByBlock: true,
                                 spaceBeforeColon: false,
@@ -5162,7 +5271,7 @@ namespace OpenCAD2D
                                     new CadEditRecord(
                                         CadEditRecordKind.PropertyChanged,
                                         insert,
-                                        "Attribute color",
+                                        "Attribute color", // not translated: the name of an edit, read by programs
                                         CadPropertyEditor.ColorName(current),
                                         CadPropertyEditor.ColorName(nextColor)
                                     ),
@@ -5363,7 +5472,11 @@ namespace OpenCAD2D
 
             while (names == null)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "?", "Name", "Select" }, "Select");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.common.enter-an-option"),
+                    new[] { "?", "Name", "Select" },
+                    "Select"
+                );
 
                 if (c.Input.Is("?"))
                 {
@@ -5374,7 +5487,11 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForKeywordOrText("Enter name of block to sync or", new[] { "?" }, null)
+                            .ForKeywordOrText(
+                                CadTexts.Get("cmd.blocks.enter-name-of-block-to-sync"),
+                                new[] { "?" },
+                                null
+                            )
                             .KeepingSpacesWhenTyped();
 
                         if (c.Input.Is("?"))
@@ -5396,7 +5513,7 @@ namespace OpenCAD2D
 
                         if (matched.Count == 0)
                         {
-                            c.Write("Block table contains no attributed block named " + typed + ".");
+                            c.Write(CadTexts.Line("cmd.blocks.block-table-contains-no-attributed-block", typed));
                             continue;
                         }
 
@@ -5408,7 +5525,7 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select a block");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.blocks.select-a-block"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -5428,7 +5545,7 @@ namespace OpenCAD2D
                             // syncing.
                             if (!block.OfType<DxfAttributeDefinition>().Any())
                             {
-                                c.Write("The selected block has no attributes.");
+                                c.Write(CadTexts.Get("cmd.blocks.the-selected-block-has-no-attributes"));
                                 continue;
                             }
 
@@ -5436,10 +5553,14 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("The selected entity is not a block.");
+                        c.Write(CadTexts.Get("cmd.blocks.the-selected-entity-is-not-a"));
                     }
 
-                    yield return CadPrompt.ForKeyword("ATTSYNC block " + names[0] + "?", new[] { "Yes", "No" }, "Yes");
+                    yield return CadPrompt.ForKeyword(
+                        CadTexts.Format("cmd.blocks.attsync-block", names[0]),
+                        new[] { "Yes", "No" },
+                        "Yes"
+                    );
 
                     if (c.Input.Is("No"))
                     {
@@ -5462,11 +5583,11 @@ namespace OpenCAD2D
 
             if (names.Count == 0)
             {
-                c.Write("This drawing contains no attributed blocks.");
+                c.Write(CadTexts.Get("cmd.blocks.this-drawing-contains-no-attributed-blocks"));
                 return;
             }
 
-            c.Write("Attributed blocks:");
+            c.Write(CadTexts.Get("cmd.blocks.attributed-blocks"));
             names.ForEach(c.Write);
         }
 
@@ -5525,7 +5646,7 @@ namespace OpenCAD2D
                             new CadEditRecord(
                                 CadEditRecordKind.TableChanged,
                                 null,
-                                "Attributes synchronized",
+                                "Attributes synchronized", // not translated: the name of an edit, read by programs
                                 null,
                                 pair.Key.Name
                             )
@@ -5562,7 +5683,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Write("ATTSYNC complete.");
+                c.Write(CadTexts.Get("cmd.blocks.attsync-complete"));
                 GeometryHelperLog.Info(
                     "CadCommands: ATTSYNC brought "
                         + count.ToString(CultureInfo.InvariantCulture)
@@ -5781,7 +5902,7 @@ namespace OpenCAD2D
             GeoPoint3 now = c.Database.Insbase;
             GeoPoint3 shown = c.Session.Ucs.ToUcs(now);
             yield return CadPrompt.ForPoint(
-                "Enter base point",
+                CadTexts.Get("cmd.blocks.enter-base-point"),
                 null,
                 null,
                 Length(c, shown.X) + "," + Length(c, shown.Y) + "," + Length(c, shown.Z)

@@ -273,7 +273,7 @@ namespace OpenCAD2D
             LispResult result = RunHosted(
                 () =>
                 {
-                    RaiseLispStarts("(load \"" + path.Replace("\\", "\\\\") + "\")");
+                    RaiseLispStarts("(load \"" + path.Replace("\\", "\\\\") + "\")"); // not translated: AutoLISP, or what an entsel routine is asked
                     Document.EnsureReferenceStyles();
                     return Lisp.Load(path);
                 },
@@ -281,7 +281,7 @@ namespace OpenCAD2D
                 {
                     if (!done.Failed)
                     {
-                        Write(Path.GetFileName(path) + " successfully loaded.");
+                        Write(CadTexts.Format("cmd.lisp.successfully-loaded", Path.GetFileName(path)));
                     }
 
                     RaiseLispEnds(done);
@@ -501,9 +501,9 @@ namespace OpenCAD2D
         private bool FeedLisp(string text)
         {
             bool continuing = _lispText != null;
-            string asked = continuing ? _lispPrompt : (Prompt == null ? "Command:" : Prompt.Text);
+            string asked = continuing ? _lispPrompt : (Prompt == null ? CommandWord : Prompt.Text);
             string source = continuing ? _lispText + "\n" + text : text.TrimStart();
-            string echo = asked + " " + (continuing ? text.TrimEnd() : text.Trim());
+            string echo = CadTexts.Join(asked, " ", continuing ? text.TrimEnd() : text.Trim());
             int open = LispInterpreter.OpenParens(source, out bool inString);
             Write(echo);
 
@@ -669,17 +669,17 @@ namespace OpenCAD2D
         /// </summary>
         private void CancelLisp()
         {
-            Write(_lispPrompt + " *Cancel*");
+            Write(CadTexts.Join(_lispPrompt, " ", CadTexts.Get("cmd.common.cancel")));
             _lispText = null;
             _lispPrompt = null;
 
             if (!Lisp.HasErrorHandler)
             {
-                Write("; error: Function cancelled");
+                Write(CadTexts.Get("cmd.lisp.error-function-cancelled"));
             }
             else
             {
-                RunHosted(() => Lisp.Run("(progn (*error* \"Function cancelled\") (princ))"));
+                RunHosted(() => Lisp.Run("(progn (*error* \"Function cancelled\") (princ))")); // not translated: AutoLISP, or what an entsel routine is asked
             }
 
             Changed();

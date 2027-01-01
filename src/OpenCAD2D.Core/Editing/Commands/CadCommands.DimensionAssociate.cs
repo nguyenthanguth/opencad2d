@@ -34,7 +34,12 @@ namespace OpenCAD2D
                     shouldStore: (s, v) =>
                         s.Document.Database.Dimaso != v || s.Document.Database.DimAssoc != (v ? 1 : 0),
                     onApplied: (c, v) =>
-                        c.Write("DIMASO support will be discontinued, DIMASSOC has been set to " + (v ? "1." : "0."))
+                        c.Write(
+                            CadTexts.Format(
+                                "cmd.dimension-associate.dimaso-support-will-be-discontinued-dimassoc",
+                                (v ? "1." : "0.")
+                            )
+                        )
                 )
             );
             registry.AddVariable(
@@ -58,11 +63,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimReassociate(CadCommandContext c)
         {
-            c.Write("Select dimensions to reassociate ...");
+            c.Write(CadTexts.Get("cmd.dimension-associate.select-dimensions-to-reassociate"));
 
             foreach (
                 CadPrompt prompt in c.SelectObjectsOf(
-                    "Select objects",
+                    CadTexts.Get("cmd.common.select-objects"),
                     e => e is DxfDimension,
                     new[] { "Disassociated" }
                 )
@@ -122,14 +127,19 @@ namespace OpenCAD2D
                 if (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify first extension line origin", null, new[] { "Select object" }, "next")
-                        .Refusing("Invalid input.");
+                        .ForPoint(
+                            CadTexts.Get("cmd.dimension-associate.specify-first-extension-line-origin"),
+                            null,
+                            new[] { "Select object" },
+                            "next"
+                        )
+                        .Refusing(CadTexts.Get("error.dimension-associate.invalid-input"));
 
                     if (c.Input.Is("Select object"))
                     {
                         while (true)
                         {
-                            yield return CadPrompt.ForEntity("Select object");
+                            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-object"));
 
                             if (c.Input.Kind != CadInputKind.Selection)
                             {
@@ -197,7 +207,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("Object selected is not a line, arc or circle");
+                            c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-a-line"));
                         }
                     }
                     else
@@ -213,8 +223,13 @@ namespace OpenCAD2D
                         }
 
                         yield return CadPrompt
-                            .ForPoint("Specify second extension line origin", null, null, "next")
-                            .Refusing("Invalid point input.")
+                            .ForPoint(
+                                CadTexts.Get("cmd.dimension-associate.specify-second-extension-line-origin"),
+                                null,
+                                null,
+                                "next"
+                            )
+                            .Refusing(CadTexts.Get("error.dimension-associate.invalid-point-input"))
                             .SnappingFrom(firstOrigin);
                         changed |= Take(c, references, 1, firstOrigin);
                     }
@@ -226,7 +241,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select first line", null, "next");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-first-line"), null, "next");
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -239,12 +254,12 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not a line.");
+                        c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-a-line-2"));
                     }
 
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select second line", null, "next");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-second-line"), null, "next");
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -257,7 +272,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not a line.");
+                        c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-a-line-2"));
                     }
 
                     // AutoCAD 2021 writes the line selected second as XLine1 (indices 0, 1) and the first as XLine2 (2, 3).
@@ -280,14 +295,23 @@ namespace OpenCAD2D
                 else if (dimension is DxfPoint3AngularDimension angular)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify angle vertex", null, new[] { "Select arc or circle" }, "next")
-                        .Refusing("Invalid input.");
+                        .ForPoint(
+                            CadTexts.Get("cmd.common.specify-angle-vertex"),
+                            null,
+                            new[] { "Select arc or circle" },
+                            "next"
+                        )
+                        .Refusing(CadTexts.Get("error.dimension-associate.invalid-input"));
 
                     if (c.Input.Is("Select arc or circle"))
                     {
                         while (true)
                         {
-                            yield return CadPrompt.ForEntity("Select arc or circle", null, "next");
+                            yield return CadPrompt.ForEntity(
+                                CadTexts.Get("cmd.common.select-arc-or-circle"),
+                                null,
+                                "next"
+                            );
 
                             if (c.Input.Kind != CadInputKind.Selection)
                             {
@@ -336,7 +360,7 @@ namespace OpenCAD2D
                                 break;
                             }
 
-                            c.Write("Object selected is not an arc or circle.");
+                            c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-an-arc"));
                         }
                     }
                     else
@@ -350,13 +374,23 @@ namespace OpenCAD2D
                         }
 
                         yield return CadPrompt
-                            .ForPoint("Specify first angle endpoint", null, null, "next")
-                            .Refusing("Invalid input.")
+                            .ForPoint(
+                                CadTexts.Get("cmd.dimension-associate.specify-first-angle-endpoint"),
+                                null,
+                                null,
+                                "next"
+                            )
+                            .Refusing(CadTexts.Get("error.dimension-associate.invalid-input"))
                             .SnappingFrom(vertex);
                         changed |= Take(c, references, 0, vertex);
                         yield return CadPrompt
-                            .ForPoint("Specify second angle endpoint", null, null, "next")
-                            .Refusing("Invalid point input.")
+                            .ForPoint(
+                                CadTexts.Get("cmd.dimension-associate.specify-second-angle-endpoint"),
+                                null,
+                                null,
+                                "next"
+                            )
+                            .Refusing(CadTexts.Get("error.dimension-associate.invalid-point-input"))
                             .SnappingFrom(vertex);
                         changed |= Take(c, references, 1, vertex);
                     }
@@ -365,8 +399,8 @@ namespace OpenCAD2D
                 {
                     GeoPoint2 last = c.Session.LastPoint;
                     yield return CadPrompt
-                        .ForPoint("Specify feature location", null, null, "next")
-                        .Refusing("Invalid point input.")
+                        .ForPoint(CadTexts.Get("cmd.dimension-associate.specify-feature-location"), null, null, "next")
+                        .Refusing(CadTexts.Get("error.dimension-associate.invalid-point-input"))
                         .SnappingFrom(last);
                     changed |= Take(c, references, 1, last);
                 }
@@ -374,7 +408,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select arc or polyline arc segment");
+                        yield return CadPrompt.ForEntity(
+                            CadTexts.Get("cmd.dimension-associate.select-arc-or-polyline-arc-segment")
+                        );
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -435,7 +471,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not an arc or polyline arc segment.");
+                        c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-an-arc-2"));
                     }
                 }
                 else if (
@@ -446,7 +482,7 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select arc or circle", null, "next");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.common.select-arc-or-circle"), null, "next");
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -468,7 +504,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not an arc or circle.");
+                        c.Write(CadTexts.Get("cmd.dimension-associate.object-selected-is-not-an-arc"));
                     }
                 }
 
@@ -480,7 +516,7 @@ namespace OpenCAD2D
                 // R12 has no dictionary to keep a tie in.
                 if (!c.Database.File.Supports(1012))
                 {
-                    c.Write("A drawing of R12 cannot tie a dimension to an object: save it in a later version first.");
+                    c.Write(CadTexts.Get("cmd.dimension-associate.a-drawing-of-r12-cannot-tie"));
                     yield break;
                 }
 
@@ -522,7 +558,7 @@ namespace OpenCAD2D
 
             if (reference == null)
             {
-                c.Write("Dimension point not reassociated.");
+                c.Write(CadTexts.Get("cmd.dimension-associate.dimension-point-not-reassociated"));
                 return false;
             }
 
@@ -591,9 +627,15 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimDisassociate(CadCommandContext c)
         {
-            c.Write("Select dimensions to disassociate ...");
+            c.Write(CadTexts.Get("cmd.dimension-associate.select-dimensions-to-disassociate"));
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfDimension, gather: true))
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(
+                    CadTexts.Get("cmd.common.select-objects"),
+                    e => e is DxfDimension,
+                    gather: true
+                )
+            )
             {
                 yield return prompt;
             }
@@ -651,7 +693,12 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(disassociated.ToString(CultureInfo.InvariantCulture) + " disassociated.");
+            c.Write(
+                CadTexts.Format(
+                    "cmd.dimension-associate.disassociated",
+                    disassociated.ToString(CultureInfo.InvariantCulture)
+                )
+            );
         }
     }
 }

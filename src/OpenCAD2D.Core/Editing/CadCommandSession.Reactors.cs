@@ -232,7 +232,7 @@ namespace OpenCAD2D
 
             if (Current == null && Prompt == null)
             {
-                FlushDeferredLispNotices("Command:");
+                FlushDeferredLispNotices(CadTexts.Get("cmd.common.command"));
             }
 
             Changed();

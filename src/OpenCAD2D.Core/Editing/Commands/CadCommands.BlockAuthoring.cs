@@ -39,7 +39,7 @@ namespace OpenCAD2D
             "Rotate",
             "Scale",
             "sTretch",
-            "Polar stretch",
+            "Polar stretch", // not translated: a keyword
         };
 
         internal static void AddBlockAuthoringTo(CadCommandRegistry registry)
@@ -78,9 +78,7 @@ namespace OpenCAD2D
         {
             if (!c.Session.Request("BAUTHORPALETTE", c.Document, new CadAuthoringPaletteRequest(true)))
             {
-                c.Write(
-                    "The Block Authoring Palettes are shown by the window: BPARAMETER and BACTION add what they list."
-                );
+                c.Write(CadTexts.Get("cmd.block-authoring.the-block-authoring-palettes-are-shown"));
             }
 
             yield break;
@@ -116,11 +114,11 @@ namespace OpenCAD2D
             }
 
             copy.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
-            string title = "Test Block Window - " + editor.Name;
+            string title = CadTexts.Format("cmd.block-authoring.test-block-window", editor.Name);
 
             if (!c.Session.Request("BTESTBLOCK", c.Document, new CadTestBlockRequest(copy, title)))
             {
-                c.Write("The Test Block window is shown by the window.");
+                c.Write(CadTexts.Get("cmd.block-authoring.the-test-block-window-is-shown"));
             }
         }
 
@@ -131,7 +129,7 @@ namespace OpenCAD2D
 
             if (editor == null || editor.IsCurrentDrawing)
             {
-                c.Write("** " + c.Command.Name + " command only allowed in Block Editor. **");
+                c.Write(CadTexts.Format("cmd.block-authoring.command-only-allowed-in-block-editor", c.Command.Name));
                 return null;
             }
 
@@ -165,7 +163,7 @@ namespace OpenCAD2D
                 case "Polar":
                     return new[] { "distance", "angle" };
                 case "Xy":
-                    return new[] { "horizontal distance", "vertical distance" };
+                    return new[] { "horizontal distance", "vertical distance" }; // not translated: a name written into the drawing
                 case "Rotation":
                     return new[] { "rotation" };
                 case "pOint":
@@ -178,6 +176,24 @@ namespace OpenCAD2D
                     return new[] { "lookup" };
                 default:
                     return new string[0];
+            }
+        }
+
+        // "Enter distance value set type": a sentence for each property AutoCAD names, and one with the name as a value.
+        private static string ValueSetType(string property)
+        {
+            switch (property)
+            {
+                case "distance":
+                    return CadTexts.Get("cmd.block-authoring.distance-value-set-type");
+                case "angle":
+                    return CadTexts.Get("cmd.block-authoring.angle-value-set-type");
+                case "horizontal":
+                    return CadTexts.Get("cmd.block-authoring.horizontal-value-set-type");
+                case "vertical":
+                    return CadTexts.Get("cmd.block-authoring.vertical-value-set-type");
+                default:
+                    return CadTexts.Format("cmd.block-authoring.value-set-type", property);
             }
         }
 
@@ -197,7 +213,7 @@ namespace OpenCAD2D
                 case "pOint":
                     return new[] { "Position" };
                 case "Flip":
-                    return new[] { "Flip state" };
+                    return new[] { "Flip state" }; // not translated: a name written into the drawing
                 case "Visibility":
                     return new[] { "Visibility" };
                 case "looKup":
@@ -217,9 +233,9 @@ namespace OpenCAD2D
                 case "Xy":
                     return "XY";
                 case "Visibility":
-                    return "Visibility State";
+                    return "Visibility State"; // not translated: a name written into the drawing
                 case "Base":
-                    return "Base Point";
+                    return "Base Point"; // not translated: a name written into the drawing
                 case "looKup":
                     return "Lookup";
                 default:
@@ -254,7 +270,11 @@ namespace OpenCAD2D
             }
 
             int last = (int)c.Remembered("BPARAMETER.kind", 3.0);
-            yield return CadPrompt.ForKeyword("Enter parameter type", ParameterKinds, ParameterKinds[last]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.block-authoring.enter-parameter-type"),
+                ParameterKinds,
+                ParameterKinds[last]
+            );
 
             string kind =
                 c.Input.IsNone ? ParameterKinds[last]
@@ -346,7 +366,10 @@ namespace OpenCAD2D
                 case "Name":
                 {
                     string free = FreeElementName(block, ElementNameOf(kind));
-                    yield return CadPrompt.ForString("Enter parameter name", options.Name ?? free);
+                    yield return CadPrompt.ForString(
+                        CadTexts.Get("cmd.block-authoring.enter-parameter-name"),
+                        options.Name ?? free
+                    );
 
                     if (!c.Input.IsNone && c.Input.Text != null)
                     {
@@ -358,7 +381,7 @@ namespace OpenCAD2D
                                 .Any(e => string.Equals(e.Name, typed, StringComparison.OrdinalIgnoreCase))
                         )
                         {
-                            c.Write("A parameter with that name already exists in the block");
+                            c.Write(CadTexts.Get("cmd.block-authoring.a-parameter-with-that-name-already"));
                         }
                         else
                         {
@@ -373,7 +396,10 @@ namespace OpenCAD2D
                     for (int i = 0; i < properties.Length; i++)
                     {
                         string now = options.Labels[i] ?? CadBlockAuthoring.FreeLabel(block, words[i]);
-                        yield return CadPrompt.ForString("Enter " + properties[i] + " property label", now);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Format("cmd.block-authoring.enter-property-label", properties[i]),
+                            now
+                        );
 
                         if (!c.Input.IsNone && c.Input.Text != null)
                         {
@@ -387,7 +413,7 @@ namespace OpenCAD2D
                                     )
                             )
                             {
-                                c.Write("A property with that label already exists in the block");
+                                c.Write(CadTexts.Get("cmd.block-authoring.a-property-with-that-label-already"));
                             }
                             else
                             {
@@ -402,9 +428,10 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForString(
-                                "Enter "
-                                    + (properties.Length > 1 ? properties[i] + " " : string.Empty)
-                                    + "property description"
+                                CadTexts.Format(
+                                    "cmd.block-authoring.enter-property-description",
+                                    (properties.Length > 1 ? properties[i] + " " : string.Empty)
+                                )
                             )
                             .AllowingSpaces();
 
@@ -417,7 +444,7 @@ namespace OpenCAD2D
                     break;
                 case "Chain":
                     yield return CadPrompt.ForKeyword(
-                        "Evaluate associated actions when parameter is edited by another action?",
+                        CadTexts.Get("cmd.block-authoring.evaluate-associated-actions-when-parameter-is"),
                         new[] { "Yes", "No" },
                         options.Chain == true ? "Yes" : "No"
                     );
@@ -425,7 +452,7 @@ namespace OpenCAD2D
                     break;
                 case "Palette":
                     yield return CadPrompt.ForKeyword(
-                        "Display property in Properties palette?",
+                        CadTexts.Get("cmd.block-authoring.display-property-in-properties-palette"),
                         new[] { "Yes", "No" },
                         options.Palette == false ? "No" : "Yes"
                     );
@@ -433,7 +460,7 @@ namespace OpenCAD2D
                     break;
                 case "Base":
                     yield return CadPrompt.ForKeyword(
-                        "Enter base location",
+                        CadTexts.Get("cmd.block-authoring.enter-base-location"),
                         new[] { "Startpoint", "Midpoint" },
                         options.Midpoint ? "Midpoint" : "Startpoint"
                     );
@@ -472,9 +499,7 @@ namespace OpenCAD2D
             string word = angle ? "angle" : "distance";
             yield return CadPrompt.ForKeyword(
                 // AutoCAD names an XY parameter's by their direction alone: "Enter horizontal value set type".
-                "Enter "
-                    + (property == "rotation" ? "angle" : property.Replace(" distance", string.Empty))
-                    + " value set type",
+                ValueSetType(property == "rotation" ? "angle" : property.Replace(" distance", string.Empty)),
                 new[] { "None", "List", "Increment" },
                 "None"
             );
@@ -483,7 +508,9 @@ namespace OpenCAD2D
 
             if (type == "List")
             {
-                yield return CadPrompt.ForString("Enter list of " + word + " values (separated by commas)");
+                yield return CadPrompt.ForString(
+                    CadTexts.Format("cmd.block-authoring.enter-list-of-values-separated-by", word)
+                );
                 var values = new List<double>();
 
                 foreach (
@@ -505,7 +532,7 @@ namespace OpenCAD2D
                         || value < 0.0
                     )
                     {
-                        c.Write("Requires numeric nonzero value.");
+                        c.Write(CadTexts.Get("cmd.block-authoring.requires-numeric-nonzero-value"));
                         values.Clear();
                         break;
                     }
@@ -518,11 +545,11 @@ namespace OpenCAD2D
             }
             else if (type == "Increment")
             {
-                yield return CadPrompt.ForDistance("Enter " + word + " increment");
+                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-increment", word));
                 double increment = c.Input.Number;
-                yield return CadPrompt.ForDistance("Enter minimum " + word);
+                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-minimum", word));
                 double minimum = c.Input.Number;
-                yield return CadPrompt.ForDistance("Enter maximum " + word);
+                yield return CadPrompt.ForDistance(CadTexts.Format("cmd.block-authoring.enter-maximum", word));
                 double maximum = c.Input.Number;
 
                 if (angle)
@@ -544,7 +571,7 @@ namespace OpenCAD2D
                     || minimum < 0.0
                 )
                 {
-                    c.Write("Requires numeric nonzero value.");
+                    c.Write(CadTexts.Get("cmd.block-authoring.requires-numeric-nonzero-value"));
                     options.Sets[index] = null;
                 }
                 else
@@ -603,7 +630,10 @@ namespace OpenCAD2D
             DxfBlockTableRecord block = editor.Space.Block;
             var options = new ParameterOptions();
             GeoPoint2? start = null;
-            string message = kind == "Linear" ? "Specify start point" : "Specify base point";
+            string message =
+                kind == "Linear"
+                    ? CadTexts.Get("cmd.common.specify-start-point")
+                    : CadTexts.Get("cmd.common.specify-base-point");
             // Base is where a linear parameter's distance is measured from.
             string[] keywords =
                 kind == "Linear"
@@ -625,7 +655,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify endpoint", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-endpoint"), start);
 
                 if (!c.Input.IsPoint)
                 {
@@ -638,20 +668,20 @@ namespace OpenCAD2D
                 {
                     if (Math.Abs(end.X - start.Value.X) <= tol || Math.Abs(end.Y - start.Value.Y) <= tol)
                     {
-                        c.Write("Points must be distinct in both X and Y.");
+                        c.Write(CadTexts.Get("cmd.block-authoring.points-must-be-distinct-in-both"));
                         continue;
                     }
                 }
                 else if ((end - start.Value).Length <= tol)
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
                 break;
             }
 
-            yield return CadPrompt.ForPoint("Specify label location", start);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-label-location"), start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             yield return GripsPrompt(kind);
             options.Grips = c.Input.IsNone
@@ -687,7 +717,7 @@ namespace OpenCAD2D
             }
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " parameter", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " parameter", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord block = s.Database.BlockTable[blockName];
@@ -752,7 +782,9 @@ namespace OpenCAD2D
         /// <summary>"Enter number of grips [0/1/2] &lt;2&gt;:", asked after the label location; XY's starts with "Specify".</summary>
         private static CadPrompt GripsPrompt(string kind) =>
             CadPrompt.ForKeyword(
-                kind == "Xy" ? "Specify number of grips" : "Enter number of grips",
+                kind == "Xy"
+                    ? CadTexts.Get("cmd.block-authoring.specify-number-of-grips")
+                    : CadTexts.Get("cmd.block-authoring.enter-number-of-grips"),
                 DxfDynamicBlockWriter
                     .GripCounts(
                         kind == "Xy" ? DxfBlockElementKind.XY
@@ -832,8 +864,8 @@ namespace OpenCAD2D
                     c,
                     block,
                     "Rotation",
-                    "Specify base point",
-                    new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" },
+                    CadTexts.Get("cmd.common.specify-base-point"),
+                    new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" }, // not translated: a keyword
                     options,
                     p => start = p
                 )
@@ -849,7 +881,14 @@ namespace OpenCAD2D
 
             double? radius = null;
 
-            foreach (CadPrompt prompt in AskPositiveDistance(c, "Specify radius of parameter", start, v => radius = v))
+            foreach (
+                CadPrompt prompt in AskPositiveDistance(
+                    c,
+                    CadTexts.Get("cmd.block-authoring.specify-radius-of-parameter"),
+                    start,
+                    v => radius = v
+                )
+            )
             {
                 yield return prompt;
             }
@@ -863,11 +902,21 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForAngle("Specify default rotation angle", start, new[] { "Base angle" }, "0");
+                yield return CadPrompt.ForAngle(
+                    CadTexts.Get("cmd.block-authoring.specify-default-rotation-angle"),
+                    start,
+                    new[] { "Base angle" },
+                    "0"
+                );
 
                 if (c.Input.Is("Base angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify base angle", start, null, "0");
+                    yield return CadPrompt.ForAngle(
+                        CadTexts.Get("cmd.block-authoring.specify-base-angle"),
+                        start,
+                        null,
+                        "0"
+                    );
                     options.BaseAngle = c.Input.IsNone ? 0.0 : c.Input.Number;
                     continue;
                 }
@@ -877,7 +926,7 @@ namespace OpenCAD2D
                 break;
             }
 
-            yield return CadPrompt.ForPoint("Specify label location", start);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-label-location"), start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             yield return GripsPrompt("Rotation");
             options.Grips = c.Input.IsNone
@@ -888,11 +937,11 @@ namespace OpenCAD2D
             GeoPoint2 at = start.Value;
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rotation parameter", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rotation parameter", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[blockName];
-                    string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Angle");
+                    string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Angle"); // not translated: a label written into the drawing
                     string handle = target
                         .AddRotationParameter(
                             name,
@@ -926,7 +975,7 @@ namespace OpenCAD2D
                     c,
                     block,
                     "Flip",
-                    "Specify base point of reflection line",
+                    CadTexts.Get("cmd.block-authoring.specify-base-point-of-reflection-line"),
                     new[] { "Name", "Label", "Description", "Palette" },
                     options,
                     p => start = p
@@ -945,7 +994,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify endpoint of reflection line", start);
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.block-authoring.specify-endpoint-of-reflection-line"),
+                    start
+                );
 
                 if (!c.Input.IsPoint)
                 {
@@ -956,25 +1008,25 @@ namespace OpenCAD2D
 
                 if ((end - start.Value).Length <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
                 break;
             }
 
-            yield return CadPrompt.ForPoint("Specify label location", start);
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-label-location"), start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             string blockName = editor.Name;
             double z = block.Origin.Z;
             GeoPoint2 at = start.Value;
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Flip parameter", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Flip parameter", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[blockName];
-                    string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Flip state");
+                    string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Flip state"); // not translated: a label written into the drawing
                     string handle = target
                         .AddFlipParameter(
                             name,
@@ -1006,19 +1058,25 @@ namespace OpenCAD2D
 
             if (kind == "Visibility" && block.GetVisibilityStates().Any())
             {
-                c.Write("** Visibility parameter already exists in block definition. **");
+                c.Write(CadTexts.Get("cmd.block-authoring.visibility-parameter-already-exists-in-block"));
                 yield break;
             }
 
             if (kind == "Base" && DxfBlockAuthoring.Elements(block).Any(e => e.Kind == DxfBlockElementKind.BasePoint))
             {
-                c.Write("** Base point parameter already exists in block definition. **");
+                c.Write(CadTexts.Get("cmd.block-authoring.base-point-parameter-already-exists-in"));
                 yield break;
             }
 
             foreach (
-                CadPrompt prompt in FirstPoint(c, block, kind, "Specify parameter location", keywords, options, p =>
-                    at = p
+                CadPrompt prompt in FirstPoint(
+                    c,
+                    block,
+                    kind,
+                    CadTexts.Get("cmd.block-authoring.specify-parameter-location"),
+                    keywords,
+                    options,
+                    p => at = p
                 )
             )
             {
@@ -1034,7 +1092,7 @@ namespace OpenCAD2D
 
             if (kind == "pOint")
             {
-                yield return CadPrompt.ForPoint("Specify label location", at);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-label-location"), at);
                 label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             }
 
@@ -1043,7 +1101,7 @@ namespace OpenCAD2D
             GeoPoint2 where = at.Value;
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " parameter", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " parameter", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[blockName];
@@ -1052,14 +1110,14 @@ namespace OpenCAD2D
 
                     if (kind == "pOint")
                     {
-                        string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Position");
+                        string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Position"); // not translated: a label written into the drawing
                         handle = target
                             .AddPointParameter(name, options.Descriptions[0] ?? string.Empty, location)
                             .Handle;
                     }
                     else if (kind == "Visibility")
                     {
-                        string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Visibility");
+                        string name = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Visibility"); // not translated: a label written into the drawing
 
                         // The first state shows every object of the block, as AutoCAD's VisibilityState0 does.
                         var first = new DxfBlockVisibilityState(
@@ -1103,7 +1161,7 @@ namespace OpenCAD2D
 
             if (DxfBlockAuthoring.Elements(block).Any(e => e.Kind == DxfBlockElementKind.Alignment))
             {
-                c.Write("An alignment parameter exists in the block already.");
+                c.Write(CadTexts.Get("cmd.block-authoring.an-alignment-parameter-exists-in-the"));
                 yield break;
             }
 
@@ -1115,7 +1173,7 @@ namespace OpenCAD2D
                     c,
                     block,
                     "Alignment",
-                    "Specify base point of alignment",
+                    CadTexts.Get("cmd.block-authoring.specify-base-point-of-alignment"),
                     new[] { "Name" },
                     options,
                     p => start = p
@@ -1134,7 +1192,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify alignment direction", start);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.specify-alignment-direction"), start);
 
                 if (!c.Input.IsPoint)
                 {
@@ -1145,7 +1203,7 @@ namespace OpenCAD2D
 
                 if ((end - start.Value).Length <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
@@ -1157,7 +1215,7 @@ namespace OpenCAD2D
             GeoPoint2 at = start.Value;
 
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Alignment parameter", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Alignment parameter", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord target = s.Database.BlockTable[blockName];
@@ -1182,18 +1240,18 @@ namespace OpenCAD2D
             switch (action)
             {
                 case "Rotate":
-                    return "Invalid selection.  Action requires a Rotation parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-rotation");
                 case "Flip":
-                    return "Invalid selection.  Action requires a Flip parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-flip");
                 case "Polar stretch":
-                    return "Invalid selection.  Action requires a Polar parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-polar");
                 case "Lookup":
-                    return "Invalid selection.  Action requires a Lookup parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-lookup");
                 case "Move":
                 case "sTretch":
-                    return "Invalid selection.  Action requires a Point, Linear, Polar, or XY parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-point");
                 default:
-                    return "Invalid selection.  Action requires a Linear, Polar, or XY parameter.";
+                    return CadTexts.Get("cmd.block-authoring.invalid-selection-action-requires-a-linear");
             }
         }
 
@@ -1237,7 +1295,11 @@ namespace OpenCAD2D
             }
 
             int last = (int)c.Remembered("BACTION.kind", 3.0);
-            yield return CadPrompt.ForKeyword("Enter action type", ActionKinds, ActionKinds[last]);
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.block-authoring.enter-action-type"),
+                ActionKinds,
+                ActionKinds[last]
+            );
             string kind =
                 c.Input.IsNone ? ActionKinds[last]
                 : c.Input.Kind == CadInputKind.Keyword ? c.Input.Text
@@ -1265,7 +1327,7 @@ namespace OpenCAD2D
 
             while (parameter == null)
             {
-                yield return CadPrompt.ForPoint("Select parameter");
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.block-authoring.select-parameter"));
 
                 if (!c.Input.IsPoint)
                 {
@@ -1279,7 +1341,7 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write("Object selected is not a parameter object");
+                    c.Write(CadTexts.Get("cmd.block-authoring.object-selected-is-not-a-parameter"));
                     continue;
                 }
 
@@ -1304,8 +1366,8 @@ namespace OpenCAD2D
             {
                 bool xy = pkind == DxfBlockElementKind.XY;
                 string[] points = xy
-                    ? new[] { "Base point", "Second point", "Xcorner", "Ycorner" }
-                    : new[] { "sTart point", "Second point" };
+                    ? new[] { "Base point", "Second point", "Xcorner", "Ycorner" } // not translated: a keyword
+                    : new[] { "sTart point", "Second point" }; // not translated: a keyword
                 DxfBlockElement shown = parameter.Element;
 
                 // Enter takes the end, but for a move of a polar parameter the start, as AutoCAD 2021's "<Start>".
@@ -1315,7 +1377,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify parameter point to associate with action or enter",
+                            CadTexts.Get("cmd.block-authoring.specify-parameter-point-to-associate-with"),
                             null,
                             points,
                             fromStart ? "Start"
@@ -1351,7 +1413,7 @@ namespace OpenCAD2D
 
                     if (chosen != null && kind == "Array")
                     {
-                        c.Write("An array follows the second point of its parameter.");
+                        c.Write(CadTexts.Get("cmd.block-authoring.an-array-follows-the-second-point"));
                         continue;
                     }
 
@@ -1449,8 +1511,8 @@ namespace OpenCAD2D
             string followed
         )
         {
-            c.Write("Specify selection set for action");
-            yield return CadPrompt.ForSelection("Select objects");
+            c.Write(CadTexts.Get("cmd.block-authoring.specify-selection-set-for-action"));
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
             IReadOnlyList<string> picked = c.Input.Handles;
 
             if (picked.Count == 0)
@@ -1462,13 +1524,15 @@ namespace OpenCAD2D
             string blockName = editor.Name;
 
             CadEditResult made = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " action", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " action", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord block = s.Database.BlockTable[blockName];
                     DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
                     object typed = parameter?.Parameter
-                        ?? throw new InvalidOperationException("The parameter is no longer in the block.");
+                        ?? throw new InvalidOperationException(
+                            CadTexts.Get("cmd.block-authoring.the-parameter-is-no-longer-in")
+                        );
                     IEnumerable<DxfEntity> acted = entities;
 
                     switch (kind)
@@ -1504,7 +1568,9 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                throw new NotSupportedException("A scale action follows a linear or polar parameter.");
+                                throw new NotSupportedException(
+                                    CadTexts.Get("cmd.block-authoring.a-scale-action-follows-a-linear")
+                                );
                             }
 
                             break;
@@ -1573,7 +1639,11 @@ namespace OpenCAD2D
             string followed
         )
         {
-            yield return CadPrompt.ForPoint("Specify first corner of stretch frame", null, new[] { "CPolygon" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.block-authoring.specify-first-corner-of-stretch-frame"),
+                null,
+                new[] { "CPolygon" }
+            );
             GeoPoint2 corner = default,
                 opposite = default;
             List<GeoPoint2> polygon = null;
@@ -1585,7 +1655,9 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        polygon.Count == 0 ? "First polygon point" : "Specify endpoint of line",
+                        polygon.Count == 0
+                            ? CadTexts.Get("cmd.block-authoring.first-polygon-point")
+                            : CadTexts.Get("cmd.block-authoring.specify-endpoint-of-line"),
                         polygon.Count == 0 ? (GeoPoint2?)null : polygon[polygon.Count - 1],
                         polygon.Count == 0 ? null : new[] { "Undo" }
                     );
@@ -1620,14 +1692,14 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Invalid point, polygon segments cannot intersect.");
+                        c.Write(CadTexts.Get("cmd.block-authoring.invalid-point-polygon-segments-cannot-intersect"));
                     }
                 }
             }
             else if (c.Input.IsPoint)
             {
                 corner = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify opposite corner", corner);
+                yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), corner);
 
                 if (!c.Input.IsPoint)
                 {
@@ -1641,8 +1713,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Specify objects to stretch");
-            yield return CadPrompt.ForSelection("Select objects");
+            c.Write(CadTexts.Get("cmd.block-authoring.specify-objects-to-stretch"));
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
             if (c.Input.Handles.Count == 0)
             {
@@ -1660,8 +1732,8 @@ namespace OpenCAD2D
 
             if (polar)
             {
-                c.Write("Specify objects to rotate only");
-                yield return CadPrompt.ForSelection("Select objects");
+                c.Write(CadTexts.Get("cmd.block-authoring.specify-objects-to-rotate-only"));
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
                 turned = c.Input.Handles;
             }
 
@@ -1675,7 +1747,7 @@ namespace OpenCAD2D
                     new CadEditRecord(
                         CadEditRecordKind.TableChanged,
                         null,
-                        polar ? "Polar stretch action" : "Stretch action",
+                        polar ? "Polar stretch action" : "Stretch action", // not translated: the name of an edit, read by programs
                         null,
                         null
                     ),
@@ -1685,7 +1757,9 @@ namespace OpenCAD2D
                     DxfBlockTableRecord block = s.Database.BlockTable[blockName];
                     DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
                     object typed = parameter?.Parameter
-                        ?? throw new InvalidOperationException("The parameter is no longer in the block.");
+                        ?? throw new InvalidOperationException(
+                            CadTexts.Get("cmd.block-authoring.the-parameter-is-no-longer-in")
+                        );
 
                     if (!polar)
                     {
@@ -1768,8 +1842,10 @@ namespace OpenCAD2D
             if (left > 0)
             {
                 c.Write(
-                    left.ToString(CultureInfo.InvariantCulture)
-                        + " objects with no point a stretch moves in the frame were left out of the action."
+                    CadTexts.Format(
+                        "cmd.block-authoring.objects-with-no-point-a-stretch",
+                        left.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
@@ -1784,8 +1860,8 @@ namespace OpenCAD2D
             DxfBlockElementKind pkind
         )
         {
-            c.Write("Specify selection set for action");
-            yield return CadPrompt.ForSelection("Select objects");
+            c.Write(CadTexts.Get("cmd.block-authoring.specify-selection-set-for-action"));
+            yield return CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
             IReadOnlyList<string> picked = c.Input.Handles;
 
             if (picked.Count == 0)
@@ -1803,7 +1879,7 @@ namespace OpenCAD2D
                 while (!rows.HasValue)
                 {
                     yield return CadPrompt.ForPoint(
-                        "Enter the distance between rows or specify unit cell (---)",
+                        CadTexts.Get("cmd.block-authoring.enter-the-distance-between-rows-or"),
                         null,
                         null,
                         null,
@@ -1813,7 +1889,7 @@ namespace OpenCAD2D
                     if (c.Input.IsPoint)
                     {
                         GeoPoint2 corner = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify opposite corner", corner);
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), corner);
 
                         if (!c.Input.IsPoint)
                         {
@@ -1833,7 +1909,7 @@ namespace OpenCAD2D
                             || dy <= c.Session.Tolerance.EqualPoint
                         )
                         {
-                            c.Write("The value must be above the point tolerance.");
+                            c.Write(CadTexts.Get("cmd.block-authoring.the-value-must-be-above-the"));
                             continue;
                         }
 
@@ -1842,7 +1918,7 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.IsNone)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     }
                     else if (c.Input.Kind == CadInputKind.Text)
                     {
@@ -1853,13 +1929,13 @@ namespace OpenCAD2D
                             || v <= 0.0
                         )
                         {
-                            c.Write("Value must be positive and nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                             continue;
                         }
 
                         if (v <= c.Session.Tolerance.EqualPoint)
                         {
-                            c.Write("The value must be above the point tolerance.");
+                            c.Write(CadTexts.Get("cmd.block-authoring.the-value-must-be-above-the"));
                             continue;
                         }
 
@@ -1875,8 +1951,11 @@ namespace OpenCAD2D
             if (!columns.HasValue)
             {
                 foreach (
-                    CadPrompt prompt in AskPositiveDistance(c, "Enter the distance between columns (|||)", null, v =>
-                        columns = v
+                    CadPrompt prompt in AskPositiveDistance(
+                        c,
+                        CadTexts.Get("cmd.block-authoring.enter-the-distance-between-columns"),
+                        null,
+                        v => columns = v
                     )
                 )
                 {
@@ -1895,13 +1974,15 @@ namespace OpenCAD2D
             double columnDistance = columns.Value;
 
             CadEditResult made = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) },
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) }, // not translated: the name of an edit, read by programs
                 s =>
                 {
                     DxfBlockTableRecord block = s.Database.BlockTable[blockName];
                     DxfBlockElement parameter = CadBlockAuthoring.Find(block, handle);
                     object typed = parameter?.Parameter
-                        ?? throw new InvalidOperationException("The parameter is no longer in the block.");
+                        ?? throw new InvalidOperationException(
+                            CadTexts.Get("cmd.block-authoring.the-parameter-is-no-longer-in")
+                        );
 
                     if (typed is DxfBlockXYParameter xy)
                     {
@@ -1914,7 +1995,7 @@ namespace OpenCAD2D
                     else
                     {
                         throw new NotSupportedException(
-                            "An array action follows a linear or an XY parameter in this version."
+                            CadTexts.Get("cmd.block-authoring.an-array-action-follows-a-linear")
                         );
                     }
                 }
@@ -1940,7 +2021,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsNone)
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -1951,13 +2032,13 @@ namespace OpenCAD2D
 
                 if (double.IsNaN(c.Input.Number) || double.IsInfinity(c.Input.Number) || c.Input.Number <= 0.0)
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
                 if (c.Input.Number <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("The value must be above the point tolerance.");
+                    c.Write(CadTexts.Get("cmd.block-authoring.the-value-must-be-above-the"));
                     continue;
                 }
 
@@ -1981,13 +2062,16 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForSelection("Select objects", new[] { "Show all", "Hide all" });
+            yield return CadPrompt.ForSelection(
+                CadTexts.Get("cmd.common.select-objects"),
+                new[] { "Show all", "Hide all" }
+            );
 
             if (c.Input.Kind == CadInputKind.Keyword)
             {
                 if (CadConstructionGeometry.Of(editor.Space.Block).Count == 0)
                 {
-                    c.Write("No construction geometry exists in the block definition");
+                    c.Write(CadTexts.Get("cmd.block-authoring.no-construction-geometry-exists-in-the"));
                 }
                 else
                 {
@@ -2004,7 +2088,11 @@ namespace OpenCAD2D
 
             // The parameters and actions picked with the objects are no geometry.
             List<string> picked = c.Input.Handles.Where(h => editor.ElementOf(h) == null).ToList();
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Convert", "Revert" }, "Convert");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "Convert", "Revert" },
+                "Convert"
+            );
             bool convert = !c.Input.Is("Revert");
             CadEditResult result = c.Document.SetConstructionGeometry(picked, convert, out int changed);
 
@@ -2015,8 +2103,9 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                changed.ToString(CultureInfo.InvariantCulture)
-                    + (convert ? " objects converted to construction geometry" : " objects reverted.")
+                convert
+                    ? CadTexts.Plural("cmd.block-authoring.converted-to-construction", changed)
+                    : CadTexts.Plural("cmd.block-authoring.objects-reverted", changed)
             );
         }
 
@@ -2043,7 +2132,7 @@ namespace OpenCAD2D
 
             if (definitions.Count == 0)
             {
-                c.Write("The block has no attribute definitions.");
+                c.Write(CadTexts.Get("cmd.block-authoring.the-block-has-no-attribute-definitions"));
                 yield break;
             }
 
@@ -2067,7 +2156,7 @@ namespace OpenCAD2D
             else
             {
                 yield return CadPrompt.ForString(
-                    "Enter attribute tags in order",
+                    CadTexts.Get("cmd.block-authoring.enter-attribute-tags-in-order"),
                     string.Join(",", definitions.Select(d => d.Tag))
                 );
                 order = new List<string>();
@@ -2086,7 +2175,9 @@ namespace OpenCAD2D
 
                     if (named == null)
                     {
-                        c.Write("The block has no attribute " + tag.ToUpperInvariant() + ".");
+                        c.Write(
+                            CadTexts.Line("cmd.block-authoring.the-block-has-no-attribute", tag.ToUpperInvariant())
+                        );
                         yield break;
                     }
 
@@ -2119,7 +2210,7 @@ namespace OpenCAD2D
 
             if (!editor.Space.Block.GetVisibilityStates().Any())
             {
-                c.Write("** No Visibility Parameter Present. **");
+                c.Write(CadTexts.Get("cmd.block-authoring.no-visibility-parameter-present"));
                 yield break;
             }
 
@@ -2146,16 +2237,22 @@ namespace OpenCAD2D
 
             if (!editor.Space.Block.GetVisibilityStates().Any())
             {
-                c.Write("** No Visibility Parameter Present. **");
+                c.Write(CadTexts.Get("cmd.block-authoring.no-visibility-parameter-present"));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "New", "Set", "Delete" }, "Set");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.common.enter-an-option"),
+                new[] { "New", "Set", "Delete" },
+                "Set"
+            );
             string option = c.Input.IsNone ? "Set" : c.Input.Text;
 
             if (option == "New")
             {
-                yield return CadPrompt.ForString("Enter name of new visibility state");
+                yield return CadPrompt.ForString(
+                    CadTexts.Get("cmd.block-authoring.enter-name-of-new-visibility-state")
+                );
                 string name = c.Input.Text;
 
                 if (c.Input.IsNone || name == null)
@@ -2164,11 +2261,11 @@ namespace OpenCAD2D
                 }
 
                 yield return CadPrompt.ForKeyword(
-                    "Enter object visibility for new state",
+                    CadTexts.Get("cmd.block-authoring.enter-object-visibility-for-new-state"),
                     new[] { "Hide all", "Show all", "Current visibility" },
                     "Show all"
                 );
-                string how = c.Input.IsNone ? "Show all" : c.Input.Text;
+                string how = c.Input.IsNone ? "Show all" : c.Input.Text; // not translated: a keyword
                 CadEditResult result = c.Document.AddVisibilityState(name, how);
 
                 if (!result.Succeeded)
@@ -2178,7 +2275,7 @@ namespace OpenCAD2D
             }
             else if (option == "Delete")
             {
-                yield return CadPrompt.ForString("Enter visibility state name(s) to delete");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.block-authoring.enter-visibility-state-name-s-to"));
 
                 if (c.Input.IsNone || c.Input.Text == null)
                 {
@@ -2201,12 +2298,21 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForKeywordOrText("Enter visibility state name to make current or", new[] { "?" }, null)
+                        .ForKeywordOrText(
+                            CadTexts.Get("cmd.block-authoring.enter-visibility-state-name-to-make"),
+                            new[] { "?" },
+                            null
+                        )
                         .KeepingSpacesWhenTyped();
 
                     if (c.Input.Is("?"))
                     {
-                        c.Write("Current visibility state: " + (editor.VisibilityState ?? string.Empty));
+                        c.Write(
+                            CadTexts.Line(
+                                "cmd.block-authoring.current-visibility-state",
+                                (editor.VisibilityState ?? string.Empty)
+                            )
+                        );
 
                         foreach (string state in editor.VisibilityStates)
                         {
@@ -2225,7 +2331,7 @@ namespace OpenCAD2D
 
                     if (!result.Succeeded)
                     {
-                        c.Write("Invalid visibility state.");
+                        c.Write(CadTexts.Get("cmd.block-authoring.invalid-visibility-state"));
                         continue;
                     }
 
@@ -2246,12 +2352,16 @@ namespace OpenCAD2D
 
             if (!editor.Space.Block.GetVisibilityStates().Any())
             {
-                c.Write("** No Visibility Parameter Present. **");
+                c.Write(CadTexts.Get("cmd.block-authoring.no-visibility-parameter-present"));
                 yield break;
             }
 
             yield return CadPrompt
-                .ForSelection(show ? "Select objects to make visible" : "Select objects to hide")
+                .ForSelection(
+                    show
+                        ? CadTexts.Get("cmd.block-authoring.select-objects-to-make-visible")
+                        : CadTexts.Get("cmd.block-authoring.select-objects-to-hide")
+                )
                 .TakingObjectsOnly();
             IReadOnlyList<string> picked = c.Input.Handles;
 
@@ -2262,8 +2372,8 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForKeyword(
                 show
-                    ? "Make visible for current state or all visibility states"
-                    : "Hide for current state or all visibility states",
+                    ? CadTexts.Get("cmd.block-authoring.make-visible-for-current-state-or")
+                    : CadTexts.Get("cmd.block-authoring.hide-for-current-state-or-all"),
                 new[] { "Current", "All" },
                 "Current"
             );

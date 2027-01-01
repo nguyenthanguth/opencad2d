@@ -63,14 +63,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void APromptOfTheEngineOfTodayHasNoSource()
+        public void APromptOfLineIsTheEnglishOfAutoCadAndKnowsItsKey()
         {
             CadCommandSession session = Session();
             session.Start("LINE");
+
+            Assert.Equal("Specify first point:", session.PromptText);
+            Assert.True(CadTexts.HasSource(session.PromptText));
+
             session.Feed("0,0");
 
-            Assert.False(CadTexts.HasSource(session.PromptText));
-            Assert.All(session.History, line => Assert.False(CadTexts.HasSource(line)));
+            Assert.Equal("Specify next point or [Undo]:", session.PromptText);
+            Assert.True(CadTexts.HasSource(session.PromptText));
         }
     }
 }

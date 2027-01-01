@@ -19,9 +19,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ClipIt(CadCommandContext c)
         {
-            CadPrompt ask = CadPrompt.ForEntity(
-                "Pick a POLYLINE, CIRCLE, ARC, ELLIPSE, or TEXT object for clipping edge"
-            );
+            CadPrompt ask = CadPrompt.ForEntity(CadTexts.Get("cmd.clip-it.pick-a-polyline-circle-arc-ellipse"));
             DxfEntity edge = null;
 
             while (edge == null)
@@ -54,7 +52,7 @@ namespace OpenCAD2D
                 }
             }
 
-            ask = CadPrompt.ForEntity("Pick an IMAGE, a WIPEOUT, or an XREF/BLOCK to clip");
+            ask = CadPrompt.ForEntity(CadTexts.Get("cmd.clip-it.pick-an-image-a-wipeout-or"));
             DxfEntity target = null;
 
             while (target == null)
@@ -70,7 +68,7 @@ namespace OpenCAD2D
 
                 if (target is DxfWipeout)
                 {
-                    c.Write("A wipeout can't be clipped.");
+                    c.Write(CadTexts.Get("cmd.clip-it.a-wipeout-cant-be-clipped"));
                     target = null;
                 }
                 else if (!(target is DxfBlockReference || target is DxfRasterImage))
@@ -79,7 +77,7 @@ namespace OpenCAD2D
                 }
                 else if (CadLayerEditor.IsLocked(c.Database, target.Layer))
                 {
-                    c.Write("1 was on a locked layer.");
+                    c.Write(CadTexts.Get("cmd.clip-it.1-was-on-a-locked-layer"));
                     target = null;
                 }
             }
@@ -90,7 +88,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForDistance(
-                    "Enter maximum allowable error distance for resolution of arc segments",
+                    CadTexts.Get("cmd.clip-it.enter-maximum-allowable-error-distance-for"),
                     defaultValue: error.ToString(places, CultureInfo.InvariantCulture)
                 );
 
@@ -110,7 +108,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Value must be positive and nonzero.");
+                c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
             }
 
             c.Remember(ClipItErrorKey, error);
@@ -118,7 +116,7 @@ namespace OpenCAD2D
 
             if (outline.Count < 3)
             {
-                c.Write("Invalid clipping boundary.");
+                c.Write(CadTexts.Get("cmd.clip-it.invalid-clipping-boundary"));
                 yield break;
             }
 
@@ -130,7 +128,7 @@ namespace OpenCAD2D
 
             if (!new GeoPolygon2(outline).IsSimple(c.Session.Tolerance))
             {
-                c.Write("Invalid. Bounding entity cannot self intersect for xclip.");
+                c.Write(CadTexts.Get("cmd.clip-it.invalid-bounding-entity-cannot-self-intersect"));
                 yield break;
             }
 
@@ -176,7 +174,7 @@ namespace OpenCAD2D
             }
             catch (InvalidOperationException)
             {
-                c.Write("Invalid clipping boundary.");
+                c.Write(CadTexts.Get("cmd.clip-it.invalid-clipping-boundary"));
                 return;
             }
 
@@ -191,13 +189,13 @@ namespace OpenCAD2D
 
             if (pixels.Count < 3)
             {
-                c.Write("Invalid clipping boundary.");
+                c.Write(CadTexts.Get("cmd.clip-it.invalid-clipping-boundary"));
                 return;
             }
 
             pixels.Add(pixels[0]);
             string handle = image.Handle;
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Clip boundary") }, s =>
+            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Clip boundary") }, s => // not translated: the name of an edit, read by programs
             {
                 var clipped = (DxfRasterImage)s.Document.FindEntity(handle);
                 clipped.SetClipBoundary(DxfClipBoundaryType.Poly, pixels);

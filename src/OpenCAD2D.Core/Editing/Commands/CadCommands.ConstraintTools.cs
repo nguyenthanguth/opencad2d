@@ -38,8 +38,8 @@ namespace OpenCAD2D
                                 return null;
                             }
 
-                            c.Write("Requires an integer between 0 and 4095.");
-                            return "Cannot set CONSTRAINTBARMODE to that value.";
+                            c.Write(CadTexts.Get("cmd.constraint-tools.requires-an-integer-between-0-and"));
+                            return CadTexts.Get("cmd.constraint-tools.cannot-set-constraintbarmode-to-that-value");
                         }
                     )
                     .KeptIn(CadVariableStorage.App)
@@ -202,8 +202,8 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return only == null
-                    ? CadPrompt.ForSelection("Select objects", new[] { "Settings" })
-                    : CadPrompt.ForSelection("Select objects");
+                    ? CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"), new[] { "Settings" })
+                    : CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects"));
 
                 if (c.Input.Is("Settings"))
                 {
@@ -211,7 +211,7 @@ namespace OpenCAD2D
 
                     if (!c.Session.Request("CONSTRAINTSETTINGS", c.Document, request))
                     {
-                        c.Write("The Constraint Settings dialog needs the window.");
+                        c.Write(CadTexts.Get("cmd.constraint-tools.the-constraint-settings-dialog-needs-the"));
                     }
                     else if (request.Action == CadDialogAction.Ok)
                     {
@@ -241,7 +241,7 @@ namespace OpenCAD2D
 
             if (handles.Count == 0)
             {
-                c.Write("No object that constraints can be applied to was selected.");
+                c.Write(CadTexts.Get("cmd.constraint-tools.no-object-that-constraints-can-be"));
                 yield break;
             }
 
@@ -335,7 +335,10 @@ namespace OpenCAD2D
             if (applied == 0)
             {
                 c.Write(
-                    "0 constraint(s) applied to " + handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)"
+                    CadTexts.Format(
+                        "cmd.constraint-tools.0-constraint-s-applied-to-object",
+                        handles.Count.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
                 return;
             }
@@ -404,10 +407,11 @@ namespace OpenCAD2D
             }
 
             c.Write(
-                applied.ToString(CultureInfo.InvariantCulture)
-                    + " constraint(s) applied to "
-                    + handles.Count.ToString(CultureInfo.InvariantCulture)
-                    + " object(s)"
+                CadTexts.Format(
+                    "cmd.constraint-tools.constraint-s-applied-to-object-s",
+                    applied.ToString(CultureInfo.InvariantCulture),
+                    handles.Count.ToString(CultureInfo.InvariantCulture)
+                )
             );
         }
 
@@ -823,7 +827,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> ConstraintBarCommand(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects").Hiding("Showall", "Hideall"))
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection(CadTexts.Get("cmd.common.select-objects")).Hiding("Showall", "Hideall")
+                )
             )
             {
                 yield return prompt;
@@ -848,7 +854,7 @@ namespace OpenCAD2D
 
             IReadOnlyList<string> handles = c.Input.Handles;
             yield return CadPrompt
-                .ForKeyword("Enter an option", new[] { "Show", "Hide", "Reset" }, "Show")
+                .ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), new[] { "Show", "Hide", "Reset" }, "Show")
                 .WithDefaultTight();
 
             if (c.Input.Is("Hide"))
@@ -867,7 +873,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DelConstraint(CadCommandContext c)
         {
-            c.Write("All constraints will be removed from selected objects\u2026");
+            c.Write(CadTexts.Get("cmd.constraint-tools.all-constraints-will-be-removed-from"));
 
             foreach (CadPrompt p in c.SelectObjects())
             {
@@ -969,8 +975,11 @@ namespace OpenCAD2D
 
             c.Write(
                 removed == 0
-                    ? "No constraints to delete"
-                    : removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed"
+                    ? CadTexts.Get("cmd.constraint-tools.no-constraints-to-delete")
+                    : CadTexts.Format(
+                        "cmd.constraint-tools.constraint-s-removed",
+                        removed.ToString(CultureInfo.InvariantCulture)
+                    )
             );
         }
 
@@ -989,7 +998,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Write("The Constraint Settings dialog needs the window.");
+                c.Write(CadTexts.Get("cmd.constraint-tools.the-constraint-settings-dialog-needs-the"));
             }
 
             yield break;

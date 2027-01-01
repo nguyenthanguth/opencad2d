@@ -563,7 +563,7 @@ namespace OpenCAD2D
 
             if (command == null)
             {
-                string message = string.Format(CultureInfo.InvariantCulture, Unknown, given.ToUpperInvariant());
+                string message = CadTexts.Format("cmd.common.unknown-command", given.ToUpperInvariant());
 
                 if (repeated)
                 {
@@ -576,7 +576,7 @@ namespace OpenCAD2D
                 }
 
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -593,7 +593,7 @@ namespace OpenCAD2D
             {
                 Write(CadBlockEditor.NotAllowed);
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -601,7 +601,7 @@ namespace OpenCAD2D
             {
                 Write(Document.RefEdit.NotAllowedFor(command.Name));
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -609,7 +609,7 @@ namespace OpenCAD2D
             {
                 Write(dryRun);
                 unknown = true;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
                 return;
             }
 
@@ -621,7 +621,7 @@ namespace OpenCAD2D
             _commandStepRoutine =
                 _routineName == null ? null
                 : _routineCommands++ == 0 ? _routineName
-                : "(Lisp Expression)";
+                : "(Lisp Expression)"; // not translated: the name of AutoLISP's undo step
 
             // A command refused as it starts (MSPACE on the Model tab) is not run: no step, as AutoCAD 2021 makes none.
             bool wasWatchingStart = _watchingStartRefusal;
@@ -855,8 +855,8 @@ namespace OpenCAD2D
             }
             else
             {
-                Write("*Cancel*");
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                Write(CadTexts.Get("cmd.common.cancel"));
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
             }
 
             Changed();

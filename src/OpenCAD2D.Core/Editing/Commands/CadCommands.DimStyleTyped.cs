@@ -21,84 +21,84 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         )
         {
-            ["Dimadec"] = "Angular decimal places",
-            ["Dimalt"] = "Alternate units selected",
-            ["Dimaltmzf"] = "Alternate sub-zero factor for metric dimensions",
-            ["Dimaltmzs"] = "Alternate sub-zero suffix for metric dimensions",
-            ["Dimaltd"] = "Alternate unit decimal places",
-            ["Dimaltf"] = "Alternate unit scale factor",
-            ["Dimaltrnd"] = "Alternate units rounding value",
-            ["Dimalttd"] = "Alternate tolerance decimal places",
-            ["Dimalttz"] = "Alternate tolerance zero suppression",
-            ["Dimaltu"] = "Alternate units",
-            ["Dimaltz"] = "Alternate unit zero suppression",
-            ["Dimapost"] = "Prefix and suffix for alternate text",
-            ["Dimarcsym"] = "Arc length symbol",
-            ["Dimasz"] = "Arrow size",
-            ["Dimatfit"] = "Arrow and text fit",
-            ["Dimaunit"] = "Angular unit format",
-            ["Dimazin"] = "Angular zero supression",
-            ["Dimblk"] = "Arrow block name",
-            ["Dimblk1"] = "First arrow block name",
-            ["Dimblk2"] = "Second arrow block name",
-            ["Dimcen"] = "Center mark size",
-            ["Dimclrd"] = "Dimension line and leader color",
-            ["Dimclre"] = "Extension line color",
-            ["Dimclrt"] = "Dimension text color",
-            ["Dimdec"] = "Decimal places",
-            ["Dimdle"] = "Dimension line extension",
-            ["Dimdli"] = "Dimension line spacing",
-            ["Dimdsep"] = "Decimal separator",
-            ["Dimexe"] = "Extension above dimension line",
-            ["Dimexo"] = "Extension line origin offset",
-            ["Dimfrac"] = "Fraction format",
-            ["Dimfxlen"] = "Fixed Extension Line",
-            ["DimfxlenOn"] = "Enable Fixed Extension Line",
-            ["Dimgap"] = "Gap from dimension line to text",
-            ["Dimjogang"] = "Radius dimension jog angle",
-            ["Dimjust"] = "Justification of text on dimension line",
-            ["Dimldrblk"] = "Leader block name",
-            ["Dimlfac"] = "Linear unit scale factor",
-            ["Dimlim"] = "Generate dimension limits",
-            ["Dimltex1"] = "Linetype extension line 1",
-            ["Dimltex2"] = "Linetype extension line 2",
-            ["Dimltype"] = "Dimension linetype",
-            ["Dimlunit"] = "Linear unit format",
-            ["Dimmzf"] = "Sub-zero factor for metric dimensions",
-            ["Dimmzs"] = "Sub-zero suffix for metric dimensions",
-            ["Dimlwd"] = "Dimension line and leader lineweight",
-            ["Dimlwe"] = "Extension line lineweight",
-            ["Dimpost"] = "Prefix and suffix for dimension text",
-            ["Dimrnd"] = "Rounding value",
-            ["Dimsah"] = "Separate arrow blocks",
-            ["Dimscale"] = "Overall scale factor",
-            ["Dimsd1"] = "Suppress the first dimension line",
-            ["Dimsd2"] = "Suppress the second dimension line",
-            ["Dimse1"] = "Suppress the first extension line",
-            ["Dimse2"] = "Suppress the second extension line",
-            ["Dimsoxd"] = "Suppress outside dimension lines",
-            ["Dimtad"] = "Place text above the dimension line",
-            ["Dimtdec"] = "Tolerance decimal places",
-            ["Dimtfac"] = "Tolerance text height scaling factor",
-            ["Dimtfill"] = "Text background enabled",
-            ["Dimtfillclr"] = "Text background color",
-            ["Dimtih"] = "Text inside extensions is horizontal",
-            ["Dimtix"] = "Place text inside extensions",
-            ["Dimtm"] = "Minus tolerance",
-            ["Dimtmove"] = "Text movement",
-            ["Dimtofl"] = "Force line inside extension lines",
-            ["Dimtoh"] = "Text outside horizontal",
-            ["Dimtol"] = "Tolerance dimensioning",
-            ["Dimtolj"] = "Tolerance vertical justification",
-            ["Dimtp"] = "Plus tolerance",
-            ["Dimtsz"] = "Tick size",
-            ["Dimtvp"] = "Text vertical position",
-            ["Dimtxsty"] = "Text style",
-            ["Dimtxt"] = "Text height",
-            ["Dimtxtdirection"] = "Dimension text direction",
-            ["Dimtzin"] = "Tolerance zero suppression",
-            ["Dimupt"] = "User positioned text",
-            ["Dimzin"] = "Zero suppression",
+            ["Dimadec"] = CadTexts.Get("cmd.dim-style-typed.angular-decimal-places"),
+            ["Dimalt"] = CadTexts.Get("cmd.dim-style-typed.alternate-units-selected"),
+            ["Dimaltmzf"] = CadTexts.Get("cmd.dim-style-typed.alternate-sub-zero-factor-for-metric"),
+            ["Dimaltmzs"] = CadTexts.Get("cmd.dim-style-typed.alternate-sub-zero-suffix-for-metric"),
+            ["Dimaltd"] = CadTexts.Get("cmd.dim-style-typed.alternate-unit-decimal-places"),
+            ["Dimaltf"] = CadTexts.Get("cmd.dim-style-typed.alternate-unit-scale-factor"),
+            ["Dimaltrnd"] = CadTexts.Get("cmd.dim-style-typed.alternate-units-rounding-value"),
+            ["Dimalttd"] = CadTexts.Get("cmd.dim-style-typed.alternate-tolerance-decimal-places"),
+            ["Dimalttz"] = CadTexts.Get("cmd.dim-style-typed.alternate-tolerance-zero-suppression"),
+            ["Dimaltu"] = CadTexts.Get("cmd.dim-style-typed.alternate-units"),
+            ["Dimaltz"] = CadTexts.Get("cmd.dim-style-typed.alternate-unit-zero-suppression"),
+            ["Dimapost"] = CadTexts.Get("cmd.dim-style-typed.prefix-and-suffix-for-alternate-text"),
+            ["Dimarcsym"] = CadTexts.Get("cmd.dim-style-typed.arc-length-symbol"),
+            ["Dimasz"] = CadTexts.Get("cmd.dim-style-typed.arrow-size"),
+            ["Dimatfit"] = CadTexts.Get("cmd.dim-style-typed.arrow-and-text-fit"),
+            ["Dimaunit"] = CadTexts.Get("cmd.dim-style-typed.angular-unit-format"),
+            ["Dimazin"] = CadTexts.Get("cmd.dim-style-typed.angular-zero-supression"),
+            ["Dimblk"] = CadTexts.Get("cmd.dim-style-typed.arrow-block-name"),
+            ["Dimblk1"] = CadTexts.Get("cmd.dim-style-typed.first-arrow-block-name"),
+            ["Dimblk2"] = CadTexts.Get("cmd.dim-style-typed.second-arrow-block-name"),
+            ["Dimcen"] = CadTexts.Get("cmd.dim-style-typed.center-mark-size"),
+            ["Dimclrd"] = CadTexts.Get("cmd.dim-style-typed.dimension-line-and-leader-color"),
+            ["Dimclre"] = CadTexts.Get("cmd.dim-style-typed.extension-line-color"),
+            ["Dimclrt"] = CadTexts.Get("cmd.dim-style-typed.dimension-text-color"),
+            ["Dimdec"] = CadTexts.Get("cmd.dim-style-typed.decimal-places"),
+            ["Dimdle"] = CadTexts.Get("cmd.dim-style-typed.dimension-line-extension"),
+            ["Dimdli"] = CadTexts.Get("cmd.dim-style-typed.dimension-line-spacing"),
+            ["Dimdsep"] = CadTexts.Get("cmd.dim-style-typed.decimal-separator"),
+            ["Dimexe"] = CadTexts.Get("cmd.dim-style-typed.extension-above-dimension-line"),
+            ["Dimexo"] = CadTexts.Get("cmd.dim-style-typed.extension-line-origin-offset"),
+            ["Dimfrac"] = CadTexts.Get("cmd.dim-style-typed.fraction-format"),
+            ["Dimfxlen"] = CadTexts.Get("cmd.dim-style-typed.fixed-extension-line"),
+            ["DimfxlenOn"] = CadTexts.Get("cmd.dim-style-typed.enable-fixed-extension-line"),
+            ["Dimgap"] = CadTexts.Get("cmd.dim-style-typed.gap-from-dimension-line-to-text"),
+            ["Dimjogang"] = CadTexts.Get("cmd.dim-style-typed.radius-dimension-jog-angle"),
+            ["Dimjust"] = CadTexts.Get("cmd.dim-style-typed.justification-of-text-on-dimension-line"),
+            ["Dimldrblk"] = CadTexts.Get("cmd.dim-style-typed.leader-block-name"),
+            ["Dimlfac"] = CadTexts.Get("cmd.dim-style-typed.linear-unit-scale-factor"),
+            ["Dimlim"] = CadTexts.Get("cmd.dim-style-typed.generate-dimension-limits"),
+            ["Dimltex1"] = CadTexts.Get("cmd.dim-style-typed.linetype-extension-line-1"),
+            ["Dimltex2"] = CadTexts.Get("cmd.dim-style-typed.linetype-extension-line-2"),
+            ["Dimltype"] = CadTexts.Get("cmd.dim-style-typed.dimension-linetype"),
+            ["Dimlunit"] = CadTexts.Get("cmd.dim-style-typed.linear-unit-format"),
+            ["Dimmzf"] = CadTexts.Get("cmd.dim-style-typed.sub-zero-factor-for-metric-dimensions"),
+            ["Dimmzs"] = CadTexts.Get("cmd.dim-style-typed.sub-zero-suffix-for-metric-dimensions"),
+            ["Dimlwd"] = CadTexts.Get("cmd.dim-style-typed.dimension-line-and-leader-lineweight"),
+            ["Dimlwe"] = CadTexts.Get("cmd.dim-style-typed.extension-line-lineweight"),
+            ["Dimpost"] = CadTexts.Get("cmd.dim-style-typed.prefix-and-suffix-for-dimension-text"),
+            ["Dimrnd"] = CadTexts.Get("cmd.dim-style-typed.rounding-value"),
+            ["Dimsah"] = CadTexts.Get("cmd.dim-style-typed.separate-arrow-blocks"),
+            ["Dimscale"] = CadTexts.Get("cmd.dim-style-typed.overall-scale-factor"),
+            ["Dimsd1"] = CadTexts.Get("cmd.dim-style-typed.suppress-the-first-dimension-line"),
+            ["Dimsd2"] = CadTexts.Get("cmd.dim-style-typed.suppress-the-second-dimension-line"),
+            ["Dimse1"] = CadTexts.Get("cmd.dim-style-typed.suppress-the-first-extension-line"),
+            ["Dimse2"] = CadTexts.Get("cmd.dim-style-typed.suppress-the-second-extension-line"),
+            ["Dimsoxd"] = CadTexts.Get("cmd.dim-style-typed.suppress-outside-dimension-lines"),
+            ["Dimtad"] = CadTexts.Get("cmd.dim-style-typed.place-text-above-the-dimension-line"),
+            ["Dimtdec"] = CadTexts.Get("cmd.dim-style-typed.tolerance-decimal-places"),
+            ["Dimtfac"] = CadTexts.Get("cmd.dim-style-typed.tolerance-text-height-scaling-factor"),
+            ["Dimtfill"] = CadTexts.Get("cmd.dim-style-typed.text-background-enabled"),
+            ["Dimtfillclr"] = CadTexts.Get("cmd.dim-style-typed.text-background-color"),
+            ["Dimtih"] = CadTexts.Get("cmd.dim-style-typed.text-inside-extensions-is-horizontal"),
+            ["Dimtix"] = CadTexts.Get("cmd.dim-style-typed.place-text-inside-extensions"),
+            ["Dimtm"] = CadTexts.Get("cmd.dim-style-typed.minus-tolerance"),
+            ["Dimtmove"] = CadTexts.Get("cmd.dim-style-typed.text-movement"),
+            ["Dimtofl"] = CadTexts.Get("cmd.dim-style-typed.force-line-inside-extension-lines"),
+            ["Dimtoh"] = CadTexts.Get("cmd.dim-style-typed.text-outside-horizontal"),
+            ["Dimtol"] = CadTexts.Get("cmd.dim-style-typed.tolerance-dimensioning"),
+            ["Dimtolj"] = CadTexts.Get("cmd.dim-style-typed.tolerance-vertical-justification"),
+            ["Dimtp"] = CadTexts.Get("cmd.dim-style-typed.plus-tolerance"),
+            ["Dimtsz"] = CadTexts.Get("cmd.dim-style-typed.tick-size"),
+            ["Dimtvp"] = CadTexts.Get("cmd.dim-style-typed.text-vertical-position"),
+            ["Dimtxsty"] = CadTexts.Get("cmd.dim-style-typed.text-style"),
+            ["Dimtxt"] = CadTexts.Get("cmd.dim-style-typed.text-height"),
+            ["Dimtxtdirection"] = CadTexts.Get("cmd.dim-style-typed.dimension-text-direction"),
+            ["Dimtzin"] = CadTexts.Get("cmd.dim-style-typed.tolerance-zero-suppression"),
+            ["Dimupt"] = CadTexts.Get("cmd.dim-style-typed.user-positioned-text"),
+            ["Dimzin"] = CadTexts.Get("cmd.dim-style-typed.zero-suppression"),
         };
 
         private static void AddDimStyleTypedTo(CadCommandRegistry registry)
@@ -115,7 +115,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForKeyword(
-                        "Enter a dimension style option",
+                        CadTexts.Get("cmd.dim-style-typed.enter-a-dimension-style-option"),
                         new[] { "ANnotative", "Save", "Restore", "STatus", "Variables", "Apply", "?" },
                         "Restore"
                     )
@@ -124,7 +124,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("ANnotative"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Create annotative dimension style",
+                        CadTexts.Get("cmd.dim-style-typed.create-annotative-dimension-style"),
                         new[] { "Yes", "No" },
                         "Yes"
                     );
@@ -268,7 +268,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter name for new dimension style or", new[] { "?" }, null)
+                    .ForKeywordOrText(
+                        CadTexts.Get("cmd.dim-style-typed.enter-name-for-new-dimension-style"),
+                        new[] { "?" },
+                        null
+                    )
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -290,7 +294,7 @@ namespace OpenCAD2D
 
                 if (!CadLayerEditor.IsLayerName(name))
                 {
-                    c.Write("Invalid style name.");
+                    c.Write(CadTexts.Get("cmd.dim-style-typed.invalid-style-name"));
                     continue;
                 }
 
@@ -303,14 +307,17 @@ namespace OpenCAD2D
 
                     while (!asked)
                     {
-                        yield return CadPrompt.ForString("That name is already in use, redefine it?", "N");
+                        yield return CadPrompt.ForString(
+                            CadTexts.Get("cmd.dim-style-typed.that-name-is-already-in-use"),
+                            "N"
+                        );
                         string answer = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : "N";
                         redefine = Named(answer, "Yes");
                         asked = redefine || Named(answer, "No");
 
                         if (!asked)
                         {
-                            c.Write("Invalid option keyword.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-option"));
                         }
                     }
 
@@ -358,7 +365,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForString("Enter a dimension style name, [?] or <select dimension>");
+                yield return CadPrompt.ForString(
+                    CadTexts.Prompt("cmd.dim-style-typed.enter-a-dimension-style-name-or", "[?]", "<select dimension>")
+                );
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -390,11 +399,11 @@ namespace OpenCAD2D
 
                     if (compared.Length == 0 || !CadLayerEditor.IsLayerName(compared))
                     {
-                        c.Write("Invalid style name.");
+                        c.Write(CadTexts.Get("cmd.dim-style-typed.invalid-style-name"));
                     }
                     else if (!c.Database.DimStyleTable.Has(compared))
                     {
-                        c.Write("Unknown dimension style.");
+                        c.Write(CadTexts.Get("cmd.dim-style-typed.unknown-dimension-style"));
                     }
                     else
                     {
@@ -406,7 +415,7 @@ namespace OpenCAD2D
 
                 if (!CadLayerEditor.IsLayerName(typed))
                 {
-                    c.Write("Invalid style name.");
+                    c.Write(CadTexts.Get("cmd.dim-style-typed.invalid-style-name"));
                     continue;
                 }
 
@@ -430,14 +439,14 @@ namespace OpenCAD2D
 
             if (styleRows.Count == 0)
             {
-                c.Write(" No Differences.");
+                c.Write(CadTexts.Join(" ", CadTexts.Get("cmd.dim-style-typed.no-differences")));
                 return;
             }
 
             List<KeyValuePair<string, string>> currentRows = DimRows(c, current, style, false);
             string heading = style.Name.ToUpperInvariant();
-            c.Write("Differences between " + heading + " and current settings:");
-            c.Write(DimColumns(string.Empty, heading, "Current Setting", true));
+            c.Write(CadTexts.Format("cmd.dim-style-typed.differences-between-and-current-settings", heading));
+            c.Write(DimColumns(string.Empty, heading, CadTexts.Get("cmd.dim-style-typed.current-setting"), true));
 
             for (int i = 0; i < styleRows.Count; i++)
             {
@@ -465,7 +474,7 @@ namespace OpenCAD2D
 
                 if (!c.Database.DimStyleTable.Has(name))
                 {
-                    c.Write("Unknown dimension style.");
+                    c.Write(CadTexts.Get("cmd.dim-style-typed.unknown-dimension-style"));
                 }
                 else
                 {
@@ -482,7 +491,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select dimension");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.dim-style-typed.select-dimension"));
             DxfDimension dimension =
                 c.Input.Kind == CadInputKind.Selection
                     ? c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension
@@ -532,7 +541,7 @@ namespace OpenCAD2D
 
                 if (!c.Database.DimStyleTable.Has(name))
                 {
-                    c.Write("Unknown dimension style.");
+                    c.Write(CadTexts.Get("cmd.dim-style-typed.unknown-dimension-style"));
                 }
                 else
                 {
@@ -545,7 +554,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select dimension");
+            yield return CadPrompt.ForEntity(CadTexts.Get("cmd.dim-style-typed.select-dimension"));
 
             if (
                 !(
@@ -558,7 +567,7 @@ namespace OpenCAD2D
             }
 
             c.Write(string.Empty);
-            c.Write("Dimension style: " + dimension.DimensionStyleName);
+            c.Write(CadTexts.Format("cmd.dim-style-typed.dimension-style", dimension.DimensionStyleName));
 
             // The lines LIST writes, but the heading of them.
             foreach (string line in ListedOverrides(c, dimension).Skip(1))
@@ -570,11 +579,11 @@ namespace OpenCAD2D
         /// <summary>The ? of the options: "Enter dimension style(s) to list &lt;*&gt;:", then the styles that match, annotative ones marked.</summary>
         private static IEnumerable<CadPrompt> ListDimStyles(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter dimension style(s) to list", "*");
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.dim-style-typed.enter-dimension-style-s-to-list"), "*");
             string pattern =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
             c.Write(string.Empty);
-            c.Write("Named dimension styles:");
+            c.Write(CadTexts.Get("cmd.dim-style-typed.named-dimension-styles"));
             c.Write(string.Empty);
             bool any = false;
 
@@ -591,16 +600,26 @@ namespace OpenCAD2D
 
                 if (style.IsDependent && IsOfReference(style.Name))
                 {
-                    c.Write(line.PadRight(36) + "Xdep: " + style.Name.Substring(0, style.Name.IndexOf('|')));
+                    c.Write(
+                        CadTexts.Line(
+                            "cmd.dim-style-typed.xdep",
+                            line.PadRight(36),
+                            style.Name.Substring(0, style.Name.IndexOf('|'))
+                        )
+                    );
                     continue;
                 }
 
-                c.Write(style.Annotative == DxfAnnotativeStates.True ? line.PadRight(34) + "Annotative" : line);
+                c.Write(
+                    style.Annotative == DxfAnnotativeStates.True
+                        ? CadTexts.Line("cmd.dim-style-typed.annotative", line.PadRight(34))
+                        : line
+                );
             }
 
             if (!any)
             {
-                c.Write("  No matching dimension styles found.");
+                c.Write(CadTexts.Join("  ", CadTexts.Get("cmd.dim-style-typed.no-matching-dimension-styles-found")));
             }
         }
 
@@ -616,10 +635,11 @@ namespace OpenCAD2D
 
             DxfDimStyleTableRecord style = c.Database.DimStyleTable[name];
             c.Write(
-                "Current dimension style: "
-                    + name
-                    + "   Annotative: "
-                    + (style.Annotative == DxfAnnotativeStates.True ? "Yes" : "No")
+                CadTexts.Format(
+                    "cmd.dim-style-typed.current-style-annotative",
+                    name,
+                    style.Annotative == DxfAnnotativeStates.True ? "Yes" : "No"
+                )
             );
             List<KeyValuePair<string, string>> overrides = DimRows(c, c.Database.GetDimstyleData(), style);
 
@@ -628,7 +648,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Write("Current dimension overrides:");
+            c.Write(CadTexts.Get("cmd.dim-style-typed.current-dimension-overrides"));
 
             foreach (KeyValuePair<string, string> row in overrides)
             {
@@ -640,12 +660,17 @@ namespace OpenCAD2D
         private static void WriteDimStatus(CadCommandContext c)
         {
             c.Write(
-                "DIMASO".PadRight(12) + (c.Database.Dimaso ? "On" : "Off").PadRight(21) + "Create dimension objects"
+                CadTexts.Join(
+                    "DIMASO".PadRight(12) + (c.Database.Dimaso ? "On" : "Off").PadRight(21),
+                    CadTexts.Get("cmd.dim-style-typed.create-dimension-objects")
+                )
             );
             c.Write(
-                "DIMSTYLE".PadRight(12)
-                    + (CadDimStyleEditor.Current(c.Database) ?? string.Empty).PadRight(21)
-                    + "Current dimension style (read-only)"
+                CadTexts.Format(
+                    "cmd.dim-style-typed.current-dimension-style-read-only",
+                    "DIMSTYLE".PadRight(12),
+                    (CadDimStyleEditor.Current(c.Database) ?? string.Empty).PadRight(21)
+                )
             );
             c.Write(string.Empty);
 
@@ -710,7 +735,10 @@ namespace OpenCAD2D
                 second.Length < DimValueColumn ? second.PadRight(DimValueColumn)
                 : spaceLongSecond ? second + " "
                 : second;
-            return (first.PadRight(DimNameColumn) + col2 + third).TrimEnd();
+            // The third column is joined to the others, so that a sentence of the language files there keeps its source.
+            string lead = first.PadRight(DimNameColumn) + col2;
+            string last = third.TrimEnd();
+            return last.Length == 0 ? lead.TrimEnd() : CadTexts.Join(lead, last);
         }
 
         /// <summary>The library's name of a variable by AutoCAD's: DIMFXL is Dimfxlen.</summary>

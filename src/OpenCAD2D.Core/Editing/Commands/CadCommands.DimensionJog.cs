@@ -30,8 +30,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return remove
-                    ? CadPrompt.ForEntity("Select jog to remove")
-                    : CadPrompt.ForEntity("Select dimension to add jog", new[] { "Remove" });
+                    ? CadPrompt.ForEntity(CadTexts.Get("cmd.dimension-jog.select-jog-to-remove"))
+                    : CadPrompt.ForEntity(
+                        CadTexts.Get("cmd.dimension-jog.select-dimension-to-add-jog"),
+                        new[] { "Remove" }
+                    );
 
                 if (!remove && c.Input.Is("Remove"))
                 {
@@ -48,7 +51,7 @@ namespace OpenCAD2D
 
                 if (!(picked is DxfRotatedDimension) && !(picked is DxfAlignedDimension))
                 {
-                    c.Write("Object selected is not a linear dimension.");
+                    c.Write(CadTexts.Get("cmd.dimension-jog.object-selected-is-not-a-linear"));
                     continue;
                 }
 
@@ -76,7 +79,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify jog location (or press ENTER)");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.dimension-jog.specify-jog-location-or-press-enter"));
             GeoPoint2 at;
             int flags;
 

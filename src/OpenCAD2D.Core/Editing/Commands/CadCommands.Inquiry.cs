@@ -310,7 +310,7 @@ namespace OpenCAD2D
                             ? new[] { "Angle", "CEnter", "CLose", "Direction", "Line", "Radius", "Second pt", "Undo" }
                             : new[] { "Angle", "CEnter", "Direction", "Line", "Radius", "Second pt", "Undo" };
                     yield return CadPrompt
-                        .ForPoint("Specify endpoint of arc" + HoldCtrl, last, arcKeywords)
+                        .ForPoint(CadTexts.Join("Specify endpoint of arc", " ", HoldCtrl), last, arcKeywords)
                         .BreakingBeforeKeywords()
                         .Refusing("2D point or option keyword required.");
                 }

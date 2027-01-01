@@ -13,7 +13,7 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        private static readonly string[] OrderOptions = { "Above objects", "Under objects", "Front", "Back" };
+        private static readonly string[] OrderOptions = { "Above objects", "Under objects", "Front", "Back" }; // not translated: a keyword
 
         /// <summary>DRAWORDER: "Enter object ordering option [Above objects/Under objects/Front/Back] &lt;Back&gt;:", then for Above and Under the objects to order against.</summary>
         private static IEnumerable<CadPrompt> DrawOrder(CadCommandContext c)
@@ -30,7 +30,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter object ordering option", OrderOptions, "Back");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.draw-order.enter-object-ordering-option"),
+                OrderOptions,
+                "Back"
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -51,7 +55,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForSelection("Select reference objects");
+                    yield return CadPrompt.ForSelection(CadTexts.Get("cmd.draw-order.select-reference-objects"));
 
                     if (c.Input.Kind != CadInputKind.Selection && !c.Input.IsNone)
                     {
@@ -90,7 +94,7 @@ namespace OpenCAD2D
 
                     if (anySame)
                     {
-                        c.Write("Cannot use same object.");
+                        c.Write(CadTexts.Get("cmd.draw-order.cannot-use-same-object"));
                     }
                 }
             }
@@ -121,7 +125,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> TextToFront(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
-                "Bring to front",
+                CadTexts.Get("cmd.draw-order.bring-to-front"),
                 new[] { "Text", "Dimensions", "Leaders", "All" },
                 "All"
             );
@@ -153,7 +157,7 @@ namespace OpenCAD2D
 
             if (found.Count == 0)
             {
-                c.Write("No objects found.");
+                c.Write(CadTexts.Get("cmd.draw-order.no-objects-found"));
                 yield break;
             }
 
@@ -166,14 +170,19 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " object(s) brought to front.");
+            c.Write(
+                CadTexts.Format(
+                    "cmd.draw-order.object-s-brought-to-front",
+                    found.Count.ToString(CultureInfo.InvariantCulture)
+                )
+            );
         }
 
         /// <summary>The record of a change of the current space's draw order: a table changed that draws the same entities in another order, so that only the list of this space is put in order again.</summary>
         private static CadEditRecord[] DrawOrderRecords(CadCommandContext c, string option) =>
             new[]
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, option)
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, option) // not translated: the name of an edit, read by programs
                 {
                     Space = c.Space.Name,
                     ReordersSpace = true,

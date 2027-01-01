@@ -47,7 +47,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify change point", null, new[] { "Properties" });
+            yield return CadPrompt.ForPoint(
+                CadTexts.Get("cmd.change.specify-change-point"),
+                null,
+                new[] { "Properties" }
+            );
 
             if (c.Input.Is("Properties"))
             {
@@ -80,7 +84,7 @@ namespace OpenCAD2D
 
             if (objects.Count == 0)
             {
-                c.Write("No changeable object selected");
+                c.Write(CadTexts.Get("cmd.change.no-changeable-object-selected"));
                 yield break;
             }
 
@@ -123,7 +127,7 @@ namespace OpenCAD2D
 
                         if (at.HasValue)
                         {
-                            c.Write("Change point ignored");
+                            c.Write(CadTexts.Get("cmd.change.change-point-ignored"));
                         }
 
                         foreach (CadPrompt prompt in ChangeCircleRadius(c, circle))
@@ -135,7 +139,7 @@ namespace OpenCAD2D
                     case DxfDBText text:
                         if (at.HasValue && !lone)
                         {
-                            c.Write("Change point ignored");
+                            c.Write(CadTexts.Get("cmd.change.change-point-ignored"));
                         }
 
                         foreach (CadPrompt prompt in ChangeText(c, text, lone ? at : null))
@@ -147,7 +151,7 @@ namespace OpenCAD2D
                     case DxfBlockReference block:
                         if (at.HasValue && !lone)
                         {
-                            c.Write("Change point ignored");
+                            c.Write(CadTexts.Get("cmd.change.change-point-ignored"));
                         }
 
                         foreach (CadPrompt prompt in ChangeBlock(c, block, lone ? at : null))
@@ -386,7 +390,12 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify new circle radius", Flat(circle.Center), null, "no change");
+                yield return CadPrompt.ForDistance(
+                    CadTexts.Get("cmd.change.specify-new-circle-radius"),
+                    Flat(circle.Center),
+                    null,
+                    "no change"
+                );
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -397,7 +406,7 @@ namespace OpenCAD2D
 
                 if (!(radius > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(radius))
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                     continue;
                 }
 
@@ -420,7 +429,12 @@ namespace OpenCAD2D
 
             if (!place.HasValue)
             {
-                yield return CadPrompt.ForPoint("Specify new text insertion point", null, null, "no change");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.change.specify-new-text-insertion-point"),
+                    null,
+                    null,
+                    "no change"
+                );
 
                 if (c.Input.Kind == CadInputKind.Point)
                 {
@@ -478,7 +492,7 @@ namespace OpenCAD2D
             string style = text.TextStyleName;
             string effectiveStyle = style;
             bool styled = false;
-            yield return CadPrompt.ForString("Enter new text style", style);
+            yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-text-style"), style);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
             {
@@ -493,7 +507,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Style \"" + typed + "\" not defined - use STYLE command.");
+                    c.Write(CadTexts.Format("cmd.change.style-not-defined-use-style-command", typed));
                 }
             }
 
@@ -549,7 +563,12 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(c, asked));
+                        yield return CadPrompt.ForDistance(
+                            CadTexts.Get("cmd.change.specify-new-height"),
+                            anchor,
+                            null,
+                            Length(c, asked)
+                        );
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -560,7 +579,7 @@ namespace OpenCAD2D
 
                         if (!(height > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(height))
                         {
-                            c.Write("Value must be positive and nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                             continue;
                         }
 
@@ -583,7 +602,7 @@ namespace OpenCAD2D
             if (!twoPoints)
             {
                 yield return CadPrompt.ForAngle(
-                    "Specify new rotation angle",
+                    CadTexts.Get("cmd.change.specify-new-rotation-angle"),
                     anchor,
                     null,
                     Counted(c, c.Session.Ucs.AngleToUcs(text.Rotation))
@@ -604,7 +623,7 @@ namespace OpenCAD2D
             if (definition != null)
             {
                 // An attribute definition goes on to its tag, its prompt (unless constant) and its value, as AutoCAD asks them.
-                yield return CadPrompt.ForString("Enter new tag", definition.Tag);
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-tag"), definition.Tag);
 
                 if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
                 {
@@ -616,13 +635,15 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Invalid tag.");
+                        c.Write(CadTexts.Get("cmd.change.invalid-tag"));
                     }
                 }
 
                 if (!isConstant)
                 {
-                    yield return CadPrompt.ForString("Enter new prompt", definition.Prompt).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString(CadTexts.Get("cmd.change.enter-new-prompt"), definition.Prompt)
+                        .AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
                     {
@@ -633,9 +654,9 @@ namespace OpenCAD2D
             }
 
             string valuePrompt =
-                isConstant ? "New value"
-                : definition != null ? "Enter new default value"
-                : "Enter new text";
+                isConstant ? CadTexts.Get("cmd.change.new-value")
+                : definition != null ? CadTexts.Get("cmd.change.enter-new-default-value")
+                : CadTexts.Get("cmd.change.enter-new-text");
             yield return CadPrompt.ForString(valuePrompt, text.TextString).AllowingSpaces();
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
@@ -686,7 +707,12 @@ namespace OpenCAD2D
 
             if (!place.HasValue)
             {
-                yield return CadPrompt.ForPoint("Specify new block insertion point", null, null, "no change");
+                yield return CadPrompt.ForPoint(
+                    CadTexts.Get("cmd.change.specify-new-block-insertion-point"),
+                    null,
+                    null,
+                    "no change"
+                );
 
                 if (c.Input.Kind == CadInputKind.Point)
                 {
@@ -695,7 +721,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForAngle(
-                "Specify new block rotation angle",
+                CadTexts.Get("cmd.change.specify-new-block-rotation-angle"),
                 place ?? Flat(block.Position),
                 null,
                 Counted(c, c.Session.Ucs.AngleToUcs(block.Rotation))
@@ -755,7 +781,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter property to change", keywords).Hiding("LTScale");
+                yield return CadPrompt
+                    .ForKeyword(CadTexts.Get("cmd.change.enter-property-to-change"), keywords)
+                    .Hiding("LTScale");
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -769,7 +797,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForKeywordOrText(
-                            "New color",
+                            CadTexts.Get("cmd.change.new-color"),
                             new[] { "Truecolor", "COlorbook" },
                             offered
                         );
@@ -781,7 +809,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("COlorbook"))
                         {
-                            c.Write("Color books are not available here.");
+                            c.Write(CadTexts.Get("cmd.change.color-books-are-not-available-here"));
                             break;
                         }
 
@@ -825,7 +853,7 @@ namespace OpenCAD2D
                             {
                                 if (index < 1 || index > 255)
                                 {
-                                    c.Write("Invalid color number.");
+                                    c.Write(CadTexts.Get("cmd.change.invalid-color-number"));
                                     continue;
                                 }
 
@@ -833,7 +861,7 @@ namespace OpenCAD2D
                             }
                             else if (CadPropertyEditor.ParseColor(unprefixed, out parsed) != null)
                             {
-                                c.Write("A color number or standard color name is required.");
+                                c.Write(CadTexts.Get("cmd.common.color-number-required"));
                                 continue;
                             }
                         }
@@ -851,7 +879,12 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Elev"))
                 {
-                    yield return CadPrompt.ForDistance("Specify new elevation", null, null, CommonElevation(c));
+                    yield return CadPrompt.ForDistance(
+                        CadTexts.Get("cmd.change.specify-new-elevation"),
+                        null,
+                        null,
+                        CommonElevation(c)
+                    );
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
@@ -864,7 +897,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new layer name", offered);
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-layer-name"), offered);
 
                         if (c.Input.IsNone)
                         {
@@ -881,13 +914,13 @@ namespace OpenCAD2D
                         // A name with a | is typed at no prompt, the drawing's own neither (AutoCAD 2021).
                         if (IsOfReference(typed) && db.LayerTable.Has(typed))
                         {
-                            c.Write("Invalid layer name.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
                             continue;
                         }
 
                         if (!db.LayerTable.Has(typed))
                         {
-                            c.Write("Cannot find layer \"" + typed + "\".");
+                            c.Write(CadTexts.Line("cmd.common.layer-not-found", typed));
                             continue;
                         }
 
@@ -895,7 +928,7 @@ namespace OpenCAD2D
 
                         if (targetLayer.IsDependent)
                         {
-                            c.Write("Invalid layer name.");
+                            c.Write(CadTexts.Get("cmd.common.invalid-layer-name"));
                             continue;
                         }
 
@@ -911,7 +944,7 @@ namespace OpenCAD2D
                         e => string.IsNullOrEmpty(e.Linetype) ? "ByLayer" : e.Linetype,
                         StringComparer.OrdinalIgnoreCase
                     );
-                    yield return CadPrompt.ForString("Enter new linetype name", offered);
+                    yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-linetype-name"), offered);
 
                     if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                     {
@@ -937,7 +970,7 @@ namespace OpenCAD2D
                     }
                     else if (IsOfReference(typed))
                     {
-                        c.Write("Invalid linetype name.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-linetype-name"));
                         continue;
                     }
                     else if (db.LinetypeTable.Has(typed))
@@ -946,7 +979,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Linetype \"" + typed + "\" not found.  Use LINETYPE command to load it.");
+                        c.Write(CadTexts.Line("cmd.change.linetype-not-found-use-linetype-command", typed));
                         continue;
                     }
 
@@ -958,7 +991,12 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify new linetype scale", null, null, offered);
+                        yield return CadPrompt.ForDistance(
+                            CadTexts.Get("cmd.change.specify-new-linetype-scale"),
+                            null,
+                            null,
+                            offered
+                        );
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Number)
                         {
@@ -967,14 +1005,14 @@ namespace OpenCAD2D
 
                         if (c.Input.Number == 0.0 || !Guard.IsFinite(c.Input.Number))
                         {
-                            c.Write("Value must be nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                             continue;
                         }
 
                         double scale = Math.Abs(c.Input.Number);
                         ChangeEach(
                             c,
-                            "Linetype scale",
+                            "Linetype scale", // not translated: the name of an edit, read by programs
                             e => Number(e.LinetypeScale),
                             Number(scale),
                             e => e.LinetypeScale = scale
@@ -989,7 +1027,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new lineweight", offered);
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-lineweight"), offered);
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -1022,7 +1060,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Thickness"))
                 {
                     yield return CadPrompt.ForDistance(
-                        "Specify new thickness",
+                        CadTexts.Get("cmd.change.specify-new-thickness"),
                         null,
                         null,
                         CommonEntityReal(c, e => CadPropertyEditor.TryGetThickness(e, out double t) ? t : 0.0)
@@ -1039,7 +1077,10 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Specify transparency value", offered);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Get("cmd.change.specify-transparency-value"),
+                            offered
+                        );
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -1073,7 +1114,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write("Requires an integer between 0 and 90.");
+                            c.Write(CadTexts.Get("cmd.change.requires-an-integer-between-0-and"));
                             continue;
                         }
 
@@ -1098,7 +1139,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new material name", offered);
+                        yield return CadPrompt.ForString(CadTexts.Get("cmd.change.enter-new-material-name"), offered);
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -1134,7 +1175,7 @@ namespace OpenCAD2D
 
                             if (found == null)
                             {
-                                c.Write("Cannot find material \"" + typed + "\".");
+                                c.Write(CadTexts.Line("cmd.change.cannot-find-material", typed));
                                 continue;
                             }
 
@@ -1193,7 +1234,10 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter Plot Style or [?]", offered);
+                        yield return CadPrompt.ForString(
+                            CadTexts.Prompt("cmd.change.enter-plot-style-or", "[?]", null),
+                            offered
+                        );
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -1209,7 +1253,7 @@ namespace OpenCAD2D
 
                         if (typed == "?")
                         {
-                            c.Write("Plot Styles:");
+                            c.Write(CadTexts.Get("cmd.change.plot-styles"));
                             c.Write("-----------------");
 
                             foreach (string style in CadProperties.PlotStyleChoices(db))
@@ -1236,7 +1280,7 @@ namespace OpenCAD2D
 
                         ChangeEach(
                             c,
-                            "Plot style",
+                            "Plot style", // not translated: the name of an edit, read by programs
                             e => CadProperties.EntityPlotStyleText(db, e),
                             shown,
                             e => CadPropertyEditor.WritePlotStyle(e, styleType, chosen)
@@ -1260,7 +1304,7 @@ namespace OpenCAD2D
                     }
 
                     yield return CadPrompt.ForKeyword(
-                        "Make Annotative?",
+                        CadTexts.Get("cmd.change.make-annotative"),
                         new[] { "Yes", "No" },
                         anyAnnotative ? "Yes" : "No"
                     );
@@ -1339,7 +1383,7 @@ namespace OpenCAD2D
 
                     if (unsupportedAnnotative)
                     {
-                        c.Write("Annotative LEADER/TOLERANCE are not supported yet.");
+                        c.Write(CadTexts.Get("cmd.change.annotative-leader-tolerance-are-not-supported"));
                     }
                 }
             }
@@ -1690,13 +1734,13 @@ namespace OpenCAD2D
                 || double.IsInfinity(width)
             )
             {
-                c.Write("A weight in lineweight units is required.");
+                c.Write(CadTexts.Get("cmd.change.a-weight-in-lineweight-units-is"));
                 return false;
             }
 
             if (width < 0.0)
             {
-                c.Write("Invalid lweight number.");
+                c.Write(CadTexts.Get("cmd.change.invalid-lweight-number"));
                 return false;
             }
 
@@ -1710,8 +1754,10 @@ namespace OpenCAD2D
             if (rounded)
             {
                 c.Write(
-                    "Lineweight rounded to nearest valid value of "
-                        + LineweightRoundedText((DxfLineWeight)nearest, inches)
+                    CadTexts.Format(
+                        "cmd.change.lineweight-rounded-to-nearest-valid-value",
+                        LineweightRoundedText((DxfLineWeight)nearest, inches)
+                    )
                 );
             }
 
@@ -1742,7 +1788,7 @@ namespace OpenCAD2D
             var handles = new List<string>();
             var records = new List<CadEditRecord>();
             // Esc stops it at any object: the one edit takes itself back.
-            using CadProgressMeter meter = c.LongWork("Changing objects");
+            using CadProgressMeter meter = c.LongWork(CadTexts.Get("cmd.change.changing-objects"));
 
             foreach (string handle in selected)
             {
@@ -1827,9 +1873,11 @@ namespace OpenCAD2D
             if (nonParallel > 0)
             {
                 c.Write(
-                    nonParallel.ToString(CultureInfo.InvariantCulture)
-                        + (nonParallel == 1 ? " was" : " were")
-                        + " not parallel to the UCS."
+                    CadTexts.Plural(
+                        "cmd.change.were-not-parallel-to-the-ucs",
+                        nonParallel,
+                        nonParallel.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
         }
@@ -1934,12 +1982,12 @@ namespace OpenCAD2D
 
             if (hasDifferingZ)
             {
-                c.Write("Cannot change elevation of objects with differing Z coordinates.");
+                c.Write(CadTexts.Get("cmd.change.cannot-change-elevation-of-objects-with"));
             }
 
             foreach (string kind in unsupportedKinds)
             {
-                c.Write("Cannot change elevation of " + kind + ".");
+                c.Write(CadTexts.Line("cmd.change.cannot-change-elevation-of", kind));
             }
 
             if (disassociatedHatch)
@@ -1989,7 +2037,7 @@ namespace OpenCAD2D
 
             foreach (string kind in unsupportedKinds)
             {
-                c.Write("Cannot change thickness for " + kind + ".");
+                c.Write(CadTexts.Line("cmd.change.cannot-change-thickness-for", kind));
             }
         }
 

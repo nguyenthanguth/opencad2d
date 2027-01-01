@@ -78,7 +78,7 @@ namespace OpenCAD2D
 
             if (!TryMacroTokens(repeats ? text.Substring(1) : macro, out List<MacroToken> tokens, out string refused))
             {
-                Write(owner + ": the macro " + macro + " uses " + refused + ", which the presenter does not run.");
+                Write(CadTexts.Format("cmd.macro.the-macro-uses-which-the-presenter", owner, macro, refused));
                 return;
             }
 
@@ -157,7 +157,7 @@ namespace OpenCAD2D
                         case MacroKind.Pause:
                             if (!IsRunning)
                             {
-                                Write("Macro stopped at \\.");
+                                Write(CadTexts.Get("cmd.macro.macro-stopped-at"));
                                 return;
                             }
 
@@ -180,7 +180,7 @@ namespace OpenCAD2D
 
                             if (!type(token.Text))
                             {
-                                Write("Macro stopped at " + token.Text + ".");
+                                Write(CadTexts.Line("cmd.macro.macro-stopped-at-2", token.Text));
                                 return;
                             }
 

@@ -26,7 +26,7 @@ namespace OpenCAD2D
 
             while (block == null)
             {
-                yield return CadPrompt.ForString("Enter name of the block you wish to redefine");
+                yield return CadPrompt.ForString(CadTexts.Get("cmd.att-redef.enter-name-of-the-block-you"));
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                 {
@@ -50,7 +50,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Block \"" + typed.ToUpperInvariant() + "\" is not defined. Please try again.");
+                    c.Write(CadTexts.Line("cmd.att-redef.block-is-not-defined-please-try", typed.ToUpperInvariant()));
                 }
             }
 
@@ -74,13 +74,13 @@ namespace OpenCAD2D
 
             if (olds.Count == 0)
             {
-                c.Write("No insertions of block " + name + " found to redefine.");
+                c.Write(CadTexts.Format("cmd.att-redef.no-insertions-of-block-found-to", name));
                 yield break;
             }
 
             while (true)
             {
-                c.Write("Select objects for new Block...");
+                c.Write(CadTexts.Get("cmd.att-redef.select-objects-for-new-block"));
 
                 foreach (CadPrompt prompt in c.SelectObjects())
                 {
@@ -92,7 +92,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("No new Block selected. Please try again.");
+                c.Write(CadTexts.Get("cmd.att-redef.no-new-block-selected-please-try"));
             }
 
             int attributes = c
@@ -102,11 +102,11 @@ namespace OpenCAD2D
 
             if (attributes == 0)
             {
-                c.Write("New block has no attributes.");
+                c.Write(CadTexts.Get("cmd.att-redef.new-block-has-no-attributes"));
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify insertion base point of new Block");
+            yield return CadPrompt.ForPoint(CadTexts.Get("cmd.att-redef.specify-insertion-base-point-of-new"));
 
             if (!c.Input.IsPoint)
             {

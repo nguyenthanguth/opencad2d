@@ -16,7 +16,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Polyline(CadCommandContext c)
         {
             // TAN and PER at the start are measured from the last point, as AutoCAD 2021 measures them: PLINE defers none.
-            yield return CadPrompt.ForPoint("Specify start point").SnappingFrom(c.Session.LastPoint);
+            yield return CadPrompt
+                .ForPoint(CadTexts.Get("cmd.common.specify-start-point"))
+                .SnappingFrom(c.Session.LastPoint);
 
             if (!c.Input.IsPoint)
             {
@@ -26,7 +28,7 @@ namespace OpenCAD2D
             // The widths of the segment drawn next, its start and its end, from PLINEWID; each segment's end the next one's start.
             double plinewid = c.Database.Plinewid;
             var widths = new[] { plinewid, plinewid };
-            c.Write("Current line-width is " + Length(c, plinewid));
+            c.Write(CadTexts.Format("cmd.draw-polyline.current-line-width-is", Length(c, plinewid)));
             double elevation = PointElevation(c);
             var points = new List<GeoPoint2> { c.Input.Point };
 
@@ -66,7 +68,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify endpoint of arc" + HoldCtrl,
+                            CadTexts.Format("cmd.draw-polyline.specify-endpoint-of-arc", HoldCtrl),
                             last,
                             segments >= 1
                                 ? new[]
@@ -78,7 +80,7 @@ namespace OpenCAD2D
                                     "Halfwidth",
                                     "Line",
                                     "Radius",
-                                    "Second pt",
+                                    "Second pt", // not translated: a keyword
                                     "Undo",
                                     "Width",
                                 }
@@ -90,13 +92,13 @@ namespace OpenCAD2D
                                     "Halfwidth",
                                     "Line",
                                     "Radius",
-                                    "Second pt",
+                                    "Second pt", // not translated: a keyword
                                     "Undo",
                                     "Width",
                                 }
                         )
                         .BreakingBeforeKeywords()
-                        .Refusing("2D point or option keyword required.")
+                        .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"))
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
                                 PlineSegment(
@@ -114,13 +116,13 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint(
-                            "Specify next point",
+                            CadTexts.Get("cmd.common.specify-next-point"),
                             last,
                             segments >= 1
                                 ? new[] { "Arc", "Close", "Halfwidth", "Length", "Undo", "Width" }
                                 : new[] { "Arc", "Halfwidth", "Length", "Undo", "Width" }
                         )
-                        .Refusing("2D point or option keyword required.")
+                        .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"))
                         .Previewing(
                             CadPreview.MakingOne(c, input => PlineSegment(c, last, input.Point, 0.0, drawn, elevation))
                         );
@@ -183,7 +185,7 @@ namespace OpenCAD2D
                 {
                     if (segments == 0)
                     {
-                        c.Write("All segments already undone.");
+                        c.Write(CadTexts.Get("cmd.common.already-undone"));
                         continue;
                     }
 
@@ -261,7 +263,7 @@ namespace OpenCAD2D
                 else if (!arcs && c.Input.Is("Length"))
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify length of line", last)
+                        .ForDistance(CadTexts.Get("cmd.draw-polyline.specify-length-of-line"), last)
                         .Previewing(
                             CadPreview.MakingOne(
                                 c,
@@ -311,7 +313,7 @@ namespace OpenCAD2D
 
                 if (!zeroLine && (!Guard.IsFinite(span.Length) || span.Length <= c.Session.Tolerance.EqualPoint))
                 {
-                    c.Write("Invalid point: a segment needs two points apart.");
+                    c.Write(CadTexts.Get("cmd.draw-polyline.invalid-point-a-segment-needs-two"));
                     continue;
                 }
 
@@ -542,10 +544,15 @@ namespace OpenCAD2D
                         keywords.Add("CLose");
                     }
 
-                    keywords.AddRange(new[] { "Direction", "Line", "Radius", "Second pt", "Undo", "Endpoint of arc" });
+                    keywords.AddRange(new[] { "Direction", "Line", "Radius", "Second pt", "Undo", "Endpoint of arc" }); // not translated: a keyword
 
                     CadPrompt arcPrompt = CadPrompt
-                        .ForPoint("Enter an arc boundary option", last, keywords, "Endpoint")
+                        .ForPoint(
+                            CadTexts.Get("cmd.draw-polyline.enter-an-arc-boundary-option"),
+                            last,
+                            keywords,
+                            "Endpoint"
+                        )
                         .WithoutOr();
                     yield return preview
                         ? arcPrompt.Previewing(
@@ -558,7 +565,7 @@ namespace OpenCAD2D
                 else
                 {
                     CadPrompt nextPrompt = CadPrompt.ForPoint(
-                        "Specify next point",
+                        CadTexts.Get("cmd.common.specify-next-point"),
                         last,
                         segments >= 1 ? new[] { "Arc", "Close", "Length", "Undo" } : new[] { "Arc", "Length", "Undo" }
                     );
@@ -584,7 +591,7 @@ namespace OpenCAD2D
                 {
                     if (segments == 0)
                     {
-                        c.Write("All segments already undone.");
+                        c.Write(CadTexts.Get("cmd.common.already-undone"));
                         continue;
                     }
 
@@ -615,7 +622,7 @@ namespace OpenCAD2D
                         }
                         else if (points.Count < 3)
                         {
-                            c.Write("Clip polyline must have at least 3 vertices.");
+                            c.Write(CadTexts.Get("cmd.draw-polyline.clip-polyline-must-have-at-least"));
                             points.Clear();
                             bulges.Clear();
                         }
@@ -653,7 +660,10 @@ namespace OpenCAD2D
                 }
                 else if (!arcs && c.Input.Is("Length"))
                 {
-                    CadPrompt lengthPrompt = CadPrompt.ForDistance("Specify length of line", last);
+                    CadPrompt lengthPrompt = CadPrompt.ForDistance(
+                        CadTexts.Get("cmd.draw-polyline.specify-length-of-line"),
+                        last
+                    );
                     yield return preview
                         ? lengthPrompt.Previewing(
                             CadPreview.MakingOne(c, input => Band(last + along * input.Number, 0.0), true)
@@ -701,7 +711,7 @@ namespace OpenCAD2D
                 {
                     if (requireThreeVertices && points.Count < 3)
                     {
-                        c.Write("Clip polyline must have at least 3 vertices.");
+                        c.Write(CadTexts.Get("cmd.draw-polyline.clip-polyline-must-have-at-least"));
                         points.Clear();
                         bulges.Clear();
                         yield break;
@@ -816,8 +826,13 @@ namespace OpenCAD2D
             string word = half ? "half-width" : "width";
             double current = widths[1];
             yield return CadPrompt
-                .ForDistance("Specify starting " + word, from, null, Length(c, current * scale))
-                .Refusing("Requires numeric distance or second point.")
+                .ForDistance(
+                    CadTexts.Format("cmd.draw-polyline.specify-starting", word),
+                    from,
+                    null,
+                    Length(c, current * scale)
+                )
+                .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"))
                 .RefusingNumbers(4);
 
             if (c.Input.Kind == CadInputKind.Number)
@@ -830,8 +845,13 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForDistance("Specify ending " + word, from, null, Length(c, current * scale))
-                .Refusing("Requires numeric distance or second point.")
+                .ForDistance(
+                    CadTexts.Format("cmd.draw-polyline.specify-ending", word),
+                    from,
+                    null,
+                    Length(c, current * scale)
+                )
+                .Refusing(CadTexts.Get("cmd.common.requires-distance-or-second-point"))
                 .RefusingNumbers(4);
             double ending = current;
 
@@ -862,7 +882,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForAngle("Specify included angle", from).Turning();
+                yield return CadPrompt
+                    .ForAngle(CadTexts.Get("cmd.draw-polyline.specify-included-angle"), from)
+                    .Turning();
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -873,7 +895,7 @@ namespace OpenCAD2D
 
                 if (double.IsNaN(sweep))
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
@@ -929,7 +951,11 @@ namespace OpenCAD2D
                     double sweep = askedSweep.Value.Value;
 
                     yield return CadPrompt
-                        .ForPoint("Specify endpoint of arc" + HoldCtrl, from, new[] { "CEnter", "Radius" })
+                        .ForPoint(
+                            CadTexts.Format("cmd.draw-polyline.specify-endpoint-of-arc", HoldCtrl),
+                            from,
+                            new[] { "CEnter", "Radius" }
+                        )
                         .Previewing(Shown(input => input.Point, input => sweep));
 
                     if (c.Input.IsPoint)
@@ -939,7 +965,7 @@ namespace OpenCAD2D
                     else if (c.Input.Is("CEnter"))
                     {
                         yield return CadPrompt
-                            .ForPoint("Specify center point of arc", from)
+                            .ForPoint(CadTexts.Get("cmd.draw-polyline.specify-center-point-of-arc"), from)
                             .Previewing(Shown(input => Rotated(from, input.Point, sweep), input => sweep, true));
 
                         if (c.Input.IsPoint)
@@ -949,7 +975,7 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.Is("Radius"))
                     {
-                        yield return CadPrompt.ForDistance("Specify radius of arc");
+                        yield return CadPrompt.ForDistance(CadTexts.Get("cmd.draw-polyline.specify-radius-of-arc"));
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -976,7 +1002,10 @@ namespace OpenCAD2D
 
                 case "CEnter":
                 {
-                    yield return CadPrompt.ForPoint("Specify center point of arc", from);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.draw-polyline.specify-center-point-of-arc"),
+                        from
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -998,8 +1027,12 @@ namespace OpenCAD2D
                     double Around(GeoPoint2 end) => SweepTo(c, center, a0, end, false);
 
                     yield return CadPrompt
-                        .ForPoint("Specify endpoint of arc" + HoldCtrl, center, new[] { "Angle", "Length" })
-                        .Refusing("2D point or option keyword required.")
+                        .ForPoint(
+                            CadTexts.Format("cmd.draw-polyline.specify-endpoint-of-arc", HoldCtrl),
+                            center,
+                            new[] { "Angle", "Length" }
+                        )
+                        .Refusing(CadTexts.Get("cmd.common.2d-point-or-option"))
                         .Previewing(
                             Shown(
                                 input => Rotated(from, center, Around(input.Point)),
@@ -1021,7 +1054,7 @@ namespace OpenCAD2D
                     else if (c.Input.Is("Angle"))
                     {
                         yield return CadPrompt
-                            .ForAngle("Specify included angle" + HoldCtrl, center)
+                            .ForAngle(CadTexts.Format("cmd.draw-polyline.specify-included-angle-2", HoldCtrl), center)
                             .Turning()
                             .Previewing(
                                 Shown(
@@ -1039,7 +1072,7 @@ namespace OpenCAD2D
                     else if (c.Input.Is("Length"))
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify length of chord" + HoldCtrl, from)
+                            .ForDistance(CadTexts.Format("cmd.draw-polyline.specify-length-of-chord", HoldCtrl), from)
                             .Previewing(
                                 Shown(
                                     input => Rotated(from, center, ChordSweep(c, radius, input.Number, false)),
@@ -1070,7 +1103,10 @@ namespace OpenCAD2D
 
                 case "Direction":
                 {
-                    yield return CadPrompt.ForAngle("Specify the tangent direction for the start point of arc", from);
+                    yield return CadPrompt.ForAngle(
+                        CadTexts.Get("cmd.draw-polyline.specify-the-tangent-direction-for-the"),
+                        from
+                    );
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
@@ -1080,7 +1116,7 @@ namespace OpenCAD2D
                     double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
                     var way = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                     yield return CadPrompt
-                        .ForPoint("Specify endpoint of the arc" + HoldCtrl, from)
+                        .ForPoint(CadTexts.Format("cmd.draw-polyline.specify-endpoint-of-the-arc", HoldCtrl), from)
                         .Previewing(
                             Shown(input => input.Point, input => SweepLeaving(tolerance, way, input.Point - from))
                         );
@@ -1106,7 +1142,10 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify radius of arc", from);
+                        yield return CadPrompt.ForDistance(
+                            CadTexts.Get("cmd.draw-polyline.specify-radius-of-arc"),
+                            from
+                        );
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -1115,7 +1154,7 @@ namespace OpenCAD2D
 
                         if (Math.Abs(c.Input.Number) <= tolerance.EqualPoint)
                         {
-                            c.Write("Value must be nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                             continue;
                         }
 
@@ -1128,7 +1167,11 @@ namespace OpenCAD2D
                     double Bent(GeoPoint2 end) => RadiusSweep(c, (end - from).Length, radius, false);
 
                     yield return CadPrompt
-                        .ForPoint("Specify endpoint of arc" + HoldCtrl, from, new[] { "Angle" })
+                        .ForPoint(
+                            CadTexts.Format("cmd.draw-polyline.specify-endpoint-of-arc", HoldCtrl),
+                            from,
+                            new[] { "Angle" }
+                        )
                         .Previewing(Shown(input => input.Point, input => Bent(input.Point)));
 
                     if (c.Input.IsPoint)
@@ -1177,7 +1220,10 @@ namespace OpenCAD2D
 
                 case "Second pt":
                 {
-                    yield return CadPrompt.ForPoint("Specify second point on arc", from);
+                    yield return CadPrompt.ForPoint(
+                        CadTexts.Get("cmd.draw-polyline.specify-second-point-on-arc"),
+                        from
+                    );
 
                     if (!c.Input.IsPoint)
                     {
@@ -1207,7 +1253,7 @@ namespace OpenCAD2D
                     }
 
                     yield return CadPrompt
-                        .ForPoint("Specify end point of arc", second)
+                        .ForPoint(CadTexts.Get("cmd.draw-polyline.specify-end-point-of-arc"), second)
                         .Previewing(Shown(input => input.Point, input => Through(input.Point)));
 
                     if (!c.Input.IsPoint)
@@ -1243,7 +1289,12 @@ namespace OpenCAD2D
         {
             double leaving = c.Session.Ucs.AngleToUcs(Math.Atan2(along.Y, along.X));
             yield return CadPrompt
-                .ForAngle("Specify direction of chord for arc" + HoldCtrl, from, null, Counted(c, Turn(leaving)))
+                .ForAngle(
+                    CadTexts.Format("cmd.draw-polyline.specify-direction-of-chord-for-arc", HoldCtrl),
+                    from,
+                    null,
+                    Counted(c, Turn(leaving))
+                )
                 .Previewing(
                     CadPreview.MakingOne(
                         c,

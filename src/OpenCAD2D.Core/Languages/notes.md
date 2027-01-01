@@ -27,3 +27,22 @@ a space at the start or end of a text is kept.
 | `ui.pdf-ribbon.*` | underlay: a PDF or image shown behind, not part of the drawing | short |
 | `ui.status.tip.*` | name of a drafting aid; the variable and key follow in brackets | |
 | `ui.snap.*`, `ui.global-settings.snap.*` | names of object snaps, as a draughtsman says them | menu, no limit |
+
+## The command line
+
+Prompts end with their keywords, default and colon, which the code adds. Keywords in brackets, and keyword words given as a
+value (`Yes`, `No`, `On`, `Off`, `Smooth`, `Diameter`, a justification, a snap's name such as `Endpoint`), stay English.
+Two spaces after a full stop are AutoCAD's and may stay.
+
+| Key | What it is | Room |
+|---|---|---|
+| `cmd.common.command` | the words before a command typed: `Command: LINE` | one short word and the colon |
+| `cmd.common.cancel` | written after a prompt when Esc ends it | |
+| `cmd.common.or` | the "or" of `Specify next point or [Close/Undo]:` | one word |
+| `cmd.common.found`, `.total`, `.removed`, `.selected`, `.groups`, `.duplicate`, `.unable-to-remove`, `.filtered-out` | parts of the line after a selection, put together with commas: `2 found (1 duplicate), 5 total` | short |
+| `cmd.common.locked`, `cmd.common.not-in-current-space` | how many of the objects picked were left out, and why | |
+| `cmd.command-context.*` | an area or volume in imperial units: `144.00 square in. (1.0000 square ft.)` | |
+| `cmd.typed-snap.and` | asked after INT over one object: the second object | one word |
+| `cmd.draw-arc.hold-ctrl` | stands at the end of an arc prompt, where `{0}` is | short |
+| `cmd.array.by-the-maxarray-setting`, `.this-would-create-approximately-objects`, `.exceeding-the-limit-of-objects-imposed`, `cmd.change-space.appearance`, `.objects-were-scaled-by-a-factor` | lines that carry one sentence on from one to the next | translate them together |
+| `cmd.draw-circle.to`, `cmd.point-modifiers.of`, `cmd.typed-snap.and` | one word asking for the next point: "tangent to", "midpoint of", INT's "and" | one word |

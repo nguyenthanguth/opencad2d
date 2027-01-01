@@ -103,7 +103,11 @@ namespace OpenCAD2D
     /// </remarks>
     public sealed partial class CadCommandSession
     {
-        private const string Unknown = "Unknown command \"{0}\".  Press F1 for help.";
+        // "Command:" and the space after it, as the lines of the history start: English here, as the engine decides by it
+        // (D1), and remembering its key, so that the screen shows it in its language.
+        private static readonly string CommandWord = CadTexts.Get("cmd.common.command");
+
+        private static readonly string CommandLead = CadTexts.Join(CommandWord, " ");
 
         private readonly List<string> _history = new List<string>();
         private CadPlotStamp _plotStamp = new CadPlotStamp();
@@ -669,7 +673,7 @@ namespace OpenCAD2D
             }
 
             string raw = (typed ?? string.Empty).Trim();
-            Write("Command: " + raw);
+            Write(CadTexts.Join(CommandLead, raw));
 
             bool apostrophe = raw.Length > 1 && raw[0] == '\'';
             _apostropheTyped = apostrophe;
@@ -708,7 +712,7 @@ namespace OpenCAD2D
 
                 // AutoCAD 2021 names the command in capitals, as typed in any case: Unknown command "WORLD" (q3, runs/tca).
                 RaiseUnknownCommand(name.ToUpperInvariant());
-                Write(string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant()));
+                Write(CadTexts.Format("cmd.common.unknown-command", UnknownName(name).ToUpperInvariant()));
                 Changed();
 
                 // What vlr-unknownCommand sent is typed now that the line is done.
@@ -1010,9 +1014,14 @@ namespace OpenCAD2D
                 return true;
             }
 
-            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant());
+            unknownMessage = CadTexts.Format("cmd.common.unknown-command", UnknownName(name).ToUpperInvariant());
             return false;
         }
+
+        // Two parts of a line of counts, "2 found, 5 total", each said in the screen's language.
+        private static string AndSay(string said, string more) => CadTexts.Join(said, ", ", more);
+
+        private static string Total(int count) => CadTexts.Format("cmd.common.total", count);
 
         private static bool IsStartRefusal(string line) =>
             !string.IsNullOrEmpty(line)
@@ -1631,12 +1640,15 @@ namespace OpenCAD2D
                         if (!Prompt.QuietMiss)
                         {
                             _saidFound = Prompt.MissText == null;
-                            string nothing = Prompt.Kind == CadPromptKind.Entity ? "Nothing selected." : "0 found";
+                            string nothing =
+                                Prompt.Kind == CadPromptKind.Entity
+                                    ? CadTexts.Get("cmd.common.nothing-selected")
+                                    : CadCommandContext.Found(0);
 
                             // With PICKADD 0 a miss of ":E" counts and says the total (AutoCAD 2021, c52).
                             if (Document.PickAdd == 0 && EdgeAsk && _gatherPicks++ > 0)
                             {
-                                nothing += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
+                                nothing = AndSay(nothing, Total(_gathered.Count));
                             }
 
                             Write(Prompt.MissText ?? nothing);
@@ -1675,7 +1687,7 @@ namespace OpenCAD2D
                         point
                     );
                 default:
-                    return Invalid("Point is not valid here.");
+                    return Invalid(CadTexts.Get("cmd.command-session.point-is-not-valid-here"));
             }
         }
 
@@ -1864,8 +1876,8 @@ namespace OpenCAD2D
                         Prompt.Refusal
                             ?? (
                                 Prompt.Keywords.Count > 0
-                                    ? "Requires an integer value or option keyword."
-                                    : "Requires an integer value."
+                                    ? CadTexts.Get("cmd.command-session.requires-an-integer-value-or-option")
+                                    : CadTexts.Get("cmd.common.requires-integer")
                             ),
                         echo
                     );
@@ -1882,7 +1894,7 @@ namespace OpenCAD2D
                         return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
                     }
 
-                    return Invalid(Prompt.Refusal ?? "Invalid option keyword.", echo);
+                    return Invalid(Prompt.Refusal ?? CadTexts.Get("cmd.common.invalid-option"), echo);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
                     if (SingleAsk)
@@ -2018,7 +2030,9 @@ namespace OpenCAD2D
 
                             // The opposite corner of the implied window is refused as a window's corner is.
                             return Invalid(
-                                ReferenceEquals(Prompt, _windowFirst) ? "Invalid window specification." : PointRefusal()
+                                ReferenceEquals(Prompt, _windowFirst)
+                                    ? CadTexts.Get("cmd.common.invalid-window")
+                                    : PointRefusal()
                             );
                         }
 
@@ -2175,7 +2189,7 @@ namespace OpenCAD2D
                     // AutoCAD 2021's words: an angle asked with no base point is given by a number or two points.
                     return Invalid(Refused(Prompt), echo);
                 default:
-                    return Invalid("Invalid input.", echo);
+                    return Invalid(CadTexts.Get("cmd.command-session.invalid-input"), echo);
             }
         }
 
@@ -2296,7 +2310,7 @@ namespace OpenCAD2D
             {
                 if (found.Count == 0)
                 {
-                    return Invalid("Nothing selected.");
+                    return Invalid(CadTexts.Get("cmd.common.nothing-selected"));
                 }
 
                 return Answer(
@@ -2439,16 +2453,17 @@ namespace OpenCAD2D
 
             if (elsewhere > 0)
             {
-                said.Add(
-                    elsewhere.ToString(CultureInfo.InvariantCulture)
-                        + (elsewhere == 1 ? " was" : " were")
-                        + " not in current space."
-                );
+                said.Add(CadTexts.Plural("cmd.common.not-in-current-space", elsewhere));
             }
 
             if (sheet > 0)
             {
-                said.Add(sheet.ToString(CultureInfo.InvariantCulture) + " was the paper space viewport.");
+                said.Add(
+                    CadTexts.Format(
+                        "cmd.command-session.was-the-paper-space-viewport",
+                        sheet.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
             }
 
             return said;
@@ -2507,7 +2522,7 @@ namespace OpenCAD2D
 
             if (_clarifyFor != null)
             {
-                Invalid("Invalid option keyword.", Prompt.Text.TrimEnd());
+                Invalid(CadTexts.Get("cmd.common.invalid-option"), Prompt.Text.TrimEnd());
                 return;
             }
 
@@ -2575,7 +2590,8 @@ namespace OpenCAD2D
             }
 
             ForgetGrRead();
-            Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
+            string cancel = CadTexts.Get("cmd.common.cancel");
+            Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo(cancel) : cancel);
 
             // A prompt that goes on from Esc (-LAYER's, after its option) is answered, not ended: what a selection gathered is
             // dropped, and so is the option of the selection (Window's corners) that Esc was pressed in, as AutoCAD 2021 goes back
@@ -2622,7 +2638,7 @@ namespace OpenCAD2D
             if (_mutedSent && line != null)
             {
                 line =
-                    line.StartsWith("Command: ", StringComparison.Ordinal) ? "Command:"
+                    line.StartsWith("Command: ", StringComparison.Ordinal) ? CommandWord
                     : Prompt != null && line.StartsWith(Prompt.Text + " ", StringComparison.Ordinal) ? Prompt.Text
                     : line;
             }
@@ -2694,7 +2710,7 @@ namespace OpenCAD2D
         {
             bool on = (Document.PickStyle & 1) == 0;
             Document.PickStyle = on ? Document.PickStyle | 1 : Document.PickStyle & ~1;
-            Write(on ? "<Group on>" : "<Group off>");
+            Write(on ? CadTexts.Get("cmd.command-session.group-on") : CadTexts.Get("cmd.command-session.group-off"));
             Changed();
         }
 
@@ -2708,7 +2724,11 @@ namespace OpenCAD2D
             int current = Document.SelectionCycling;
             bool on = current <= 0;
             Document.SelectionCycling = current == 0 ? 2 : -current;
-            Write(on ? "<Selection Cycling on>" : "<Selection Cycling off>");
+            Write(
+                on
+                    ? CadTexts.Get("cmd.command-session.selection-cycling-on")
+                    : CadTexts.Get("cmd.command-session.selection-cycling-off")
+            );
             Changed();
         }
 
@@ -2883,7 +2903,7 @@ namespace OpenCAD2D
         };
 
         /// <summary>Gets or sets PDFIMPORTIMAGEPATH, where PDFIMPORT writes the pictures of a page: beside the drawing where it names no drive.</summary>
-        internal string PdfImageFolder { get; set; } = "PDF Images";
+        internal string PdfImageFolder { get; set; } = "PDF Images"; // not translated: a folder name
 
         /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
         internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
@@ -3027,7 +3047,7 @@ namespace OpenCAD2D
                 if (record.Handle != null && !AddedBy(scope, record.Handle))
                 {
                     throw new InvalidOperationException(
-                        "An edit joined to another only changes the entities it added."
+                        "An edit joined to another only changes the entities it added." // not translated: for programmers
                     );
                 }
             }
@@ -3575,28 +3595,28 @@ namespace OpenCAD2D
             // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4); with
             // PICKADD 0 the points are said all the same (c52).
             string filteredText = null;
-            string foundText =
-                (
-                    selectedPrefix > 0 && (found > 0 || Document.PickAdd == 0)
-                        ? selectedPrefix.ToString(CultureInfo.InvariantCulture) + " selected, "
-                        : string.Empty
-                )
-                + found.ToString(CultureInfo.InvariantCulture)
-                + " found";
+            string foundText = CadCommandContext.Found(found);
+
+            if (selectedPrefix > 0 && (found > 0 || Document.PickAdd == 0))
+            {
+                foundText = AndSay(CadTexts.Format("cmd.common.selected", selectedPrefix), foundText);
+            }
 
             if (Prompt != null && Prompt.RemovesFromGroup)
             {
                 if (found > 0)
                 {
-                    foundText +=
+                    foundText = AndSay(
+                        foundText,
                         changed.Count > 0
-                            ? ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed"
-                            : ", unable to remove";
+                            ? CadTexts.Format("cmd.common.removed", changed.Count)
+                            : CadTexts.Get("cmd.common.unable-to-remove")
+                    );
 
                     if (totalled && Prompt.GroupMembers != null)
                     {
                         int remaining = Math.Max(0, Prompt.GroupMembers.Count - _gathered.Count);
-                        foundText += ", " + remaining.ToString(CultureInfo.InvariantCulture) + " total";
+                        foundText = AndSay(foundText, Total(remaining));
                     }
                 }
             }
@@ -3604,84 +3624,67 @@ namespace OpenCAD2D
             {
                 if (duplicates > 0)
                 {
-                    foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
+                    foundText = CadTexts.Join(foundText, " ", CadTexts.Format("cmd.common.duplicate", duplicates));
                 }
 
                 if (groupCount > 0)
                 {
-                    foundText +=
-                        ", "
-                        + groupCount.ToString(CultureInfo.InvariantCulture)
-                        + (groupCount == 1 ? " group" : " groups");
+                    foundText = AndSay(foundText, CadTexts.Plural("cmd.common.groups", groupCount));
                 }
 
                 if (totalled)
                 {
-                    int total = Prompt.GroupMembers.Count + _gathered.Count;
-                    foundText += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
+                    foundText = AndSay(foundText, Total(Prompt.GroupMembers.Count + _gathered.Count));
                 }
             }
             else if (remove)
             {
                 if (stepped.Count > 0)
                 {
-                    foundText += ", " + stepped.Count.ToString(CultureInfo.InvariantCulture) + " removed";
+                    foundText = AndSay(foundText, CadTexts.Format("cmd.common.removed", stepped.Count));
                 }
 
                 if (groupCount > 0)
                 {
-                    foundText +=
-                        ", "
-                        + groupCount.ToString(CultureInfo.InvariantCulture)
-                        + (groupCount == 1 ? " group" : " groups");
+                    foundText = AndSay(foundText, CadTexts.Plural("cmd.common.groups", groupCount));
                 }
 
                 if (totalled)
                 {
-                    foundText +=
-                        ", "
-                        + (asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count).ToString(
-                            CultureInfo.InvariantCulture
-                        )
-                        + " total";
+                    foundText = AndSay(
+                        foundText,
+                        Total(asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count)
+                    );
                 }
             }
             else
             {
                 if (duplicates > 0)
                 {
-                    foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
+                    foundText = CadTexts.Join(foundText, " ", CadTexts.Format("cmd.common.duplicate", duplicates));
                 }
 
-                string tail = string.Empty;
+                // Where a tool's handler took some out, the groups and the total are said after that, on a line of its own.
+                string said = filtered > 0 ? CadTexts.Plural("cmd.common.filtered-out", filtered) : foundText;
 
                 if (groupCount > 0)
                 {
-                    tail +=
-                        ", "
-                        + groupCount.ToString(CultureInfo.InvariantCulture)
-                        + (groupCount == 1 ? " group" : " groups");
+                    said = AndSay(said, CadTexts.Plural("cmd.common.groups", groupCount));
                 }
 
                 if (totalled)
                 {
                     // Duplicates that are kept count too: "11 found (1 duplicate), 12 total".
-                    int total = asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count;
-                    tail += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
+                    said = AndSay(said, Total(asking?.Duplicates == true ? _pickOrder.Count : _gathered.Count));
                 }
 
-                // Where a tool's handler took some out, the groups and the total are said after that, on a line of its own.
                 if (filtered > 0)
                 {
-                    filteredText =
-                        filtered.ToString(CultureInfo.InvariantCulture)
-                        + (filtered == 1 ? " was" : " were")
-                        + " filtered out"
-                        + tail;
+                    filteredText = said;
                 }
                 else
                 {
-                    foundText += tail;
+                    foundText = said;
                 }
             }
 
@@ -3698,20 +3701,12 @@ namespace OpenCAD2D
 
             if (locked > 0)
             {
-                Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
+                Write(CadCommandContext.LockedLine(locked));
             }
 
             if (elsewhere > 0)
             {
-                Write(
-                    elsewhere.ToString(CultureInfo.InvariantCulture)
-                        + (elsewhere == 1 ? " was" : " were")
-                        + " not in current space."
-                );
+                Write(CadTexts.Plural("cmd.common.not-in-current-space", elsewhere));
             }
 
             // A command's selection says the objects on a locked layer here, right after "found", as AutoCAD 2021 says them; the
@@ -4102,7 +4097,7 @@ namespace OpenCAD2D
                 Write(echo);
             }
 
-            Write("Ambiguous response, please clarify...");
+            Write(CadTexts.Get("cmd.command-session.ambiguous-response-please-clarify"));
             _clarifyFor = _clarifyFor ?? Prompt;
 
             var labels = new List<string>(candidates.Count);
@@ -4128,7 +4123,17 @@ namespace OpenCAD2D
                 labels.Add(display);
             }
 
-            Prompt = CadPrompt.ForKeyword(string.Join(" or ", labels) + "? ", Array.Empty<string>()).AsRaw();
+            string choices = null;
+
+            foreach (string label in labels)
+            {
+                choices =
+                    choices == null
+                        ? label
+                        : CadTexts.Join(CadTexts.Join(choices, " ", CadTexts.Get("cmd.common.or")), " ", label);
+            }
+
+            Prompt = CadPrompt.ForKeyword(CadTexts.Join(choices, "? "), Array.Empty<string>()).AsRaw();
             Changed();
             return true;
         }
@@ -4164,7 +4169,7 @@ namespace OpenCAD2D
 
             _clarifyFor = null;
             Prompt = outer;
-            return Invalid("Invalid option keyword.", echo);
+            return Invalid(CadTexts.Get("cmd.common.invalid-option"), echo);
         }
 
         /// <summary>
@@ -4191,12 +4196,17 @@ namespace OpenCAD2D
 
         /// <summary>The words a prompt for a point says to what is no point: its own, "Point or option keyword required." where it has options, else "Invalid point.".</summary>
         private string PointRefusal() =>
-            Prompt.Refusal ?? (Prompt.Keywords.Count > 0 ? "Point or option keyword required." : "Invalid point.");
+            Prompt.Refusal
+            ?? (
+                Prompt.Keywords.Count > 0
+                    ? CadTexts.Get("cmd.common.point-or-option")
+                    : CadTexts.Get("cmd.common.invalid-point")
+            );
 
         /// <summary>The words the current prompt says to text it cannot take: those of a point, an option keyword, or a distance or angle.</summary>
         private string RefusalFor() =>
             Prompt.Kind == CadPromptKind.Point ? PointRefusal()
-            : Prompt.Kind == CadPromptKind.Keyword ? (Prompt.Refusal ?? "Invalid option keyword.")
+            : Prompt.Kind == CadPromptKind.Keyword ? (Prompt.Refusal ?? CadTexts.Get("cmd.common.invalid-option"))
             : Refused(Prompt);
 
         private bool Invalid(string message, string echo = null)
@@ -4285,7 +4295,7 @@ namespace OpenCAD2D
             }
 
             Prompt = _body.Current
-                ?? throw new InvalidOperationException("The command " + Current.Name + " asked a null prompt.");
+                ?? throw new InvalidOperationException("The command " + Current.Name + " asked a null prompt."); // not translated: for programmers
 
             if (
                 Prompt.BasePoint.HasValue
@@ -4383,12 +4393,12 @@ namespace OpenCAD2D
 
             if (stopped)
             {
-                Write("*Cancel*");
+                Write(CadTexts.Get("cmd.common.cancel"));
             }
             else
             {
                 GeometryHelperLog.Warn("CadCommandSession: the command " + Current.Name + " failed.", exception);
-                Write("*Error* " + exception.Message);
+                Write(CadTexts.Format("cmd.command-session.error", exception.Message));
             }
 
             if (_grouped && !SharesGroup && Current?.KeepsWorkWhenItFails != true)
@@ -4535,7 +4545,7 @@ namespace OpenCAD2D
             {
                 _lispStarted = null;
                 _initDialogsRunning = false;
-                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                _lispPrefix = CommandEchoOn ? CommandLead : null;
             }
 
             bool cleared =
@@ -4570,7 +4580,7 @@ namespace OpenCAD2D
                 Document.Selection.Clear();
             }
 
-            FlushDeferredLispNotices(wasLispWait ? "Command:" : null);
+            FlushDeferredLispNotices(wasLispWait ? CadTexts.Get("cmd.common.command") : null);
             Changed();
             RaiseCommandEnds(ended, outcome);
             RunQueuedScript(outcome);
@@ -4789,9 +4799,10 @@ namespace OpenCAD2D
                     if (script != null && ran >= ScriptChainLimit)
                     {
                         at.Write(
-                            "Script stopped: more than "
-                                + ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
-                                + " scripts, one calling the next."
+                            CadTexts.Format(
+                                "cmd.command-session.script-stopped-more-than-scripts-one",
+                                ScriptChainLimit.ToString(CultureInfo.InvariantCulture)
+                            )
                         );
                         break;
                     }
@@ -5473,7 +5484,13 @@ namespace OpenCAD2D
             if (echo != null)
             {
                 DxfDatabase database = Document.Database;
-                Write(echo + " Angle Override: " + CadUnits.Angle(CountAngle(angle), database.Aunits, database.Auprec));
+                Write(
+                    CadTexts.Format(
+                        "cmd.command-session.angle-override",
+                        echo,
+                        CadUnits.Angle(CountAngle(angle), database.Aunits, database.Auprec)
+                    )
+                );
             }
 
             Changed();

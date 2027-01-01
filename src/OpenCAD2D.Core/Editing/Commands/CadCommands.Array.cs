@@ -28,7 +28,7 @@ namespace OpenCAD2D
         private static readonly string[] RectangularOptions =
         {
             "ASsociative",
-            "Base point",
+            "Base point", // not translated: a keyword
             "COUnt",
             "Spacing",
             "COLumns",
@@ -40,13 +40,13 @@ namespace OpenCAD2D
         private static readonly string[] PolarOptions =
         {
             "ASsociative",
-            "Base point",
+            "Base point", // not translated: a keyword
             "Items",
-            "Angle between",
-            "Fill angle",
+            "Angle between", // not translated: a keyword
+            "Fill angle", // not translated: a keyword
             "ROWs",
             "Levels",
-            "ROTate items",
+            "ROTate items", // not translated: a keyword
             "eXit",
         };
 
@@ -68,7 +68,7 @@ namespace OpenCAD2D
                 : lastType == 2 ? "Polar"
                 : "Rectangular";
             yield return CadPrompt.ForKeyword(
-                "Enter array type",
+                CadTexts.Get("cmd.array.enter-array-type"),
                 new[] { "Rectangular", "PAth", "POlar" },
                 defaultType
             );
@@ -161,13 +161,13 @@ namespace OpenCAD2D
             {
                 // The array as it stands, as AutoCAD 2021 shows it while its grips and options are offered.
                 yield return CadPrompt
-                    .ForPoint("Select grip to edit array", null, RectangularOptions, "eXit")
+                    .ForPoint(CadTexts.Get("cmd.array.select-grip-to-edit-array"), null, RectangularOptions, "eXit")
                     .WithDefaultTight()
                     .Previewing(CadPreview.Moving(c, c.Selected, input => Moves().ConvertAll(CadPreview.Flat)));
 
                 if (c.Input.IsPoint)
                 {
-                    c.Write("Grips of an array are not built: use the options.");
+                    c.Write(CadTexts.Get("cmd.array.grips-of-an-array-are-not"));
                     continue;
                 }
 
@@ -203,7 +203,13 @@ namespace OpenCAD2D
                     bool both = c.Input.Is("COUnt");
 
                     foreach (
-                        CadPrompt prompt in Count(c, "Enter the number of columns", columns, count, (long)rows * levels)
+                        CadPrompt prompt in Count(
+                            c,
+                            CadTexts.Get("cmd.array.enter-the-number-of-columns"),
+                            columns,
+                            count,
+                            (long)rows * levels
+                        )
                     )
                     {
                         yield return prompt;
@@ -216,7 +222,7 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in Count(
                                 c,
-                                "Enter the number of rows",
+                                CadTexts.Get("cmd.array.enter-the-number-of-rows"),
                                 rows,
                                 count,
                                 (long)columns * levels
@@ -233,8 +239,8 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in Spacing(
                                 c,
-                                "Specify the distance between columns",
-                                "Enter total distance between start and end columns",
+                                CadTexts.Get("cmd.array.specify-the-distance-between-columns"),
+                                CadTexts.Get("cmd.array.enter-total-distance-between-start-and"),
                                 across,
                                 columns,
                                 distance
@@ -253,7 +259,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("Rows"))
                 {
                     foreach (
-                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)columns * levels)
+                        CadPrompt prompt in Count(
+                            c,
+                            CadTexts.Get("cmd.array.enter-the-number-of-rows"),
+                            rows,
+                            count,
+                            (long)columns * levels
+                        )
                     )
                     {
                         yield return prompt;
@@ -264,8 +276,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between rows",
-                            "Enter total distance between start and end rows",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-rows"),
+                            CadTexts.Get("cmd.array.enter-total-distance-between-start-and-2"),
                             up,
                             rows,
                             distance,
@@ -294,7 +306,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify the distance between columns",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-columns"),
                             null,
                             new[] { "Unit cell" },
                             Length(c, across)
@@ -302,12 +314,17 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Unit cell"))
                         {
-                            yield return CadPrompt.ForPoint("Specify first corner point of unit cell");
+                            yield return CadPrompt.ForPoint(
+                                CadTexts.Get("cmd.array.specify-first-corner-point-of-unit")
+                            );
 
                             if (c.Input.IsPoint)
                             {
                                 GeoPoint2 corner = c.Input.Point;
-                                yield return CadPrompt.ForPoint("Specify opposite corner", corner);
+                                yield return CadPrompt.ForPoint(
+                                    CadTexts.Get("cmd.common.specify-opposite-corner"),
+                                    corner
+                                );
 
                                 if (c.Input.IsPoint)
                                 {
@@ -331,7 +348,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
                         {
-                            c.Write("Value must be nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                             continue;
                         }
 
@@ -351,7 +368,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForDistance(
-                            "Specify the distance between rows",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-rows"),
                             null,
                             null,
                             Length(c, up)
@@ -359,7 +376,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
                         {
-                            c.Write("Value must be nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                             continue;
                         }
 
@@ -377,7 +394,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("Levels"))
                 {
                     foreach (
-                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)columns * rows)
+                        CadPrompt prompt in Count(
+                            c,
+                            CadTexts.Get("cmd.array.enter-the-number-of-levels"),
+                            levels,
+                            count,
+                            (long)columns * rows
+                        )
                     )
                     {
                         yield return prompt;
@@ -389,8 +412,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between levels",
-                            "Enter total distance between start and end levels",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-levels"),
+                            CadTexts.Get("cmd.array.enter-total-distance-between-start-and-3"),
                             deep,
                             levels,
                             distance,
@@ -456,7 +479,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForPoint(
-                    "Specify center point of array",
+                    CadTexts.Get("cmd.array.specify-center-point-of-array"),
                     null,
                     new[] { "Base point", "Axis of rotation" }
                 );
@@ -480,7 +503,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Axis of rotation"))
                 {
-                    c.Write("An axis of rotation is of 3D: the array turns about the plan's Z axis.");
+                    c.Write(CadTexts.Get("cmd.array.an-axis-of-rotation-is-of"));
                     continue;
                 }
 
@@ -509,7 +532,7 @@ namespace OpenCAD2D
             {
                 // The array as it stands, as AutoCAD 2021 shows it while its grips and options are offered.
                 yield return CadPrompt
-                    .ForPoint("Select grip to edit array", null, PolarOptions, "eXit")
+                    .ForPoint(CadTexts.Get("cmd.array.select-grip-to-edit-array"), null, PolarOptions, "eXit")
                     .WithDefaultTight()
                     .Previewing(
                         CadPreview.Moving(c, c.Selected, input =>
@@ -519,7 +542,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    c.Write("Grips of an array are not built: use the options.");
+                    c.Write(CadTexts.Get("cmd.array.grips-of-an-array-are-not"));
                     continue;
                 }
 
@@ -557,7 +580,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter number of items in array",
+                            CadTexts.Get("cmd.array.enter-number-of-items-in-array"),
                             items,
                             count,
                             (long)rows * levels
@@ -578,7 +601,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
-                            "Specify angle between items",
+                            CadTexts.Get("cmd.array.specify-angle-between-items"),
                             step,
                             distance,
                             positiveOnly: true
@@ -602,7 +625,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
-                            "Specify the angle to fill (+=ccw, -=cw)",
+                            CadTexts.Get("cmd.array.specify-the-angle-to-fill-ccw"),
                             Fill(items, step),
                             distance,
                             expressionDefaultDeg: fillExpression.Value,
@@ -624,7 +647,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("ROWs"))
                 {
                     foreach (
-                        CadPrompt prompt in Count(c, "Enter the number of rows", rows, count, (long)items * levels)
+                        CadPrompt prompt in Count(
+                            c,
+                            CadTexts.Get("cmd.array.enter-the-number-of-rows"),
+                            rows,
+                            count,
+                            (long)items * levels
+                        )
                     )
                     {
                         yield return prompt;
@@ -635,8 +664,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between rows",
-                            "Enter total distance between start and end rows",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-rows"),
+                            CadTexts.Get("cmd.array.enter-total-distance-between-start-and-2"),
                             apart,
                             rows,
                             distance,
@@ -661,7 +690,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("Levels"))
                 {
                     foreach (
-                        CadPrompt prompt in Count(c, "Enter the number of levels", levels, count, (long)items * rows)
+                        CadPrompt prompt in Count(
+                            c,
+                            CadTexts.Get("cmd.array.enter-the-number-of-levels"),
+                            levels,
+                            count,
+                            (long)items * rows
+                        )
                     )
                     {
                         yield return prompt;
@@ -673,8 +708,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between levels",
-                            "Enter total distance between start and end levels",
+                            CadTexts.Get("cmd.array.specify-the-distance-between-levels"),
+                            CadTexts.Get("cmd.array.enter-total-distance-between-start-and-3"),
                             deep,
                             levels,
                             distance,
@@ -692,7 +727,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("ROTate items"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Rotate arrayed items?",
+                        CadTexts.Get("cmd.array.rotate-arrayed-items"),
                         new[] { "Yes", "No" },
                         turn ? "Yes" : "No"
                     );
@@ -844,7 +879,7 @@ namespace OpenCAD2D
 
             bool lastPolar = c.Remembered("array.typed.polar", 0.0) != 0.0;
             yield return CadPrompt.ForKeyword(
-                "Enter the type of array",
+                CadTexts.Get("cmd.array.enter-the-type-of-array"),
                 new[] { "Rectangular", "Polar" },
                 lastPolar ? "P" : "R"
             );
@@ -858,7 +893,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        "Specify center point of array",
+                        CadTexts.Get("cmd.array.specify-center-point-of-array"),
                         null,
                         baseChosen ? null : new[] { "Base" }
                     );
@@ -870,7 +905,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify the base point of objects");
+                        yield return CadPrompt.ForPoint(CadTexts.Get("cmd.array.specify-the-base-point-of-objects"));
 
                         if (c.Input.IsPoint)
                         {
@@ -879,7 +914,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Invalid point.");
+                        c.Write(CadTexts.Get("cmd.common.invalid-point"));
                     }
                 }
 
@@ -891,7 +926,14 @@ namespace OpenCAD2D
                 GeoPoint2 centre = c.Input.Point;
                 var counted = new Ref<int?>();
 
-                foreach (CadPrompt prompt in WholeCount(c, "Enter the number of items in the array", null, counted))
+                foreach (
+                    CadPrompt prompt in WholeCount(
+                        c,
+                        CadTexts.Get("cmd.array.enter-the-number-of-items-in"),
+                        null,
+                        counted
+                    )
+                )
                 {
                     yield return prompt;
                 }
@@ -900,7 +942,7 @@ namespace OpenCAD2D
 
                 // The copies the angle to the cursor from the centre would make, turned as they are unless No is answered after.
                 CadPrompt filling = CadPrompt
-                    .ForAngle("Specify the angle to fill " + FillWays(c), centre, null, "360")
+                    .ForAngle(CadTexts.Format("cmd.array.specify-the-angle-to-fill", FillWays(c)), centre, null, "360")
                     .Turning();
                 yield return items < 2 || (long)(items - 1) * c.Selected.Count > CadAssocArray.MostItems
                     ? filling
@@ -922,7 +964,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForAngle("Angle between items", centre)
+                            .ForAngle(CadTexts.Get("cmd.array.angle-between-items"), centre)
                             .Turning()
                             .Previewing(
                                 CadPreview.Moving(
@@ -957,7 +999,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
-                            c.Write("Requires valid numeric angle or second point.");
+                            c.Write(CadTexts.Get("cmd.array.requires-valid-numeric-angle-or-second"));
                             continue;
                         }
 
@@ -965,7 +1007,7 @@ namespace OpenCAD2D
 
                         if (angle <= AngleEpsilon)
                         {
-                            c.Write("Value must be positive and nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                             continue;
                         }
 
@@ -978,11 +1020,13 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForAngle("Angle between items " + FillWays(c), centre).Turning();
+                        yield return CadPrompt
+                            .ForAngle(CadTexts.Format("cmd.array.angle-between-items-2", FillWays(c)), centre)
+                            .Turning();
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
-                            c.Write("Requires valid numeric angle or second point.");
+                            c.Write(CadTexts.Get("cmd.array.requires-valid-numeric-angle-or-second"));
                             continue;
                         }
 
@@ -990,7 +1034,7 @@ namespace OpenCAD2D
 
                         if (Math.Abs(turn) <= AngleEpsilon || Math.Abs(Math.Abs(turn) - 2.0 * Math.PI) <= AngleEpsilon)
                         {
-                            c.Write("Value must be nonzero.");
+                            c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                             continue;
                         }
 
@@ -1005,7 +1049,7 @@ namespace OpenCAD2D
 
                 if (items < 2)
                 {
-                    c.Write("One-element array, nothing to do.");
+                    c.Write(CadTexts.Get("cmd.array.one-element-array-nothing-to-do"));
                     yield break;
                 }
 
@@ -1017,8 +1061,8 @@ namespace OpenCAD2D
                 List<Affine2> turned = PolarMoves(centre, basePoint, items, step, 1, 0.0, true)
                     .ConvertAll(CadPreview.Flat);
                 yield return CadPrompt
-                    .ForKeyword("Rotate arrayed objects?", new[] { "Yes", "No" }, "Y")
-                    .Refusing("Yes or No, please.")
+                    .ForKeyword(CadTexts.Get("cmd.array.rotate-arrayed-objects"), new[] { "Yes", "No" }, "Y")
+                    .Refusing(CadTexts.Get("cmd.common.yes-or-no"))
                     .Previewing(CadPreview.Moving(c, c.Selected, input => turned));
                 Copies(c, c.Selected, PolarMoves(centre, basePoint, items, step, 1, 0.0, !c.Input.Is("No")));
                 yield break;
@@ -1033,7 +1077,9 @@ namespace OpenCAD2D
 
             var asked = new Ref<int?>();
 
-            foreach (CadPrompt prompt in WholeCount(c, "Enter the number of rows (---)", "1", asked))
+            foreach (
+                CadPrompt prompt in WholeCount(c, CadTexts.Get("cmd.array.enter-the-number-of-rows-2"), "1", asked)
+            )
             {
                 yield return prompt;
             }
@@ -1041,7 +1087,13 @@ namespace OpenCAD2D
             int rows = asked.Value ?? 1;
 
             foreach (
-                CadPrompt prompt in WholeCount(c, "Enter the number of columns (|||)", "1", asked, withoutColon: true)
+                CadPrompt prompt in WholeCount(
+                    c,
+                    CadTexts.Get("cmd.array.enter-the-number-of-columns-2"),
+                    "1",
+                    asked,
+                    withoutColon: true
+                )
             )
             {
                 yield return prompt;
@@ -1051,7 +1103,7 @@ namespace OpenCAD2D
 
             if (rows == 1 && columns == 1)
             {
-                c.Write("One-element array, nothing to do.");
+                c.Write(CadTexts.Get("cmd.array.one-element-array-nothing-to-do"));
                 yield break;
             }
 
@@ -1069,7 +1121,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        "Enter the distance between rows or specify unit cell (---)",
+                        CadTexts.Get("cmd.array.enter-the-distance-between-rows-or"),
                         null,
                         null,
                         null,
@@ -1084,7 +1136,7 @@ namespace OpenCAD2D
                         // corner prompt draws it: no copies.
                         CadUcs ucs = c.Session.Ucs;
                         yield return CadPrompt
-                            .ForPoint("Specify opposite corner", corner)
+                            .ForPoint(CadTexts.Get("cmd.common.specify-opposite-corner"), corner)
                             .Previewing(CadPreview.MakingOne(c, input =>
                                 {
                                     GeoPoint2 from = ucs.ToUcs(corner);
@@ -1118,7 +1170,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Requires number or two 2D corner points.");
+                    c.Write(CadTexts.Get("cmd.array.requires-number-or-two-2d-corner"));
                 }
             }
 
@@ -1127,7 +1179,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForPoint(
-                        "Specify the distance between columns (|||)",
+                        CadTexts.Get("cmd.array.specify-the-distance-between-columns-2"),
                         null,
                         null,
                         null,
@@ -1139,7 +1191,7 @@ namespace OpenCAD2D
                         // The distance shown by two points: the copies it would make to the cursor, the rows as far apart as typed.
                         double typed = up;
                         yield return CadPrompt
-                            .ForDistance("Specify second point", c.Input.Point)
+                            .ForDistance(CadTexts.Get("cmd.common.specify-second-point"), c.Input.Point)
                             .Previewing(
                                 CadPreview.Moving(
                                     c,
@@ -1168,7 +1220,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Requires numeric distance or two points.");
+                    c.Write(CadTexts.Get("cmd.common.requires-distance-or-two-points"));
                 }
             }
 
@@ -1219,14 +1271,20 @@ namespace OpenCAD2D
                 return false;
             }
 
-            c.Write("Request rejected.");
-            c.Write("This would create approximately " + copies.ToString(CultureInfo.InvariantCulture) + " objects,");
+            c.Write(CadTexts.Get("cmd.array.request-rejected"));
             c.Write(
-                "exceeding the limit of "
-                    + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
-                    + " objects imposed"
+                CadTexts.Format(
+                    "cmd.array.this-would-create-approximately-objects",
+                    copies.ToString(CultureInfo.InvariantCulture)
+                )
             );
-            c.Write("by the MaxArray setting.");
+            c.Write(
+                CadTexts.Format(
+                    "cmd.array.exceeding-the-limit-of-objects-imposed",
+                    CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+            c.Write(CadTexts.Get("cmd.array.by-the-maxarray-setting"));
             return true;
         }
 
@@ -1378,7 +1436,7 @@ namespace OpenCAD2D
         private static bool StartAssociative(CadCommandContext c, string typeName)
         {
             bool associative = Kept(c.Session, ArrayAssociativityKey, 1.0) != 0.0 && CadArrays.CanTie(c.Database);
-            c.Write("Type = " + typeName + "  Associative = " + (associative ? "Yes" : "No"));
+            c.Write(CadTexts.Format("cmd.array.type-and-associative", typeName, associative ? "Yes" : "No"));
             return associative;
         }
 
@@ -1391,7 +1449,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Associative(CadCommandContext c, Ref<bool> associative)
         {
             yield return CadPrompt.ForKeyword(
-                "Create associative array",
+                CadTexts.Get("cmd.array.create-associative-array"),
                 new[] { "Yes", "No" },
                 associative.Value ? "Yes" : "No"
             );
@@ -1406,7 +1464,7 @@ namespace OpenCAD2D
             if (chosen && !CadArrays.CanTie(c.Database))
             {
                 associative.Value = false;
-                c.Write("Associative arrays need a drawing of R2010 or later: the items are made as separate objects.");
+                c.Write(CadTexts.Get("cmd.array.associative-arrays-need-a-drawing-of"));
                 yield break;
             }
 
@@ -1422,7 +1480,7 @@ namespace OpenCAD2D
                 && Math.Abs(c.Input.Number - plain) > c.Session.Tolerance.EqualPoint
             )
             {
-                c.Write("Levels and elevations are of 3D: the array is made in the plan.");
+                c.Write(CadTexts.Get("cmd.array.levels-and-elevations-are-of-3d"));
             }
         }
 
@@ -1489,12 +1547,14 @@ namespace OpenCAD2D
             {
                 if (pathMax.HasValue)
                 {
-                    c.Write("Maximum items = " + pathMax.Value.ToString(CultureInfo.InvariantCulture));
+                    c.Write(
+                        CadTexts.Line("cmd.array.maximum-items", pathMax.Value.ToString(CultureInfo.InvariantCulture))
+                    );
                 }
 
                 yield return CadPrompt
                     .ForInteger(message, keywords, offered)
-                    .Refusing("Requires a positive nonzero integer or option keyword.");
+                    .Refusing(CadTexts.Get("error.array.requires-a-positive-nonzero-integer-or"));
 
                 if (pathMax.HasValue && c.Input.Is("Fill entire path"))
                 {
@@ -1543,11 +1603,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Number < 1.0)
                 {
-                    c.Write("Value must be positive and nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                 }
                 else if (c.Input.Number > MostItems)
                 {
-                    c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                    c.Write(CadTexts.Get("cmd.array.requires-an-integer-between-1-and"));
                 }
                 else
                 {
@@ -1579,7 +1639,7 @@ namespace OpenCAD2D
             bool withoutColon = false
         )
         {
-            const string refused = "Requires an integer between 1 and 32767.";
+            string refused = CadTexts.Get("cmd.array.requires-an-integer-between-1-and-2");
             result.Value = null;
 
             while (true)
@@ -1641,7 +1701,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Value must be nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     }
 
                     if (c.Input.Kind == CadInputKind.Number)
@@ -1658,10 +1718,7 @@ namespace OpenCAD2D
                         CadPrompt prompt in AskArrayExpression(
                             c,
                             offerExpressionDefault ? Length(c, now) : null,
-                            v =>
-                                IsNought(c, v)
-                                    ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
-                                    : null,
+                            v => IsNought(c, v) ? CadTexts.Get("cmd.array.the-parameter-cannot-be-set-to") : null,
                             result
                         )
                     )
@@ -1674,7 +1731,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
                 {
-                    c.Write("Value must be nonzero.");
+                    c.Write(CadTexts.Get("cmd.common.value-nonzero"));
                     continue;
                 }
 
@@ -1705,8 +1762,8 @@ namespace OpenCAD2D
             ArrayKeyPointResolver resolveKeyPoint = null,
             string arrayHandle = null,
             IReadOnlyList<string> sourceHandles = null,
-            string message = "Specify base point",
-            string keyWord = "Key point"
+            string message = null,
+            string keyWord = "Key point" // not translated: a keyword
         )
         {
             result.Value = null;
@@ -1714,7 +1771,12 @@ namespace OpenCAD2D
 
             while (true)
             {
-                CadPrompt basePrompt = CadPrompt.ForPoint(message, null, new[] { keyWord }, offered);
+                CadPrompt basePrompt = CadPrompt.ForPoint(
+                    message ?? CadTexts.Get("cmd.common.specify-base-point"),
+                    null,
+                    new[] { keyWord },
+                    offered
+                );
 
                 if (!string.Equals(keyWord, "Key point", StringComparison.Ordinal))
                 {
@@ -1743,7 +1805,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Specify a key point on a source object as the base point");
+                    yield return CadPrompt.ForPoint(CadTexts.Get("cmd.array.specify-a-key-point-on-a"));
 
                     if (!c.Input.IsPoint)
                     {
@@ -1765,7 +1827,7 @@ namespace OpenCAD2D
 
                     if (hitNonSourceItem)
                     {
-                        c.Write("A key point on the source object of the array must be specified.");
+                        c.Write(CadTexts.Get("cmd.array.a-key-point-on-the-source"));
                         returnToBase = true;
                         break;
                     }
@@ -1794,8 +1856,8 @@ namespace OpenCAD2D
 
                     c.Write(
                         hitOther && !hitSource
-                            ? "A key point on the source object of the array must be specified."
-                            : "No valid constraint point found."
+                            ? CadTexts.Get("cmd.array.a-key-point-on-the-source")
+                            : CadTexts.Get("cmd.array.no-valid-constraint-point-found")
                     );
                 }
 
@@ -1911,7 +1973,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter expression", offered).WithDefaultTight().AllowingSpaces();
+                yield return CadPrompt
+                    .ForString(CadTexts.Get("cmd.array.enter-expression"), offered)
+                    .WithDefaultTight()
+                    .AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -1920,7 +1985,7 @@ namespace OpenCAD2D
 
                 if (!TryEvaluateArrayExpression(c, c.Input.Text, out double value))
                 {
-                    c.Write("The syntax is incorrect or a variable is not defined.  Reenter the expression or value.");
+                    c.Write(CadTexts.Get("cmd.array.the-syntax-is-incorrect-or-a"));
                     continue;
                 }
 
@@ -1968,13 +2033,11 @@ namespace OpenCAD2D
         private static string ValidateArrayCount(CadCommandContext c, double value) =>
             value >= 1.0 && value <= MostItems && Math.Abs(value - Math.Round(value)) <= c.Session.Tolerance.EqualPoint
                 ? null
-                : "Requires an integer between 1 an 32767, or option keyword.";
+                : CadTexts.Get("cmd.array.requires-an-integer-between-1-an");
 
         // AutoCAD 2021's path Measure count Expression refuses 0 and > 32767 with the zero-parameter message and truncates fractions (2.5 -> 2, 2.9 -> 2).
         private static string ValidatePathMeasureCountExpression(double value) =>
-            value >= 1.0 && value <= MostItems
-                ? null
-                : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
+            value >= 1.0 && value <= MostItems ? null : CadTexts.Get("cmd.array.the-parameter-cannot-be-set-to");
 
         /// <summary>
         /// Asks an angle of a polar array, or with EXpression an expression in CCW degrees. When
@@ -2011,10 +2074,7 @@ namespace OpenCAD2D
                     var evaluated = new Ref<double?>();
                     Func<double, string> validate = positiveOnly
                         ? (Func<double, string>)(
-                            v =>
-                                v <= angleTolDeg
-                                    ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
-                                    : null
+                            v => v <= angleTolDeg ? CadTexts.Get("cmd.array.the-parameter-cannot-be-set-to-2") : null
                         )
                         : null;
 
@@ -2053,13 +2113,13 @@ namespace OpenCAD2D
                 {
                     if (positiveOnly && c.Input.Number <= angleTolRad)
                     {
-                        c.Write("Value must be positive and nonzero.");
+                        c.Write(CadTexts.Get("cmd.common.value-positive-nonzero"));
                         continue;
                     }
 
                     if (!positiveOnly && Math.Abs(c.Input.Number) <= angleTolRad)
                     {
-                        c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
+                        c.Write(CadTexts.Get("cmd.array.the-parameter-cannot-be-set-to"));
                         continue;
                     }
 
@@ -2089,7 +2149,12 @@ namespace OpenCAD2D
             result.Value = null;
             string offered = Length(c, now);
             yield return CadPrompt
-                .ForDistance("Specify the incrementing elevation between rows", null, new[] { "Expresson" }, offered)
+                .ForDistance(
+                    CadTexts.Get("cmd.array.specify-the-incrementing-elevation-between-rows"),
+                    null,
+                    new[] { "Expresson" },
+                    offered
+                )
                 .Hiding("Expression");
 
             if (c.Input.Is("Expresson") || c.Input.Is("Expression"))
@@ -2106,7 +2171,7 @@ namespace OpenCAD2D
 
             if (warnPlanar && result.Value.HasValue && Math.Abs(result.Value.Value) > c.Session.Tolerance.EqualPoint)
             {
-                c.Write("Levels and elevations are of 3D: the array is made in the plan.");
+                c.Write(CadTexts.Get("cmd.array.levels-and-elevations-are-of-3d"));
             }
         }
 

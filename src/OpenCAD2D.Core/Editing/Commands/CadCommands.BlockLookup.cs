@@ -74,7 +74,7 @@ namespace OpenCAD2D
                     c,
                     block,
                     "looKup",
-                    "Specify parameter location",
+                    CadTexts.Get("cmd.block-lookup.specify-parameter-location"),
                     new[] { "Name", "Label", "Description", "Palette" },
                     options,
                     p => at = p
@@ -89,7 +89,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Enter number of grips", new[] { "0", "1" }, "1");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.block-lookup.enter-number-of-grips"),
+                new[] { "0", "1" },
+                "1"
+            );
 
             if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Keyword)
             {
@@ -99,9 +103,9 @@ namespace OpenCAD2D
             bool grip = c.Input.IsNone || c.Input.Text == "1";
             var location = new GeoPoint3(at.Value.X, at.Value.Y, block.Origin.Z);
 
-            ChangeBlock(c, editor.Name, "looKup parameter", target =>
+            ChangeBlock(c, editor.Name, "looKup parameter", target => // not translated: the name of an edit, read by programs
             {
-                string label = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Lookup");
+                string label = options.Labels[0] ?? CadBlockAuthoring.FreeLabel(target, "Lookup"); // not translated: a label written into the drawing
                 DxfDynamicBlockWriter.AddLookupAlone(target, label, options.Descriptions[0] ?? string.Empty, location);
                 DxfBlockElement made = DxfBlockAuthoring
                     .Elements(target)
@@ -126,7 +130,7 @@ namespace OpenCAD2D
                 CadPrompt prompt in PickElement(
                     c,
                     editor,
-                    "Select parameter",
+                    CadTexts.Get("cmd.block-lookup.select-parameter"),
                     InvalidParameter("Lookup"),
                     e => e.Kind == DxfBlockElementKind.Lookup,
                     e => parameter = e
@@ -147,13 +151,13 @@ namespace OpenCAD2D
 
             if (DxfDynamicBlockWriter.LookupActionHeld(parameter.Element))
             {
-                c.Write("Lookup parameter already associated with a lookup table..");
+                c.Write(CadTexts.Get("cmd.block-lookup.lookup-parameter-already-associated-with-a"));
                 yield break;
             }
 
             // The parameter's action and the table filled in for it are one step.
             c.OpenUndoStep();
-            CadEditResult added = ChangeBlock(c, editor.Name, "Lookup action", target =>
+            CadEditResult added = ChangeBlock(c, editor.Name, "Lookup action", target => // not translated: the name of an edit, read by programs
                 DxfDynamicBlockWriter.AddLookupAction(
                     CadBlockAuthoring.Find(target, handle),
                     new GeoPoint3(at.X + step, at.Y - step, at.Z)
@@ -191,8 +195,8 @@ namespace OpenCAD2D
                 CadPrompt prompt in PickElement(
                     c,
                     editor,
-                    "Select lookup action",
-                    "Object selected is not an action object or not supported action object",
+                    CadTexts.Get("cmd.block-lookup.select-lookup-action"),
+                    CadTexts.Get("cmd.block-lookup.object-selected-is-not-an-action"),
                     e => e.Kind == DxfBlockElementKind.LookupAction,
                     e => picked = e
                 )
@@ -257,7 +261,7 @@ namespace OpenCAD2D
             }
 
             string handle = table.ActionHandle;
-            ChangeBlock(c, editor.Name, "Property Lookup Table", block =>
+            ChangeBlock(c, editor.Name, "Property Lookup Table", block => // not translated: the name of an edit, read by programs
                 DxfDynamicBlockWriter.SetLookupGrid(CadBlockAuthoring.Find(block, handle), table.ToGrid())
             );
         }
@@ -274,12 +278,12 @@ namespace OpenCAD2D
 
                 if (all.Length == 0)
                 {
-                    c.Write("The block has no parameter whose property a lookup table reads.");
+                    c.Write(CadTexts.Get("cmd.block-lookup.the-block-has-no-parameter-whose"));
                     yield break;
                 }
 
                 yield return CadPrompt
-                    .ForString("Enter input properties separated by semicolons <" + all + ">")
+                    .ForString(CadTexts.Format("cmd.block-lookup.enter-input-properties-separated-by-semicolons", all))
                     .AllowingSpaces();
                 string typed = c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text) ? all : c.Input.Text;
                 var wanted = new List<CadLookupColumn>();
@@ -294,7 +298,7 @@ namespace OpenCAD2D
 
                     if (found == null)
                     {
-                        c.Write("The block has no property " + name + " to add.");
+                        c.Write(CadTexts.Line("cmd.block-lookup.the-block-has-no-property-to", name));
                         wanted.Clear();
                         break;
                     }
@@ -311,7 +315,7 @@ namespace OpenCAD2D
 
                 if (lookup == null)
                 {
-                    c.Write("The table has no lookup property.");
+                    c.Write(CadTexts.Get("cmd.block-lookup.the-table-has-no-lookup-property"));
                     yield break;
                 }
 
@@ -325,7 +329,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForString("Enter row (" + shape + " = label) or press Enter to finish")
+                    .ForString(CadTexts.Format("cmd.block-lookup.enter-row-label-or-press-enter", shape))
                     .AllowingSpaces();
 
                 if (c.Input.IsNone || string.IsNullOrWhiteSpace(c.Input.Text))
@@ -342,9 +346,10 @@ namespace OpenCAD2D
                 if (cells.Count != inputs)
                 {
                     c.Write(
-                        "A row is "
-                            + inputs.ToString(CultureInfo.InvariantCulture)
-                            + " values separated by semicolons, =, and the label."
+                        CadTexts.Line(
+                            "cmd.block-lookup.a-row-is-values-separated-by",
+                            inputs.ToString(CultureInfo.InvariantCulture)
+                        )
                     );
                     continue;
                 }
@@ -400,8 +405,8 @@ namespace OpenCAD2D
                 CadPrompt prompt in PickElement(
                     c,
                     editor,
-                    "Select parameter object",
-                    "Object selected is not a parameter object",
+                    CadTexts.Get("cmd.block-lookup.select-parameter-object"),
+                    CadTexts.Get("cmd.block-lookup.object-selected-is-not-a-parameter"),
                     e => e.IsParameter && DxfDynamicBlockWriter.GripCounts(e.Kind).Length > 0,
                     e => parameter = e
                 )
@@ -422,7 +427,7 @@ namespace OpenCAD2D
                 .ToArray();
             string now = DxfDynamicBlockWriter.GripsOf(parameter.Element).Count.ToString(CultureInfo.InvariantCulture);
             yield return CadPrompt.ForKeyword(
-                "Enter number of grip objects for parameter or reset position",
+                CadTexts.Get("cmd.block-lookup.enter-number-of-grip-objects-for"),
                 counts.Concat(new[] { "Reposition" }).ToArray(),
                 now
             );
@@ -433,7 +438,7 @@ namespace OpenCAD2D
             }
 
             string chosen = c.Input.Text;
-            ChangeBlock(c, editor.Name, "Grip set", block =>
+            ChangeBlock(c, editor.Name, "Grip set", block => // not translated: the name of an edit, read by programs
             {
                 DxfBlockElement element = CadBlockAuthoring.Find(block, handle);
 
@@ -467,7 +472,7 @@ namespace OpenCAD2D
 
             if (request.Rows.Count == 0)
             {
-                c.Write("The block has no grips.");
+                c.Write(CadTexts.Get("cmd.block-lookup.the-block-has-no-grips"));
                 yield break;
             }
 
@@ -482,9 +487,10 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForString(
-                        "Enter the grips to cycle through in order <"
-                            + string.Join(", ", request.Rows.Where(r => r.Cycling).Select(r => r.Name))
-                            + ">"
+                        CadTexts.Format(
+                            "cmd.block-lookup.enter-the-grips-to-cycle-through",
+                            string.Join(", ", request.Rows.Where(r => r.Cycling).Select(r => r.Name))
+                        )
                     )
                     .AllowingSpaces();
 
@@ -498,16 +504,17 @@ namespace OpenCAD2D
                 if (unknown != null)
                 {
                     c.Write(
-                        "The block has no grip "
-                            + unknown
-                            + ". Grips: "
-                            + string.Join(", ", request.Rows.Select(r => r.Name))
+                        CadTexts.Format(
+                            "cmd.block-lookup.the-block-has-no-grip-grips",
+                            unknown,
+                            string.Join(", ", request.Rows.Select(r => r.Name))
+                        )
                     );
                     yield break;
                 }
             }
 
-            ChangeBlock(c, editor.Name, "Insertion cycling order", request.Write);
+            ChangeBlock(c, editor.Name, "Insertion cycling order", request.Write); // not translated: the name of an edit, read by programs
         }
     }
 
@@ -570,9 +577,9 @@ namespace OpenCAD2D
                 {
                     string name =
                         grips.Count == 1 ? label
-                        : grip.Slot == 0 ? label + " start"
-                        : grip.Slot == 1 ? label + " end"
-                        : label + " corner " + (grip.Slot - 1).ToString(CultureInfo.InvariantCulture);
+                        : grip.Slot == 0 ? label + " start" // not translated: a grip's name, as the drawing holds it
+                        : grip.Slot == 1 ? label + " end" // not translated: a grip's name, as the drawing holds it
+                        : label + " corner " + (grip.Slot - 1).ToString(CultureInfo.InvariantCulture); // not translated: a grip's name, as the drawing holds it
                     int place =
                         grip.Cycling && grip.CyclingOrder >= 0 ? grip.CyclingOrder
                         : grip.Cycling ? int.MaxValue - 1

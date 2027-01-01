@@ -22,7 +22,7 @@ namespace OpenCAD2D
         {
             if (DimStyle(c, null) == null)
             {
-                c.Write("The drawing has no dimension style to draw in.");
+                c.Write(CadTexts.Get("cmd.common.no-dimension-style"));
                 yield break;
             }
 
@@ -43,7 +43,11 @@ namespace OpenCAD2D
             {
                 GeoPoint2 lastBefore = c.Session.LastPoint;
                 yield return CadPrompt
-                    .ForPoint("Select objects or specify first extension line origin", null, keywords)
+                    .ForPoint(
+                        CadTexts.Get("cmd.dimension-dim.select-objects-or-specify-first-extension"),
+                        null,
+                        keywords
+                    )
                     .SnappingFrom(lastBefore);
                 IEnumerable<CadPrompt> step;
                 bool twoOrigins = false;
@@ -90,7 +94,7 @@ namespace OpenCAD2D
                 {
                     if (undoStack.Count == 0)
                     {
-                        c.Write("Nothing to undo.");
+                        c.Write(CadTexts.Get("cmd.common.nothing-to-undo"));
                     }
                     else
                     {
@@ -227,22 +231,24 @@ namespace OpenCAD2D
             {
                 yield return picked is DxfLine
                     ? CadPrompt.ForPoint(
-                        "Specify dimension line location or second line for angle",
+                        CadTexts.Get("cmd.dimension-dim.specify-dimension-line-location-or-second"),
                         null,
                         DimLineLocationKeywords
                     )
                     : CadPrompt.ForPoint(
-                        diameter ? "Specify diameter dimension location" : "Specify radius dimension location",
+                        diameter
+                            ? CadTexts.Get("cmd.dimension-dim.specify-diameter-dimension-location")
+                            : CadTexts.Get("cmd.dimension-dim.specify-radius-dimension-location"),
                         Center(picked),
                         picked is DxfCircle
-                            ? new[] { diameter ? "Radius" : "Diameter", "Mtext", "Text", "text aNgle", "Undo" }
+                            ? new[] { diameter ? "Radius" : "Diameter", "Mtext", "Text", "text aNgle", "Undo" } // not translated: a keyword
                             : new[]
                             {
                                 diameter ? "Radius" : "Diameter",
                                 "Angular",
                                 "Mtext",
                                 "Text",
-                                "text aNgle",
+                                "text aNgle", // not translated: a keyword
                                 "Undo",
                             }
                     );
@@ -340,7 +346,7 @@ namespace OpenCAD2D
 
                 if ((p2 - p1).Length <= c.Session.Tolerance.EqualPoint)
                 {
-                    c.Write("*Invalid* The line has no length.");
+                    c.Write(CadTexts.Get("cmd.dimension-dim.invalid-the-line-has-no-length"));
                     yield break;
                 }
 
@@ -368,7 +374,12 @@ namespace OpenCAD2D
 
             if (handle != null && !IsExplodedDim(c))
             {
-                c.Write("Dimension text = " + DimTextDefault(c, style, diameter ? 2.0 * radius : radius, false));
+                c.Write(
+                    CadTexts.Format(
+                        "cmd.common.dimension-text",
+                        DimTextDefault(c, style, diameter ? 2.0 * radius : radius, false)
+                    )
+                );
             }
         }
 
@@ -411,7 +422,7 @@ namespace OpenCAD2D
             if (distribute)
             {
                 yield return CadPrompt.ForKeyword(
-                    "Specify method of distribution",
+                    CadTexts.Get("cmd.dimension-dim.specify-method-of-distribution"),
                     new[] { "Equal", "Offset" },
                     "Equal"
                 );
@@ -432,7 +443,7 @@ namespace OpenCAD2D
             {
                 // AutoCAD 2021 (probe5.utf8.txt sections 3c & 3d): DIM Distribute Equal has no base prompt;
                 // every picked dimension, the first included, is spaced evenly between the two outermost.
-                yield return CadPrompt.ForSelection("Select dimensions to distribute");
+                yield return CadPrompt.ForSelection(CadTexts.Get("cmd.dimension-dim.select-dimensions-to-distribute"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -453,7 +464,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForEntity("Select base dimension");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.dimension-dim.select-base-dimension"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -464,12 +475,14 @@ namespace OpenCAD2D
 
                 if (baseDimension == null || !IsChained(baseDimension))
                 {
-                    c.Write("The base dimension must be linear or angular.");
+                    c.Write(CadTexts.Get("cmd.dimension-dim.the-base-dimension-must-be-linear"));
                     yield break;
                 }
 
                 yield return CadPrompt.ForSelection(
-                    distribute ? "Select dimensions to distribute" : "Select dimensions to align"
+                    distribute
+                        ? CadTexts.Get("cmd.dimension-dim.select-dimensions-to-distribute")
+                        : CadTexts.Get("cmd.dimension-dim.select-dimensions-to-align")
                 );
 
                 if (c.Input.Kind != CadInputKind.Selection)
@@ -481,7 +494,7 @@ namespace OpenCAD2D
 
                 if (distribute)
                 {
-                    yield return CadPrompt.ForDistance("Specify offset distance");
+                    yield return CadPrompt.ForDistance(CadTexts.Get("cmd.common.specify-offset-distance"));
 
                     if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
                     {
@@ -500,13 +513,15 @@ namespace OpenCAD2D
             if (apart > 0)
             {
                 c.Write(
-                    apart.ToString(CultureInfo.InvariantCulture)
-                        + (apart == 1 ? " dimension is" : " dimensions are")
-                        + " not parallel to the base dimension and stays where it is."
+                    CadTexts.Plural(
+                        "cmd.dimension-dim.dimensions-are-not-parallel-to-the",
+                        apart,
+                        apart.ToString(CultureInfo.InvariantCulture)
+                    )
                 );
             }
 
-            List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true);
+            List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true); // not translated: the name of an edit, read by programs
             var saved = new Dictionary<string, (GeoPoint3 Line, GeoPoint3 Text, bool DefaultText)>(
                 StringComparer.OrdinalIgnoreCase
             );
@@ -524,7 +539,7 @@ namespace OpenCAD2D
             CadEditResult applied = ChangeDimensions(
                 c,
                 dimensions,
-                "Dimension line position",
+                "Dimension line position", // not translated: the name of an edit, read by programs
                 spacing.HasValue ? Values(spacing.Value) : "Equal",
                 d => ShiftLine(d, baseDimension.Handle, moves[d.Handle], c.Document)
             );
@@ -538,7 +553,7 @@ namespace OpenCAD2D
                         .Select(h => c.Document.FindEntity(h) as DxfDimension)
                         .Where(d => d != null && !d.IsErased)
                         .ToList();
-                    ChangeDimensions(c, restore, "Dimension line position", "Undo", d =>
+                    ChangeDimensions(c, restore, "Dimension line position", "Undo", d => // not translated: the name of an edit, read by programs
                     {
                         var prev = saved[d.Handle];
 
@@ -577,7 +592,7 @@ namespace OpenCAD2D
                 string shown = "\"" + (c.Session.DimLayer ?? "Use Current") + "\"";
                 yield return CadPrompt
                     .ForPoint(
-                        "Enter layer name or select object to specify layer to place dimensions or . for use current",
+                        CadTexts.Get("cmd.dimension-dim.enter-layer-name-or-select-object"),
                         null,
                         new[] { "?", "eXit" },
                         shown,

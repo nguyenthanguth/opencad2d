@@ -23,7 +23,9 @@ namespace OpenCAD2D
         {
             var old = new Ref<DxfBlockTableRecord>();
 
-            foreach (CadPrompt prompt in AskBlock(c, "Select a block to be replaced with an xref", old))
+            foreach (
+                CadPrompt prompt in AskBlock(c, CadTexts.Get("cmd.block-to-xref.select-a-block-to-be-replaced"), old)
+            )
             {
                 yield return prompt;
             }
@@ -34,13 +36,15 @@ namespace OpenCAD2D
             }
 
             string block = old.Value.Name;
-            yield return CadPrompt.ForString("Select an xref file", block + ".dwg").AllowingSpaces();
+            yield return CadPrompt
+                .ForString(CadTexts.Get("cmd.block-to-xref.select-an-xref-file"), block + ".dwg")
+                .AllowingSpaces();
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             typed = typed.Length > 0 ? typed : block + ".dwg";
 
             if (typed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
             {
-                c.Write("Invalid file name.");
+                c.Write(CadTexts.Get("cmd.common.invalid-file-name"));
                 yield break;
             }
 
@@ -49,7 +53,7 @@ namespace OpenCAD2D
 
             if (IsThisDrawing(c.Document, file))
             {
-                c.Write("Possible circular reference to current drawing.");
+                c.Write(CadTexts.Get("cmd.block-to-xref.possible-circular-reference-to-current-drawing"));
                 yield break;
             }
 
@@ -57,7 +61,7 @@ namespace OpenCAD2D
 
             if (referenced == null)
             {
-                c.Write("Xref operation failed.");
+                c.Write(CadTexts.Get("cmd.block-to-xref.xref-operation-failed"));
                 yield break;
             }
 
@@ -66,7 +70,7 @@ namespace OpenCAD2D
 
             if (!IsBlockName(name))
             {
-                c.Write("Invalid xref name \"" + name + "\".");
+                c.Write(CadTexts.Format("cmd.block-to-xref.invalid-xref-name", name));
                 yield break;
             }
 
@@ -77,21 +81,21 @@ namespace OpenCAD2D
                 && !string.Equals(c.Document.Xrefs.Locate(existing.PathName), file, StringComparison.OrdinalIgnoreCase)
             )
             {
-                c.Write("Xref \"" + name + "\" names another file: give this one a name of its own, as name=path.");
+                c.Write(CadTexts.Format("cmd.block-to-xref.xref-names-another-file-give-this", name));
                 yield break;
             }
 
             if (c.Document.Xrefs.FindNestedBlockConflict(referenced, Path.GetDirectoryName(file)) is string nested)
             {
-                c.Write(
-                    "** Error: Name conflict between nested Xref \""
-                        + nested
-                        + "\" and a normal block in the current drawing."
-                );
+                c.Write(CadTexts.Format("cmd.block-to-xref.error-name-conflict-between-nested-xref", nested));
                 yield break;
             }
 
-            yield return CadPrompt.ForKeyword("Purge unreferenced items when finished?", new[] { "Yes", "No" }, "Yes");
+            yield return CadPrompt.ForKeyword(
+                CadTexts.Get("cmd.block-to-xref.purge-unreferenced-items-when-finished"),
+                new[] { "Yes", "No" },
+                "Yes"
+            );
 
             if (!c.Input.IsNone && !c.Input.Is("Yes") && !c.Input.Is("No"))
             {
@@ -127,8 +131,8 @@ namespace OpenCAD2D
                 }
 
                 string other = name + "-" + free.ToString(CultureInfo.InvariantCulture);
-                c.Write("There is already a standard block with the same name as the specified xref: " + name + ".");
-                c.Write("Using " + other + " instead.");
+                c.Write(CadTexts.Format("cmd.block-to-xref.there-is-already-a-standard-block", name));
+                c.Write(CadTexts.Format("cmd.block-to-xref.using-instead", other));
                 name = other;
             }
 
@@ -139,7 +143,7 @@ namespace OpenCAD2D
             c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block to xref", block, name)
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block to xref", block, name) // not translated: the name of an edit, read by programs
                     {
                         RedefinesBlock = true,
                     },
@@ -209,11 +213,17 @@ namespace OpenCAD2D
                 PurgeUsedBy(c, used);
             }
 
-            c.Write(replaced.ToString(CultureInfo.InvariantCulture) + " block inserts replaced with xref: " + file);
+            c.Write(
+                CadTexts.Format(
+                    "cmd.block-to-xref.block-inserts-replaced-with-xref",
+                    replaced.ToString(CultureInfo.InvariantCulture),
+                    file
+                )
+            );
 
             if (kept)
             {
-                c.Write("Block " + from + " is still referenced and was not purged.");
+                c.Write(CadTexts.Format("cmd.block-to-xref.block-is-still-referenced-and-was", from));
             }
         }
 

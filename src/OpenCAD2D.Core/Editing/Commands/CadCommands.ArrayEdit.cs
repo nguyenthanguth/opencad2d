@@ -22,7 +22,7 @@ namespace OpenCAD2D
         {
             "Source",
             "REPlace",
-            "Base point",
+            "Base point", // not translated: a keyword
             "Rows",
             "Columns",
             "Levels",
@@ -34,13 +34,13 @@ namespace OpenCAD2D
         {
             "Source",
             "REPlace",
-            "Base point",
+            "Base point", // not translated: a keyword
             "Items",
-            "Angle between",
-            "Fill angle",
+            "Angle between", // not translated: a keyword
+            "Fill angle", // not translated: a keyword
             "Rows",
             "Levels",
-            "ROTate items",
+            "ROTate items", // not translated: a keyword
             "RESet",
             "eXit",
         };
@@ -50,11 +50,11 @@ namespace OpenCAD2D
             "Source",
             "REPlace",
             "Method",
-            "Base point",
+            "Base point", // not translated: a keyword
             "Items",
             "Rows",
             "Levels",
-            "Align items",
+            "Align items", // not translated: a keyword
             "Z direction",
             "RESet",
             "eXit",
@@ -140,7 +140,11 @@ namespace OpenCAD2D
 
             if (ask)
             {
-                yield return CadPrompt.ForKeyword("Save changes to array", new[] { "Yes", "No" }, "Yes");
+                yield return CadPrompt.ForKeyword(
+                    CadTexts.Get("cmd.array-edit.save-changes-to-array"),
+                    new[] { "Yes", "No" },
+                    "Yes"
+                );
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {
@@ -163,7 +167,7 @@ namespace OpenCAD2D
                 c.Write(note);
             }
 
-            c.Write("Regenerating model.");
+            c.Write(CadTexts.Get("cmd.common.regenerating"));
         }
 
         private static IEnumerable<CadPrompt> ArrayEdit(CadCommandContext c)
@@ -195,7 +199,7 @@ namespace OpenCAD2D
 
             while (array == null)
             {
-                yield return CadPrompt.ForEntity("Select array");
+                yield return CadPrompt.ForEntity(CadTexts.Get("cmd.array-edit.select-array"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -218,8 +222,8 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write("Object selected is not an associative array.");
-                c.Write("1 was filtered out");
+                c.Write(CadTexts.Get("cmd.array-edit.object-selected-is-not-an-associative"));
+                c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
             }
 
             string handle = insert.Handle;
@@ -271,7 +275,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", options, "eXit");
+                yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.common.enter-an-option"), options, "eXit");
 
                 if (c.Input.IsNone || c.Input.Is("eXit") || c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -282,7 +286,7 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select item in array");
+                        yield return CadPrompt.ForEntity(CadTexts.Get("cmd.array-edit.select-item-in-array"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -305,7 +309,7 @@ namespace OpenCAD2D
 
                         if (pickedItem == null || string.IsNullOrEmpty(pickedItem.Handle))
                         {
-                            c.Write("1 was filtered out");
+                            c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
                             continue;
                         }
 
@@ -317,7 +321,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Enter ARRAYCLOSE to exit array editing state.");
+                        c.Write(CadTexts.Get("cmd.array-edit.enter-arrayclose-to-exit-array-editing"));
                         yield break;
                     }
 
@@ -384,7 +388,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter the number of rows",
+                            CadTexts.Get("cmd.array-edit.enter-the-number-of-rows"),
                             array.Rows,
                             count,
                             array.AcrossItems * Math.Max(1, array.Levels),
@@ -400,8 +404,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between rows",
-                            "Enter total distance between start and end rows",
+                            CadTexts.Get("cmd.array-edit.specify-the-distance-between-rows"),
+                            CadTexts.Get("cmd.array-edit.enter-total-distance-between-start-and"),
                             array.RowSpacing,
                             array.Rows,
                             distance,
@@ -429,7 +433,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter the number of levels",
+                            CadTexts.Get("cmd.array-edit.enter-the-number-of-levels"),
                             array.Levels,
                             count,
                             array.AcrossItems * Math.Max(1, array.Rows),
@@ -445,8 +449,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between levels",
-                            "Enter total distance between start and end levels",
+                            CadTexts.Get("cmd.array-edit.specify-the-distance-between-levels"),
+                            CadTexts.Get("cmd.array-edit.enter-total-distance-between-start-and-2"),
                             array.LevelSpacing,
                             array.Levels,
                             distance,
@@ -467,7 +471,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter the number of columns",
+                            CadTexts.Get("cmd.array-edit.enter-the-number-of-columns"),
                             array.Columns,
                             count,
                             (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels)
@@ -482,8 +486,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Spacing(
                             c,
-                            "Specify the distance between columns",
-                            "Enter total distance between start and end columns",
+                            CadTexts.Get("cmd.array-edit.specify-the-distance-between-columns"),
+                            CadTexts.Get("cmd.array-edit.enter-total-distance-between-start-and-3"),
                             array.ColumnSpacing,
                             array.Columns,
                             distance
@@ -505,7 +509,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in Count(
                             c,
-                            "Enter number of items in array",
+                            CadTexts.Get("cmd.array-edit.enter-number-of-items-in-array"),
                             array.Items,
                             count,
                             (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels),
@@ -528,7 +532,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
-                            "Specify angle between items",
+                            CadTexts.Get("cmd.array-edit.specify-angle-between-items"),
                             array.Between,
                             distance,
                             positiveOnly: true
@@ -555,7 +559,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
-                            "Specify the angle to fill (+=ccw, -=cw)",
+                            CadTexts.Get("cmd.array-edit.specify-the-angle-to-fill-ccw"),
                             fill,
                             distance,
                             expressionDefaultDeg: fillExpression.Value,
@@ -580,7 +584,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("ROTate items"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Rotate arrayed items?",
+                        CadTexts.Get("cmd.array-edit.rotate-arrayed-items"),
                         new[] { "Yes", "No" },
                         array.Rotate ? "Yes" : "No"
                     );
@@ -597,7 +601,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Method"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Enter path method",
+                        CadTexts.Get("cmd.array-edit.enter-path-method"),
                         new[] { "Divide", "Measure" },
                         array.Divide ? "Divide" : "Measure"
                     );
@@ -631,7 +635,7 @@ namespace OpenCAD2D
                         foreach (
                             CadPrompt prompt in Count(
                                 c,
-                                "Enter number of items along path",
+                                CadTexts.Get("cmd.array-edit.enter-number-of-items-along-path"),
                                 array.Items,
                                 count,
                                 otherItems
@@ -678,7 +682,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Align items"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Align arrayed items to path?",
+                        CadTexts.Get("cmd.array-edit.align-arrayed-items-to-path"),
                         new[] { "Yes", "No" },
                         array.Align ? "Yes" : "No"
                     );
@@ -695,7 +699,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Z direction"))
                 {
                     yield return CadPrompt.ForKeyword(
-                        "Maintain Z direction for all items in the array?",
+                        CadTexts.Get("cmd.array-edit.maintain-z-direction-for-all-items"),
                         new[] { "Yes", "No" },
                         array.MaintainZ ? "Yes" : "No"
                     );
@@ -1044,7 +1048,7 @@ namespace OpenCAD2D
                 && (pathHandle == null || !string.Equals(h, pathHandle, StringComparison.OrdinalIgnoreCase));
 
             foreach (
-                CadPrompt prompt in c.SelectObjectsOf("Select replacement objects", e =>
+                CadPrompt prompt in c.SelectObjectsOf(CadTexts.Get("cmd.array-edit.select-replacement-objects"), e =>
                     e != null && AllowedReplacement(e.Handle)
                 )
             )
@@ -1067,8 +1071,8 @@ namespace OpenCAD2D
                     "centroid",
                     picked,
                     sourceHandles: chosen,
-                    message: "Select base point of replacement objects",
-                    keyWord: "Key Point"
+                    message: CadTexts.Get("cmd.array-edit.select-base-point-of-replacement-objects"),
+                    keyWord: "Key Point" // not translated: a keyword
                 )
             )
             {
@@ -1082,7 +1086,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select an item in the array to replace", new[] { "Source objects" });
+                yield return CadPrompt.ForEntity(
+                    CadTexts.Get("cmd.array-edit.select-an-item-in-the-array"),
+                    new[] { "Source objects" }
+                );
 
                 if (c.Input.Is("Source objects"))
                 {
@@ -1111,11 +1118,11 @@ namespace OpenCAD2D
 
                 if (hitItem == null)
                 {
-                    c.Write("1 was filtered out");
+                    c.Write(CadTexts.Get("cmd.array-edit.1-was-filtered-out"));
                     continue;
                 }
 
-                c.Write("1 found");
+                c.Write(CadTexts.Get("cmd.array-edit.1-found"));
                 string itemKey = CadArrays.ItemKey(hitItem.Index, hitItem.Row, hitItem.Level);
 
                 if (replacedKeySet.Add(itemKey))
