@@ -52,6 +52,33 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Empty(CadTextRules.AgainstList(found, path + " 4\n"));
         }
 
+        [Fact]
+        public void AMarkerAtTheEndOfALineSaysNothingOfTheNextOne()
+        {
+            const string xaml =
+                @"<Grid xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"">
+    <TextBlock Text=""Defpoints layer"" /> <!-- not translated: a name -->
+    <TextBlock Text=""A new label here"" />
+    <Button Content=""PDF Underlay"" />
+    <TextBlock>
+        <TextBlock.ToolTip>Draws a circle</TextBlock.ToolTip>
+    </TextBlock>
+</Grid>";
+            Dictionary<string, List<string>> found = Guarded(
+                new[] { new KeyValuePair<string, string>("A.xaml", xaml) }
+            );
+
+            Assert.Equal(
+                new[]
+                {
+                    "line 3 [TextBlock.Text] \"A new label here\"",
+                    "line 4 [Button.Content] \"PDF Underlay\"",
+                    "line 6 [TextBlock.ToolTip.content] \"Draws a circle\"",
+                },
+                found["A.xaml"]
+            );
+        }
+
         private static Dictionary<string, List<string>> Guarded(IEnumerable<KeyValuePair<string, string>> files) =>
             files
                 .SelectMany(f => CadXamlScan.Scan(f.Key, f.Value))

@@ -115,6 +115,21 @@ namespace OpenCAD2D.TextGuard
             "GetManifestResourceStream",
         };
 
+        // What makes another string of a text before it is used.
+        private static readonly string[] Changes =
+        {
+            "PadLeft",
+            "PadRight",
+            "ToUpper",
+            "ToUpperInvariant",
+            "ToLower",
+            "ToLowerInvariant",
+            "Trim",
+            "TrimStart",
+            "TrimEnd",
+            "Insert",
+        };
+
         private static readonly string[] MessageLists =
         {
             "said",
@@ -398,8 +413,11 @@ namespace OpenCAD2D.TextGuard
                     string words = CadTextRules.HasKeywords(said)
                         ? Regex.Replace(said, @"\[[^\]]*\]", " ", RegexOptions.CultureInvariant)
                         : said;
-                    string no = CadTextRules.NotWords(words)
-                        ?? (pieces.Any(p => p.Words?.Length > 0 || p.One != null) ? null : "no words");
+                    // Words chosen in a hole are words of the sentence, whatever stands around the hole.
+                    string no = pieces.Any(p => p.Fault != null)
+                        ? null
+                        : CadTextRules.NotWords(words)
+                            ?? (pieces.Any(p => p.Words?.Length > 0 || p.One != null) ? null : "no words");
 
                     if (no == null && !HasOwnWords(pieces))
                     {
@@ -435,15 +453,12 @@ namespace OpenCAD2D.TextGuard
         {
             int line = text.Lines.GetLineFromPosition(node.SpanStart).LineNumber;
 
-            for (int i = line; i >= 0 && i >= line - 1; i--)
-            {
-                if (text.Lines[i].ToString().IndexOf("// " + CadTextRules.Marker, StringComparison.Ordinal) >= 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return text.Lines[line].ToString().IndexOf("// " + CadTextRules.Marker, StringComparison.Ordinal) >= 0
+                || line > 0
+                    && text.Lines[line - 1]
+                        .ToString()
+                        .TrimStart()
+                        .StartsWith("// " + CadTextRules.Marker, StringComparison.Ordinal);
         }
 
         // The texts of an expression: a choice between two sentences is two, unless a count chooses between them.
@@ -737,16 +752,47 @@ namespace OpenCAD2D.TextGuard
                 case ConstantPatternSyntax _:
                 case PatternSyntax _:
                     return Keep("compared with");
+                case MemberAccessExpressionSyntax member
+                    when member.Parent is InvocationExpressionSyntax && Changes.Contains(member.Name.Identifier.Text):
+                    return Doubt("changed before it is used");
                 case MemberAccessExpressionSyntax _:
                 case ElementAccessExpressionSyntax _:
                     return Keep("an operand of a string operation");
-                case InitializerExpressionSyntax _:
-                    return Doubt("an item of a list or a table");
+                case InitializerExpressionSyntax list:
+                    return Keywords(list, path) ? Keep("a keyword of a prompt") : Doubt("an item of a list or a table");
+                case YieldStatementSyntax _ when path.EndsWith("/CadCommands.Inquiry.cs", StringComparison.Ordinal):
+                    return Say("written", "a line of a listing");
                 case ThrowExpressionSyntax _:
                     return Doubt("thrown");
                 default:
                     return Doubt("a place not known: " + parent?.Kind());
             }
+        }
+
+        // A list given to a prompt, or one a command keeps under a name that says it holds its keywords.
+        private static bool Keywords(InitializerExpressionSyntax list, string path)
+        {
+            SyntaxNode node = list.Parent;
+
+            while (node is ConditionalExpressionSyntax || node?.Parent is ConditionalExpressionSyntax)
+            {
+                node = node.Parent;
+            }
+
+            if (
+                node.Parent is ArgumentSyntax argument
+                && argument.Parent.Parent is InvocationExpressionSyntax call
+                && call.Expression is MemberAccessExpressionSyntax member
+                && member.Expression.ToString().EndsWith("CadPrompt", StringComparison.Ordinal)
+            )
+            {
+                return true;
+            }
+
+            var variable = list.Ancestors().OfType<VariableDeclaratorSyntax>().FirstOrDefault();
+            return variable != null
+                && path.Contains("/OpenCAD2D.Core/Editing/")
+                && Regex.IsMatch(variable.Identifier.Text, @"(?i)(keywords?|choices|yesNo|answers)$");
         }
 
         private (CadTextClass, string, string) Returned(ExpressionSyntax node)
@@ -865,7 +911,9 @@ namespace OpenCAD2D.TextGuard
 
             if (name == null)
             {
-                return Doubt("an item of a table");
+                return Described(assignment)
+                    ? Say("label", "the description of a variable")
+                    : Doubt("an item of a table");
             }
 
             bool window = path.Contains("/OpenCAD2D.Wpf/");
@@ -877,6 +925,16 @@ namespace OpenCAD2D.TextGuard
 
             return Doubt("set to " + name);
         }
+
+        // ["MIRRTEXT"] = "Mirror text with the object", ["Dimtad"] = "...": what a system variable does, which its
+        // editor shows.
+        private static bool Described(AssignmentExpressionSyntax assignment) =>
+            assignment.Left is ImplicitElementAccessSyntax element
+            && element.ArgumentList.Arguments.Count == 1
+            && element.ArgumentList.Arguments[0].Expression is LiteralExpressionSyntax name
+            && Regex.IsMatch(name.Token.ValueText, @"^(\$?[A-Z][A-Z0-9_]{2,}|Dim[a-z0-9]+)$")
+            && assignment.Right is LiteralExpressionSyntax value
+            && CadTextRules.IsProse(value.Token.ValueText);
 
         private (CadTextClass, string, string) Argument(ArgumentSyntax argument)
         {
@@ -989,7 +1047,15 @@ namespace OpenCAD2D.TextGuard
 
             if (last == "CadTexts")
             {
-                return Keep("a key or a keyword of CadTexts");
+                // The key, and a prompt's keywords and default; Join's parts and every value are texts.
+                bool key = name != "Join" && (index == 0 || name == "Prompt" && index <= 2);
+                return key ? Keep("a key or a keyword of CadTexts") : Doubt("a value of a text");
+            }
+
+            // "ANSI D", "ISO full bleed A1": a paper's name is written into the page setup.
+            if (name == "InchSheet" || name == "MmSheet")
+            {
+                return Keep("a paper's name");
             }
 
             if (name == "nameof")
@@ -1022,6 +1088,11 @@ namespace OpenCAD2D.TextGuard
             if (name == "Is" && count == 1)
             {
                 return Keep("a keyword compared with");
+            }
+
+            if (name == "Replace" && index > 0 && index == count - 1)
+            {
+                return Doubt("put into a text");
             }
 
             if (StringOperations.Contains(name) || last == "Path" || last == "File" || last == "Directory")
