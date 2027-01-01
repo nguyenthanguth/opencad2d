@@ -32,10 +32,16 @@ namespace OpenCAD2D.UnitTest
         // The patterns of a file filter, "Drawings|*.dwg|All files|*.*": every second part, and how many parts there are.
         private static string Filter(string text)
         {
+            // A part is a pattern where it is nothing but one: a list of signs a name may not hold has a "|" too.
             string[] parts = text.Split('|');
-            return parts.Length < 2
-                ? string.Empty
-                : parts.Length + " " + string.Join("|", parts.Where((_, i) => i % 2 == 1));
+
+            if (parts.Length < 2)
+            {
+                return string.Empty;
+            }
+
+            string[] patterns = parts.Where(p => Regex.IsMatch(p, @"^[\w*?.; ]*\*[\w*?.; ]*$")).ToArray();
+            return patterns.Length == 0 ? string.Empty : parts.Length + " " + string.Join("|", patterns);
         }
 
         // "_" of a button or a menu and "&" of an AutoLISP dialog before the access letter; doubled, a mark shown as it is.

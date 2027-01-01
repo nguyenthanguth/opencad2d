@@ -45,7 +45,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify first point: 5,5", line);
             Assert.Equal("Chỉ điểm đầu: 5,5", CadTexts.In(line, vi));
             Assert.Equal("Specify first point or [Undo]:", session.PromptText);
-            Assert.Equal("Chỉ điểm đầu or [Undo]:", CadTexts.In(session.PromptText, vi));
+            string or = CadTexts.In(CadTexts.Get("cmd.common.or"), vi);
+            Assert.Equal("Chỉ điểm đầu " + or + " [Undo]:", CadTexts.In(session.PromptText, vi));
         }
 
         [Fact]
