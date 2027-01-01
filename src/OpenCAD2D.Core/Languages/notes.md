@@ -52,4 +52,6 @@ Two spaces after a full stop are AutoCAD's and may stay.
 | `cmd.grip-menu.header`, `.header-multiple` | the title of a grip action between stars, `{0}` its name (`cmd.grip-menu.add-vertex` and its like, or STRETCH) | one line |
 | `cmd.layer-copy.objects-changed.one`, `.objects-changed-to-current.one` | "One object": a language whose "one" form also serves 21 writes `{0}` instead | |
 | `cmd.edit.exploded*` | after EXPLODE with options; the form is "one object" or "several" | |
+| `cmd.common.kind-dimension`, and `{0}` of "This {0} belongs to the model ..." and "This {0} cannot be ..." | the kind of the object picked, put into the sentence | phrase so that its gender and case do not matter, as "This object ({0}) ..." |
+| `cmd.layer-options.layer-name-state-color-linetype-lineweight`, `cmd.*.name-description` | the heading over columns that are not translated; `{0}` is the indentation | each word starts where the English one starts, shortened if need be |
 | `cmd.groups.defined-groups-selectable` | the heading of two columns of `-GROUP ?` | keep the spaces about as wide |

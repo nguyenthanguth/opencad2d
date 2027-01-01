@@ -120,7 +120,7 @@ namespace OpenCAD2D
             {
                 if (filter.Count > 0)
                 {
-                    c.Write(CadTexts.Line("cmd.get-sel.current-filter", SsxPrinted(filter)));
+                    c.Write(CadTexts.Format("cmd.get-sel.current-filter", SsxPrinted(filter)));
                 }
 
                 yield return CadPrompt.ForKeyword(CadTexts.Get("cmd.get-sel.enter-filter-option"), SsxOptions);

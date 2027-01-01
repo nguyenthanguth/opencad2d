@@ -1656,7 +1656,9 @@ namespace OpenCAD2D
                     c.Write(
                         CadTexts.Format(
                             "cmd.edit.this-belongs-to-the-model",
-                            entity is DxfDimension ? "dimension" : CadOwnerEditGate.Describe(entity)
+                            entity is DxfDimension
+                                ? CadTexts.Get("cmd.common.kind-dimension")
+                                : CadOwnerEditGate.Describe(entity)
                         )
                     );
                     continue;
@@ -1685,7 +1687,7 @@ namespace OpenCAD2D
 
                 if (cannotName != null)
                 {
-                    c.Write(CadTexts.Line("cmd.edit.cannot-explode", cannotName));
+                    c.Write(CadTexts.Format("cmd.edit.cannot-explode", cannotName));
                     continue;
                 }
 

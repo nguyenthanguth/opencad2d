@@ -632,6 +632,7 @@
   "cmd.common.invalid-option": "Invalid option keyword.",
   "cmd.common.invalid-point": "Invalid point.",
   "cmd.common.invalid-window": "Invalid window specification.",
+  "cmd.common.kind-dimension": "dimension",
   "cmd.common.layer-not-found": "Cannot find layer \"{0}\".",
   "cmd.common.locked.one": "{0} was on a locked layer.",
   "cmd.common.locked.other": "{0} were on a locked layer.",

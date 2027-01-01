@@ -78,7 +78,7 @@ namespace OpenCAD2D
                 }
                 else if (chosen.Contains(picked, StringComparer.OrdinalIgnoreCase))
                 {
-                    c.Write(CadTexts.Line("cmd.layer-merge.cannot-merge-a-layer-with-itself", picked));
+                    c.Write(CadTexts.Format("cmd.layer-merge.cannot-merge-a-layer-with-itself", picked));
                 }
                 else
                 {
@@ -214,7 +214,7 @@ namespace OpenCAD2D
                     c.Write(
                         chosen.Count == 0
                             ? CadTexts.Get("cmd.layer-merge.everything-has-been-undone")
-                            : CadTexts.Line("cmd.layer-merge.selected-layers", string.Join(",", chosen))
+                            : CadTexts.Format("cmd.layer-merge.selected-layers", string.Join(",", chosen))
                     );
                     continue;
                 }
@@ -255,7 +255,7 @@ namespace OpenCAD2D
                     chosen.Add(picked);
                 }
 
-                c.Write(CadTexts.Line("cmd.layer-merge.selected-layers", string.Join(",", chosen)));
+                c.Write(CadTexts.Format("cmd.layer-merge.selected-layers", string.Join(",", chosen)));
             }
         }
 

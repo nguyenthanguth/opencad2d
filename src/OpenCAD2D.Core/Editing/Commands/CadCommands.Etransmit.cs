@@ -93,7 +93,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Keyword && c.Input.Is("CUrrent setup"))
                 {
-                    c.Write(CadTexts.Line("cmd.etransmit.current-transmittal-setup", setups.Current.Name));
+                    c.Write(CadTexts.Format("cmd.etransmit.current-transmittal-setup", setups.Current.Name));
                     continue;
                 }
 
@@ -196,7 +196,7 @@ namespace OpenCAD2D
                 catch (Exception e)
                     when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
                 {
-                    c.Write(CadTexts.Line("cmd.etransmit.invalid-path", path));
+                    c.Write(CadTexts.Format("cmd.etransmit.invalid-path", path));
                     continue;
                 }
 

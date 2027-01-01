@@ -312,7 +312,7 @@ namespace OpenCAD2D
 
                     if (!c.Document.EditGate.Allows(c.Document, candidate, candidateRecord, out string gateReason))
                     {
-                        c.Write(gateReason ?? CadTexts.Line("cmd.hatch-boundaries.the-hatch-may-not-be-changed", h));
+                        c.Write(gateReason ?? CadTexts.Format("cmd.hatch-boundaries.the-hatch-may-not-be-changed", h));
                         continue;
                     }
 

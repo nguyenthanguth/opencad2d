@@ -611,7 +611,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write(CadTexts.Line("cmd.express.block-was-not-found", typed));
+                c.Write(CadTexts.Format("cmd.express.block-was-not-found", typed));
             }
         }
 

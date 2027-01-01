@@ -158,7 +158,7 @@ namespace OpenCAD2D
 
                 if (name == "?")
                 {
-                    c.Write(CadTexts.Line("cmd.mline-style-files.multiline-styles-in", Path.GetFileName(path)));
+                    c.Write(CadTexts.Format("cmd.mline-style-files.multiline-styles-in", Path.GetFileName(path)));
 
                     foreach (string each in names)
                     {
@@ -171,7 +171,7 @@ namespace OpenCAD2D
                 if (!names.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
                 {
                     c.Write(
-                        CadTexts.Line(
+                        CadTexts.Format(
                             "cmd.mline-style-files.cannot-find-multiline-style-in",
                             name,
                             Path.GetFileName(path)
@@ -183,7 +183,7 @@ namespace OpenCAD2D
                 if (FindOrApartMlineStyle(c.Database, name) != null)
                 {
                     c.Write(
-                        CadTexts.Line("cmd.mline-style-files.multiline-style-already-exists", name.ToUpperInvariant())
+                        CadTexts.Format("cmd.mline-style-files.multiline-style-already-exists", name.ToUpperInvariant())
                     );
                     yield break;
                 }

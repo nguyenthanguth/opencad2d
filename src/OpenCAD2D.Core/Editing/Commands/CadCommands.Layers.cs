@@ -210,7 +210,7 @@ namespace OpenCAD2D
                 else if (current)
                 {
                     // LAYFRZ words it with one space after the full stop, where -LAYER and the Layer manager have two.
-                    c.Write(CadTexts.Line("cmd.layers.cannot-freeze-layer-it-is-the", name));
+                    c.Write(CadTexts.Format("cmd.layers.cannot-freeze-layer-it-is-the", name));
                     continue;
                 }
 

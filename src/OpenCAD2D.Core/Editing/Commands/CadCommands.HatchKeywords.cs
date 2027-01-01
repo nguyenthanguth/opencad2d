@@ -875,7 +875,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write(CadTexts.Line("cmd.common.layer-not-found", name));
+                    c.Write(CadTexts.Format("cmd.common.layer-not-found", name));
                     continue;
                 }
 
@@ -1067,7 +1067,7 @@ namespace OpenCAD2D
                 settings.GapTolerance = gap;
                 c.Document.HatchSettings = settings.Clone();
                 c.Write(
-                    CadTexts.Line(
+                    CadTexts.Format(
                         "cmd.hatch-keywords.hpgaptol-set-to",
                         gap.ToString("0.####", CultureInfo.InvariantCulture)
                     )

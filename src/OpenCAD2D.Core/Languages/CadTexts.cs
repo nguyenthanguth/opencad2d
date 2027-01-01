@@ -56,9 +56,10 @@ namespace OpenCAD2D
 
         // The English text of each key Line has asked for, found by the key's own instance: a key is a literal of the code,
         // and comparing its characters for every line of a listing would cost as much as a tenth of writing the line.
-        private static readonly ConcurrentDictionary<string, string> Lines = new ConcurrentDictionary<string, string>(
-            new SameInstance()
-        );
+        private static readonly ConcurrentDictionary<string, LineText> Lines = new ConcurrentDictionary<
+            string,
+            LineText
+        >(new SameInstance());
 
         private static readonly string[] Forms = { ".one", ".few", ".many", ".other" };
 
@@ -182,7 +183,7 @@ namespace OpenCAD2D
                 return Format(key, args);
             }
 
-            string template = LineTemplate(key);
+            string template = LineTemplate(key).Template;
 
             try
             {
@@ -205,15 +206,20 @@ namespace OpenCAD2D
                 return Format(key, arg0);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(1))
+            {
+                return text.Joined(arg0, null, null);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
@@ -225,15 +231,20 @@ namespace OpenCAD2D
                 return Format(key, arg0, arg1);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(2))
+            {
+                return text.Joined(arg0, arg1, null);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0, arg1);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
@@ -245,32 +256,126 @@ namespace OpenCAD2D
                 return Format(key, arg0, arg1, arg2);
             }
 
-            string template = LineTemplate(key);
+            LineText text = LineTemplate(key);
+
+            if (text.Takes(3))
+            {
+                return text.Joined(arg0, arg1, arg2);
+            }
 
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1, arg2);
+                return string.Format(CultureInfo.InvariantCulture, text.Template, arg0, arg1, arg2);
             }
             catch (FormatException exception)
             {
-                return NotFitting(key, template, exception);
+                return NotFitting(key, text.Template, exception);
             }
         }
 
-        private static string LineTemplate(string key)
+        private static LineText LineTemplate(string key)
         {
-            if (!Lines.TryGetValue(key, out string template))
+            if (!Lines.TryGetValue(key, out LineText text))
             {
-                template = English(key);
+                text = new LineText(English(key));
 
                 // A key made at run time is not kept: it would never be found again.
                 if (ReferenceEquals(string.IsInterned(key), key))
                 {
-                    Lines[key] = template;
+                    Lines[key] = text;
                 }
             }
 
-            return template;
+            return text;
+        }
+
+        // A text for Line, parted once where every placeholder is bare ({0}): the words between the placeholders and the
+        // number of each. A line is then those joined, as the code joined them before it had keys; string.Format, which
+        // reads the text again for every line, made a DBLIST of 6,000 objects a seventh slower.
+        private sealed class LineText
+        {
+            public readonly string Template;
+
+            // One word more than there are placeholders; null where string.Format has to read the text.
+            private readonly string[] _words;
+            private readonly int[] _holes;
+            private readonly int _needed;
+
+            public LineText(string template)
+            {
+                Template = template;
+                var words = new List<string>();
+                var holes = new List<int>();
+                int from = 0;
+
+                for (int i = 0; i < template.Length; i++)
+                {
+                    char c = template[i];
+
+                    if (c != '{' && c != '}')
+                    {
+                        continue;
+                    }
+
+                    // A width, a format or a doubled brace.
+                    if (
+                        c == '}'
+                        || i + 2 >= template.Length
+                        || template[i + 1] < '0'
+                        || template[i + 1] > '9'
+                        || template[i + 2] != '}'
+                    )
+                    {
+                        return;
+                    }
+
+                    words.Add(template.Substring(from, i - from));
+                    holes.Add(template[i + 1] - '0');
+                    _needed = Math.Max(_needed, template[i + 1] - '0' + 1);
+                    i += 2;
+                    from = i + 1;
+                }
+
+                words.Add(template.Substring(from));
+                _words = words.ToArray();
+                _holes = holes.ToArray();
+            }
+
+            public bool Takes(int arguments) => _words != null && _needed <= arguments;
+
+            public string Joined(object arg0, object arg1, object arg2)
+            {
+                if (_holes.Length == 1)
+                {
+                    return string.Concat(_words[0], Written(arg0, arg1, arg2, 0), _words[1]);
+                }
+
+                // "{0}center point, {1}", the indentation first: most lines of LIST.
+                if (_holes.Length == 2 && _words[0].Length == 0 && _words[2].Length == 0)
+                {
+                    return string.Concat(Written(arg0, arg1, arg2, 0), _words[1], Written(arg0, arg1, arg2, 1));
+                }
+
+                var parts = new string[_holes.Length + _words.Length];
+
+                for (int i = 0; i < _holes.Length; i++)
+                {
+                    parts[2 * i] = _words[i];
+                    parts[2 * i + 1] = Written(arg0, arg1, arg2, i);
+                }
+
+                parts[parts.Length - 1] = _words[_holes.Length];
+                return string.Concat(parts);
+            }
+
+            private string Written(object arg0, object arg1, object arg2, int hole)
+            {
+                object arg =
+                    _holes[hole] == 0 ? arg0
+                    : _holes[hole] == 1 ? arg1
+                    : arg2;
+                return arg as string ?? Convert.ToString(arg, CultureInfo.InvariantCulture);
+            }
         }
 
         private static string NotFitting(string key, string template, FormatException exception)

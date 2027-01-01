@@ -745,7 +745,7 @@ namespace OpenCAD2D
                 }
 
                 // AutoCAD 2021 looks for a drawing of the name and asks again; the presenter's LEADER places the drawing's blocks.
-                c.Write(CadTexts.Line("cmd.common.block-not-found", name));
+                c.Write(CadTexts.Format("cmd.common.block-not-found", name));
             }
 
             var placing = new Placing { Scale = new GeoVector3(1.0, 1.0, 1.0) };

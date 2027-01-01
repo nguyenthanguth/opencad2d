@@ -667,7 +667,10 @@ namespace OpenCAD2D
                     {
                         c.Write(
                             reason
-                                ?? CadTexts.Line("cmd.mleader-breaks.the-multileader-may-not-be-changed", leader.Handle)
+                                ?? CadTexts.Format(
+                                    "cmd.mleader-breaks.the-multileader-may-not-be-changed",
+                                    leader.Handle
+                                )
                         );
                     }
                 }
