@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Text Style"
+    Title="{local:T ui.text-style.title.text-style-2}"
     Width="780"
     Height="560"
     WindowStyle="None"
@@ -41,9 +41,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CloseCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.text-style.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -53,7 +58,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource StylePrimaryButton}"
-                            Content="Apply"
+                            Content="{local:T ui.text-style.apply}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -62,7 +67,7 @@
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"
-                            Content="Cancel"
+                            Content="{local:T ui.text-style.cancel}"
                             Padding="14,5"
                             MinWidth="75"
                             Margin="0,0,8,0"
@@ -71,14 +76,14 @@
                         />
                         <Button
                             Style="{StaticResource GhCloseButton}"
-                            Content="Close"
+                            Content="{local:T ui.text-style.close}"
                             Padding="14,5"
                             MinWidth="75"
                             Command="{Binding CloseCommand}"
                         />
                     </StackPanel>
                     <TextBlock
-                        Text="{Binding Footer}"
+                        Text="{local:Shown Footer}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -94,7 +99,11 @@
 
                 <!-- The styles: the filter, the list with each style's font, Set current, New, Rename and Delete. -->
                 <DockPanel Grid.Column="0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource StyleGroup}" Text="Styles" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Style="{StaticResource StyleGroup}"
+                        Text="{local:T ui.text-style.styles}"
+                    />
                     <ComboBox
                         DockPanel.Dock="Top"
                         Style="{StaticResource GhComboBox}"
@@ -104,7 +113,7 @@
                     />
                     <TextBlock
                         DockPanel.Dock="Bottom"
-                        Text="Standard, the current style and a style in use cannot be deleted."
+                        Text="{local:T ui.text-style.standard-the-current-style-and-a}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         Margin="0,6,0,0"
@@ -112,28 +121,44 @@
                     <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
                         <Button
                             Style="{StaticResource StyleSideButton}"
-                            Content="Set current"
                             Command="{Binding SetCurrentCommand}"
                             Margin="0,0,3,6"
-                        />
+                        >
+                            <TextBlock
+                                Text="{local:T ui.text-style.set-current}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                            />
+                        </Button>
                         <Button
                             Style="{StaticResource StyleSideButton}"
-                            Content="New…"
                             Command="{Binding NewCommand}"
                             Margin="3,0,0,6"
-                        />
+                        >
+                            <TextBlock Text="{local:T ui.text-style.new}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </Button>
                         <Button
                             Style="{StaticResource StyleSideButton}"
-                            Content="Rename…"
                             Command="{Binding RenameCommand}"
                             Margin="0,0,3,0"
-                        />
+                        >
+                            <TextBlock
+                                Text="{local:T ui.text-style.rename}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                            />
+                        </Button>
                         <Button
                             Style="{StaticResource StyleSideButton}"
-                            Content="Delete"
                             Command="{Binding DeleteCommand}"
                             Margin="3,0,0,0"
-                        />
+                        >
+                            <TextBlock
+                                Text="{local:T ui.text-style.delete}"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                            />
+                        </Button>
                     </UniformGrid>
                     <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4" Padding="0,4">
                         <ListBox
@@ -155,7 +180,7 @@
                     <TextBlock
                         DockPanel.Dock="Top"
                         Style="{StaticResource StyleGroup}"
-                        Text="{Binding PreviewTitle}"
+                        Text="{local:Shown PreviewTitle}"
                         Margin="0,0,0,8"
                     />
                     <Border DockPanel.Dock="Top" Style="{StaticResource StylePreview}" Height="96" Margin="0,0,0,8">
@@ -176,7 +201,7 @@
                                 VerticalAlignment="Top"
                                 Fill="{StaticResource GhWarn}"
                             />
-                            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+                            <TextBlock Text="{local:Shown Notice}" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
                     <Grid>
@@ -187,11 +212,15 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel>
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="Font" />
-                            <TextBlock Style="{StaticResource StyleLabel}" Text="Font name" Margin="0,0,0,3" />
+                            <TextBlock Style="{StaticResource StyleGroup}" Text="{local:T ui.text-style.font}" />
+                            <TextBlock
+                                Style="{StaticResource StyleLabel}"
+                                Text="{local:T ui.text-style.font-name}"
+                                Margin="0,0,0,3"
+                            />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
-                                AutomationProperties.Name="Font name"
+                                AutomationProperties.Name="{local:T ui.text-style.reader.font-name}"
                                 ItemsSource="{Binding FontNames}"
                                 SelectedItem="{Binding SelectedFont, Mode=TwoWay}"
                                 ItemTemplate="{StaticResource FontItemTemplate}"
@@ -200,7 +229,7 @@
                             />
                             <TextBlock
                                 Style="{StaticResource StyleLabel}"
-                                Text="Font style (TrueType)"
+                                Text="{local:T ui.text-style.font-style-truetype}"
                                 Margin="0,0,0,3"
                             />
                             <Grid Margin="0,0,0,6">
@@ -219,7 +248,7 @@
                                     Visibility="{Binding IsVerticalEnabled, Converter={StaticResource Shown}}"
                                 >
                                     <TextBlock
-                                        Text="{Binding FontStyleUnused}"
+                                        Text="{local:Shown FontStyleUnused}"
                                         Foreground="{StaticResource GhTextMuted}"
                                     />
                                 </Border>
@@ -228,13 +257,17 @@
                                 Style="{StaticResource StyleCheck}"
                                 IsChecked="{Binding UseBigFont, Mode=TwoWay}"
                                 IsEnabled="{Binding IsVerticalEnabled}"
-                                Content="Use big font"
+                                Content="{local:T ui.text-style.use-big-font}"
                                 Margin="0,0,0,6"
                             />
-                            <TextBlock Style="{StaticResource StyleLabel}" Text="Big font" Margin="0,0,0,3" />
+                            <TextBlock
+                                Style="{StaticResource StyleLabel}"
+                                Text="{local:T ui.text-style.big-font}"
+                                Margin="0,0,0,3"
+                            />
                             <ComboBox
                                 Style="{StaticResource GhComboBox}"
-                                AutomationProperties.Name="Big font"
+                                AutomationProperties.Name="{local:T ui.text-style.reader.big-font}"
                                 ItemsSource="{Binding BigFontItems}"
                                 SelectedItem="{Binding SelectedBigFont, Mode=TwoWay}"
                                 ItemTemplate="{StaticResource BigFontItemTemplate}"
@@ -243,21 +276,21 @@
                                 Margin="0,0,0,6"
                             />
                             <TextBlock
-                                Text="Fonts are found in the folders of Options › Files › Font File Search Path, beside OpenCAD2D.Core.dll and in those installed in Windows."
+                                Text="{local:T ui.text-style.fonts-are-found-in-the-folders}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
                             />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="Size" />
+                            <TextBlock Style="{StaticResource StyleGroup}" Text="{local:T ui.text-style.size}" />
                             <CheckBox
                                 Style="{StaticResource StyleCheck}"
                                 IsChecked="{Binding Annotative, Mode=TwoWay}"
                                 IsEnabled="{Binding IsAnnotativeEnabled}"
-                                Content="Annotative"
+                                Content="{local:T ui.text-style.annotative}"
                                 Margin="0,0,0,6"
-                                ToolTip="Texts made in the style are annotative: drawn at the height their paper gives them, at the annotation scale (a drawing older than AutoCAD 2007 cannot hold it)"
+                                ToolTip="{local:T ui.text-style.tip.texts-made-in-the-style-are}"
                                 ToolTipService.ShowOnDisabled="True"
                             />
                             <DockPanel Margin="0,0,0,6">
@@ -267,24 +300,28 @@
                                     Width="90"
                                     Text="{Binding Height, UpdateSourceTrigger=PropertyChanged}"
                                 />
-                                <TextBlock Style="{StaticResource StyleLabel}" Text="Height" />
+                                <TextBlock Style="{StaticResource StyleLabel}" Text="{local:T ui.text-style.height}" />
                             </DockPanel>
                             <TextBlock
-                                Text="0 asks for the height each time TEXT is used."
+                                Text="{local:T ui.text-style.0-asks-for-the-height-each}"
                                 Foreground="{StaticResource GhTextMuted}"
                                 TextWrapping="Wrap"
                             />
-                            <TextBlock Style="{StaticResource StyleGroup}" Text="Effects" Margin="0,12,0,6" />
+                            <TextBlock
+                                Style="{StaticResource StyleGroup}"
+                                Text="{local:T ui.text-style.effects}"
+                                Margin="0,12,0,6"
+                            />
                             <CheckBox
                                 Style="{StaticResource StyleCheck}"
                                 IsChecked="{Binding UpsideDown, Mode=TwoWay}"
-                                Content="Upside down"
+                                Content="{local:T ui.text-style.upside-down}"
                                 Margin="0,0,0,6"
                             />
                             <CheckBox
                                 Style="{StaticResource StyleCheck}"
                                 IsChecked="{Binding Backwards, Mode=TwoWay}"
-                                Content="Backwards"
+                                Content="{local:T ui.text-style.backwards}"
                                 Margin="0,0,0,6"
                             />
                             <CheckBox
@@ -292,7 +329,7 @@
                                 Style="{StaticResource StyleCheck}"
                                 IsChecked="{Binding Vertical, Mode=TwoWay}"
                                 IsEnabled="{Binding IsVerticalEnabled}"
-                                Content="{Binding VerticalText}"
+                                Content="{local:Shown VerticalText}"
                                 Margin="0,0,0,6"
                             />
                             <DockPanel Margin="0,0,0,6">
@@ -302,7 +339,10 @@
                                     Width="90"
                                     Text="{Binding WidthFactor, UpdateSourceTrigger=PropertyChanged}"
                                 />
-                                <TextBlock Style="{StaticResource StyleLabel}" Text="Width factor" />
+                                <TextBlock
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.text-style.width-factor}"
+                                />
                             </DockPanel>
                             <DockPanel>
                                 <TextBox
@@ -311,7 +351,10 @@
                                     Width="90"
                                     Text="{Binding ObliqueAngle, UpdateSourceTrigger=PropertyChanged}"
                                 />
-                                <TextBlock Style="{StaticResource StyleLabel}" Text="Oblique angle" />
+                                <TextBlock
+                                    Style="{StaticResource StyleLabel}"
+                                    Text="{local:T ui.text-style.oblique-angle}"
+                                />
                             </DockPanel>
                         </StackPanel>
                     </Grid>

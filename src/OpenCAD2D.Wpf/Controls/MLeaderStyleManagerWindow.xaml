@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Multileader Style Manager"
+    Title="{local:T ui.mleader-style-manager.title.multileader-style-manager}"
     Width="780"
     Height="540"
     WindowStyle="None"
@@ -38,7 +38,7 @@
                         Margin="0,0,6,0"
                         Stretch="None"
                         Visibility="Collapsed"
-                        ToolTip="Annotative"
+                        ToolTip="{local:T ui.mleader-style-manager.tip.annotative}"
                         Data="M7 1.75 1.75 11.9H12.25ZM4.7 8.2H9.3"
                         Stroke="#E3B341"
                         StrokeThickness="1.1"
@@ -85,9 +85,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CloseCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.mleader-style-manager.tip.close}"
                     />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:Shown Title}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -97,14 +102,14 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.mleader-style-manager.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding CloseCommand}"
                         IsCancel="True"
                     />
                     <TextBlock
-                        Text="{Binding Footer}"
+                        Text="{local:Shown Footer}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
                     />
@@ -125,11 +130,15 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock
                             DockPanel.Dock="Right"
-                            Text="{Binding CurrentStyleText}"
+                            Text="{local:Shown CurrentStyleText}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
-                        <TextBlock Style="{StaticResource StyleGroup}" Text="Styles" Margin="0" />
+                        <TextBlock
+                            Style="{StaticResource StyleGroup}"
+                            Text="{local:T ui.mleader-style-manager.styles}"
+                            Margin="0"
+                        />
                     </DockPanel>
                     <ComboBox
                         DockPanel.Dock="Bottom"
@@ -140,7 +149,7 @@
                     >
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding StringFormat='List: {0}'}" />
+                                <TextBlock Text="{local:Shown FormatKey=ui.mleader-style-manager.list}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
@@ -163,15 +172,18 @@
                 <!-- The preview of the style selected, its description and why a button was refused. -->
                 <StackPanel Grid.Column="2">
                     <local:StylePreviewPanel
-                        Title="{Binding PreviewTitle}"
+                        Title="{local:Shown PreviewTitle}"
                         Model="{Binding PreviewModel}"
                         Height="282"
                         Margin="0,0,0,8"
                     />
                     <Border Style="{StaticResource StyleFrame}" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="Description" Foreground="{StaticResource GhTextMuted}" />
-                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                            <TextBlock
+                                Text="{local:T ui.mleader-style-manager.description}"
+                                Foreground="{StaticResource GhTextMuted}"
+                            />
+                            <TextBlock Text="{local:Shown Description}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                     <Border
@@ -187,7 +199,7 @@
                                 VerticalAlignment="Top"
                                 Style="{StaticResource NoticeDot}"
                             />
-                            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+                            <TextBlock Text="{local:Shown Notice}" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
                 </StackPanel>
@@ -196,24 +208,28 @@
                 <StackPanel Grid.Column="4">
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Set Current"
+                        Content="{local:T ui.mleader-style-manager.set-current}"
                         Command="{Binding SetCurrentCommand}"
                     />
-                    <Button Style="{StaticResource StyleSideButton}" Content="New…" Command="{Binding NewCommand}" />
+                    <Button
+                        Style="{StaticResource StyleSideButton}"
+                        Content="{local:T ui.mleader-style-manager.new}"
+                        Command="{Binding NewCommand}"
+                    />
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="Modify…"
+                        Content="{local:T ui.mleader-style-manager.modify}"
                         Padding="8,5"
                         Margin="0,0,0,6"
                         Command="{Binding ModifyCommand}"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Delete"
+                        Content="{local:T ui.mleader-style-manager.delete}"
                         Command="{Binding DeleteCommand}"
                     />
                     <TextBlock
-                        Text="{Binding DeleteNote}"
+                        Text="{local:Shown DeleteNote}"
                         Foreground="{StaticResource GhTextMuted}"
                         FontSize="11"
                         TextWrapping="Wrap"

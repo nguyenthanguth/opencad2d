@@ -73,7 +73,7 @@ namespace OpenCAD2D
                 }
 
                 c.Write(
-                    CadTexts.Line(
+                    CadTexts.Format(
                         "cmd.mline.current-settings-justification-scale-style",
                         JustificationName(c.Database.Cmljust),
                         MlineScaleText(c.Database.Cmlscale),
@@ -171,7 +171,7 @@ namespace OpenCAD2D
                 // A style of no element, as AutoCAD 2021 keeps one, draws nothing and no multiline is made of it.
                 if (CurrentOrApartMlineStyle(c.Database) is { } drawn && drawn.Elements.Count == 0)
                 {
-                    c.Write(CadTexts.Line("cmd.mline.the-multiline-style-has-no-element", drawn.Name));
+                    c.Write(CadTexts.Format("cmd.mline.the-multiline-style-has-no-element", drawn.Name));
                     yield break;
                 }
 

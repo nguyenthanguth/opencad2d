@@ -2830,9 +2830,9 @@ namespace OpenCAD2D.Wpf
         private static int Within(int value, int least, int most) =>
             value >= least && value <= most
                 ? value
+                // No parameter name: it would be put after the sentence, which then is another string and stays English.
                 : throw new ArgumentOutOfRangeException(
-                    nameof(value),
-                    value,
+                    null,
                     CadTexts.Format("ui.global-settings.the-value-has-to-be-from", least, most)
                 );
 

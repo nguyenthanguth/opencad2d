@@ -17,7 +17,7 @@ namespace OpenCAD2D.Wpf
         internal static string VersionLine(Assembly assembly)
         {
             Version version = assembly.GetName().Version ?? new Version(0, 0, 0, 0);
-            return "Version " + version.ToString(3);
+            return CadTexts.Format("ui.splash-text.version", version.ToString(3));
         }
 
         /// <summary>
@@ -29,7 +29,7 @@ namespace OpenCAD2D.Wpf
         internal static string CopyrightLine(Assembly assembly)
         {
             string copyright = assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright?.Trim();
-            return string.IsNullOrEmpty(copyright) ? "MIT License" : copyright + " · MIT License";
+            return string.IsNullOrEmpty(copyright) ? "MIT License" : copyright + " · MIT License"; // not translated: a licence by its name
         }
 
         /// <summary>The width of the bar's fill for a step: its share of <see cref="TrackWidth"/>.</summary>

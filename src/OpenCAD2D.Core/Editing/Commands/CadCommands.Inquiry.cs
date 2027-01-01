@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -45,7 +46,7 @@ namespace OpenCAD2D
                 }
 
                 c.Remember(DistanceKey, total.Value);
-                c.Write(CadTexts.Line("cmd.inquiry.distance", c.FormatLength(total.Value)));
+                c.Write(CadTexts.Format("cmd.inquiry.distance", c.FormatLength(total.Value)));
                 yield break;
             }
 
@@ -70,7 +71,7 @@ namespace OpenCAD2D
             double plan = Math.Sqrt(d.X * d.X + d.Y * d.Y);
             c.Remember(DistanceKey, d.Length);
             c.Write(
-                CadTexts.Line(
+                CadTexts.Format(
                     "cmd.inquiry.distance-angle-in-xy-plane-angle",
                     c.FormatLength(d.Length),
                     c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))),
@@ -78,7 +79,7 @@ namespace OpenCAD2D
                 )
             );
             c.Write(
-                CadTexts.Line(
+                CadTexts.Format(
                     "cmd.inquiry.delta-x-delta-y-delta-z",
                     c.FormatLength(d.X),
                     c.FormatLength(d.Y),
@@ -171,7 +172,7 @@ namespace OpenCAD2D
                 {
                     if (anyMeasured)
                     {
-                        c.Write(CadTexts.Line("cmd.inquiry.total-area", c.FormatArea(sum)));
+                        c.Write(CadTexts.Format("cmd.inquiry.total-area", c.FormatArea(sum)));
                     }
 
                     yield break;
@@ -185,10 +186,10 @@ namespace OpenCAD2D
                         {
                             anyMeasured = true;
                             sum += adding ? area : -area;
-                            c.Write(CadTexts.Line("cmd.inquiry.total-area", c.FormatArea(sum)));
+                            c.Write(CadTexts.Format("cmd.inquiry.total-area", c.FormatArea(sum)));
                             c.Remember(AreaKey, sum);
                         },
-                        () => c.Write(CadTexts.Line("cmd.inquiry.total-area", c.FormatArea(sum)))
+                        () => c.Write(CadTexts.Format("cmd.inquiry.total-area", c.FormatArea(sum)))
                     )
                 )
                 {
@@ -287,7 +288,9 @@ namespace OpenCAD2D
             }
 
             MeasureClosedPath(points, bulges, out double pathArea, out double pathPerimeter);
-            c.Write(CadTexts.Line("cmd.inquiry.area-perimeter", c.FormatArea(pathArea), c.FormatLength(pathPerimeter)));
+            c.Write(
+                CadTexts.Format("cmd.inquiry.area-perimeter", c.FormatArea(pathArea), c.FormatLength(pathPerimeter))
+            );
             KeepArea(c, pathArea, pathPerimeter);
             measured?.Invoke(pathArea);
         }
@@ -368,7 +371,7 @@ namespace OpenCAD2D
 
                     if (forDistance && segments >= 1)
                     {
-                        c.Write(CadTexts.Line("cmd.inquiry.distance", c.FormatLength(distance)));
+                        c.Write(CadTexts.Format("cmd.inquiry.distance", c.FormatLength(distance)));
                     }
 
                     continue;
@@ -381,7 +384,7 @@ namespace OpenCAD2D
 
                     if (forDistance && segments >= 1)
                     {
-                        c.Write(CadTexts.Line("cmd.inquiry.distance", c.FormatLength(distance)));
+                        c.Write(CadTexts.Format("cmd.inquiry.distance", c.FormatLength(distance)));
                     }
 
                     continue;
@@ -413,7 +416,7 @@ namespace OpenCAD2D
                         distance = Math.Max(0.0, distance - lengths[lengths.Count - 1]);
                         lengths.RemoveAt(lengths.Count - 1);
                         totalDistance.Value = distance;
-                        c.Write(CadTexts.Line("cmd.inquiry.distance", c.FormatLength(distance)));
+                        c.Write(CadTexts.Format("cmd.inquiry.distance", c.FormatLength(distance)));
                     }
                     else
                     {
@@ -556,7 +559,7 @@ namespace OpenCAD2D
                     lengths.Add(segLen);
                     distance += segLen;
                     totalDistance.Value = distance;
-                    c.Write(CadTexts.Line("cmd.inquiry.distance", c.FormatLength(distance)));
+                    c.Write(CadTexts.Format("cmd.inquiry.distance", c.FormatLength(distance)));
                 }
             }
         }
@@ -791,21 +794,21 @@ namespace OpenCAD2D
         )
         {
             bool isModel = space == null || space.IsModel;
-            yield return CadTexts.Line("cmd.inquiry.layer", new string(' ', 18) + kind.PadRight(8), (layer ?? "0"));
+            yield return CadTexts.Line("cmd.inquiry.layer", Indents[18] + kind.PadRight(8), (layer ?? "0"));
             yield return isModel
-                ? CadTexts.Line("cmd.inquiry.space-model", new string(' ', 28))
-                : CadTexts.Line("cmd.inquiry.space-paper", new string(' ', 28));
+                ? CadTexts.Line("cmd.inquiry.space-model", Indents[28])
+                : CadTexts.Line("cmd.inquiry.space-paper", Indents[28]);
 
             if (!isModel && !string.IsNullOrEmpty(space.Name))
             {
-                yield return CadTexts.Line("cmd.inquiry.layout", new string(' ', 27), space.Name);
+                yield return CadTexts.Line("cmd.inquiry.layout", Indents[27], space.Name);
             }
 
             if ((color != null && !color.IsByLayer) || !IsByLayerLinetype(linetype))
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.color-linetype",
-                    new string(' ', 19),
+                    Indents[19],
                     ListedColor(color ?? DxfColor.FromColorIndex(DxfColorMethod.ByLayer, 256)),
                     ListedLinetype(linetype)
                 );
@@ -813,12 +816,12 @@ namespace OpenCAD2D
 
             if (visualStyle != null)
             {
-                yield return CadTexts.Line("cmd.inquiry.visual-style", new string(' ', 28), visualStyle);
+                yield return CadTexts.Line("cmd.inquiry.visual-style", Indents[28], visualStyle);
             }
 
             if (!string.IsNullOrEmpty(handle))
             {
-                yield return CadTexts.Line("cmd.inquiry.handle", new string(' ', 19), handle.ToLowerInvariant());
+                yield return CadTexts.Line("cmd.inquiry.handle", Indents[19], handle.ToLowerInvariant());
             }
         }
 
@@ -865,43 +868,43 @@ namespace OpenCAD2D
 
                     yield break;
                 case DxfCircle circle:
-                    yield return CadTexts.Line("cmd.inquiry.center-point", new string(' ', 12), At(c, circle.Center));
+                    yield return CadTexts.Line("cmd.inquiry.center-point", Indents[12], At(c, circle.Center));
                     yield return CadTexts.Line(
                         "cmd.inquiry.radius",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(circle.Radius).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.circumference",
-                        new string(' ', 5),
+                        Indents[5],
                         c.FormatLength(circle.Circumference).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.area-2",
-                        new string(' ', 14),
+                        Indents[14],
                         c.FormatArea(circle.Area, CadCommandContext.AreaStyle.Circle)
                     );
                     yield break;
                 case DxfArc arc:
-                    yield return CadTexts.Line("cmd.inquiry.center-point", new string(' ', 12), At(c, arc.Center));
+                    yield return CadTexts.Line("cmd.inquiry.center-point", Indents[12], At(c, arc.Center));
                     yield return CadTexts.Line(
                         "cmd.inquiry.radius",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(arc.Radius).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.start-angle",
-                        new string(' ', 13),
+                        Indents[13],
                         c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.StartAngle))).PadLeft(6)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.end-angle",
-                        new string(' ', 15),
+                        Indents[15],
                         c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.EndAngle))).PadLeft(6)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.length",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(arc.Length).PadLeft(9)
                     );
                     yield break;
@@ -983,7 +986,7 @@ namespace OpenCAD2D
 
                     yield break;
                 case DxfDBPoint point:
-                    yield return CadTexts.Line("cmd.inquiry.at-point", new string(' ', 16), At(c, point.Position));
+                    yield return CadTexts.Line("cmd.inquiry.at-point", Indents[16], At(c, point.Position));
                     yield break;
                 case DxfEllipse ellipse:
                     foreach (string line in ListedEllipse(c, ellipse))
@@ -1062,6 +1065,10 @@ namespace OpenCAD2D
             }
         }
 
+        // The indentations of LIST's lines, one string for each width: a line of DBLIST makes no string of spaces of its own
+        // (199 places; on .NET Framework 4.8 the strings were 2 ms of a DBLIST of 6,000 objects).
+        private static readonly string[] Indents = Enumerable.Range(0, 64).Select(n => new string(' ', n)).ToArray();
+
         private static IEnumerable<string> ListedLine(CadCommandContext c, DxfLine line)
         {
             Tolerance tol = c.Session.Tolerance;
@@ -1071,26 +1078,22 @@ namespace OpenCAD2D
             double xyLen = Math.Sqrt(d.X * d.X + d.Y * d.Y);
             double len3d = d.Length;
 
-            yield return CadTexts.Line("cmd.inquiry.from-point", new string(' ', 14), At(c, line.StartPoint));
-            yield return CadTexts.Line("cmd.inquiry.to-point", new string(' ', 16), At(c, line.EndPoint));
+            yield return CadTexts.Line("cmd.inquiry.from-point", Indents[14], At(c, line.StartPoint));
+            yield return CadTexts.Line("cmd.inquiry.to-point", Indents[16], At(c, line.EndPoint));
 
             if (Math.Abs(d.Z) > tol.EqualPoint)
             {
                 yield return xyLen > tol.EqualPoint
                     ? CadTexts.Line(
                         "cmd.inquiry.in-current-ucs-length-angle",
-                        new string(' ', 10),
+                        Indents[10],
                         c.FormatLength(xyLen).PadLeft(8),
                         c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6)
                     )
-                    : CadTexts.Line(
-                        "cmd.inquiry.in-current-ucs-length",
-                        new string(' ', 10),
-                        c.FormatLength(xyLen).PadLeft(8)
-                    );
+                    : CadTexts.Line("cmd.inquiry.in-current-ucs-length", Indents[10], c.FormatLength(xyLen).PadLeft(8));
                 yield return CadTexts.Line(
                     "cmd.inquiry.3d-length-angle-from-xy-plane",
-                    new string(' ', 18),
+                    Indents[18],
                     c.FormatLength(len3d).PadLeft(8),
                     c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Z, xyLen))).PadLeft(6)
                 );
@@ -1099,7 +1102,7 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.length-angle-in-xy-plane",
-                    new string(' ', 10),
+                    Indents[10],
                     c.FormatLength(len3d).PadLeft(8),
                     c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6)
                 );
@@ -1107,7 +1110,7 @@ namespace OpenCAD2D
 
             yield return CadTexts.Line(
                 "cmd.inquiry.delta-x-delta-y-delta-z-2",
-                new string(' ', 18),
+                Indents[18],
                 c.FormatLength(d.X).PadLeft(9),
                 c.FormatLength(d.Y).PadLeft(10),
                 c.FormatLength(d.Z).PadLeft(9)
@@ -1134,43 +1137,43 @@ namespace OpenCAD2D
             }
 
             yield return polyline.Closed
-                ? CadTexts.Line("cmd.inquiry.closed", new string(' ', 12))
-                : CadTexts.Line("cmd.inquiry.open", new string(' ', 14));
+                ? CadTexts.Line("cmd.inquiry.closed", Indents[12])
+                : CadTexts.Line("cmd.inquiry.open", Indents[14]);
 
             if (constantWidth)
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.constant-width",
-                    new string(' ', 4),
+                    Indents[4],
                     c.FormatLength(firstWidth).PadLeft(9)
                 );
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.area-3",
-                new string(' ', 14),
+                Indents[14],
                 c.FormatArea(polyline.Area, CadCommandContext.AreaStyle.Full)
             );
             yield return polyline.Closed
-                ? CadTexts.Line("cmd.inquiry.perimeter-2", new string(' ', 9), c.FormatLength(polyline.Length))
-                : CadTexts.Line("cmd.inquiry.length-2", new string(' ', 12), c.FormatLength(polyline.Length));
+                ? CadTexts.Line("cmd.inquiry.perimeter-2", Indents[9], c.FormatLength(polyline.Length))
+                : CadTexts.Line("cmd.inquiry.length-2", Indents[12], c.FormatLength(polyline.Length));
             yield return string.Empty;
 
             for (int i = 0; i < count; i++)
             {
                 GeoPoint3 pt = polyline.GetPoint3dAt(i);
-                yield return CadTexts.Line("cmd.inquiry.at-point-2", new string(' ', 10), At(c, pt));
+                yield return CadTexts.Line("cmd.inquiry.at-point-2", Indents[10], At(c, pt));
 
                 if (!constantWidth && (polyline.Closed || i < count - 1))
                 {
                     yield return CadTexts.Line(
                         "cmd.inquiry.starting-width",
-                        new string(' ', 4),
+                        Indents[4],
                         c.FormatLength(polyline.GetStartWidthAt(i)).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.ending-width",
-                        new string(' ', 6),
+                        Indents[6],
                         c.FormatLength(polyline.GetEndWidthAt(i)).PadLeft(9)
                     );
                 }
@@ -1179,11 +1182,7 @@ namespace OpenCAD2D
 
                 if (Math.Abs(bulge) > tol.EqualVector)
                 {
-                    yield return CadTexts.Line(
-                        "cmd.inquiry.bulge",
-                        new string(' ', 13),
-                        c.FormatLength(bulge).PadLeft(9)
-                    );
+                    yield return CadTexts.Line("cmd.inquiry.bulge", Indents[13], c.FormatLength(bulge).PadLeft(9));
 
                     if (i + 1 < count || polyline.Closed)
                     {
@@ -1206,14 +1205,14 @@ namespace OpenCAD2D
             if (isSpline)
             {
                 yield return poly2d.Closed
-                    ? CadTexts.Line("cmd.inquiry.closed-spline", new string(' ', 12))
-                    : CadTexts.Line("cmd.inquiry.open-spline", new string(' ', 14));
+                    ? CadTexts.Line("cmd.inquiry.closed-spline", Indents[12])
+                    : CadTexts.Line("cmd.inquiry.open-spline", Indents[14]);
             }
             else
             {
                 yield return poly2d.Closed
-                    ? CadTexts.Line("cmd.inquiry.closed", new string(' ', 12))
-                    : CadTexts.Line("cmd.inquiry.open", new string(' ', 14));
+                    ? CadTexts.Line("cmd.inquiry.closed", Indents[12])
+                    : CadTexts.Line("cmd.inquiry.open", Indents[14]);
             }
 
             if (
@@ -1223,24 +1222,24 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.starting-width",
-                    new string(' ', 4),
+                    Indents[4],
                     c.FormatLength(poly2d.DefaultStartWidth).PadLeft(9)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.ending-width",
-                    new string(' ', 6),
+                    Indents[6],
                     c.FormatLength(poly2d.DefaultEndWidth).PadLeft(9)
                 );
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.area-3",
-                new string(' ', 14),
+                Indents[14],
                 c.FormatArea(poly2d.Area, CadCommandContext.AreaStyle.Full)
             );
             yield return poly2d.Closed
-                ? CadTexts.Line("cmd.inquiry.perimeter-2", new string(' ', 9), c.FormatLength(poly2d.Length))
-                : CadTexts.Line("cmd.inquiry.length-2", new string(' ', 12), c.FormatLength(poly2d.Length));
+                ? CadTexts.Line("cmd.inquiry.perimeter-2", Indents[9], c.FormatLength(poly2d.Length))
+                : CadTexts.Line("cmd.inquiry.length-2", Indents[12], c.FormatLength(poly2d.Length));
 
             var vertices = new List<DxfVertex2d>();
 
@@ -1286,40 +1285,40 @@ namespace OpenCAD2D
                     yield return headerLine;
                 }
 
-                yield return CadTexts.Line("cmd.inquiry.at-point", new string(' ', 16), At(c, vertex.Position));
+                yield return CadTexts.Line("cmd.inquiry.at-point", Indents[16], At(c, vertex.Position));
 
                 if (anyWidth)
                 {
                     yield return CadTexts.Line(
                         "cmd.inquiry.starting-width",
-                        new string(' ', 4),
+                        Indents[4],
                         c.FormatLength(vertex.StartWidth).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.ending-width",
-                        new string(' ', 6),
+                        Indents[6],
                         c.FormatLength(vertex.EndWidth).PadLeft(9)
                     );
                 }
 
                 if (vertex.VertexType == DxfVertex2dType.SplineControlVertex)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.spline-control-point", new string(' ', 19));
+                    yield return CadTexts.Line("cmd.inquiry.spline-control-point", Indents[19]);
                 }
                 else if (vertex.VertexType == DxfVertex2dType.SplineFitVertex)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.inserted-by-spline-fitting", new string(' ', 19));
+                    yield return CadTexts.Line("cmd.inquiry.inserted-by-spline-fitting", Indents[19]);
                 }
                 else if (vertex.VertexType == DxfVertex2dType.CurveFitVertex)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.inserted-by-curve-fitting", new string(' ', 19));
+                    yield return CadTexts.Line("cmd.inquiry.inserted-by-curve-fitting", Indents[19]);
                 }
 
                 if (drawnIndexByRaw.TryGetValue(i, out int drawnIndex) && Math.Abs(vertex.Bulge) > tol.EqualVector)
                 {
                     yield return CadTexts.Line(
                         "cmd.inquiry.bulge",
-                        new string(' ', 13),
+                        Indents[13],
                         c.FormatLength(vertex.Bulge).PadLeft(9)
                     );
 
@@ -1337,11 +1336,7 @@ namespace OpenCAD2D
                 if (vertex.TangentUsed)
                 {
                     string tangentText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(vertex.Tangent)));
-                    yield return CadTexts.Line(
-                        "cmd.inquiry.curve-direction",
-                        new string(' ', 2),
-                        tangentText.PadLeft(6)
-                    );
+                    yield return CadTexts.Line("cmd.inquiry.curve-direction", Indents[2], tangentText.PadLeft(6));
                 }
             }
 
@@ -1382,16 +1377,12 @@ namespace OpenCAD2D
             string endText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(startAngle + sweep)));
             yield return CadTexts.Line(
                 "cmd.inquiry.center",
-                new string(' ', 12),
+                Indents[12],
                 CadTexts.Join(lwStyle ? " " : string.Empty, At(c, center))
             );
-            yield return CadTexts.Line("cmd.inquiry.radius", new string(' ', 12), c.FormatLength(radius).PadLeft(9));
-            yield return CadTexts.Line(
-                "cmd.inquiry.start-angle",
-                new string(' ', 7),
-                startText.PadLeft(lwStyle ? 9 : 8)
-            );
-            yield return CadTexts.Line("cmd.inquiry.end-angle", new string(' ', 9), endText.PadLeft(lwStyle ? 9 : 7));
+            yield return CadTexts.Line("cmd.inquiry.radius", Indents[12], c.FormatLength(radius).PadLeft(9));
+            yield return CadTexts.Line("cmd.inquiry.start-angle", Indents[7], startText.PadLeft(lwStyle ? 9 : 8));
+            yield return CadTexts.Line("cmd.inquiry.end-angle", Indents[9], endText.PadLeft(lwStyle ? 9 : 7));
         }
 
         private static IEnumerable<string> ListedEndSequence(CadCommandContext c, DxfEntity owner, CadSpace space)
@@ -1531,14 +1522,14 @@ namespace OpenCAD2D
                 {
                     yield return CadTexts.Line(
                         "cmd.inquiry.area-4",
-                        new string(' ', 29),
+                        Indents[29],
                         c.FormatArea(area, CadCommandContext.AreaStyle.Ellipse)
                     );
                 }
 
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-circumference",
-                    new string(' ', 20),
+                    Indents[20],
                     c.FormatLength(spline.GetDistanceAtParameter(spline.EndParam))
                 );
             }
@@ -1546,19 +1537,19 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-length",
-                    new string(' ', 27),
+                    Indents[27],
                     c.FormatLength(spline.GetDistanceAtParameter(spline.EndParam))
                 );
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.row-order",
-                new string(' ', 28),
+                Indents[28],
                 (spline.Degree + 1).ToString(CultureInfo.InvariantCulture)
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.row-properties",
-                new string(' ', 23),
+                Indents[23],
                 CadTexts.Join(
                     CadTexts.Join(
                         planar ? CadTexts.Get("cmd.inquiry.planar") : CadTexts.Get("cmd.inquiry.non-planar"),
@@ -1573,19 +1564,15 @@ namespace OpenCAD2D
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.row-parametric-range",
-                new string(' ', 17),
+                Indents[17],
                 CadTexts.Format("cmd.inquiry.start", c.FormatLength(spline.StartParam).PadLeft(8))
             );
-            yield return CadTexts.Line(
-                "cmd.inquiry.end",
-                new string(' ', 37),
-                c.FormatLength(spline.EndParam).PadLeft(8)
-            );
+            yield return CadTexts.Line("cmd.inquiry.end", Indents[37], c.FormatLength(spline.EndParam).PadLeft(8));
 
             int ctrlCount = spline.NumControlPoints;
             yield return CadTexts.Line(
                 "cmd.inquiry.row-number-of-control-points",
-                new string(' ', 9),
+                Indents[9],
                 ctrlCount.ToString(CultureInfo.InvariantCulture)
             );
 
@@ -1593,14 +1580,14 @@ namespace OpenCAD2D
             {
                 string ptText = Spaced(c, spline.GetControlPointAt(i), false);
                 yield return i == 0
-                    ? CadTexts.Line("cmd.inquiry.row-control-points", new string(' ', 19), ptText)
-                    : new string(' ', 35) + ptText;
+                    ? CadTexts.Line("cmd.inquiry.row-control-points", Indents[19], ptText)
+                    : Indents[35] + ptText;
 
                 if (spline.IsRational)
                 {
                     yield return CadTexts.Line(
                         "cmd.inquiry.weight",
-                        new string(' ', 35),
+                        Indents[35],
                         FixedScalar(c, spline.WeightAt(i)).PadLeft(8)
                     );
                     yield return string.Empty;
@@ -1612,23 +1599,23 @@ namespace OpenCAD2D
                 int fitCount = spline.NumFitPoints;
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-number-of-fit-points",
-                    new string(' ', 13),
+                    Indents[13],
                     fitCount.ToString(CultureInfo.InvariantCulture)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-user-data",
-                    new string(' ', 24),
+                    Indents[24],
                     CadTexts.Get("cmd.inquiry.fit-points")
                 );
 
                 for (int i = 0; i < fitCount; i++)
                 {
-                    yield return new string(' ', 35) + Spaced(c, spline.GetFitPointAt(i), false);
+                    yield return Indents[35] + Spaced(c, spline.GetFitPointAt(i), false);
                 }
 
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-fit-point-tolerance",
-                    new string(' ', 14),
+                    Indents[14],
                     spline.FitTolerance != 0.0 && Math.Abs(spline.FitTolerance) < 1E-4
                         ? spline.FitTolerance.ToString("0.0000E-00", CultureInfo.InvariantCulture)
                         : c.FormatLength(spline.FitTolerance).PadLeft(9)
@@ -1637,15 +1624,15 @@ namespace OpenCAD2D
                 if (spline.StartFitTangent.Length > tol.EqualVector)
                 {
                     yield return string.Empty;
-                    yield return CadTexts.Line("cmd.inquiry.start-tangent", new string(' ', 35));
-                    yield return new string(' ', 35) + SpacedVector(c, spline.StartFitTangent);
+                    yield return CadTexts.Line("cmd.inquiry.start-tangent", Indents[35]);
+                    yield return Indents[35] + SpacedVector(c, spline.StartFitTangent);
                 }
 
                 if (spline.EndFitTangent.Length > tol.EqualVector)
                 {
                     yield return string.Empty;
-                    yield return CadTexts.Line("cmd.inquiry.end-tangent", new string(' ', 35));
-                    yield return new string(' ', 35) + SpacedVector(c, spline.EndFitTangent);
+                    yield return CadTexts.Line("cmd.inquiry.end-tangent", Indents[35]);
+                    yield return Indents[35] + SpacedVector(c, spline.EndFitTangent);
                 }
             }
         }
@@ -1666,8 +1653,8 @@ namespace OpenCAD2D
             }
 
             bool annotative = text.Annotative == DxfAnnotativeStates.True;
-            yield return CadTexts.Line("cmd.inquiry.style", new string(' ', 13), styleName);
-            yield return CadTexts.Line("cmd.inquiry.annotative-listed", new string(' ', 8), annotative ? "Yes" : "No");
+            yield return CadTexts.Line("cmd.inquiry.style", Indents[13], styleName);
+            yield return CadTexts.Line("cmd.inquiry.annotative-listed", Indents[8], annotative ? "Yes" : "No");
 
             if (annotative)
             {
@@ -1675,11 +1662,11 @@ namespace OpenCAD2D
 
                 if (active != null)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", new string(' ', 2), active.Name);
+                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", Indents[2], active.Name);
                 }
             }
 
-            yield return CadTexts.Line("cmd.inquiry.font-file", new string(' ', 13), fontFile);
+            yield return CadTexts.Line("cmd.inquiry.font-file", Indents[13], fontFile);
 
             foreach (string ptLine in ListedTextPoints(c, text))
             {
@@ -1700,57 +1687,49 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.paper-text-height",
-                    new string(' ', 1),
+                    Indents[1],
                     c.FormatLength(paperHeight).PadLeft(9)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.model-text-height",
-                    new string(' ', 1),
+                    Indents[1],
                     c.FormatLength(modelHeight).PadLeft(9)
                 );
             }
             else
             {
-                yield return CadTexts.Line(
-                    "cmd.inquiry.height",
-                    new string(' ', 12),
-                    c.FormatLength(text.Height).PadLeft(9)
-                );
+                yield return CadTexts.Line("cmd.inquiry.height", Indents[12], c.FormatLength(text.Height).PadLeft(9));
             }
 
             if (text is DxfAttributeDefinition attdef)
             {
-                yield return CadTexts.Line(
-                    "cmd.inquiry.default",
-                    new string(' ', 11),
-                    (attdef.TextString ?? string.Empty)
-                );
-                yield return CadTexts.Line("cmd.inquiry.prompt", new string(' ', 12), (attdef.Prompt ?? string.Empty));
-                yield return CadTexts.Line("cmd.inquiry.tag", new string(' ', 15), (attdef.Tag ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.default", Indents[11], (attdef.TextString ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.prompt", Indents[12], (attdef.Prompt ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.tag", Indents[15], (attdef.Tag ?? string.Empty));
             }
             else if (text is DxfAttributeReference attr)
             {
-                yield return CadTexts.Line("cmd.inquiry.value", new string(' ', 13), (attr.TextString ?? string.Empty));
-                yield return CadTexts.Line("cmd.inquiry.tag", new string(' ', 15), (attr.Tag ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.value", Indents[13], (attr.TextString ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.tag", Indents[15], (attr.Tag ?? string.Empty));
             }
             else
             {
-                yield return CadTexts.Line("cmd.inquiry.text", new string(' ', 14), (text.TextString ?? string.Empty));
+                yield return CadTexts.Line("cmd.inquiry.text", Indents[14], (text.TextString ?? string.Empty));
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.rotation-angle",
-                new string(' ', 10),
+                Indents[10],
                 c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(text.Rotation))).PadLeft(6)
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.width-scale-factor",
-                new string(' ', 13),
+                Indents[13],
                 FixedScalar(c, text.WidthFactor).PadLeft(9)
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.obliquing-angle",
-                new string(' ', 9),
+                Indents[9],
                 c.FormatAngle(c.Session.CountAngle(text.Oblique)).PadLeft(6)
             );
 
@@ -1758,7 +1737,7 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.flags",
-                    new string(' ', 13),
+                    Indents[13],
                     AttributeFlagsText(
                         attdefFlags.Invisible,
                         attdefFlags.Constant,
@@ -1771,7 +1750,7 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.flags",
-                    new string(' ', 13),
+                    Indents[13],
                     AttributeFlagsText(
                         attrFlags.Invisible,
                         attrFlags.IsConstant,
@@ -1781,7 +1760,7 @@ namespace OpenCAD2D
                 );
             }
 
-            yield return CadTexts.Line("cmd.inquiry.generation", new string(' ', 8), TextGenerationText(text));
+            yield return CadTexts.Line("cmd.inquiry.generation", Indents[8], TextGenerationText(text));
         }
 
         private static IEnumerable<string> ListedTextPoints(CadCommandContext c, DxfDBText text)
@@ -1791,19 +1770,15 @@ namespace OpenCAD2D
 
             if (h == DxfTextHorizontalMode.TextAlign)
             {
-                yield return CadTexts.Line(
-                    "cmd.inquiry.aligned-between-point",
-                    new string(' ', 3),
-                    At(c, text.Position)
-                );
-                yield return CadTexts.Line("cmd.inquiry.and-point", new string(' ', 15), At(c, text.AlignmentPoint));
+                yield return CadTexts.Line("cmd.inquiry.aligned-between-point", Indents[3], At(c, text.Position));
+                yield return CadTexts.Line("cmd.inquiry.and-point", Indents[15], At(c, text.AlignmentPoint));
                 yield break;
             }
 
             if (h == DxfTextHorizontalMode.TextFit)
             {
-                yield return CadTexts.Line("cmd.inquiry.fit-between-point", new string(' ', 7), At(c, text.Position));
-                yield return CadTexts.Line("cmd.inquiry.and-point", new string(' ', 15), At(c, text.AlignmentPoint));
+                yield return CadTexts.Line("cmd.inquiry.fit-between-point", Indents[7], At(c, text.Position));
+                yield return CadTexts.Line("cmd.inquiry.and-point", Indents[15], At(c, text.AlignmentPoint));
                 yield break;
             }
 
@@ -1814,39 +1789,36 @@ namespace OpenCAD2D
             {
                 line =
                     h == DxfTextHorizontalMode.TextCenter
-                        ? CadTexts.Line("cmd.inquiry.top-center-point", new string(' ', 8), where)
+                        ? CadTexts.Line("cmd.inquiry.top-center-point", Indents[8], where)
                     : h == DxfTextHorizontalMode.TextRight
-                        ? CadTexts.Line("cmd.inquiry.top-right-point", new string(' ', 9), where)
-                    : CadTexts.Line("cmd.inquiry.top-left-point", new string(' ', 10), where);
+                        ? CadTexts.Line("cmd.inquiry.top-right-point", Indents[9], where)
+                    : CadTexts.Line("cmd.inquiry.top-left-point", Indents[10], where);
             }
             else if (v == DxfTextVerticalMode.TextVerticalMid)
             {
                 line =
-                    h == DxfTextHorizontalMode.TextCenter
-                        ? CadTexts.Line("cmd.inquiry.mid-point", new string(' ', 15), where)
+                    h == DxfTextHorizontalMode.TextCenter ? CadTexts.Line("cmd.inquiry.mid-point", Indents[15], where)
                     : h == DxfTextHorizontalMode.TextRight
-                        ? CadTexts.Line("cmd.inquiry.mid-right-point", new string(' ', 9), where)
-                    : CadTexts.Line("cmd.inquiry.mid-left-point", new string(' ', 10), where);
+                        ? CadTexts.Line("cmd.inquiry.mid-right-point", Indents[9], where)
+                    : CadTexts.Line("cmd.inquiry.mid-left-point", Indents[10], where);
             }
             else if (v == DxfTextVerticalMode.TextBottom)
             {
                 line =
                     h == DxfTextHorizontalMode.TextCenter
-                        ? CadTexts.Line("cmd.inquiry.bottom-center-point", new string(' ', 5), where)
+                        ? CadTexts.Line("cmd.inquiry.bottom-center-point", Indents[5], where)
                     : h == DxfTextHorizontalMode.TextRight
-                        ? CadTexts.Line("cmd.inquiry.bottom-right-point", new string(' ', 6), where)
-                    : CadTexts.Line("cmd.inquiry.bottom-left-point", new string(' ', 7), where);
+                        ? CadTexts.Line("cmd.inquiry.bottom-right-point", Indents[6], where)
+                    : CadTexts.Line("cmd.inquiry.bottom-left-point", Indents[7], where);
             }
             else
             {
                 line =
                     h == DxfTextHorizontalMode.TextCenter
-                        ? CadTexts.Line("cmd.inquiry.center-point", new string(' ', 12), where)
-                    : h == DxfTextHorizontalMode.TextRight
-                        ? CadTexts.Line("cmd.inquiry.end-point", new string(' ', 15), where)
-                    : h == DxfTextHorizontalMode.TextMid
-                        ? CadTexts.Line("cmd.inquiry.mid-point", new string(' ', 15), where)
-                    : CadTexts.Line("cmd.inquiry.start-point", new string(' ', 13), where);
+                        ? CadTexts.Line("cmd.inquiry.center-point", Indents[12], where)
+                    : h == DxfTextHorizontalMode.TextRight ? CadTexts.Line("cmd.inquiry.end-point", Indents[15], where)
+                    : h == DxfTextHorizontalMode.TextMid ? CadTexts.Line("cmd.inquiry.mid-point", Indents[15], where)
+                    : CadTexts.Line("cmd.inquiry.start-point", Indents[13], where);
             }
 
             yield return line;
@@ -1903,8 +1875,8 @@ namespace OpenCAD2D
         {
             string styleName = string.IsNullOrEmpty(mtext.TextStyleName) ? "Standard" : mtext.TextStyleName;
             bool annotative = mtext.Annotative == DxfAnnotativeStates.True;
-            yield return CadTexts.Line("cmd.inquiry.style", new string(' ', 13), styleName);
-            yield return CadTexts.Line("cmd.inquiry.annotative-listed", new string(' ', 8), annotative ? "Yes" : "No");
+            yield return CadTexts.Line("cmd.inquiry.style", Indents[13], styleName);
+            yield return CadTexts.Line("cmd.inquiry.annotative-listed", Indents[8], annotative ? "Yes" : "No");
 
             if (annotative)
             {
@@ -1912,7 +1884,7 @@ namespace OpenCAD2D
 
                 if (active != null)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", new string(' ', 2), active.Name);
+                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", Indents[2], active.Name);
                 }
             }
 
@@ -2026,187 +1998,183 @@ namespace OpenCAD2D
             switch (array.Kind)
             {
                 case CadArrayKind.Rectangular:
-                    yield return CadTexts.Line(
-                        "cmd.inquiry.short-array-type",
-                        new string(' ', 6),
-                        "Rectangular".PadLeft(9)
-                    );
+                    yield return CadTexts.Line("cmd.inquiry.short-array-type", Indents[6], "Rectangular".PadLeft(9));
                     yield return CadTexts.Line(
                         "cmd.inquiry.point-base-point",
-                        new string(' ', 6),
+                        Indents[6],
                         At(c, world.Transform(GeoPoint3.Origin))
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-columns",
-                        new string(' ', 8),
+                        Indents[8],
                         Whole(array.Columns).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-column-spacing",
-                        new string(' ', 11),
+                        Indents[11],
                         c.FormatLength(array.ColumnSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-rows",
-                        new string(' ', 11),
+                        Indents[11],
                         Whole(array.Rows).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-spacing",
-                        new string(' ', 14),
+                        Indents[14],
                         c.FormatLength(array.RowSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-elevation-increment",
-                        new string(' ', 2),
+                        Indents[2],
                         c.FormatLength(array.RowElevation).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-levels",
-                        new string(' ', 9),
+                        Indents[9],
                         Whole(array.Levels).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-level-spacing",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(array.LevelSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-included-axis-angle",
-                        new string(' ', 6),
+                        Indents[6],
                         c.FormatAngle(array.AxesAngle).PadLeft(9)
                     );
                     yield break;
 
                 case CadArrayKind.Polar:
-                    yield return CadTexts.Line("cmd.inquiry.short-array-type", new string(' ', 6), "Polar".PadLeft(9));
+                    yield return CadTexts.Line("cmd.inquiry.short-array-type", Indents[6], "Polar".PadLeft(9));
                     yield return CadTexts.Line(
                         "cmd.inquiry.point-base-point",
-                        new string(' ', 6),
+                        Indents[6],
                         At(c, world.Transform(array.BasePoint))
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.point-center-point",
-                        new string(' ', 4),
+                        Indents[4],
                         At(c, world.Transform(array.Origin))
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-radius",
-                        new string(' ', 19),
+                        Indents[19],
                         c.FormatLength(array.Radius).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-direction",
-                        new string(' ', 16),
+                        Indents[16],
                         (array.Clockwise ? "CW" : "CCW").PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-items",
-                        new string(' ', 10),
+                        Indents[10],
                         Whole(array.Items).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-angle-between-items",
-                        new string(' ', 6),
+                        Indents[6],
                         c.FormatAngle(array.Between).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-fill-angle",
-                        new string(' ', 15),
+                        Indents[15],
                         c.FormatAngle(Math.Abs(array.Fill)).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-rows",
-                        new string(' ', 11),
+                        Indents[11],
                         Whole(array.Rows).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-spacing",
-                        new string(' ', 14),
+                        Indents[14],
                         c.FormatLength(array.RowSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-elevation-increment",
-                        new string(' ', 2),
+                        Indents[2],
                         c.FormatLength(array.RowElevation).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-levels",
-                        new string(' ', 9),
+                        Indents[9],
                         Whole(array.Levels).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-level-spacing",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(array.LevelSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-rotate-objects",
-                        new string(' ', 11),
+                        Indents[11],
                         (array.Rotate ? "Yes" : "No").PadLeft(9)
                     );
                     yield break;
 
                 default:
-                    yield return CadTexts.Line("cmd.inquiry.short-array-type", new string(' ', 6), "Path".PadLeft(9));
+                    yield return CadTexts.Line("cmd.inquiry.short-array-type", Indents[6], "Path".PadLeft(9));
                     yield return CadTexts.Line(
                         "cmd.inquiry.short-method",
-                        new string(' ', 10),
+                        Indents[10],
                         (array.Divide ? "Divide" : "Measure").PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.point-base-point",
-                        new string(' ', 6),
+                        Indents[6],
                         At(c, world.Transform(array.BasePoint))
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-items",
-                        new string(' ', 10),
+                        Indents[10],
                         Whole((int)array.AcrossItems).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-item-spacing",
-                        new string(' ', 13),
+                        Indents[13],
                         c.FormatLength(array.Spacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-start-offset",
-                        new string(' ', 13),
+                        Indents[13],
                         c.FormatLength(0.0).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-end-offset",
-                        new string(' ', 15),
+                        Indents[15],
                         c.FormatLength(0.0).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-rows",
-                        new string(' ', 11),
+                        Indents[11],
                         Whole(array.Rows).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-spacing",
-                        new string(' ', 14),
+                        Indents[14],
                         c.FormatLength(array.RowSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-row-elevation-increment",
-                        new string(' ', 2),
+                        Indents[2],
                         c.FormatLength(array.RowElevation).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-number-of-levels",
-                        new string(' ', 9),
+                        Indents[9],
                         Whole(array.Levels).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-level-spacing",
-                        new string(' ', 12),
+                        Indents[12],
                         c.FormatLength(array.LevelSpacing).PadLeft(9)
                     );
                     yield return CadTexts.Line(
                         "cmd.inquiry.property-align-items",
-                        new string(' ', 14),
+                        Indents[14],
                         (array.Align ? "Yes" : "No").PadLeft(9)
                     );
                     yield break;
@@ -2221,15 +2189,15 @@ namespace OpenCAD2D
         {
             bool annotative = reference.Annotative == DxfAnnotativeStates.True;
             DxfAnnotationScale active = annotative ? CadProperties.ActiveAnnotationScale(c.Database, reference) : null;
-            yield return CadTexts.Line("cmd.inquiry.block-name", new string(' ', 7), reference.Name);
+            yield return CadTexts.Line("cmd.inquiry.block-name", Indents[7], reference.Name);
 
             if (annotative)
             {
-                yield return CadTexts.Line("cmd.inquiry.annotative-yes", new string(' ', 8));
+                yield return CadTexts.Line("cmd.inquiry.annotative-yes", Indents[8]);
 
                 if (active != null)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", new string(' ', 2), active.Name);
+                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", Indents[2], active.Name);
                 }
             }
 
@@ -2243,48 +2211,36 @@ namespace OpenCAD2D
                 scales = new GeoVector3(scales.X * paperFactor, scales.Y * paperFactor, scales.Z * paperFactor);
             }
 
-            yield return CadTexts.Line("cmd.inquiry.at-point", new string(' ', 16), At(c, reference.Position));
-            yield return CadTexts.Line(
-                "cmd.inquiry.x-scale-factor",
-                new string(' ', 3),
-                FixedScalar(c, scales.X).PadLeft(9)
-            );
-            yield return CadTexts.Line(
-                "cmd.inquiry.y-scale-factor",
-                new string(' ', 3),
-                FixedScalar(c, scales.Y).PadLeft(9)
-            );
+            yield return CadTexts.Line("cmd.inquiry.at-point", Indents[16], At(c, reference.Position));
+            yield return CadTexts.Line("cmd.inquiry.x-scale-factor", Indents[3], FixedScalar(c, scales.X).PadLeft(9));
+            yield return CadTexts.Line("cmd.inquiry.y-scale-factor", Indents[3], FixedScalar(c, scales.Y).PadLeft(9));
             yield return CadTexts.Line(
                 "cmd.inquiry.rotation-angle-2",
-                new string(' ', 3),
+                Indents[3],
                 c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(reference.Rotation))).PadLeft(6)
             );
-            yield return CadTexts.Line(
-                "cmd.inquiry.z-scale-factor",
-                new string(' ', 3),
-                FixedScalar(c, scales.Z).PadLeft(9)
-            );
+            yield return CadTexts.Line("cmd.inquiry.z-scale-factor", Indents[3], FixedScalar(c, scales.Z).PadLeft(9));
 
             DxfBlockTableRecord record = reference.DynamicBlockTableRecord ?? reference.BlockTableRecord;
 
             if (!annotative)
             {
-                yield return CadTexts.Line("cmd.inquiry.insunits", new string(' ', 9), UnitName(reference.BlockUnit));
+                yield return CadTexts.Line("cmd.inquiry.insunits", Indents[9], UnitName(reference.BlockUnit));
                 yield return CadTexts.Line(
                     "cmd.inquiry.unit-conversion",
-                    new string(' ', 2),
+                    Indents[2],
                     FixedScalar(c, reference.UnitFactor).PadLeft(9)
                 );
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.scale-uniformly",
-                new string(' ', 2),
+                Indents[2],
                 record != null && record.BlockScaling == DxfBlockScaling.Uniform ? "Yes" : "No"
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.allow-exploding",
-                new string(' ', 2),
+                Indents[2],
                 record == null || record.Explodable ? "Yes" : "No"
             );
 
@@ -2324,33 +2280,25 @@ namespace OpenCAD2D
         private static IEnumerable<string> ListedViewport(CadCommandContext c, DxfViewport viewport)
         {
             yield return viewport.On
-                ? CadTexts.Line("cmd.inquiry.status-on-and-active", new string(' ', 28))
-                : CadTexts.Line("cmd.inquiry.status-off", new string(' ', 28));
+                ? CadTexts.Line("cmd.inquiry.status-on-and-active", Indents[28])
+                : CadTexts.Line("cmd.inquiry.status-off", Indents[28]);
             yield return CadTexts.Line(
                 "cmd.inquiry.scale-relative-to-paper-space-xp",
-                new string(' ', 28),
+                Indents[28],
                 FixedScalar(c, viewport.CustomScale).PadLeft(9)
             );
             string annoScale = CadAnnotationScale.ViewportScaleName(c.Database, viewport)
                 ?? CadViewports.ScaleName(viewport.CustomScale);
-            yield return CadTexts.Line("cmd.inquiry.annotation-scale", new string(' ', 28), annoScale);
+            yield return CadTexts.Line("cmd.inquiry.annotation-scale", Indents[28], annoScale);
 
             if (viewport.Locked)
             {
-                yield return CadTexts.Line("cmd.inquiry.view-lock-is-on", new string(' ', 28));
+                yield return CadTexts.Line("cmd.inquiry.view-lock-is-on", Indents[28]);
             }
 
-            yield return CadTexts.Line("cmd.inquiry.center-point", new string(' ', 12), At(c, viewport.CenterPoint));
-            yield return CadTexts.Line(
-                "cmd.inquiry.width-2",
-                new string(' ', 13),
-                c.FormatLength(viewport.Width).PadLeft(9)
-            );
-            yield return CadTexts.Line(
-                "cmd.inquiry.height",
-                new string(' ', 12),
-                c.FormatLength(viewport.Height).PadLeft(9)
-            );
+            yield return CadTexts.Line("cmd.inquiry.center-point", Indents[12], At(c, viewport.CenterPoint));
+            yield return CadTexts.Line("cmd.inquiry.width-2", Indents[13], c.FormatLength(viewport.Width).PadLeft(9));
+            yield return CadTexts.Line("cmd.inquiry.height", Indents[12], c.FormatLength(viewport.Height).PadLeft(9));
         }
 
         private static IEnumerable<string> ListedRayOrXline(
@@ -2361,11 +2309,11 @@ namespace OpenCAD2D
         {
             GeoVector3 dir = ToUcsVector(c, unitDir);
             double xyLen = Math.Sqrt(dir.X * dir.X + dir.Y * dir.Y);
-            yield return CadTexts.Line("cmd.inquiry.base-point-2", new string(' ', 19), At(c, basePoint));
-            yield return CadTexts.Line("cmd.inquiry.unit-direction", new string(' ', 19), AtVector(c, unitDir));
+            yield return CadTexts.Line("cmd.inquiry.base-point-2", Indents[19], At(c, basePoint));
+            yield return CadTexts.Line("cmd.inquiry.unit-direction", Indents[19], AtVector(c, unitDir));
             yield return CadTexts.Line(
                 "cmd.inquiry.angle-in-xy-plane-2",
-                new string(' ', 19),
+                Indents[19],
                 c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Y, dir.X))).PadLeft(9)
             );
 
@@ -2373,7 +2321,7 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.angle-from-xy-plane",
-                    new string(' ', 19),
+                    Indents[19],
                     c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Z, xyLen))).PadLeft(9)
                 );
             }
@@ -2427,10 +2375,10 @@ namespace OpenCAD2D
 
             yield return CadTexts.Line(
                 "cmd.inquiry.area-4",
-                new string(' ', 29),
+                Indents[29],
                 c.FormatArea(shape.Area, CadCommandContext.AreaStyle.Region)
             );
-            yield return CadTexts.Line("cmd.inquiry.perimeter", new string(' ', 24), c.FormatLength(shape.Perimeter));
+            yield return CadTexts.Line("cmd.inquiry.perimeter", Indents[24], c.FormatLength(shape.Perimeter));
             double[] low = { double.MaxValue, double.MaxValue, double.MaxValue };
             double[] high = { double.MinValue, double.MinValue, double.MinValue };
             bool any = false;
@@ -2487,8 +2435,8 @@ namespace OpenCAD2D
                 + ", Z = "
                 + c.FormatLength(v[2]);
 
-            yield return CadTexts.Line("cmd.inquiry.bounding-box-lower-bound", new string(' ', 3), Bound(low));
-            yield return CadTexts.Line("cmd.inquiry.upper-bound", new string(' ', 17), Bound(high));
+            yield return CadTexts.Line("cmd.inquiry.bounding-box-lower-bound", Indents[3], Bound(low));
+            yield return CadTexts.Line("cmd.inquiry.upper-bound", Indents[17], Bound(high));
         }
 
         // Of a 3DSOLID, a BODY or a surface: its history, which AutoCAD writes first, and the box of its faces.
@@ -2498,7 +2446,7 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.history",
-                    new string(' ', 9),
+                    Indents[9],
                     CadSolids.HasHistory(body) ? "Record" : "None"
                 );
             }
@@ -2555,12 +2503,12 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.area-4",
-                    new string(' ', 29),
+                    Indents[29],
                     c.FormatArea(ellipse.Area, CadCommandContext.AreaStyle.Ellipse)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-circumference",
-                    new string(' ', 20),
+                    Indents[20],
                     c.FormatLength(ellipse.GetDistanceAtParameter(ellipse.EndParam))
                 );
             }
@@ -2568,20 +2516,20 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-length",
-                    new string(' ', 27),
+                    Indents[27],
                     c.FormatLength(ellipse.GetDistanceAtParameter(ellipse.EndParam))
                 );
             }
 
-            yield return CadTexts.Line("cmd.inquiry.row-center", new string(' ', 27), Spaced(c, ellipse.Center, false));
+            yield return CadTexts.Line("cmd.inquiry.row-center", Indents[27], Spaced(c, ellipse.Center, false));
             yield return CadTexts.Line(
                 "cmd.inquiry.row-major-axis",
-                new string(' ', 23),
+                Indents[23],
                 Spaced(c, ellipse.Center + ellipse.MajorAxis, true, ellipse.Center)
             );
             yield return CadTexts.Line(
                 "cmd.inquiry.row-minor-axis",
-                new string(' ', 23),
+                Indents[23],
                 Spaced(c, ellipse.Center + ellipse.MinorAxis, true, ellipse.Center)
             );
 
@@ -2589,29 +2537,29 @@ namespace OpenCAD2D
             {
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-start-point",
-                    new string(' ', 22),
+                    Indents[22],
                     Spaced(c, ellipse.StartPoint, false)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-end-point",
-                    new string(' ', 24),
+                    Indents[24],
                     Spaced(c, ellipse.EndPoint, false)
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-start-angle",
-                    new string(' ', 22),
+                    Indents[22],
                     c.FormatAngle(c.Session.CountAngle(ellipse.StartAngle))
                 );
                 yield return CadTexts.Line(
                     "cmd.inquiry.row-end-angle",
-                    new string(' ', 24),
+                    Indents[24],
                     c.FormatAngle(c.Session.CountAngle(ellipse.EndAngle))
                 );
             }
 
             yield return CadTexts.Line(
                 "cmd.inquiry.row-radius-ratio",
-                new string(' ', 21),
+                Indents[21],
                 FixedScalar(c, ellipse.RadiusRatio)
             );
         }
@@ -2691,7 +2639,7 @@ namespace OpenCAD2D
                     {
                         yield return CadTexts.Line(
                             "cmd.inquiry.rotation-2",
-                            new string(' ', 1),
+                            Indents[1],
                             c.FormatAngle(c.Database.Angdir ? -turn : turn).PadLeft(6)
                         );
                     }
@@ -2770,7 +2718,7 @@ namespace OpenCAD2D
                     yield return CadTexts.Get("cmd.inquiry.type-diameter");
                     yield return CadTexts.Line(
                         "cmd.inquiry.defining-point-2",
-                        new string(' ', 7),
+                        Indents[7],
                         At(c, Shown(10, diametric.FarChordPoint))
                     );
                     yield return CadTexts.Line("cmd.inquiry.defining-point", At(c, Shown(15, diametric.ChordPoint)));
@@ -2841,10 +2789,10 @@ namespace OpenCAD2D
         {
             yield return CadTexts.Line(
                 "cmd.inquiry.location-2",
-                new string(' ', 19),
+                Indents[19],
                 At(c, CadProperties.ToleranceAt(c.Database, frame))
             );
-            yield return CadTexts.Line("cmd.inquiry.text", new string(' ', 19), frame.Text);
+            yield return CadTexts.Line("cmd.inquiry.text", Indents[19], frame.Text);
             string styleName = string.IsNullOrEmpty(frame.DimensionStyleName) ? "Standard" : frame.DimensionStyleName;
             yield return CadTexts.Line("cmd.inquiry.dimension-style", styleName);
 
@@ -2855,7 +2803,7 @@ namespace OpenCAD2D
 
             yield return CadTexts.Line(
                 "cmd.inquiry.annotative-listed",
-                new string(' ', 19),
+                Indents[19],
                 frame.Annotative == DxfAnnotativeStates.True ? "Yes" : "No"
             );
         }
@@ -2924,7 +2872,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
-                yield return CadTexts.Line("cmd.inquiry.at-point", new string(' ', 7), AtCommas(c, corners[i]));
+                yield return CadTexts.Line("cmd.inquiry.at-point", Indents[7], AtCommas(c, corners[i]));
             }
         }
 
@@ -2977,7 +2925,7 @@ namespace OpenCAD2D
             }
 
             bool annotative = leader.Annotative == DxfAnnotativeStates.True;
-            yield return CadTexts.Line("cmd.inquiry.annotative-listed", new string(' ', 8), annotative ? "Yes" : "No");
+            yield return CadTexts.Line("cmd.inquiry.annotative-listed", Indents[8], annotative ? "Yes" : "No");
 
             if (annotative)
             {
@@ -2985,7 +2933,7 @@ namespace OpenCAD2D
 
                 if (active != null)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", new string(' ', 2), active.Name);
+                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", Indents[2], active.Name);
                 }
             }
         }
@@ -3130,7 +3078,7 @@ namespace OpenCAD2D
 
                 if (active != null)
                 {
-                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", new string(' ', 2), active.Name);
+                    yield return CadTexts.Line("cmd.inquiry.annotative-scale", Indents[2], active.Name);
                 }
             }
         }

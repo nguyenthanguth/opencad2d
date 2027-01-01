@@ -617,7 +617,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The words of the last choice of the colour list: it opens Select Color.</summary>
-        public const string SelectColor = DrawingWindowColorsViewModel.SelectColor;
+        public static readonly string SelectColor = DrawingWindowColorsViewModel.SelectColor;
 
         /// <summary>Gets the words AutoCAD gives the colour: "Unselected grip color", "Hover grip color", "Selected grip color", "Grip contour color".</summary>
         public string Label { get; }

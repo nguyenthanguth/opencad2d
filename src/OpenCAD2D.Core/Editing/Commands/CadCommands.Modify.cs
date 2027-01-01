@@ -4769,7 +4769,11 @@ namespace OpenCAD2D
 
             if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
             {
-                c.Write(BelongsToModel(done, entity is DxfDimension ? "dimension" : CadOwnerEditGate.Describe(entity)));
+                string kind =
+                    entity is DxfDimension
+                        ? CadTexts.Get("cmd.common.kind-dimension")
+                        : CadOwnerEditGate.Describe(entity);
+                c.Write(BelongsToModel(done, kind));
                 return false;
             }
 

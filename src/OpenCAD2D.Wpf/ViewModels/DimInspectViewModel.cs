@@ -23,12 +23,10 @@ namespace OpenCAD2D.Wpf
         public CadDimInspectRequest Request { get; }
 
         /// <summary>Gets the title of the window.</summary>
-        public string WindowTitle => "Inspection Dimension";
+        public string WindowTitle => CadTexts.Get("ui.dim-inspect.title.inspection-dimension");
 
         /// <summary>Gets what the dialog says it is for: "1 dimension selected." or "3 dimensions selected."</summary>
-        public string Selected =>
-            Request.DimensionCount.ToString(CultureInfo.InvariantCulture)
-            + (Request.DimensionCount == 1 ? " dimension selected." : " dimensions selected.");
+        public string Selected => CadTexts.Plural("ui.dim-inspect.dimensions-selected", Request.DimensionCount);
 
         /// <summary>Gets whether Remove Inspection is offered: a dimension selected has an inspection.</summary>
         public bool CanRemove => Request.HasInspection;

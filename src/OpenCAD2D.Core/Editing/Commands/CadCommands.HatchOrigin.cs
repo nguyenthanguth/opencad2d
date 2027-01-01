@@ -54,7 +54,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write(reason ?? CadTexts.Line("cmd.hatch-origin.the-hatch-may-not-be-changed", handle));
+                    c.Write(reason ?? CadTexts.Format("cmd.hatch-origin.the-hatch-may-not-be-changed", handle));
                 }
             }
 

@@ -59,7 +59,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                c.Write(CadTexts.Line("cmd.hatch-typed.current-hatch-pattern", HatchPatternShown(settings)));
+                c.Write(CadTexts.Format("cmd.hatch-typed.current-hatch-pattern", HatchPatternShown(settings)));
                 yield return CadPrompt
                     .ForPoint(
                         CadTexts.Get("cmd.hatch-typed.specify-internal-point"),

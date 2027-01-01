@@ -2018,7 +2018,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, rule));
+                c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for", name, rule));
             }
 
             while (true)
@@ -2045,13 +2045,13 @@ namespace OpenCAD2D
                         kind == CadGeoKind.Tangent && IsLine(work, first)
                             ? CadTexts.Get("cmd.geometric-constraints.select-a-circle-arc-or-ellipse")
                             : rule;
-                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, wanted));
+                    c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for", name, wanted));
                     continue;
                 }
 
                 if (first.SameObject(second))
                 {
-                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-second", name));
+                    c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for-select-a-second", name));
                     continue;
                 }
 
@@ -2059,7 +2059,7 @@ namespace OpenCAD2D
 
                 if (bothRefused != null)
                 {
-                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, bothRefused));
+                    c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for", name, bothRefused));
                     continue;
                 }
 
@@ -2323,7 +2323,7 @@ namespace OpenCAD2D
 
                 if (!fits(work, picked))
                 {
-                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for", name, rule));
+                    c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for", name, rule));
                     continue;
                 }
 
@@ -2374,7 +2374,7 @@ namespace OpenCAD2D
 
                 if ((made == CadGeoKind.EqualRadius) != IsRound(work, second) && kind == null)
                 {
-                    c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-an-object", name));
+                    c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for-select-an-object", name));
                     continue;
                 }
 
@@ -2491,7 +2491,7 @@ namespace OpenCAD2D
 
                     if (!IsAxis(work, line))
                     {
-                        c.Write(CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-line", name));
+                        c.Write(CadTexts.Format("cmd.geometric-constraints.invalid-selection-for-select-a-line", name));
                         continue;
                     }
 
@@ -2545,7 +2545,7 @@ namespace OpenCAD2D
                     if (first.Equals(second))
                     {
                         c.Write(
-                            CadTexts.Line("cmd.geometric-constraints.invalid-selection-for-select-a-second-2", name)
+                            CadTexts.Format("cmd.geometric-constraints.invalid-selection-for-select-a-second-2", name)
                         );
                         continue;
                     }

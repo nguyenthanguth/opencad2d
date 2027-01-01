@@ -26,7 +26,7 @@ namespace OpenCAD2D.Wpf
             Color = color;
             Name = color.IsByColor
                 ? SelectColorViewModel.Text(color)
-                : "Color " + color.ColorIndex.ToString(CultureInfo.InvariantCulture);
+                : CadTexts.Format("ui.table-cell.color", color.ColorIndex.ToString(CultureInfo.InvariantCulture));
             Index = color.IsByColor ? (int?)null : color.ColorIndex;
         }
 
@@ -86,15 +86,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>The alignments, as the tab's menu lists them.</summary>
         public static readonly IReadOnlyList<string> Alignments = new[]
         {
-            "Top Left",
-            "Top Center",
-            "Top Right",
-            "Middle Left",
-            "Middle Center",
-            "Middle Right",
-            "Bottom Left",
-            "Bottom Center",
-            "Bottom Right",
+            CadTexts.Get("ui.table-cell.top-left"),
+            CadTexts.Get("ui.table-cell.top-center"),
+            CadTexts.Get("ui.table-cell.top-right"),
+            CadTexts.Get("ui.table-cell.middle-left"),
+            CadTexts.Get("ui.table-cell.middle-center"),
+            CadTexts.Get("ui.table-cell.middle-right"),
+            CadTexts.Get("ui.table-cell.bottom-left"),
+            CadTexts.Get("ui.table-cell.bottom-center"),
+            CadTexts.Get("ui.table-cell.bottom-right"),
         };
 
         private readonly MainViewModel _model;
@@ -117,18 +117,18 @@ namespace OpenCAD2D.Wpf
             _anchorColumn = _column = column;
             _fills = new[]
             {
-                new TableFillChoice("None", null),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.none"), null),
                 new TableFillChoice("ByBlock", 0),
                 new TableFillChoice("ByLayer", 256),
-                new TableFillChoice("Red", 1),
-                new TableFillChoice("Yellow", 2),
-                new TableFillChoice("Green", 3),
-                new TableFillChoice("Cyan", 4),
-                new TableFillChoice("Blue", 5),
-                new TableFillChoice("Magenta", 6),
-                new TableFillChoice("White", 7),
-                new TableFillChoice("Color 8", 8),
-                new TableFillChoice("Color 9", 9),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.red"), 1),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.yellow"), 2),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.green"), 3),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.cyan"), 4),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.blue"), 5),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.magenta"), 6),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.white"), 7),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.color-8"), 8),
+                new TableFillChoice(CadTexts.Get("ui.table-cell.color-9"), 9),
             };
             InsertAboveCommand = new DelegateCommand(_ =>
                 Do(d => CadTableEditor.InsertRow(d, Handle, Range.TopRow, false))
@@ -197,13 +197,13 @@ namespace OpenCAD2D.Wpf
                     + CadTableEditor.CellName(_range.BottomRow, _range.RightColumn);
 
         /// <summary>The By Row/Column entry of the Cell Styles box: the cells take the style of their row.</summary>
-        public const string ByRow = "By Row/Column";
+        public static readonly string ByRow = CadTexts.Get("ui.table-cell.by-row-column");
 
         /// <summary>The entry of the Cell Styles box that opens the Create New Cell Style dialog.</summary>
-        public const string CreateNewStyle = "Create New Cell Style…";
+        public static readonly string CreateNewStyle = CadTexts.Get("ui.table-cell.create-new-cell-style");
 
         /// <summary>The entry of the Cell Styles box that opens the Manage Cell Styles dialog.</summary>
-        public const string ManageStyles = "Manage Cell Styles…";
+        public static readonly string ManageStyles = CadTexts.Get("ui.table-cell.manage-cell-styles");
 
         /// <summary>Gets the cell style of the first cell, as the Cell Styles box shows it: that its TABLECONTENT names, else its row's, Title, Header or Data.</summary>
         public string CellStyleName
@@ -211,7 +211,9 @@ namespace OpenCAD2D.Wpf
             get
             {
                 DxfTable table = Table;
-                return table == null ? "Data" : CadTableEditor.CellStyleOf(table, _range.TopRow, _range.LeftColumn);
+                return table == null
+                    ? CadTexts.Get("ui.table-cell.data")
+                    : CadTableEditor.CellStyleOf(table, _range.TopRow, _range.LeftColumn);
             }
         }
 
@@ -409,10 +411,10 @@ namespace OpenCAD2D.Wpf
                     table == null ? DxfCellState.None : table.GetCellState(_range.TopRow, _range.LeftColumn);
                 bool content = (state & (DxfCellState.ContentLocked | DxfCellState.ContentReadOnly)) != 0;
                 bool format = (state & (DxfCellState.FormatLocked | DxfCellState.FormatReadOnly)) != 0;
-                return content && format ? "Content and Format Locked"
-                    : content ? "Content Locked"
-                    : format ? "Format Locked"
-                    : "Unlocked";
+                return content && format ? CadTexts.Get("ui.table-cell.content-and-format-locked")
+                    : content ? CadTexts.Get("ui.table-cell.content-locked")
+                    : format ? CadTexts.Get("ui.table-cell.format-locked")
+                    : CadTexts.Get("ui.table-cell.unlocked");
             }
         }
 
@@ -462,90 +464,160 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<CadMenuItemViewModel> cells = new[]
             {
-                Item("Cut", () => CutCommand.Execute(null), table != null, "Ctrl+X"),
-                Item("Copy", () => CopyCommand.Execute(null), table != null, "Ctrl+C"),
-                Item("Paste", () => PasteCommand.Execute(null), _model.TableCellClip != null, "Ctrl+V"),
+                Item(
+                    CadTexts.Get("ui.table-cell.cut"),
+                    () => CutCommand.Execute(null),
+                    table != null,
+                    CadTexts.Get("ui.table-cell.tip.ctrl-x")
+                ),
+                Item(
+                    CadTexts.Get("ui.table-cell.copy"),
+                    () => CopyCommand.Execute(null),
+                    table != null,
+                    CadTexts.Get("ui.table-cell.tip.ctrl-c")
+                ),
+                Item(
+                    CadTexts.Get("ui.table-cell.paste"),
+                    () => PasteCommand.Execute(null),
+                    _model.TableCellClip != null,
+                    CadTexts.Get("ui.table-cell.tip.ctrl-v")
+                ),
                 Line(),
-                new CadMenuItemViewModel("Cell Style", true, CellStyleItems(table)),
-                Item("Background Fill…", PickFill),
-                new CadMenuItemViewModel("Alignment", alignments),
-                Item("Borders…", BordersDialog),
-                new CadMenuItemViewModel("Locking", true, LockItems()),
-                Item("Data Format…", () => DataFormat(null)),
+                new CadMenuItemViewModel(CadTexts.Get("ui.table-cell.cell-style"), true, CellStyleItems(table)),
+                Item(CadTexts.Get("ui.table-cell.background-fill"), PickFill),
+                new CadMenuItemViewModel(CadTexts.Get("ui.table-cell.alignment"), alignments),
+                Item(CadTexts.Get("ui.table-cell.borders"), BordersDialog),
+                new CadMenuItemViewModel(CadTexts.Get("ui.table-cell.locking"), true, LockItems()),
+                Item(CadTexts.Get("ui.table-cell.data-format"), () => DataFormat(null)),
                 Line(),
-                Item("Match Cell", () => RunOnCell("MATCHCELL"), table != null),
-                Item("Remove All Property Overrides", () => RemoveOverridesCommand.Execute(null)),
+                Item(CadTexts.Get("ui.table-cell.match-cell"), () => RunOnCell("MATCHCELL"), table != null),
+                Item(CadTexts.Get("ui.table-cell.remove-all-property-overrides"), () =>
+                    RemoveOverridesCommand.Execute(null)
+                ),
                 table != null && table.GetDataLink(_row, _column) != null
-                    ? new CadMenuItemViewModel("Data Links", true, DataLinkItems(table))
-                    : new CadMenuItemViewModel("Data Link…", () => LinkCellCommand.Execute(null), table != null),
+                    ? new CadMenuItemViewModel(CadTexts.Get("ui.table-cell.data-links"), true, DataLinkItems(table))
+                    : new CadMenuItemViewModel(
+                        CadTexts.Get("ui.table-cell.data-link"),
+                        () => LinkCellCommand.Execute(null),
+                        table != null
+                    ),
                 Line(),
                 new CadMenuItemViewModel(
-                    "Insert",
+                    CadTexts.Get("ui.table-cell.insert"),
                     true,
                     new[]
                     {
-                        Item("Block…", InsertBlock, table != null),
-                        Item("Field…", InsertField, table != null && _model.ShowField != null),
+                        Item(CadTexts.Get("ui.table-cell.block"), InsertBlock, table != null),
+                        Item(
+                            CadTexts.Get("ui.table-cell.field"),
+                            InsertField,
+                            table != null && _model.ShowField != null
+                        ),
                         new CadMenuItemViewModel(
-                            "Formula",
+                            CadTexts.Get("ui.table-cell.formula"),
                             table != null,
                             new[]
                             {
-                                Item("Sum", () => InsertFormula("Sum")),
-                                Item("Average", () => InsertFormula("Average")),
-                                Item("Count", () => InsertFormula("Count")),
-                                Item("Cell", () => InsertFormula("Cell")),
-                                Item("Equation", () => InsertFormula("Equation")),
+                                Item(CadTexts.Get("ui.table-cell.sum"), () =>
+                                    InsertFormula(CadTexts.Get("ui.table-cell.sum"))
+                                ),
+                                Item(CadTexts.Get("ui.table-cell.average"), () =>
+                                    InsertFormula(CadTexts.Get("ui.table-cell.average"))
+                                ),
+                                Item(CadTexts.Get("ui.table-cell.count"), () =>
+                                    InsertFormula(CadTexts.Get("ui.table-cell.count"))
+                                ),
+                                Item(CadTexts.Get("ui.table-cell.cell"), () =>
+                                    InsertFormula(CadTexts.Get("ui.table-cell.cell"))
+                                ),
+                                Item(CadTexts.Get("ui.table-cell.equation"), () =>
+                                    InsertFormula(CadTexts.Get("ui.table-cell.equation"))
+                                ),
                             }
                         ),
                     }
                 ),
-                Item("Edit Text", () => EditCell()),
-                Grey("Manage Content…", "Not built: a cell holds one content here, so there is none to manage."),
-                Item("Delete All Contents", () => ClearContentsCommand.Execute(null), keys: "Del"),
+                Item(CadTexts.Get("ui.table-cell.edit-text"), () => EditCell()),
+                Grey(
+                    CadTexts.Get("ui.table-cell.manage-content"),
+                    CadTexts.Get("ui.table-cell.tip.not-built-a-cell-holds-one")
+                ),
+                Item(
+                    CadTexts.Get("ui.table-cell.delete-all-contents"),
+                    () => ClearContentsCommand.Execute(null),
+                    keys: CadTexts.Get("ui.table-cell.del")
+                ),
                 Line(),
                 new CadMenuItemViewModel(
-                    "Columns",
+                    CadTexts.Get("ui.table-cell.columns"),
                     true,
                     new[]
                     {
-                        Item("Insert Left", () => InsertLeftCommand.Execute(null)),
-                        Item("Insert Right", () => InsertRightCommand.Execute(null)),
-                        Item("Delete", () => DeleteColumnsCommand.Execute(null), !everyColumn),
+                        Item(CadTexts.Get("ui.table-cell.insert-left"), () => InsertLeftCommand.Execute(null)),
+                        Item(CadTexts.Get("ui.table-cell.insert-right"), () => InsertRightCommand.Execute(null)),
+                        Item(
+                            CadTexts.Get("ui.table-cell.delete"),
+                            () => DeleteColumnsCommand.Execute(null),
+                            !everyColumn
+                        ),
                         Line(),
-                        Item("Size Equally", () => SizeColumnsEquallyCommand.Execute(null), !oneColumn),
-                        Item("Resize", () => _model.CellGripDragRequested?.Invoke(1), table != null),
+                        Item(
+                            CadTexts.Get("ui.table-cell.size-equally"),
+                            () => SizeColumnsEquallyCommand.Execute(null),
+                            !oneColumn
+                        ),
+                        Item(
+                            CadTexts.Get("ui.table-cell.resize"),
+                            () => _model.CellGripDragRequested?.Invoke(1),
+                            table != null
+                        ),
                     }
                 ),
                 new CadMenuItemViewModel(
-                    "Rows",
+                    CadTexts.Get("ui.table-cell.rows"),
                     new[]
                     {
-                        Item("Insert Above", () => InsertAboveCommand.Execute(null)),
-                        Item("Insert Below", () => InsertBelowCommand.Execute(null)),
-                        Item("Delete", () => DeleteRowsCommand.Execute(null), !everyRow),
+                        Item(CadTexts.Get("ui.table-cell.insert-above"), () => InsertAboveCommand.Execute(null)),
+                        Item(CadTexts.Get("ui.table-cell.insert-below"), () => InsertBelowCommand.Execute(null)),
+                        Item(CadTexts.Get("ui.table-cell.delete"), () => DeleteRowsCommand.Execute(null), !everyRow),
                         Line(),
-                        Item("Size Equally", () => SizeRowsEquallyCommand.Execute(null), !oneRow),
-                        Item("Resize", () => _model.CellGripDragRequested?.Invoke(2), table != null),
+                        Item(
+                            CadTexts.Get("ui.table-cell.size-equally"),
+                            () => SizeRowsEquallyCommand.Execute(null),
+                            !oneRow
+                        ),
+                        Item(
+                            CadTexts.Get("ui.table-cell.resize"),
+                            () => _model.CellGripDragRequested?.Invoke(2),
+                            table != null
+                        ),
                     }
                 ),
                 Line(),
                 new CadMenuItemViewModel(
-                    "Merge",
+                    CadTexts.Get("ui.table-cell.merge"),
                     CanMerge,
                     new[]
                     {
-                        Item("All", () => MergeAllCommand.Execute(null)),
-                        Item("By Row", () => MergeByRowCommand.Execute(null), !oneColumn),
-                        Item("By Column", () => MergeByColumnCommand.Execute(null), !oneRow),
+                        Item(CadTexts.Get("ui.table-cell.all"), () => MergeAllCommand.Execute(null)),
+                        Item(CadTexts.Get("ui.table-cell.by-row"), () => MergeByRowCommand.Execute(null), !oneColumn),
+                        Item(
+                            CadTexts.Get("ui.table-cell.by-column"),
+                            () => MergeByColumnCommand.Execute(null),
+                            !oneRow
+                        ),
                     }
                 ),
-                Item("Unmerge", () => UnmergeCommand.Execute(null), MeetsMerged(table)),
+                Item(CadTexts.Get("ui.table-cell.unmerge"), () => UnmergeCommand.Execute(null), MeetsMerged(table)),
                 Line(),
-                Item("Properties", () => _model.IsPropertiesPanelShown = true, keys: "Ctrl+1"),
+                Item(
+                    CadTexts.Get("ui.table-cell.properties"),
+                    () => _model.IsPropertiesPanelShown = true,
+                    keys: "Ctrl+1"
+                ),
                 Grey(
-                    "Quick Properties",
-                    "Not built: Quick Properties shows the properties of objects, not those of cells; the Table Cell tab sets them."
+                    CadTexts.Get("ui.table-cell.quick-properties"),
+                    CadTexts.Get("ui.table-cell.tip.not-built-quick-properties-shows-the")
                 ),
             };
 
@@ -557,8 +629,10 @@ namespace OpenCAD2D.Wpf
             // A sheet list table (A12 4e) has its two items ahead of the others, as the board draws them.
             return new[]
             {
-                Item("Update Sheet List Table", () => _model.UpdateSheetListTable(Handle)),
-                Item("Edit Sheet List Table Settings…", () => _model.EditSheetListTable(Handle)),
+                Item(CadTexts.Get("ui.table-cell.update-sheet-list-table"), () => _model.UpdateSheetListTable(Handle)),
+                Item(CadTexts.Get("ui.table-cell.edit-sheet-list-table-settings"), () =>
+                    _model.EditSheetListTable(Handle)
+                ),
                 Line(),
             }
                 .Concat(cells)
@@ -612,7 +686,13 @@ namespace OpenCAD2D.Wpf
             var items = new List<CadMenuItemViewModel>();
 
             foreach (
-                string name in new[] { "Unlocked", "Content Locked", "Format Locked", "Content and Format Locked" }
+                string name in new[]
+                {
+                    CadTexts.Get("ui.table-cell.unlocked"),
+                    CadTexts.Get("ui.table-cell.content-locked"),
+                    CadTexts.Get("ui.table-cell.format-locked"),
+                    CadTexts.Get("ui.table-cell.content-and-format-locked"),
+                }
             )
             {
                 string chosen = name;
@@ -714,7 +794,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.ShowInsertTableBlock == null)
             {
-                _model.Session?.Write("The Insert a Block in a Table Cell dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-insert-a-block-in-a"));
                 return;
             }
 
@@ -768,7 +848,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.ShowField == null)
             {
-                _model.Session?.Write("The Field dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-field-dialog-is-shown-by"));
                 return;
             }
 
@@ -809,7 +889,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.ShowCellBorders == null)
             {
-                _model.Session?.Write("The Cell Border Properties dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-cell-border-properties-dialog-is"));
                 return;
             }
 
@@ -861,7 +941,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (_model.ShowDataFormat == null)
             {
-                _model.Session?.Write("The Table Cell Format dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-table-cell-format-dialog-is"));
                 return;
             }
             else if (!_model.ShowDataFormat(dialog) || !dialog.IsConfirmed)
@@ -895,13 +975,13 @@ namespace OpenCAD2D.Wpf
 
             if (style == null)
             {
-                _model.Session?.Write("The table is written in no table style to make a cell style in.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-table-is-written-in-no"));
                 return;
             }
 
             if (_model.ShowCreateCellStyle == null)
             {
-                _model.Session?.Write("The Create New Cell Style dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-create-new-cell-style-dialog"));
                 return;
             }
 
@@ -921,9 +1001,7 @@ namespace OpenCAD2D.Wpf
 
             if (style == null || _model.ShowManageCellStyles == null || _model.Document == null)
             {
-                _model.Session?.Write(
-                    "The table is written in no table style, or the window shows no Manage Cell Styles dialog."
-                );
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-table-is-written-in-no-2"));
                 return;
             }
 
@@ -1155,7 +1233,7 @@ namespace OpenCAD2D.Wpf
 
             if (_model.PickColor == null)
             {
-                _model.Session?.Write("The Select Color dialog is shown by the window.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-select-color-dialog-is-shown"));
                 return;
             }
 
@@ -1293,21 +1371,39 @@ namespace OpenCAD2D.Wpf
             return new[]
             {
                 new CadMenuItemViewModel(
-                    "Link Cell…",
+                    CadTexts.Get("ui.table-cell.link-cell"),
                     () => LinkCellCommand.Execute(null),
                     table != null && here == null
                 ),
                 new CadMenuItemViewModel(
-                    here == null ? "Edit Data Link…" : "Edit Data Link \"" + here.Name + "\"…",
+                    here == null
+                        ? CadTexts.Get("ui.table-cell.edit-data-link")
+                        : CadTexts.Format("ui.table-cell.edit-data-link-2", here.Name),
                     () => _model.EditDataLink?.Invoke(here.Name),
                     here != null && _model.EditDataLink != null && here.DataAdapterId == CadDataSource.ExcelAdapter
                 ),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Update Table Data Links", () => DownloadCommand.Execute(null), any),
-                new CadMenuItemViewModel("Download Changes from Source File", () => DownloadCommand.Execute(null), any),
-                new CadMenuItemViewModel("Upload User Changes to Source File", () => UploadCommand.Execute(null), any),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.table-cell.update-table-data-links"),
+                    () => DownloadCommand.Execute(null),
+                    any
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.table-cell.download-changes-from-source-file"),
+                    () => DownloadCommand.Execute(null),
+                    any
+                ),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.table-cell.upload-user-changes-to-source-file"),
+                    () => UploadCommand.Execute(null),
+                    any
+                ),
                 CadMenuItemViewModel.Separator(),
-                new CadMenuItemViewModel("Detach Data Link", () => DetachLinkCommand.Execute(null), here != null),
+                new CadMenuItemViewModel(
+                    CadTexts.Get("ui.table-cell.detach-data-link"),
+                    () => DetachLinkCommand.Execute(null),
+                    here != null
+                ),
             };
         }
 
@@ -1323,14 +1419,14 @@ namespace OpenCAD2D.Wpf
 
             if (!CadDataLinks.CanHold(document))
             {
-                _model.Session?.Write("Data links need a drawing of AutoCAD 2007 or later.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.data-links-need-a-drawing-of"));
                 return;
             }
 
             if (CadDataLinks.List(document).Count == 0)
             {
-                _model.Session?.Write("No data links exist in the current drawing.");
-                _model.Session?.Write("To create a data link, use the DATALINK command.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.no-data-links-exist-in-the"));
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.to-create-a-data-link-use"));
                 return;
             }
 
@@ -1357,7 +1453,7 @@ namespace OpenCAD2D.Wpf
 
             if (links.Count == 0)
             {
-                _model.Session?.Write("The table has no data link.");
+                _model.Session?.Write(CadTexts.Get("ui.table-cell.the-table-has-no-data-link"));
                 return;
             }
 

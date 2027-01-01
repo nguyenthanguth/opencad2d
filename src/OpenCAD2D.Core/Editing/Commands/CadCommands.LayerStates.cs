@@ -332,7 +332,7 @@ namespace OpenCAD2D
                         if (CadLayerStates.Find(c.Database, typed) != null)
                         {
                             c.Write(
-                                CadTexts.Line(
+                                CadTexts.Format(
                                     "cmd.layer-states.layer-state-already-exists",
                                     CadLayerStates.NameOf(c.Database, typed)
                                 )
@@ -450,7 +450,7 @@ namespace OpenCAD2D
                         }
                         else if (taken != null && !string.Equals(taken, state, StringComparison.Ordinal))
                         {
-                            c.Write(CadTexts.Line("cmd.layer-states.a-layer-state-named-already-exists", typed));
+                            c.Write(CadTexts.Format("cmd.layer-states.a-layer-state-named-already-exists", typed));
                         }
                         else
                         {

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    Title="{Binding Title}"
+    Title="{local:Shown Title}"
     Width="860"
     Height="480"
     MinWidth="520"
@@ -61,7 +61,7 @@
                 MouseLeftButtonUp="OnTitleBarUp"
                 MouseRightButtonUp="OnTitleBarRightUp"
                 LostMouseCapture="OnTitleBarLost"
-                ToolTip="Drag to move or dock; right-click for palette menu"
+                ToolTip="{local:T ui.layer-manager.tip.drag-to-move-or-dock-right}"
             >
                 <DockPanel>
                     <Button
@@ -71,8 +71,8 @@
                         Margin="0,2,0,0"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
-                        AutomationProperties.Name="Close"
+                        ToolTip="{local:T ui.layer-manager.tip.close}"
+                        AutomationProperties.Name="{local:T ui.layer-manager.reader.close}"
                     />
                     <Button
                         x:Name="MenuButton"
@@ -86,11 +86,11 @@
                         FontSize="11"
                         Foreground="{StaticResource GhTextMuted}"
                         Click="OnMenuButtonClick"
-                        ToolTip="Layer Properties Manager menu"
-                        AutomationProperties.Name="Layer Properties Manager menu"
+                        ToolTip="{local:T ui.layer-manager.tip.layer-properties-manager-menu}"
+                        AutomationProperties.Name="{local:T ui.layer-manager.reader.layer-properties-manager-menu}"
                     />
                     <TextBlock
-                        Text="LAYER PROPERTIES MANAGER"
+                        Text="{local:T ui.workspace.title.layer-properties-manager}"
                         FontSize="10.5"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource GhTextMuted}"

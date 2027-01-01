@@ -58,9 +58,9 @@
                     x:Name="FitButton"
                     IsTabStop="False"
                     Style="{StaticResource GhDialogButton}"
-                    Content="Fit"
+                    Content="{local:T ui.style-preview-panel.fit}"
                     Padding="8,2"
-                    ToolTip="Show the whole sample (double click)"
+                    ToolTip="{local:T ui.style-preview-panel.tip.show-the-whole-sample-double-click}"
                 />
                 <TextBlock
                     x:Name="ZoomText"
@@ -69,26 +69,26 @@
                     VerticalAlignment="Center"
                     TextAlignment="Right"
                     Foreground="{StaticResource GhTextMuted}"
-                    ToolTip="Zoom, in percent of Fit; the wheel zooms about the pointer"
+                    ToolTip="{local:T ui.style-preview-panel.tip.zoom-in-percent-of-fit-the}"
                 />
                 <RadioButton
                     x:Name="BlackGround"
                     Style="{StaticResource GroundSwatch}"
                     Background="Black"
                     GroupName="PreviewGround"
-                    ToolTip="Black ground"
+                    ToolTip="{local:T ui.style-preview-panel.tip.black-ground}"
                 />
                 <RadioButton
                     x:Name="WhiteGround"
                     Style="{StaticResource GroundSwatch}"
                     Background="White"
                     GroupName="PreviewGround"
-                    ToolTip="White ground"
+                    ToolTip="{local:T ui.style-preview-panel.tip.white-ground}"
                 />
             </StackPanel>
             <TextBlock
                 x:Name="TitleText"
-                ToolTip="Drag to move the sample, the wheel zooms at the pointer, a double click shows all. With the preview focused: arrows move, + and - zoom, Home shows all"
+                ToolTip="{local:T ui.style-preview-panel.tip.drag-to-move-the-sample-the}"
                 FontSize="13"
                 FontWeight="SemiBold"
                 VerticalAlignment="Center"

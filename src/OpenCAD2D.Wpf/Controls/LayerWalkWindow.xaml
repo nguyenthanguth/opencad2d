@@ -82,7 +82,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.layer-walk.tip.close}"
                     />
                     <TextBlock Text="LayerWalk" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
@@ -93,7 +93,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.layer-walk.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Background="{StaticResource GhClose}"
@@ -106,10 +106,10 @@
                     />
                     <CheckBox
                         Style="{StaticResource StyleCheck}"
-                        Content="Restore on exit"
+                        Content="{local:T ui.layer-walk.restore-on-exit}"
                         IsChecked="{Binding RestoreOnExit, Mode=TwoWay}"
                         VerticalAlignment="Center"
-                        ToolTip="Put every layer back as it was when LayerWalk closes"
+                        ToolTip="{local:T ui.layer-walk.tip.put-every-layer-back-as-it}"
                     />
                 </DockPanel>
             </Border>
@@ -118,7 +118,7 @@
                 <DockPanel Margin="0,0,0,8">
                     <TextBlock
                         DockPanel.Dock="Left"
-                        Text="Filter:"
+                        Text="{local:T ui.layer-walk.filter}"
                         VerticalAlignment="Center"
                         Margin="0,0,8,0"
                         Foreground="{StaticResource GhTextMuted}"
@@ -127,25 +127,25 @@
                         Style="{StaticResource StyleBox}"
                         Tag="*"
                         Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        ToolTip="Wild cards: * any run, ? one character, # a digit, a comma between patterns"
-                        AutomationProperties.Name="Layer filter"
+                        ToolTip="{local:T ui.layer-walk.tip.wild-cards-any-run-one-character}"
+                        AutomationProperties.Name="{local:T ui.layer-walk.reader.layer-filter}"
                     />
                 </DockPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Select Objects"
+                        Content="{local:T ui.layer-walk.select-objects}"
                         Padding="10,4"
                         Margin="0,0,8,0"
                         Click="OnSelectObjects"
-                        ToolTip="Pick objects on the canvas: their layers are selected in the list"
+                        ToolTip="{local:T ui.layer-walk.tip.pick-objects-on-the-canvas-their}"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Purge Layers"
+                        Content="{local:T ui.layer-walk.purge-layers}"
                         Padding="10,4"
                         Click="OnPurge"
-                        ToolTip="Delete the unused layers selected"
+                        ToolTip="{local:T ui.layer-walk.tip.delete-the-unused-layers-selected}"
                     />
                 </StackPanel>
             </StackPanel>
@@ -156,22 +156,22 @@
                 Foreground="{StaticResource GhTextMuted}"
                 TextWrapping="Wrap"
             >
-                <Run Text="{Binding Summary, Mode=OneWay}" />
-                <Run Text="· Unused layers are in italics. Only the layers selected are shown; with none selected every layer is as it was." />
+                <Run Text="{local:Shown Summary}" />
+                <Run Text="{local:T ui.layer-walk.unused-layers-are-in-italics-only}" />
             </TextBlock>
             <TextBlock
                 DockPanel.Dock="Bottom"
                 Margin="16,0,16,0"
                 Foreground="{StaticResource GhProblem}"
                 TextWrapping="Wrap"
-                Text="{Binding Message}"
+                Text="{local:Shown Message}"
             />
 
             <Border Margin="16,0,16,0" BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
                 <DockPanel>
                     <TextBlock
                         DockPanel.Dock="Top"
-                        Text="Layers"
+                        Text="{local:T ui.layer-walk.layers}"
                         Padding="8,6"
                         FontSize="11"
                         FontWeight="Medium"
@@ -188,7 +188,7 @@
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         HorizontalContentAlignment="Stretch"
                         SelectionChanged="OnSelectionChanged"
-                        AutomationProperties.Name="Layers"
+                        AutomationProperties.Name="{local:T ui.layer-walk.reader.layers}"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:LayerWalkRowViewModel}">
@@ -197,10 +197,22 @@
                         </ListBox.ItemTemplate>
                         <ListBox.ContextMenu>
                             <ContextMenu Style="{StaticResource GhContextMenu}">
-                                <MenuItem Style="{StaticResource GhMenuItem}" Header="Select All" Click="OnSelectAll" />
-                                <MenuItem Style="{StaticResource GhMenuItem}" Header="Clear All" Click="OnClearAll" />
+                                <MenuItem
+                                    Style="{StaticResource GhMenuItem}"
+                                    Header="{local:T ui.layer-walk.select-all}"
+                                    Click="OnSelectAll"
+                                />
+                                <MenuItem
+                                    Style="{StaticResource GhMenuItem}"
+                                    Header="{local:T ui.layer-walk.clear-all}"
+                                    Click="OnClearAll"
+                                />
                                 <Separator Style="{StaticResource GhMenuSeparator}" />
-                                <MenuItem Style="{StaticResource GhMenuItem}" Header="Purge Layers" Click="OnPurge" />
+                                <MenuItem
+                                    Style="{StaticResource GhMenuItem}"
+                                    Header="{local:T ui.layer-walk.purge-layers}"
+                                    Click="OnPurge"
+                                />
                             </ContextMenu>
                         </ListBox.ContextMenu>
                     </ListBox>

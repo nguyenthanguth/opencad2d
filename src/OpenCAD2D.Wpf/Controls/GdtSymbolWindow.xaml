@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Symbol"
+    Title="{local:T ui.gdt-symbol.title.symbol}"
     Width="276"
     Height="214"
     WindowStyle="None"
@@ -76,9 +76,14 @@
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
                         IsCancel="True"
-                        ToolTip="Close, the symbol left as it was"
+                        ToolTip="{local:T ui.gdt-symbol.tip.close-the-symbol-left-as-it}"
                     />
-                    <TextBlock Text="Symbol" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.gdt-symbol.symbol}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -86,7 +91,7 @@
             <ItemsControl
                 x:Name="Choices"
                 Margin="16,12,10,6"
-                AutomationProperties.Name="Geometric characteristic symbols"
+                AutomationProperties.Name="{local:T ui.gdt-symbol.reader.geometric-characteristic-symbols}"
             >
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -99,8 +104,8 @@
                             Style="{StaticResource Choice}"
                             Tag="{Binding}"
                             Click="OnPick"
-                            ToolTip="{Binding Label}"
-                            AutomationProperties.Name="{Binding Label}"
+                            ToolTip="{local:Shown Label}"
+                            AutomationProperties.Name="{local:Shown Label}"
                         >
                             <local:GdtGlyphView Width="28" Height="28" Glyph="{Binding Glyph}" />
                         </Button>

@@ -83,7 +83,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.quick-calc.tip.close}"
                     />
                     <TextBlock Text="QuickCalc" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
@@ -96,34 +96,54 @@
                 Padding="8,6"
             >
                 <StackPanel Orientation="Horizontal">
-                    <Button Style="{StaticResource Tool}" ToolTip="Clear" Click="OnClear">
+                    <Button Style="{StaticResource Tool}" ToolTip="{local:T ui.quick-calc.tip.clear}" Click="OnClear">
                         <Path Style="{StaticResource ToolIcon}" Data="M5 19h14M8 15l8-8M8 7l8 8" />
                     </Button>
-                    <Button Style="{StaticResource Tool}" ToolTip="Clear History" Click="OnClearHistory">
+                    <Button
+                        Style="{StaticResource Tool}"
+                        ToolTip="{local:T ui.quick-calc.tip.clear-history}"
+                        Click="OnClearHistory"
+                    >
                         <Path Style="{StaticResource ToolIcon}" Data="M4 6h10M4 11h10M4 16h6M15 14l5 5M20 14l-5 5" />
                     </Button>
-                    <Button Style="{StaticResource Tool}" ToolTip="Paste value to command line" Click="OnPaste">
+                    <Button
+                        Style="{StaticResource Tool}"
+                        ToolTip="{local:T ui.quick-calc.tip.paste-value-to-command-line}"
+                        Click="OnPaste"
+                    >
                         <Path Style="{StaticResource ToolIcon}" Data="M4 18h16M7 14l3-3-3-3M12 14h5" />
                     </Button>
                     <Rectangle Width="1" Margin="4,3" Fill="{StaticResource GhBorder}" />
-                    <Button Style="{StaticResource Tool}" ToolTip="Get Coordinates" Click="OnCoordinates">
+                    <Button
+                        Style="{StaticResource Tool}"
+                        ToolTip="{local:T ui.quick-calc.tip.get-coordinates}"
+                        Click="OnCoordinates"
+                    >
                         <Path
                             Style="{StaticResource ToolIcon}"
                             Data="M12 3v18M3 12h18M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"
                         />
                     </Button>
-                    <Button Style="{StaticResource Tool}" ToolTip="Distance Between Two Points" Click="OnDistance">
+                    <Button
+                        Style="{StaticResource Tool}"
+                        ToolTip="{local:T ui.quick-calc.tip.distance-between-two-points}"
+                        Click="OnDistance"
+                    >
                         <Path
                             Style="{StaticResource ToolIcon}"
                             Data="M4 18L20 6M6 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0M22 6a2 2 0 1 1-4 0a2 2 0 1 1 4 0"
                         />
                     </Button>
-                    <Button Style="{StaticResource Tool}" ToolTip="Angle of Line Defined by Two Points" Click="OnAngle">
+                    <Button
+                        Style="{StaticResource Tool}"
+                        ToolTip="{local:T ui.quick-calc.tip.angle-of-line-defined-by-two}"
+                        Click="OnAngle"
+                    >
                         <Path Style="{StaticResource ToolIcon}" Data="M4 19h16M4 19L18 6M11 19a7 7 0 0 0-2-5" />
                     </Button>
                     <Button
                         Style="{StaticResource Tool}"
-                        ToolTip="Intersection of Two Lines Defined by Four Points"
+                        ToolTip="{local:T ui.quick-calc.tip.intersection-of-two-lines-defined-by}"
                         Click="OnIntersection"
                     >
                         <Path
@@ -144,7 +164,7 @@
                     TextWrapping="Wrap"
                     FontSize="11"
                     Foreground="{StaticResource GhTextMuted}"
-                    Text="The point buttons ask in the drawing (&gt;&gt; Enter a point:) and put the value into the input. Enter or = evaluates; a history line double-clicked comes back to the input."
+                    Text="{local:T ui.quick-calc.the-point-buttons-ask-in-the}"
                 />
             </Border>
 
@@ -169,14 +189,14 @@
                         ItemContainerStyle="{StaticResource StyleListItem}"
                         HorizontalContentAlignment="Stretch"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        AutomationProperties.Name="History"
+                        AutomationProperties.Name="{local:T ui.quick-calc.reader.history}"
                         ItemsSource="{Binding History}"
                         MouseDoubleClick="OnRecall"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Shown}" Margin="8,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{local:Shown Shown}" Margin="8,0,0,0" />
                                     <TextBlock
                                         Text="{Binding Expression}"
                                         Foreground="{StaticResource GhTextMuted}"
@@ -194,7 +214,7 @@
                                 Style="{StaticResource StyleBox}"
                                 Padding="6,5"
                                 FontFamily="{StaticResource GhMonoFont}"
-                                AutomationProperties.Name="Expression"
+                                AutomationProperties.Name="{local:T ui.quick-calc.reader.expression}"
                                 Text="{Binding Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 KeyDown="OnInputKey"
                             />
@@ -207,7 +227,7 @@
                                 Margin="0,4,0,0"
                             />
                             <TextBlock
-                                Text="{Binding Message}"
+                                Text="{local:Shown Message}"
                                 Foreground="{StaticResource GhProblem}"
                                 TextWrapping="Wrap"
                                 FontSize="11"
@@ -215,7 +235,7 @@
                         </StackPanel>
 
                         <Border Background="{StaticResource GhHeader}" Padding="10,6">
-                            <TextBlock Text="Number Pad" FontWeight="SemiBold" />
+                            <TextBlock Text="{local:T ui.quick-calc.number-pad}" FontWeight="SemiBold" />
                         </Border>
                         <ItemsControl Margin="8,6" ItemsSource="{Binding PadKeys}">
                             <ItemsControl.ItemsPanel>
@@ -225,7 +245,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
+                                    <Button Style="{StaticResource Key}" Content="{local:Shown}" Click="OnKey" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -238,7 +258,7 @@
                         />
 
                         <Border Background="{StaticResource GhHeader}" Padding="10,6">
-                            <TextBlock Text="Scientific" FontWeight="SemiBold" />
+                            <TextBlock Text="{local:T ui.quick-calc.scientific}" FontWeight="SemiBold" />
                         </Border>
                         <ItemsControl Margin="8,6" ItemsSource="{Binding ScientificKeys}">
                             <ItemsControl.ItemsPanel>
@@ -248,7 +268,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
+                                    <Button Style="{StaticResource Key}" Content="{local:Shown}" Click="OnKey" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

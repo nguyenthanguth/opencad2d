@@ -160,7 +160,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.layout-templates.the-specified-layout-s-were-not", file));
+                c.Write(CadTexts.Format("cmd.layout-templates.the-specified-layout-s-were-not", file));
             }
 
             var leftOut = new List<string>();

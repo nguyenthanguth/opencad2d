@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Table Style"
+    Title="{local:T ui.table-style.title.table-style}"
     Width="720"
     Height="500"
     WindowStyle="None"
@@ -40,9 +40,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Command="{Binding CloseCommand}"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.table-style.tip.close}"
                     />
-                    <TextBlock Text="Table Style" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.table-style.table-style}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -52,14 +57,14 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.table-style.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Command="{Binding CloseCommand}"
                         IsCancel="True"
                     />
                     <TextBlock
-                        Text="{Binding Message}"
+                        Text="{local:Shown Message}"
                         Foreground="{StaticResource GhWarn}"
                         VerticalAlignment="Center"
                         TextTrimming="CharacterEllipsis"
@@ -78,8 +83,8 @@
 
                 <DockPanel Grid.Column="0">
                     <TextBlock DockPanel.Dock="Top" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,6">
-                        <Run Text="Current table style: " /><Run
-                            Text="{Binding CurrentStyle, Mode=OneWay}"
+                        <Run Text="{local:T ui.table-style.current-table-style}" /><Run
+                            Text="{local:Shown CurrentStyle}"
                             Foreground="{StaticResource GhText}"
                             FontWeight="SemiBold"
                         />
@@ -87,11 +92,15 @@
                     <TextBlock
                         DockPanel.Dock="Top"
                         Style="{StaticResource StyleLabel}"
-                        Text="Styles:"
+                        Text="{local:T ui.table-style.styles}"
                         Margin="0,0,0,6"
                     />
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                        <TextBlock Style="{StaticResource StyleLabel}" Text="List:" Margin="0,0,0,3" />
+                        <TextBlock
+                            Style="{StaticResource StyleLabel}"
+                            Text="{local:T ui.table-style.list}"
+                            Margin="0,0,0,3"
+                        />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
                             ItemsSource="{Binding Filters}"
@@ -120,11 +129,11 @@
                                     <DockPanel>
                                         <TextBlock
                                             DockPanel.Dock="Right"
-                                            Text="{Binding Hint}"
+                                            Text="{local:Shown Hint}"
                                             Foreground="{StaticResource GhTextMuted}"
                                             Margin="6,0,0,0"
                                         />
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{local:Shown Name}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -136,12 +145,12 @@
                     <TextBlock
                         DockPanel.Dock="Top"
                         Style="{StaticResource StyleLabel}"
-                        Text="{Binding PreviewTitle}"
+                        Text="{local:Shown PreviewTitle}"
                         Margin="0,0,0,6"
                     />
                     <TextBlock
                         DockPanel.Dock="Bottom"
-                        Text="Delete is greyed for Standard, for the current style and for a style a table uses."
+                        Text="{local:T ui.table-style.delete-is-greyed-for-standard-for}"
                         Foreground="{StaticResource GhTextMuted}"
                         TextWrapping="Wrap"
                         Margin="0,6,0,0"
@@ -159,25 +168,25 @@
                 <StackPanel Grid.Column="4" Margin="0,38,0,0">
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Set Current"
+                        Content="{local:T ui.table-style.set-current}"
                         Command="{Binding SetCurrentCommand}"
                         Margin="0,0,0,8"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="New…"
+                        Content="{local:T ui.table-style.new}"
                         Command="{Binding NewCommand}"
                         Margin="0,0,0,8"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Modify…"
+                        Content="{local:T ui.table-style.modify}"
                         Command="{Binding ModifyCommand}"
                         Margin="0,0,0,8"
                     />
                     <Button
                         Style="{StaticResource StyleSideButton}"
-                        Content="Delete"
+                        Content="{local:T ui.table-style.delete}"
                         Command="{Binding DeleteCommand}"
                     />
                 </StackPanel>

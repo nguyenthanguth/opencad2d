@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using GeometryHelper.Dxf;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -67,7 +68,11 @@ namespace OpenCAD2D.UnitTest
             );
             string[] without = English()
                 .Where(p =>
-                    p.Key.StartsWith("cmd.") && !Regex.IsMatch(p.Key, @"\.(one|other)$") && counted.IsMatch(p.Value)
+                    p.Key.StartsWith("cmd.")
+                    && !Regex.IsMatch(p.Key, @"\.(one|other)$")
+                    // SSX names the type of object it collects there ("all CIRCLE objects"): no number.
+                    && !p.Key.StartsWith("cmd.get-sel.collecting-all-objects")
+                    && counted.IsMatch(p.Value)
                 )
                 .Select(p => p.Key + ": " + p.Value)
                 .OrderBy(s => s, System.StringComparer.Ordinal)
@@ -130,6 +135,74 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("Enter property description:", session.PromptText);
             Assert.DoesNotContain("description", Values(session.PromptText));
+        }
+
+        [Fact]
+        public void ALineACommandSaysOnceSaysWhereItCameFromInEnglishToo()
+        {
+            // A line of a long listing alone is not remembered in English (CadTexts.Line): the history changes with the
+            // language, and an answer of DIST, said once, changes with it.
+            CadCommandSession session = Session(Blank());
+            Run(session, "DIST", P(0, 0), P(30, 40));
+            Run(session, "-LINETYPE", "Set", "NOSUCH", Enter, Esc);
+
+            string[] said = session
+                .History.Where(l =>
+                    l.StartsWith("Distance = ") || l.StartsWith("Delta X = ") || l.Contains("NOSUCH\" not found")
+                )
+                .ToArray();
+
+            Assert.Equal(3, said.Length);
+            Assert.All(said, line => Assert.True(CadTexts.HasSource(line), line));
+        }
+
+        [Fact]
+        public void ALineOfAListingIsWhatStringFormatMakesOfItsText()
+        {
+            // Line parts a text once and joins the parts; every text of the file gives what string.Format gives.
+            object[] args = { "a", 12.5, null };
+
+            foreach (KeyValuePair<string, string> pair in English().Where(p => p.Key.StartsWith("cmd.")))
+            {
+                string expected;
+
+                try
+                {
+                    expected = string.Format(System.Globalization.CultureInfo.InvariantCulture, pair.Value, args);
+                }
+                catch (System.FormatException)
+                {
+                    continue;
+                }
+
+                Assert.Equal(expected, CadTexts.Line(pair.Key, args[0], args[1], args[2]));
+            }
+        }
+
+        [Fact]
+        public void ADimensionOfAModelIsCalledSoByAKeyOfItsOwn()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DLI", P(0, 0), P(100, 0), P(50, -30));
+            DxfRotatedDimension dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            new CadOwnerTag("Test.Model", "VIEW-1").WriteTo(dimension);
+            document.Owners.Register(new MoveOnlyOwner());
+
+            Run(session, "EXPLODE", new[] { dimension.Handle }, Enter, Esc);
+
+            string line = Assert.Single(session.History, l => l.Contains("belongs to the model"));
+            Assert.Equal("This dimension belongs to the model and cannot be exploded here.", line);
+            Assert.DoesNotContain("dimension", Values(line));
+        }
+
+        private sealed class MoveOnlyOwner : ICadEntityOwner
+        {
+            public string Name => "Test.Model";
+
+            public CadEditRule GetEditRule(DxfEntity entity) => CadEditRule.MoveOnly;
+
+            public bool TryApply(CadDocument document, CadEdit edit) => false;
         }
     }
 }

@@ -871,7 +871,7 @@ namespace OpenCAD2D
                         if (name == null)
                         {
                             c.Write(
-                                CadTexts.Line(
+                                CadTexts.Format(
                                     "cmd.hatch.unknown-gradient",
                                     string.Join(", ", CadHatchSettings.GradientNames)
                                 )

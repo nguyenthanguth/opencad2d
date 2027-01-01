@@ -662,7 +662,7 @@ namespace OpenCAD2D
 
                 c.Write(
                     CadLayerEditor.IsLayerName(old)
-                        ? CadTexts.Line("cmd.common.layer-not-found", old)
+                        ? CadTexts.Format("cmd.common.layer-not-found", old)
                         : CadTexts.Get("cmd.common.invalid-layer-name")
                 );
             }
@@ -815,7 +815,7 @@ namespace OpenCAD2D
                         // Set takes one name, not a list: a name that holds a character no layer name may hold is not valid.
                         c.Write(
                             CadLayerEditor.IsLayerName(name)
-                                ? CadTexts.Line("cmd.common.layer-not-found", name)
+                                ? CadTexts.Format("cmd.common.layer-not-found", name)
                                 : CadTexts.Get("cmd.common.invalid-layer-name")
                         );
                         continue;
@@ -1245,7 +1245,7 @@ namespace OpenCAD2D
 
                 if (found == null)
                 {
-                    c.Write(CadTexts.Line("cmd.layer-options.cannot-find-material", typed));
+                    c.Write(CadTexts.Format("cmd.layer-options.cannot-find-material", typed));
                     continue;
                 }
 

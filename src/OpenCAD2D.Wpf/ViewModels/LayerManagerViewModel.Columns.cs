@@ -49,7 +49,11 @@ namespace OpenCAD2D.Wpf
                     )
                 )
                 {
-                    _owner.Done(CadEditResult.Refuse("Invalid transparency \"" + value + "\": give 0 to 90."));
+                    _owner.Done(
+                        CadEditResult.Refuse(
+                            CadTexts.Format("ui.layer-manager.invalid-transparency-give-0-to-90", value)
+                        )
+                    );
                     Raise(nameof(Transparency));
                     return;
                 }
@@ -125,7 +129,7 @@ namespace OpenCAD2D.Wpf
             _dependent = record.IsDependent;
             _plotStyle =
                 database.PlotStyleMode ? "Color_" + Math.Abs(record.ColorIndex).ToString(CultureInfo.InvariantCulture)
-                : record.PlotStyleName.Length == 0 ? "Normal"
+                : record.PlotStyleName.Length == 0 ? CadTexts.Get("ui.layer-manager.normal")
                 : record.PlotStyleName;
         }
     }

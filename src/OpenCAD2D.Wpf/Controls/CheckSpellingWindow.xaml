@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Check Spelling"
+    Title="{local:T ui.check-spelling.title.check-spelling}"
     Width="560"
     Height="470"
     WindowStyle="None"
@@ -55,9 +55,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnClose"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.check-spelling.tip.close}"
                     />
-                    <TextBlock Text="Check Spelling" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.check-spelling.check-spelling}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -66,7 +71,7 @@
                     <Button
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhCloseButton}"
-                        Content="Close"
+                        Content="{local:T ui.check-spelling.close}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnClose"
@@ -75,7 +80,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Settings..."
+                        Content="{local:T ui.check-spelling.settings}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -84,7 +89,7 @@
                     <Button
                         DockPanel.Dock="Left"
                         Style="{StaticResource GhDialogButton}"
-                        Content="Undo"
+                        Content="{local:T ui.check-spelling.undo}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -92,7 +97,8 @@
                         Click="OnUndo"
                     />
                     <TextBlock
-                        Text="Undo takes back the last answer. Close writes the changes as one step of undo."
+                        Text="{local:T ui.check-spelling.undo-takes-back-the-last-answer}"
+                        ToolTip="{local:T ui.check-spelling.undo-takes-back-the-last-answer}"
                         TextTrimming="CharacterEllipsis"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
@@ -104,7 +110,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="Auto" MinWidth="140" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -118,7 +124,7 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Label}" Text="Where to check:" />
+                    <TextBlock Style="{StaticResource Label}" Text="{local:T ui.check-spelling.where-to-check}" />
                     <DockPanel>
                         <Button
                             DockPanel.Dock="Right"
@@ -126,8 +132,8 @@
                             Width="28"
                             Padding="0"
                             Margin="6,0,0,0"
-                            ToolTip="Select objects"
-                            AutomationProperties.Name="Select objects"
+                            ToolTip="{local:T ui.check-spelling.tip.select-objects}"
+                            AutomationProperties.Name="{local:T ui.check-spelling.reader.select-objects}"
                             IsEnabled="{Binding CanSelectObjects}"
                             Click="OnSelectObjects"
                         >
@@ -135,7 +141,7 @@
                         </Button>
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
-                            AutomationProperties.Name="Where to check"
+                            AutomationProperties.Name="{local:T ui.check-spelling.reader.where-to-check}"
                             ItemsSource="{Binding Places}"
                             SelectedItem="{Binding Where, Mode=TwoWay}"
                         />
@@ -146,19 +152,19 @@
                     Style="{StaticResource Side}"
                     Margin="0"
                     VerticalAlignment="Bottom"
-                    Content="Start"
+                    Content="{local:T ui.check-spelling.start}"
                     Click="OnStart"
                 />
 
                 <StackPanel Grid.Row="2">
-                    <TextBlock Style="{StaticResource Label}" Text="Not in dictionary:" />
+                    <TextBlock Style="{StaticResource Label}" Text="{local:T ui.check-spelling.not-in-dictionary}" />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
                         IsReadOnly="True"
                         FontFamily="{StaticResource GhMonoFont}"
                         Foreground="{StaticResource GhWarn}"
-                        AutomationProperties.Name="Not in dictionary"
+                        AutomationProperties.Name="{local:T ui.check-spelling.reader.not-in-dictionary}"
                         Text="{Binding Word, Mode=OneWay}"
                     />
                 </StackPanel>
@@ -168,20 +174,24 @@
                     Style="{StaticResource Side}"
                     Margin="0"
                     VerticalAlignment="Bottom"
-                    Content="Add to Dictionary"
+                    Content="{local:T ui.check-spelling.add-to-dictionary}"
                     IsEnabled="{Binding IsChecking}"
                     Click="OnAdd"
                 />
 
                 <DockPanel Grid.Row="4">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Label}" Text="Suggestions:" />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Style="{StaticResource Label}"
+                        Text="{local:T ui.check-spelling.suggestions}"
+                    />
                     <TextBox
                         DockPanel.Dock="Top"
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
                         Margin="0,0,0,4"
                         FontFamily="{StaticResource GhMonoFont}"
-                        AutomationProperties.Name="Replacement"
+                        AutomationProperties.Name="{local:T ui.check-spelling.reader.replacement}"
                         Text="{Binding Replacement, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     />
                     <TextBlock
@@ -190,7 +200,7 @@
                         Foreground="{StaticResource GhTextMuted}"
                         TextTrimming="CharacterEllipsis"
                     >
-                        <Run Text="In: " />
+                        <Run Text="{local:T ui.check-spelling.in}" />
                         <Run Text="{Binding Context, Mode=OneWay}" Foreground="{StaticResource GhText}" />
                     </TextBlock>
                     <ListBox
@@ -199,40 +209,52 @@
                         Foreground="{StaticResource GhText}"
                         FontFamily="{StaticResource GhMonoFont}"
                         ItemContainerStyle="{StaticResource StyleListItem}"
-                        AutomationProperties.Name="Suggestions"
+                        AutomationProperties.Name="{local:T ui.check-spelling.reader.suggestions}"
                         ItemsSource="{Binding Suggestions}"
                         SelectedItem="{Binding Suggestion, Mode=TwoWay}"
                     />
                 </DockPanel>
                 <StackPanel Grid.Row="4" Grid.Column="2" IsEnabled="{Binding IsChecking}">
-                    <Button Style="{StaticResource Side}" Content="Ignore" Click="OnIgnore" />
-                    <Button Style="{StaticResource Side}" Content="Ignore All" Click="OnIgnoreAll" />
+                    <Button
+                        Style="{StaticResource Side}"
+                        Content="{local:T ui.check-spelling.ignore}"
+                        Click="OnIgnore"
+                    />
+                    <Button
+                        Style="{StaticResource Side}"
+                        Content="{local:T ui.check-spelling.ignore-all}"
+                        Click="OnIgnoreAll"
+                    />
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
                         Padding="8,5"
                         Margin="0,10,0,6"
-                        Content="Change"
+                        Content="{local:T ui.check-spelling.change}"
                         Click="OnChange"
                     />
-                    <Button Style="{StaticResource Side}" Content="Change All" Click="OnChangeAll" />
+                    <Button
+                        Style="{StaticResource Side}"
+                        Content="{local:T ui.check-spelling.change-all}"
+                        Click="OnChangeAll"
+                    />
                 </StackPanel>
 
                 <StackPanel Grid.Row="6">
-                    <TextBlock Style="{StaticResource Label}" Text="Main dictionary:" />
+                    <TextBlock Style="{StaticResource Label}" Text="{local:T ui.check-spelling.main-dictionary}" />
                     <ComboBox
                         Style="{StaticResource GhComboBox}"
-                        AutomationProperties.Name="Main dictionary"
+                        AutomationProperties.Name="{local:T ui.check-spelling.reader.main-dictionary}"
                         ItemsSource="{Binding MainDictionaries}"
                         SelectedIndex="0"
                     />
                 </StackPanel>
                 <StackPanel Grid.Row="6" Grid.Column="2">
-                    <TextBlock Style="{StaticResource Label}" Text="Custom dictionary:" />
+                    <TextBlock Style="{StaticResource Label}" Text="{local:T ui.check-spelling.custom-dictionary}" />
                     <TextBox
                         Style="{StaticResource StyleBox}"
                         Padding="6,3"
-                        AutomationProperties.Name="Custom dictionary file"
-                        ToolTip="A text file of words, one to a line"
+                        AutomationProperties.Name="{local:T ui.check-spelling.reader.custom-dictionary-file}"
+                        ToolTip="{local:T ui.check-spelling.tip.a-text-file-of-words-one}"
                         Text="{Binding DictionaryFile, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                     />
                 </StackPanel>
@@ -242,7 +264,7 @@
                     Margin="0,10,0,0"
                     Foreground="{StaticResource GhTextMuted}"
                     TextWrapping="Wrap"
-                    Text="{Binding Status}"
+                    Text="{local:Shown Status}"
                 />
             </Grid>
         </DockPanel>

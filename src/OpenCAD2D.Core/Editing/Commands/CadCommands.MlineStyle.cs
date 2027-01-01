@@ -25,7 +25,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                c.Write(CadTexts.Line("cmd.mline-style.current-multiline-style", CurrentMlineStyleName(c.Database)));
+                c.Write(CadTexts.Format("cmd.mline-style.current-multiline-style", CurrentMlineStyleName(c.Database)));
                 yield return CadPrompt.ForKeyword(
                     CadTexts.Get("cmd.common.enter-an-option"),
                     new[] { "?", "Current", "New", "Modify", "Rename", "Delete", "Load", "Save" },
@@ -67,7 +67,7 @@ namespace OpenCAD2D
 
                     if (typed.Length > 0 && found == null)
                     {
-                        c.Write(CadTexts.Line("cmd.mline-style.cannot-find-multiline-style", typed));
+                        c.Write(CadTexts.Format("cmd.mline-style.cannot-find-multiline-style", typed));
                     }
                     else if (found != null)
                     {
@@ -142,7 +142,7 @@ namespace OpenCAD2D
 
                     if (locked)
                     {
-                        c.Write(CadTexts.Line("cmd.mline-style.the-elements-and-caps-of-cannot", style.Name));
+                        c.Write(CadTexts.Format("cmd.mline-style.the-elements-and-caps-of-cannot", style.Name));
                     }
 
                     foreach (CadPrompt prompt in MlineStyleOptions(c, settings, locked))

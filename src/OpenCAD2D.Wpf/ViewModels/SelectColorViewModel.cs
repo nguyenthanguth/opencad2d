@@ -20,7 +20,17 @@ namespace OpenCAD2D.Wpf
     public sealed class SelectColorViewModel : ObservableObject
     {
         /// <summary>The names of AutoCAD's indices 1 to 7.</summary>
-        private static readonly string[] Names = { null, "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+        private static readonly string[] Names =
+        {
+            null,
+            CadTexts.Get("ui.select-color.red-2"),
+            CadTexts.Get("ui.select-color.yellow"),
+            CadTexts.Get("ui.select-color.green-2"),
+            CadTexts.Get("ui.select-color.cyan"),
+            CadTexts.Get("ui.select-color.blue-2"),
+            CadTexts.Get("ui.select-color.magenta"),
+            CadTexts.Get("ui.select-color.white"),
+        };
 
         // The shades of a hue from the top row of the grid to the bottom: the full colour first, darker down to the middle,
         // then the paler shades, the palest at the bottom.
@@ -485,8 +495,11 @@ namespace OpenCAD2D.Wpf
             }
 
             return color.IsByColor
-                ? "Red, Green, Blue: " + Text(color)
-                : "Index color: " + color.ColorIndex.ToString(CultureInfo.InvariantCulture);
+                ? CadTexts.Format("ui.select-color.red-green-blue", Text(color))
+                : CadTexts.Format(
+                    "ui.select-color.index-color-2",
+                    color.ColorIndex.ToString(CultureInfo.InvariantCulture)
+                );
         }
 
         private static int Swatch(DxfColor color) =>
@@ -664,14 +677,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets what hovering shows: "Index color: 30 · 255,127,0".</summary>
         public string ToolTip =>
-            "Index color: "
-            + Index.ToString(CultureInfo.InvariantCulture)
-            + " · "
-            + ((Rgb >> 16) & 0xFF).ToString(CultureInfo.InvariantCulture)
-            + ","
-            + ((Rgb >> 8) & 0xFF).ToString(CultureInfo.InvariantCulture)
-            + ","
-            + (Rgb & 0xFF).ToString(CultureInfo.InvariantCulture);
+            CadTexts.Format(
+                "ui.select-color.tip.index-color",
+                Index.ToString(CultureInfo.InvariantCulture),
+                ((Rgb >> 16) & 0xFF).ToString(CultureInfo.InvariantCulture),
+                ((Rgb >> 8) & 0xFF).ToString(CultureInfo.InvariantCulture),
+                (Rgb & 0xFF).ToString(CultureInfo.InvariantCulture)
+            );
 
         /// <summary>Gets whether it is the colour chosen, drawn with a white frame.</summary>
         public bool IsSelected

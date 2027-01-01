@@ -63,6 +63,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadTextEntry.Refresh();
+            CadTextPlaces.Refresh();
             CadLanguageStamp.Raise();
             Changes.Raise();
         }

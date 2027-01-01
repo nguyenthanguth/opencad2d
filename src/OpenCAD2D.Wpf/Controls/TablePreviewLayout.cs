@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The width of a column, in millimetres.</summary>
         internal const double ColumnWidth = 25.0;
 
-        private static readonly Typeface Face = new Typeface("Segoe UI");
+        private static readonly Typeface Face = new Typeface("Segoe UI"); // not translated: a font
 
         private readonly CadTableStyleSettings _settings;
         private readonly Dictionary<DxfRowType, double> _widths = new Dictionary<DxfRowType, double>();
@@ -133,9 +133,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The word a cell of a kind of row holds in the preview.</summary>
         internal static string WordOf(DxfRowType kind) =>
-            kind == DxfRowType.TitleRow ? "Title"
-            : kind == DxfRowType.HeaderRow ? "Header"
-            : "Data";
+            kind == DxfRowType.TitleRow ? CadTexts.Get("ui.table-preview-layout.title")
+            : kind == DxfRowType.HeaderRow ? CadTexts.Get("ui.table-preview-layout.header")
+            : CadTexts.Get("ui.table-preview-layout.data");
 
         /// <summary>The box of a cell of a row in millimetres.</summary>
         internal Rect Cell(TablePreviewRow row, int column) =>
@@ -234,7 +234,9 @@ namespace OpenCAD2D.Wpf
                             key,
                             new Point(across == 2 ? cell.Right - h : cell.Left, middle),
                             new Point(across == 2 ? cell.Right : cell.Left + h, middle),
-                            "Horizontal margin = " + Text(h) + (across == 1 ? " · words centred" : string.Empty)
+                            across == 1
+                                ? CadTexts.Format("ui.table-preview-layout.horizontal-margin-words-centred", Text(h))
+                                : CadTexts.Format("ui.table-preview-layout.horizontal-margin", Text(h))
                         ),
                     };
                 case "VerticalMargin":
@@ -245,7 +247,7 @@ namespace OpenCAD2D.Wpf
                             key,
                             new Point(x, upDown == 2 ? cell.Bottom - v : cell.Top),
                             new Point(x, upDown == 2 ? cell.Bottom : cell.Top + v),
-                            "Vertical margin = " + Text(v)
+                            CadTexts.Format("ui.table-preview-layout.vertical-margin", Text(v))
                         ),
                     };
                 case "TextHeight":
@@ -256,7 +258,7 @@ namespace OpenCAD2D.Wpf
                             key,
                             new Point(word.Left, top),
                             new Point(word.Left, top + style.TextHeight),
-                            "Text height = " + Text(style.TextHeight)
+                            CadTexts.Format("ui.table-preview-layout.text-height", Text(style.TextHeight))
                         ),
                     };
                 default:

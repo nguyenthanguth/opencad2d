@@ -774,7 +774,14 @@ namespace OpenCAD2D.Wpf
 
             if (model.HoverPart != CadStylePart.None && _pointerIn)
             {
-                StylePreviewOverlay.Tooltip(dc, model.HoverText, _pointer, within, dip);
+                StylePreviewOverlay.Tooltip(
+                    dc,
+                    model.HoverBody,
+                    _pointer,
+                    within,
+                    dip,
+                    model.HoverClicks ? CadTexts.Get("ui.style-preview.click-to-edit-2") : null
+                );
             }
 
             InsetHost?.InvalidateVisual();

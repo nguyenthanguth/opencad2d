@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Point Style"
+    Title="{local:T ui.point-style.title.point-style}"
     Width="460"
     Height="420"
     WindowStyle="None"
@@ -126,9 +126,14 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource GhTitleCloseButton}"
                         Click="OnCancel"
-                        ToolTip="Close"
+                        ToolTip="{local:T ui.point-style.tip.close}"
                     />
-                    <TextBlock Text="Point Style" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{local:T ui.point-style.point-style}"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
                 </DockPanel>
             </Border>
 
@@ -136,7 +141,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button
                         Style="{StaticResource StylePrimaryButton}"
-                        Content="OK"
+                        Content="{local:T ui.point-style.ok}"
                         Padding="14,5"
                         MinWidth="75"
                         Margin="0,0,8,0"
@@ -146,7 +151,7 @@
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"
-                        Content="Cancel"
+                        Content="{local:T ui.point-style.cancel}"
                         Padding="14,5"
                         MinWidth="75"
                         Click="OnCancel"
@@ -169,7 +174,7 @@
                                 Style="{StaticResource PointTile}"
                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                 ToolTip="{Binding Mode, StringFormat='PDMODE {0}'}"
-                                AutomationProperties.Name="{Binding Label}"
+                                AutomationProperties.Name="{local:Shown Label}"
                             >
                                 <Grid Width="32" Height="32">
                                     <Path
@@ -198,8 +203,8 @@
                 <StackPanel Margin="22,8,22,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <TextBlock
-                            Text="Point size"
-                            Width="70"
+                            Text="{local:T ui.point-style.point-size}"
+                            MinWidth="70"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -212,7 +217,7 @@
                             Text="{Binding PointSize, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         />
                         <TextBlock
-                            Text="{Binding UnitText}"
+                            Text="{local:Shown UnitText}"
                             Foreground="{StaticResource GhTextMuted}"
                             VerticalAlignment="Center"
                         />
@@ -220,18 +225,18 @@
                     <RadioButton
                         Style="{StaticResource PlainRadio}"
                         GroupName="PointSize"
-                        Content="Set size relative to screen"
+                        Content="{local:T ui.point-style.set-size-relative-to-screen}"
                         IsChecked="{Binding IsRelative, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
                     <RadioButton
                         Style="{StaticResource PlainRadio}"
                         GroupName="PointSize"
-                        Content="Set size in absolute units"
+                        Content="{local:T ui.point-style.set-size-in-absolute-units}"
                         IsChecked="{Binding IsAbsolute, Mode=TwoWay}"
                         Margin="0,0,0,6"
                     />
-                    <TextBlock Text="{Binding Summary}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Text="{local:Shown Summary}" Foreground="{StaticResource GhTextMuted}" />
                 </StackPanel>
             </StackPanel>
         </DockPanel>

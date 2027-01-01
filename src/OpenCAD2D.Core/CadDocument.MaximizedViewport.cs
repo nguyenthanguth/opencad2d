@@ -513,7 +513,7 @@ namespace OpenCAD2D
 
             if (viewport == null)
             {
-                return CadEditResult.Refuse("The layout shown has no viewport " + handle + " to maximize.");
+                return CadEditResult.Refuse(CadTexts.Format("error.document.the-layout-shown-has-no-viewport", handle));
             }
 
             if (
@@ -524,7 +524,7 @@ namespace OpenCAD2D
                 || !(window.Height > 0.0)
             )
             {
-                return CadEditResult.Refuse("There is no area to maximize the viewport into.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.there-is-no-area-to-maximize"));
             }
 
             double scale = viewport.Height / viewport.ViewHeight;
@@ -540,7 +540,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(viewCenter.Y)
             )
             {
-                return CadEditResult.Refuse("There is no area to maximize the viewport into.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.there-is-no-area-to-maximize"));
             }
 
             var state = new CadMaximizedViewport(viewport.Handle)
@@ -558,7 +558,7 @@ namespace OpenCAD2D
             var maximizedRecord = new CadEditRecord(
                 CadEditRecordKind.PropertyChanged,
                 viewport.Handle,
-                "Maximized",
+                "Maximized", // not translated: what an edit record names, which plugins read
                 CadCommands.Values(state.Center.X, state.Center.Y, state.Width, state.Height),
                 CadCommands.Values(
                     state.MaximizedCenter.X,
@@ -580,7 +580,7 @@ namespace OpenCAD2D
                 )
                 {
                     state.TurnedOff.Add(other.Handle);
-                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, other.Handle, "On", "Yes", "No"));
+                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, other.Handle, "On", "Yes", "No")); // not translated: what an edit record names, which plugins read
                 }
             }
 
@@ -810,13 +810,13 @@ namespace OpenCAD2D
 
             if (state == null)
             {
-                return CadEditResult.Refuse("No viewport is currently maximized.");
+                return CadEditResult.Refuse(CadTexts.Get("error.document.no-viewport-is-currently-maximized"));
             }
 
             var minimizedRecord = new CadEditRecord(
                 CadEditRecordKind.PropertyChanged,
                 state.Handle,
-                "Maximized",
+                "Maximized", // not translated: what an edit record names, which plugins read
                 CadCommands.Values(
                     state.MaximizedCenter.X,
                     state.MaximizedCenter.Y,
@@ -832,7 +832,7 @@ namespace OpenCAD2D
             {
                 if (FindEntity(handle) is DxfViewport other && !other.IsErased)
                 {
-                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "On", "No", "Yes"));
+                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "On", "No", "Yes")); // not translated: what an edit record names, which plugins read
                 }
             }
 

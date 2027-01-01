@@ -137,7 +137,7 @@ namespace OpenCAD2D
 
                 if (!IsUsablePathText(file))
                 {
-                    c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
+                    c.Write(CadTexts.Format("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
                     yield break;
                 }
 
@@ -146,7 +146,7 @@ namespace OpenCAD2D
 
                 if (resolved == null || !TryFullPath(resolved, out _))
                 {
-                    c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
+                    c.Write(CadTexts.Format("cmd.linetype.cannot-read-linetype-file-invalid-file", file));
                     yield break;
                 }
 
@@ -186,7 +186,7 @@ namespace OpenCAD2D
                             || e is NotSupportedException
                         )
                     {
-                        c.Write(CadTexts.Line("cmd.linetype.cannot-read-linetype-file", file, e.Message));
+                        c.Write(CadTexts.Format("cmd.linetype.cannot-read-linetype-file", file, e.Message));
                     }
 
                     if (there == null)
@@ -206,7 +206,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            c.Write(CadTexts.Line("cmd.linetype.already-exists-in-this-file-current", existing.Name));
+                            c.Write(CadTexts.Format("cmd.linetype.already-exists-in-this-file-current", existing.Name));
 
                             foreach (string line in existing.ToString().Split('\n'))
                             {
@@ -275,7 +275,7 @@ namespace OpenCAD2D
                         || e is NotSupportedException
                     )
                 {
-                    c.Write(CadTexts.Line("cmd.linetype.cannot-write-linetype-file", file, e.Message));
+                    c.Write(CadTexts.Format("cmd.linetype.cannot-write-linetype-file", file, e.Message));
                 }
 
                 if (written != null)
@@ -459,7 +459,7 @@ namespace OpenCAD2D
                     if (!fromCommand)
                     {
                         c.Write(
-                            CadTexts.Line(
+                            CadTexts.Format(
                                 "cmd.linetype.loaded-linetypes",
                                 string.Join(", ", CadLinetypes.Names(c.Database))
                             )
@@ -534,12 +534,12 @@ namespace OpenCAD2D
                     if (fromCommand)
                     {
                         string file = Path.GetFileName(CadSupportFiles.DefaultLinetypeFile(c.Document));
-                        c.Write(CadTexts.Line("cmd.linetype.linetype-not-found-in", typed, file));
+                        c.Write(CadTexts.Format("cmd.linetype.linetype-not-found-in", typed, file));
                         c.Write(CadTexts.Get("cmd.linetype.you-can-use-the-load-option"));
                     }
                     else
                     {
-                        c.Write(CadTexts.Line("cmd.linetype.linetype-not-found-use-the-load", typed));
+                        c.Write(CadTexts.Format("cmd.linetype.linetype-not-found-use-the-load", typed));
                     }
 
                     yield break;
@@ -701,20 +701,20 @@ namespace OpenCAD2D
         {
             foreach (string name in load.Loaded)
             {
-                c.Write(CadTexts.Line("cmd.linetype.linetype-loaded", name));
+                c.Write(CadTexts.Format("cmd.linetype.linetype-loaded", name));
             }
 
             if (reloaded != null)
             {
                 foreach (string name in reloaded)
                 {
-                    c.Write(CadTexts.Line("cmd.linetype.linetype-reloaded", name));
+                    c.Write(CadTexts.Format("cmd.linetype.linetype-reloaded", name));
                 }
             }
 
             foreach (string name in load.Present)
             {
-                c.Write(CadTexts.Line("cmd.linetype.linetype-is-already-loaded", name));
+                c.Write(CadTexts.Format("cmd.linetype.linetype-is-already-loaded", name));
             }
 
             foreach (string fault in load.Refused)

@@ -354,7 +354,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write(CadTexts.Line("cmd.groups.group-already-exists", typed));
+                    c.Write(CadTexts.Format("cmd.groups.group-already-exists", typed));
                     continue;
                 }
 
@@ -409,7 +409,7 @@ namespace OpenCAD2D
 
                 if (FindGroup(c, typed) != null)
                 {
-                    c.Write(CadTexts.Line("cmd.groups.group-already-exists", typed));
+                    c.Write(CadTexts.Format("cmd.groups.group-already-exists", typed));
                     yield return CadPrompt
                         .ForKeyword(CadTexts.Get("cmd.groups.redefine-it"), Array.Empty<string>(), "N")
                         .Hiding("Yes", "No")
@@ -766,7 +766,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.groups.requires-a-value-of-0-to", last));
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-0-to", last));
             }
 
             int to;
@@ -789,7 +789,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.groups.requires-a-value-of-0-to", last));
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-0-to", last));
             }
 
             int maxMany = count - Math.Max(from, to);
@@ -814,7 +814,7 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(CadTexts.Line("cmd.groups.requires-a-value-of-1-to", maxManyText));
+                c.Write(CadTexts.Format("cmd.groups.requires-a-value-of-1-to", maxManyText));
             }
 
             c.Apply(
@@ -865,7 +865,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                c.Write(CadTexts.Line("cmd.groups.group-is-not-defined", typed));
+                c.Write(CadTexts.Format("cmd.groups.group-is-not-defined", typed));
             }
         }
 
