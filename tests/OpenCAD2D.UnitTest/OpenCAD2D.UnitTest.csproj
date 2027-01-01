@@ -10,6 +10,8 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+        <!-- Reads the source for the guard of the language files. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
         <PackageReference Include="xunit" Version="2.9.2" />
         <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     </ItemGroup>
@@ -21,6 +23,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\CadTextRules.cs" Link="CadTextRules.cs" />
+        <Compile Include="..\Shared\CadTextScan.cs" Link="CadTextScan.cs" />
+        <Compile Include="..\Shared\CadSource.cs" Link="CadSource.cs" />
         <Compile Include="..\Shared\CuixFiles.cs" Link="CuixFiles.cs" />
         <Compile Include="..\Shared\DynamicBlockDrawings.cs" Link="DynamicBlockDrawings.cs" />
         <Compile Include="..\Shared\PlainBlockDrawings.cs" Link="PlainBlockDrawings.cs" />

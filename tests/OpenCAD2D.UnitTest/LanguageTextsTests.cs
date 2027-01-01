@@ -14,6 +14,9 @@ namespace OpenCAD2D.UnitTest
     /// The words of the app by key (app-languages.md): the engine gets English, which remembers where it came from, and the
     /// screen asks for it in its language; whatever does not fit is English.
     /// </summary>
+    // Two of its tests measure what the process holds, which every test running beside them adds to: it runs by itself, in
+    // the collection of the guard.
+    [Collection(LanguageGuardCollection.Name)]
     public sealed class LanguageTextsTests
     {
         public LanguageTextsTests() => LanguageTables.Add();

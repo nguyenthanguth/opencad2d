@@ -54,7 +54,20 @@ namespace OpenCAD2D
         private const string Token =
             @"\{\{|\}\}|\{(?<name>[0-9]{1,2}|options|default)(?<rest>(,-?[0-9]{1,3})?(:[^{}]*)?)\}|[{}]";
 
+        // The English text of each key Line has asked for, found by the key's own instance: a key is a literal of the code,
+        // and comparing its characters for every line of a listing would cost as much as a tenth of writing the line.
+        private static readonly ConcurrentDictionary<string, string> Lines = new ConcurrentDictionary<string, string>(
+            new SameInstance()
+        );
+
         private static readonly string[] Forms = { ".one", ".few", ".many", ".other" };
+
+        private sealed class SameInstance : IEqualityComparer<string>
+        {
+            public bool Equals(string x, string y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(string text) => RuntimeHelpers.GetHashCode(text);
+        }
 
         // What made a string, kept as long as the string is: one for every line written, so each kind holds its own alone.
         private abstract class Source { }
@@ -134,6 +147,122 @@ namespace OpenCAD2D
 
         /// <summary>Gets the English text of a key with its arguments in place, numbers with a point.</summary>
         public static string Format(string key, params object[] args) => Made(new Keyed(key, Kept(args)));
+
+        /// <summary>
+        /// The language the screen is in, which <see cref="Line(string, object[])"/> asks; English until the window says another.
+        /// </summary>
+        public static CadLanguage Screen { get; set; } = CadLanguage.English;
+
+        /// <summary>
+        /// Gets the English text of a key with its arguments in place, as <see cref="Format"/>, for a line of a long listing
+        /// (LIST, DBLIST, a table of names). Where the string came from is remembered only while <see cref="Screen"/> is
+        /// not English, so that in English a line costs what <c>string.Format</c> costs: such a line stays English where
+        /// the language is changed after it is written. A prompt, a message and a row of a palette take
+        /// <see cref="Format"/>.
+        /// </summary>
+        public static string Line(string key, params object[] args)
+        {
+            if (Screen != CadLanguage.English)
+            {
+                return Format(key, args);
+            }
+
+            string template = LineTemplate(key);
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, template, args ?? Array.Empty<object>());
+            }
+            catch (FormatException exception)
+            {
+                return NotFitting(key, template, exception);
+            }
+        }
+
+        // One, two and three arguments have methods of their own, as string.Format has: an array for each line of a listing
+        // would cost a tenth of writing it, and more on .NET 10.
+
+        /// <inheritdoc cref="Line(string, object[])"/>
+        public static string Line(string key, object arg0)
+        {
+            if (Screen != CadLanguage.English)
+            {
+                return Format(key, arg0);
+            }
+
+            string template = LineTemplate(key);
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, template, arg0);
+            }
+            catch (FormatException exception)
+            {
+                return NotFitting(key, template, exception);
+            }
+        }
+
+        /// <inheritdoc cref="Line(string, object[])"/>
+        public static string Line(string key, object arg0, object arg1)
+        {
+            if (Screen != CadLanguage.English)
+            {
+                return Format(key, arg0, arg1);
+            }
+
+            string template = LineTemplate(key);
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1);
+            }
+            catch (FormatException exception)
+            {
+                return NotFitting(key, template, exception);
+            }
+        }
+
+        /// <inheritdoc cref="Line(string, object[])"/>
+        public static string Line(string key, object arg0, object arg1, object arg2)
+        {
+            if (Screen != CadLanguage.English)
+            {
+                return Format(key, arg0, arg1, arg2);
+            }
+
+            string template = LineTemplate(key);
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, template, arg0, arg1, arg2);
+            }
+            catch (FormatException exception)
+            {
+                return NotFitting(key, template, exception);
+            }
+        }
+
+        private static string LineTemplate(string key)
+        {
+            if (!Lines.TryGetValue(key, out string template))
+            {
+                template = English(key);
+
+                // A key made at run time is not kept: it would never be found again.
+                if (ReferenceEquals(string.IsInterned(key), key))
+                {
+                    Lines[key] = template;
+                }
+            }
+
+            return template;
+        }
+
+        private static string NotFitting(string key, string template, FormatException exception)
+        {
+            GeometryHelperLog.Warn("CadTexts: the arguments of " + key + " do not fit its text.", exception);
+            return template;
+        }
 
         /// <summary>
         /// Gets the text of a counted key, the form chosen by the count and each language's rule: the count is <c>{0}</c> and
@@ -290,6 +419,8 @@ namespace OpenCAD2D
             {
                 table[pair.Key] = pair.Value;
             }
+
+            Lines.Clear();
         }
 
         /// <summary>
