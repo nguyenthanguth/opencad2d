@@ -22,8 +22,9 @@ writes its dates as the language does.
 **NEW.** The setup speaks the same ten languages, that of Windows by itself, and the setup of an update the app starts that of
 the app.
 
-**CHANGED.** The release is compiled ahead: a drawing of 40 000 objects, the first one opened, takes 0.37 s for 0.66 s, and the
-window 0.68 s for 0.70 s. The program folder is 76 MB larger.
+**CHANGED.** The release is compiled ahead: the app started with a drawing of 40 000 objects is ready in 1.75 s for 2.01 s, the
+first start after a setup in 2.3 s for 2.7 s, and a start with no drawing takes 1.3 s as before (medians of five in a Windows
+Sandbox). The setup is 130 MB for 100 MB and the program folder 82 MB larger.
 
 **BREAKING.** Some public constants of OpenCAD2D.Core and the app that hold a sentence (titles and messages) are `static readonly` now: code
 that uses them in an attribute, a `case` or a `const` of its own has to be changed, and all other code compiled again.
