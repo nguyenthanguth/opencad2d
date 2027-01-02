@@ -1,7 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Wpf;
@@ -76,7 +76,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public async Task TheTemplateMenuIsReadOffTheWindowsThread()
+        public void TheTemplateMenuIsReadOffTheWindowsThread()
         {
             var model = new MainViewModel { SettingsPath = Path.Combine(_folder, "settings.json") };
             File.WriteAllText(Path.Combine(_folder, "mm.dwt"), string.Empty);
@@ -84,10 +84,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             settings.TemplateFolder = _folder;
             model.ApplySettings(settings);
 
-            int asking = Environment.CurrentManagedThreadId;
+            // A thread of its own, as the window's is, that waits: the thread of a test belongs to the pool, which may give it
+            // the reading while the test awaits.
+            int asking = 0;
+            IReadOnlyList<CadMenuItemViewModel> items = null;
+            Exception failure = null;
+            var thread = WpfTestSync.NewThread(() =>
+            {
+                try
+                {
+                    asking = Environment.CurrentManagedThreadId;
+                    items = model.StartTemplateMenuAsync().GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
 
-            var items = await model.StartTemplateMenuAsync();
-
+            Assert.Null(failure);
             Assert.Contains(items, i => i.Header == "mm.dwt");
             Assert.NotEqual(asking, model.TemplatesReadOnThread);
         }

@@ -9,6 +9,8 @@ A free 2D CAD app for Windows that works like AutoCAD 2021.
 - **Annotation:** text and MTEXT, tables, fields, dimensions and multileaders.
 - **Layouts:** viewports, page setups, plot styles, PLOT and PUBLISH, PDF and image export.
 - **The app:** ribbon, command line, Properties, palettes and dialogs; AutoCAD's shortcuts and `acad.pgp` aliases.
+- **Ten languages:** English, 简体中文, Español, Português (Brasil), Français, Deutsch, 日本語, 한국어, Русский, Tiếng Việt;
+  command names and option keywords stay AutoCAD's English ones.
 - **Scripting:**
   - AutoLISP (`.lsp` files loaded with APPLOAD or from the `Lisps` folder);
   - Python tools (a folder in `Pythons` with a `requirements.txt`; each runs in a process and a venv of its own), and the
